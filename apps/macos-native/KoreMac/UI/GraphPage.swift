@@ -93,7 +93,7 @@ struct GraphPage: View {
         let options = Nearby.Options(twoSteps: depth > 1, tags: tags, daily: daily)
         session.graphWalk.prepare(path, options: options, style: visibility.split ? .beside : .page, in: store.vault) { [session, pane] in
             session.graphWalk.stand(dots, in: pane)
-            session.go(.localGraph(path), in: pane)
+            session.go(.localGraph(path), in: pane, from: .graph)
         }
     }
 

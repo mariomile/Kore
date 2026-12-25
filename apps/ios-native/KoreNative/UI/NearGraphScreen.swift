@@ -51,8 +51,8 @@ struct NearGraphScreen: View {
                 }
             }
             .task(id: request) {
-                await model.load(request, vault: store.vault, style: .phone)
                 colors = GraphColors(noteTags: store.noteTags)
+                await model.load(request, vault: store.vault)
             }
             .sheet(isPresented: $isChoosing) { NearGraphOptions(twoSteps: $twoSteps, tags: $tags, daily: $daily) }
             .sheet(item: $asked) { ask in
@@ -62,18 +62,19 @@ struct NearGraphScreen: View {
                 }
             }
             .modifier(NoticeToast(notice: $notice, covered: asked != nil || isChoosing))
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("graph.page")
     }
 
     private var options: Nearby.Options { .init(twoSteps: twoSteps, tags: tags, daily: daily) }
-    private var request: NearGraphModel.Request { .init(path: center, options: options, meaning: semantic, revision: store.revision) }
+    private var request: NearGraphModel.Request { .init(path: center, options: options, style: .phone, meaning: semantic, revision: store.revision) }
     private var tag: String? { tags ? store.noteTags[center]?.first : nil }
 
     @ViewBuilder private var content: some View {
         if let near = model.near {
             ScrollViewReader { scroller in
                 VStack(spacing: 0) {
-                    NearGraphMap(near: near, tag: tag, color: dot) { pick($0, on: $1, near, scroller) }
+                    NearGraphMap(near: near, tag: tag, color: dot) { pick($0, on: $1, scroller) }
                         .frame(height: min(Self.mapHeight, height * Self.mapShare))
                     NearGraphRows(model: model, near: near, tag: tag, color: dot, isMeaningOn: semantic, act: act)
                         // Another note's list starts from its top.
@@ -82,6 +83,8 @@ struct NearGraphScreen: View {
             }
         } else if model.isGone {
             EmptyState(title: "This note is no longer here", icon: "Graph", message: "It was moved or deleted.")
+        } else {
+            GraphLoading()
         }
     }
 
@@ -92,21 +95,14 @@ struct NearGraphScreen: View {
 
     // MARK: Going
 
-    private func pick(_ dot: NearMap.Dot, on map: NearMap, _ near: Nearby, _ scroller: ScrollViewProxy) {
-        switch dot.kind {
+    private func pick(_ dot: NearMap.Dot, on map: NearMap, _ scroller: ScrollViewProxy) {
+        switch model.destination(of: dot, on: map) {
         case .center: open(dot.id)
-        case .tag: show(tag: String(dot.id.dropFirst()))
-        case .more:
-            if let group = near.groups.first(where: { $0.members.contains { map.dot($0.id) == nil } }) { reveal(group.id, scroller) }
-        case .related, .linked, .suggested, .further:
-            // A note not made yet has no page: its row says what can be done.
-            if near.member(dot.id).map({ $0.linked == nil }) == true { reveal(dot.group ?? .link, scroller) } else { walk(to: dot.id) }
+        case .note(let path): walk(to: path)
+        case .tag(let tag): show(tag: tag)
+        case .rows(let rows):
+            model.show(rows) { row in withAnimation(Animation.koreSmooth.reduced(reduceMotion)) { scroller.scrollTo(row, anchor: .center) } }
         }
-    }
-
-    private func reveal(_ group: RelationGroup.Kind, _ scroller: ScrollViewProxy) {
-        model.opened.insert(group)
-        withAnimation(Animation.koreSmooth.reduced(reduceMotion)) { scroller.scrollTo(group, anchor: .top) }
     }
 
     private func walk(to next: String) {
@@ -149,7 +145,7 @@ struct NearGraphScreen: View {
         switch action {
         case .walk(let path): walk(to: path)
         case .open(let path): open(path)
-        case .create(let title): if let note = store.createLinkedNote(title) { openNote(note) } else { Haptics.notify(.warning) }
+        case .create(let target): create(target)
         case .tag(let tag): show(tag: tag)
         case .showDays: daily = true
         case .turnMeaningOn: turnMeaningOn()
@@ -163,6 +159,17 @@ struct NearGraphScreen: View {
                 asked = RelationAsk(end: .note(suggestion.note))
             }
         }
+    }
+
+    /// Makes the note a link names, and stays here: its dot fills in.
+    private func create(_ target: String) {
+        guard let note = store.createLinkedNote(target) else {
+            Haptics.notify(.error)
+            notice = PropertyNotice(text: "The note couldn\u{2019}t be made", icon: "Info")
+            return
+        }
+        Haptics.notify(.success)
+        notice = PropertyNotice(text: note.createdNotice, icon: "Check")
     }
 
     private var editor: RelationEditor {
@@ -199,7 +206,7 @@ struct NearGraphScreen: View {
         SemanticPrefs.enabled = true
         Task {
             await store.readForMeaning()
-            await model.load(request, vault: store.vault, style: .phone)
+            await model.load(request, vault: store.vault)
         }
     }
 }
@@ -253,6 +260,6 @@ private extension NearMapView.Look {
     @MainActor static var phone: Self {
         Self(surface: Color(token: Tokens.surfaceApp), text: Color(token: Tokens.text), quiet: Color(token: Tokens.textSecondary),
              line: Color(token: Tokens.textMuted), faintLine: Color(token: Tokens.border), chip: Color(token: Tokens.surfaceHover),
-             name: .kore(.meta), center: .kore(.meta, .semibold), relation: .kore(.meta), target: KoreLayout.target, nameWidth: 100)
+             name: .kore(.meta), center: .kore(.meta, .semibold), relation: .kore(.meta), target: KoreLayout.target)
     }
 }

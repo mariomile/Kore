@@ -282,3 +282,14 @@ extension SemanticIndex {
         return await shared.neighbours(of: note, body: read.body, hiding: read.hidden, limit: limit)
     }
 }
+
+extension VaultStore {
+    /// Reads for search by meaning the notes that changed since it last did,
+    /// but for those in the folders it keeps out (`SemanticExclusions`).
+    func readForMeaning() async {
+        guard SemanticPrefs.enabled else { return }
+        let notes = notes, root = vault.root
+        let indexed = await Task.detached(priority: .utility) { SemanticExclusions.indexed(notes, root: root) }.value
+        await SemanticIndex.shared.update(indexed, root: root)
+    }
+}

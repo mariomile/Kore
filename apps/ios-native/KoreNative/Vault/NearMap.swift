@@ -5,7 +5,7 @@ import Foundation
 /// under their name; other links further out; notes only like it at the edge.
 struct NearMap: Equatable, Sendable {
     /// How much a map of one size shows, and how it is spaced.
-    struct Style: Equatable, Sendable {
+    struct Style: Hashable, Sendable {
         /// Names around the centre, before the rest go behind "N more".
         let names: Int
         /// Of those, how many stay for links in the text however many relations there are.
@@ -73,6 +73,8 @@ struct NearMap: Equatable, Sendable {
 
     /// The room it was laid out for.
     let size: CGSize
+    /// The widest a name is drawn.
+    let nameWidth: Double
     private(set) var dots: [Dot] = []
     private(set) var lines: [Line] = []
     private(set) var names: [Name] = []
@@ -93,10 +95,11 @@ struct NearMap: Equatable, Sendable {
     }
 
     /// The groups with only the notes that have a name on the map: one of
-    /// each relation first, then the rest in turn, so no relation takes the
-    /// room of another; what is left goes to the links in the text.
+    /// each relation first, as long as there is room, then the rest in turn,
+    /// so no relation takes the room of another; what is left goes to the
+    /// links in the text.
     static func shown(_ groups: [RelationGroup], _ style: Style) -> [RelationGroup] {
-        let relations = groups.filter(\.isRelation)
+        let relations = groups.filter(\.isRelation).prefix(style.names)
         var share = relations.map { _ in 1 }
         var left = style.names - relations.count
         while left > 0, let next = share.indices.filter({ share[$0] < relations[$0].members.count }).min(by: { share[$0] < share[$1] }) {
@@ -123,6 +126,7 @@ extension NearMap {
     init(center: LinkedNote, groups: [RelationGroup], tag: String? = nil, suggestions: [RelationSuggestion] = [],
          further: [String: [LinkedNote]] = [:], style: Style, size: CGSize) {
         self.size = size
+        nameWidth = style.nameWidth
         let shown = Self.shown(groups, style)
         let width = Double(size.width), height = Double(size.height)
         let middle = (x: width / 2, y: height / 2 - style.lift)

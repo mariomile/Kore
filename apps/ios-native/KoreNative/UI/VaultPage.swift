@@ -244,12 +244,3 @@ private struct DeleteVaultSheet: View {
         }
     }
 }
-
-extension VaultStore {
-    /// Reads for search by meaning the notes that changed since it last did.
-    func readForMeaning() async {
-        let notes = notes, root = vault.root
-        let indexed = await Task.detached { SemanticExclusions.indexed(notes, root: root) }.value
-        await SemanticIndex.shared.update(indexed, root: root)
-    }
-}

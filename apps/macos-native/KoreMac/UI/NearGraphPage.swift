@@ -33,9 +33,9 @@ struct NearGraphPage: View {
             colors = GraphColors(noteTags: store.noteTags)
             if let near = session.graphWalk.take(path, options: options) { model.start(with: near) }
         }
-        .task(id: Reading(request: request, isFront: visibility.front)) {
-            guard visibility.front else { return }
-            await model.load(request, vault: store.vault, style: style)
+        .task(id: Reading(request: request, isFront: isReady)) {
+            guard isReady else { return }
+            await model.load(request, vault: store.vault)
             colors = GraphColors(noteTags: store.noteTags)
         }
         .accessibilityElement(children: .contain)
@@ -49,7 +49,9 @@ struct NearGraphPage: View {
     }
 
     private var options: Nearby.Options { .init(twoSteps: depth > 1, tags: tags, daily: daily) }
-    private var request: NearGraphModel.Request { .init(path: path, options: options, meaning: semantic, revision: store.revision) }
+    private var request: NearGraphModel.Request { .init(path: path, options: options, style: style, meaning: semantic, revision: store.revision) }
+    /// In front, and as wide as it will be: the map's style depends on it.
+    private var isReady: Bool { visibility.front && size.width > 0 }
     private var isWide: Bool { size.width >= Self.wide }
     private var style: NearMap.Style { isWide ? .page : .beside }
 
@@ -59,10 +61,10 @@ struct NearGraphPage: View {
             ScrollViewReader { scroller in
                 layout {
                     NearMapPane(model: model, near: near, tag: tags ? store.noteTags[path]?.first : nil, style: style, colors: colors, pane: pane,
-                                walk: walk, open: { openNote(path) }) { scroller.scrollTo($0, anchor: .top) }
+                                walk: walk, open: { openNote(path) }) { row in withAnimation(MacTokens.smooth) { scroller.scrollTo(row, anchor: .center) } }
                         .frame(height: isWide ? nil : min(Self.mapHeight, size.height * 0.45))
                     NearGraphList(model: model, near: near, tag: tags ? store.noteTags[path]?.first : nil, colors: colors, isMeaningOn: semantic,
-                                  walk: walk, open: openNote, showDays: { daily = true })
+                                  walk: walk, open: openNote, showDays: { daily = true }, turnMeaningOn: turnMeaningOn)
                         .frame(width: isWide ? Self.listWidth : nil)
                 }
             }
@@ -71,7 +73,7 @@ struct NearGraphPage: View {
             EmptyState(icon: "Graph", title: "This note is no longer here", detail: "It was moved or deleted.")
                 .frame(maxHeight: .infinity)
         } else {
-            Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            GraphLoading().onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         }
     }
 
@@ -83,8 +85,17 @@ struct NearGraphPage: View {
     private func walk(_ next: String, keyed: Bool) {
         if NSEvent.modifierFlags.contains(.command) { return session.openToTheRight(session.notePage(at: next)) }
         guard next != path else { return openNote(path) }
-        session.graphWalk.prepare(next, options: options, style: style, in: store.vault, keyed: keyed) { [session, pane] in
-            session.go(.localGraph(next), in: pane)
+        session.graphWalk.prepare(next, options: options, style: style, in: store.vault, keyed: keyed) { [session, pane, path] in
+            session.go(.localGraph(next), in: pane, from: .localGraph(path))
+        }
+    }
+
+    /// The notes are read here and now; similar ones show when they are ready.
+    private func turnMeaningOn() {
+        SemanticPrefs.enabled = true
+        Task {
+            await MacSemantic.update(store).value
+            await model.load(request, vault: store.vault)
         }
     }
 
@@ -226,7 +237,7 @@ struct GraphOptionsButton: View {
 // MARK: - Map
 
 /// The map with the pointer and the keys: arrows go from note to note,
-/// Return walks to it, ⌘Return opens it, Delete goes back.
+/// Return walks to it, ⌘Return opens to the right, Delete goes back.
 private struct NearMapPane: View {
     let model: NearGraphModel
     let near: Nearby
@@ -236,7 +247,7 @@ private struct NearMapPane: View {
     let pane: MacPane.ID?
     let walk: (String, Bool) -> Void
     let open: () -> Void
-    let reveal: (RelationGroup.Kind) -> Void
+    let reveal: (NearRowID) -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @Environment(\.pageVisibility) private var visibility
@@ -244,19 +255,6 @@ private struct NearMapPane: View {
     @State private var size: CGSize = .zero
     @State private var arrival: NearMapView.Arrival?
     @FocusState private var hasKeys: Bool
-
-    init(model: NearGraphModel, near: Nearby, tag: String?, style: NearMap.Style, colors: GraphColors, pane: MacPane.ID?,
-         walk: @escaping (String, Bool) -> Void, open: @escaping () -> Void, reveal: @escaping (RelationGroup.Kind) -> Void) {
-        self.model = model
-        self.near = near
-        self.tag = tag
-        self.style = style
-        self.colors = colors
-        self.pane = pane
-        self.walk = walk
-        self.open = open
-        self.reveal = reveal
-    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -272,6 +270,14 @@ private struct NearMapPane: View {
         .focusable()
         .focused($hasKeys)
         .focusEffectDisabled()
+        .overlay {
+            // The dot the keys are on says so itself.
+            if hasKeys, model.lit.isEmpty {
+                RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).strokeBorder(MacTokens.accent, lineWidth: 2)
+                    .padding(MacTokens.space1)
+                    .allowsHitTesting(false)
+            }
+        }
         .onKeyPress(keys: [.upArrow, .leftArrow, .downArrow, .rightArrow, .return, .delete], action: press)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0; lay() }
         .onChange(of: Drawn(groups: near.groups, further: near.further, tag: tag, suggestions: model.suggestions, style: style)) { lay() }
@@ -322,21 +328,13 @@ private struct NearMapPane: View {
     private func pick(_ dot: NearMap.Dot) { pick(dot, keyed: false) }
 
     private func pick(_ dot: NearMap.Dot, keyed: Bool) {
-        switch dot.kind {
+        guard let map else { return }
+        switch model.destination(of: dot, on: map) {
         case .center: open()
-        case .tag: session.open(.tag(String(dot.id.dropFirst())))
-        case .more: showLeftOut()
-        case .related, .linked, .suggested, .further:
-            // A note not made yet has no page: its row says what can be done.
-            if let missing = near.member(dot.id), missing.linked == nil { reveal(dot.group ?? .link) } else { walk(dot.id, keyed) }
+        case .note(let path): walk(path, keyed)
+        case .tag(let tag): session.open(.tag(tag))
+        case .rows(let rows): model.show(rows, scroll: reveal)
         }
-    }
-
-    /// "N more" are in the list: it opens the first group that has some and shows it.
-    private func showLeftOut() {
-        guard let map, let group = near.groups.first(where: { $0.members.contains { map.dot($0.id) == nil } }) else { return }
-        withAnimation(MacTokens.snappy) { _ = model.opened.insert(group.id) }
-        DispatchQueue.main.async { withAnimation(MacTokens.smooth) { reveal(group.id) } }
     }
 
     private func press(_ key: KeyPress) -> KeyPress.Result {
@@ -347,10 +345,15 @@ private struct NearMapPane: View {
         case .delete:
             guard session.canGoBack else { return .ignored }
             session.goBack()
-        case .return where key.modifiers.contains(.command):
-            session.openToTheRight(session.notePage(at: current.map { stops[$0].id } ?? near.center.id))
         case .return:
-            if let current { pick(stops[current], keyed: true) } else { open() }
+            // A step taken with ⌘ opens to the right by itself.
+            if let current {
+                pick(stops[current], keyed: true)
+            } else if key.modifiers.contains(.command) {
+                session.openToTheRight(session.notePage(at: near.center.id))
+            } else {
+                open()
+            }
         default:
             guard !stops.isEmpty else { return .ignored }
             let step = key.key == .downArrow || key.key == .rightArrow ? 1 : -1
@@ -364,6 +367,6 @@ private extension NearMapView.Look {
     @MainActor static var mac: Self {
         Self(surface: MacTokens.surface, text: MacTokens.text, quiet: MacTokens.textSecondary, line: MacTokens.textMuted, faintLine: MacTokens.border,
              chip: MacTokens.surfaceHover, name: MacTokens.font(MacTokens.text2xs), center: MacTokens.font(MacTokens.textXs, .semibold),
-             relation: MacTokens.font(MacTokens.text2xs), target: 28, nameWidth: 128)
+             relation: MacTokens.font(MacTokens.text2xs), target: 28)
     }
 }

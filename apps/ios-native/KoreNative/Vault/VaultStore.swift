@@ -860,6 +860,8 @@ final class VaultStore {
         guard let path = try? vault.createLinkedNote(titled: title) else { return nil }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
+        // Pages that show links to it as missing read them again.
+        revision += 1
         onLocalChange?([path])
         return note
     }

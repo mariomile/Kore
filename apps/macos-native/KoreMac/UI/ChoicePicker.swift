@@ -266,14 +266,16 @@ extension PickerChoice {
         let at = NSEvent.mouseLocation
         // After the click has finished, so the popover never opens inside the button's own event.
         DispatchQueue.main.async {
-            guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let view = window.contentView else { return }
+            // The picker before this one may still have the keys while it goes.
+            let last = open?.contentViewController?.view.window
+            open?.close()
+            guard let window = [NSApp.keyWindow, NSApp.mainWindow].compactMap({ $0 }).first(where: { $0 !== last }), let view = window.contentView else { return }
             let popover = NSPopover()
             popover.behavior = .transient
             popover.contentViewController = NSHostingController(rootView: ChoicePicker(prompt: prompt, empty: empty, rows: rows, close: { [weak popover] in
                 popover?.close()
             }, note: note))
             let point = view.convert(window.convertPoint(fromScreen: at), from: nil)
-            open?.close()
             popover.show(relativeTo: NSRect(x: point.x, y: point.y, width: 1, height: 1), of: view, preferredEdge: .minY)
             open = popover
         }

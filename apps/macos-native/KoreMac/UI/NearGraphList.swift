@@ -13,6 +13,7 @@ struct NearGraphList: View {
     let walk: (String) -> Void
     let open: (String) -> Void
     let showDays: () -> Void
+    let turnMeaningOn: () -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
 
@@ -29,7 +30,7 @@ struct NearGraphList: View {
                     }
                 }
                 ForEach(near.groups.filter { $0.adds == nil }) { group in
-                    section(group.title, count: group.members.count, group: group) { rows(of: group) }.id(group.id)
+                    section(group.title, count: group.members.count, light: { model.light(group: $0 ? group : nil) }) { rows(of: group) }.id(group.id)
                 }
                 if let tag {
                     section("Tag") { NearRow(title: "#" + tag, color: colors.ink(tag), isRing: true) { session.open(.tag(tag)) } }
@@ -74,7 +75,7 @@ struct NearGraphList: View {
 
     // MARK: Groups
 
-    private func section(_ title: String, count: Int? = nil, group: RelationGroup? = nil, @ViewBuilder rows: () -> some View) -> some View {
+    private func section(_ title: String, count: Int? = nil, light: ((Bool) -> Void)? = nil, @ViewBuilder rows: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: MacTokens.space1) {
             HStack(spacing: MacTokens.space2) {
                 Text(title).foregroundStyle(MacTokens.textSecondary)
@@ -83,25 +84,23 @@ struct NearGraphList: View {
             .font(MacTokens.meta)
             .padding(.leading, MacTokens.space2)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .onPointer { if let group { model.light(group: $0 ? group : nil) } }
+            .onPointer { light?($0) }
             VStack(spacing: 0, content: rows)
         }
     }
 
     @ViewBuilder private func rows(of group: RelationGroup) -> some View {
-        let members = group.members
-        // One more than fits is shown: a button would take its place.
-        let shown = model.opened.contains(group.id) || members.count <= NearGraphModel.rows + 1 ? members : Array(members.prefix(NearGraphModel.rows))
-        ForEach(shown) { member in
+        let shown = model.shown(group)
+        BatchedRows(items: shown) { member in
+            let row = NearRowID(group: group.id, note: member.id)
             NearRow(title: member.title, color: colors.ink(member.linked.flatMap { store.noteTags[$0.id]?.first }), isRing: member.linked == nil,
-                    trailing: member.linked.map { DatePrefs.shortDate($0.note.modified) } ?? "No note yet",
-                    isLocked: member.linked?.isPrivate == true, id: member.id, model: model,
-                    menu: { menu(member) }) {
-                if let linked = member.linked { walk(linked.id) } else { popUp(menu(member)) }
-            }
+                    trailing: member.linked.map { DatePrefs.shortDate($0.note.modified) } ?? RelationGroup.Member.missing,
+                    isMissing: member.linked == nil, isMarked: model.marked.contains(row), isLocked: member.linked?.isPrivate == true, id: member.id, model: model,
+                    menu: { menu(member) }, action: member.linked.map { linked in { walk(linked.id) } })
+                .id(row)
         }
-        if shown.count < members.count {
-            SettingsButton(title: "Show \(members.count - shown.count) more", kind: .quiet) {
+        if shown.count < group.members.count {
+            SettingsButton(title: "Show \(group.members.count - shown.count) more", kind: .quiet) {
                 withAnimation(MacTokens.snappy) { _ = model.opened.insert(group.id) }
             }
             .padding(.leading, -MacTokens.space1)
@@ -119,16 +118,17 @@ struct NearGraphList: View {
     // MARK: Not linked yet
 
     @ViewBuilder private var offered: some View {
-        if !model.suggestions.isEmpty || !isMeaningOn {
-            section("Not linked yet", count: model.suggestions.isEmpty ? nil : model.suggestions.count) {
+        if !model.suggestions.isEmpty || !isMeaningOn || model.isReading {
+            section("Not linked yet", count: model.suggestions.isEmpty ? nil : model.suggestions.count, light: model.lightSuggestions) {
                 ForEach(model.suggestions) { suggestion in
                     SuggestionRow(suggestion: suggestion, model: model, color: colors.ink(store.noteTags[suggestion.id]?.first),
                                   accept: { accept(suggestion) }, dismiss: { write { try model.dismiss(suggestion, vault: store.vault) } }) { walk(suggestion.id) }
                 }
+                if model.isReading { quiet("Reading your notes…").padding(.vertical, MacTokens.space2) }
                 if !isMeaningOn {
                     HStack(alignment: .firstTextBaseline, spacing: MacTokens.space1) {
                         quiet("Search by meaning is off, so similar notes don’t show.")
-                        SettingsButton(title: "Turn it on", kind: .link) { session.openSettings(.vault) }
+                        SettingsButton(title: "Turn it on", kind: .link, action: turnMeaningOn)
                     }
                 }
             }
@@ -165,28 +165,32 @@ struct NearGraphList: View {
         if let relation = suggestion.relation {
             write { try editor.add(relation, to: .note(suggestion.note)) }
         } else {
-            picker.pickRelation { relation in write { try editor.add(relation, to: .note(suggestion.note)) } }
+            picker.pickRelation(with: .note(suggestion.note)) { relation in write { try editor.add(relation, to: .note(suggestion.note)) } }
+        }
+    }
+
+    /// Makes the note a link names, and stays here: its dot fills in.
+    private func create(_ target: String) {
+        if let note = store.createLinkedNote(target) {
+            session.notify(note.createdNotice)
+        } else {
+            session.notify("The note couldn’t be made", failed: true)
         }
     }
 
     private func menu(_ member: RelationGroup.Member) -> [MenuAction] {
-        let opening: MenuAction = if let linked = member.linked {
-            .button("Open note", icon: "Note") { open(linked.id) }
-        } else {
-            .button("Create note", icon: "Plus") { _ = store.createLinkedNote(member.title) }
+        let opening: MenuAction = switch member.end {
+        case .note(let linked): .button("Open note", icon: "Note") { open(linked.id) }
+        case .missing(let target): .button("Create note", icon: "Plus") { create(target) }
         }
         guard let written = member.written else {
-            return [opening, .button("Name this link…", icon: "Pencil") { picker.pickRelation { relation in write { try editor.add(relation, to: member.end) } } }]
+            return [opening, .button("Name this link…", icon: "Pencil") { picker.pickRelation(with: member.end) { relation in write { try editor.add(relation, to: member.end) } } }]
         }
         return [opening,
-                .button("Change relation…", icon: "Pencil") { picker.pickRelation { relation in write { try editor.change(written, to: relation, for: member.end) } } },
+                .button("Change relation…", icon: "Pencil") { picker.pickRelation(with: member.end, insteadOf: written) { relation in write { try editor.change(written, to: relation, for: member.end) } } },
                 .divider,
                 .button("Remove relation", icon: "Trash", destructive: true) { write { try editor.remove(written, from: member.end) } }]
     }
-}
-
-@MainActor private func popUp(_ items: [MenuAction]) {
-    NSMenu(items).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
 }
 
 // MARK: - Rows
@@ -234,28 +238,33 @@ private struct NearRow: View {
     /// Nothing there yet, or a tag: a ring for a dot.
     var isRing = false
     var trailing: String? = nil
+    var isMissing = false
+    /// The map just sent here.
+    var isMarked = false
     var isLocked = false
     var id: String? = nil
     var model: NearGraphModel? = nil
     var menu: (() -> [MenuAction])? = nil
-    let action: () -> Void
+    /// Nil opens the menu: there is no page to go to.
+    let action: (() -> Void)?
     @State private var isHovering = false
+    @State private var spot = MenuAnchor.Spot()
 
-    private var isLit: Bool { isHovering || id.map { model?.lit.contains($0) == true } == true }
+    private var isLit: Bool { isHovering || isMarked || id.map { model?.lit.contains($0) == true } == true }
 
     var body: some View {
-        Button(action: action) {
+        Button { if let action { action() } else { popUp() } } label: {
             HStack(spacing: MacTokens.space2) {
                 NearRowDot(color: color, isRing: isRing)
-                Text(title).font(MacTokens.row).foregroundStyle(isRing && trailing != nil ? MacTokens.textSecondary : MacTokens.text).lineLimit(1)
+                Text(title).font(MacTokens.row).foregroundStyle(isMissing ? MacTokens.textSecondary : MacTokens.text).lineLimit(1)
                 if isLocked { KoreIcon(name: "Lock", size: 12, spoken: "Private").foregroundStyle(MacTokens.textMuted) }
                 Spacer(minLength: MacTokens.space1)
-                if let trailing, !(isHovering && menu != nil) {
+                if let trailing {
                     Text(trailing).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).fixedSize()
                 }
             }
             .padding(.leading, MacTokens.space2)
-            .padding(.trailing, isHovering && menu != nil ? 32 : MacTokens.space2)
+            .padding(.trailing, menu == nil ? MacTokens.space2 : 32)
             .frame(height: 32)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(isLit ? MacTokens.surfaceHover : .clear).toneFade(isLit))
             .contentShape(Rectangle())
@@ -263,8 +272,10 @@ private struct NearRow: View {
         .buttonStyle(.korePlain)
         .rowFocusRing(radius: MacTokens.radiusMd)
         .overlay(alignment: .trailing) {
-            if let menu, isHovering {
-                StripButton(icon: "MoreHorizontal", size: 14, muted: true, help: "Options") { popUp(menu()) }.padding(.trailing, 2)
+            if menu != nil {
+                QuietRowButton(icon: "MoreHorizontal", size: 14, help: "Options", isFull: isHovering, action: popUp)
+                    .background(MenuAnchor(spot: spot))
+                    .padding(.trailing, 2)
             }
         }
         .onPointer { inside in
@@ -272,9 +283,12 @@ private struct NearRow: View {
             if let id { model?.light(inside ? id : nil) }
         }
         .contextMenu { if let menu { MenuItems(items: menu()) } }
-        .accessibilityLabel(trailing == "No note yet" ? "\(title), no note yet" : title)
+        .accessibilityLabel(isMissing ? "\(title), no note yet" : title)
         .accessibilityIdentifier("graph.row")
     }
+
+    /// Under the row's button, whether the pointer or a key asked for it.
+    private func popUp() { if let menu { spot.pop(NSMenu(menu())) } }
 }
 
 /// A note like the centre and not linked: why, and the relation it could have.
@@ -308,8 +322,7 @@ private struct SuggestionRow: View {
             .buttonStyle(.korePlain)
             .rowFocusRing(radius: MacTokens.radiusMd)
             .accessibilityIdentifier("graph.suggestion")
-            StripButton(icon: "Close", size: 12, muted: true, help: "Don’t suggest", action: dismiss)
-                .opacity(isHovering ? 1 : 0)
+            QuietRowButton(icon: "Close", size: 12, help: "Don’t suggest", isFull: isHovering, action: dismiss)
             SettingsButton(title: suggestion.relation.map { Relation.label($0.relation, $0.side) } ?? "Relation…", icon: "Plus", kind: .soft, action: accept)
                 .accessibilityIdentifier("graph.accept")
         }
@@ -320,6 +333,25 @@ private struct SuggestionRow: View {
             isHovering = inside
             model.light(inside ? suggestion.id : nil)
         }
+    }
+}
+
+/// A row's own button: always there, faint until the row or the button is
+/// pointed at or the keyboard is on it.
+private struct QuietRowButton: View {
+    let icon: String
+    let size: CGFloat
+    let help: String
+    let isFull: Bool
+    let action: () -> Void
+    @FocusState private var hasKeys: Bool
+
+    var body: some View {
+        StripButton(icon: icon, size: size, muted: true, help: help, action: action)
+            .focused($hasKeys)
+            .rowFocusRing(radius: 14)
+            .opacity(isFull || hasKeys ? 1 : 0.45)
+            .toneFade(isFull || hasKeys)
     }
 }
 

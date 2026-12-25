@@ -25,7 +25,7 @@ struct RelationEditor {
     /// Names the relation between the centre and `end`.
     func add(_ relation: RelationGroup.Written, to end: RelationGroup.End) throws -> Done {
         let (saved, replaced) = try write(relation, to: end)
-        return done(replaced.map { "Replaced \u{201C}\(Self.cut($0, 20))\u{201D} in the properties of \(quoted(saved.path))" }
+        return done(replaced.map { "\(Self.replaced($0)) in the properties of \(quoted(saved.path))" }
             ?? "Saved in the properties of \(quoted(saved.path))", [saved])
     }
 
@@ -36,22 +36,41 @@ struct RelationEditor {
 
     /// Gives a relation another name, or turns it around.
     func change(_ old: RelationGroup.Written, to new: RelationGroup.Written, for end: RelationGroup.End) throws -> Done {
-        let (added, _) = try write(new, to: end)
+        // The same name again: nothing to take away.
+        guard Relation.key(old.relation) != Relation.key(new.relation) || old.side != new.side else { return try add(new, to: end) }
+        let (added, replaced) = try write(new, to: end)
         do {
             let removed = try erase(old, from: end)
-            return done(removed.path == added.path ? "Saved in the properties of \(quoted(added.path))"
-                : "Changed the properties of \(quoted(removed.path, 20)) and \(quoted(added.path, 20))", [added, removed])
+            return done(replaced.map { "\(Self.replaced($0)) in the properties of \(quoted(added.path))" } ?? (removed.path == added.path ? "Saved in the properties of \(quoted(added.path))"
+                : "Changed the properties of \(quoted(removed.path, 20)) and \(quoted(added.path, 20))"), [added, removed])
         } catch {
             try restore(added)
             throw error
         }
     }
 
-    /// The note a relation already holds when it can hold only one: what a
-    /// new one would take the place of.
-    func replaced(by relation: RelationGroup.Written) -> String? {
-        guard relation.side == .out, let text = try? vault.read(center), vault.holdsOne(relation.relation, in: text) else { return nil }
-        return RelationEdit.targets(of: relation.relation, in: text).first.map(name)
+    /// Tells what each relation would replace, where it can hold one note and
+    /// holds another already. `end` is the note it will be with, when that is
+    /// known: relations written there can only be told then. Reads the two
+    /// notes once, for a list of many relations.
+    func replacements(with end: RelationGroup.End? = nil) -> (RelationGroup.Written) -> String? {
+        typealias Side = (text: String, single: Set<String>)
+        func side(_ path: String) -> Side? {
+            (try? vault.read(path)).map { ($0, vault.singleRelations(in: $0)) }
+        }
+        let here = side(center), there = end.flatMap { if case .note(let linked) = $0 { side(linked.id) } else { nil } }
+        return { relation in
+            guard let (text, single) = relation.side == .out ? here : there, single.contains(Relation.key(relation.relation)) else { return nil }
+            let isSame = end.flatMap { try? ends(relation, $0).isSame } ?? { _ in false }
+            return names(under: relation.relation, in: text, except: isSame)
+        }
+    }
+
+    /// What a relation holds besides the note `isSame` picks, for a sentence;
+    /// nil when it holds nothing else.
+    private func names(under relation: String, in text: String, except isSame: (String) -> Bool) -> String? {
+        let others = ((try? RelationEdit.entries(under: relation, in: text)) ?? []).filter { RelationEdit.target($0).map(isSame) != true }
+        return others.isEmpty ? nil : others.map { RelationEdit.target($0).map(name) ?? $0 }.joined(separator: ", ")
     }
 
     // MARK: Writing
@@ -79,10 +98,10 @@ struct RelationEditor {
         var replaced: String?
         let saved = try rewrite(path, relation.relation) { text in
             let single = vault.holdsOne(relation.relation, in: text)
-            if single { replaced = RelationEdit.targets(of: relation.relation, in: text).first { !isSame($0) } }
+            if single { replaced = names(under: relation.relation, in: text, except: isSame) }
             return try RelationEdit.adding(link, under: relation.relation, single: single, in: text, isSame: isSame) ?? text
         }
-        return (saved, replaced.map(name))
+        return (saved, replaced)
     }
 
     private func erase(_ relation: RelationGroup.Written, from end: RelationGroup.End) throws -> Saved {
@@ -111,6 +130,8 @@ struct RelationEditor {
     }
 
     // MARK: Words
+
+    private static func replaced(_ names: String) -> String { "Replaced \u{201C}\(cut(names, 20))\u{201D}" }
 
     private func name(_ target: String) -> String {
         vault.resolve(link: target, waiting: false).map(title) ?? (target as NSString).lastPathComponent
@@ -164,9 +185,11 @@ extension Vault {
 
     /// Whether a type of the note says that `relation` holds one note
     /// (`relation`, `person`). One no type declares can hold many.
-    func holdsOne(_ relation: String, in text: String) -> Bool {
-        tagSchemas(for: Self.typedTags(text)).flatMap(\.properties)
-            .first { Relation.key($0.key) == Relation.key(relation) }
-            .map { ["relation", "person"].contains($0.type) } ?? false
+    func holdsOne(_ relation: String, in text: String) -> Bool { singleRelations(in: text).contains(Relation.key(relation)) }
+
+    /// The keys of the relations that hold one note in the note `text` is of.
+    func singleRelations(in text: String) -> Set<String> {
+        let types = tagSchemas(for: Self.typedTags(text)).flatMap(\.properties).map { (Relation.key($0.key), $0.type) }
+        return Set(Dictionary(types, uniquingKeysWith: { first, _ in first }).filter { ["relation", "person"].contains($0.value) }.keys)
     }
 }

@@ -34,9 +34,9 @@ struct RelationSheet: View {
         NavigationStack {
             Group {
                 if let relation {
-                    RelationNotes(relation: relation, near: near, replaced: editor.replaced(by: relation)) { finish(relation, $0) }
+                    RelationNotes(relation: relation, near: near, replaced: editor.replacements()(relation)) { finish(relation, $0) }
                 } else {
-                    RelationNames(near: near) { picked in
+                    RelationNames(near: near, current: ask.replacing, replaced: ask.end.map { editor.replacements(with: $0) }) { picked in
                         if let end = ask.end { finish(picked, end) } else { withAnimation(.koreSnappy) { relation = picked } }
                     }
                 }
@@ -70,17 +70,29 @@ struct RelationSheet: View {
 /// The vault's relations, most used first, and any name typed.
 private struct RelationNames: View {
     let near: Nearby
+    /// The one to change, left out.
+    let current: RelationGroup.Written?
+    /// What each would take the place of, once the note is known.
+    @State private var replaced: (RelationGroup.Written) -> String?
     let pick: (RelationGroup.Written) -> Void
     @State private var query = ""
 
+    init(near: Nearby, current: RelationGroup.Written?, replaced: ((RelationGroup.Written) -> String?)?, pick: @escaping (RelationGroup.Written) -> Void) {
+        self.near = near
+        self.current = current
+        _replaced = State(initialValue: replaced ?? { _ in nil })
+        self.pick = pick
+    }
+
     var body: some View {
-        let choices = RelationChoice.matching(query, used: near.relations, center: near.center.note.displayTitle)
+        let choices = RelationChoice.matching(query, used: near.relations, center: near.center.note.displayTitle, except: current)
         RelationSearchList(placeholder: "Relation name…", query: $query,
-                           message: RelationChoice.refusal(of: query, used: near.relations) ?? (choices.isEmpty ? "Type a name for the first relation." : nil)) {
+                           message: RelationChoice.refusal(of: query, used: near.relations) ?? (choices.isEmpty ? RelationChoice.nothing(used: near.relations) : nil)) {
             ForEach(sections(choices), id: \.title) { section in
                 SectionLabel(text: section.title).padding(.horizontal, KoreLayout.cardContent).padding(.top, Tokens.space2)
                 ForEach(section.choices) { choice in
-                    RelationPickRow(row: KoreRow(glyph: choice.count == nil && section.title == "New name" ? "Plus" : "WikiLink", title: choice.title,
+                    RelationPickRow(row: KoreRow(glyph: choice.isNew ? "Plus" : "WikiLink", title: choice.title,
+                                                 subtitle: replaced(choice.written).map { "Replaces \u{201C}\($0)\u{201D}" },
                                                  accessory: choice.count.map { .value($0.formatted()) } ?? .none)) { pick(choice.written) }
                 }
             }
@@ -103,16 +115,19 @@ private struct RelationNotes: View {
     let pick: (RelationGroup.End) -> Void
     @Environment(VaultStore.self) private var store
     @State private var query = ""
+    @State private var notes: [NoteSummary] = []
     private static let shown = 20
 
     var body: some View {
-        let held = near.holds(relation).union([near.center.id])
-        let notes = store.suggestions(for: query, limit: Self.shown + held.count).filter { !held.contains($0.path) }.prefix(Self.shown)
         RelationSearchList(placeholder: "Which note?", query: $query,
                            message: notes.isEmpty ? "No note with that name." : replaced.map { "Holds one note: this replaces \u{201C}\($0)\u{201D}." }) {
             ForEach(notes) { note in
                 RelationPickRow(row: KoreRow(glyph: "Note", title: note.displayTitle, subtitle: note.folder.isEmpty ? nil : note.folder)) { choose(note) }
             }
+        }
+        .onChange(of: query, initial: true) {
+            let held = near.holds(relation).union([near.center.id])
+            notes = Array(store.vault.titled(query, limit: Self.shown + held.count).filter { !held.contains($0.path) }.prefix(Self.shown))
         }
     }
 
@@ -164,6 +179,9 @@ private struct RelationPickRow: View {
     var body: some View {
         Button(action: action) { row.padding(.horizontal, KoreLayout.cardContent) }
             .buttonStyle(KorePressStyle())
+            // The name alone, with what comes under or beside it as its value.
+            .accessibilityLabel(row.title)
+            .accessibilityValue(row.subtitle ?? "")
             .accessibilityIdentifier("relation.row")
     }
 }

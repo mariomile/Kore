@@ -108,13 +108,14 @@ extension Vault {
         return FollowNotes.around(around.center.id, notes: offered, edges: around.edges)
     }
 
-    /// The names of the vault's relations as written, most used first.
+    /// The names of the vault's relations as written, most used first: those
+    /// another note can be added to, so none that Kore keeps for itself.
     func relationCounts() -> [(name: String, count: Int)] {
         let rows = index?.rows("SELECT relation, count(*) FROM links WHERE relation IS NOT NULL GROUP BY relation ORDER BY count(*) DESC, relation") {
             (name: $0.text(0), count: Int($0.int(1)))
         } ?? []
         // One name written two ways is one relation, spelled as it mostly is.
-        return rows.filter { !Relation.isHidden($0.name) }
+        return rows.filter { !RelationEdit.isReserved($0.name) }
             .grouped { Relation.key($0.name) }
             .map { (name: $0[0].name, count: $0.reduce(0) { $0 + $1.count }) }
             .sorted { $0.count > $1.count }

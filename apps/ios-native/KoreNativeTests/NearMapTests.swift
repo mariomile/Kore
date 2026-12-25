@@ -27,6 +27,8 @@ final class NearMapTests: XCTestCase {
         let shown = NearMap.shown([group("project", 30), group("owner", 1), group("client", 4), group(nil, 20)], .page)
         XCTAssertEqual(shown.map(\.members.count), [10, 1, 4, 3])
         XCTAssertEqual(NearMap.shown([group(nil, 40)], .phone).map(\.members.count), [6])
+        let many = (0..<12).map { group("relation \($0)", 2) } + [group(nil, 5)]
+        XCTAssertEqual(NearMap.shown(many, .phone).map(\.members.count), [1, 1, 1, 1, 1, 1, 2], "a phone names eight notes at most")
     }
 
     func testNamesNeverTouchAndStayInside() {

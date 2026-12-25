@@ -58,7 +58,7 @@ struct NearGraphRows: View {
     }
 
     private func members(_ group: RelationGroup) -> NearMembers {
-        NearMembers(group: group, isOpened: model.opened.contains(group.id), color: color, open: { model.opened.insert(group.id) }, act: act)
+        NearMembers(group: group, shown: model.shown(group), marked: model.marked, color: color, open: { model.opened.insert(group.id) }, act: act)
     }
 
     private func quiet(_ words: String) -> some View {
@@ -68,11 +68,12 @@ struct NearGraphRows: View {
     }
 
     @ViewBuilder private var offered: some View {
-        if !model.suggestions.isEmpty {
-            KoreSection(label: "Not linked yet", count: model.suggestions.count) {
+        if !model.suggestions.isEmpty || model.isReading {
+            KoreSection(label: "Not linked yet", count: model.suggestions.isEmpty ? nil : model.suggestions.count) {
                 ForEach(model.suggestions) { suggestion in
                     NearSuggestionRow(suggestion: suggestion, color: color(suggestion.id), act: act)
                 }
+                if model.isReading { quiet("Reading your notes\u{2026}").padding(.vertical, Tokens.space2) }
             }
         }
         if !isMeaningOn {
@@ -139,18 +140,19 @@ private struct RelationBlock: View {
 /// The notes of one group, the first few until the rest are asked for.
 private struct NearMembers: View {
     let group: RelationGroup
-    let isOpened: Bool
+    let shown: [RelationGroup.Member]
+    let marked: Set<NearRowID>
     let color: (String) -> Color
     let open: () -> Void
     let act: (NearGraphAction) -> Void
 
     var body: some View {
-        let members = group.members
-        // One more than fits is shown: a button would take its place.
-        let shown = isOpened || members.count <= NearGraphModel.rows + 1 ? members : Array(members.prefix(NearGraphModel.rows))
-        BatchedRows(items: shown) { NearMemberRow(member: $0, color: color($0.id), isRelation: group.adds != nil, act: act) }
-        if shown.count < members.count {
-            KoreTextButton(title: "Show \(members.count - shown.count) more", action: open)
+        BatchedRows(items: shown) { member in
+            let row = NearRowID(group: self.group.id, note: member.id)
+            NearMemberRow(member: member, color: color(member.id), isRelation: group.adds != nil, isMarked: marked.contains(row), act: act).id(row)
+        }
+        if shown.count < group.members.count {
+            KoreTextButton(title: "Show \(group.members.count - shown.count) more", action: open)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, group.adds == nil ? Tokens.rowPadding : Tokens.space1)
         }
@@ -162,15 +164,17 @@ private struct NearMemberRow: View {
     let member: RelationGroup.Member
     let color: Color
     let isRelation: Bool
+    let isMarked: Bool
     let act: (NearGraphAction) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             if let linked = member.linked {
-                NearNoteButton(title: member.title, color: color, isLocked: linked.isPrivate) { act(.walk(linked.id)) }
+                NearNoteButton(title: member.title, color: color, isLocked: linked.isPrivate,
+                               note: isRelation ? nil : DatePrefs.shortDate(linked.note.modified)) { act(.walk(linked.id)) }
             } else {
                 // No page to walk to: the whole row says what can be done.
-                Menu { actions } label: { NearNoteLabel(title: member.title, color: color, isRing: true, note: isRelation ? nil : "No note yet") }
+                Menu { actions } label: { NearNoteLabel(title: member.title, color: color, isRing: true, note: isRelation ? nil : RelationGroup.Member.missing) }
                     .accessibilityLabel("\(member.title), no note yet")
             }
             Menu { actions } label: {
@@ -182,6 +186,8 @@ private struct NearMemberRow: View {
             .accessibilityLabel("Options for \(member.title)")
         }
         .padding(.leading, isRelation ? Tokens.space1 : Tokens.rowPadding)
+        .background(RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous)
+            .fill(isMarked ? Color(token: Tokens.surfaceHover) : .clear).animation(.koreFade, value: isMarked))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("graph.row")
     }
@@ -190,7 +196,7 @@ private struct NearMemberRow: View {
         if let linked = member.linked {
             Button { act(.open(linked.id)) } label: { MenuLabel("Open note", icon: "Note") }
         } else {
-            Button { act(.create(member.title)) } label: { MenuLabel("Create note", icon: "Plus") }
+            Button { if case .missing(let target) = member.end { act(.create(target)) } } label: { MenuLabel("Create note", icon: "Plus") }
         }
         if let written = member.written {
             Button { act(.ask(RelationAsk(end: member.end, replacing: written))) } label: { MenuLabel("Change relation…", icon: "Pencil") }
@@ -250,10 +256,11 @@ private struct NearNoteButton: View {
     let color: Color
     var isRing = false
     var isLocked = false
+    var note: String? = nil
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { NearNoteLabel(title: title, color: color, isRing: isRing, isLocked: isLocked) }
+        Button(action: action) { NearNoteLabel(title: title, color: color, isRing: isRing, isLocked: isLocked, note: note) }
             .buttonStyle(KorePressStyle())
     }
 }

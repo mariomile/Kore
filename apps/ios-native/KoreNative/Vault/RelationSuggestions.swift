@@ -21,22 +21,32 @@ extension Vault {
     /// How many suggestions a page shows: a nudge, not a report.
     static let suggestionLimit = 5
 
-    /// Notes to tie to the one `around` is about: those its text names, those
-    /// that name it, then `similar` (paths from search by meaning, best
-    /// first). Never a private note, a day, one linked already or one the
-    /// person waved off. Reads files, so off the main thread.
-    func relationSuggestions(around: Surroundings, similar: [String]) -> [RelationSuggestion] {
+    /// Notes to tie to the one `around` is about: those its text names, then
+    /// those that name it. Looks through the vault's titles and texts, so
+    /// off the main thread.
+    func namedSuggestions(around: Surroundings) -> [RelationSuggestion] {
         guard !around.center.isDaily, let text = try? read(around.center.id) else { return [] }
+        let reasons = namedNotes(in: text).map { (path: $0.path, reason: RelationSuggestion.Reason.named($0.quote)) }
+            + unlinkedMentions(to: around.center.id)
+            .filter { UnlinkedMentions.isName($0.targetTitle, in: $0.quote) }
+            .map { (path: $0.note.path, reason: .named($0.quote)) }
+        return suggestions(around: around, text: text, for: reasons, after: [])
+    }
+
+    /// `named` and, in the room it leaves, the notes `similar` to the centre
+    /// (paths from search by meaning, best first). Reads files.
+    func similarSuggestions(around: Surroundings, similar: [String], after named: [RelationSuggestion]) -> [RelationSuggestion] {
+        guard !around.center.isDaily, let text = try? read(around.center.id) else { return named }
+        return suggestions(around: around, text: text, for: similar.map { (path: $0, reason: .similar) }, after: named)
+    }
+
+    /// Never a private note, a day, one linked already or one the person waved off.
+    private func suggestions(around: Surroundings, text: String, for reasons: [(path: String, reason: RelationSuggestion.Reason)],
+                             after first: [RelationSuggestion]) -> [RelationSuggestion] {
         let center = around.center.id
         let dismissed = DismissedSuggestions.load(root: root)
-        var reasons: [(path: String, reason: RelationSuggestion.Reason)] = namedNotes(in: text).map { ($0.path, .named($0.quote)) }
-        reasons += unlinkedMentions(to: center)
-            .filter { UnlinkedMentions.isName($0.targetTitle, in: $0.quote) }
-            .map { ($0.note.path, .named($0.quote)) }
-        reasons += similar.map { ($0, .similar) }
-
-        var seen: Set<String> = [center]
-        var found: [RelationSuggestion] = []
+        var seen = Set(first.map(\.id)).union([center])
+        var found = first
         for (path, reason) in reasons where found.count < Self.suggestionLimit {
             guard around.notes[path] == nil, seen.insert(path).inserted, !dismissed.contains(center, path),
                   let note = linkedNote(path), !note.isPrivate, !note.isDaily else { continue }
@@ -72,8 +82,10 @@ extension Vault {
     private func proposedRelation(from center: LinkedNote, in text: String, to other: LinkedNote) -> RelationGroup.Written? {
         guard let centerType = center.type, let otherType = other.type else { return nil }
         if let key = property(of: text, wanting: otherType) { return .init(relation: key, side: .out) }
-        if let otherText = try? read(other.id), let key = property(of: otherText, wanting: centerType) { return .init(relation: key, side: .in) }
-        let out = mostUsedRelation(from: centerType, to: otherType), into = mostUsedRelation(from: otherType, to: centerType)
+        guard let otherText = try? read(other.id) else { return nil }
+        if let key = property(of: otherText, wanting: centerType) { return .init(relation: key, side: .in) }
+        let out = mostUsedRelation(from: centerType, to: otherType).flatMap { hasRoom(for: $0.name, in: text) ? $0 : nil }
+        let into = mostUsedRelation(from: otherType, to: centerType).flatMap { hasRoom(for: $0.name, in: otherText) ? $0 : nil }
         switch (out, into) {
         case let (out?, into?): return out.count >= into.count ? .init(relation: out.name, side: .out) : .init(relation: into.name, side: .in)
         case let (out?, nil): return .init(relation: out.name, side: .out)
@@ -82,12 +94,18 @@ extension Vault {
         }
     }
 
-    /// The relation a note's types declare for notes of `type`: one that
-    /// holds several, or that is still empty.
+    /// Whether a link can be written under `relation` with nothing lost: it
+    /// holds several, or nothing yet, and no text.
+    private func hasRoom(for relation: String, in text: String) -> Bool {
+        guard !RelationEdit.isReserved(relation), let entries = try? RelationEdit.entries(under: relation, in: text) else { return false }
+        return entries.isEmpty || !holdsOne(relation, in: text)
+    }
+
+    /// The relation a note's types declare for notes of `type`, when there is room for one.
     private func property(of text: String, wanting type: String) -> String? {
         tagSchemas(for: Self.typedTags(text)).flatMap(\.properties).first { property in
             guard ["relation", "relations", "person"].contains(property.type), let target = property.target, NoteType.fold(target) == "type/" + type || NoteType.fold(target) == type else { return false }
-            return property.type == "relations" || RelationEdit.targets(of: property.key, in: text).isEmpty
+            return hasRoom(for: property.key, in: text)
         }?.key
     }
 
@@ -99,7 +117,7 @@ extension Vault {
             WHERE s.tag_key = ? AND s.member = 1 AND t.tag_key = ? AND t.member = 1 AND b.relation IS NOT NULL
             GROUP BY b.relation ORDER BY count(*) DESC, b.relation
             """, [.text("type/" + source), .text("type/" + target)]) { (name: $0.text(0), count: Int($0.int(1))) } ?? []
-        return rows.first { $0.count > 1 && !Relation.isHidden($0.name) && !Relation.replaces($0.name) && !Relation.isReplacedBy($0.name) }
+        return rows.first { $0.count > 1 && !RelationEdit.isReserved($0.name) && !Relation.replaces($0.name) && !Relation.isReplacedBy($0.name) }
     }
 }
 

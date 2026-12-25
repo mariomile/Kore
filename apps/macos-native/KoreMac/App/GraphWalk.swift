@@ -9,15 +9,19 @@ final class GraphWalk {
     private var ready: (path: String, options: Nearby.Options, near: Nearby)?
     /// The step was taken with the keyboard: the next page has its keys.
     private var isKeyed = false
+    private var reading: Task<Void, Never>?
 
     /// The dots of the page in front of `pane`, by note.
     func stand(_ dots: [String: CGPoint], in pane: MacPane.ID?) { places[pane] = dots }
     func dots(in pane: MacPane.ID?) -> [String: CGPoint] { places[pane] ?? [:] }
 
-    /// Reads the notes around `path`, then runs `open`.
+    /// Reads the notes around `path`, then runs `open`, unless another step
+    /// was taken first. `open` checks that its page is still there.
     func prepare(_ path: String, options: Nearby.Options, style: NearMap.Style, in vault: Vault, keyed: Bool = false, open: @escaping () -> Void) {
-        Task {
+        reading?.cancel()
+        reading = Task {
             let near = await cancellableDetached { Nearby(of: path, in: vault, options: options, style: style) }
+            guard !Task.isCancelled else { return }
             ready = near.map { (path, options, $0) }
             isKeyed = keyed
             open()

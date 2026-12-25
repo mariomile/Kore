@@ -572,6 +572,14 @@ final class MacSession {
     }
 
     /// `next` in one pane of the tab in front, which takes the focus.
+    /// Goes to `next` in the pane that asked for it while it showed `page`:
+    /// nothing when the person has moved on meanwhile.
+    func go(_ next: MacRoute, in pane: MacPane.ID?, from page: MacRoute) {
+        guard let pane else { return route == page ? go(next) : () }
+        guard tabs[active].panes.contains(where: { $0.id == pane && $0.route == page }) else { return }
+        go(next, in: pane)
+    }
+
     func go(_ next: MacRoute, in pane: MacPane.ID?) {
         if let pane { focusPane(pane) }
         go(next)

@@ -43,10 +43,13 @@ struct Nearby: Sendable {
 
     func member(_ id: String) -> RelationGroup.Member? { groups.lazy.flatMap(\.members).first { $0.id == id } }
 
-    /// Notes to tie to the centre; `similar` are paths from search by meaning.
+    /// Notes to tie to the centre that one of the two names in its text.
     /// Reads files, so off the main thread.
-    func suggestions(in vault: Vault, similar: [String]) -> [RelationSuggestion] {
-        vault.relationSuggestions(around: around, similar: similar)
+    func namedSuggestions(in vault: Vault) -> [RelationSuggestion] { vault.namedSuggestions(around: around) }
+
+    /// `named` and then those `similar` in meaning, by path. Reads files too.
+    func suggestions(in vault: Vault, similar: [String], after named: [RelationSuggestion]) -> [RelationSuggestion] {
+        vault.similarSuggestions(around: around, similar: similar, after: named)
     }
 
     /// The notes `relation` ties to the centre already, not to be offered again.

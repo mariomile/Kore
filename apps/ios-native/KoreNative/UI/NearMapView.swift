@@ -10,7 +10,6 @@ struct NearMapView: View {
         let name: Font, center: Font, relation: Font
         /// How tall a dot with its name is to the pointer or a finger.
         let target: CGFloat
-        let nameWidth: CGFloat
     }
 
     /// The dots of the map before this one, to glide from.
@@ -56,13 +55,13 @@ struct NearMapView: View {
                     .accessibilityHidden(true)
             }
             ForEach(map.dots) { dot in
-                NearDotView(dot: dot, look: look, color: color(dot.id), isLit: lit.contains(dot.id)) { pick(dot) }
+                NearDotView(dot: dot, look: look, nameWidth: map.nameWidth, color: color(dot.id), isLit: lit.contains(dot.id)) { pick(dot) }
                     .position(place(dot.id))
                     .opacity(fresh.contains(dot.id) ? 0 : isDimmed && dot.kind != .center && !lit.contains(dot.id) ? 0.28 : 1)
             }
         }
         .frame(width: map.size.width, height: map.size.height)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: lit)
+        .animation(.koreFade, value: lit)
         .onChange(of: arrival, initial: true) { _, new in move(from: new?.places) }
         // A new width is followed at once; new notes glide in.
         .onChange(of: map) { old, new in move(from: old.size == new.size ? places : nil) }
@@ -77,18 +76,19 @@ struct NearMapView: View {
 
     private func move(from start: [String: CGPoint]?) {
         let targets = Dictionary(map.dots.map { ($0.id, $0.at) }, uniquingKeysWith: { first, _ in first })
-        guard let start, !start.isEmpty, !reduceMotion, let middle = map.dots.first?.at else {
+        guard let start, !start.isEmpty, let middle = map.dots.first?.at else {
             places = targets
             fresh = []
             isGliding = false
             return
         }
-        places = targets.reduce(into: [:]) { $0[$1.key] = start[$1.key] ?? middle }
+        // With Reduce Motion the dots stand in their places and the new ones fade in.
+        places = reduceMotion ? targets : targets.reduce(into: [:]) { $0[$1.key] = start[$1.key] ?? middle }
         fresh = Set(targets.keys).subtracting(start.keys)
         isGliding = true
         // Once the start is on screen, or there is nothing to glide from.
         DispatchQueue.main.async {
-            withAnimation(.timingCurve(0.165, 0.84, 0.44, 1, duration: 0.36)) {
+            withAnimation(.koreSmooth.reduced(reduceMotion)) {
                 places = targets
                 fresh = []
             } completion: {
@@ -120,6 +120,7 @@ private struct NearLine: Shape {
 private struct NearDotView: View {
     let dot: NearMap.Dot
     let look: NearMapView.Look
+    let nameWidth: CGFloat
     let color: Color
     let isLit: Bool
     let action: () -> Void
@@ -154,7 +155,7 @@ private struct NearDotView: View {
 
     private var isSmall: Bool { dot.kind == .further }
     private var isMore: Bool { if case .more = dot.kind { true } else { false } }
-    private var width: CGFloat { isSmall ? 16 : dot.kind == .center ? 180 : look.nameWidth }
+    private var width: CGFloat { isSmall ? 16 : dot.kind == .center ? 180 : nameWidth }
 
     private var label: String {
         switch dot.kind {
@@ -202,5 +203,21 @@ private struct NearDotView: View {
             .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(look.surface))
             .frame(height: 16)
             .offset(y: isCenter ? 22 : 14)
+    }
+}
+
+/// While the first read runs, once it has taken long enough to be noticed.
+struct GraphLoading: View {
+    @State private var isShown = false
+
+    var body: some View {
+        ProgressView("Loading graph\u{2026}")
+            .controlSize(.small)
+            .opacity(isShown ? 1 : 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task {
+                try? await Task.sleep(for: .milliseconds(300))
+                withAnimation(.koreFade) { isShown = true }
+            }
     }
 }

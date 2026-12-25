@@ -14,7 +14,8 @@ final class RelationSuggestionTests: XCTestCase {
     }
 
     private func suggestions(_ path: String, similar: [String] = []) throws -> [RelationSuggestion] {
-        vault.vault.relationSuggestions(around: try XCTUnwrap(vault.vault.surroundings(of: path)), similar: similar)
+        let around = try XCTUnwrap(vault.vault.surroundings(of: path))
+        return vault.vault.similarSuggestions(around: around, similar: similar, after: vault.vault.namedSuggestions(around: around))
     }
 
     func testSuggestsNamesThenSimilarNotes() throws {
@@ -81,7 +82,10 @@ final class RelationSuggestionTests: XCTestCase {
         try vault.write("Bea.md", "x\n")
         let owner = RelationGroup.Written(relation: "owner", side: .out)
         let bea = try end("Bea.md")
-        XCTAssertEqual(editor("Atlas.md").replaced(by: owner), "Ada")
+        XCTAssertEqual(editor("Atlas.md").replacements()(owner), "Ada")
+        XCTAssertEqual(editor("Atlas.md").replacements(with: bea)(owner), "Ada")
+        XCTAssertNil(editor("Atlas.md").replacements(with: try end("Ada.md"))(owner), "the note it holds already")
+        XCTAssertEqual(editor("Bea.md").replacements(with: try end("Atlas.md"))(.init(relation: "owner", side: .in)), "Ada")
         let done = try editor("Atlas.md").add(owner, to: bea)
         XCTAssertEqual(done.notice, "Replaced “Ada” in the properties of “Atlas”")
         XCTAssertTrue(try vault.text("Atlas.md").contains("owner: \"[[Bea]]\""))
@@ -89,6 +93,36 @@ final class RelationSuggestionTests: XCTestCase {
         try vault.write("Atlas.md", try vault.text("Atlas.md") + "More\n")
         try done.undo()
         XCTAssertEqual(try vault.text("Atlas.md"), "---\ntags: [type/project]\nowner: \"[[Ada]]\"\n---\nMore\n")
+    }
+
+    /// `owner: Mario Rossi` is something the person wrote, link or not.
+    func testANameInPlainTextIsNotAnEmptyProperty() throws {
+        try type("project", "  - name: Owner\n    key: owner\n    type: relation\n    target: type/person")
+        try vault.write("Ada Lane.md", "---\ntags: [type/person]\n---\n")
+        for (value, isOffered) in [("\"\"", true), ("Bea Moss", false), ("met [[Bea]] in May", false)] {
+            try vault.write("Atlas.md", "---\ntags: [type/project]\nowner: \(value)\n---\nWith Ada Lane.\n")
+            XCTAssertEqual(try suggestions("Atlas.md").map(\.relation), [isOffered ? .init(relation: "owner", side: .out) : nil], value)
+        }
+        try vault.write("Atlas.md", "---\ntags: [type/project]\nowner: Bea Moss\n---\n")
+        let owner = RelationGroup.Written(relation: "owner", side: .out)
+        XCTAssertEqual(editor("Atlas.md").replacements()(owner), "Bea Moss")
+        XCTAssertEqual(try editor("Atlas.md").add(owner, to: try end("Ada Lane.md")).notice, "Replaced “Bea Moss” in the properties of “Atlas”")
+    }
+
+    func testTheSameNameAgainKeepsTheRelation() throws {
+        let before = "---\nowner: \"[[Ada]]\"\n---\n"
+        try vault.write("Atlas.md", before)
+        try vault.write("Ada.md", "x\n")
+        let owner = RelationGroup.Written(relation: "owner", side: .out)
+        _ = try editor("Atlas.md").change(owner, to: .init(relation: "Owner", side: .out), for: try end("Ada.md"))
+        XCTAssertEqual(try vault.text("Atlas.md"), before)
+    }
+
+    func testPropertiesKoreKeepsAreNoRelations() throws {
+        try vault.write("Atlas.md", "---\ndate: \"[[2026-01-02]]\"\nowner: \"[[Ada]]\"\n---\n")
+        try vault.write("Ada.md", "x\n")
+        XCTAssertEqual(vault.vault.relationCounts().map(\.name), ["owner"])
+        XCTAssertThrowsError(try editor("Atlas.md").add(.init(relation: "date", side: .out), to: try end("Ada.md")))
     }
 
     func testTurnsARelationAroundAndBack() throws {
@@ -131,6 +165,8 @@ final class RelationSuggestionTests: XCTestCase {
         XCTAssertEqual(titles("own"), ["Owner", "Owner of", "New: Own", "New: Linked as own"])
         XCTAssertEqual(titles("Owner"), ["Owner", "Owner of"])
         XCTAssertEqual(titles("tags"), [])
+        XCTAssertEqual(RelationChoice.matching("", used: used, center: "Atlas", except: .init(relation: "owner", side: .out)).map(\.title), ["Related", "Owner of"])
+        XCTAssertEqual(RelationChoice.matching("supersedes", used: [(name: "supersedes", count: 1)], center: "Atlas").map(\.title), ["Replaces", "Replaced by"])
         XCTAssertEqual(RelationChoice.refusal(of: "tags", used: used), "Kore already uses \u{201C}tags\u{201D}. Pick another name.")
         XCTAssertNil(RelationChoice.refusal(of: "own", used: used))
     }

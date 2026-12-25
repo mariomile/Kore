@@ -20,7 +20,8 @@ final class NearGraphPageFlowUITests: KoreFlowTestCase {
 
     func testWalkingAroundANoteAndNamingARelation() {
         for theme in ["light", "dark"] {
-            let app = launch(["-kore.mac.theme", theme, "-kore.mac.localGraph.depth", "1"]), home = "Atlasflow \(theme)"
+            let app = launch(["-kore.mac.theme", theme, "-kore.mac.localGraph.depth", "1",
+                              "-kore.mac.localGraph.tags", "NO", "-kore.mac.graphDaily", "NO"]), home = "Atlasflow \(theme)"
             quickOpen(app, home)
             app.buttons["More"].firstMatch.click()
             app.popovers.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Graph'")).firstMatch.click()
@@ -43,12 +44,12 @@ final class NearGraphPageFlowUITests: KoreFlowTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 5))
             shot(app, "graph-relation-\(theme)")
             field.typeText("\r")
-            sleep(1)
-            XCTAssertTrue(field.waitForExistence(timeout: 10), "then which note")
-            field.typeText("Cityflow \(theme)")
+            let which = app.popovers.textFields["Sponsor: which note?"].firstMatch
+            XCTAssertTrue(which.waitForExistence(timeout: 10), "then which note")
+            which.typeText("Cityflow \(theme)")
             sleep(1)
             shot(app, "graph-note-\(theme)")
-            field.typeText("\r")
+            which.typeText("\r")
             waits("the relation is in the note's properties") { self.file(home).contains("sponsor") && self.file(home).contains("[[Cityflow \(theme)]]") }
             XCTAssertTrue(app.buttons["Sponsor: add another"].firstMatch.waitForExistence(timeout: 10), "and in the list")
             sleep(1)

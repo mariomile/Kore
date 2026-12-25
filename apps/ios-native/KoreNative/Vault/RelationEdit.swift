@@ -24,13 +24,18 @@ enum RelationEdit {
 
     /// Names with a job of their own in Kore, on top of `NoteField.reserved`.
     private static let kept: Set<String> = ["type", "date", "created", "updated", "status"]
+    private static let reservedKeys = Set(kept.union(NoteField.reserved).map(Relation.key))
 
     /// Why `name` can't be a relation's; nil when it can.
     static func refusal(of name: String) -> Refusal? {
         let key = NoteField.key(for: name)
         guard !key.isEmpty, name.wholeMatch(of: /[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]*/) != nil else { return .badName }
-        return kept.union(NoteField.reserved).contains(where: { Relation.key($0) == Relation.key(name) }) ? .reserved(name) : nil
+        return isReserved(name) ? .reserved(name) : nil
     }
+
+    /// Whether Kore keeps the property for itself: never offered as a
+    /// relation, even when a note has a link there.
+    static func isReserved(_ name: String) -> Bool { reservedKeys.contains(Relation.key(name)) }
 
     /// The property of `text` that `relation` is written under, whatever its
     /// capitals and dashes, exactly as spelled there.
@@ -38,10 +43,11 @@ enum RelationEdit {
         NoteText.frontmatterValues(text).first { Relation.key(unquoted($0.key)) == Relation.key(relation) }?.key
     }
 
-    /// The links a relation holds, by their targets as written.
-    static func targets(of relation: String, in text: String) -> [String] {
-        guard let key = storedKey(of: relation, in: text), let entries = try? entries(of: key, in: text) else { return [] }
-        return entries.compactMap(target)
+    /// What a relation holds, one entry per link or name, nothing when `text`
+    /// has no such property. Throws when it holds more than that, so a text is
+    /// never taken for an empty property.
+    static func entries(under relation: String, in text: String) throws -> [String] {
+        try storedKey(of: relation, in: text).map { try entries(of: $0, in: text) } ?? []
     }
 
     /// `text` with `link` (`[[Ada]]`) under `relation`: after what is there,
@@ -49,9 +55,10 @@ enum RelationEdit {
     /// nothing changes. `isSame` tells whether a target already names the note.
     static func adding(_ link: String, under relation: String, single: Bool, in text: String, isSame: (String) -> Bool) throws -> String? {
         let stored = storedKey(of: relation, in: text)
+        if isReserved(relation) { throw Refusal.reserved(relation) }
         if stored == nil, let refusal = refusal(of: relation) { throw refusal }
         let key = stored ?? NoteField.key(for: relation)
-        let entries = try stored.map { try self.entries(of: $0, in: text) } ?? []
+        let entries = try entries(under: relation, in: text)
         if entries.contains(where: { target($0).map(isSame) == true }) && (!single || entries.count == 1) { return nil }
         let value: FrontmatterValue = single || entries.isEmpty ? .string(link) : .list(entries + [link])
         return NoteText.settingProperty(text, key: key, value: value)
@@ -87,8 +94,8 @@ enum RelationEdit {
         }
     }
 
-    /// The target of an entry that is a link.
-    private static func target(_ entry: String) -> String? {
+    /// The target of an entry that is a link; nil for a name in plain text.
+    static func target(_ entry: String) -> String? {
         guard entry.wholeMatch(of: anyLink) != nil else { return nil }
         let inside = entry.dropFirst(2).dropLast(2)
         return inside.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first.map { $0.trimmingCharacters(in: .whitespaces) }

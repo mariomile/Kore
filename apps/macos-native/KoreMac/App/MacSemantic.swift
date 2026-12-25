@@ -9,11 +9,6 @@ enum MacSemantic {
     /// the task ends when they are ready.
     @discardableResult
     @MainActor static func update(_ store: VaultStore) -> Task<Void, Never> {
-        let root = store.vault.root
-        let all = store.notes
-        return Task.detached(priority: .utility) {
-            guard SemanticPrefs.enabled else { return }
-            await SemanticIndex.shared.update(SemanticExclusions.indexed(all, root: root), root: root)
-        }
+        Task(priority: .utility) { await store.readForMeaning() }
     }
 }

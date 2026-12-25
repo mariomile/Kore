@@ -7,7 +7,11 @@ extension VaultTools {
     /// text; empty when there are none.
     func followList(_ path: String) -> String {
         let picks = vault.notesToFollow(from: path, allowPrivate: allowPrivate).filter { !hidden($0.path) }
-        return picks.isEmpty ? "" : "\n\nNotes to follow:\n" + picks.map { "- \($0.path): \($0.why)" }.joined(separator: "\n")
+        return picks.isEmpty ? "" : "\n\nNotes to follow:\n" + picks.map { "- \($0.path): \($0.why)" + changed($0.path) }.joined(separator: "\n")
+    }
+
+    private func changed(_ path: String) -> String {
+        vault.indexed(path).map { ", changed \($0.note.modified.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()))" } ?? ""
     }
 
     func neighborhood(of reference: String, relation: String?, limit: Int) throws -> Output {
@@ -17,7 +21,8 @@ extension VaultTools {
         var paths: [String] = []
         var parts: [String] = []
         for group in vault.surroundings(of: path)?.groups ?? [] where relation.map({ group.isRelation($0) }) ?? true {
-            let notes = group.members.compactMap(\.linked).filter { !hidden($0.id) }.prefix(left)
+            // `hidden` reads the file, so only those that may be shown are asked about.
+            let notes = Array(group.members.lazy.compactMap(\.linked).filter { (allowPrivate || !$0.isPrivate) && !hidden($0.id) }.prefix(left))
             guard !notes.isEmpty else { continue }
             left -= notes.count
             paths += notes.map(\.id)

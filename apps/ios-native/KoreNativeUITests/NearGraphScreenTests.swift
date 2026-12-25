@@ -88,8 +88,9 @@ final class NearGraphScreenTests: XCTestCase {
         shot("relation")
         field.typeText("owner")
         button("Owner").tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "then which note")
-        field.typeText("Ada")
+        let which = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Which note?'")).firstMatch
+        XCTAssertTrue(which.waitForExistence(timeout: 5), "then which note")
+        which.typeText("Ada")
         let found = app.buttons.matching(identifier: "relation.row").firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: 5))
         shot("note")

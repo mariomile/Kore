@@ -46,12 +46,6 @@ struct ForceLayout: Sendable {
         self.edges = edges
     }
 
-    /// Runs to rest (a local graph, a small vault), at most `limit` ticks.
-    mutating func settle(limit: Int = 600) {
-        var ticks = 0
-        while !settled && ticks < limit { tick(); ticks += 1 }
-    }
-
     mutating func tick() {
         let n = x.count
         guard n > 0, !settled else { return }

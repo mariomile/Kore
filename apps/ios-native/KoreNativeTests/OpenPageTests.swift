@@ -122,5 +122,6 @@ extension NoteKeyCase {
         ("- Trip", NoteKeyCase("a pick 4", "- Trip\n  - One\n  /code‸\n- Next", .pick(.code), gives: "- Trip\n  - One\n  ```\n  ‸\n  ```\n- Next")),
         ("- Trip", NoteKeyCase("a pick 5", "- Trip\n  a /link‸\n", .pick(.link), gives: "- Trip\n  a [[‸]]\n")),
         ("## Plan", NoteKeyCase("a section 1", "a\n\n## Plan\n- b‸\n\n## Next\n", .enter, gives: "a\n\n## Plan\n- b\n- ‸\n\n## Next\n")),
+        ("## Plan", NoteKeyCase("a section 2", "a\n\n## ‸Plan\n- b\n", .enter, gives: "a\n\n## ‸Plan\n- b\n")),
     ]
 }

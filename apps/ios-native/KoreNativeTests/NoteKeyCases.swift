@@ -89,6 +89,7 @@ struct NoteKeyCase {
         NoteKeyCase("RET-41", "- a‸", .lineBreak, gives: "- a\n  ‸"),
         NoteKeyCase("RET-41 a task", "- [ ] a‸b", .lineBreak, gives: "- [ ] a\n      ‸b"),
         NoteKeyCase("RET-41 twice", "- a‸", .lineBreak, .type("b"), .lineBreak, gives: "- a\n  b\n  ‸"),
+        NoteKeyCase("RET-41 a heading", "a\n\n# ‸Plan", .lineBreak, gives: "a\n\n\n# ‸Plan"),
         NoteKeyCase("RET-41 words", "a‸", .lineBreak, gives: "a\n‸"),
         NoteKeyCase("RET-42", "- ⟦a⟧b", .enter, gives: "- \n- ‸b"),
         NoteKeyCase("LST-04", "5. a‸", .enter, gives: "5. a\n6. ‸"),

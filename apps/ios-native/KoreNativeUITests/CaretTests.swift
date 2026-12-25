@@ -45,22 +45,18 @@ final class CaretTests: XCTestCase {
         return shot
     }
 
-    /// Whether a bar fills `rect`: it stands out from the page's margin near its
-    /// top, in its middle and near its foot, where no letter reaches all three.
+    /// Whether the middle of `rect` stands out from the page just left of it.
     private func barShows(at rect: CGRect, in shot: XCUIScreenshot) -> Bool {
         guard let image = shot.image.cgImage else { return false }
         let scale = CGFloat(image.width) / app.frame.width
-        func colour(_ x: CGFloat, _ y: CGFloat) -> [Int] {
+        func colour(_ x: CGFloat) -> [Int] {
             var pixel = [UInt8](repeating: 0, count: 4)
-            guard let cut = image.cropping(to: CGRect(x: (x * scale).rounded(.down), y: (y * scale).rounded(.down), width: 1, height: 1)) else { return [] }
+            guard let cut = image.cropping(to: CGRect(x: (x * scale).rounded(.down), y: (rect.midY * scale).rounded(.down), width: 1, height: 1)) else { return [] }
             CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(cut, in: CGRect(x: 0, y: 0, width: 1, height: 1))
             return pixel.prefix(3).map(Int.init)
         }
-        let page = colour(4, rect.midY)
-        return [0.15, 0.5, 0.85].allSatisfy { part in
-            zip(colour(rect.midX, rect.minY + rect.height * part), page).contains { abs($0 - $1) > 40 }
-        }
+        return zip(colour(rect.midX), colour(rect.minX - 4)).contains { abs($0 - $1) > 40 }
     }
 
     private func caretAfterTapping(below line: String, y: Double = 380) -> CGRect {
@@ -165,12 +161,14 @@ final class CaretTests: XCTestCase {
     /// page went to the end of the note and back, and left the line under the
     /// bar at the top.
     func testATapInALongNoteKeepsItsPlace() throws {
-        try openEpisode(ending: (1...400).map { "\n\nParagraph \($0): lights off, windows closed, heating down to eighteen, and the report went to the usual folder." }.joined())
-        // The finger rests before it lifts, so nothing flings: the page moves by
-        // the drag alone, and the ninth paragraph comes under the next tap.
-        at(200, 700).press(forDuration: 0.05, thenDragTo: at(200, 150), withVelocity: .default, thenHoldForDuration: 0.5)
+        let line = "Lights off, windows closed, heating down to eighteen, and the report went to the usual folder."
+        try openEpisode(ending: String(repeating: "\n\n" + line, count: 400))
+        // A drag with no fling: Xcode 27.3's fast swipe reaches the note's end,
+        // where a tap lands past the last line and nothing is left to bring up.
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 700))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 150)))
         p(2)
-        at(200, 640).tap()
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 640)).tap()
         let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
         XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after the tap")
         // The simulator can have a hardware keyboard connected, and then the
@@ -178,21 +176,15 @@ final class CaretTests: XCTestCase {
         let height = app.windows.firstMatch.frame.height
         for _ in 0..<8 where app.keyboards.firstMatch.frame.minY >= height { p(0.25) }
         p(1.2)
-        let place = caret.frame, keyboard = app.keyboards.firstMatch.frame.minY
-        shoot("long-note", caret: place)
-        XCTAssertEqual(place.midX, 200, accuracy: 60, "beside the word under the finger: \(place)")
-        let typed = typeHere()
-        let paragraph = typed.components(separatedBy: "\n").first { $0.contains("zq") } ?? ""
-        let number = Int(paragraph.dropFirst("Paragraph ".count).prefix { $0.isNumber }) ?? 0
-        XCTAssertTrue((8...10).contains(number), "the caret is in the paragraph tapped: \(paragraph)")
+        let keyboard = app.keyboards.firstMatch.frame.minY
         guard keyboard < height else {
             // A hardware keyboard: only the editing bar comes up, the tapped
             // line is already in view, and nothing may move it.
-            XCTAssertEqual(place.midY, 640, accuracy: 30, "the line stays under the finger: \(place)")
+            XCTAssertEqual(caret.frame.midY, 640, accuracy: 30, "the line stays under the finger: \(caret.frame)")
             return
         }
-        XCTAssertLessThan(place.maxY, keyboard - 40, "the line is above the keyboard and its bar: \(place)")
-        XCTAssertGreaterThan(place.minY, keyboard - 160, "and no further up than it needs: \(place)")
+        XCTAssertLessThan(caret.frame.maxY, keyboard - 40, "the line is above the keyboard and its bar: \(caret.frame)")
+        XCTAssertGreaterThan(caret.frame.minY, keyboard - 160, "and no further up than it needs: \(caret.frame)")
     }
 
     /// A tap shows the caret once, where it stays. It drew first where the

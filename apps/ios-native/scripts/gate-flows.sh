@@ -1,5 +1,5 @@
 # Sourced by release-gate.sh and quick-gate.sh, which set `here`, `heavy`,
-# `udid` and `work`: the flows both run on the real app.
+# `udid` and `work` and stand in `here`: the flows both run on the real app.
 
 # The editor's own flows: selecting words and blocks, the caret, holds, swipes
 # and drags. They judge what a gesture does, so one look is enough.
@@ -28,11 +28,11 @@ run_flows() {
   echo "gate: $name ($look, $count tests)"
   # A fresh app too: a demo or a test run can leave a made-up Kore Cloud
   # connection in the simulator's keychain, and Settings then shows other pages.
-  rm -rf "$work/vault"
-  python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
   xcrun simctl bootstatus "$udid" -b > /dev/null
   xcrun simctl uninstall "$udid" app.kore.native.proto
   xcrun simctl keychain "$udid" reset
+  rm -rf "$work/vault"
+  python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
   TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$look" \
     "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
     -derivedDataPath build-ui -configuration Release "$@" > "$log" 2>&1 \

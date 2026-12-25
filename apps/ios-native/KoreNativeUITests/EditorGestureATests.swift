@@ -1,8 +1,7 @@
 import XCTest
 
-/// Matrix rows (bench/editor-use-cases.md) SEL, CAR, KBD that need a real
-/// gesture or key from the system: taps, double and triple taps, a long
-/// press, the arrows on a hardware keyboard, the
+/// Matrix rows (bench/editor-use-cases.md) SEL and KBD that need a real
+/// gesture from the system: taps, double and triple taps, a long press, the
 /// keyboard showing, the daily pager. What the gesture selected is read back
 /// by typing over it and reading the note's file.
 ///

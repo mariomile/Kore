@@ -17,7 +17,7 @@ final class CaretTests: XCTestCase {
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
     private var today: String {
-        "\(vault)/daily/\(Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)).md"
+        "\(vault)/daily/\(Date.now.localDay).md"
     }
     private func write(_ text: String) { try? text.write(toFile: today, atomically: true, encoding: .utf8) }
 

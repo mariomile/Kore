@@ -158,11 +158,22 @@ extension CloudClient: CloudFileAPI {}
 actor CloudFileSyncEngine {
     private static let page = 200
     private static let maxPushRounds = 3
+    /// Files on their way at the same time: on a slow line most of a small
+    /// file's time is waiting for the answer.
+    private static let lanes = 4
+    /// What those files may weigh together; a heavier one travels alone. Files
+    /// that share a slow line all end late, and an app closed before that keeps
+    /// none of them.
+    private static let laneBytes = 2 << 20
 
     private let cloud: CloudFileAPI
     private let vault: Vault
     private let state: CloudFileState
     private var pending = Set<String>()
+    /// Blobs on their way up, by hash.
+    private var uploads: [String: Task<Void, Error>] = [:]
+    /// The file the last pull stopped at: it could not come.
+    private var stuck: String?
     /// Whether this engine compared the whole disk with what was agreed.
     private var scanned = false
     /// The user's yes to the pause shown: to these paths leaving this device,
@@ -330,6 +341,55 @@ actor CloudFileSyncEngine {
         touched.insert(path)
     }
 
+    // MARK: Transfers
+
+    /// Runs `transfer` for every item, a few at a time, and gives each answer
+    /// to `take` in the items' own order. A failure waits its turn too, so
+    /// what comes before it lands as if they had travelled one by one.
+    private func inOrder<Item: Sendable, Value: Sendable>(
+        _ items: [Item], lanes: Int = lanes, size: (Item) -> Int,
+        _ transfer: @escaping @Sendable (Item) async throws -> Value,
+        take: (Item, Result<Value, Error>) async throws -> Void
+    ) async throws {
+        try await withThrowingTaskGroup(of: (Int, Result<Value, Error>).self) { group in
+            var underway: [Int: Int] = [:]
+            var arrived: [Int: Result<Value, Error>] = [:]
+            var next = 0
+            for (turn, item) in items.enumerated() {
+                while next < items.count, next < turn + lanes {
+                    let index = next, coming = items[next], bytes = size(coming)
+                    guard underway.isEmpty || underway.values.reduce(bytes, +) <= Self.laneBytes else { break }
+                    underway[index] = bytes
+                    next += 1
+                    group.addTask { (index, await Self.answer(transfer, coming)) }
+                }
+                while arrived[turn] == nil, let (index, result) = try await group.next() { arrived[index] = result }
+                guard let result = arrived.removeValue(forKey: turn) else { throw CancellationError() }
+                try await take(item, result)
+                underway[turn] = nil
+            }
+        }
+    }
+
+    /// One transfer and how it went, on its own for the reason
+    /// `CloudSyncEngine.answer` gives.
+    private static func answer<Item: Sendable, Value: Sendable>(
+        _ transfer: @Sendable (Item) async throws -> Value, _ item: Item
+    ) async -> Result<Value, Error> {
+        do { return .success(try await transfer(item)) } catch { return .failure(error) }
+    }
+
+    /// Two files with the same bytes send them once: Kore Cloud takes one
+    /// write of a blob at a time.
+    private func upload(_ hash: String, _ bytes: Data) async throws {
+        if let underway = uploads[hash] { return try await underway.value }
+        let cloud = cloud
+        let upload = Task { try await cloud.uploadBlob(hash, bytes) }
+        uploads[hash] = upload
+        defer { uploads[hash] = nil }
+        try await withTaskCancellationHandler { try await upload.value } onCancel: { upload.cancel() }
+    }
+
     // MARK: Push
 
     private struct Outgoing { var write: CloudFileWrite; let modifiedMs: Int64 }
@@ -351,7 +411,7 @@ actor CloudFileSyncEngine {
             state.remember(path, base)
             return .nothing
         }
-        try await cloud.uploadBlob(local.hash, local.bytes)
+        try await upload(local.hash, local.bytes)
         return .send(Outgoing(write: CloudFileWrite(path: path, hash: local.hash, size: local.bytes.count, baseVersion: base?.version ?? 0), modifiedMs: local.modifiedMs))
     }
 
@@ -431,8 +491,8 @@ actor CloudFileSyncEngine {
 
     private func push(_ paths: [String]) async throws {
         var writes: [Outgoing] = []
-        for path in paths.sorted() {
-            switch try await outgoing(path) {
+        try await inOrder(paths.sorted(), size: { stat($0)?.size ?? 0 }, { try await self.outgoing($0) }) { path, found in
+            switch try found.get() {
             case .send(let write): writes.append(write)
             case .nothing: state.clearRefusal(path) // nothing left to send: no longer waiting
             case .kept(let reason): state.refuse(path, reason)
@@ -492,7 +552,29 @@ actor CloudFileSyncEngine {
 
     // MARK: Pull
 
-    private func apply(_ change: CloudFileChange) async throws {
+    /// Lands a page's files, a few on their way at once. Up to the one the last
+    /// pull stopped at they go one by one: while it can't come, the ones after
+    /// it would be fetched again at every sync.
+    private func land(_ updates: [CloudFileChange]) async throws {
+        let alone = updates.firstIndex { $0.path == stuck }.map { $0 + 1 } ?? 0
+        for (part, lanes) in [(updates.prefix(alone), 1), (updates.dropFirst(alone), Self.lanes)] {
+            try await inOrder(Array(part), lanes: lanes, size: \.size, { try await self.bytesAhead(for: $0) }) { change, bytes in
+                do { try await apply(change, ahead: bytes.get()) } catch { stuck = change.path; throw error }
+                if stuck == change.path { stuck = nil }
+            }
+        }
+    }
+
+    /// The bytes `change` will ask for, fetched ahead of its turn. Nil when
+    /// it may need none: `apply` finds out, and fetches them itself.
+    private func bytesAhead(for change: CloudFileChange) async throws -> Data? {
+        guard let hash = change.hash, state.synced(change.path)?.version ?? 0 < change.version,
+              stat(change.path)?.size != change.size else { return nil }
+        return try await fetch(hash)
+    }
+
+    /// `ahead`: its bytes, when `bytesAhead` fetched them.
+    private func apply(_ change: CloudFileChange, ahead: Data? = nil) async throws {
         let base = state.synced(change.path)
         if let base, base.version >= change.version { return } // this iPhone's own write coming back
         if isOwnDeletion(change) { return }
@@ -526,7 +608,8 @@ actor CloudFileSyncEngine {
         }
         // Asked again once the bytes are here: the file may have changed
         // while they were on their way.
-        let bytes = try await fetch(hash)
+        let bytes: Data
+        if let ahead { bytes = ahead } else { bytes = try await fetch(hash) }
         try vault.writing(change.path) {
             if isMine() {
                 // Changed here too: both stay, and the next push sends both.
@@ -598,7 +681,7 @@ actor CloudFileSyncEngine {
                 if !page.more { break }
                 continue
             }
-            for change in updates { try await apply(change) }
+            try await land(updates)
             if removals.isEmpty, twins.isEmpty {
                 state.setCursor(cursor)
                 state.save()

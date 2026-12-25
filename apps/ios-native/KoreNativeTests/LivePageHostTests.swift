@@ -9,7 +9,7 @@ import XCTest
     private var stage: Stage!
 
     override func setUp() async throws { stage = try Stage() }
-    override func tearDown() async throws { stage = nil }
+    override func tearDown() async throws { stage.close(); stage = nil }
 
     private let people = ["People/Ada.md": PageVault.person("Ada"), "People/Leo.md": PageVault.person("Leo")]
     private func page(_ script: String, reads: String = #"{"types":["person"]}"#, changes: String = "{}") -> String {
@@ -195,8 +195,16 @@ import XCTest
 
     func testAPageThatNeverStopsAskingIsLetGo() async throws {
         let vault = try PageVault(people)
-        let host = try stage.open(page("const go = () => kore.notes({ type: 'person' }).then(go, go); go()"), in: vault)
-        await until("Kore stops it", within: 40, every: 1) { host.beat(); return host.phase == .stopped }
+        // More at once than Kore takes, so that some are always turned down
+        // and some always wait for their answer.
+        let seat = stage.seat(page("const go = () => kore.notes({ type: 'person' }).then(go, go); for (let one = 0; one < 40; one++) go()"), in: vault)
+        seat.resume()
+        weak let view = seat.host?.view
+        XCTAssertNotNil(view)
+        if let view { stage.add(view) }
+        await until("Kore stops it", within: 40, every: 1) { seat.host?.beat(); return seat.isStopped }
+        stage.clear()
+        await until("its web view is gone, and its questions with it", within: 40) { view == nil }
     }
 
     func testAPageWhoseProcessEndsWaitsToBeOpenedAgain() async throws {
@@ -320,6 +328,18 @@ private extension LivePageHost {
     func add(_ view: UIView) { view.frame = frame; floor.addSubview(view) }
     #endif
     func clear() { floor.subviews.forEach { $0.removeFromSuperview() } }
+
+    /// A window on screen outlives whoever made it, and its pages would run
+    /// through every test after this one.
+    func close() {
+        clear()
+        #if os(macOS)
+        window.close()
+        #else
+        window.isHidden = true
+        window.windowScene = nil
+        #endif
+    }
 
     func open(_ html: String, in vault: PageVault) throws -> LivePageHost {
         guard case .live(let manifest) = LivePageFile(html: html) else { throw URLError(.cannotParseResponse) }

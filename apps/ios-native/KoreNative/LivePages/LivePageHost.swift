@@ -79,6 +79,9 @@ import WebKit
     private static let answersPerBeat = 60, answeringPerBeat = 1.0
     /// More questions than this at once is a page gone wrong.
     private static let asksLimit = 32
+    /// What each further answer waits for once a page asks without rest: left
+    /// to itself it would fill the main thread until `beat` stops it.
+    private static let breather = Duration.milliseconds(100)
     /// The picture is taken again at most this often.
     private static let pictureEvery: TimeInterval = 10
     /// Where Kore's own scripts run: on the same page, out of its reach.
@@ -316,17 +319,28 @@ import WebKit
     // MARK: Questions
 
     fileprivate func asked(_ json: String, _ reply: @escaping @MainActor (Any?, String?) -> Void) {
-        guard asking < Self.asksLimit else { reply(LivePageDoor.json(refusing: .malformed("too many questions at once")), nil); return }
+        guard asking < Self.asksLimit else {
+            answers += 1
+            Task {
+                try? await Task.sleep(for: Self.breather)
+                reply(LivePageDoor.json(refusing: .malformed("too many questions at once")), nil)
+            }
+            return
+        }
         asking += 1
         let today = NoteTemplates.isoDay(Date())
         // Kore's own look at the hand, not the page's word for it; now, since
         // the question may wait its turn.
         let hand = touch.at.timeIntervalSinceNow > -1 ? touch.press : nil
-        asks.async { [door] in
+        // No question holds the host: a page that always has one open would
+        // go on for good after Kore let go of it.
+        asks.async { [weak self, door] in
             let began = Date()
             let answer = door.reply(to: json, today: today)
             let took = Date().timeIntervalSince(began)
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
+                if self.map({ $0.answers > Self.answersPerBeat }) == true { try? await Task.sleep(for: Self.breather) }
+                guard let self else { reply(nil, "Kore closed this page"); return }
                 self.asking -= 1
                 self.answers += 1
                 self.answering += took

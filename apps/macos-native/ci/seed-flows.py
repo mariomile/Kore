@@ -342,3 +342,14 @@ for theme, day in (("light", "2025-03-04"), ("dark", "2025-03-05")):
     (root / f"Tideflow log {theme}.md").write_text(f"# Tideflow log {theme}\n\n" + "".join(f"Tide {n}, nothing to report.\n\n" for n in range(1, 81)) + f"High water moved [[{home}]] by a week.\n")
     (root / "daily" / f"{day}.md").write_text(f"# {day}\n\nWalked the quay with [[{home}]] in hand.\n")
     (root / f"Sailflow letter {theme}.md").write_text(f"# Sailflow letter {theme}\n\nThe moorflow plan {theme} is ready to sign.\n")
+
+# TEMPORARY: which pages paint, and in which frame (testZDiagnoseFrames).
+SANDBOX = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms"
+for name, body in {
+    "Diag tag kore": '<iframe src="https://getkore.xyz/" title="Kore" width="600" height="320"></iframe>',
+    "Diag tag example": '<iframe src="https://example.com/" title="Example" width="600" height="320"></iframe>',
+    "Diag fence example": '```embed\n<p>Control</p><iframe src="https://example.com/" width="600" height="260"></iframe>\n```',
+    "Diag fence sandbox kore": f'```embed\n<p>Control</p><iframe src="https://getkore.xyz/" sandbox="{SANDBOX}" width="600" height="260"></iframe>\n```',
+}.items():
+    (root / f"{name}.md").write_text(f"# {name}\n\n{body}\n\nThe end.\n")
+print("DIAG example.com:", subprocess.run(["curl", "-si", "--max-time", "20", "https://example.com/"], capture_output=True, text=True).stdout)

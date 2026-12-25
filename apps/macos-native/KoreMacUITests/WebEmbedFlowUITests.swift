@@ -61,6 +61,21 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue((app.textViews.firstMatch.value as? String ?? "").contains("<iframe src=\"https://example.com/\" title=\"Harbour map\""), "the tag is the note's own text")
     }
 
+    // TEMPORARY: which pages paint, and in which frame.
+    func testZDiagnoseFrames() {
+        let app = launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30))
+        for name in ["Diag tag kore", "Diag tag example", "Diag fence example", "Diag fence sandbox kore"] {
+            quickOpen(app, name)
+            let show = app.buttons["Show"].firstMatch
+            guard show.waitForExistence(timeout: 20) else { print("DIAG \(name): no Show"); continue }
+            show.click()
+            sleep(12)
+            print("DIAG \(name): inks \(inks(in: app.webViews.firstMatch)) frame \(app.webViews.firstMatch.frame)")
+            shot(app, name.lowercased().replacingOccurrences(of: " ", with: "-"))
+        }
+    }
+
     func testAPrivateNoteLocksItsEmbeds() {
         // CI seeds "Private embed flow": `private: true` with an HTML fence.
         let app = launch()

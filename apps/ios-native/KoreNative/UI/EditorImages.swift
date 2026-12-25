@@ -264,6 +264,14 @@ final class EditorImages {
         }
     }
 
+    /// The picture in a file, upright, with the pixels to fit in `room`, or
+    /// all its own when it has fewer.
+    static func decode(_ url: URL, fitting room: CGSize) -> UIImage? {
+        guard let size = headerSize(url) else { return nil }
+        let fit = min(1, room.width / size.width, room.height / size.height)
+        return decode(url, maxPixels: (max(size.width, size.height) * fit).rounded(.up))
+    }
+
     private static func decode(_ url: URL, maxPixels: CGFloat) -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [

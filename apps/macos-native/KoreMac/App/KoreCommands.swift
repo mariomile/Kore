@@ -33,7 +33,7 @@ struct KoreCommands: Commands {
             // Here and not in .saveItem: macOS 27 never shows that group, and
             // its own Close, the window's, stands there on ⌘W.
             Button(session.tabs[session.active].isSplit ? "Close Pane" : "Close Tab") {
-                if let window = NSApp.keyWindow, window.identifier?.rawValue.hasPrefix("main") != true {
+                if let window = NSApp.keyWindow, !CloseKey.holdsTabs(window) {
                     window.performClose(nil)
                 } else {
                     session.closeActiveTab()
@@ -151,5 +151,29 @@ extension PaneTree.Side {
         case .bottom: .downArrow
         }
         return KeyboardShortcut(arrow, modifiers: [.command, .option])
+    }
+}
+
+/// ⌘W in the window with the tabs is the pane's or the tab's. macOS 27 keeps a
+/// Close of its own on those keys and gives them to that one, which closes the
+/// window, so Kore takes them before the menus do.
+@MainActor
+enum CloseKey {
+    private static var monitor: Any?
+
+    static func install() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard isClose(event), let window = NSApp.keyWindow, holdsTabs(window), let session = MacSession.current else { return event }
+            session.closeActiveTab()
+            return nil
+        }
+    }
+
+    static func holdsTabs(_ window: NSWindow) -> Bool { window.identifier?.rawValue.hasPrefix("main") == true }
+
+    static func isClose(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command
+            && event.charactersIgnoringModifiers?.lowercased() == "w"
     }
 }

@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
+        CloseKey.install()
         FrameMeter.shared.install()
         MainThreadWatch.shared.install()
         SystemReports.shared.start()

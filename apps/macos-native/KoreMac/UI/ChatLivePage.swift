@@ -70,7 +70,7 @@ struct ChatPageCard: View {
         }
         .buttonStyle(.korePlain)
         .disabled(card?.isGone == true)
-        .onHover { hovering = $0 && card?.isGone != true }
+        .onPointer { hovering = $0 && card?.isGone != true }
         .reading($card, of: path, in: store)
         .accessibilityLabel([entry.name, card?.says].compactMap(\.self).joined(separator: ", "))
         .accessibilityIdentifier("chat.page")

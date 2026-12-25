@@ -172,10 +172,10 @@ struct TaskEditor: View {
             Text("Edit task").font(MacTokens.headline).foregroundStyle(MacTokens.text)
             TextField("Task", text: $words).textFieldStyle(.roundedBorder).font(MacTokens.row)
             HStack(spacing: MacTokens.space3) {
-                Toggle("Due", isOn: $hasDue).toggleStyle(.switch).controlSize(.small)
+                Toggle("Due", isOn: $hasDue).toggleStyle(.kore).controlSize(.small)
                 if hasDue {
                     DatePicker("", selection: $due, displayedComponents: .date).labelsHidden()
-                    Toggle("Time", isOn: $hasTime).toggleStyle(.switch).controlSize(.small)
+                    Toggle("Time", isOn: $hasTime).toggleStyle(.kore).controlSize(.small)
                     if hasTime { DatePicker("", selection: $time, displayedComponents: .hourAndMinute).labelsHidden() }
                 }
                 Spacer(minLength: 0)

@@ -75,14 +75,13 @@ enum TauriFiles {
     private static func mergeVaultSettings(_ source: URL, into root: URL) throws -> Bool {
         let target = root.appending(path: ConnectorSettingsStore.vaultFile)
         guard FileManager.default.fileExists(atPath: target.path(percentEncoded: false)),
-              let here = try? ConnectorSettingsStore.readVaultFile(root: root),
+              (try? ConnectorSettingsStore.readVaultFile(root: root)) != nil,
               let old = try? ConnectorSettingsStore.readVaultFile(root: source.deletingLastPathComponent()) else { return false }
-        let merged = here.merging(old) { mine, theirs in
-            guard let mine = mine as? [String: Any], let theirs = theirs as? [String: Any] else { return mine }
-            return mine.merging(theirs) { mine, _ in mine }
-        }
-        if !(merged as NSDictionary).isEqual(to: here) {
-            try (JSONText.stringify(merged) + "\n").write(to: target, atomically: true, encoding: .utf8)
+        try ConnectorSettingsStore.updateVaultFile(root: root) { here in
+            here.merge(old) { mine, theirs in
+                guard let mine = mine as? [String: Any], let theirs = theirs as? [String: Any] else { return mine }
+                return mine.merging(theirs) { mine, _ in mine }
+            }
         }
         return true
     }

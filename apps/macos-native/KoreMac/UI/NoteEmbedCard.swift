@@ -65,24 +65,25 @@ struct MacNoteEmbedCard: View {
             if NSEvent.modifierFlags.contains(.command), let note, note.path != sourcePath { session.go(.note(note.path)) } else { actions.edit() }
         }
         .contextMenu {
-            if let note, note.path != sourcePath { Button("Open \(label)") { session.go(.note(note.path)) } }
-            Button("Edit as typed") { actions.edit() }
-            Divider()
-            Button("Remove from note", role: .destructive) { actions.remove() }
+            MenuItems(items: MenuAction.groups(
+                opened(note) + [.button("Edit as typed", icon: "Pencil") { actions.edit() }],
+                [.button("Remove from note", icon: "Trash", destructive: true) { actions.remove() }]))
         }
         .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { onHeight($0) }
         .frame(maxHeight: .infinity, alignment: .top)
         .environment(\.openURL, OpenURLAction { url in
-            guard url.scheme == "kore-note" else {
-                session.openWeb(url, flip: NSEvent.modifierFlags.contains(.option))
-                return .handled
-            }
-            session.openLink(url.host(percentEncoded: false).map { $0 + url.path(percentEncoded: false) } ?? url.path(percentEncoded: false))
+            session.openReadLink(url)
             return .handled
         })
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Embed \(label)")
         .task(id: "\(note?.path ?? "")#\(embed.heading ?? "")#\(store.revision)") { await load(note) }
+    }
+
+    /// Its note, unless it is this one.
+    private func opened(_ note: NoteSummary?) -> [MenuAction] {
+        guard let note, note.path != sourcePath else { return [] }
+        return [.button("Open \(label)", icon: "ArrowRight") { session.go(.note(note.path)) }]
     }
 
     private var label: String { embed.heading.map { "\(embed.target) #\($0)" } ?? embed.target }

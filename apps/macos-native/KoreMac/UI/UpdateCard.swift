@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The update card at the foot of the sidebar (Captoo's, Mario 2026-12-18):
-/// the release's picture, "Kore Native X" with the accent dot and its
+/// the release's picture, "Kore X" with the accent dot and its
 /// headline. It shows once a downloaded version waits for a restart, and
 /// after the restart until What's new has been opened. A click opens What's
 /// new; the × on hover puts it away for that version.
@@ -10,10 +10,11 @@ struct UpdateCard: View {
     @AppStorage(UpdateCard.dismissedKey) private var dismissed = ""
     @State private var hovering = false
     private let updates = Updates.shared
+    private let unread = UnreadUpdate.shared
 
     static let dismissedKey = "kore.mac.updateCard.dismissed"
 
-    /// Puts the card away for `version` (its × or What's new opened on it).
+    /// Puts the card away for `version` (its ×).
     static func dismiss(_ version: String) { UserDefaults.standard.set(version, forKey: dismissedKey) }
 
     /// The release the card speaks for: the one waiting for a restart, else
@@ -22,8 +23,8 @@ struct UpdateCard: View {
         if let coming = updates.story, updates.isReady(coming.version) {
             return coming.version == dismissed ? nil : coming
         }
-        guard session.justUpdated, WhatsNew.version != dismissed else { return nil }
-        return ReleaseStory.bundled.first { $0.version == WhatsNew.version }
+        guard unread.since != nil, WhatsNew.version != dismissed else { return nil }
+        return ReleaseStory.installed
     }
 
     var body: some View {
@@ -34,7 +35,7 @@ struct UpdateCard: View {
                         .frame(height: 104)
                     HStack(spacing: 6) {
                         Circle().fill(MacTokens.accent).frame(width: 6, height: 6)
-                        Text("Kore Native \(story.version)")
+                        Text("Kore \(story.version)")
                             .font(MacTokens.font(MacTokens.textSm, .semibold))
                             .monospacedDigit()
                             .foregroundStyle(MacTokens.text)
@@ -73,16 +74,16 @@ struct UpdateCard: View {
                 }
             }
             .onHover { over in withAnimation(MacTokens.snappy) { hovering = over } }
-            .help(updates.isReady(story.version) ? "Kore Native \(story.version) is ready: see what's new" : "What's new in Kore Native \(story.version)")
-            .accessibilityLabel(updates.isReady(story.version) ? "Kore Native \(story.version) is ready to install. \(story.headline)" : "What's new in Kore Native \(story.version). \(story.headline)")
+            .help(updates.isReady(story.version) ? "Kore \(story.version) is ready: see what's new" : "What's new in Kore \(story.version)")
+            .accessibilityLabel(updates.isReady(story.version) ? "Kore \(story.version) is ready to install. \(story.headline)" : "What's new in Kore \(story.version). \(story.headline)")
             .transition(.scale(scale: 0.96, anchor: .bottom).combined(with: .opacity))
         }
     }
 }
 
 /// A release's picture on the accent gradient, tucked into the bottom-right
-/// corner with its top-left rounded, as the card and What's new show it.
-/// Without a picture the gradient carries the app's icon.
+/// corner with its top-left rounded. A release without one of its own shows
+/// its first highlight's, else the gradient carries the app's icon.
 struct ReleaseHero: View {
     let story: ReleaseStory
     /// The gap the picture leaves at the top and left.
@@ -100,6 +101,8 @@ struct ReleaseHero: View {
                     AsyncImage(url: url) { phase in
                         if let image = phase.image { shot(image, in: geo.size) } else { mark }
                     }
+                } else if let page = story.highlight {
+                    ReleasePicture(picture: page.picture, icon: page.highlight.icon)
                 } else {
                     mark
                 }

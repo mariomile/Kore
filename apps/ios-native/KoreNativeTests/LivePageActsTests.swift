@@ -163,4 +163,15 @@ final class LivePageActsTests: XCTestCase {
         XCTAssertEqual(both, [true, true])
         XCTAssertTrue(try text(vault, "Projects/Booking.md").contains("- [x] Tell Leo the price\n- [x] Call the gym"))
     }
+
+    func testThePreviousVersionNeverReplacesAPageChangedMeanwhile() throws {
+        let vault = try PageVault(["Pages/Desk.html": "<h1>Now</h1>"])
+        let page = LivePageDocument(path: "Pages/Desk.html", html: "<h1>Now</h1>", kind: LivePageFile(html: ""), before: "<h1>Before</h1>")
+        try vault.write(page.path, "<h1>Newer</h1>")
+        XCTAssertThrowsError(try Vault(root: vault.root).bringBack(page))
+        XCTAssertEqual(try text(vault, page.path), "<h1>Newer</h1>")
+        try vault.write(page.path, page.html)
+        try Vault(root: vault.root).bringBack(page)
+        XCTAssertEqual(try text(vault, page.path), "<h1>Before</h1>")
+    }
 }

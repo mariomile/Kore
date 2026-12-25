@@ -66,7 +66,9 @@ enum NoteMerge {
         return clash
     }
 
-    private static func lineMerge(base: String, ours: String, theirs: String, newer: Newer) -> String {
+    /// The merge itself, markers or not: a text that means to hold them (the
+    /// Undo of a conflict's answer) goes through here.
+    static func lineMerge(base: String, ours: String, theirs: String, newer: Newer) -> String {
         let (baseHeader, baseBody) = splitHeader(base)
         let (ourHeader, ourBody) = splitHeader(ours)
         let (theirHeader, theirBody) = splitHeader(theirs)
@@ -113,7 +115,7 @@ enum NoteMerge {
     /// top-level key twice, a top-level line that is not `key: value` (a plain
     /// scalar inside a mapping), and a top-level `- item` that does not follow
     /// a key with an empty value. parseFrontmatter rejects each of these.
-    private static func headerIsBroken(_ header: String) -> Bool {
+    static func headerIsBroken(_ header: String) -> Bool {
         guard !header.isEmpty else { return false }
         var seen = Set<String>()
         var listAllowed = false

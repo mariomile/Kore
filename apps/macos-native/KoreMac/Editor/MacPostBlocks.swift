@@ -54,6 +54,13 @@ extension MacNoteTextView {
                       width: (textContainer?.size.width ?? bounds.width) - block.inset, height: last.maxY - MacBlock.outer - top)
     }
 
+    /// The post whose X logo `point` is on.
+    func postLogo(at point: NSPoint) -> PostBlock.Post? {
+        guard let post = post(at: point), post.range.location != styler?.openWords?.post, let card = postCard(post),
+              MacXByline.logoButton(in: MacXByline.frame(in: card)).contains(point) else { return nil }
+        return post
+    }
+
     // MARK: The pointer
 
     /// What a press on a post opens when it ends as a click.
@@ -134,12 +141,13 @@ extension MacNoteTextView {
         }
     }
 
-    /// The post under the pointer says a click opens it.
-    func hoverPost(at point: NSPoint?) {
-        let now = point.flatMap(post(at:))?.range.location
-        guard now != hoveredPost else { return }
-        let old = hoveredPost
-        hoveredPost = now
+    /// X's logo under the pointer lights up and says what it does.
+    func hoverLogo(at point: NSPoint?) {
+        let now = point.flatMap(postLogo(at:))?.range.location
+        guard now != hoveredLogo else { return }
+        let old = hoveredLogo
+        hoveredLogo = now
+        toolTip = now == nil ? nil : "Open on X"
         for start in [old, now].compactMap({ $0 }) where start < (string as NSString).length { redrawLine(of: NSRange(location: start, length: 1)) }
     }
 
@@ -151,7 +159,7 @@ extension MacNoteTextView {
 
     /// The caret never stands in a post and a selection takes it whole, but
     /// while a word is composed or a block verb runs.
-    var closesPosts: Bool { !hasMarkedText() && session?.caretRulesOff != true }
+    var closesPosts: Bool { postWords == nil && !hasMarkedText() && session?.caretRulesOff != true }
 
     /// The post the selection is.
     var selectedPost: PostBlock.Post? { PostBlock.selected(selectedRange(), in: string as NSString) }
@@ -188,9 +196,10 @@ extension MacNoteTextView {
     /// it is done here.
     func changeAtPost(_ range: NSRange, _ typed: String) -> Bool {
         guard closesPosts, isEditable,
-              let change = PostBlock.change(range, typing: typed, caret: selectedRange(), in: string as NSString) else { return false }
+              let change = PostBlock.change(range, typing: typed, caret: selectedRange(), opened: openedLine, in: string as NSString) else { return false }
         switch change {
-        case .edit(let edit): write(edit)
+        case .edit(let edit):
+            if !typed.isEmpty, let post = selectedPost, post.range == range { writeUnder(post, typed) } else { apply(edit) }
         case .select(let post, let line):
             guard session?.editStaysInZoom(post) != false else { return false }
             if let line { type("", in: line, caret: line.location) }
@@ -216,14 +225,11 @@ extension MacNoteTextView {
 
     /// `typed` on a line of its own under the post, the caret after it.
     func writeUnder(_ post: PostBlock.Post, _ typed: String = "") {
-        write(PostBlock.writing(typed, under: post, in: string as NSString))
+        let text = string as NSString, edit = PostBlock.writing(typed, under: post, in: text)
+        let opened = PostBlock.Opened(edit, under: post, in: text)
+        apply(edit)
+        openedLine = opened
         scrollRangeToVisible(selectedRange())
-    }
-
-    private func write(_ edit: PostBlock.Edit) {
-        if edit.range.length == 0, edit.text.isEmpty { setSelectedRange(NSRange(location: edit.caret, length: 0)) } else {
-            type(edit.text, in: edit.range, caret: edit.caret)
-        }
     }
 
     /// Tab and ⇧Tab on a selected post nest it as a block.
@@ -270,23 +276,29 @@ extension MacNoteTextView {
     func copyWords(ofPostAt start: Int) {
         let text = string as NSString
         guard let post = PostBlock.at(start, in: text) else { return }
-        RichText.copy(PostBlock.plainText(of: post, in: text))
+        RichText.copy(PostBlock.plainText(of: post, in: text), to: clipboard)
     }
 
-    /// Edit text: the post's words as fields on its card.
+    /// Edit text: the post's words as fields on its card. Meanwhile the note
+    /// has nothing selected: without the keyboard AppKit paints a selection in
+    /// its own grey, which the card's fill lets through.
     func editWords(ofPostAt start: Int) {
         postWords?.finish()
         guard isEditable, let styler, let post = PostBlock.at(start, in: string as NSString) else { return }
         hideGrip()
+        let before = selectedRange(), parked = NSRange(location: post.range.location, length: 0)
         postWords = MacPostWords(post: post, in: self, styler: styler) { [weak self] edit in
             guard let self else { return }
             postWords = nil
-            guard let edit else { return }
             // The caret a click just placed stays where it was put.
-            let selection = edit.moved(selectedRange())
-            type(edit.text, in: edit.range, caret: selection.location)
+            var selection = selectedRange() == parked ? before : selectedRange()
+            if let edit {
+                selection = edit.moved(selection)
+                type(edit.text, in: edit.range, caret: selection.location)
+            }
             setSelectedRange(selection)
         }
+        if postWords != nil { setSelectedRange(parked) }
     }
 }
 

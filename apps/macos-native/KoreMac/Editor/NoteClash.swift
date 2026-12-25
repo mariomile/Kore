@@ -20,7 +20,7 @@ struct ClashBanner: View {
     let answer: (ClashAnswer) -> Void
 
     var body: some View {
-        NoticeBar(icon: "Info", text: "The same lines changed somewhere else. Yours is saved; pick what to keep.") {
+        NoticeBar(title: "The same lines changed somewhere else", detail: "Yours is saved. Pick what to keep.") {
             NoticeButton(title: "Keep mine") { answer(.mine) }
             NoticeButton(title: "Load theirs") { answer(.theirs) }
             NoticeButton(title: "Keep both") { answer(.both) }

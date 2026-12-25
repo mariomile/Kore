@@ -59,7 +59,7 @@ private struct MiniPage: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 3, style: .continuous)
             .fill(MacTokens.surface)
-            .overlay(alignment: .topLeading) {
+            .decoration(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach([0.8, 0.55, 0.7], id: \.self) { share in
                         Capsule().fill(MacTokens.borderStrong).frame(width: (width - 6) * share, height: 1.5)
@@ -76,6 +76,8 @@ private struct MiniPage: View {
 /// Click opens it; ⌘-click opens it in a split beside the chat.
 struct ChatContextNoteRow: View {
     let path: String
+    /// In an answer (`::note{path}`): on a tone of its own.
+    var card = false
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
@@ -98,13 +100,18 @@ struct ChatContextNoteRow: View {
             }
             .padding(.horizontal, MacTokens.space2)
             .frame(minHeight: MacTokens.rowDouble)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(fill))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .rowFocusRing(radius: MacTokens.radiusLg)
         .onPointer { hovering = $0 }
         .accessibilityLabel("Open note \(title)")
-        .accessibilityIdentifier("chat.source")
+        .accessibilityIdentifier(card ? "chat.note-card" : "chat.source")
+    }
+
+    private var fill: Color {
+        if card { hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover } else { hovering ? MacTokens.surfaceHover : .clear }
     }
 }
 

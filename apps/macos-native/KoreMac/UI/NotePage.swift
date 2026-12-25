@@ -11,18 +11,18 @@ struct NotePage: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.pageVisibility) private var visibility
     @State private var opensWithTitle = true
-    @State private var backlinks: [Backlink] = []
-    @State private var mentions: [UnlinkedMention] = []
+    @State private var links = NoteLinks()
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
-    /// This pane's text, for its outline: a split's other note keeps its own.
     /// A box the page never reads, so a keystroke redraws the outline alone,
     /// not the page and the views it hosts in the editor (Astra 12).
-    @State private var outline = OutlineText()
+    @State private var note = PageText()
 
     var body: some View {
+        let week = IsoWeek(path: path)
         MacEditor(path: path, vault: store.vault, focus: false,
-                  header: NoteHeader(path: path, title: opensWithTitle ? nil : summary.displayTitle,
+                  placeholder: week?.prompt() ?? "",
+                  header: NoteHeader(path: path, title: opensWithTitle ? nil : summary.displayTitle, note: note, handle: handle,
                                      appearance: appearance, root: store.vault.root,
                                      set: { key, value in
                                          handle.rewrite { NoteText.settingFrontmatter($0, key: key, value: value) }
@@ -31,34 +31,30 @@ struct NotePage: View {
                                      rewrite: { change in handle.rewrite(change) })
                     .environment(session)
                     .environment(store),
-                  footer: AnyView(VStack(alignment: .leading, spacing: 0) {
-                      IncomingBacklinks(links: backlinks)
-                      UnlinkedMentionsPanel(mentions: mentions)
-                  }
+                  footer: AnyView(NoteFoot(path: path, links: links)
                   .environment(session).environment(store).environment(\.pageVisibility, visibility)),
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
                   titleAccessory: opensWithTitle
-                      ? AnyView(TitleProperties(path: path).environment(session).environment(store))
+                      ? AnyView(TitleProperties(path: path, note: note, handle: handle).environment(session).environment(store))
                       : nil,
                   onLink: { session.openLink($0) },
                   // The live text follows onText alone: a pane saving behind the
                   // one in use must not pass its text off as the open note's.
                   onSaved: { store.didSave(path: path, text: $0) },
                   onText: { text in
-                      session.setLive(path, text, handle)
-                      // Not during the view update that loads the note (SwiftUI drops it).
-                      if text != outline.text { DispatchQueue.main.async { outline.text = text } }
-                      let opens = NotePage.opensWithHeading(text)
-                      if opens != opensWithTitle { opensWithTitle = opens }
+                      if visibility.inUse { session.setLive(path, text, handle) }
+                      note.read(text)
                       // From the frontmatter alone: reading it out of the
                       // whole note copied the text on every key.
-                      let look = NoteAppearance(session.liveHead)
+                      let look = NoteAppearance(note.head)
                       if look != appearance { appearance = look }
                   },
+                  onTitle: { opensWithTitle = $0 },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
+            .opensNote(path, in: handle)
             .navigationTitle(summary.displayTitle)
             .overlay(alignment: .bottom) {
                 if NoteClashes.shared.open.contains(path) {
@@ -75,9 +71,14 @@ struct NotePage: View {
             }
             // The headings as dashes along the pane's right edge, centred on it (Tauri's rail).
             .overlay(alignment: .trailing) {
-                OutlineFromText(outline: outline, path: path, title: summary.title)
+                OutlineFromText(note: note, path: path, title: summary.title)
                     .padding(.trailing, MacTokens.space1)
             }
+            // A band of its own: the week's text never scrolls under its pill.
+            .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
+                if let week { WeekPill(week: week) }
+            }
+            .modifier(AsksWhichVersion(path: path, title: summary.displayTitle, handle: handle))
             // ••• > Version history covers the editor, which stays mounted
             // under it: nothing typed is lost.
             .overlay {
@@ -88,34 +89,20 @@ struct NotePage: View {
             }
             .animation(MacTokens.smooth, value: session.historyPath == path)
             .task(id: "\(path)#\(store.revision)") {
-                let found = await store.backlinks(to: summary)
-                // A newer revision or another note took over while this read
-                // ran: its answer is stale.
-                guard !Task.isCancelled else { return }
-                backlinks = found
-                let named = await store.unlinkedMentions(to: summary)
-                guard !Task.isCancelled else { return }
-                mentions = named
+                await links.load(summary, from: store, session: session)
             }
             // The editor's first text lands while the view is being made, when
             // SwiftUI drops state changes: read the head once here as well.
             .onAppear {
                 guard let text = try? store.vault.read(path) else { return }
                 appearance = NoteAppearance(text)
-                opensWithTitle = NotePage.opensWithHeading(text)
+                opensWithTitle = MacMarkdownStyler.titleLine(text as NSString) != nil
             }
     }
 
     private var summary: NoteSummary {
         store.note(at: path)
             ?? NoteSummary(path: path, title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
-    }
-
-    /// The text's first line after the frontmatter is a `# ` heading.
-    static func opensWithHeading(_ text: String) -> Bool {
-        let (_, body) = NoteText.splitFrontmatter(text)
-        let first = body.drop { $0 == "\n" || $0 == "\r" }.prefix { $0 != "\n" }
-        return first.hasPrefix("# ")
     }
 }
 
@@ -185,6 +172,8 @@ struct NoteAppearance: Equatable {
 struct NoteHeader: View {
     let path: String
     let title: String?
+    let note: PageText
+    let handle: EditorHandle
     var appearance = NoteAppearance()
     var root: URL? = nil
     /// Sets one frontmatter key (nil removes it) through the editor.
@@ -226,15 +215,18 @@ struct NoteHeader: View {
                 if appearance.icon != nil { iconView }
             }
             if let week = IsoWeek(path: path) {
-                // A weekly note's subject: the week, its days, ‹ This week ›.
+                // A weekly note's subject: the week and its days.
                 MacWeekHeader(week: week)
             } else if let title {
+                // As high as a title written in the text, its properties as far under it.
                 NoteTitleField(path: path, title: title)
+                    .padding(.top, MacTokens.space1 - MacTokens.space3)
+                    .padding(.bottom, MacTokens.space1)
             }
             // The note's properties under its title, as Tauri's note page
             // (under a note's own `# ` heading, the editor lays them out).
-            if IsoWeek(path: path) == nil, title != nil, session.livePath == path {
-                NoteProperties(path: path, text: session.liveHead, reveal: hovering)
+            if IsoWeek(path: path) == nil, title != nil {
+                NoteProperties(path: path, text: note.head, handle: handle, reveal: hovering)
             }
             if let contact, contact.fullName != settledContact {
                 SuggestedContactCard(contact: contact, path: path, rewrite: rewrite) { settledContact = contact.fullName }
@@ -496,17 +488,51 @@ struct CoverPicture: View {
     }
 }
 
-/// The page's text for its outline rail, kept out of the page's own state.
-@Observable final class OutlineText {
-    var text = ""
+/// What a page draws from its own note's text around the editor. Each page
+/// has one, read off its own editor: two notes side by side, or a page that
+/// comes back to the front, show theirs whichever note is the open one.
+@MainActor @Observable final class PageText {
+    /// For the outline rail.
+    private(set) var text = ""
+    /// The frontmatter block (`---` to `---`, as written), for the properties
+    /// panel. It changes only when a property does, so typing in the body
+    /// redraws nothing above the text.
+    private(set) var head = ""
+
+    func read(_ text: String) {
+        let head = MacSession.head(of: text)
+        if head != self.head { self.head = head }
+        // Not during the view update that loads the note (SwiftUI drops it).
+        if text != self.text { DispatchQueue.main.async { self.text = text } }
+    }
 }
 
-private struct OutlineFromText: View {
-    let outline: OutlineText
+extension View {
+    /// Makes the note at `path` the app's open one while this page is the one
+    /// in use: the ••• menu, the edits made from it and a flush before a
+    /// vault-wide read follow the page, not the last note that was loaded.
+    func opensNote(_ path: String, in handle: EditorHandle) -> some View { modifier(OpenNote(path: path, handle: handle)) }
+}
+
+private struct OpenNote: ViewModifier {
+    let path: String
+    let handle: EditorHandle
+    @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
+
+    func body(content: Content) -> some View {
+        content.onChange(of: visibility.inUse, initial: true) { _, inUse in
+            if inUse, let text = handle.text { session.setLive(path, text, handle) }
+        }
+    }
+}
+
+struct OutlineFromText: View {
+    let note: PageText
     let path: String
     let title: String?
 
-    var body: some View { NoteOutline(path: path, text: outline.text, title: title) }
+    var body: some View { NoteOutline(path: path, text: note.text, title: title) }
 }
 
 /// The drawn name of a note whose text has no `# ` line, edited in place
@@ -557,11 +583,9 @@ struct NoteTitleField: View {
         let text = session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
         switch NoteTitleField.source(text: text, path: path, naming: store.vault.naming) {
         case .frontmatter:
-            let wrote = FileActions.edit(path, store: store, session: session) { NoteText.settingProperty($0, key: "title", value: .string(name)) }
-            sent = wrote ? name : nil
+            write(name) { NoteText.settingProperty($0, key: "title", value: .string(name)) }
         case .titleLine:
-            let wrote = FileActions.edit(path, store: store, session: session) { NoteTitleField.addingTitleLine(name, to: $0) }
-            sent = wrote ? name : nil
+            write(name) { NoteTitleField.addingTitleLine(name, to: $0) }
         case .fileName:
             guard let note = store.note(at: path) else { draft = title; return }
             sent = name
@@ -572,6 +596,16 @@ struct NoteTitleField: View {
                 if !focused { draft = title }
             }
         }
+    }
+
+    /// Writes the name in the note's text, and the links by the old one follow.
+    private func write(_ name: String, _ change: @escaping (String) -> String) {
+        let old = current
+        let wrote = FileActions.edit(path, store: store, session: session, change)
+        sent = wrote ? name : nil
+        guard wrote else { return }
+        session.liveEditor(of: path)?.flush()
+        Task { await store.followTitle(of: path, from: old) }
     }
 
     enum Source: Equatable { case frontmatter, fileName, titleLine }
@@ -599,200 +633,8 @@ struct NoteTitleField: View {
 /// only this view follows the keystrokes, not the page around it.
 private struct TitleProperties: View {
     let path: String
-    @Environment(MacSession.self) private var session
+    let note: PageText
+    let handle: EditorHandle
 
-    var body: some View {
-        if session.livePath == path {
-            NoteProperties(path: path, text: session.liveHead, reveal: false, holdsRoom: false)
-        }
-    }
-}
-
-/// Tauri's "Incoming backlinks (N)" under the note: each source's title in
-/// the link colour over the line that links here; the header folds them.
-struct IncomingBacklinks: View {
-    let links: [Backlink]
-    @Environment(MacSession.self) private var session
-    /// backlink-sort.ts: "title" | "date" | "mentions", and its direction.
-    @AppStorage("kore.mac.backlinks.sort") private var sortField = "date"
-    @AppStorage("kore.mac.backlinks.ascending") private var ascending = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// How many sources show their line: opening a long list adds them a
-    /// batch a frame, so no run-loop turn lays out all of them (150 lines
-    /// took 255 ms in one turn).
-    @State private var withLines = 0
-    private static let batch = 24
-
-    private static let sorts = [("title", "Sort alphabetically"), ("date", "Sort by date"), ("mentions", "Sort by number of mentions")]
-
-    private var sorted: [Backlink] {
-        let up: [Backlink]
-        switch sortField {
-        case "title": up = links.sorted { $0.note.displayTitle.localizedStandardCompare($1.note.displayTitle) == .orderedAscending }
-        case "mentions": up = links.sorted { ($0.mentions, $1.note.displayTitle) < ($1.mentions, $0.note.displayTitle) }
-        default: up = links.sorted { $0.date < $1.date }
-        }
-        return ascending ? up : up.reversed()
-    }
-
-    /// The "⋯" beside the heading (backlinks-menu.tsx): Expand all / Collapse
-    /// all, then the sorts; choosing the active sort again flips it.
-    private var menu: some View {
-        // A plain button popping an AppKit menu: SwiftUI's Menu is an AppKit
-        // view, measured by Auto Layout on every layout of the footer (most
-        // of the time opening a long list took).
-        Button {
-            let items: [MenuAction] = [
-                .button("Expand all") { PageFold.perform { session.backlinksOpen = true } },
-                .button("Collapse all") { PageFold.perform { session.backlinksOpen = false } },
-                .divider,
-            ] + Self.sorts.map { field, label in
-                .button(sortField == field ? label + (ascending ? "  ↑" : "  ↓") : label) {
-                    if sortField == field { ascending.toggle() } else { sortField = field; ascending = field == "title" }
-                }
-            }
-            let at = NSEvent.mouseLocation
-            DispatchQueue.main.async { _ = NSMenu(items).popUp(positioning: nil, at: at, in: nil) }
-        } label: {
-            KoreIcon(name: "MoreHorizontal", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 24, height: 24).contentShape(Rectangle())
-        }
-        .buttonStyle(.korePlain)
-        .iconHelp("Backlinks options")
-    }
-    /// Folded at the start of each session (Tauri #1007, Mario 2026-12-13):
-    /// titles only. Once opened it stays open across notes until Kore quits.
-    ///
-    /// A page kept out of sight reads the choice it last showed, not the
-    /// session's: opening the list on one page no longer lays out the lists
-    /// of every kept page (6 of them took 220 ms in the bench).
-    private var open: Bool { visibility.front ? session.backlinksOpen : held }
-    @Environment(\.pageVisibility) private var visibility
-    @State private var held = false
-
-    /// Bodies evaluated, for the bench.
-    @MainActor static var bodies = 0
-
-    var body: some View {
-        let _ = Self.bodies += 1
-        if links.isEmpty {
-            Color.clear.frame(height: 1)
-        } else {
-            VStack(alignment: .leading, spacing: MacTokens.space4) {
-                HStack(spacing: MacTokens.space1) {
-                // The lines come in at once: an animated height over a long
-                // list lays every row out again on each frame (264 ms for 150
-                // sources in the bench). Only the chevron turns.
-                Button { PageFold.perform { session.backlinksOpen.toggle() } } label: {
-                    HStack(spacing: MacTokens.space2) {
-                        KoreIcon(name: "ChevronDown", size: 12)
-                            .rotationEffect(.degrees(open ? 0 : -90))
-                            .animation(reduceMotion ? nil : MacTokens.snappy, value: open)
-                        Text("Incoming backlinks (\(links.count))")
-                            .font(MacTokens.font(MacTokens.textSm))
-                    }
-                    .foregroundStyle(MacTokens.textMuted)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.korePlain)
-                menu
-                }
-                // Folded: the source titles alone; open: each with its line.
-                // Equatable rows: opening the list or adding a batch of lines
-                // evaluates only the rows that change, not every source.
-                ForEach(Array(sorted.enumerated()), id: \.element.id) { index, link in
-                    BacklinkRow(link: link, showsLine: open && index < withLines).equatable()
-                }
-            }
-            .padding(.top, MacTokens.space8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .task(id: open ? links.count : -1) { await fillLines() }
-        }
-    }
-
-    /// Shows the lines a batch a frame while the list is open.
-    private func fillLines() async {
-        if visibility.front { held = session.backlinksOpen }
-        guard open else { withLines = 0; return }
-        withLines = min(links.count, max(withLines, Self.batch))
-        while withLines < links.count {
-            try? await Task.sleep(for: .milliseconds(16))
-            if Task.isCancelled || !open { return }
-            withLines = min(links.count, withLines + Self.batch)
-        }
-    }
-}
-
-/// One source in the incoming backlinks: its title, and its line when open.
-private struct BacklinkRow: View, Equatable {
-    let link: Backlink
-    let showsLine: Bool
-    @Environment(MacSession.self) private var session
-
-    nonisolated static func == (a: BacklinkRow, b: BacklinkRow) -> Bool {
-        a.showsLine == b.showsLine && a.link == b.link
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space1) {
-            Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
-                .buttonStyle(.korePlain)
-                .font(MacTokens.font(MacTokens.textSm))
-                .foregroundStyle(MacTokens.accent)
-            if showsLine {
-                let (task, words) = IncomingBacklinks.unmarked(link.context)
-                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                    if let task {
-                        KoreIcon(name: task ? "CheckCircle" : "Circle", size: 14)
-                            .foregroundStyle(task ? MacTokens.accent : MacTokens.textMuted)
-                            .onFirstTextLine(MacTokens.textSm)
-                    }
-                    Text(IncomingBacklinks.readable(words))
-                        .font(MacTokens.font(MacTokens.textSm))
-                        .foregroundStyle(MacTokens.text)
-                        .lineLimit(3)
-                }
-            }
-        }
-        .padding(.leading, MacTokens.space5)
-    }
-}
-
-extension IncomingBacklinks {
-    /// The line without its list or task marker, and whether a task is done.
-    static func unmarked(_ line: String) -> (task: Bool?, words: String) {
-        if let marker = line.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
-            return (TaskMarks.closed(in: line[marker]), String(line[marker.upperBound...]))
-        }
-        guard let marker = line.range(of: #"^[-*+] "#, options: .regularExpression) else { return (nil, line) }
-        return (nil, String(line[marker.upperBound...]))
-    }
-
-    /// A backlink's line as the editor shows it: `[[Target|alias]]` reads as
-    /// its words in the link colour, never with its brackets.
-    @MainActor static func readable(_ context: String) -> AttributedString {
-        if let known = readableMade[context] { return known }
-        let made = makeReadable(context)
-        if readableMade.count > 2000 { readableMade.removeAll(keepingCapacity: true) }
-        readableMade[context] = made
-        return made
-    }
-
-    /// Lines already made readable: the list draws again on every page change.
-    @MainActor private static var readableMade: [String: AttributedString] = [:]
-
-    private static func makeReadable(_ context: String) -> AttributedString {
-        var out = AttributedString()
-        var rest = Substring(context)
-        while let open = rest.range(of: "[["), let close = rest[open.upperBound...].range(of: "]]") {
-            out += AttributedString(String(rest[..<open.lowerBound]))
-            let inner = rest[open.upperBound..<close.lowerBound]
-            let shown = inner.split(separator: "|", maxSplits: 1).last.map(String.init) ?? String(inner)
-            var link = AttributedString(shown)
-            link.foregroundColor = MacTokens.accent
-            out += link
-            rest = rest[close.upperBound...]
-        }
-        out += AttributedString(String(rest))
-        return out
-    }
+    var body: some View { NoteProperties(path: path, text: note.head, handle: handle, reveal: false, holdsRoom: false) }
 }

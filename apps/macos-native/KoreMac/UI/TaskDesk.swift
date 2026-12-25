@@ -316,12 +316,9 @@ final class TaskDesk {
         follow()
     }
 
-    /// Puts the change on ⌘Z and returns the same undo for a notice; it
-    /// runs once, whichever asks first.
+    /// Puts the change on ⌘Z and returns the same undo for a notice.
     private func undoable(_ rewrites: [NoteRewrite], named name: String) -> @MainActor () -> Void {
-        var forget: @MainActor () -> Void = {}
-        let undo: @MainActor () -> Void = { [weak self] in
-            forget()
+        let undo = UndoOnce(named: name) { [weak self] in
             self?.enqueue {
                 guard let self, let store = self.store else { return }
                 let ok = await store.undo(rewrites)
@@ -329,8 +326,7 @@ final class TaskDesk {
                 if !ok { self.session?.notify("The note changed since, so this can’t be undone.", failed: true) }
             }
         }
-        // The window's: a popover's own manager goes when it closes.
-        forget = NSApp.mainWindow?.undoManager?.remember(name, undo) ?? {}
-        return undo
+        undo.register()
+        return { undo.run() }
     }
 }

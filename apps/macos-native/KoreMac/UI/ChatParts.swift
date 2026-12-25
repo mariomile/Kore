@@ -127,7 +127,7 @@ private struct ChatModelPopover: View {
 
     private func row<Content: View>(picked: Bool, id: String, action: @escaping () -> Void,
                                     @ViewBuilder _ content: () -> Content) -> some View {
-        MenuRow(picked: picked, action: action, content: content())
+        ModelMenuRow(picked: picked, action: action, content: content())
             .accessibilityIdentifier(id)
             .accessibilityAddTraits(picked ? .isSelected : [])
     }
@@ -154,7 +154,7 @@ struct ModelSectionHead: View {
 }
 
 /// One row of the model menu: the surface ramp marks hover and the pick.
-private struct MenuRow<Content: View>: View {
+private struct ModelMenuRow<Content: View>: View {
     let picked: Bool
     let action: () -> Void
     let content: Content
@@ -170,6 +170,7 @@ private struct MenuRow<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .rowFocusRing()
         .onPointer { hovering = $0 }
     }
 }
@@ -260,7 +261,7 @@ private struct MiniPage: View {
         }
         .frame(width: 26, height: 26)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(MacTokens.surface))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).strokeBorder(MacTokens.border))
+        .decoration(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).strokeBorder(MacTokens.border))
     }
 }
 
@@ -353,8 +354,7 @@ struct ChangedNoteRow<Line: View>: View {
     let note: ActivityRuns.ChangedNote
     let title: String
     let open: () -> Void
-    /// nil while the answer is still being written.
-    let undo: (() -> Void)?
+    let undo: () -> Void
     @ViewBuilder let line: (ToolActivity) -> Line
     @State private var hovering = false
     @State private var showsLines = false
@@ -384,7 +384,7 @@ struct ChangedNoteRow<Line: View>: View {
                 .accessibilityIdentifier("chat.changes")
                 if note.undone {
                     Text("Undone").foregroundStyle(MacTokens.textMuted)
-                } else if let undo, !note.undoable.isEmpty {
+                } else if !note.undoable.isEmpty {
                     Button(action: undo) { Text("Undo").foregroundStyle(MacTokens.text).contentShape(Rectangle()) }
                         .accessibilityLabel("Undo changes to \(title)")
                         .accessibilityIdentifier("chat.undo")

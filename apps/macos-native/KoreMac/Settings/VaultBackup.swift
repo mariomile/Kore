@@ -149,7 +149,7 @@ enum VaultBackup {
               let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw Failure("The backup’s manifest can’t be read.")
         }
-        guard manifest["version"] as? Int == 1 else { throw Failure("This backup comes from a newer Kore. Update Kore Native to restore it.") }
+        guard manifest["version"] as? Int == 1 else { throw Failure("This backup comes from a newer Kore. Update Kore to restore it.") }
         // Read before the vault takes its place: chats that can't be read
         // fail the restore instead of going missing from it.
         guard entries.contains(tauriDatabase), let conversations = TauriChats.read(root: staging, sink: sink, skipping: known) else {
@@ -172,7 +172,7 @@ enum VaultBackup {
         guard let manifest = try? decoder.decode(NativeManifest.self, from: Data(contentsOf: extra.appending(path: "manifest.json"))) else {
             throw Failure("The backup’s manifest can’t be read.")
         }
-        guard manifest.version == 1 else { throw Failure("This backup comes from a newer Kore. Update Kore Native to restore it.") }
+        guard manifest.version == 1 else { throw Failure("This backup comes from a newer Kore. Update Kore to restore it.") }
         let fm = FileManager.default
         let chats = (try? fm.contentsOfDirectory(at: extra.appending(path: "chats"), includingPropertiesForKeys: nil)) ?? []
         let conversations = chats.filter { $0.pathExtension == "json" }.compactMap { url -> Conversation? in

@@ -49,7 +49,7 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
     }
 
     /// A field's name menu hides it from every note: it folds with the empty
-    /// one behind "2 more", and Show in notes brings it back.
+    /// one behind "2 empty or hidden", and Show in notes brings it back.
     func testAFieldHidesFromNotesAndShowsAgain() {
         let app = launch()
         _ = open(app)
@@ -57,14 +57,13 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         let owner = named(app, "owner")
         XCTAssertTrue(owner.waitForExistence(timeout: 10), "the owner field shows")
         pick(app, "Hide in notes", from: owner)
-        let more = app.buttons["2 more"].firstMatch
+        let more = app.buttons["2 empty or hidden"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), "the hidden field folds with the empty one")
         shot(app, "fields-hidden")
         more.click()
         let shown = named(app, "owner")
         XCTAssertTrue(shown.waitForExistence(timeout: 5), "unfolded, the hidden field shows")
         pick(app, "Show in notes", from: shown)
-        app.buttons["Show less"].firstMatch.click()
         XCTAssertTrue(app.buttons["1 empty"].firstMatch.waitForExistence(timeout: 10), "shown again, only the empty field folds")
     }
 
@@ -93,6 +92,132 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(add.exists, "the panel ends with Add a property")
         XCTAssertGreaterThanOrEqual(add.frame.minY, list.frame.maxY - 1, "the panel grows with the list")
         XCTAssertTrue(body.waitForExistence(timeout: 5), "the body shows")
+    }
+
+    /// A note with nothing under its title keeps its order while empty lines
+    /// come and go: title, properties, text, backlinks, none over another.
+    func testEmptyLinesNeverMoveThePropertiesOfAnEmptyNote() {
+        for theme in ["light", "dark"] {
+            let app = launch(["-kore.mac.theme", theme]), title = "Harbour plan \(theme)"
+            quickOpen(app, title)
+            let editor = app.textViews.firstMatch, add = app.buttons["Add a property"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 30), "the properties show")
+            let links = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Incoming backlink'")).firstMatch
+            XCTAssertTrue(links.waitForExistence(timeout: 20), "the backlinks show")
+            let place = add.frame.minY
+            func check(_ step: String, _ ending: String) {
+                sleep(1)
+                XCTAssertTrue((editor.value as? String ?? "").hasSuffix("# \(title)" + ending), "\(step): the keys reached the note: \((editor.value as? String).debugDescription)")
+                shot(app, "empty-note-\(theme)-\(step)")
+                XCTAssertEqual(add.frame.minY, place, accuracy: 1, "\(step): the properties stay under the title")
+                XCTAssertGreaterThan(links.frame.minY, add.frame.maxY, "\(step): the backlinks are under the properties")
+            }
+            check("opened", "\n")
+            // The empty page under the backlinks: the caret goes to the note's end.
+            editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
+            app.typeKey(.downArrow, modifierFlags: .command)
+            app.typeText("\r\r\r")
+            // Three lines down, over the block break under the title.
+            check("three-lines", "\n\n\n\n\n")
+            // Three lines up, then the line under the title goes with its break.
+            for _ in 0..<4 { app.typeKey(.delete, modifierFlags: []) }
+            check("title-only", "")
+            // Return at the end of a heading starts a bullet.
+            app.typeText("\r")
+            check("one-bullet", "\n- ")
+            app.terminate()
+        }
+    }
+
+    /// Properties shown and hidden over one empty bullet, with Return, undo
+    /// and the arrows between, then the backlinks opened: everything keeps its
+    /// order, and a title with a word no dictionary has stays as it was.
+    func testShowingPropertiesBetweenKeysKeepsThePageInOrder() throws {
+        let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
+        for theme in ["light", "dark"] {
+            let speed = vault.deletingLastPathComponent().appendingPathComponent("speed-\(UUID().uuidString).json")
+            let app = launch(["-kore.mac.theme", theme, "-KoreSpeedFile", speed.path]), title = "Harbur log \(theme)"
+            quickOpen(app, title)
+            let editor = app.textViews.firstMatch
+            let show = app.buttons["Show properties"].firstMatch, hide = app.buttons["Hide properties"].firstMatch
+            let links = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Incoming backlinks (2)'")).firstMatch
+            XCTAssertTrue(links.waitForExistence(timeout: 30), "the two backlinks show")
+            let titles = app.buttons.matching(NSPredicate(format: "label IN %@ OR title IN %@", ["Buoy list \(theme)", "Winch list \(theme)"], ["Buoy list \(theme)", "Winch list \(theme)"]))
+            // On the page, under the header: the sidebar lists the same notes.
+            func sources(_ count: Int, _ why: String) {
+                let place = links.frame
+                let found = titles.allElementsBoundByIndex.map { $0.frame }.filter { $0.minY > place.minY && $0.minX > place.minX - 40 }
+                XCTAssertEqual(found.count, count, "\(why): header \(place), titles \(found)")
+            }
+            sources(0, "folded, the backlinks are their header line alone")
+            if hide.exists { hide.click() }
+            XCTAssertTrue(show.waitForExistence(timeout: 5), "the properties are one line")
+            sleep(1)
+            let place = show.frame.minY
+            // `over`: the empty lines shown above the title, which push the whole
+            // page down. The first newline is the break between two blocks and
+            // shows nothing (BlockGaps), so a shown line is written as two.
+            func check(_ step: String, over blank: Int = 0) {
+                sleep(1)
+                shot(app, "folds-\(theme)-\(step)")
+                let isOpen = hide.exists, last = isOpen ? hide : show
+                // The first field, under the tags' row.
+                let first = isOpen ? named(app, "description") : show
+                let text = editor.value as? String ?? "", written = blank == 0 ? 0 : blank + 1
+                XCTAssertTrue(text.contains("---\n" + String(repeating: "\n", count: written) + "# \(title)\n"), "\(step): the title is as it was: \(text.debugDescription)")
+                XCTAssertEqual(first.frame.minY, place + (isOpen ? 32 : 0) + CGFloat(blank) * 32, accuracy: 12, "\(step): the properties are right under the title")
+                XCTAssertGreaterThan(links.frame.minY, last.frame.maxY, "\(step): the backlinks are under the properties")
+            }
+            func press(_ keys: (XCUIKeyboardKey, XCUIElement.KeyModifierFlags)...) { for (key, flags) in keys { app.typeKey(key, modifierFlags: flags) } }
+            func clickText() { show.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 40, dy: 28)).click() }
+
+            check("opened")
+            clickText()
+            press((.downArrow, .command))
+            show.click()
+            check("shown")
+            hide.click()
+            check("hidden")
+            clickText()
+            // Out of the bullet, up to the title's first letter, and Return there.
+            press((.downArrow, .command), (.return, []), (.downArrow, []), (.upArrow, []), (.return, []))
+            check("returns", over: 1)
+            app.typeKey("z", modifierFlags: .command)
+            press((.rightArrow, .command), (.return, []))
+            check("undone")
+            // Into the title's own word, where macOS opened its guesses.
+            press((.upArrow, .command), (.rightArrow, []), (.rightArrow, []), (.rightArrow, []), (.rightArrow, []), (.rightArrow, []))
+            sleep(2)
+            check("in-the-title")
+            press((.downArrow, []))
+            clickText()
+            check("out-of-the-title")
+            show.click()
+            check("shown-again")
+            links.click()
+            check("backlinks-open")
+            sources(2, "open, each note that links here")
+            app.buttons["4 empty"].firstMatch.click()
+            check("empty-shown")
+            app.typeText("\r")
+            check("empty-shown-return")
+            app.buttons["4 empty"].firstMatch.click()
+            check("empty-folded")
+            links.click()
+            check("backlinks-closed")
+            sources(0, "closed again, no title is left behind")
+            for _ in 1...5 { links.click() }
+            check("backlinks-clicked-fast")
+            sources(2, "five clicks in a row leave it open")
+            links.click()
+            hide.click()
+            check("hidden-again")
+            app.menuBars.menuItems.matching(NSPredicate(format: "title BEGINSWITH 'Quit'")).firstMatch.click()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "Kore quits")
+            let log = try String(contentsOf: speed, encoding: .utf8)
+            print("[e2e] folds \(theme): \(log)")
+            XCTAssertTrue(log.contains("\"action\":\"fold\""), "each fold was timed")
+        }
     }
 
     /// The drawn title takes the keyboard: typed, Enter renames the note

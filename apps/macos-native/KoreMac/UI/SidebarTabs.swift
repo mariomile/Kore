@@ -22,6 +22,7 @@ extension MacRoute {
         case .trash: "Trash"
         case .base: "LayoutGrid"
         case .file(let path): MacSession.current?.store?.pages.entry(path)?.symbol ?? (path.lowercased().hasSuffix(".html") ? "Globe" : "Note")
+        case .outside(let path): OutsideFile.kind(of: (path as NSString).pathExtension)?.icon ?? "Note"
         case .library: "Book"
         case .browser: "Globe"
         case .launcher: "SplitRight"
@@ -125,15 +126,7 @@ private struct SidebarTabRow: View {
             withAnimation(MacTokens.snappy) { session.moveTab(id, to: tab.id) }
             return true
         } isTargeted: { targeted = $0 }
-        .contextMenu {
-            Button("Close Tab") { session.close(tab.id) }
-            Button("Close Other Tabs") { session.closeOthers(tab.id) }
-                .disabled(session.tabs.count < 2)
-            Button("Duplicate Tab") { session.newTab(tab.route) }
-            Divider()
-            Button("New Tab") { session.newTab() }
-            RouteFileItems(route: tab.route)
-        }
+        .contextMenu { MenuItems(items: MenuAction.tab(tab, in: session)) }
     }
 }
 

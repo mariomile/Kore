@@ -32,37 +32,72 @@ extension EditorSession {
     }
 
     private func move(_ line: NSRange, to note: NoteSummary) {
-        guard let view = textView, let storage = view.textStorage else { return }
-        let text = storage.string as NSString
+        guard let view = textView else { return }
+        let text = view.string as NSString
         guard NSMaxRange(line) <= text.length else { return }
         let head = text.substring(with: line)
         let branch = head.range(of: #"^#{1,6} "#, options: .regularExpression) != nil
             ? BlockModel.branch(at: line, in: text)
             : styler.gripBlock(at: line, in: text) ?? BlockModel.block(at: line, in: text)
-        guard editStaysInZoom(branch) else { NSSound.beep(); return }
-        let ids = Self.blockIds(in: text.substring(with: branch))
-        let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: vault, waiting: false)
-        let target = try? vault.read(note.path)
-        let piece = BlockOps.landing(links.landing(text.substring(with: branch)), after: target ?? "")
+        guard editStaysInZoom(branch), carry(branch, to: note.path) else { NSSound.beep(); return }
+    }
+
+    /// A block let go on a day of a calendar (MacDayDrop): it goes to the end of
+    /// that day's note, made if there is none, and a due task comes due then.
+    func drop(_ block: NSRange, on day: Date, copying: Bool) {
+        guard let view = textView else { return }
+        let words = DayMove.words(of: (view.string as NSString).substring(with: block))
+        let target = tools.naming.daily.path(for: day)
+        let seed = NoteTemplates.seed(forPath: target, dailyDate: day, vault: tools)
+        let session = MainActor.assumeIsolated { MacSession.current }
+        guard carry(block, to: target, seed: seed, copying: copying, shaped: { DayMove.block($0, for: day) }) else {
+            MainActor.assumeIsolated { session?.notify("Couldn\u{2019}t move the block to that day.", failed: true) }
+            return
+        }
+        let name = "\(copying ? "Copy" : "Move") to \(DayMove.name(of: day))"
+        view.undoManager?.setActionName(name)
+        MainActor.assumeIsolated {
+            session?.notify("\(copying ? "Copied" : "Moved") to \(DayMove.name(of: day)): \(words)") { [weak view, weak session] in
+                // Only while it is the last thing done: anything typed since comes first on ⌘Z.
+                guard let undo = view?.undoManager, undo.canUndo, undo.undoActionName == name else {
+                    session?.notify("This can\u{2019}t be undone any more.", failed: true)
+                    return
+                }
+                undo.undo()
+            }
+        }
+    }
+
+    /// Takes `block` to the end of the note at `target` (`seed`: what that
+    /// note starts with when there is none; `shaped`: the block as it reads
+    /// there), one undo step. False, and nothing changes, when it couldn't be
+    /// written.
+    private func carry(_ block: NSRange, to target: String, seed: String? = nil, copying: Bool = false,
+                       shaped: (String) -> String = { $0 }) -> Bool {
+        guard let view = textView, let storage = view.textStorage else { return false }
+        let text = storage.string as NSString
+        let words = text.substring(with: block)
+        let links = BlockMoveLinks.moved(copying ? [] : Self.blockIds(in: words), from: path, to: target, in: tools, waiting: false)
+        let there = try? tools.read(target)
+        let piece = BlockOps.landing(shaped(links.landing(words)), after: there ?? seed ?? "")
         // The target's own links to the moving lines become same-note ones first.
-        if let target {
-            let kept = links.receiving(target)
-            if kept != target { _ = try? vault.save(kept, to: note.path, base: target) }
+        if let there {
+            let kept = links.receiving(there)
+            if kept != there { _ = try? tools.save(kept, to: target, base: there) }
         }
-        guard let landing = try? vault.appendBlock(piece, to: note.path, seed: nil) else { NSSound.beep(); return }
-        changedOnDisk(note.path)
-        let gone = BlockOps.removal(of: branch, in: text)
+        guard let landing = try? tools.appendBlock(piece, to: target, seed: seed) else { return false }
+        changedOnDisk(target)
         view.undoManager?.beginUndoGrouping()
-        if view.shouldChangeText(in: gone, replacementString: "") {
-            storage.replaceCharacters(in: gone, with: "")
-            view.didChangeText()
+        if !copying {
+            let place = takeOut(block)
+            retargetOwnLinks(links)
+            view.setSelectedRange(NSRange(location: min(place, storage.length), length: 0))
         }
-        retargetOwnLinks(links)
-        registerMoveUndo(landing, in: note.path)
+        registerMoveUndo(landing, in: target)
         view.undoManager?.endUndoGrouping()
-        view.setSelectedRange(NSRange(location: min(gone.location, storage.length), length: 0))
         flush()
         follow(links)
+        return true
     }
 
     /// Undo takes the piece back out of the other note, only where it is
@@ -74,9 +109,9 @@ extension EditorSession {
         undo.registerUndo(withTarget: self) { session in
             let next: Vault.BlockLanding?
             if added {
-                next = (try? session.vault.removeBlock(landing, from: other)) == true ? landing : nil
+                next = (try? session.tools.removeBlock(landing, from: other)) == true ? landing : nil
             } else {
-                next = try? session.vault.appendBlock(landing.piece, to: other, seed: nil)
+                next = try? session.tools.appendBlock(landing.piece, to: other, seed: nil)
             }
             guard let next else {
                 let name = ((other as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -85,7 +120,9 @@ extension EditorSession {
                 }
                 return
             }
-            session.changedOnDisk(other)
+            // Once this step is whole: the other note's editor, when one is
+            // open in the window, empties the undo they share as it reloads.
+            DispatchQueue.main.async { session.changedOnDisk(other) }
             session.registerMoveUndo(next, in: other, added: !added)
         }
     }
@@ -110,7 +147,7 @@ extension EditorSession {
     /// the files are read off the main thread.
     func follow(_ links: BlockMoveLinks) {
         guard !links.ids.isEmpty else { return }
-        let source = path, vault = vault
+        let source = path, vault = tools
         Task.detached(priority: .utility) {
             var changed: [String] = []
             for note in vault.linkSources(of: source) where note != source {

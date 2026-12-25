@@ -95,6 +95,11 @@ jobs:
         run: |
           node --test scripts/check-native-edges.test.mjs
           node scripts/check-native-edges.mjs apps/ios-native/KoreNative
+      # A note read, changed and written on its own puts old text over another writer's.
+      - name: Vault writes
+        run: |
+          node --test scripts/check-vault-writes.test.mjs
+          node scripts/check-vault-writes.mjs apps/ios-native/KoreNative
       - name: Pick the tests
         id: tests
         env:

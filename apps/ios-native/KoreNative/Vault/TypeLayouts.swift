@@ -56,7 +56,8 @@ enum TypeBoardLayout {
                     members[item, default: []].append(row)
                 }
             }
-            lanes = order.map { BoardLane(label: $0, commit: .string($0), color: OptionColor.of($0, colors: property.colors), rows: ranked(members[$0] ?? [])) }
+            let colors = property.shownColors
+            lanes = order.map { BoardLane(label: $0, commit: .string($0), color: OptionColor.of($0, colors: colors), rows: ranked(members[$0] ?? [])) }
         case "relation", "person":
             var raw: [String: String] = [:]
             var members: [String: [TypeRow]] = [:]
@@ -78,8 +79,8 @@ enum TypeBoardLayout {
                 if !order.contains(cell.text) { order.append(cell.text) }
                 members[cell.text, default: []].append(row)
             }
-            let colored = property.type == "select" || property.type == "status"
-            lanes = order.map { BoardLane(label: $0, commit: .string($0), color: colored ? OptionColor.of($0, colors: property.colors) : nil, rows: ranked(members[$0] ?? [])) }
+            let colored = property.type == "select" || property.type == "status", colors = property.shownColors
+            lanes = order.map { BoardLane(label: $0, commit: .string($0), color: colored ? OptionColor.of($0, colors: colors) : nil, rows: ranked(members[$0] ?? [])) }
         }
         lanes.append(BoardLane(label: none, commit: nil, color: nil, rows: ranked(empty)))
         return lanes

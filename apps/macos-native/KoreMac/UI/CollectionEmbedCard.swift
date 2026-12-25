@@ -4,10 +4,10 @@ import SwiftUI
 /// ` ```collection ` (its notes), a ` ```mermaid ` diagram or a ` ```math `
 /// formula (web cards), an ` ```embed ` of raw HTML (a row until Show, then
 /// its sandboxed frame), any ` ```embed ` of a private note (a lock row), or
-/// a line that is one embed: a note, a video or audio file, a YouTube
+/// a line that is one embed: a note, a video or audio file, a PDF, a YouTube
 /// Preview; the body it holds and the room it takes.
 final class MacEmbedBlock: NSObject {
-    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed), media(URL, VaultMedia.Kind, name: String), video(MacVideoPreview) }
+    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed), media(URL, VaultMedia.Kind, name: String), pdf(URL, EmbedSyntax.FileEmbed), video(MacVideoPreview) }
 
     let body: String
     let kind: Kind
@@ -38,6 +38,7 @@ final class MacEmbedBlock: NSObject {
         case .locked: "l:" + body
         case .note: "n:" + body
         case .media: "f:" + body
+        case .pdf: "p:" + body
         case .video: "v:" + body
         }
     }
@@ -50,7 +51,7 @@ final class MacEmbedBlock: NSObject {
     /// The card stands for one line, not a fence.
     var isLine: Bool {
         switch kind {
-        case .note, .media, .video: true
+        case .note, .media, .pdf, .video: true
         case .collection, .diagram, .math, .html, .locked: false
         }
     }
@@ -62,6 +63,8 @@ final class MacEmbedBlock: NSObject {
     static let preview = 8
     static let headerHeight: CGFloat = 44
     static let rowHeight: CGFloat = 32
+    /// The line of column names over a table's rows.
+    static let columnsHeight: CGFloat = 28
     static let footHeight: CGFloat = 36
 
     /// The room a board, calendar or gallery takes under the header
@@ -75,7 +78,7 @@ final class MacEmbedBlock: NSObject {
 
     /// The room a table card with `rows` rows takes.
     static func height(rows: Int) -> CGFloat {
-        headerHeight + CGFloat(max(1, min(rows, preview))) * rowHeight + footHeight
+        headerHeight + (rows > 0 ? columnsHeight : 0) + CGFloat(max(1, min(rows, preview))) * rowHeight + footHeight
     }
 
     /// The room `fence` takes: a table by its rows, the other layouts a fixed box.
@@ -144,6 +147,7 @@ struct CollectionEmbedCard: View {
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @State private var values: [String: [String: FrontmatterValue]] = [:]
+    @State private var room: CGFloat = 600
 
     var body: some View {
         let source = CollectionEmbedSource.resolve(fence, in: store, session: session)
@@ -169,9 +173,9 @@ struct CollectionEmbedCard: View {
                 }
             default:
                 if let key = fence.group, let property = properties.first(where: { $0.key == key }) {
-                    groupedTable(rows: rows, by: property, visible: visible)
+                    groupedTable(rows: rows, by: property, properties: properties, visible: visible)
                 } else {
-                    table(rows: rows, visible: visible, type: source.type)
+                    table(rows: rows, properties: properties, visible: visible, type: source.type)
                 }
             }
         }
@@ -180,6 +184,7 @@ struct CollectionEmbedCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("embed.collection")
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
         .task(id: source.notes.map(\.path) + [String(store.revision)]) {
             let vault = store.vault, paths = source.notes.map(\.path)
             values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
@@ -260,14 +265,29 @@ struct CollectionEmbedCard: View {
         .padding(.horizontal, MacTokens.space3)
     }
 
-    @ViewBuilder private func table(rows: [TypeRow], visible: [SchemaProperty], type: NoteType?) -> some View {
-        let shown = Array(visible.prefix(3))
+    /// The first fields, as many as leave the titles room to be read.
+    private func columns(_ rows: [TypeRow], _ fields: [SchemaProperty]) -> [CollectionColumn] {
+        var left = room - 2 * MacTokens.space3 - 180
+        return fields.prefix(3).map { CollectionColumn($0, rows: rows) }.filter { column in
+            left -= column.width
+            return left >= 0
+        }
+    }
+
+    private func finished(_ rows: [TypeRow], _ properties: [SchemaProperty]) -> Set<String> {
+        Set(rows.lazy.filter { TypeTableModel.finished($0, properties) }.map(\.id))
+    }
+
+    @ViewBuilder private func table(rows: [TypeRow], properties: [SchemaProperty], visible: [SchemaProperty], type: NoteType?) -> some View {
+        let shown = Array(rows.prefix(MacEmbedBlock.preview)), columns = self.columns(shown, visible), over = finished(shown, properties)
         if rows.isEmpty {
             Text("No notes yet").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
                 .frame(height: MacEmbedBlock.rowHeight).padding(.horizontal, MacTokens.space3)
+        } else {
+            EmbedColumns(columns: columns)
         }
-        ForEach(rows.prefix(MacEmbedBlock.preview)) { row in
-            EmbedRow(row: row, properties: shown)
+        ForEach(shown) { row in
+            EmbedRow(row: row, columns: columns, finished: over.contains(row.id))
         }
         HStack {
             Button {
@@ -284,18 +304,21 @@ struct CollectionEmbedCard: View {
         .padding(.horizontal, MacTokens.space3)
     }
 
-    /// `group:` on a table: a shelf label per value with its rows (Plan 29 V1b).
-    private func groupedTable(rows: [TypeRow], by property: SchemaProperty, visible: [SchemaProperty]) -> some View {
-        let shown = Array(visible.filter { $0.key != property.key }.prefix(3))
-        return PageScroll {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(TypeLens.lanes(rows, by: property).filter { !$0.rows.isEmpty }) { lane in
-                    HStack(spacing: MacTokens.space2) {
-                        Text(lane.label).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
-                        Text("\(lane.rows.count)").font(MacTokens.control).foregroundStyle(MacTokens.textMuted).monospacedDigit()
+    /// `group:` on a table: a group's label over its rows (Plan 29 V1b).
+    private func groupedTable(rows: [TypeRow], by property: SchemaProperty, properties: [SchemaProperty], visible: [SchemaProperty]) -> some View {
+        let columns = self.columns(rows, visible.filter { $0.key != property.key }), over = finished(rows, properties)
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Section {
+                    ForEach(TypeBoardLayout.lanes(rows, by: property).filter { !$0.rows.isEmpty }) { lane in
+                        CollectionGroupLabel(lane: lane)
+                            .padding(.horizontal, MacTokens.space3)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .overlay(alignment: .bottom) { GridLine() }
+                        ForEach(lane.rows) { row in EmbedRow(row: row, columns: columns, finished: over.contains(row.id)) }
                     }
-                    .padding(.horizontal, MacTokens.space3).padding(.top, MacTokens.space3).frame(height: MacEmbedBlock.rowHeight, alignment: .bottom)
-                    ForEach(lane.rows) { row in EmbedRow(row: row, properties: shown) }
+                } header: {
+                    EmbedColumns(columns: columns)
                 }
             }
             .padding(.bottom, MacTokens.space3)
@@ -325,49 +348,78 @@ struct CollectionEmbedCard: View {
 
     /// A board card moved or a cell picked: the note's field, written.
     private func write(_ note: NoteSummary, _ key: String, _ value: FrontmatterValue?) {
-        let vault = store.vault
-        guard let text = try? vault.read(note.path) else { return }
-        let next = NoteText.settingProperty(text, key: key, value: value)
-        guard next != text else { return }
-        let before = values[note.path]
-        values[note.path, default: [:]][key] = value
-        if value == nil { values[note.path]?.removeValue(forKey: key) }
-        do {
-            _ = try vault.save(next, to: note.path, base: text)
-            store.noteChangedOnDisk(note.path)
-        } catch {
-            values[note.path] = before
-        }
+        CollectionWriter(store: store, session: session, values: $values).set(note, key, value)
     }
 
     private func create(_ type: NoteType?, values: [String: FrontmatterValue]) {
-        guard let type, let note = store.newNote(of: type, values: values) else { return }
+        guard let type else { return }
+        guard let note = store.newNote(of: type, values: values) else { session.notify("Could not create the note", failed: true); return }
         session.go(.note(note.path))
+    }
+}
+
+/// The column names over an embedded table's rows.
+private struct EmbedColumns: View {
+    let columns: [CollectionColumn]
+
+    var body: some View {
+        EmbedLine(columns: columns, height: MacEmbedBlock.columnsHeight) {
+            Text("Title")
+        } cell: { column in
+            Text(column.name)
+        }
+        .font(MacTokens.font(MacTokens.text2xs, .medium))
+        .foregroundStyle(MacTokens.textSecondary)
+        .lineLimit(1)
+        .background(MacTokens.surfaceApp)
+    }
+}
+
+/// One line of an embedded table: the title takes the room the columns leave.
+private struct EmbedLine<Lead: View, Cell: View>: View {
+    let columns: [CollectionColumn]
+    let height: CGFloat
+    @ViewBuilder let lead: () -> Lead
+    @ViewBuilder let cell: (CollectionColumn) -> Cell
+
+    var body: some View {
+        HStack(spacing: 0) {
+            lead()
+                .padding(.leading, MacTokens.space3)
+                .padding(.trailing, MacTokens.space2)
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            ForEach(columns) { column in
+                cell(column)
+                    .padding(.leading, CollectionTablePlot.lead)
+                    .padding(.trailing, MacTokens.space2)
+                    .frame(width: column.width, alignment: .leading)
+                    .frame(maxHeight: .infinity)
+                    .clipped()
+                    .overlay(alignment: .leading) { GridLine(vertical: true) }
+            }
+        }
+        .frame(height: height)
+        .overlay(alignment: .bottom) { GridLine() }
     }
 }
 
 private struct EmbedRow: View {
     let row: TypeRow
-    let properties: [SchemaProperty]
+    let columns: [CollectionColumn]
+    let finished: Bool
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: MacTokens.space3) {
-            Text(row.note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-                .frame(minWidth: 80, maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-            ForEach(properties, id: \.key) { property in
-                CollectionCell(value: row.values[property.key], property: property)
-                    .lineLimit(1)
-                    .frame(minWidth: 0, maxWidth: min(CollectionCell.width(property.type), 130), alignment: .leading)
-                    .clipped()
+        EmbedLine(columns: columns, height: MacEmbedBlock.rowHeight) {
+            Text(row.note.displayTitle).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
+        } cell: { column in
+            if let property = column.property {
+                CollectionCell(value: TypeLens.value(row, property), property: property, colors: column.colors,
+                               late: !finished && TypeTableModel.isDeadline(property))
             }
         }
-        .padding(.horizontal, MacTokens.space3)
-        .frame(height: MacEmbedBlock.rowHeight)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-            .fill(hovering ? MacTokens.surfaceHover : .clear).padding(.horizontal, MacTokens.space1))
+        .background(hovering ? MacTokens.surfaceHover : .clear)
         .contentShape(Rectangle())
         .onPointer { hovering = $0 }
         .onTapGesture { session.go(.note(row.note.path)) }

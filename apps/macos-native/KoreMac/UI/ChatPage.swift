@@ -73,7 +73,8 @@ struct ChatPage: View {
             .buttonStyle(.korePlain)
             .iconHelp("Chats")
             .popover(isPresented: $showsChats, arrowEdge: .bottom) {
-                ChatList(chat: chat) { showsChats = false }
+                ChatMenu(chat: chat) { showsChats = false }
+                    .environment(session).environment(store)
             }
             Text(chat.current.title)
                 .font(MacTokens.row)
@@ -95,7 +96,7 @@ struct ChatPage: View {
                 Button("Copy chat") {
                     NSPasteboard.general.clearContents()
                     let copied = NSPasteboard.general.setString(chat.current.markdown, forType: .string)
-                    session.notify(copied ? "Chat copied" : "Could not copy the chat", failed: !copied)
+                    session.notify(copied ? "Chat copied" : "Couldn’t copy the chat", failed: !copied)
                 }
                 .disabled(chat.isEmpty || chat.streaming)
                 Button("Save as note") {
@@ -103,7 +104,7 @@ struct ChatPage: View {
                         store.noteChangedOnDisk(path)
                         session.go(.note(path))
                     } else {
-                        session.notify("Could not save the chat as a note", failed: true)
+                        session.notify("Couldn’t save the chat as a note", failed: true)
                     }
                 }
                 .disabled(chat.isEmpty)
@@ -140,7 +141,7 @@ struct ChatMessages: View {
                     ForEach(chat.current.messages) { message in
                         ChatMessageView(
                             message: message,
-                            streaming: chat.streaming && message.id == chat.current.messages.last?.id,
+                            progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
                             isMakingPage: chat.isMakingPage && message.id == chat.current.messages.last?.id,
                             pageCards: cards,
                             pageUndo: chat.streaming ? nil : undo,
@@ -172,11 +173,7 @@ struct ChatMessages: View {
             .onChange(of: chat.current.messages.count) { withAnimation(MacTokens.smooth) { reader.scrollTo("end", anchor: .bottom) } }
         }
         .environment(\.openURL, OpenURLAction { url in
-            guard url.scheme == "kore-note" else {
-                session.openWeb(url, flip: NSEvent.modifierFlags.contains(.option))
-                return .handled
-            }
-            session.openLink(url.host(percentEncoded: false).map { $0 + url.path(percentEncoded: false) } ?? url.path(percentEncoded: false))
+            session.openReadLink(url)
             return .handled
         })
     }
@@ -221,8 +218,8 @@ struct ChatComposer: View {
             HStack(spacing: MacTokens.space2) {
                 // Tauri's chat-context-menu.tsx: upload files, or mention a note.
                 Menu {
-                    Button { importing = true } label: { Label { Text("Upload files") } icon: { KoreIcon(name: "Paperclip") } }
-                    Button { picking = true } label: { Label { Text("Mention a note @") } icon: { KoreIcon(name: "Note") } }
+                    Button { importing = true } label: { Label { Text("Upload files") } icon: { KoreIcon(name: "Paperclip") }.menuIcon() }
+                    Button { picking = true } label: { Label { Text("Mention a note @") } icon: { KoreIcon(name: "Note") }.menuIcon() }
                 } label: {
                     KoreIcon(name: "Plus", spoken: "Add files or notes to the chat")
                         .foregroundStyle(MacTokens.textSecondary)
@@ -257,7 +254,9 @@ struct ChatComposer: View {
                 .fill(MacTokens.surface)
                 .shadow(color: .black.opacity(0.06), radius: 10, y: 2)
         )
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MacTokens.border).opacity(chat.streaming ? 0 : 1)
+            .animation(ComposerGlowMotion.fade, value: chat.streaming).allowsHitTesting(false))
+        .composerGlow(chat.streaming, tones: MacAppearance.accent.glow, radius: 24)
         .modifier(PasteAttachments(active: focused) { attach($0) })
         // Files dragged from Finder onto the composer wait like picked ones.
         .dropDestination(for: URL.self) { urls, _ in
@@ -341,7 +340,8 @@ extension ChatController {
 /// text on the page, what it read folded over it and the notes it changed under it.
 private struct ChatMessageView: View {
     let message: ChatMessage
-    let streaming: Bool
+    /// What the AI does now; nil once the answer has ended.
+    let progress: ChatProgress?
     let isMakingPage: Bool
     /// The lines that carry a page's card, and the one with its Undo.
     let pageCards: [UUID: String]
@@ -353,6 +353,8 @@ private struct ChatMessageView: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var copied = false
+
+    private var streaming: Bool { progress != nil }
 
     var body: some View {
         if message.role == .user {
@@ -368,7 +370,7 @@ private struct ChatMessageView: View {
     }
 
     private var userBubble: some View {
-        Text(Self.userText(message.text))
+        Text(message.shown)
             .font(MacTokens.font(MacAppearance.chatSize))
             .foregroundStyle(MacTokens.text)
             .lineSpacing(3)
@@ -381,25 +383,23 @@ private struct ChatMessageView: View {
     private var answer: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             if let paths = message.sources, !paths.isEmpty { MacChatSources(paths: paths) }
-            let steps = ActivityRuns.steps(message.activity)
-            if !steps.isEmpty { MacActivityFold(lines: steps, working: streaming) { row($0) } }
+            ChatStatusLine(message: message, progress: progress, style: status) { row($0) }
             ForEach(ActivityRuns.pages(message.activity)) { line in
                 MacPageStep(line: line, undo: line.id == pageUndo ? { undoPage(line) } : nil)
                 if let page = pageCards[line.id] { ChatPageCard(path: page) }
             }
             if isMakingPage { ChatPageCardComing() }
             if !message.text.isEmpty {
-                MacMarkdownText(markdown: message.text, streaming: streaming)
-            } else if streaming, !isMakingPage {
-                ThinkingDots()
+                MacMarkdownText(markdown: message.text, streaming: streaming, sources: true)
             }
-            let changed = ActivityRuns.changed(message.activity)
+            // With their Undo, so once the answer has ended.
+            let changed = streaming ? [] : ActivityRuns.changed(message.activity)
             if !changed.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(changed) { note in
                         ChangedNoteRow(note: note, title: ActivityRuns.name(note.path, in: store),
                                        open: { session.go(.note(note.path)) },
-                                       undo: streaming ? nil : { undo(note) }) { row($0) }
+                                       undo: { undo(note) }) { row($0) }
                     }
                 }
             }
@@ -453,6 +453,11 @@ private struct ChatMessageView: View {
             .contentShape(Rectangle())
     }
 
+    private var status: ChatStatusStyle {
+        ChatStatusStyle(font: MacTokens.font(MacTokens.textXs), ink: MacTokens.textSecondary, quiet: MacTokens.textMuted,
+                        icon: 16, target: 32)
+    }
+
     private func row(_ line: ToolActivity) -> some View {
         Button {
             if let path = line.paths.first { session.go(.note(path)) }
@@ -469,75 +474,6 @@ private struct ChatMessageView: View {
         .buttonStyle(.korePlain)
         .disabled(line.paths.count != 1)
     }
-
-    /// The user's words without the attached-notes line the model reads.
-    static func userText(_ text: String) -> String {
-        guard let range = text.range(of: "\n\n(Attached notes: ") else { return text }
-        let names = text[range.upperBound...].dropLast()
-            .components(separatedBy: ", ")
-            .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
-        let words = String(text[..<range.lowerBound])
-        return (words.isEmpty ? "" : words + "\n") + "Attached: " + names.joined(separator: ", ")
-    }
-}
-
-/// What the reply read and looked up: open while it works, then one line
-/// that names the notes ("Read Roadmap and Q4 Plan").
-private struct MacActivityFold<Row: View>: View {
-    let lines: [ToolActivity]
-    let working: Bool
-    @ViewBuilder let row: (ToolActivity) -> Row
-    @Environment(VaultStore.self) private var store
-    @State private var toggled: Bool?
-
-    private var open: Bool { toggled ?? working }
-
-    private var title: String {
-        if working { return "Working" }
-        let failed = ActivityRuns.failedNote(lines.count(where: \.failed))
-        return [ActivityRuns.title(lines) { ActivityRuns.name($0, in: store) }, failed].compactMap(\.self).joined(separator: " ")
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Button {
-                withAnimation(MacTokens.snappy) { toggled = !open }
-            } label: {
-                HStack(spacing: MacTokens.space2) {
-                    if working { ProgressView().controlSize(.mini) }
-                    Text(title).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
-                    KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
-                }
-                .foregroundStyle(MacTokens.textMuted)
-                .frame(minHeight: 24)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.korePlain)
-            .accessibilityIdentifier("chat.steps")
-            if open {
-                VStack(alignment: .leading, spacing: 2) { ForEach(lines) { row($0) } }
-                    .transition(.opacity)
-            }
-        }
-    }
-}
-
-/// Three dots breathing while the model thinks.
-private struct ThinkingDots: View {
-    var body: some View {
-        TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 5) {
-                ForEach(0..<3) { i in
-                    Circle()
-                        .fill(MacTokens.textMuted)
-                        .frame(width: 6, height: 6)
-                        .opacity(0.35 + 0.65 * max(0, sin(t * 4 - Double(i) * 0.7)))
-                }
-            }
-            .frame(height: 22)
-        }
-    }
 }
 
 /// The answer's Markdown as the chat draws it: paragraphs, lists, headings,
@@ -546,10 +482,35 @@ struct MacMarkdownText: View {
     let markdown: String
     /// The body size: the chat's setting, or a preview's own.
     var size = MacAppearance.chatSize
+    /// The running text's ink; headings stay in the full one.
+    var ink = MacTokens.text
     /// Off where a press on the words belongs to what they sit on (a canvas card).
     var selectable = true
     /// The text is still arriving.
     var streaming = false
+    /// Its pictures and note cards are the vault's; a file from elsewhere
+    /// shows their names.
+    var embeds = true
+    /// The notes named after the words stand in a row under them: an answer's
+    /// sources, never the user's own notes.
+    var sources = false
+    @State private var titles = ReplyTitles()
+    /// Words to mark in it: what a search looked for.
+    var marks: [String] = []
+    /// What was read of it: other marks alone parse nothing again.
+    @State private var read = Reading()
+
+    @MainActor private final class Reading {
+        let blocks = Once<String, [Block]>()
+        private var lines: [String: AttributedString] = [:]
+
+        func inline(_ text: String, make: () -> AttributedString) -> AttributedString {
+            if let line = lines[text] { return line }
+            let line = make()
+            lines[text] = line
+            return line
+        }
+    }
 
     @ViewBuilder var body: some View {
         if selectable { content.textSelection(.enabled) } else { content.textSelection(.disabled) }
@@ -557,9 +518,9 @@ struct MacMarkdownText: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            let blocks = Self.blocks(markdown, streaming: streaming)
+            let blocks = marks.isEmpty ? Self.blocks(markdown, streaming: streaming, embeds: embeds) : read.blocks(markdown) { Self.blocks(markdown, embeds: embeds) }
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block)
+                view(block, arriving: streaming && index == blocks.count - 1)
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
             }
         }
@@ -567,26 +528,26 @@ struct MacMarkdownText: View {
     }
 
     enum Block {
-        case heading(String, Int), bullet(String, Int, String), quote(String), callout(kind: String, title: String, text: String), code(String), collection(CollectionFence), table(ReplyTable), rule, paragraph(String)
+        case heading(String, Int), bullet(String, Int, String), quote(String), callout(kind: String, title: String, text: String), code(String), collection(CollectionFence), table(ReplyTable), embed(ReplyEmbed), rule, paragraph(String)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
 
-    @ViewBuilder private func view(_ block: Block) -> some View {
+    @ViewBuilder private func view(_ block: Block, arriving: Bool) -> some View {
         switch block {
         case .heading(let text, let level):
-            Text(Self.inline(text))
+            Text(inline(text))
                 .font(MacTokens.font(level == 1 ? MacTokens.textLg : MacTokens.textBase, .semibold))
                 .foregroundStyle(MacTokens.text)
                 .padding(.top, MacTokens.space1)
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                 Text(marker).font(MacTokens.font(size)).foregroundStyle(MacTokens.textMuted).frame(minWidth: 12, alignment: .leading)
-                Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(4)
+                words(text, arriving: arriving, lineSpacing: 4)
             }
             .padding(.leading, CGFloat(depth) * MacTokens.space4)
         case .quote(let text):
-            Text(Self.inline(text))
+            Text(inline(text))
                 .font(MacTokens.font(size))
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.horizontal, MacTokens.space3)
@@ -600,11 +561,11 @@ struct MacMarkdownText: View {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
                 HStack(spacing: MacTokens.space2) {
                     KoreIcon(name: MacBlock.icon(for: kind), size: 16)
-                    Text(Self.inline(title)).font(MacTokens.font(size, .semibold))
+                    Text(inline(title)).font(MacTokens.font(size, .semibold))
                 }
                 .foregroundStyle(tint)
                 if !text.isEmpty {
-                    Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text)
+                    Text(inline(text)).font(MacTokens.font(size)).foregroundStyle(ink)
                 }
             }
             .padding(.horizontal, MacTokens.space3)
@@ -623,17 +584,51 @@ struct MacMarkdownText: View {
             ReplyTableView(table: table, style: ReplyTableStyle(
                 band: MacTokens.surfaceHover, radius: MacTokens.radiusLg,
                 headFont: MacTokens.font(size - 1, .semibold), headInk: MacTokens.textSecondary,
-                font: MacTokens.font(size - 1), ink: MacTokens.text), inline: Self.inline)
+                font: MacTokens.font(size - 1), ink: MacTokens.text), inline: inline)
                 .equatable()
+                // Its cells are compared by the table alone: other marks are another table.
+                .id(marks)
+        case .embed(.note(let path)):
+            ChatContextNoteRow(path: path, card: true)
+        case .embed(.pictures(let pictures)):
+            ReplyPicturesView(pictures: pictures, radius: MacTokens.radiusXl, font: MacTokens.font(size - 1), ink: MacTokens.textMuted)
         case .rule:
             // A pause in the answer: a short tone mark, never a full-width line.
             Capsule().fill(MacTokens.surfaceHover).frame(width: 32, height: 4).padding(.vertical, MacTokens.space2)
         case .paragraph(let text):
-            Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(5)
+            words(text, arriving: arriving, lineSpacing: 5)
         }
     }
 
-    static func blocks(_ source: String, streaming: Bool = false) -> [Block] {
+    /// A paragraph's or a point's words, the notes named after them in a row
+    /// below. While it is still `arriving` they wait: the next word may make
+    /// them part of a sentence.
+    private func words(_ text: String, arriving: Bool, lineSpacing: CGFloat) -> some View {
+        let words = ReplyEmbed.words(text)
+        let sources = sources ? ReplySources(words, isDay: { MacMarkdownStyler.isoDay($0) != nil }, path: path) : ReplySources(words: words)
+        return VStack(alignment: .leading, spacing: 3) {
+            if !sources.text.isEmpty {
+                Text(inline(sources.text)).font(MacTokens.font(size)).foregroundStyle(ink).lineSpacing(lineSpacing)
+            }
+            if !sources.notes.isEmpty, !arriving {
+                ReplySourcesRow(sources: sources, size: size - 1) { ReplyLinks.name($0, title: title) }
+                    // The next point stays further off than its own notes.
+                    .padding(.bottom, MacTokens.space1)
+            }
+        }
+    }
+
+    /// The vault whose notes it names: none for a file from elsewhere.
+    private var store: VaultStore? { embeds ? MacSession.current?.store : nil }
+    private func title(_ target: String) -> String? { store.flatMap { titles.title(target, in: $0) } }
+    private func path(_ target: String) -> String? { store.flatMap { titles.path(target, in: $0) } }
+
+    private func inline(_ text: String) -> AttributedString {
+        guard !marks.isEmpty else { return Self.inline(text, title: title) }
+        return read.inline(text) { Self.inline(text, title: title) }.marking(marks)
+    }
+
+    static func blocks(_ source: String, streaming: Bool = false, embeds: Bool = true) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil, language = ""
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
@@ -642,7 +637,7 @@ struct MacMarkdownText: View {
         var index = 0
         while index < lines.count {
             let raw = lines[index]
-            let line = raw.trimmingCharacters(in: .whitespaces)
+            var line = raw.trimmingCharacters(in: .whitespaces)
             if code == nil, let reading = ReplyTable.read(lines, at: &index, streaming: streaming) {
                 flush()
                 if case .table(let table) = reading { blocks.append(.table(table)) }
@@ -662,7 +657,9 @@ struct MacMarkdownText: View {
                 continue
             }
             if code != nil { code?.append(raw); continue }
+            if streaming, index == lines.count { line = ReplyEmbed.settled(line) }
             if line.isEmpty { flush(); continue }
+            if embeds, let embed = ReplyEmbed.read(line) { flush(); blocks.append(.embed(embed)); continue }
             if line.wholeMatch(of: /(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/) != nil { flush(); blocks.append(.rule); continue }
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
@@ -698,32 +695,17 @@ struct MacMarkdownText: View {
         return blocks
     }
 
-    /// `#tag`, as the editor finds it, and a bare ISO day (both look behind,
-    /// which Swift's Regex can't).
+    /// `#tag`, as the editor finds it (it looks behind, which Swift's Regex can't).
     nonisolated(unsafe) private static let hashtag = try! NSRegularExpression(pattern: #"(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*"#)
-    nonisolated(unsafe) private static let isoDay = try! NSRegularExpression(pattern: #"(?<![\w/\[-])\d{4}-\d{2}-\d{2}(?![\w-])"#)
 
-    /// Inline Markdown, `[[Note]]` and `[[Note|label]]` as `kore-note://` links.
-    static func inline(_ text: String) -> AttributedString {
-        let linked = text.replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
-            let target = String(match.1)
-            // `[[2026-12-15]]` reads as its date chip, as in the editor.
-            let label = match.2.map(String.init)
-                ?? MacMarkdownStyler.isoDay(target).map(MacMarkdownStyler.chipLabel) ?? target
-            let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? target
-            return "[\(label)](kore-note://\(encoded))"
-        }
-        // A bare `2026-12-15` reads as Tauri's date chip and opens its day.
-        var dated = linked
-        for match in isoDay.matches(in: linked, range: NSRange(linked.startIndex..., in: linked)).reversed() {
-            guard let range = Range(match.range, in: dated), let day = MacMarkdownStyler.isoDay(String(dated[range])) else { continue }
-            dated.replaceSubrange(range, with: "[\(MacMarkdownStyler.chipLabel(day))](kore-note://\(dated[range]))")
-        }
+    /// Inline Markdown, its notes and days as links that open them.
+    private static func inline(_ text: String, title: (String) -> String?) -> AttributedString {
+        let linked = ReplyLinks.markdown(ReplyEmbed.words(text), dayLabel: { MacMarkdownStyler.isoDay($0).map(MacMarkdownStyler.chipLabel) }, title: title)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        var out = (try? AttributedString(markdown: dated, options: options)) ?? AttributedString(text)
+        var out = (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
         for run in out.runs where run.link != nil {
             out[run.range].foregroundColor = MacTokens.accent
-            out[run.range].underlineStyle = nil
+            out[run.range].underlineStyle = MacTokens.linkLine
         }
         // `#tags` in the accent, as the editor draws them.
         let plain = String(out.characters)
@@ -739,103 +721,7 @@ struct MacMarkdownText: View {
     }
 }
 
-// MARK: Chats, notes
-
-/// The chats behind ☰: search, Pinned and Recents, a new chat on top.
-private struct ChatList: View {
-    let chat: ChatController
-    let done: () -> Void
-    @State private var query = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            HStack(spacing: MacTokens.space2) {
-                FilterField(text: $query, placeholder: "Search chats", width: nil)
-                Button {
-                    chat.newChat()
-                    done()
-                } label: {
-                    HStack(spacing: MacTokens.space1) {
-                        KoreIcon(name: "Plus", size: 14)
-                        Text("New chat").font(MacTokens.secondary)
-                    }
-                    .foregroundStyle(MacTokens.accent)
-                    .padding(.horizontal, MacTokens.space2)
-                    .frame(height: 28)
-                    .background(Capsule().fill(MacTokens.accentSoft))
-                }
-                .buttonStyle(.korePlain)
-            }
-            PageScroll {
-                VStack(alignment: .leading, spacing: 2) {
-                    section("Pinned", filter(chat.history.pinned))
-                    section("Recent chats", filter(chat.history.recents))
-                    if chat.history.conversations.isEmpty {
-                        Text("No past chats")
-                            .font(MacTokens.font(MacTokens.textXs))
-                            .foregroundStyle(MacTokens.textMuted)
-                            .padding(MacTokens.space3)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: 360)
-        }
-        .popoverCard(width: 300)
-    }
-
-    private func filter(_ list: [Conversation]) -> [Conversation] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return q.isEmpty ? list : list.filter { $0.title.lowercased().contains(q) }
-    }
-
-    @ViewBuilder private func section(_ title: String, _ list: [Conversation]) -> some View {
-        if !list.isEmpty {
-            Text(title)
-                .font(MacTokens.font(MacTokens.text2xs))
-                .foregroundStyle(MacTokens.textMuted)
-                .padding(.horizontal, MacTokens.space2)
-                .padding(.top, MacTokens.space2)
-            ForEach(list) { conversation in
-                ChatListRow(conversation: conversation, active: conversation.id == chat.current.id) {
-                    chat.open(conversation.id)
-                    done()
-                }
-                .contextMenu {
-                    Button(conversation.pinned ? "Unpin" : "Pin") { chat.history.setPinned(!conversation.pinned, conversation.id) }
-                    Button("Delete", role: .destructive) {
-                        if conversation.id == chat.current.id { chat.newChat() }
-                        chat.history.delete(conversation.id)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct ChatListRow: View {
-    let conversation: Conversation
-    let active: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: MacTokens.space2) {
-                Text(conversation.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-                Spacer(minLength: MacTokens.space2)
-                Text(RelativeDay.recency(conversation.updated)).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
-            }
-            .padding(.horizontal, MacTokens.space2)
-            .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-                .fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.korePlain)
-        .onPointer { hovering = $0 }
-    }
-}
+// MARK: Notes
 
 /// A collection fence in a preview: the editor card's head (the type, its
 /// count) and its first notes, read only.

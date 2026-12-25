@@ -169,7 +169,7 @@ final class PageToolsTests: XCTestCase {
         }
         for try await event in events {
             if case .activity(let line) = event { lines.append(line) }
-            if case .began(let tool) = event { began.append(tool) }
+            if case .began(let tool, _) = event { began.append(tool) }
         }
         XCTAssertEqual(replies, [true, false])
         XCTAssertEqual(began, ["make_page", "make_page"])

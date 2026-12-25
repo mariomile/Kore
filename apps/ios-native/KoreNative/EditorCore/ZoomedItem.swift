@@ -42,21 +42,31 @@ struct ZoomedItem: Equatable {
         hang = indent + (indent.hasSuffix("\t") ? "\t" : "  ")
     }
 
+    /// `page` after an edit inside it, which it now shows as `zoom` of `text`:
+    /// its lines keep the whitespace they have.
+    init(_ page: ZoomedItem, showing zoom: NSRange, in text: NSString) {
+        self.zoom = zoom
+        root = text.lineRange(for: NSRange(location: zoom.location, length: 0))
+        hang = page.hang
+    }
+
     private static func indent(of raw: String) -> String { String(raw.prefix { $0 == " " || $0 == "\t" }) }
 
     /// How many characters at the start of `line` only nest it under the
     /// page's title: out of sight, and never a place for the caret.
     func lead(of line: NSRange, in text: NSString) -> Int {
         guard line.location > root.location, line.location < NSMaxRange(zoom) || line.location == text.length else { return 0 }
-        let room = BlockModel.width(hang[...])
+        return Self.lead(text.substring(with: line).utf16, room: BlockModel.width(hang[...]))
+    }
+
+    /// The same, of a line's characters under a title whose lines hang `room` wide.
+    static func lead(_ line: some Sequence<unichar>, room: Int) -> Int {
         var width = 0
-        var count = 0
-        for character in Self.indent(of: text.substring(with: line)) {
-            width += BlockModel.width(String(character)[...])
-            guard width <= room else { break }
-            count += 1
-        }
-        return count
+        return line.prefix { character in
+            guard character == 32 || character == 9 else { return false }
+            width += character == 9 ? 4 : 1
+            return width <= room
+        }.count
     }
 
     /// The title's words: its marker and its `^id` are out of sight, and no
@@ -164,34 +174,5 @@ struct ZoomedItem: Equatable {
             words = content.location + marker
             tail = max(words, content.location + (BlockIds.hiddenTail(raw)?.start ?? content.length))
         }
-    }
-
-    /// Backspace at the start of `line`'s words, or Delete at the end of the
-    /// line above: the two become one line, without `line`'s list marker.
-    /// `lead` is the whitespace `line` hides. The upper line's `^id` stays at
-    /// its end (a page stays a page). In `code` a marker or an id is code: only
-    /// the hidden whitespace goes. Nil when nothing is hidden there, so the
-    /// key's own delete is right.
-    static func joined(_ line: NSRange, lead: Int, code: Bool, in text: NSString) -> Edit? {
-        guard line.location > 0 else { return nil }
-        let above = text.lineRange(for: NSRange(location: line.location - 1, length: 0))
-        let raw = text.substring(with: above)
-        let start = code ? line.location + lead : max(line.location + lead, Line(line, in: text).words)
-        if BlockModel.isBlank(raw) {
-            return lead > 0 ? Edit(range: above, replacement: "", caret: start - above.length) : nil
-        }
-        let upper = ImageAtoms.content(of: above, in: text)
-        let hidden = !code && BlockIds.hiddenTail(text.substring(with: upper)).map { !$0.idOnly || BlockModel.isItem(raw) } == true
-        guard hidden else {
-            return start > line.location ? Edit(range: NSRange(location: NSMaxRange(upper), length: start - NSMaxRange(upper)), replacement: "", caret: NSMaxRange(upper)) : nil
-        }
-        let at = Line(above, in: text).tail
-        let content = ImageAtoms.content(of: line, in: text)
-        // One line, one id: the upper line's.
-        let end = min(content.location + (BlockIds.hiddenTail(text.substring(with: content))?.start ?? content.length), NSMaxRange(content))
-        let words = text.substring(with: NSRange(location: start, length: max(0, end - start)))
-        var id = text.substring(with: NSRange(location: at, length: NSMaxRange(upper) - at))
-        if !words.isEmpty, id.hasPrefix("^") { id = " " + id }
-        return Edit(range: NSRange(location: at, length: NSMaxRange(content) - at), replacement: words + id, caret: at)
     }
 }

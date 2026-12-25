@@ -33,8 +33,10 @@ final class CloudSyncState {
         var deferred: [String: CloudChange]?
         /// Writes Kore Cloud refused, by path, with its reason. Optional: older indexes have none.
         var refused: [String: String]?
-        /// The first pull has begun and not ended. Optional: older indexes have none.
+        /// The first pull: true while under way, false once ended, nil before it began (and in older indexes).
         var joining: Bool?
+        /// Deletions sent and not answered yet, by path, with the version each deletes. Optional: older indexes have none.
+        var leaving: [String: Int]?
         /// Every path is in Kore's one spelling (VaultPath.canonical). Optional: older indexes mixed two.
         var oneSpelling: Bool?
     }
@@ -127,6 +129,53 @@ final class CloudSyncState {
         if let source { try source.write(to: baseFile(path), atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(at: baseFile(path)) }
     }
 
+    /// Kept before a new note goes up: Kore Cloud may take it and its answer
+    /// never arrive, or the app be closed before the record is written.
+    func rememberSending(_ path: String, _ source: String) throws {
+        if index.notes[path] == nil { try source.write(to: baseFile(path), atomically: true, encoding: .utf8) }
+    }
+
+    /// Whether `theirs` is the note this device sent up for `path` and has no
+    /// record of, not another's of the same name. Edited since, here or
+    /// elsewhere, it still holds a line of the text that was sent.
+    func hasSent(_ path: String, _ theirs: String) -> Bool {
+        guard let sent = try? String(contentsOf: baseFile(path), encoding: .utf8) else { return false }
+        return NoteMerge.same(sent, theirs) || !Self.ownLines(sent).isDisjoint(with: Self.ownLines(theirs))
+    }
+
+    /// The lines that tell a note from another of its name: no properties,
+    /// no headings, nothing blank.
+    private static func ownLines(_ source: String) -> Set<String> {
+        Set(NoteText.splitFrontmatter(source).1.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("#") })
+    }
+
+    /// Kept before deletions go up: Kore Cloud may take one and its answer
+    /// never arrive, or the app be closed, and the note be put back here since.
+    func rememberDeleting(_ versions: [String: Int]) {
+        guard !versions.isEmpty else { return }
+        index.leaving = (index.leaving ?? [:]).merging(versions) { $1 }
+        dirty = true
+        save()
+    }
+
+    /// Kore Cloud answered for `path`: what comes from now on is no echo.
+    func deletionAnswered(_ path: String) {
+        guard index.leaving?[path] != nil else { return }
+        index.leaving?[path] = nil
+        dirty = true
+    }
+
+    /// A whole pull has landed: a deletion Kore Cloud took came with it, and
+    /// one that did not come never arrived. Those still waiting to land stay.
+    func forgetDeletionsSent() {
+        guard let leaving = index.leaving, !leaving.isEmpty else { return }
+        index.leaving = leaving.filter { isDeferred($0.key) }
+        dirty = true
+    }
+
+    /// Whether the deletion that made `version` is the one this device sent.
+    func hasDeleted(_ path: String, at version: Int) -> Bool { index.leaving?[path].map { $0 + 1 == version } ?? false }
+
     func setCursor(_ seq: Int) {
         index.cursor = seq
         dirty = true
@@ -174,13 +223,14 @@ final class CloudSyncState {
         VaultPath.isCanonical(change.path) ? change.path : "twin " + Self.digest(change.path)
     }
 
-    /// Lets go of `change` as it is applied. False when it was not kept.
+    /// Lets go of `change` as it is applied, and of an older one it replaces.
+    /// False when it was not kept itself.
     func takeDeferred(_ change: CloudChange) -> Bool {
         let key = deferredKey(change)
-        guard index.deferred?[key]?.seq == change.seq else { return false }
+        guard let kept = index.deferred?[key], kept.seq <= change.seq else { return false }
         index.deferred?[key] = nil
         dirty = true
-        return true
+        return kept.seq == change.seq
     }
 
     /// The same agreed text, now at this mtime: launch scans skip the file.
@@ -200,15 +250,19 @@ final class CloudSyncState {
 
     /// Whether this device is still on its first pull from this Kore Cloud,
     /// a closed app included: until it ends, a path with no agreed version
-    /// may be an old copy. After it, that path was born here.
+    /// may be an old copy. After it, that path was born here, also when
+    /// Kore Cloud was still empty and the cursor never moved.
     var joining: Bool {
         get { index.joining ?? false }
         set {
-            guard newValue != joining else { return }
-            index.joining = newValue ? true : nil
+            guard newValue != index.joining else { return }
+            index.joining = newValue
             dirty = true
         }
     }
+
+    /// Whether this device has yet to begin its first pull.
+    var hasNeverJoined: Bool { index.joining == nil && cursor == 0 }
 
     private func setRefusal(_ path: String, _ reason: String?) {
         guard index.refused?[path] != reason else { return }

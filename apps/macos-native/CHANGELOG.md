@@ -1,11 +1,150 @@
-# Kore Native for Mac: what's new
+# Kore for Mac: what's new
 
 One section per version, newest first: `## <version> (<YYYY-MM-DD>)`, then
 a `> ` headline, then the changes under `### New`, `### Faster` and `### Fixed`
-(only the groups it has), one `- ` line each. The update card and What's new
-show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
-a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
-words for the person using the app.
+(only the groups it has), one `- ` line each. The update card shows the
+headline and the release's picture, `WhatsNew/<version>.jpg`. In What's new a
+`- **[Icon] Title:** one line` item (Icon is a Kore icon name) with pictures
+made by `scripts/whats-new.py stage` gets a page of its own, up to four per
+version; every other line is on the last page. Plain words for the person using
+the app.
+
+## 0.2.54 (2026-12-25)
+
+> See who wrote what, without the colour
+
+### New
+- **[Bot] Who wrote each line:** a small grey logo stands beside what an agent wrote. Point at its lines to see who and when, and open it to keep, undo or read why.
+- A note's menu lists the agents that worked on it this week, and its versions say why each change was made.
+- What's new gives each new thing a page of its own.
+
+### Fixed
+- Menus show their icons again on macOS 27.
+- Switches keep their size in dark mode.
+- A date set after midnight is today's, no longer yesterday's.
+- A note edited on two devices at once keeps its own name.
+- What another app writes in a note while Kore syncs it stays.
+- A long note stays at the line you are reading while you pull the window's edge.
+- The caret is always there on a note's empty last line.
+
+## 0.2.53 (2026-12-25)
+
+> Kore answers while it reads
+
+### Faster
+- **[Search] Answers during a sync:** search, backlinks and saves no longer wait for the notes still being read. What Kore knows comes at once, the rest joins it.
+
+### Fixed
+- **[Notes] Nothing another app writes is lost:** a line another app adds in a note while Kore saves it stays.
+- The caret stays by its words when another app or device adds a line above, and beside its letter in Arabic and Hebrew rows.
+- What you pick from the slash menu lands under the block you are in, never inside a table or a callout, and leaves no empty bullet behind.
+- After a search or a dialog the note has the keyboard back.
+- A saved post shows X's own logo.
+- The daily folder counts and lists its days.
+- Two notes from two devices whose names differ only by capitals are both kept.
+
+## 0.2.52 (2026-12-25)
+
+> Every note is easier to find, and to get back
+
+### New
+- **[Search] Find a note faster:** All notes lists your notes by day, and ⌘K offers filters by name and marks the words you search.
+- **[ExternalLink] Open with Kore:** open Markdown, PDF, HTML, canvas and image files from Finder where they are, and add a copy to your vault when you want it.
+- **[History] Get notes back:** choose between two versions of a note, with Undo. Versions and Recently deleted read by day.
+- **[Hash] A note shows its type's fields first:** what a note has beyond its type closes into one line, "3 not in Person". Open it to add a field to the type, or to take it out of the note, with Undo.
+- Hide a field in the notes of one type, and see in Edit type what its notes already hold, ready to add.
+- Your chats are listed by day, with a line of the last answer. Search in names and messages, and undo a Delete.
+- Incoming backlinks show each note with its lines, and fold one by one.
+- Kore starts in grey, and purple stays a colour to pick.
+- In the Flat look a thin line parts the panes of a split tab, and you drag it to resize.
+- A callout written `[!note]-` starts closed, and a click on its arrow opens and closes it.
+- A PDF on its own line in a note shows its first page as a card. A click opens it.
+- Menus use one name and one icon for each action, and every dialog looks the same.
+- The day, week and month pages are calmer: meetings in one row under the date, and one card for what agents did while you were away.
+- Settings is calmer, and sync says in one line whether everything is up to date.
+
+### Fixed
+- ⌘W closes the pane or the tab you are in, and ⇧⌘W the window.
+- A checkbox in a note's properties answers wherever you click its row.
+- A search with a filter shows only the notes that match it.
+- A PDF opened from Finder has a clean top edge in dark.
+- The caret stands where the next letter will be: between blocks, on an empty heading or quote, in a table.
+- Up and down keep their column from block to block and inside tables.
+- A block you move or delete leaves no empty line behind.
+- Words you type without a pause are saved every two seconds.
+- Copy or cut with nothing selected keeps what you had copied.
+- A name you give a chat is no longer replaced by the automatic one.
+- The small video player's Close button no longer covers YouTube's settings, and its bar is easier to read.
+- A misspelt word inside a folded bullet or heading no longer leaves a red dot on the page.
+- A post, callout or code block at the very end of a note keeps its full card.
+- A picture or file renamed only in its capitals on another device no longer ends in the Trash.
+
+## 0.2.51 (2026-12-24)
+
+> Kore Native is now just Kore
+
+### New
+- **[Sparkles] One name, Kore:** this app is now called Kore. Your notes, settings, permissions and connected agents stay as they are, and the older app is Kore T.
+- **[Chat] A chat that shows its work:** the composer glows while the AI answers, and one line says what it does now. The notes an answer rests on sit under it by title, one click away.
+- **[TableView] A type's page, redrawn:** its table is calmer and easier to read, and Edit type lists the type's views, to add, name, move and remove.
+- Claude Code in the chat can write your vault's notes, with Undo on each change. It never touches private notes, deletes nothing and writes nowhere else.
+- A folder's filter finds notes by their text too, and search ranks higher the notes that hold your words close together.
+- The Mac stays awake while an answer is being written, and Retry goes on from the steps already done.
+
+### Fixed
+- Rename or move a note or a folder and every tab, split and Back lead to it in its new place, and keep saving there. A note deleted on another device or by another app closes its page and Kore says so; words you had just typed are saved first.
+- Links follow every rename and move: by name or by path, with their own words, to a heading or a block, in properties, tables and canvases, and pictures in a folder you move. A link to another note with the same name stays on that note.
+- **[Undo] Every note has its own Undo:** a step never changes a note you are not in.
+- Shift-Tab with part of a list selected keeps exactly your words selected, and Undo after a corrected word leaves no letters behind.
+- The caret and the text stay where they are as you type between blocks, pick a list or move with the arrows.
+- A note's properties are there when you come back to it, and in both halves of a split.
+- A long note stays at the line you are reading when the sidebar, a split or the window changes its width.
+- Words you type or paste right above a divider, a table or other text stay a paragraph of their own in Obsidian and other Markdown apps too.
+- Bold, italic and link keys on an empty line under a list keep the caret between their marks.
+- Quitting right after you type no longer leaves Kore stuck.
+- A chat answer survives a dropped connection.
+- A type's timeline names the month and the days it shows.
+- VoiceOver names every button of a type's page and of Edit type.
+
+## 0.2.50 (2026-12-23)
+
+> Your notes hold together, whatever you type or open
+
+### New
+- **[Calendar] Drop a block on a day:** drag a block by its grip and the coming weeks show in the sidebar. Let go on a day, there or in the calendar, and the block moves to that day's note.
+- **[Link] Show link as:** right-click a link to make it a mention, a card, a preview or a plain link.
+- Click a #tag in a note to open it. On a day, the click can also turn the line into a note with that tag.
+- Right-click Back or Forward to pick from the pages behind and ahead.
+- The trackpad taps as a block you drag finds each new place.
+- An answer about selected text has Retry, with the same model or another.
+
+### Fixed
+- **[Note] Everything in its place:** title, properties, text and backlinks keep their order and never cover each other, with empty lines, with properties shown or hidden, with backlinks open.
+- **[List] Properties on one line, under the keyboard too:** every row has the same height with its value beside its name. Tab and the arrows go from value to value, Return opens a picker, Esc puts back what was there.
+- Titles stay as you wrote them: macOS no longer swaps a name in the title for its own guess when you click or use the arrows. Its guesses are still one right-click away.
+- Incoming backlinks open and close in one movement: closed, only their line stays. On this day and Unlinked mentions move the same way.
+- A long property name ends before its value instead of running over it, and a date Kore can't read shows as you wrote it, not as "Empty".
+- A property only this note has keeps its row when you clear it, ready for another value.
+- A date is picked on Kore's own calendar: weeks start on the day you chose in Settings, the arrows walk the days, Return picks.
+- Deleting back from the start of a note never reaches its hidden properties, and their raw text no longer shows over the title when you type right under it.
+- The folder where a type keeps its notes lists its PDFs, pictures and other files too, and so does every folder's list.
+- A large preview of a web page shows its picture.
+- A date that shows its year sits fully inside its grey pill.
+
+## 0.2.49 (2026-12-23)
+
+> Safer notes: Trash, Undo and renamed notes
+
+### New
+- Pinned daily notes show in Pinned with your other pinned notes, and a day's ••• menu can pin or un-pin it.
+
+### Fixed
+- **[Trash] Move to Trash:** the note, file or folder leaves its page and its tabs at once and Kore says so. A note or a file comes back with Undo, to the page you were on.
+- **[Undo] Undo and Redo are saved at once:** before, the file kept the undone change until the next key, and closing the note first lost the undo.
+- **[Notes] A change of capitals in a note's name:** synced from another device, it no longer moves the note to the Trash.
+- A note's card shows its picture right after Kore opens too.
+- Editing the words of an X post no longer shows a grey patch behind its name.
+- Search (⌘K) takes what you type right away, also after a click in the note.
 
 ## 0.2.48 (2026-12-23)
 

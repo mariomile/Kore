@@ -123,7 +123,7 @@ private struct BacklinkGroup: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if !link.context.isEmpty {
+                if !link.quotes.isEmpty {
                     Button {
                         withAnimation(.koreSnappy) { open.toggle() }
                     } label: {
@@ -141,7 +141,7 @@ private struct BacklinkGroup: View {
                 // The context as Tauri renders it: the note's own Markdown,
                 // styled as the editor styles it (headings, lists, X cards).
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array((snippets ?? [link.context]).enumerated()), id: \.offset) { _, snippet in
+                    ForEach(Array((snippets ?? link.quotes.map(\.text)).enumerated()), id: \.offset) { _, snippet in
                         if let vault = model.vault {
                             StyledSnippet(markdown: snippet, vault: vault, folder: (link.note.path as NSString).deletingLastPathComponent)
                                 .contentShape(Rectangle())
@@ -376,9 +376,4 @@ enum BlockContext {
         while end < lines.count, !blank(lines[end]), !isHeading(lines[end]), !isItem(lines[end]) { end += 1 }
         return slice(lines, start..<end, dedent: indent(line)).joined(separator: "\n")
     }
-}
-
-extension VaultStore {
-    /// The day a daily note's path is for, or nil for any other note.
-    func dailyDate(of path: String) -> Date? { daily.date(of: path) }
 }

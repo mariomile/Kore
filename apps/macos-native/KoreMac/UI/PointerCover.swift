@@ -31,6 +31,38 @@ extension View {
     }
 }
 
+/// Where the pointer stood when the keys took over. What comes under a pointer
+/// at rest, as a card opens or closes or a list changes, was not pointed at:
+/// only a pointer that moved since then lights a row or chooses one.
+struct PointerRest: Equatable {
+    private let place: NSPoint
+
+    init(at place: NSPoint = NSEvent.mouseLocation) { self.place = place }
+
+    func moved(to now: NSPoint = NSEvent.mouseLocation) -> Bool { now != place }
+}
+
+/// The lit row of a list the keys walk and Return picks from: the pointer takes
+/// it over only by moving, never by resting where a row comes to lie.
+struct LitRow: Equatable {
+    private(set) var index = 0
+    private var rest = PointerRest()
+
+    /// A key lit `index`.
+    mutating func light(_ index: Int, pointer: NSPoint = NSEvent.mouseLocation) {
+        self.index = index
+        rest = PointerRest(at: pointer)
+    }
+
+    /// The pointer is on `index`: the row to light now, nil when none changes.
+    func pointed(at index: Int, pointer: NSPoint = NSEvent.mouseLocation) -> LitRow? {
+        guard index != self.index, rest.moved(to: pointer) else { return nil }
+        var row = self
+        row.index = index
+        return row
+    }
+}
+
 struct PointerSense: NSViewRepresentable {
     let change: ((Bool) -> Void)?
     let move: ((CGPoint?) -> Void)?

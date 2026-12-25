@@ -116,7 +116,7 @@ enum Keychain {
             add[kSecValueData as String] = data
             add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             #if os(macOS)
-            add[kSecAttrLabel as String] = "Kore Native"
+            add[kSecAttrLabel as String] = "Kore"
             #endif
             SecItemAdd(add as CFDictionary, nil)
         }

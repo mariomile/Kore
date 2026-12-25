@@ -58,6 +58,9 @@ year, week, _ = datetime.date.today().isocalendar()
 # A note with a backlink to click before a search (SearchFlowUITests).
 (root / "Keysflow harbor.md").write_text("# Keysflow harbor\n\nA short note.\n")
 (root / "Keysflow source.md").write_text("# Keysflow source\n\nSee [[Keysflow harbor]].\n")
+# Notes typed in as they open (PageArrivalFlowUITests).
+(root / "Arrivalflow note.md").write_text("# Arrivalflow note\n\nThe body stays as it was.\n")
+(root / "Arrivalflow return.md").write_text("# Arrivalflow return\n\nLeft here.")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.

@@ -291,8 +291,18 @@ final class VaultToolsMoreTests: XCTestCase {
         try put("attachments/secret.txt", "hello")
         try put("Journal.md", "---\nprivate: true\n---\n# Journal\n\n![[secret.txt]]\n")
         try put("attachments/plain.txt", "hi")
+        try put("Clinic.md", "---\nprivate: true\n---\n# Clinic\n\n![](assets/blood%20test.png)\n")
+        try put("assets/blood test.png.kore.md", "---\nkoreAsset: true\n---\nHaemoglobin\n")
+        try put("assets/plan.png.kore.md", "---\nkoreAsset: true\n---\nKitchen\n")
+        for file in ["assets/blood test.png", "assets/day.txt"] { try put(file, "") }
+        try put("daily/2026-05-01.md", "---\nprivate: true\n---\n![[day.txt]]\n")
         let cloud = VaultTools(vault: Vault(root: root), allowPrivate: false)
-        XCTAssertTrue(try cloud.run("read_assets", input: ["paths": ["attachments/secret.txt"]]).text.contains("cannot be read by AI"))
+        for path in ["attachments/secret.txt", "assets/blood%20test.png", "assets/day.txt"] {
+            XCTAssertTrue(try cloud.run("read_assets", input: ["paths": [path]]).text.contains("cannot be read by AI"), path)
+        }
+        func read(_ path: String) throws -> String { try cloud.run("read_notes", input: ["paths": [path]]).text }
+        XCTAssertFalse(try read("assets/blood test.png.kore.md").contains("Haemoglobin"), "nor the text kept beside it")
+        XCTAssertTrue(try read("assets/plan.png.kore.md").contains("Kitchen"))
         XCTAssertTrue(try cloud.run("read_assets", input: ["paths": ["plain.txt"]]).text.contains("Type: txt"))
         XCTAssertTrue(try cloud.run("read_assets", input: ["paths": ["../etc/hosts"]]).text.contains("No such attachment"))
         XCTAssertFalse(try VaultTools(vault: Vault(root: root), allowPrivate: true).run("read_assets", input: ["paths": ["secret.txt"]]).text.contains("cannot be read"))

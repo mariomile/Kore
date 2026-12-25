@@ -215,11 +215,10 @@ extension VaultTools {
     /// text or recognises the text in an image on the phone.
     func readAssets(_ paths: [String]) -> Output {
         var parts: [String] = [], found: [String] = []
-        let privateText = allowPrivate ? nil : privateNotesText()
+        let locked = allowPrivate ? nil : privateFiles()
         for raw in paths {
             guard let path = assetPath(raw) else { parts.append("## \(raw)\nNo such attachment, or not an attachment path. Pass paths as they appear in note markdown."); continue }
-            let name = (path as NSString).lastPathComponent
-            if let privateText, privateText.contains(where: { $0.contains(name) }) { parts.append("## \(raw)\nThis asset cannot be read by AI."); continue }
+            if let locked, locked.names(path) { parts.append("## \(raw)\nThis asset cannot be read by AI."); continue }
             found.append(path)
             parts.append("## \(path)\n" + Self.describeAsset(vault.url(for: path), description: try? vault.read(path + ".kore.md")))
         }
@@ -239,12 +238,11 @@ extension VaultTools {
         return nil
     }
 
-    /// The text of every private note, for a cloud model's privacy check on an attachment.
-    private func privateNotesText() -> [String] {
-        vault.listNotes().compactMap { note in
-            guard let text = try? vault.read(note.path) else { return note.path }
-            return NoteText.isPrivate(text) ? text : nil
-        }
+    /// The files private notes use, daily notes too: closed to a cloud model
+    /// like the notes. Every file, while the vault can't tell which those are.
+    func privateFiles() -> FileMentions {
+        vault.index?.refresh()
+        return FileMentions(in: vault.privatePaths()?.map { NoteText.whole(of: vault.url(for: $0)) } ?? [nil])
     }
 
     /// record_decision's one line: the one given, else the decision's first

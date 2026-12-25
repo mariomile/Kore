@@ -14,7 +14,8 @@ extension MacNoteTextView {
         substitution = done.substitution
         if key == .tab, !done.edits.isEmpty { showNested() }
         if case .type = key { return true }
-        scrollRangeToVisible(selectedRange())
+        // Lines that stay selected leave the page where it is read.
+        if selectedRange().length == 0 { scrollRangeToVisible(selectedRange()) }
         return true
     }
 

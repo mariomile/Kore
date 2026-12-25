@@ -81,27 +81,53 @@ enum AgentCLI {
         return path.isEmpty || !FileManager.default.isExecutableFile(atPath: path) ? nil : path
     }
 
-    /// Vault-relative paths of every `private: true` note, read from each
-    /// note's head (frontmatter only).
+    /// Vault-relative paths of every `private: true` note a CLI could open,
+    /// and of the files those notes use (`FileMentions`): deleted ones in
+    /// `.trash/` and other hidden folders too, all but the index and the
+    /// history, which every engine denies whole. A folder with only such files
+    /// in it is one entry, `assets/`: the list rides in the CLI's launch
+    /// arguments, which macOS caps, and one unreadable note closes every file.
     static func privatePaths(in vault: Vault) -> [String] {
         let root = vault.root.standardizedFileURL
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil,
-                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
-        var out: [String] = []
-        for case let url as URL in walker where url.pathExtension == "md" {
-            guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
-            let head = String(decoding: (try? handle.read(upToCount: 2048)) ?? Data(), as: UTF8.self)
-            try? handle.close()
-            guard head.hasPrefix("---"), NoteText.isPrivate(head) else { continue }
-            out.append(String(url.standardizedFileURL.path.dropFirst(root.path.count + 1)))
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return [] }
+        var notes: [URL] = [], everything: [URL] = []
+        func path(_ url: URL) -> String { String(url.standardizedFileURL.path.dropFirst(root.path.count + 1)) }
+        for case let url as URL in walker {
+            if walker.level == 1, [".kore", ".git"].contains(url.lastPathComponent) { walker.skipDescendants(); continue }
+            if url.pathExtension.lowercased() == "md" { notes.append(url) }
+            everything.append(url)
         }
-        return out
+        // The question waits for this: the notes are read side by side.
+        var found: [String] = [], texts: [String?] = []
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: notes.count) { i in
+            guard NoteText.isPrivate(at: notes[i]) else { return }
+            let text = NoteText.whole(of: notes[i])
+            lock.lock(); found.append(path(notes[i])); texts.append(text); lock.unlock()
+        }
+        guard !found.isEmpty else { return [] }
+        let used = FileMentions(in: texts)
+        func parent(_ place: String) -> String { String(place[..<(place.lastIndex(of: "/") ?? place.startIndex)]) }
+        // The folders with anything else in them: the root always, for its private note.
+        var closed: [String] = [], mixed: Set<String> = []
+        for url in everything where !url.hasDirectoryPath {
+            if used.names(url.lastPathComponent) { closed.append(url.path); continue }
+            var folder = parent(url.path)
+            while mixed.insert(folder).inserted { folder = parent(folder) }
+        }
+        let entries = Set(closed.map { file in
+            var place = file
+            while !mixed.contains(parent(place)) { place = parent(place) }
+            return place == file ? place : place + "/"
+        })
+        return (found + entries.map { path(URL(fileURLWithPath: $0)) + ($0.hasSuffix("/") ? "/" : "") }).sorted()
     }
 
-    /// A private note's path as deny patterns: itself, and with every glob or
+    /// A private path as deny patterns: itself, and with every glob or
     /// rule character as `?`, so `idea [draft] (v2).md` stays locked too. The
-    /// wide form may lock a sibling, never open one.
+    /// wide form may lock a sibling, never open one. A folder goes with all in it.
     static func denyPatterns(_ path: String) -> [String] {
+        if path.hasSuffix("/") { return denyPatterns(String(path.dropLast())).map { $0 + "/**" } }
         let wide = String(path.map { "[]{}()*?!\\".contains($0) ? "?" : $0 })
         return wide == path ? [path] : [path, wide]
     }

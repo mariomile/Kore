@@ -86,7 +86,10 @@ jobs:
         working-directory: apps/macos-native
         run: mkdir -p CLI && touch CLI/kore CLI/kore-capture-host CLI/kore-indexer.mjs
       - name: Generate the project
-        run: apps/macos-native/ci/generate.sh
+        run: |
+          # The agents' indexer is not measured, but a build without the file fails.
+          mkdir -p apps/macos-native/CLI && touch apps/macos-native/CLI/kore-indexer.mjs
+          apps/macos-native/ci/generate.sh
       - name: Build (Release, as shipped)
         working-directory: apps/macos-native
         run: |

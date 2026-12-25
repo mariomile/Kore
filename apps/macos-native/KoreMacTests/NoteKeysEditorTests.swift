@@ -82,6 +82,12 @@ final class NoteKeysEditorTests: XCTestCase {
             let (text, selection) = NoteKeyCase.parse(row.start)
             let view = try open(text, page: page)
             view.setSelectedRange(selection)
+            // Lines picked in several blocks take the blocks whole: a step moves the same words.
+            if view.string == text, view.session?.blockMode == true, view.selectedRange() != selection, row.keys.allSatisfy({ $0 == .tab || $0 == .backtab }) {
+                for key in row.keys { press(key, in: view) }
+                XCTAssertEqual(view.string, NoteKeyCase.parse(row.expect).text, "\(row.id), its blocks whole: \(row.start.debugDescription)")
+                continue
+            }
             // A caret never rests in a mark the page hides.
             guard view.string == text, view.selectedRange() == selection else { unreachable.append(row.id); continue }
             for key in row.keys { press(key, in: view) }

@@ -164,12 +164,15 @@ final class PaneArea: PageCard {
 
     /// The page whose keys something over the pages holds.
     private weak var held: PaneBox?
+    var arrival = PageArrival()
 
     /// Settings, a dialog or the palette came over the pages (`covered`), or
     /// went away: no key reaches a note under one, and the note has them again
     /// after. A field in what goes away still has them now, as it leaves the
     /// window only once faded out, so the note takes them from it.
     func holdKeys(_ covered: Bool) {
+        arrival.covered = covered
+        defer { settleArrival() }
         if covered {
             guard let box = focusedBox, box.keepKeys() else { return }
             held = box
@@ -575,11 +578,18 @@ final class PaneBox: NSView {
     /// What had the keys when they left: for another pane, or as the page went out of sight.
     private weak var keys: NSView?
 
+    /// What has the keys now, when it is in here.
+    private var holder: NSView? {
+        (window?.firstResponder as? NSView).flatMap { $0.isDescendant(of: self) ? $0 : nil }
+    }
+
+    var hasKeys: Bool { holder != nil }
+
     /// Remembers what has the keys in here; false when nothing does.
     @discardableResult
     func keepKeys() -> Bool {
-        guard let view = window?.firstResponder as? NSView, view.isDescendant(of: self) else { return false }
-        keys = view
+        guard let holder else { return false }
+        keys = holder
         return true
     }
 

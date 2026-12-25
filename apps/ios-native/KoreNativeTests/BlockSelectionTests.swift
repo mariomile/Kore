@@ -565,9 +565,8 @@ final class BlockSelectionTests: XCTestCase {
         defer { h.tearDown() }
         h.coordinator.blockSelector?.select(at(h, "First"))
         XCTAssertEqual(BlockSelectionModel.shared.state.count, 1)
-        h.window.rootViewController = UIViewController()
-        let deadline = Date().addingTimeInterval(5)
-        while BlockSelectionModel.shared.active, Date() < deadline { EditorHarness.spin(0.05) }
+        // What SwiftUI calls when the page goes: a bare window does not unmount it in time.
+        NoteEditor.dismantleUIView(h.view, coordinator: h.coordinator)
         XCTAssertFalse(BlockSelectionModel.shared.active, "no blocks are selected any more")
     }
 

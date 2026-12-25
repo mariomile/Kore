@@ -1,11 +1,142 @@
-# Kore Native: what's new
+# Kore for iPhone: what's new
 
 One section per TestFlight version, newest first: `## <version> (<YYYY-MM-DD>)`,
 then the changes under `### New`, `### Faster` and `### Fixed` (only the
-groups it has), one `- ` line each. Settings, About Kore, What's new lists
-every version this way, and after an update a toast names the headline change.
+groups it has), one `- ` line each. In What's new a `- **[Icon] Title:** one
+line` item (Icon is a Kore icon name) with pictures made by
+`scripts/whats-new.py stage` gets a page of its own, up to four per version;
+every other line is on the last page. After an update a toast names the first
+such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
+
+## 0.3.53 (2026-12-25)
+
+### New
+- **[Search] Find a note:** search shows which words it found and where each note lives.
+- **[Chat] Your chats:** the list of chats opens beside the one you are in, by day, with a search.
+- **[Link] Incoming backlinks:** each note that links here shows the words around the link.
+- **[Sun] Black, white and grey:** Kore starts in neutral grey; purple stays among the colors you can pick.
+- What's new gives each new thing a page of its own.
+- Settings, menus and pages such as Tasks, Memory and Sync are tidier, with the same names everywhere.
+- Open a Markdown file from Files with Kore, edit it where it is, or add it to your vault.
+- Pinned daily notes stand in Pinned, in the order you set on the Mac.
+- A note's properties that its type doesn't have are shown apart, and can join the type.
+- One quiet mark says which agent wrote a passage.
+- The X logo on a saved post opens the original.
+- Versions of a note and Recently deleted read by day, and a note changed on two devices lets you choose, with Undo.
+
+### Fixed
+- Undo and Redo follow every change in a note, one step at a time, and never bring back the wrong letters.
+- Done with the keyboard up keeps the block you were on in its place.
+- Return, Backspace, Space and the slash menu follow the same rules everywhere in a note.
+- Words you write while Kore syncs are never lost.
+- Two notes whose names differ only in capitals both stay: the second takes another name.
+- The chat's status line no longer names the same tool twice.
+
+## 0.3.52 (2026-12-24)
+
+### New
+- The app is called just Kore, under its icon, in the share sheet and in the widgets.
+- Notes in cards show what is inside, in All notes and in folders: PDF pages, pictures, boards, tables, web pages and posts.
+- Edit type lists the type's views: add one, name it, move it or delete it.
+- The AI chat says in one line what it is doing now, and its message box glows while it works.
+- Answers in the chat show note cards and pictures from your vault.
+- An answer goes on while you are in another app.
+- Chat: the notes an answer rests on show by title in a row under their point.
+- Search puts a note that says your words close together above notes that hold them far apart.
+
+### Faster
+- A type's table opens at once, also with hundreds of notes.
+- Changing tab redraws only the page you go to.
+- Dragging the handles of a long selection keeps up with your finger.
+- Search by meaning keeps its notes on disk, so Kore takes less memory while it waits.
+
+### Fixed
+- A note's title, properties, text and backlinks keep their places: they never overlap, and no key slips in among the properties.
+- Every property row has the same height, also in a type's filter and sort.
+- On a type's board every property stays inside its card.
+- The app no longer risks stopping when two changes to a note are saved at the same moment.
+- Incoming backlinks open and close in one movement, and closed they leave only their line.
+- The title in the bar changes in place, and selecting a block never doubles its words.
+- Swiping right on a wide table inside a note moves its columns and no longer closes the note.
+- A chat answer survives a dropped connection, and Retry goes on from the steps already done.
+- Bold, italic, code and links look right while the answer is being written.
+- Renaming a note by changing only its capitals keeps the note on every device.
+- After deleting an open note from its folder, Back never lands on the deleted note.
+- The Icon sheet closes with a round X, and Remove icon stands under the search.
+- Words pasted in a note always land where the cursor is, also at a saved post, and Undo takes them back; it could close the app.
+- What you write stays on the line the cursor was on, also after two Returns in a row.
+- A tap on Chat or on a tab always opens it, also while the app is busy.
+- Links in the chat to notes whose title ends in a date work.
+- The chat follows a growing answer and fades softly under the header.
+- Links follow every rename and move: by name or path, in properties, tables and boards, and pictures in a folder you move.
+- The cursor keeps the height of a title or heading when it stands after the last letter.
+
+## 0.3.50 (2026-12-23)
+
+### New
+- A saved X post is one closed block: a tap opens it on X, a tap on a photo shows it full screen, and hold moves it, copies its words or edits them.
+- The AI chat is quieter: answers, sources and changed notes read as part of the page, with fewer cards.
+- Pick how much effort a model puts in, right from the chat's model menu.
+- Settings, AI chooses the model new chats start on and which models the menu shows. Opus 5.6 and Sonnet 5.6 are in.
+- Letting an AI app in happens inside Kore: it says who asks, and you tap the number the app's page shows.
+- A type's table and list are redrawn: sort, filter or hide a field from its column, and change a status in place.
+
+### Faster
+- A type's table with hundreds of notes scrolls much more smoothly.
+- Writing in a long table stays quick: a key redraws its own row, not the whole table.
+
+### Fixed
+- No more black or white corners beside the keyboard: the page goes on behind it, in chat, in search and in every sheet you type in.
+- Moving a line up stops under the note's properties and title: it no longer slips in among the properties.
+- A table wider than the screen keeps its columns: the words wrap inside their cell, and the bars no longer show. Tap a cell and you write right there.
+- Selecting an X post or a callout highlights all of its card, and a tap in the space between two posts goes to the nearer one, never to the end of the note.
+- Dragging a block past the edge of the screen never drops it inside an X post, a callout, a table or code.
+- A table in an answer is a real table, with its columns aligned, also while the answer arrives.
+- What the AI says after looking something up starts its own paragraph.
+- In the chat, the page stays in place while you type, and a tap, a scroll or a pull on the message field puts the keyboard away.
+- A task that holds a post, a video or a picture reads as words in Tasks, and editing it keeps the post.
+- Holding a link always shows its note: the line no longer lifts or moves by mistake.
+- Sheets and pages no longer cut their words on the left.
+- A PDF's card shows the name its line gives it.
+
+## 0.3.49 (2026-12-23)
+
+### Fixed
+- Typing in a new chat keeps the whole message box above the keyboard and the top buttons below the status bar.
+
+## 0.3.48 (2026-12-23)
+
+### New
+- Turn into has Callout: one tap puts a block, or several next to each other, in a callout, and Text or a list opens it back.
+- Turn into has Heading 1 to 3, Numbered list and Code block, as on the Mac. Several blocks become one list or one code block, and Text opens code back into its lines.
+- Selecting blocks shows a cleaner bar: icons on one row, with the count and Done at the top. Move has a new icon.
+- Kore times itself while you use it and keeps the numbers on your iPhone (Settings, About Kore, Timings).
+- While you read, the bar shows the section you are in under the note's title. Tap it to jump to another one. The dashes at the right edge are gone.
+- What you share is finished with Kore closed: the page's title, text and pictures are in the note when you open it.
+- Pulling down for search draws the search field out of the row at the top, and search opens right under your finger. Cancel puts it back.
+
+### Faster
+- Search and backlinks answer at once while a sync is still bringing notes in.
+- Saving a note or ticking a task no longer redraws the screens behind the one you are on.
+- The tools above the keyboard are ready before you tap: the first tap into a note has less to wait for.
+- The share sheet saves as soon as you tap Save, shows it on the button and closes right after.
+- A sync that brings in many notes gets less in the way of what you are doing, and long task lists are put in order faster.
+
+### Fixed
+- A double tap on a word selects that word, never the last one of the note.
+- The cursor stays where you tapped while the keyboard comes up, however slow it is.
+- Holding a tab, or sliding along the tab bar, shows its menu only while your finger is down: letting go always closes it. Let go on a row to open it.
+- An X post or link pasted while the network is down becomes its card as soon as the connection returns.
+- Dates and links in a callout's title read right, bold and italic mix, and `---` draws a line.
+- On a type's page, swiping right on a wide table or board moves its columns and no longer closes the page. The screen's edge still goes back.
+- The bar that shows what an agent wrote no longer covers a note's title or the text under a table, callout or card.
+- A quote is set in and grey, without the line at its left, as on the Mac.
+- Sharing from an app that is busy no longer opens on "Couldn't save".
+- Pulling down for search no longer moves or shakes the note.
+- Hiding or showing a note's properties moves the text smoothly with them: the rows never show over the words.
+- Opening On this day or the backlinks at the end of a page brings their rows into view, and closing them leaves the page where it is.
 
 ## 0.3.46 (2026-12-22)
 
@@ -21,9 +152,12 @@ words for the person using the app: what they can now do, what works better.
 - Cards, link peeks and answers show every task state and footnote, and leave comments out.
 - The highlight behind selected blocks stays inside its own block, callouts and tables too.
 - Suggestions for links, people and tags no longer touch the keyboard.
+- The tab bar no longer stays halfway up the screen after the keyboard goes away.
 - X posts saved one after the other no longer touch, and a tall photo fills its post.
 - A block turned into a page on a note's first line keeps its card whole, opens with a tap and is saved at once; an open page no longer covers the day's title.
 - VoiceOver can open the cards in a note, and press Show on an embed.
+- A note in its own folder inside its type's folder is no longer offered a move, and tapping Move to twice moves the note once.
+- The same error shows once, not stacked.
 
 ## 0.3.45 (2026-12-22)
 

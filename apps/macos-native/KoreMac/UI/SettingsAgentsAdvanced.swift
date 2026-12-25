@@ -14,7 +14,7 @@ struct AgentsAdvancedSettings: View {
     private let backup = GitBackup.shared
 
     var body: some View {
-        SettingsDisclosure("Advanced") {
+        SettingsSection("Advanced", collapsed: true) {
             AccessGroup(title: "On this Mac", agents: "Claude Code, Codex, Cursor, Claude Desktop", availability: "While this Mac is on")
             skillsField
             mcpField
@@ -37,17 +37,17 @@ struct AgentsAdvancedSettings: View {
             SettingsField("MCP server", "Give Claude Desktop, Claude Code, Cursor or any MCP client tools to search, read and write your notes. It serves the vault you opened last in Kore, now “\(vaultName)”, so it keeps working if you move or rename it. Private notes stay hidden.") {
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     HStack(spacing: MacTokens.space3) {
-                        SettingsKnob("Read-only", isOn: $mcpReadOnly)
-                        Text("Read-only (no tools that write)").font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                        Toggle("Read-only", isOn: $mcpReadOnly).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+                        Text("Read-only (no tools that write)").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
                     }
                     let config = MCPClients.configJSON(cli, readOnly: mcpReadOnly)
                     Text(config)
-                        .font(Font(MacTokens.mono(12)))
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(MacTokens.textSecondary)
                         .textSelection(.enabled)
                         .padding(MacTokens.space2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(MacTokens.surfaceHover))
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(MacTokens.surfaceHover))
                     HStack(spacing: MacTokens.space2) {
                         SettingsCopyButton(text: config, label: "Copy config")
                         SettingsCopyButton(text: MCPClients.addCommand("claude", cli, readOnly: mcpReadOnly), label: "Copy Claude Code command")
@@ -63,14 +63,14 @@ struct AgentsAdvancedSettings: View {
         SettingsField("Agent skills", "Teach Claude Code and other agents to read and write “\(vaultName)” with the kore CLI, and the formats Kore uses: markdown, collections, agent memory.") {
             VStack(alignment: .leading, spacing: MacTokens.space2) {
                 if MCPClients.cliPath == nil {
-                    Text("The skills run Kore’s command line, and this build of Kore has none.")
-                        .font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                    Text("The skills run the `kore` command, which comes with the Kore app. Install Kore to add them.")
+                        .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
                 } else {
-                    Text(AgentSkills.skillsRoot.path).font(Font(MacTokens.mono(12))).foregroundStyle(MacTokens.textMuted)
+                    Text(AgentSkills.skillsRoot.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(MacTokens.textMuted)
                         .lineLimit(1).truncationMode(.middle)
                     ForEach(skills, id: \.name) { skill in
                         HStack(spacing: MacTokens.space2) {
-                            Text(skill.name).font(Font(MacTokens.mono(12))).foregroundStyle(MacTokens.text)
+                            Text(skill.name).font(.system(size: 12, design: .monospaced)).foregroundStyle(MacTokens.text)
                             stateLabel(skill.state)
                         }
                     }
@@ -88,7 +88,7 @@ struct AgentsAdvancedSettings: View {
                     }
                 }
                 if let problem {
-                    Text(problem).font(MacTokens.secondary).foregroundStyle(MacTokens.destructive)
+                    Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
                 }
             }
         }
@@ -98,12 +98,12 @@ struct AgentsAdvancedSettings: View {
         switch state {
         case .current:
             HStack(spacing: 4) { KoreIcon(name: "Check", size: 12); Text("Installed") }
-                .font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
-        case .stale: Text("Update available").font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
+        case .stale: Text("Update available").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
         case .conflict:
             Text("A file Kore doesn’t manage is already there. Move it aside to install.")
-                .font(MacTokens.secondary).foregroundStyle(MacTokens.destructive)
-        case .missing: Text("Not installed").font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+        case .missing: Text("Not installed").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
         }
     }
 
@@ -127,7 +127,7 @@ struct AgentsAdvancedSettings: View {
                              : "Give the agent access to this repository. It reads the notes as Markdown, even when this Mac is off.") {
             if let repo {
                 HStack(spacing: MacTokens.space2) {
-                    Text(repo).font(Font(MacTokens.mono(12))).foregroundStyle(MacTokens.textSecondary).textSelection(.enabled)
+                    Text(repo).font(.system(size: 12, design: .monospaced)).foregroundStyle(MacTokens.textSecondary).textSelection(.enabled)
                     SettingsCopyButton(text: "https://github.com/\(repo)", label: "Copy repository URL")
                 }
             } else {
@@ -158,11 +158,13 @@ private struct AccessGroup: View {
     var body: some View {
         HStack(alignment: .top, spacing: MacTokens.space3) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text)
-                Text(agents).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                Text(title).font(MacTokens.font(MacTokens.textXs, .semibold)).foregroundStyle(MacTokens.text)
+                Text(agents).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             }
             Spacer(minLength: 0)
-            Text(availability).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+            Text(availability).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textSecondary)
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .background(Capsule().fill(MacTokens.surfaceHover))
         }
         .padding(.horizontal, MacTokens.space4)
         .padding(.top, MacTokens.space3)
@@ -190,7 +192,7 @@ private struct RemoteAccessField: View {
                     if case .error(let message) = remote.phase { note(message, tone: MacTokens.destructive) }
                     if let tunnelNote { note(tunnelNote) }
                     if let url = remote.url {
-                        Text(url).font(Font(MacTokens.mono(12))).foregroundStyle(MacTokens.textSecondary)
+                        Text(url).font(.system(size: 12, design: .monospaced)).foregroundStyle(MacTokens.textSecondary)
                             .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     }
                     buttons
@@ -246,13 +248,13 @@ private struct RemoteAccessField: View {
 
     private func switchRow(_ title: String, isOn: Binding<Bool>, label: String) -> some View {
         HStack(spacing: MacTokens.space3) {
-            SettingsKnob(title, isOn: isOn)
-            Text(label).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+            Toggle(title, isOn: isOn).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+            Text(label).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
         }
     }
 
-    private func note(_ text: String, tone: Color = MacTokens.textSecondary) -> some View {
-        Text(text).font(MacTokens.secondary).foregroundStyle(tone).fixedSize(horizontal: false, vertical: true)
+    private func note(_ text: String, tone: Color = MacTokens.textMuted) -> some View {
+        Text(text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(tone).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -267,16 +269,16 @@ private struct RemoteAgentsList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            Text("Agents with their own key").font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text)
+            Text("Agents with their own key").font(MacTokens.font(MacTokens.textXs, .semibold)).foregroundStyle(MacTokens.text)
                 .padding(.top, MacTokens.space2)
             ForEach(remote.agents) { agent in
                 HStack(spacing: MacTokens.space2) {
-                    Text(agent.name).font(MacTokens.row).foregroundStyle(MacTokens.text)
+                    Text(agent.name).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
                     Spacer(minLength: MacTokens.space2)
                     accessMenu(agent.access) { remote.setAccess(agent.id, $0) }
                         .help("What \(agent.name) may do")
                     SettingsCopyButton(text: agent.key, label: "Copy key")
-                    SettingsButton(title: "Remove", kind: .removal) { remote.removeAgent(agent.id) }
+                    SettingsButton(title: "Remove", kind: .danger) { remote.removeAgent(agent.id) }
                 }
             }
             HStack(spacing: MacTokens.space2) {
@@ -287,7 +289,7 @@ private struct RemoteAgentsList: View {
                 SettingsButton(title: "Add agent", disabled: name.trimmingCharacters(in: .whitespaces).isEmpty) { add() }
             }
             if let problem {
-                Text(problem).font(MacTokens.secondary).foregroundStyle(MacTokens.destructive)
+                Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
             }
         }
     }
@@ -295,12 +297,12 @@ private struct RemoteAgentsList: View {
     private func accessMenu(_ current: RemoteAccess.Access, pick: @escaping (RemoteAccess.Access) -> Void) -> some View {
         Menu {
             ForEach(RemoteAccess.Access.allCases) { access in
-                Toggle(access.label, isOn: Binding(get: { access == current }, set: { _ in pick(access) }))
+                Button { pick(access) } label: { if access == current { Label(access.label, systemImage: "checkmark") } else { Text(access.label) } }
             }
         } label: {
-            SettingsMenuLabel(text: current.label, inForm: true) {}
+            Text(current.label).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textSecondary)
         }
-        .settingsMenu(inForm: true)
+        .menuStyle(.button).buttonStyle(.korePlain).fixedSize()
     }
 
     private func add() {

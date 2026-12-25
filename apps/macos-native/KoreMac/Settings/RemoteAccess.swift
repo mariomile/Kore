@@ -198,7 +198,7 @@ final class RemoteAccess {
 
     private func start(_ root: URL) async -> Phase {
         terminateChild()
-        guard let cli = MCPClients.cliPath else { return .error("Remote access runs the `kore` command, and this build of Kore has none.") }
+        guard let cli = MCPClients.cliPath else { return .error("Install Kore first: remote access runs the `kore` command that ships inside it.") }
         let status = await Self.tailscale(["status", "--json"])
         let node = status.map { Self.parseStatus($0.out) }
         var origin: String?

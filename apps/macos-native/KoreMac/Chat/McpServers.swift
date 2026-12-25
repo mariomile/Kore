@@ -18,8 +18,6 @@ struct McpServer: Codable, Identifiable, Hashable, Sendable {
     var transport: Transport
     var envKeys: [String] = []
     var enabled = true
-    /// Kore's own server (PageToolServer): the variable of the run that holds its bearer token.
-    var tokenKey: String? = nil
 
     static func secretName(_ id: String, _ key: String) -> String { "mcp:\(id):\(key)" }
 
@@ -49,17 +47,6 @@ final class McpServers {
         for (key, value) in secrets { Keychain.setString(value, McpServer.secretName(server.id, key)) }
         all.append(server)
         save()
-    }
-
-    /// Servers set up in the Kore app (the one-time import), ids kept so
-    /// their Keychain env values still match; a known id or name is left out.
-    @discardableResult
-    func adopt(_ servers: [McpServer]) -> Int {
-        let new = servers.filter { server in !all.contains { $0.id == server.id || $0.name == server.name } }
-        guard !new.isEmpty else { return 0 }
-        all += new
-        save()
-        return new.count
     }
 
     func setEnabled(_ id: String, _ on: Bool) {
@@ -101,10 +88,7 @@ final class McpServers {
         for server in servers {
             switch server.transport {
             case .stdio(let command, let args): entries[server.name] = ["command": command, "args": args]
-            case .http(let url):
-                var entry: [String: Any] = ["type": "http", "url": url]
-                if let key = server.tokenKey { entry["headers"] = ["Authorization": "Bearer ${\(key)}"] }
-                entries[server.name] = entry
+            case .http(let url): entries[server.name] = ["type": "http", "url": url]
             }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: ["mcpServers": entries]) else { return nil }
@@ -118,48 +102,11 @@ final class McpServers {
         }
         return servers.flatMap { server -> [String] in
             switch server.transport {
-            case .http(let url):
-                return ["-c", "mcp_servers.\(server.name).url=\(toml(url))"]
-                    // A run can't ask, and Codex refuses what it would ask about.
-                    + (server.tokenKey.map { ["-c", "mcp_servers.\(server.name).bearer_token_env_var=\(toml($0))",
-                                              "-c", "mcp_servers.\(server.name).default_tools_approval_mode=\(toml("approve"))"] } ?? [])
+            case .http(let url): return ["-c", "mcp_servers.\(server.name).url=\(toml(url))"]
             case .stdio(let command, let args):
                 return ["-c", "mcp_servers.\(server.name).command=\(toml(command))",
                         "-c", "mcp_servers.\(server.name).args=[\(args.map(toml).joined(separator: ", "))]"]
             }
         }
-    }
-}
-
-/// The vaults whose chat may use the user's own MCP servers and connectors,
-/// the ones set up in Claude Code and Codex themselves (Tauri's
-/// `ownMcpVaults`, by vault root path). Off unless turned on, per vault: a
-/// vault's notes reach those servers only with its owner's consent.
-enum OwnMcp {
-    static let key = "kore.mac.ownMcpVaults"
-    /// Set only around a chat the person sends and watches: automations and
-    /// the selection menu stay on Kore's own tools (Tauri passes ownMcp only
-    /// in chat delivery). Read when an engine builds its run, which a
-    /// `Task {}` started inside inherits.
-    @TaskLocal private static var watched = false
-
-    /// Runs `send` as a watched chat turn.
-    static func watchedChat<T>(_ send: () -> T) -> T { $watched.withValue(true, operation: send) }
-
-    /// Whether this vault opted in: what the switch in Settings shows.
-    static func optedIn(_ root: String) -> Bool {
-        (UserDefaults.standard.stringArray(forKey: key) ?? []).contains(normal(root))
-    }
-
-    /// Whether the run being built now gets them.
-    static func enabled(_ root: String) -> Bool { watched && optedIn(root) }
-
-    static func set(_ root: String, _ on: Bool) {
-        let others = (UserDefaults.standard.stringArray(forKey: key) ?? []).filter { $0 != normal(root) }
-        UserDefaults.standard.set(on ? others + [normal(root)] : others, forKey: key)
-    }
-
-    private static func normal(_ root: String) -> String {
-        URL(fileURLWithPath: root).standardizedFileURL.path
     }
 }

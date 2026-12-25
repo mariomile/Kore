@@ -8,19 +8,7 @@ import SwiftUI
 @main
 struct KoreMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var session: MacSession
-
-    init() {
-        SpeedRecorder.shared.launched()
-        // Before anything reads a setting: older builds' choices move to
-        // today's keys first, so the Kore app's never take their place.
-        MacAppearance.migrateDateKeys()
-        MacLook.migrate()
-        let imported = TauriSettingsImport.runOnce()
-        let session = MacSession()
-        if let imported, imported.total > 0 { session.notify(TauriSettingsImport.notice(imported), seconds: 10) }
-        _session = State(initialValue: session)
-    }
+    @State private var session = MacSession()
 
     var body: some Scene {
         WindowGroup("Kore", id: "main") {
@@ -28,9 +16,6 @@ struct KoreMacApp: App {
                 .environment(session)
                 .frame(minWidth: 760, minHeight: 480)
                 .onOpenURL { session.handle($0) }
-                // A link or a file opened in Kore comes to the window there
-                // is: left alone, macOS makes a second one for it.
-                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         }
         .windowStyle(.hiddenTitleBar)
         // The sunken ground drags the window, as Tauri's drag regions do.
@@ -40,19 +25,18 @@ struct KoreMacApp: App {
 
         // A note in a window of its own (note-action-commands' open in new window).
         WindowGroup("Note", id: "note", for: String.self) { $path in
-            NoteWindow(path: $path).environment(session)
-                .handlesExternalEvents(preferring: [], allowing: [])
+            NoteWindow(path: path ?? "").environment(session)
         }
-        .handlesExternalEvents(matching: [])
         .defaultSize(width: 760, height: 820)
 
         // Kore in the menu bar: Quick Entry and today's note from anywhere.
         MenuBarExtra {
             Button("Quick Entry") { QuickEntry.shared.show() }
+                .keyboardShortcut("/", modifiers: [.command, .shift])
             Button("New Note") { session.newNote(); NSApp.activate() }
             Button("Today") { session.go(.today); NSApp.activate() }
             Divider()
-            Button("Open Kore") { NSApp.activate() }
+            Button("Open Kore Native") { NSApp.activate() }
         } label: {
             Image("NotePlus-s").renderingMode(.template)
         }
@@ -61,11 +45,10 @@ struct KoreMacApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
-        print("[kore-mac] start \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "?")) macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         Fonts.register()
+        MacAppearance.migrateDateKeys()
         MacAppearance.applyTheme()
         MacReminders.install()
-        SpellingGuesses.hold()
         _ = McpServers.shared
     }
 
@@ -77,11 +60,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
-        CloseKey.install()
-        FrameMeter.shared.install()
-        MainThreadWatch.shared.install()
-        SystemReports.shared.start()
-        KoreLinks.claimOnce()
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity,
@@ -89,28 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SpotlightOpen.handle(userActivity)
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        // Into its note first, whose save this then waits for.
-        PropertyDraft.open?.write()
-        EditorSession.saveAll()
-        SpeedRecorder.shared.flush()
-    }
-
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-}
-
-/// The launch's two times, once each: the first window drawn, and its notes listed.
-@MainActor
-enum LaunchTimes {
-    private static var done: Set<String> = []
-
-    static func window() { record("launch_first_frame") }
-    static func list() { record("launch_to_list") }
-
-    private static func record(_ name: String) {
-        guard done.insert(name).inserted else { return }
-        ActionSignpost.afterCommit { Perf.shared.record(name, ms: Perf.msSinceProcessStart()) }
-    }
 }
 
 /// The Inter cuts ship in the bundle's Fonts folder (the iPhone's own files).
@@ -159,12 +116,6 @@ struct RootView: View {
             }
         }
         .background(MacTokens.surface)
-        .onAppear { LaunchTimes.window() }
-        .onChange(of: session.keysAreCovered) { _, covered in
-            // Escape closed nothing while the note under Settings still had the keys.
-            MacSession.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.holdKeys(covered)
-        }
-        .onChange(of: session.store?.loaded, initial: true) { _, loaded in if loaded == true { LaunchTimes.list() } }
         .task { await session.snapshotIfAsked() }
         .task { await Bench.runIfAsked(session) }
         .onReceive(NotificationCenter.default.publisher(for: .koreAppearanceChanged)) { _ in ActionSignpost.begin("lookChange"); look += 1 }
@@ -192,23 +143,12 @@ enum MacReminders {
 /// A note on its own: the editor, nothing around it. Links still open in
 /// the main window, where the vault's pages are.
 struct NoteWindow: View {
-    /// The window's own value, which goes on with the note when it moves.
-    @Binding var path: String?
+    let path: String
     @Environment(MacSession.self) private var session
-    @Environment(\.dismiss) private var dismiss
-    @State private var visibility = PageVisibility(front: true)
 
     var body: some View {
-        if let store = session.store, let path, !path.isEmpty {
+        if let store = session.store, !path.isEmpty {
             NotePage(path: path)
-                // An editor is of one path for good.
-                .id(path)
-                .onChange(of: session.departures) { before, now in
-                    guard let page = MacRoute.note(path).after(now.dropFirst(before.count)) else { return dismiss() }
-                    if page.path != path { self.path = page.path }
-                }
-                .overlay(alignment: .topTrailing) { NoteFindCorner() }
-                .environment(\.pageVisibility, visibility)
                 .environment(store)
                 .frame(minWidth: 480, minHeight: 360)
                 .background(MacTokens.surface)

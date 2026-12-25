@@ -345,6 +345,45 @@ final class AskAITests: XCTestCase {
     }
 }
 
+/// Ask AI's Retry: a run that was replaced leaves the new one alone.
+@MainActor
+final class AskAIRunTests: XCTestCase {
+    private typealias Stream = AsyncThrowingStream<String, Error>
+    private var answers: [Stream.Continuation] = []
+
+    private func sheet() -> AskAIRun {
+        AskAIRun(selection: "Hello", isPrivate: { false }) { [unowned self] _, _ in
+            let (stream, answer) = Stream.makeStream()
+            answers.append(answer)
+            return stream
+        }
+    }
+
+    private func wait(_ what: String, until done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(done(), what)
+    }
+
+    func testAReplacedRunLeavesTheNewOneAlone() async throws {
+        let run = sheet()
+        run.start(AIBuiltIns.all[0], on: .apple)
+        answers[0].yield("Slow")
+        try await wait("the first run starts") { run.text == "Slow" }
+
+        // Words already on their way when Retry is pressed.
+        answers[0].yield(" words")
+        run.start(AIBuiltIns.all[0], on: .apple)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(run.streaming, "the new run is still on")
+        XCTAssertEqual(run.text, "")
+
+        answers[1].yield("Fast")
+        answers[1].finish()
+        try await wait("the new run ends") { !run.streaming }
+        XCTAssertEqual(run.text, "Fast")
+    }
+}
+
 final class AudioMemoTests: XCTestCase {
     func testIdentityRoundTrip() throws {
         let memo = try XCTUnwrap(AudioMemoIdentity.parse(fileName: "audio-memo-2026-06-11-153022-845.m4a"))

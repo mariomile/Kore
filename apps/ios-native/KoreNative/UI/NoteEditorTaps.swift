@@ -13,6 +13,7 @@ extension NoteEditor.Coordinator {
             let vp = tlm.textViewportLayoutController.viewportBounds
             ScrollProbe.log(String(format: "tick offset=%.0f size=%.0f usage=%.0f viewport=%.0f..%.0f tracking=%d gap=%.0f", scrollView.contentOffset.y, scrollView.contentSize.height, tlm.usageBoundsForTextContainer.maxY, vp.minY, vp.maxY, scrollView.isTracking || scrollView.isDecelerating ? 1 : 0, ScrollProbe.blankGap(in: scrollView as! UITextView)))
         }
+        if scrollView.isTracking || scrollView.isDecelerating { MotionWatch.shared.watch("scroll") }
         scrollView.reportToTabBar()
         player?.follow()
         // The title (under the header) slides into the bar as it leaves the page.
@@ -75,17 +76,19 @@ extension NoteEditor.Coordinator {
             textView.typingAttributes = styler.baseAttributes
         }
         if let substitution, textView.selectedRange != NSRange(location: NSMaxRange(substitution.range), length: 0) { self.substitution = nil }
+        if let openedLine, caretLine(textView.textStorage.string as NSString, textView.selectedRange.location).location != openedLine.line { self.openedLine = nil }
         (textView as? NoteTextView)?.updateCaret()
         (textView as? NoteTextView)?.selectionDisplay.selectionChanged()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
         let selected = textView.selectedRange
-        bar?.showFormats(selected.length > 0)
+        bar?.showFormats(selected.length > 0 && selectedPost(in: textView) == nil)
         if selected.length > 0 {
             let text = textView.textStorage.string as NSString
             let tools: [(InlineFormat, FormatBar.Action)] = [(.bold, .bold), (.italic, .italic), (.strike, .strike), (.code, .code), (.highlight, .highlight)]
             bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
         }
         guard textView.isFirstResponder else { return }
+        if keepOutOfProperties(textView) || keepOutOfPosts(textView) { return }
         CaretMemory.remember(textView.selectedRange, for: path)
         // The caret never rests inside a hidden list marker.
         let selection = textView.selectedRange
@@ -97,7 +100,7 @@ extension NoteEditor.Coordinator {
             let movedEnd = selection.location == last.location
             let edge = movedEnd ? end : selection.location
             let previous = movedEnd ? NSMaxRange(last) : last.location
-            if let marker = listMarker(around: edge, in: textView, listsOnly: true), edge > marker.location, edge < NSMaxRange(marker) {
+            if let marker = listMarker(around: edge, in: textView), edge > marker.location, edge < NSMaxRange(marker) {
                 let snapped = edge >= previous ? NSMaxRange(marker) : marker.location
                 let next = movedEnd
                     ? NSRange(location: selection.location, length: snapped - selection.location)
@@ -109,7 +112,7 @@ extension NoteEditor.Coordinator {
                 }
             }
         }
-        if selection.length == 0, let marker = listMarker(around: selection.location, in: textView, listsOnly: true),
+        if selection.length == 0, let marker = listMarker(around: selection.location, in: textView),
            selection.location < NSMaxRange(marker), selection.location >= marker.location {
             textView.selectedRange = NSRange(location: NSMaxRange(marker), length: 0)
             return
@@ -136,32 +139,46 @@ extension NoteEditor.Coordinator {
     func textViewDidBeginEditing(_ textView: UITextView) {
         PerfBench.enter()
         defer { PerfBench.leave() }
+        if keepOutOfProperties(textView) { return }
         moveCaret(to: textView.selectedRange.location, in: textView)
     }
 
-    /// The outline rail's headings, read again when nobody is typing
-    /// (the rail is away while the keyboard is up).
+    /// The caret and a selection's edges stay in the text: the properties
+    /// above it are not drawn there. True when it moved them. Not while Undo
+    /// or Redo runs: UIKit puts text back at the selection it sets.
+    private func keepOutOfProperties(_ view: UITextView) -> Bool {
+        let proposed = view.selectedRange
+        guard view.markedTextRange == nil, let start = styler.textStart, proposed.location < start else { return false }
+        if let undo = view.undoManager, undo.isUndoing || undo.isRedoing { return false }
+        view.selectedRange = NSRange(location: start, length: max(NSMaxRange(proposed), start) - start)
+        return true
+    }
+
+    /// The note's sections, read again when nobody is typing (the bar names
+    /// none while the keyboard is up).
     func refreshOutline() {
-        guard let view = textView as? NoteTextView, let rail = view.outline else { return }
-        rail.show(OutlineRail.headings(in: view.textStorage.string))
-        view.outlineChanged()
-        let has = rail.entries.count >= 2
+        guard let view = textView as? NoteTextView else { return }
+        let sections = NoteOutline.headings(in: view.textStorage.string)
+        view.sections = sections
+        view.chromeChanged()
+        let has = !sections.isEmpty
         if chrome.hasOutline != has { chrome.hasOutline = has }
     }
 
-    /// `[[#Heading]]`: scrolls to that section of this note.
-    func jumpToHeading(_ target: String, in view: NoteTextView) -> Bool {
+    /// `[[#Heading]]`: scrolls to that section of this note, which may just
+    /// be opening on it (`arriving`).
+    func jumpToHeading(_ target: String, in view: NoteTextView, arriving: Bool = false) -> Bool {
         guard target.hasPrefix("#") else { return false }
         let name = target.dropFirst().trimmingCharacters(in: .whitespaces)
         let found = name.hasPrefix("^")
             ? Self.blockLocation(String(name.dropFirst()), in: view.textStorage.string)
-            : OutlineRail.headings(in: view.textStorage.string).first { $0.text.caseInsensitiveCompare(name) == .orderedSame }?.location
+            : NoteOutline.headings(in: view.textStorage.string).first { $0.text.caseInsensitiveCompare(name) == .orderedSame }?.location
         guard let found else {
             Haptics.notify(.warning)
             return true
         }
         Haptics.selection()
-        view.reveal(found)
+        view.reveal(found, arriving: arriving)
         return true
     }
 
@@ -185,6 +202,7 @@ extension NoteEditor.Coordinator {
         guard let old = styler.caret else { return }
         styler.caret = nil
         styler.restyleLines(textView.textStorage, at: [old])
+        inkMarks?.shownChanged()
     }
 
     func moveCaret(to offset: Int, in view: UITextView) {
@@ -200,9 +218,10 @@ extension NoteEditor.Coordinator {
         // caret moved between them (an empty heading's `# ` stayed
         // collapsed under the caret, a blank line kept its 2 pt height).
         if let old, caretLine(text, old) == caretLine(text, offset) { return }
-        styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
+        styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 }, apart: true)
         // A page or a formula shows its source under the caret, its card without it.
         web?.textChanged()
+        inkMarks?.shownChanged()
     }
 
     /// A double tap on a wiki link: its word is selected, as on any text
@@ -231,6 +250,10 @@ extension NoteEditor.Coordinator {
         // While blocks are selected every tap adds or drops one.
         if blockSelector?.active == true { return true }
         let point = g.location(in: view)
+        // While a post's words are open, a tap on the post closes them; one
+        // anywhere else places the caret there, which closes them too.
+        if (view as? NoteTextView)?.postWords != nil { return post(at: point, in: view) != nil }
+        if post(at: point, in: view) != nil || postToWriteUnder(at: point, in: view) != nil { return true }
         if let hit = fragment(at: point, in: view), hit.fragment.foldKey(at: hit.point) != nil { return true }
         return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil || image(at: point, in: view) != nil
             || blockTap(at: point, in: view) != nil
@@ -270,6 +293,8 @@ extension NoteEditor.Coordinator {
     /// the double tap before its second touch and the link opens.
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
         if other === linkTap || other === linkDoubleTap { return false }
+        // The block's press goes first (BlockDrag's own rule), and leaves the links to us.
+        if other.delegate is BlockDrag { return false }
         return (other is UITapGestureRecognizer && other.view === textView) || (g is UILongPressGestureRecognizer && other is UILongPressGestureRecognizer && other.view === textView)
     }
 
@@ -312,6 +337,15 @@ extension NoteEditor.Coordinator {
         let point = g.location(in: view)
         if let selector = blockSelector, selector.active {
             selector.toggle(at: point)
+            return
+        }
+        if let words = (view as? NoteTextView)?.postWords {
+            words.finish()
+            return
+        }
+        if let post = postToWriteUnder(at: point, in: view) {
+            Haptics.selection()
+            writeUnder(post, in: view)
             return
         }
         if let hit = fragment(at: point, in: view), let key = hit.fragment.foldKey(at: hit.point) {
@@ -370,6 +404,11 @@ extension NoteEditor.Coordinator {
             openExternally(address)
             return
         }
+        // Anywhere else on a saved post: the post on X.
+        if link(at: point, in: view, key: .koreTag) == nil, let post = post(at: point, in: view) {
+            open(post, in: view)
+            return
+        }
         if let id = link(at: point, in: view, key: .koreFootnote) {
             showFootnote(id, at: point, in: view)
             return
@@ -394,7 +433,7 @@ extension NoteEditor.Coordinator {
             zoomBlock(at: start)
             return
         }
-        guard let box = checkbox(at: point, in: view) else { return }
+        guard view.isEditable, let box = checkbox(at: point, in: view) else { return }
         let checked = setDone(box, in: view)
         (view as? NoteTextView)?.animateTick(at: (view.textStorage.string as NSString).lineRange(for: box).location)
         if checked {
@@ -443,17 +482,30 @@ extension NoteEditor.Coordinator {
         guard let view = textView, let line = taggedLine, NSMaxRange(line) <= view.textStorage.length else { return }
         let text = view.textStorage.string as NSString
         let converted = TagLineConversion.convert(line: text.substring(with: line), tag: tag)
-        guard let created = try? vault.createLinkedNote(titled: converted.title) else {
+        guard let created = try? tools.createLinkedNote(titled: converted.title) else {
             Haptics.notify(.error)
             return
         }
         // The tag lives in the new note's Type field, never as a body line.
-        _ = try? vault.edit(created) { NoteText.settingProperty($0, key: "tags", value: .list([tag])) }
+        _ = try? tools.edit(created) { NoteText.settingProperty($0, key: "tags", value: .list([tag])) }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
-        let linked = converted.link(to: created)
-        view.edit(line, linked.line)
+        // A name already taken got a numbered file: the link names the file.
+        let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension
+        let free = stem == Vault.slug(converted.title) || stem == Vault.titleStem(converted.title)
+        let target = free ? converted.title : stem
+        let replacement = free ? converted.replacement : converted.replacement.replacingOccurrences(of: "[[\(converted.title)]]", with: "[[\(stem)|\(converted.title)]]")
+        view.edit(line, replacement)
         Haptics.notify(.success)
         flush()
-        onOpenLink(linked.target)
+        onOpenLink(target)
+    }
+
+    /// The `- `, or `- [ ] `, the line at `offset` starts with, its indent included.
+    private func listMarker(around offset: Int, in view: UITextView) -> NSRange? {
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return nil }
+        let line = text.lineRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
+        let marker = text.range(of: #"^\s*[-*+] ("# + NoteMarks.box + #" )?"#, options: .regularExpression, range: line)
+        return marker.location == NSNotFound ? nil : marker
     }
 }

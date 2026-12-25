@@ -103,7 +103,7 @@ extension ZoomCrumbBar: UIGestureRecognizerDelegate {
         guard g === back else { return super.gestureRecognizerShouldBegin(g) }
         // Rightward and mostly sideways, as the app's other swipes back.
         let v = back.velocity(in: self)
-        return v.x > 0 && abs(v.x) > abs(v.y) * 1.5
+        return v.x > 0 && abs(v.x) > abs(v.y) * 1.5 && !back.startsOnSidewaysScroller
     }
 
     /// A sideways drag on a block is the block's.

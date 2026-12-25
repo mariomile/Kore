@@ -1,0 +1,1 @@
+../../ios-native/KoreNativeTests/XPostNoteTests.swift

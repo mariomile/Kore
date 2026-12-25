@@ -5,17 +5,24 @@
 # (scripts/perf-gate.sh --report), to compare two builds with no Mac of ours:
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/native-speed.yml/dispatches -f ref=<branch>
+#
+# With -f 'inputs[base]=<full sha>' it builds that commit too and the two take
+# turns on the same runner, so a slow machine is slow for both.
 name: Native speed log
 
 on:
   push:
-    branches: [claude/project-thread-6n0x7f, claude/project-thread-8mb9ds]
+    branches: [claude/project-thread-8mb9ds]
     paths:
       - 'apps/ios-native/KoreNative/Speed/**'
       - 'apps/ios-native/KoreNativeTests/SpeedRecorderTests.swift'
       - 'apps/ios-native/ci/speed-linux.sh'
       - '.github/workflows/native-speed.yml'
   workflow_dispatch:
+    inputs:
+      base:
+        description: 'Full sha to measure beside this build (empty: this build alone)'
+        default: ''
 
 permissions:
   contents: read
@@ -33,7 +40,9 @@ jobs:
   iphone:
     if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 180
+    env:
+      BASE: ${{ inputs.base }}
     defaults:
       run:
         working-directory: apps/ios-native
@@ -41,10 +50,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First: the gate builds for half an hour before its vault scripts draw with it.
+      - name: Pillow, for the bench vaults
+        run: |
+          python3 -m venv "$RUNNER_TEMP/bench"
+          "$RUNNER_TEMP/bench/bin/pip" install --quiet pillow
+          echo "$RUNNER_TEMP/bench/bin" >> "$GITHUB_PATH"
       - run: ci/generate.sh
       - run: ci/boot-simulator.sh
+      - name: Build the base
+        if: inputs.base != ''
+        run: |
+          git fetch --quiet --depth 1 origin "$BASE"
+          git worktree add --detach "$RUNNER_TEMP/base-tree" "$BASE"
+          (cd "$RUNNER_TEMP/base-tree/apps/ios-native" && xcodegen generate --quiet &&
+            xcodebuild -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
+              -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/base-build" CODE_SIGNING_ALLOWED=NO -quiet build)
+          mkdir -p build-previous
+          cp -R "$RUNNER_TEMP/base-build/Build/Products/Release-iphonesimulator/Kore Native.app" build-previous/
+      # The budgets are not this machine's: with a base, the turns are the result.
       - name: Speed gate, report only
-        run: scripts/perf-gate.sh --report "$DEVICE"
+        run: |
+          if [ -n "$BASE" ]; then scripts/perf-gate.sh "$DEVICE" || true
+          else scripts/perf-gate.sh --report "$DEVICE"; fi
       - name: Every sample
         if: always()
-        run: cat "${TMPDIR:-/tmp}/kore-native-perf/attempt1.json"
+        run: |
+          cd "${TMPDIR:-/tmp}/kore-native-perf"
+          for run in attempt1 previous1 attempt2 previous2; do
+            if [ -f "$run.json" ]; then echo "== $run"; cat "$run.json"; echo; fi
+          done

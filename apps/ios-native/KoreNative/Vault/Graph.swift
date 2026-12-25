@@ -177,16 +177,6 @@ extension Vault {
         return links
     }
 
-    // MARK: Private notes
-
-    /// The notes no other note's page may name: private ones, and those not
-    /// read yet, which may be. Nil when the index cannot say, so a caller
-    /// shows nothing rather than one of them. Off the main thread.
-    func privatePaths() -> Set<String>? {
-        guard let index else { return nil }
-        return (try? index.current("SELECT path FROM notes WHERE is_private = 1 OR size < 0") { $0.text(0) }).map(Set.init)
-    }
-
     // MARK: Tags
 
     /// Every tag with its note count, most used first. `members`: the notes

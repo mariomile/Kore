@@ -181,23 +181,21 @@ final class CaretTests: XCTestCase {
     /// A tap shows the caret once, where it stays. It drew first where the
     /// note was last left, then jumped under the finger.
     func testATapPlacesTheCaretOnce() throws {
-        for tail in ["", "\n\n"] {
-            for (x, y) in [(200.0, 620.0), (60.0, 145.0), (330.0, 145.0), (120.0, 388.0), (300.0, 410.0)] {
-                try openEpisode(ending: tail)
+        // Temporary: the one tap that jumped, over and over.
+        for round in 1...24 {
+            for (x, y) in [(60.0, 145.0), (330.0, 145.0)] {
+                try openEpisode(ending: "\n\n")
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
                 let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
-                XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after a tap at \(x), \(y), ending \(tail.debugDescription)")
+                XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after a tap, round \(round), at \(x)")
                 p(1.2)
-                let place = caret.frame
-                let title = y == 145
-                XCTAssertEqual(title, place.midY < 170, "the caret is on the line tapped, at \(x), \(y): \(place)")
-                XCTAssertFalse((caret.value as? String ?? ">").contains(">"), "places \(caret.value ?? "") the caret stood after a tap at \(x), \(y), ending \(tail.debugDescription): now \(caret.frame)")
-                // Again in the same spot, now that it is being edited: it stays.
-                p(0.6)
-                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
-                p(1)
-                if !title, y < 600 || tail.isEmpty { XCTAssertEqual(caret.frame.minY, place.minY, accuracy: 1, "a second tap at \(x), \(y)") }
-                if title { XCTAssertLessThan(caret.frame.midY, 170, "a second tap on the title, at \(x): \(caret.frame)") }
+                let place = caret.frame, places = caret.value as? String ?? ">"
+                let jumped = place.midY >= 170 || places.contains(">")
+                print("[caret jump] round \(round) at \(x): \(jumped ? "JUMPED" : "stays") \(places), now \(place)")
+                XCTAssertFalse(jumped, "round \(round) at \(x): \(places), now \(place)")
+                if jumped, let dir = env["KORE_SHOTS"] {
+                    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/jump-\(round)-\(Int(x))-\(scheme).png"))
+                }
                 app.terminate()
             }
         }

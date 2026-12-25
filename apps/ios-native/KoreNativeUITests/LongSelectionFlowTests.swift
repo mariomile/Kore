@@ -40,7 +40,6 @@ final class LongSelectionFlowTests: XCTestCase {
         continueAfterFailure = false
         try? Self.day.write(toFile: file, atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
-        if env["KORE_OLD"] == "1" { app.launchArguments += ["-KoreWithoutSelectionCure", "YES"] }
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10))
         p(2.5)
@@ -163,7 +162,6 @@ final class LongSelectionFlowTests: XCTestCase {
         }
     }
 
-    private var logged = 0
     private typealias Ink = (red: Int, green: Int, blue: Int)
 
     /// The page's colours down a column at its right edge, pixel by pixel,
@@ -194,9 +192,6 @@ final class LongSelectionFlowTests: XCTestCase {
 
     private func assertWhole(unlike bare: Ink, _ step: String) {
         let (_, ends, _, value) = drawn()
-        let log = ((try? String(contentsOfFile: vault + ".selection.txt", encoding: .utf8)) ?? "").components(separatedBy: "\n")
-        print("SELECTION PROBE, \(step): \(value)\n" + log.dropFirst(logged).suffix(8).joined(separator: "\n") + "\nEND OF SELECTION PROBE")
-        logged = max(0, log.count - 1)
         // From the page's top, or the selection's first line when that shows.
         let tint = tint(unlike: bare, from: max(Self.pageTop, ends.first ?? 0))
         XCTAssertGreaterThan(tint.share, 0.99, "\(step): \(Int(tint.share * 100))% of the page's edge is lit (\(value))")

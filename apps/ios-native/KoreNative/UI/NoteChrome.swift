@@ -1081,11 +1081,7 @@ final class NoteTextView: HistoryTextView {
             near = nearScreen(range)
         }
         let rects = overCells(fromFirstLetters(SelectionDisplay.onCaretEdges(super.selectionRects(for: near), start: start, end: end), start: start), for: near)
-        let given = withFarEnds(seamless(rects), of: range, near: near, start: start, end: end)
-        if SelectionDisplay.isTested {
-            SelectionProbe.log("asked \(characters(of: asked)) selected \(selectedRange) viewport \(textOnScreen(around: 0) ?? NSRange()) as the selection \(selected != nil) near \(characters(of: near)) page \(Int(contentOffset.y)); given \(SelectionProbe.text(given))")
-        }
-        return given
+        return withFarEnds(seamless(rects), of: range, near: near, start: start, end: end)
     }
 
     /// Where a finger last came down on the text itself, and when.

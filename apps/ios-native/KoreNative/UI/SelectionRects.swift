@@ -87,7 +87,6 @@ extension NoteTextView {
     func selection(drawnBy range: UITextRange) -> UITextRange? {
         guard let selected = selectedTextRange else { return nil }
         let whole = characters(of: selected), asked = characters(of: range)
-        if asked != whole, UserDefaults.standard.bool(forKey: "KoreWithoutSelectionCure") { return nil }
         guard asked.length > 0, NSIntersectionRange(asked, whole) == asked else { return nil }
         let paragraphs = (textStorage.string as NSString).paragraphRange(for: asked)
         return NSIntersectionRange(paragraphs, whole) == asked ? selected : nil

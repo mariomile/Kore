@@ -6,7 +6,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 schemes="$1"; shift
-set -- BlockTests/testLeavingTheNoteEndsTheSelection # temporary: one flow, ten rounds
 # Flows that need more than a fresh vault run in their own workflow:
 # CloudSafetyFlowTests (native-sync-safety.yml, it empties the vault it is
 # given), RankTests (native-search.yml), TauriMoveFlowTests
@@ -80,7 +79,7 @@ for scheme in $schemes; do
     TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" TEST_RUNNER_KORE_FLOW_CLOUD="http://127.0.0.1:$cloud" \
     TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
       xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration "$CONFIGURATION" \
-      -destination "id=$DEVICE" -derivedDataPath build -test-iterations 10 $only 2>&1 \
+      -destination "id=$DEVICE" -derivedDataPath build $only 2>&1 \
       | tee "$log" | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|\[motion\]" \
       | xcrun swift-demangle --simplified || true
     grep -q "TEST EXECUTE SUCCEEDED" "$log" && grep -qE "Executed [1-9]" "$log" || { echo "::error::flows red in $scheme on the $vault vault"; red=1; }

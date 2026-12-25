@@ -114,4 +114,17 @@ final class LongSelectionFlowTests: XCTestCase {
         XCTAssertEqual(selectedBlocks, Self.blocks, "everything is still selected")
         shot("4-outdented")
     }
+
+    /// A hardware keyboard's ⌘] and ⌘[ move selected blocks too.
+    func testKeysIndentEverythingSelected() {
+        selectEverything()
+        assertAllSelected("at once")
+        app.typeKey("]", modifierFlags: .command)
+        waitForFile(Self.indented)
+        XCTAssertEqual(text, Self.indented, "⌘] moves every item")
+        app.typeKey("[", modifierFlags: .command)
+        waitForFile(Self.day)
+        XCTAssertEqual(text, Self.day, "⌘[ takes them back")
+        XCTAssertEqual(selectedBlocks, Self.blocks, "everything is still selected")
+    }
 }

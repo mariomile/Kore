@@ -57,6 +57,10 @@ struct BlockActionBar: View {
             key(.delete) { $0.remove() }
             key("c", .command) { $0.copy() }
             key("x", .command) { $0.copy(); $0.remove() }
+            key("]", .command) { step(1, $0) }
+            key("[", .command) { step(-1, $0) }
+            key(.tab) { step(1, $0) }
+            key(.tab, .shift) { step(-1, $0) }
         }
         .disabled(model.sheet != nil)
         .opacity(0)
@@ -66,6 +70,11 @@ struct BlockActionBar: View {
     private func key(_ key: KeyEquivalent, _ modifiers: EventModifiers = [], _ act: @escaping (BlockSelector) -> Void) -> some View {
         Button("") { if let owner = model.owner { act(owner) } }
             .keyboardShortcut(key, modifiers: modifiers)
+    }
+
+    /// Indent or Outdent, when the More sheet would offer it.
+    private func step(_ step: Int, _ owner: BlockSelector) {
+        if step > 0 ? model.state.canIndent : model.state.canOutdent { owner.indent(step) }
     }
 
     private func perform(_ verb: BlockVerb) {

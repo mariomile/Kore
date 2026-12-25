@@ -65,11 +65,10 @@ extension NSString {
     /// Where the line holding `offset` starts in `next`: the same lines, each
     /// changed within itself.
     func lineStart(of offset: Int, in next: NSString) -> Int {
+        let line = lineRange(for: NSRange(location: min(offset, length), length: 0)).location
         var here = 0, there = 0
-        while here < length, there < next.length {
-            let end = NSMaxRange(lineRange(for: NSRange(location: here, length: 0)))
-            if end > offset { break }
-            here = end
+        while here < line {
+            here = NSMaxRange(lineRange(for: NSRange(location: here, length: 0)))
             there = NSMaxRange(next.lineRange(for: NSRange(location: there, length: 0)))
         }
         return there

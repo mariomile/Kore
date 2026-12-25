@@ -80,8 +80,8 @@ extension NoteEditor.Coordinator {
         case .tag:
             if let onTag { onTag(); return }
             insertTrigger("#", in: view)
-        case .outdent: step(by: -1, in: view); return
-        case .indent: step(by: 1, in: view); return
+        case .outdent: indentSelection(by: -1, in: view); return
+        case .indent: indentSelection(by: 1, in: view); return
         case .moveUp: moveBlock(up: true, in: view)
         case .moveDown: moveBlock(up: false, in: view)
         case .image:
@@ -138,8 +138,8 @@ extension NoteEditor.Coordinator {
             let before = view.textStorage.string
             setBlockPrefix(TypingRules.circled(lineParts(view).marker), in: view)
             addOccurrences(since: before, in: view)
-        case .indent: Haptics.selection(); step(by: 1, in: view); return
-        case .outdent: Haptics.selection(); step(by: -1, in: view); return
+        case .indent: Haptics.selection(); indentSelection(by: 1, in: view); return
+        case .outdent: Haptics.selection(); indentSelection(by: -1, in: view); return
         case .moveUp: moveBlock(up: true, in: view)
         case .moveDown: moveBlock(up: false, in: view)
         }
@@ -356,18 +356,18 @@ extension NoteEditor.Coordinator {
 
     /// Indent and Outdent: the caret's block, or over several lines what Tab
     /// and Shift-Tab do.
-    private func step(by step: Int, in view: UITextView) {
+    private func indentSelection(by step: Int, in view: UITextView) {
         if FormatBar.Target(view.selectedRange, in: view.textStorage.string as NSString) == .lines {
             press(step > 0 ? .tab : .backtab, in: view)
         } else {
             shiftIndent(by: step, in: view)
-            renumber(around: view.selectedRange.location, in: view)
             textViewDidChange(view)
         }
         updateCapabilities(in: view)
     }
 
-    /// Indents or outdents the caret's block, children included (BlockOps.indent).
+    /// Indents or outdents the caret's block, children included
+    /// (BlockOps.indent); its list counts again.
     func shiftIndent(by step: Int, in view: UITextView) {
         let text = view.textStorage.string as NSString
         let caret = view.selectedRange.location
@@ -380,6 +380,7 @@ extension NoteEditor.Coordinator {
         let edit = BlockOps.indent(block, by: step, unit: BlockModel.indentUnit(text), caret: caret, in: text)
         view.edit(edit.range, edit.replacement)
         view.selectedRange = NSRange(location: edit.caret, length: 0)
+        renumber(around: edit.caret, in: view)
     }
 
     /// Swaps the caret's block with the sibling block above or below (BlockOps.move).

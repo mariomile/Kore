@@ -182,10 +182,20 @@ enum BlockOps {
     /// The list items `lines` reach, each with all that is under it, wherever
     /// `lines` end. Code at the margin holds none, whatever it says.
     static func items(in lines: NSRange, of text: NSString, fences: [NSRange], where isWanted: (_ line: NSRange) -> Bool = { _ in true }) -> [NSRange] {
-        BlockModel.blocks(in: lines, of: text) { line in
-            guard BlockModel.isItem(text.substring(with: line)), isWanted(line), !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
-            return BlockModel.block(at: line, in: text, fences: fences)
+        let walks = LazyWalks()
+        return BlockModel.blocks(in: lines, of: text) { line in
+            guard isItem(line, in: text), isWanted(line), !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
+            let block = BlockModel.block(at: line, in: text, fences: fences, walks: walks)
+            // A line of a saved post is its post's: that one moves, or nothing.
+            let head = block.location == line.location ? line : text.lineRange(for: NSRange(location: block.location, length: 0))
+            return isWanted(head) ? block : nil
         }
+    }
+
+    /// Whether `line` is a list item; `- - -` is a divider.
+    private static func isItem(_ line: NSRange, in text: NSString) -> Bool {
+        let words = text.substring(with: line)
+        return BlockModel.isItem(words) && !EditorSyntax.isRule(words.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// What moves every item `lines` reach one step deeper (`step` > 0) or
@@ -194,25 +204,30 @@ enum BlockOps {
     /// step out: the items under it move on their own. Lines all inside a code
     /// block move as code. Nil when nothing in them has a level.
     static func shifts(of lines: NSRange, by step: Int, unit: String, in text: NSString, fences: [NSRange]) -> [Edit]? {
-        if isCode(lines, in: text, fences: fences) { return shifts(ofEachLineIn: lines, by: step, unit: step > 0 ? "\t" : "    ", in: text) }
-        let all = items(in: lines, of: text, fences: fences)
-        guard !all.isEmpty else { return nil }
-        let moving = step > 0 ? all : items(in: lines, of: text, fences: fences) { isSetIn($0, in: text) }
+        if isCode(lines, in: text, fences: fences) { return codeShifts(of: lines, by: step, in: text) }
+        let moving = items(in: lines, of: text, fences: fences) { step > 0 || isSetIn($0, in: text) }
+        if moving.isEmpty, items(in: lines, of: text, fences: fences).isEmpty { return nil }
         return moving.flatMap { shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) }
     }
 
     /// Whether `shifts` finds something to move. Asked on every change of the
     /// selection, so it stops at the first.
     static func canShift(_ lines: NSRange, by step: Int, in text: NSString, fences: [NSRange]) -> Bool {
-        if isCode(lines, in: text, fences: fences) { return true }
+        if isCode(lines, in: text, fences: fences) { return !codeShifts(of: lines, by: step, in: text).isEmpty }
         let item = #"(?m)^[ \t]"# + (step > 0 ? "*" : "+") + #"([-*+]|\d+\.) "#
         var rest = lines
         while case let found = text.range(of: item, options: .regularExpression, range: rest), found.length > 0 {
-            guard let fence = fences.first(where: { NSLocationInRange(found.location, $0) }) else { return true }
-            let next = min(NSMaxRange(fence), NSMaxRange(lines))
+            let line = text.lineRange(for: found), fence = fences.first { NSLocationInRange(found.location, $0) }
+            if fence == nil, isItem(line, in: text) { return true }
+            let next = min(NSMaxRange(fence ?? line), NSMaxRange(lines))
             rest = NSRange(location: next, length: NSMaxRange(lines) - next)
         }
         return false
+    }
+
+    /// Code steps by a tab in, and by a tab or four spaces out.
+    private static func codeShifts(of lines: NSRange, by step: Int, in text: NSString) -> [Edit] {
+        shifts(ofEachLineIn: lines, by: step, unit: step > 0 ? "\t" : "    ", in: text)
     }
 
     /// Whether `lines` are all inside one code block. Never with its marks:
@@ -228,14 +243,16 @@ enum BlockOps {
     /// inside another moved with it. One that isn't an item only comes out, from
     /// under the item it is set in under; else the items it holds move. `lead`
     /// is how much of a line's indent an open page hides: no level of its own.
-    static func stepping(_ blocks: [NSRange], by step: Int, in text: NSString, fences: [NSRange],
-                         lead: (_ line: NSRange) -> Int = { _ in 0 }) -> [NSRange] {
+    /// With `walks`, asking block by block looks at the lines above each once.
+    static func movable(_ blocks: [NSRange], by step: Int, in text: NSString, fences: [NSRange],
+                        walks: LazyWalks = LazyWalks(), lead: (_ line: NSRange) -> Int = { _ in 0 }) -> [NSRange] {
         func isNested(_ line: NSRange) -> Bool { isSetIn(line, after: lead(line), in: text) }
         var end = 0
         return blocks.flatMap { block -> [NSRange] in
             guard block.location >= end else { return [] }
             end = NSMaxRange(block)
-            if step < 0, isNested(text.lineRange(for: NSRange(location: block.location, length: 0))) { return [block] }
+            let line = text.lineRange(for: NSRange(location: block.location, length: 0))
+            if step < 0, isNested(line), isItem(line, in: text) || BlockModel.isUnderItem(line, in: text, walks: walks) { return [block] }
             return items(in: block, of: text, fences: fences) { step > 0 || isNested($0) }
         }
     }
@@ -247,7 +264,7 @@ enum BlockOps {
     }
 
     /// What moves every line of `range` one step, blank ones aside; `lead` as
-    /// in `stepping`.
+    /// in `movable`.
     static func shifts(ofEachLineIn range: NSRange, by step: Int, unit: String, in text: NSString,
                        lead: (_ line: NSRange) -> Int = { _ in 0 }) -> [Edit] {
         BlockModel.blocks(in: range, of: text) { $0 }.compactMap { line in
@@ -463,6 +480,24 @@ enum BlockOps {
     /// number from before a move. The edits run in text order; apply them
     /// last to first.
     static func renumbered(around location: Int, in text: NSString, start: Int? = nil) -> [(range: NSRange, number: String)] {
+        counted(list(around: location, in: text), in: text, start: start)
+    }
+
+    /// `renumbered` for every list the blocks starting at `starts` (in text order) are in.
+    static func renumbered(around starts: [Int], in text: NSString) -> [(range: NSRange, number: String)] {
+        var end = 0
+        return starts.flatMap { start -> [(range: NSRange, number: String)] in
+            guard start >= end else { return [] }
+            let lines = list(around: start, in: text)
+            // (Right under a list, a paragraph finds that list again.)
+            guard let last = lines.last, NSMaxRange(last) > end else { return [] }
+            end = NSMaxRange(last)
+            return counted(lines, in: text)
+        }
+    }
+
+    /// The lines of the list `location` is in or right under; none when there is none.
+    private static func list(around location: Int, in text: NSString) -> [NSRange] {
         guard text.length > 0 else { return [] }
         let isNested = { (t: String) in !BlockModel.isBlank(t) && (t.first == " " || t.first == "\t") }
         let inList = { (t: String) in BlockModel.isItem(t) || isNested(t) }
@@ -485,6 +520,11 @@ enum BlockOps {
             lines.append(l)
             cursor = NSMaxRange(l)
         }
+        return lines
+    }
+
+    /// The numbers of a list's `lines` that don't count on, and what they become.
+    private static func counted(_ lines: [NSRange], in text: NSString, start: Int? = nil) -> [(range: NSRange, number: String)] {
         let top = lines.map { BlockModel.width(of: text.substring(with: $0)) }.min() ?? 0
         var counters: [Int: Int] = [:]
         var edits: [(range: NSRange, number: String)] = []
@@ -528,19 +568,5 @@ enum BlockOps {
                   BlockModel.atom(at: line, in: text, fences: fences) == nil else { return nil }
             return turned(block, into: "\(places[block.location] ?? 1). ", keepIndent: true, in: text)
         }
-    }
-
-    /// `renumbered` for every list the blocks starting at `starts` (in text order) are in.
-    static func renumbered(around starts: [Int], in text: NSString) -> [(range: NSRange, number: String)] {
-        let fences = BlockModel.fences(in: text)
-        var edits: [Int: (range: NSRange, number: String)] = [:]
-        // Where the item before ends: one right under it is in its list, counted already.
-        var end: Int?
-        for start in starts {
-            let line = text.lineRange(for: NSRange(location: start, length: 0))
-            if start != end { for edit in renumbered(around: start, in: text) { edits[edit.range.location] = edit } }
-            end = BlockModel.isItem(text.substring(with: line)) ? NSMaxRange(BlockModel.block(at: line, in: text, fences: fences)) : nil
-        }
-        return edits.values.sorted { $0.range.location < $1.range.location }
     }
 }

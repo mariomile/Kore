@@ -80,7 +80,8 @@ extension NoteEditor.Coordinator {
         guard let outcome = NoteKeys.press(key, on: page) else { return false }
         // Lines that moved together stay selected, from end to end of a long
         // note maybe: the page stays where it is read, not at either end.
-        let shown = outcome.selection.length > 0 ? (view as? NoteTextView)?.place() : nil
+        let isStep = (key == .tab || key == .backtab) && FormatBar.Target(page.selection, in: page.text) == .lines
+        let shown = isStep ? (view as? NoteTextView)?.place() : nil
         for edit in outcome.edits { apply(edit, in: view) }
         if view.selectedRange != outcome.selection { view.selectedRange = outcome.selection }
         substitution = outcome.substitution

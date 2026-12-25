@@ -384,12 +384,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         // One item nests under the one above; several blocks, or words that hold
         // items, move what has a level, whatever is among them.
         let item = starts.count == 1 && BlockModel.isItem(lines[0]) ? text.lineRange(for: NSRange(location: starts[0], length: 0)) : nil
-        let fences = editor.fences
-        let canStep = { step in self.covered.contains { !BlockOps.stepping([$0], by: step, in: text, fences: fences).isEmpty } }
+        let fences = editor.fences, walks = LazyWalks()
+        let canStep = { step in self.covered.contains { !BlockOps.movable([$0], by: step, in: text, fences: fences, walks: walks).isEmpty } }
         return .init(count: starts.count,
                      kind: kind,
                      canIndent: item.map { BlockModel.canIndent($0, in: text) } ?? canStep(1),
-                     canOutdent: lines.contains { width($0) > 0 } || item == nil && canStep(-1),
+                     canOutdent: item.map { _ in width(lines[0]) > 0 } ?? canStep(-1),
                      canMoveUp: starts.first.map { editor.canMoveBlock(at: $0, up: true) } ?? false,
                      canMoveDown: starts.last.map { editor.canMoveBlock(at: $0, up: false) } ?? false,
                      isPage: starts.count == 1 && lines.first.map { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil } == true,
@@ -722,7 +722,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// The numbered lists the selected blocks are in count by position again.
     private func renumber(in view: NoteTextView) {
         let edits: [BlockOps.Edit] = BlockOps.renumbered(around: starts, in: view.textStorage.string as NSString).map { ($0.range, $0.number) }
-        for edit in edits.reversed() { view.edit(edit.range, edit.replacement) }
+        guard let whole = BlockOps.merged(edits, in: view.textStorage.string as NSString) else { return }
+        view.edit(whole.range, whole.replacement)
         starts = BlockOps.moved(starts, by: edits)
     }
 
@@ -762,7 +763,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func indent(_ step: Int) {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString, unit = BlockModel.indentUnit(text)
-        let moving = BlockOps.stepping(covered, by: step, in: text, fences: editor.fences)
+        let moving = BlockOps.movable(covered, by: step, in: text, fences: editor.fences)
         let edits = moving.flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) }
         guard let whole = BlockOps.merged(edits, in: text) else { return }
         let shown = view.place()

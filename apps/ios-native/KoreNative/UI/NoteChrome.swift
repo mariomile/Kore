@@ -18,23 +18,17 @@ struct NoteHeader: View {
     var part: Part = .top
 
     var body: some View {
-        Group {
-            switch part {
-            case .top: top
-            case .fields:
-                if model.fieldsBelowTitle, model.week == nil, hasFields {
-                    fields
-                        .padding(.horizontal, Tokens.space4)
-                        .padding(.top, Tokens.space2)
-                        .padding(.bottom, Tokens.space3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+        switch part {
+        case .top: top
+        case .fields:
+            if model.fieldsBelowTitle, model.week == nil, hasFields {
+                fields
+                    .padding(.horizontal, Tokens.space4)
+                    .padding(.top, Tokens.space2)
+                    .padding(.bottom, Tokens.space3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        // The text sits under this view: when its height changes (a fold
-        // opens, a field arrives) the text moves in the same frame, never
-        // drawn over or left behind.
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _ in model.relayout() }
     }
 
     @ViewBuilder private var top: some View {

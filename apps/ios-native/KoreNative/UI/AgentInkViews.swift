@@ -236,8 +236,10 @@ struct InkChanges: View {
                         }
                         .textCase(nil)
                     }
+                    .listRowBackground(Color(token: Tokens.surface))
                 }
             }
+            .koreList()
             .navigationTitle("Changes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

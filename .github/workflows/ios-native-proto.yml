@@ -173,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["scoped, dark, before", "scoped, dark, with the title fix"]
+        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || inputs.dark && '["scoped, light", "scoped, dark"]' || '["scoped, light"]') }}
     defaults:
       run:
         working-directory: apps/ios-native
@@ -183,19 +183,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ contains(matrix.part, 'fix') && 'a834ce32c36dfcdb234050ab8071e1bc1b61beac' || 'be2ec8ef6df911b027843e75df66857e4d684255' }}
           persist-credentials: false
-      - name: The same test on both
-        run: |
-          git fetch -q --depth 1 https://github.com/$GITHUB_REPOSITORY $GITHUB_SHA
-          git checkout -q FETCH_HEAD -- KoreNativeUITests/CaretTests.swift
       - name: Generate the project
         run: ci/generate.sh
       # Two schemes, one app: the second build only adds its test bundle.
       - name: Build the app and its tests
         run: |
           set -o pipefail
-          for scheme in KoreNative; do
+          for scheme in KoreNativeUnit KoreNative; do
             xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
               -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
@@ -212,7 +207,9 @@ jobs:
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
-          if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
+          red=0
+          for round in 1 2 3 4 5; do echo "UNIT ROUND $round"; ci/unit-tests.sh LongSelectionTests && echo "UNIT ROUND $round GREEN" || { red=1; echo "UNIT ROUND $round RED"; }; done
+          exit $red
       - name: Flows on the real app
         if: ${{ !cancelled() && matrix.part != 'full, unit' }}
         env:
@@ -220,9 +217,14 @@ jobs:
           SCHEME: ${{ contains(matrix.part, 'dark') && 'dark' || 'light' }}
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          ci/flows.sh dark CaretTests/testATapPlacesTheCaretOnce && ok=0 || ok=1
-          grep -a "\[caret jump\]" flows-ci-dark.log || true
-          exit $ok
+          # Temporary: one round after other flows, then four of the long selection alone.
+          red=0
+          for round in 1 2 3 4 5; do
+            echo "ROUND $round"
+            if [ $round = 1 ]; then ci/flows.sh "$SCHEME" $FLOWS && ok=1 || ok=0; else ci/flows.sh "$SCHEME" LongSelectionFlowTests && ok=1 || ok=0; fi
+            if [ $ok = 1 ]; then echo "ROUND $round GREEN"; else red=1; echo "ROUND $round RED"; for shot in shots/long-selection*.png; do cp "$shot" "shots/r$round-$(basename "$shot")"; done; fi
+          done
+          exit $red
       - name: Screens, light and dark
         if: matrix.part == 'full, unit' || (matrix.part == 'scoped, light' && inputs.shots)
         run: ci/shots.sh

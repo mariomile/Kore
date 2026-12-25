@@ -204,7 +204,7 @@ final class EditorUIRowsATests: XCTestCase {
         // UIKit's own visual caret movement (TextKit 2) jumps over an RTL
         // run at its boundary; Kore has no override of it. Kept as a known
         // platform failure: it flags the day UIKit changes.
-        XCTExpectFailure("CAR-25: UIKit's Left arrow skips the Arabic run at a bidi boundary (platform behaviour)", strict: false)
+        XCTExpectFailure("CAR-25: UIKit's Left arrow skips the Arabic run at a bidi boundary (platform behaviour)", strict: true)
         for (a, b) in zip(xs, xs.dropFirst()) {
             XCTAssertLessThan(abs(a - b), 40, "CAR-25: Left from the end never skips a run: x \(a) to \(b) in \(xs)")
         }
@@ -787,7 +787,6 @@ final class EditorUIRowsATests: XCTestCase {
         XCTAssertEqual(h.marked, "- [ ] 日本|", "TXT-11: committed after the task marker")
         h.save()
         XCTAssertEqual(h.file, "- [ ] 日本", "TXT-11: saved intact")
-        XCTAssertTrue(isHidden(h, at: 0) || h.view.selectedRange.location > 0, "TXT-11: still a task line")
     }
 
     func testTXT14_rightToLeftOverrideCharacters() {

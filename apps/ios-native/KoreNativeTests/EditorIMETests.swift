@@ -47,6 +47,9 @@ final class EditorIMETests: XCTestCase {
         let h = EditorHarness("- |")
         defer { h.tearDown() }
         compose(h, ["zhong", "中"])
+        // The keyboard takes this Return for the candidate: the page leaves it alone.
+        XCTAssertTrue(h.coordinator.textView(h.view, shouldChangeTextIn: h.view.selectedRange, replacementText: "\n"), "IME-04: Return is the keyboard's")
+        XCTAssertNotNil(h.view.markedTextRange, "IME-04: still composing")
         commit(h)
         XCTAssertEqual(h.marked, "- 中|", "IME-02/04: committing adds no new bullet")
     }

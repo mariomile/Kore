@@ -433,11 +433,11 @@ final class EditorContentTests: XCTestCase {
     }
 
     func testPST05_aUrlPastedOnAnEmptyLineTakesTheSitesLook() {
-        let h = EditorHarness("intro\n|")
+        let h = EditorHarness("intro\n|"), address = "https://nowhere.invalid/\(UUID().uuidString)"
         defer { h.tearDown() }
-        h.paste("https://example.com/a")
-        XCTAssertEqual(h.text, "intro\nhttps://example.com/a", "PST-05: a bare URL on its own line (a card)")
-        XCTAssertEqual(EditorSyntax.cardURL("https://example.com/a"), "https://example.com/a", "PST-05: and that line reads as a card")
+        h.paste(address)
+        XCTAssertEqual(h.text, "intro\n\(address)", "PST-05: a bare URL on its own line")
+        XCTAssertTrue(LinkPreviews.shared.asked(address), "PST-05: which asks the site for its card")
     }
 
     /// Right under words `---` makes a heading of them, in any Markdown app.

@@ -217,7 +217,9 @@ final class TableCellsTests: XCTestCase {
         let all = h.view.textRange(from: h.view.beginningOfDocument, to: h.view.endOfDocument)!
         let began = DispatchTime.now().uptimeNanoseconds
         _ = h.view.selectionRects(for: all)
-        print("long_table_select_all_ms \(Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6)")
+        let spent = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+        print("long_table_select_all_ms \(spent)")
+        XCTAssertLessThan(spent, 50)
     }
 
     /// Typing in a table of 600 rows, styling and layout: the median key is

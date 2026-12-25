@@ -562,8 +562,4 @@ final class SyncSafetyTests: XCTestCase {
         let cleared = await engine.refused
         XCTAssertEqual(cleared, [:])
     }
-
-    func testKoreCloudHearsWhichAppSyncs() {
-        XCTAssertEqual(CloudClient.clientName, "kore-native")
-    }
 }

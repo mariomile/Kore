@@ -76,7 +76,8 @@ final class SameMomentTests: XCTestCase {
                 writers.addTask { for count in 0..<100 { try vault.append("line \(writer) \(count)", to: note) } }
             }
             writers.addTask {
-                for count in 0..<100 {
+                // An odd number of ticks: the box ends the other way round.
+                for count in 0..<101 {
                     let source = try vault.read(note)
                     guard let task = TaskText.extract(source, path: note, title: "", modified: .distantPast, openOnly: false).first else { throw CocoaError(.fileReadUnknown) }
                     _ = try vault.toggleTask(task)
@@ -86,6 +87,7 @@ final class SameMomentTests: XCTestCase {
             try await writers.waitForAll()
         }
         let words = (0..<3).flatMap { writer in (0..<100).map { "line \(writer) \($0)" } }
-        XCTAssertEqual(missing(words, in: try vault.read(note)), [])
+        XCTAssertEqual(missing(words + ["pinned: true"], in: try vault.read(note)), [])
+        XCTAssertTrue(try vault.read(note).contains("- [x] call"), "the ticks were written too")
     }
 }

@@ -114,16 +114,21 @@ struct SeededKeys: RandomNumberGenerator {
     }
 }
 
-/// A note as `BlockGaps` draws it and as the editors' keys change it, without
-/// a screen: a line is one row, a block break none unless the caret is on it.
+/// A note as `BlockGaps` draws it and as the editors' keys change it
+/// (`NoteKeys`), without a screen: a line is one row, a block break none unless
+/// the caret is on it.
 struct GapPage {
-    var text: NSString
-    var caret: Int
+    private var note: KeyedNote
 
     init(_ marked: String) {
         let at = (marked as NSString).range(of: "|")
-        text = (marked as NSString).replacingCharacters(in: at, with: "") as NSString
-        caret = at.location
+        note = KeyedNote(text: (marked as NSString).replacingCharacters(in: at, with: ""), caret: at.location)
+    }
+
+    var text: NSString { note.text as NSString }
+    var caret: Int {
+        get { note.selection.location }
+        set { note = KeyedNote(text: note.text, caret: newValue) }
     }
 
     var marked: String { text.replacingCharacters(in: NSRange(location: caret, length: 0), with: "|") }
@@ -157,37 +162,14 @@ struct GapPage {
         lines.filter { !isBreak($0) }.map { NSMaxRange($0) - ($0.length > 0 && text.character(at: NSMaxRange($0) - 1) == 10 ? 1 : 0) }
     }
 
-    mutating func write(_ edit: BlockGaps.Edit) {
-        text = text.replacingCharacters(in: edit.range, with: edit.text) as NSString
-        caret = edit.caret
-    }
-
-    private mutating func key(_ range: NSRange, _ typed: String) {
-        write(BlockGaps.change(range, typing: typed, selection: NSRange(location: caret, length: 0), in: text)
-            ?? BlockGaps.Edit(range: range, text: typed, caret: range.location + (typed as NSString).length))
-    }
-
-    mutating func type(_ string: String) { key(NSRange(location: caret, length: 0), string) }
-
-    /// The caret right after its line's marker, as the editors find it.
-    private var marker: NSRange? {
-        let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
-        return ["- ", "# ", "> "].contains(before) ? NSRange(location: line.location, length: 2) : nil
-    }
-
     /// An item, a quote or a heading with nothing in it: Return leaves it.
-    var itemIsEmpty: Bool { marker != nil && text.substring(with: line).trimmingCharacters(in: .newlines).count == 2 }
+    var itemIsEmpty: Bool { ["- ", "# ", "> "].contains(text.substring(with: line).trimmingCharacters(in: .newlines)) }
 
-    mutating func ret() {
-        if let marker, itemIsEmpty {
-            write(BlockGaps.emptying(marker, marker: true, in: text))
-        } else {
-            write(BlockGaps.returning(at: caret, in: text))
-        }
+    mutating func write(_ edit: BlockGaps.Edit) {
+        note = KeyedNote(text: text.replacingCharacters(in: edit.range, with: edit.text), caret: edit.caret)
     }
 
-    mutating func backspace() {
-        if let marker { return write(BlockGaps.emptying(marker, marker: true, in: text)) }
-        key(NSRange(location: caret - 1, length: 1), "")
-    }
+    mutating func type(_ string: String) { note.press(.type(string)) }
+    mutating func ret() { note.press(.enter) }
+    mutating func backspace() { note.press(.backspace) }
 }

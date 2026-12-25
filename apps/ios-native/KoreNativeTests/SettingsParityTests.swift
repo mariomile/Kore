@@ -327,9 +327,18 @@ final class ObsidianImportPlanTests: XCTestCase {
     }
 
     func testTwoMovesOntoOnePathKeepTheFirst() {
+        let mapping = ObsidianImportMapping(daily: nil, attachments: "files", templates: nil)
+        let plan = ObsidianImport.plan(mapping, paths: ["files/pic.png", "files/PIC.png"])
+        XCTAssertEqual(plan.moves.map(\.from), ["files/PIC.png"])
+        XCTAssertEqual(plan.conflicts.map(\.move.from), ["files/pic.png"], "it stays where it is")
+        XCTAssertEqual(plan.conflicts.map(\.reason), [.duplicate])
+    }
+
+    func testAFileNamedAlmostLikeADayIsNotADaily() {
         let mapping = ObsidianImportMapping(daily: ("a", "YYYY-MM-DD"), attachments: nil, templates: nil)
         let plan = ObsidianImport.plan(mapping, paths: ["a/2026-06-09.md", "a/2026-6-9.md"])
-        XCTAssertEqual(plan.moves.count + plan.conflicts.count, plan.moves.count)
+        XCTAssertEqual(plan.moves.map(\.from), ["a/2026-06-09.md"])
+        XCTAssertTrue(plan.conflicts.isEmpty)
     }
 
     func testExcludedFoldersAreLeftOut() {

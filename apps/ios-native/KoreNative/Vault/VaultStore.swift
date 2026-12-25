@@ -835,6 +835,12 @@ final class VaultStore {
         TodayWidgetSync.refresh(vault)
     }
 
+    /// `koreNoteChangedOnDisk` arrived: the note's row follows, unless the list
+    /// already holds the change (sync puts its batch there itself).
+    func heardChangeOnDisk(_ note: Notification) {
+        if let path = note.object as? String, note.userInfo?["listed"] == nil { noteChangedOnDisk(path) }
+    }
+
     /// A note written outside the editors (a Shortcut): treat it as a save.
     func noteChangedOnDisk(_ path: String) {
         guard let text = try? vault.read(path) else { return }

@@ -102,7 +102,9 @@ final class ShellParityTests: XCTestCase {
 
     func testIconPickerSearch() {
         XCTAssertEqual(TypeIconPicker.symbols(matching: "").count, TagSymbols.all.count)
-        XCTAssertTrue(TypeIconPicker.symbols(matching: "FOLD").allSatisfy { $0.name.contains("fold") })
+        let found = TypeIconPicker.symbols(matching: "FOLD").map(\.name)
+        XCTAssertTrue(found.contains("folder"), "\(found)")
+        XCTAssertTrue(found.allSatisfy { $0.contains("fold") }, "\(found)")
     }
 
     // MARK: Settings search

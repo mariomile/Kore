@@ -21,6 +21,13 @@ final class FakeWorker: @unchecked Sendable {
     private var _failing = false
     /// Every sync call answers 500, as a Kore Cloud in trouble.
     var failing: Bool { get { lock.withLock { _failing } } set { lock.withLock { _failing = newValue } } }
+    private var _silent = false
+    /// Every call is taken and none is answered, as on a line that died.
+    var silent: Bool { get { lock.withLock { _silent } } set { lock.withLock { _silent = newValue } } }
+    /// The apps that named themselves on a call with a device key (`x-kore-client`);
+    /// "none" for a call that didn't.
+    private var _clients: Set<String> = []
+    var clients: Set<String> { lock.withLock { _clients } }
     /// Silent push (Worker 0.9.4): the APNs token each device gave, by id.
     let push: Bool
     private var _tokens: [String: String] = [:]
@@ -100,7 +107,9 @@ final class FakeWorker: @unchecked Sendable {
             guard let self else { return }
             var buffer = buffer
             if let data { buffer.append(data) }
-            if let request = Self.parse(buffer) {
+            if self.silent, !done, error == nil {
+                self.receive(connection, buffer: buffer)
+            } else if let request = Self.parse(buffer) {
                 let (status, body) = self.answer(request)
                 var head = "HTTP/1.1 \(status) X\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
                 if !body.isEmpty { head += "Content-Type: application/json\r\n" }
@@ -136,6 +145,7 @@ final class FakeWorker: @unchecked Sendable {
     private func answer(_ request: Request) -> (Int, Data) {
         let key = request.headers["authorization"].map { String($0.dropFirst("Bearer ".count)) }
         let caller = lock.withLock { _devices.first { $0.key == key } }
+        if caller != nil { lock.withLock { _ = _clients.insert(request.headers["x-kore-client"] ?? "none") } }
         let path = request.path.split(separator: "?").first.map(String.init) ?? request.path
         switch (request.method, path) {
         case ("POST", "/devices/claim"):
@@ -297,6 +307,8 @@ final class PairingFlowTests: XCTestCase {
             XCTAssertTrue(worker.devices.isEmpty, "the phone left Kore Cloud's list")
             XCTAssertFalse(cloud.connected)
             XCTAssertNil(CloudAccess.saved, "the key is forgotten here")
+            // The note history tells the apps apart by this name (Worker 0.8.5).
+            XCTAssertEqual(worker.clients, ["kore-native"], "every call says which app it is")
         }
     }
 
@@ -529,12 +541,27 @@ final class PairingFlowTests: XCTestCase {
         }
     }
 
-    /// No answer at all (the Worker is gone): Disconnect is not held up.
-    func testDisconnectWithNoWorkerIsQuick() async throws {
-        let access = CloudAccess(url: "http://127.0.0.1:9", key: "k", deviceId: "d", deviceName: "Phone")
-        let started = Date()
-        let status = await CloudClient(access: access).revokeSelf(timeout: 2)
-        XCTAssertNil(status)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+    /// The Worker takes the call and never answers: the phone is disconnected
+    /// at once, and the goodbye gives up by itself.
+    func testDisconnectIsNotHeldUpByASilentWorker() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            worker.silent = true
+            let started = ContinuousClock.now
+            let goodbye = cloud.disconnect()
+            XCTAssertFalse(cloud.connected)
+            XCTAssertNil(CloudAccess.saved, "the key is forgotten here")
+            XCTAssertLessThan(ContinuousClock.now - started, .milliseconds(500), "Disconnect doesn't wait")
+            let status = await goodbye?.value
+            XCTAssertNil(status, "nobody answered")
+            // Two calls, four seconds each, against the minute a call has by default.
+            XCTAssertLessThan(ContinuousClock.now - started, .seconds(20), "the goodbye gives up")
+        }
     }
 }

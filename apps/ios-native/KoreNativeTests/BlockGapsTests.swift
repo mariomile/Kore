@@ -105,6 +105,9 @@ final class BlockGapsTests: XCTestCase {
         }
         XCTAssertEqual(left(["B"], in: "A\n\nB\n\nC\n"), "A\n\nC\n")
         XCTAssertEqual(left(["B", "C"], in: "A\n\nB\n\nC\n\nD\n"), "A\n\nD\n")
+        let post = "- [@ada](https://x.com/ada/status/1)\n\n  > Said.\n"
+        XCTAssertEqual(left(["- [@ada]"], in: "A\n\n\(post)\n  Mine.\n\nC\n"), "A\n\nMine.\n\nC\n")
+        XCTAssertEqual(left(["A", "- [@ada]", "C"], in: "A\n\n\(post)\n  Mine.\n\nC\n\nD\n"), "Mine.\n\nD\n", "between two that go")
     }
 
     func testItemsAndLinesThatTouchStayTogetherWhenDragged() {
@@ -279,7 +282,7 @@ final class BlockGapsTests: XCTestCase {
     /// The next item typed by hand goes on with the list, no blank line in it.
     func testAnItemTypedUnderAListJoinsIt() {
         for (before, marker, after) in [
-            ("- a\n|", "-", "- a\n- |"), ("1. a\n|", "2.", "1. a\n2. |"), ("- a\n\n|", "-", "- a\n- |"), ("- a\n|", "[]", "- a\n[] |"),
+            ("- a\n|", "-", "- a\n- |"), ("1. a\n|", "2.", "1. a\n2. |"), ("- a\n\n|", "-", "- a\n- |"), ("- a\n|", "[]", "- a\n- [ ] |"),
             ("a\n\n|", "-", "a\n\n- |"), ("- a\n\n\n|", "-", "- a\n\n\n- |"), ("- a\n|", "so", "- a\n\nso |"),
         ] {
             var page = GapPage(before)

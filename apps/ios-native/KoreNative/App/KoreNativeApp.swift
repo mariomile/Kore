@@ -423,8 +423,7 @@ struct KoreNativeApp: App {
                 openNewNote()
             }
             .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
-                // Sync already put its batch in the list (notesChangedOnDisk).
-                if let path = note.object as? String, note.userInfo?["listed"] == nil { store.noteChangedOnDisk(path) }
+                store.heardChangeOnDisk(note)
             }
             // A backlink from a daily note, a day of a weekly note: Daily at that date.
             // About this note's "Ask about this note": Chat, focused on it.

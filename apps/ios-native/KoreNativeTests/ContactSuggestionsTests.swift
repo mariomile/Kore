@@ -19,6 +19,6 @@ final class ContactSuggestionsTests: XCTestCase {
 
     func testOffByDefault() {
         UserDefaults.standard.removeObject(forKey: ContactSuggestions.key)
-        XCTAssertTrue(ContactSuggestions.matches("Ada").isEmpty)
+        XCTAssertFalse(ContactSuggestions.enabled)
     }
 }

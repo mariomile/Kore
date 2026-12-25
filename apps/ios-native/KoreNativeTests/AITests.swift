@@ -252,7 +252,7 @@ final class AIStoreTests: XCTestCase {
         XCTAssertEqual(keyless.credential, "No API key")
     }
 
-    func testCatalogMatchesTheMac() {
+    func testEveryProviderHasItsLogoAndDefaults() {
         XCTAssertEqual(AICatalog.providers.map(\.id), [.openai, .anthropic, .google, .openrouter, .openAICompatible, .chatgpt])
         XCTAssertEqual(AICatalog.info(.anthropic).models.first?.id, "claude-opus-5-6")
         XCTAssertFalse(AICatalog.requiresKey(.chatgpt))
@@ -306,7 +306,7 @@ final class AskAITests: XCTestCase {
         XCTAssertEqual(rendered, "Translate to French\n\nUse the following text in triple quotes as context for your response:\n\"\"\"\nHello\n\"\"\"")
     }
 
-    func testBuiltInSetMatchesTheMac() {
+    func testEveryBuiltInTakesTheSelection() {
         XCTAssertEqual(AIBuiltIns.all.count, 11)
         XCTAssertEqual(AIBuiltIns.all.first?.label, "Fix spelling and grammar")
         XCTAssertEqual(AIBuiltIns.all.filter { $0.mode == .append }.map(\.label), ["Write a short summary", "List key takeaways", "List action items", "Write the next paragraph"])

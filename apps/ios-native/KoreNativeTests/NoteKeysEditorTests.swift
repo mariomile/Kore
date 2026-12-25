@@ -19,7 +19,7 @@ final class NoteKeysEditorTests: XCTestCase {
             let left = NoteKeyCase.mark(harness.text, harness.view.selectedRange)
             XCTAssertEqual(left, row.expect, "\(row.id): \(row.start.debugDescription) gave \(left.debugDescription)")
         }
-        XCTAssertLessThan(unreachable.count, 5, "rows the editor never pressed a key in: \(unreachable)")
+        XCTAssertEqual(unreachable, [], "rows the editor never pressed a key in")
     }
 
     private func press(_ key: NoteKeyCase.Key, in harness: EditorHarness) {

@@ -176,6 +176,27 @@ final class SameMomentTests: XCTestCase {
     }
     #endif
 
+    /// The names a closed Kore left go the next time it runs; a file never does.
+    func testWhatAClosedKoreLeftIsSweptButNoText() throws {
+        let files = FileManager.default, system = folder.appendingPathComponent("system"), home = try vault("phone").root
+        func desk(_ run: String) throws -> URL {
+            let made = system.appendingPathComponent("\(run)/.kore-\(UUID().uuidString).nosync")
+            try files.createDirectory(at: made, withIntermediateDirectories: true)
+            try files.createSymbolicLink(at: made.appendingPathComponent("name"), withDestinationURL: home)
+            return made
+        }
+        _ = try desk("closed")
+        let text = try desk("crashed").appendingPathComponent("Day.md")
+        try "theirs\n".write(to: text, atomically: true, encoding: .utf8)
+        try files.createDirectory(at: system.appendingPathComponent("another app's"), withIntermediateDirectories: true)
+        WriteDesk.sweep(system)
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: system.path).count, 3, "a desk in use stays")
+        WriteDesk.sweep(system, before: .distantFuture)
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: system.path).sorted(), ["another app's", "crashed"])
+        XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "theirs\n")
+        XCTAssertTrue(files.fileExists(atPath: home.path))
+    }
+
     /// Where the system's folder can't be used, the write goes on beside the
     /// note and leaves nothing there.
     func testAWriteGoesOnBesideTheNote() throws {

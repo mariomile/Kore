@@ -80,6 +80,10 @@ actor CloudSyncEngine {
     private var deletedHere: [String: Int] = [:]
     /// Notes this engine wrote or removed on disk since the caller last asked.
     private var changed = Set<String>(), removed = Set<String>()
+    /// Where the notes moved in Kore Cloud since then went, one move each.
+    private var movedAway: [String: String] = [:]
+    /// Notes this push found gone from Kore Cloud, before a pull told why.
+    private var goneThere = Set<String>()
     /// Whether this engine compared the whole disk with what was agreed: the
     /// first cycle does, whatever was asked (path-sync.ts `scanned`).
     private var scanned = false
@@ -167,9 +171,16 @@ actor CloudSyncEngine {
     }
 
     /// The notes written and removed on disk since the last call.
-    func takeDiskChanges() -> (changed: [String], removed: [String]) {
-        defer { changed = []; removed = [] }
-        return (Array(changed.subtracting(removed)), Array(removed))
+    func takeDiskChanges() -> (changed: [String], removed: [Departure]) {
+        defer { changed = []; removed = []; movedAway = [:] }
+        return (Array(changed.subtracting(removed)), removed.map { Departure(path: $0, movedTo: end(of: $0)) })
+    }
+
+    /// Where a note that moved, maybe more than once, is now; nil for a deletion.
+    private func end(of path: String) -> String? {
+        var passed: Set<String> = [path], at = path
+        while let next = movedAway[at], passed.insert(next).inserted { at = next }
+        return at == path ? nil : at
     }
 
     var trackedCount: Int { state.count }
@@ -351,6 +362,12 @@ actor CloudSyncEngine {
             default: break
             }
             guard let theirs else {
+                // Gone there since this device last looked: only a pull says
+                // whether it moved, and where these words go.
+                if let known = state.entry(write.path)?.version, known != 0, known < version, goneThere.insert(write.path).inserted {
+                    pending.insert(write.path)
+                    return nil
+                }
                 // Changed here, deleted there: recreate it over the tombstone.
                 return CloudWrite(path: write.path, source: mine, baseVersion: version)
             }
@@ -364,7 +381,18 @@ actor CloudSyncEngine {
         }
     }
 
+    /// Pushes what waits. Notes Kore Cloud no longer has where this device
+    /// last saw them are pulled first, then pushed.
     private func pushPending() async throws {
+        goneThere = []
+        try await pushOnce()
+        guard !goneThere.isEmpty else { return }
+        try await pullAll()
+        if case .incoming = paused { return }
+        try await pushOnce()
+    }
+
+    private func pushOnce() async throws {
         let taken = pending
         pending = []
         do {
@@ -615,10 +643,16 @@ actor CloudSyncEngine {
                 pending.insert(change.path)
                 return
             }
+            // Also of a note never here: a move may have passed through it.
+            movedAway[change.path] = change.movedTo
             // Deleted in Kore Cloud. A note born here since this device
             // joined was never the one deleted there: it stays.
             if localSource == nil || untouched || (base == nil && state.joining) {
                 if localSource != nil { try writeLocal(change.path, nil) }
+                state.forget(change.path)
+            } else if let mine = localSource, let base, let new = change.movedTo,
+                      try carry(mine, of: change.path, from: base.source, to: new) {
+                try writeLocal(change.path, nil)
                 state.forget(change.path)
             } else {
                 // Edited here since, or new here: it stays, and the push recreates it there.
@@ -655,11 +689,23 @@ actor CloudSyncEngine {
         if !NoteMerge.same(merged, theirs) { pending.insert(change.path) }
     }
 
+    /// Another device moved a note that has words of this one not sent yet:
+    /// they join it at `new`, and go up from there. False when it is not here:
+    /// not arrived, another note of that name, or the same file on a disk that
+    /// takes other capitals for the same name.
+    private func carry(_ mine: String, of old: String, from base: String, to new: String) throws -> Bool {
+        guard new.compare(old, options: .caseInsensitive) != .orderedSame, state.synced(new) != nil,
+              case .text(let there, _) = read(new), !NoteText.isPrivate(there), state.hasSent(old, there) else { return false }
+        try writeLocal(new, Self.keepingBoth(base: base, local: mine, theirs: there))
+        pending.insert(new)
+        return true
+    }
+
     /// Applies `change`. One kept from an earlier pull is behind the cursor:
     /// it stays kept when it can't land (the disk is full).
     private func land(_ change: CloudChange) throws {
         let wasKept = state.takeDeferred(change)
-        do { try vault.writing(change.path) { try apply(change) } } catch {
+        do { try vault.writing(change.path, change.movedTo ?? change.path) { try apply(change) } } catch {
             if wasKept { state.deferChange(change) }
             throw error
         }
@@ -776,6 +822,7 @@ actor CloudSyncEngine {
             if let kept = staying[change.path], try vault.respell(change.path, as: kept) {
                 state.forget(change.path)
                 removed.insert(change.path)
+                movedAway[change.path] = kept
                 changed.insert(kept)
                 continue
             }

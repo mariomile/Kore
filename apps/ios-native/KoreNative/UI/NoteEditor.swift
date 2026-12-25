@@ -87,8 +87,8 @@ struct NoteEditorScreen: View {
     }
 
     private var editor: some View {
-        NoteEditor(path: note.path, vault: store.vault, placeholder: IsoWeek(path: note.path)?.prompt(), folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
-            store.didSave(path: note.path, text: text)
+        NoteEditor(path: note.path, vault: store.vault, placeholder: IsoWeek(path: note.path)?.prompt(), folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { path, text in
+            store.didSave(path: path, text: text)
         }, onTitleSettled: { title, old in
             // The page was left with a new title line: the file takes it.
             let vault = store.vault, note = note
@@ -338,7 +338,8 @@ struct NoteEditor: UIViewRepresentable {
     /// What a note with no file yet starts from (a periodic note's template);
     /// shown, never written until the note is edited.
     var seed: (() -> String?)? = nil
-    let onSaved: (String, Vault.SaveOutcome) -> Void
+    /// A save landed: the path it went to, and the note's text.
+    let onSaved: (_ path: String, _ text: String) -> Void
     /// The note page was left with a changed title line (the words).
     var onTitleSettled: ((_ title: String, _ old: String?) -> Void)? = nil
 
@@ -662,7 +663,7 @@ struct NoteEditor: UIViewRepresentable {
 
         c.textView = view
         PerfBench.lap("view_built")
-        c.load()
+        c.open()
         c.observeDiskChanges()
         return view
     }
@@ -702,7 +703,8 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
 
-        let path: String
+        /// Another device may move the note while it is open (`noteMoved`).
+        var path: String
         /// What reads and saves the note's own file.
         let vault: Vault
         /// The open vault, for all a note takes from the others: links,
@@ -710,7 +712,7 @@ struct NoteEditor: UIViewRepresentable {
         let tools: Vault
         let outside: OutsideFile?
         var leave: OutsideGrant?
-        let onSaved: (String, Vault.SaveOutcome) -> Void
+        let onSaved: (_ path: String, _ text: String) -> Void
         let onOpenLink: (String) -> Void
         let suggest: (String) -> [NoteSummary]
         let suggestTags: (String) -> [String]
@@ -802,7 +804,7 @@ struct NoteEditor: UIViewRepresentable {
         let seedProvider: (() -> String?)?
         var seedText: String?
 
-        init(path: String, vault: Vault, outside: OutsideFile? = nil, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], typeOf: @escaping (String) -> NoteType?, onTag: (() -> Void)?, resolve: @escaping (String) -> NoteSummary?, seed: (() -> String?)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+        init(path: String, vault: Vault, outside: OutsideFile? = nil, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], typeOf: @escaping (String) -> NoteType?, onTag: (() -> Void)?, resolve: @escaping (String) -> NoteSummary?, seed: (() -> String?)?, onSaved: @escaping (_ path: String, _ text: String) -> Void) {
             self.resolve = resolve
             self.seedProvider = seed
             self.path = path

@@ -69,6 +69,7 @@ jobs:
             -only-testing:KoreNativeTests/SyncSafetyTests \
             -only-testing:KoreNativeTests/CloudFileSyncTests \
             -only-testing:KoreNativeTests/MoveSyncTests \
+            -only-testing:KoreNativeTests/MovedPagesTests \
             -only-testing:KoreNativeTests/DeletionHoldTests \
             -only-testing:KoreNativeTests/PushSyncTests \
             -only-testing:KoreNativeTests/PairingFlowTests \

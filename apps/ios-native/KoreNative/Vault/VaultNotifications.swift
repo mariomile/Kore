@@ -51,6 +51,9 @@ extension Notification.Name {
     /// delete takes it: an open editor saves now, then stops writing there.
     /// `revive` in userInfo: the file stayed, so it writes again.
     static let koreRetireEditor = Notification.Name("koreRetireEditor")
+    /// Posted with a `Departure` once another device's move of a note is on
+    /// this disk: an editor open on it saves at the new path from here on.
+    static let koreNoteMoved = Notification.Name("koreNoteMoved")
     /// object: the note path; userInfo["tag"]: the tag to add to its `tags:`.
     static let koreAddTag = Notification.Name("koreAddTag")
 }

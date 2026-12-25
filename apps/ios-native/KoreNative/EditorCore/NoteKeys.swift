@@ -20,6 +20,8 @@ enum NoteKeys {
         case delete(NSRange)
         case tab
         case backtab
+        /// A pick of the slash menu, over the `/query` that found it.
+        case pick(NotePick, over: NSRange)
     }
 
     /// The substitution the last key made (`->` to `→`), which Backspace puts back.
@@ -84,6 +86,7 @@ enum NoteKeys {
         case .delete(let range): draft.delete(range)
         case .tab: draft.tab(back: false)
         case .backtab: draft.tab(back: true)
+        case .pick(let pick, let query): draft.pick(pick, over: query)
         }
         return isDone ? (draft.outcome, draft.numbers, draft.text) : nil
     }
@@ -359,6 +362,22 @@ private struct Draft {
             return true
         }
         return protected.fences.contains { NSMaxRange($0) == caret }
+    }
+
+    // MARK: The slash menu
+
+    mutating func pick(_ pick: NotePick, over query: NSRange) -> Bool {
+        write("", over: query)
+        guard let edit = pick.edit(at: caret, in: text) else { return true }
+        apply(edit)
+        switch pick {
+        case .marker, .number: isCounted = true
+        case .block(let block):
+            if case .selecting(let words) = block.caret { select(NSRange(location: caret, length: words.length)) }
+            if block.caret == .under { apply(BlockGaps.returning(at: caret, in: text)) }
+        case .words: break
+        }
+        return true
     }
 
     // MARK: Tab

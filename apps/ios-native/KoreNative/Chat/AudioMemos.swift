@@ -408,6 +408,9 @@ final class AudioMemos {
     // MARK: Write
 
     private func write(_ memo: AudioMemoIdentity, transcript: String?, failure: String? = nil, vault: Vault, store: AIStore) async throws {
+        let notePath = Self.notePath(memo, vault: vault)
+        // What the note holds before the model is asked: words that reach it meanwhile stay.
+        let before = (try? vault.read(notePath)) ?? ""
         var title = memo.title
         var body: String
         if let failure {
@@ -424,10 +427,7 @@ final class AudioMemos {
         let target = try await ensureTarget(vault)
         // The transcript first: it carries the result, so a failure between
         // the two writes leaves an unlinked note, never a lost transcript.
-        let notePath = Self.notePath(memo, vault: vault)
-        try FileManager.default.createDirectory(at: vault.url(for: notePath).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try AudioMemoText.note(memo, audioPath: Self.audioPath(memo, vault: vault), title: title, body: body).write(to: vault.url(for: notePath), atomically: true, encoding: .utf8)
-        Vault.wrote(vault.url(for: notePath))
+        _ = try vault.save(AudioMemoText.note(memo, audioPath: Self.audioPath(memo, vault: vault), title: title, body: body), to: notePath, base: before)
         if let day = memo.day {
             let dailyPath = DailyLayout.load(root: vault.root).path(for: day)
             let source = (try? vault.read(dailyPath)) ?? ""

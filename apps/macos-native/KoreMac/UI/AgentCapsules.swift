@@ -89,7 +89,7 @@ struct BorderedCapsule: View {
     var body: some View {
         Capsule().fill(MacTokens.surface)
             .shadow(color: .black.opacity(shadow ? 0.06 : 0), radius: 2, y: 1)
-            .overlay { Capsule().strokeBorder(MacTokens.border) }
+            .decoration { Capsule().strokeBorder(MacTokens.border) }
     }
 }
 

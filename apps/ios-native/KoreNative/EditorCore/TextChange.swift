@@ -27,4 +27,38 @@ struct TextChange {
         let grown = (string as NSString).length - range.length
         return offset >= NSMaxRange(range) ? offset + grown : min(offset, NSMaxRange(range) + grown)
     }
+
+    /// Where a caret at `offset` of `old` stands once another writer made it
+    /// `new`: by the words it stood by, and never inside an emoji, where the
+    /// next key would cut it in two.
+    static func caret(_ offset: Int, from old: String, to new: String) -> Int {
+        let before = Array(old.utf16), after = Array(new.utf16), next = new as NSString
+        let shorter = min(before.count, after.count)
+        var head = 0
+        while head < shorter, before[head] == after[head] { head += 1 }
+        if offset <= head { return next.wholeCaret(at: offset) }
+        var tail = 0
+        while tail < shorter - head, before[before.count - 1 - tail] == after[after.count - 1 - tail] { tail += 1 }
+        if before.count - offset <= tail { return next.wholeCaret(at: offset + after.count - before.count) }
+        // Changed above and below it: its own line, the nearest of its kind.
+        let lines = before.split(separator: 10, omittingEmptySubsequences: false)
+        if let row = lines.firstIndex(where: { offset <= $0.endIndex }) {
+            let same = after.split(separator: 10, omittingEmptySubsequences: false).enumerated().filter { $0.element == lines[row] }
+            if let line = same.min(by: { abs($0.offset - row) < abs($1.offset - row) })?.element {
+                return next.wholeCaret(at: line.startIndex + offset - lines[row].startIndex)
+            }
+        }
+        return next.wholeCaret(at: min(offset, after.count - tail))
+    }
+}
+
+extension NSString {
+    /// `offset` as a place a caret can stand: inside the text, and at the
+    /// start of the character it would split. An offset kept from another
+    /// text can be anywhere.
+    func wholeCaret(at offset: Int) -> Int {
+        guard offset > 0 else { return 0 }
+        guard offset < length else { return length }
+        return rangeOfComposedCharacterSequence(at: offset).location
+    }
 }

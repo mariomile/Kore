@@ -106,7 +106,7 @@ struct InsightsPage: View {
                         Text("#\(tag.tag)").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                         Spacer(minLength: MacTokens.space3)
                         Capsule().fill(MacTokens.surfaceHover).frame(width: Self.bar, height: 4)
-                            .overlay(alignment: .leading) {
+                            .decoration(alignment: .leading) {
                                 Capsule().fill(MacTokens.textMuted).frame(width: max(4, Self.bar * CGFloat(tag.count) / CGFloat(top)))
                             }
                             .accessibilityHidden(true)

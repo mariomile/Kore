@@ -11,16 +11,16 @@ import SwiftUI
     private(set) var fresh: Set<String> = []
 
     func load(_ note: NoteSummary, from store: VaultStore, session: MacSession) async {
-        let found = await store.backlinks(to: note)
-        // A newer revision or another note took over while this read ran: its
-        // answer is stale.
-        guard !Task.isCancelled else { return }
-        let arrived = Set(found.map(\.id)).intersection(phases.filter { $0.value == .linking }.keys)
-        if arrived.isEmpty {
-            incoming = found
-        } else {
-            welcome(arrived, among: found, session: session)
+        // Not called once a newer revision or another note took over.
+        await store.backlinks(to: note) { found in
+            let arrived = Set(found.map(\.id)).intersection(phases.filter { $0.value == .linking }.keys)
+            if arrived.isEmpty {
+                incoming = found
+            } else {
+                welcome(arrived, among: found, session: session)
+            }
         }
+        guard !Task.isCancelled else { return }
         let named = await store.unlinkedMentions(to: note)
         guard !Task.isCancelled else { return }
         mentions = named

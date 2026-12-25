@@ -114,7 +114,7 @@ final class AgentsLive {
             session.select(tab.id)
             return session.focusPane(pane)
         }
-        session.newTab(store.daily.date(of: path).map(MacRoute.on) ?? .note(path))
+        session.newTab(session.notePage(at: path))
     }
 
     /// The person took it from here: typing in the note, or Esc.

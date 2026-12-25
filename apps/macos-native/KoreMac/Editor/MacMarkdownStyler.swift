@@ -215,12 +215,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             LineEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
         }
         var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
-        if !whole {
-            shiftBlocks(at: editedRange.location, removed: editedRange.length - delta, by: delta, in: text)
-            if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
-            // A mark that went is not among the lines the edit left.
-            whole = fences != BlockModel.fences(in: text, after: frontmatter)
-        }
+        // Before the whole note restyles too: the zoom and a post's open words
+        // are not read from the text again, they only move with it.
+        shiftBlocks(at: editedRange.location, removed: editedRange.length - delta, by: delta, in: text)
+        if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
+        // A mark that went is not among the lines the edit left.
+        if !whole { whole = fences != BlockModel.fences(in: text, after: frontmatter) }
         // An input method is composing (Japanese, Chinese, dictation, an
         // accent held down): styling now would wipe its underline and move
         // its text. The lines wait until it commits (flushComposition).
@@ -242,9 +242,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         // An X post's lines draw as one card: an edit in it restyles it whole.
         if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
-        // A table's columns are as wide as its widest cells: its rows restyle together.
-        if touched.contains("|"), let table = EditorSyntax.table(text, text.lineRange(for: NSRange(location: lines.location, length: 0))) {
-            range = NSUnionRange(range, table.block)
+        // A table's columns are as wide as its widest cells: its rows restyle
+        // together, also when the edit made them a table or ended it.
+        for rows in EditorSyntax.pipeRows(touching: range, in: text) {
+            range = NSUnionRange(range, rows.range)
+            let last = text.lineRange(for: NSRange(location: NSMaxRange(rows.range) - 1, length: 0))
+            let wasTable = textStorage.attribute(.macTable, at: last.location, effectiveRange: nil) != nil
+            if rows.isTable != wasTable { settleLater(rows.range) }
         }
         if let moved = repaged(around: lines, touched: touched, in: text) {
             range = NSUnionRange(range, moved)
@@ -480,9 +484,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             openWords = OpenWords(post: open.post >= location ? open.post + delta : open.post,
                                   fields: open.fields.map { (shift($0.range), $0.height) })
         }
-        // Typing at the zoom's very end (its last line may have no newline) grows it.
+        // What is written at the zoom's very start (a marker) or end (its last line may have no newline) grows it.
         if let z = zoom {
-            zoom = NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
+            zoom = z.location == location || NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
         }
     }
 
@@ -758,12 +762,30 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             // A post is its card there too: its byline is no title to edit.
             if zoom?.location == line.location, EditorSyntax.xCard(text, line, walks: xWalks) == nil { styleZoomTitle(s, text, line) }
             hideBlockId(s, text, line)
+            setDirection(s, text, line)
             i = NSMaxRange(line)
             if line.length == 0 { break }
         }
         for overlay in overlays {
             let hit = NSIntersectionRange(overlay.range, whole)
             if hit.length > 0 { s.addAttributes(overlay.attributes, range: hit) }
+        }
+    }
+
+    /// Which way a line with Arabic or Hebrew in it runs, said outright. Left
+    /// to guess, TextKit draws such a line from the column's right edge and
+    /// places its caret from the left one. Code, tables and cards keep the page's way.
+    private func setDirection(_ s: NSTextStorage, _ text: NSString, _ line: NSRange) {
+        guard NoteLine.hasRightToLeftLetters(line, in: text) else { return }
+        let cards: [NSAttributedString.Key] = [.macEmbed, .macImage, .macPost, .macCard]
+        let isWords = !fences.contains { NSIntersectionRange($0, line).length > 0 }
+            && !text.substring(with: line).trimmingCharacters(in: .whitespaces).hasPrefix("|")
+            && cards.allSatisfy { s.attribute($0, at: line.location, effectiveRange: nil) == nil }
+        let direction: NSWritingDirection = isWords && NoteLine(line, in: text).isRightToLeft ? .rightToLeft : .leftToRight
+        s.enumerateAttribute(.paragraphStyle, in: line) { value, range, _ in
+            guard let style = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+            style.baseWritingDirection = direction
+            s.addAttribute(.paragraphStyle, value: style, range: range)
         }
     }
 
@@ -803,6 +825,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         guard !active else { muted(); return }
 
         guard !table.edges.isEmpty else { muted(); return }
+        // The columns fit the line to the point, and hidden marks still take a
+        // hair each: after an empty last column they would wrap to a row of
+        // their own, too low to see, and the caret at the row's end with them.
+        p.tailIndent = 0
+        s.addAttribute(.paragraphStyle, value: p, range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
         }
@@ -1591,8 +1618,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes(hide, range: line)
             return
         }
-        // The byline is X's: the face, the name over the handle, the day and
-        // the X posts pill on the right.
+        // The byline is X's: the face, the name over the handle and the day,
+        // X's logo on the right.
         if card.first, let parts = EditorSyntax.xBylineParts(raw) {
             block.byline = MacXByline(parts, avatar: parts.avatar.flatMap { imageURL?($0) })
             var hide = Self.hidden
@@ -1768,7 +1795,7 @@ struct ListItem {
 /// What `MacMarkerFragment` draws in a list line's gutter.
 final class MacListMarker: NSObject {
     let kind: ListItem.Kind
-    /// The marker's centre from the text column's left edge.
+    /// The marker's centre from the edge of the text column its words start at.
     let center: CGFloat
     /// A bullet with lines nested under it: a click folds it (Meowdown's
     /// `data-list-collapsable`).

@@ -208,7 +208,7 @@ private struct FloatingPillSurface: ViewModifier {
         content
             .background(Capsule().fill(MacTokens.surface)
                 .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
-                .overlay(Capsule().fill(MacTokens.surfaceHover)))
+                .decoration(Capsule().fill(MacTokens.surfaceHover)))
             .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
     }
 }

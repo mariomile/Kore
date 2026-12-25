@@ -396,7 +396,12 @@ struct KoreIcon: View {
 extension NSImage {
     /// A Kore icon for AppKit drawing, `size` points square, tinted `color`.
     static func kore(_ name: String, size: CGFloat, color: NSColor) -> NSImage? {
-        guard let vector = NSImage(named: KoreIcon.asset(name, size: size)) else { return nil }
+        tinted(KoreIcon.asset(name, size: size), size: size, color: color)
+    }
+
+    /// The one-colour image `asset`, `size` points square, in `color`.
+    static func tinted(_ asset: String, size: CGFloat, color: NSColor) -> NSImage? {
+        guard let vector = NSImage(named: asset) else { return nil }
         let box = NSSize(width: size, height: size)
         return NSImage(size: box, flipped: false) { rect in
             vector.draw(in: rect)

@@ -174,6 +174,24 @@ final class PageFlowUITests: KoreFlowTestCase {
         XCTAssertFalse(text(editor).contains("stray"), "what was typed over Settings stays out of the note")
     }
 
+    /// Search opened and put away while writing: the next words go on in the
+    /// note, with no click. (Before: they went nowhere.)
+    func testTheNoteHasItsKeysBackAfterSearch() {
+        let (app, editor) = open("Page key flow")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey("k", modifierFlags: .command)
+        let field = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Search notes'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "⌘K opens the search")
+        sleep(1)
+        app.typeText("stray")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Escape puts it away")
+        app.typeText("Afterwards")
+        holds(editor, "Afterwards", "the keys are back in the note")
+        XCTAssertFalse(text(editor).contains("stray"), "what was searched for stays out of the note")
+    }
+
     func testFindInTheDarkTheme() {
         let (app, _) = open("Page find flow", ["-kore.mac.theme", "dark"])
         find(app, "in sight")

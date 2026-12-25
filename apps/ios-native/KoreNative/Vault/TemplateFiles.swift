@@ -55,23 +55,21 @@ extension NoteTemplates {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { throw TemplateError.emptyName }
         let target = availablePath(forTitle: title, in: vault, current: path)
-        if target != path {
-            if target.lowercased() == path.lowercased() {
-                // Case-only: APFS sees one file, so go through a temporary name.
-                let temp = vault.url(for: target).deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).md")
-                try FileManager.default.moveItem(at: vault.url(for: path), to: temp)
-                try FileManager.default.moveItem(at: temp, to: vault.url(for: target))
-            } else {
-                try FileManager.default.createDirectory(at: vault.url(for: target).deletingLastPathComponent(), withIntermediateDirectories: true)
-                try FileManager.default.moveItem(at: vault.url(for: path), to: vault.url(for: target))
+        try vault.writing(path, target) {
+            if target != path {
+                if target.lowercased() == path.lowercased() {
+                    // Case-only: APFS sees one file, so go through a temporary name.
+                    let temp = vault.url(for: target).deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).md")
+                    try FileManager.default.moveItem(at: vault.url(for: path), to: temp)
+                    try FileManager.default.moveItem(at: temp, to: vault.url(for: target))
+                } else {
+                    try FileManager.default.createDirectory(at: vault.url(for: target).deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try FileManager.default.moveItem(at: vault.url(for: path), to: vault.url(for: target))
+                }
+                Vault.wrote(vault.url(for: path))
+                Vault.wrote(vault.url(for: target))
             }
-            Vault.wrote(vault.url(for: path))
-            Vault.wrote(vault.url(for: target))
-        }
-        let source = try vault.read(target)
-        if let retitled = retitled(source, to: title, fileName: ((target as NSString).lastPathComponent as NSString).deletingPathExtension) {
-            try retitled.write(to: vault.url(for: target), atomically: true, encoding: .utf8)
-            Vault.wrote(vault.url(for: target))
+            try vault.edit(target) { retitled($0, to: title, fileName: ((target as NSString).lastPathComponent as NSString).deletingPathExtension) ?? $0 }
         }
         return target
     }

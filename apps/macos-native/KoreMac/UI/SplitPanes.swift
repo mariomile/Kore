@@ -162,15 +162,21 @@ final class PaneArea: PageCard {
         keysDue = pane
     }
 
-    /// Settings or a dialog came over the pages (`covered`), or went away: no
-    /// key reaches a note under one, and the note has them again after, unless
-    /// something else took them.
+    /// The page whose keys something over the pages holds.
+    private weak var held: PaneBox?
+
+    /// Settings, a dialog or the palette came over the pages (`covered`), or
+    /// went away: no key reaches a note under one, and the note has them again
+    /// after. A field in what goes away still has them now, as it leaves the
+    /// window only once faded out, so the note takes them from it.
     func holdKeys(_ covered: Bool) {
-        guard let window else { return }
         if covered {
-            if focusedBox?.keepKeys() == true { window.makeFirstResponder(nil) }
-        } else if window.firstResponder === window {
-            focusedBox?.returnKeys()
+            guard let box = focusedBox, box.keepKeys() else { return }
+            held = box
+            window?.makeFirstResponder(nil)
+        } else if let box = held {
+            held = nil
+            if box === focusedBox { box.returnKeys() }
         }
     }
 
@@ -878,10 +884,13 @@ struct PaneLauncher: View {
             if !Task.isCancelled { results = recent }
         } else {
             Perf.shared.begin("search_results")
-            let found = await store.lookup(q)
-            guard !Task.isCancelled else { return }
-            results = Array(found.prefix(Self.shown))
-            ActionSignpost.afterCommit { Perf.shared.end("search_results") }
+            await store.lookup(q) { found in
+                // A second answer (notes were being read) keeps the row picked meanwhile.
+                let picked = highlight.index > 0 && results.indices.contains(highlight.index) ? results[highlight.index].path : nil
+                results = Array(found.prefix(Self.shown))
+                highlight.light(picked.flatMap { path in results.firstIndex { $0.path == path } } ?? 0)
+                ActionSignpost.afterCommit { Perf.shared.end("search_results") }
+            }
         }
     }
 

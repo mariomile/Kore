@@ -243,7 +243,7 @@ struct NotesPage: View {
         // Tauri's All notes is every non-daily note, and the vault's files.
         case .all: shown
         case .folder(let folder):
-            includes(folder) ? store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") } : store.notes.filter { $0.folder == folder }
+            includes(folder) ? store.filed.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") } : store.filed.filter { $0.folder == folder }
         case .type(let key): store.notes(ofType: key)
         case .tag: tagged
         }
@@ -302,7 +302,7 @@ struct NotesPage: View {
             note.preview = words
             return note
         }
-        if sort == "title" { return list.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending } }
+        if sort == "title" { return list.sortedByTitle() }
         return list.sorted { $0.modified > $1.modified }
     }
 

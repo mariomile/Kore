@@ -296,6 +296,32 @@ final class SyncSpeedTests: XCTestCase {
         XCTAssertEqual(store.notes.first { $0.path == "N79.md" }?.title, "Old 79")
     }
 
+    /// A note made while a batch from Kore Cloud is read stays in the list.
+    @MainActor
+    func testANoteMadeDuringABatchStaysListed() async throws {
+        for n in 0..<80 { try write("N\(n).md", "# Old \(n)\n") }
+        let store = VaultStore(vault: vault, id: "device:Vaults/Batch-\(UUID().uuidString.prefix(6))")
+        await store.load()
+        let paths = (0..<60).map { "N\($0).md" }
+        for path in paths { try write(path, "# New \(path)\n") }
+        let isRead = expectation(description: "a row of the batch is being read"), hold = DispatchSemaphore(value: 0)
+        isRead.assertForOverFulfill = false
+        let batch = Task {
+            await store.notesChangedOnDisk(paths, removed: []) { vault, path in
+                if path == paths[0] { isRead.fulfill(); hold.wait() }
+                return vault.indexed(path)
+            }
+        }
+        await fulfillment(of: [isRead], timeout: 10)
+        let made = try XCTUnwrap(store.newNote())
+        XCTAssertEqual(store.notes.first { $0.path == "N5.md" }?.title, "Old 5", "the batch is still being read")
+        // Once for this read, once for the one the new note calls for.
+        for _ in 0..<2 { hold.signal() }
+        await batch.value
+        XCTAssertNotNil(store.note(at: made.path))
+        XCTAssertEqual(store.notes.first { $0.path == "N5.md" }?.title, "New N5.md")
+    }
+
     /// The figure for the release gate: from the edit to Kore Cloud holding it,
     /// in a vault of 5,000 notes, without the 300 ms typing pause.
     func testAnEditInAVaultOfFiveThousandIsQuick() async throws {

@@ -81,7 +81,7 @@ private struct ColumnEdge: View {
     var body: some View {
         Color.clear
             .frame(width: 7)
-            .overlay(alignment: .trailing) { Capsule().fill(MacTokens.accent).frame(width: 2).opacity(dragging?.key == column.id ? 1 : 0) }
+            .decoration(alignment: .trailing) { Capsule().fill(MacTokens.accent).frame(width: 2).opacity(dragging?.key == column.id ? 1 : 0) }
             // Inside the column's own end, so the next header's words never take its clicks.
             .contentShape(Rectangle())
             .pointerStyle(.columnResize)

@@ -97,7 +97,7 @@ private struct FormOption: View {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: icon, size: 14).foregroundStyle(picked ? MacTokens.accent : MacTokens.textMuted)
                 Text(label).foregroundStyle(MacTokens.text).lineLimit(1)
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(MacTokens.row)
             .padding(.horizontal, MacTokens.space2)

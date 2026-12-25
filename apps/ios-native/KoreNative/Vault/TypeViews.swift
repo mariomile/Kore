@@ -226,9 +226,7 @@ extension Vault {
 
     /// Writes `views` into the definition note, keeping its other keys.
     func saveViews(_ views: [SavedView], of type: NoteType) throws {
-        let text = try read(type.path)
-        try TypeViews.written(views, over: text).write(to: url(for: type.path), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: type.path))
+        try edit(type.path) { TypeViews.written(views, over: $0) }
     }
 }
 

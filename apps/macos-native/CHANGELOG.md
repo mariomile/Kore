@@ -7,6 +7,30 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.54 (2026-12-25)
+
+> See who wrote what, without the colour
+
+### New
+- **[Bot] Who wrote each line:** a small grey logo stands beside what an agent wrote, with no colour behind the text. Point at any of its lines to see who and when, and open the logo to keep it, undo it, or read why.
+- A note's menu lists the agents that worked on it this week, and its versions say why each change was made.
+
+## 0.2.53 (2026-12-25)
+
+> Kore answers while it reads
+
+### Faster
+- **[Search] Answers during a sync:** search, backlinks and saves no longer wait for the notes still being read. What Kore knows comes at once, the rest joins it.
+
+### Fixed
+- **[Notes] Nothing another app writes is lost:** a line another app adds in a note while Kore saves it stays.
+- The caret stays by its words when another app or device adds a line above, and beside its letter in Arabic and Hebrew rows.
+- What you pick from the slash menu lands under the block you are in, never inside a table or a callout, and leaves no empty bullet behind.
+- After a search or a dialog the note has the keyboard back.
+- A saved post shows X's own logo.
+- The daily folder counts and lists its days.
+- Two notes from two devices whose names differ only by capitals are both kept.
+
 ## 0.2.52 (2026-12-25)
 
 > Every note is easier to find, and to get back
@@ -30,6 +54,8 @@ words for the person using the app.
 ### Fixed
 - ⌘W closes the pane or the tab you are in, and ⇧⌘W the window.
 - A checkbox in a note's properties answers wherever you click its row.
+- A search with a filter shows only the notes that match it.
+- A PDF opened from Finder has a clean top edge in dark.
 - The caret stands where the next letter will be: between blocks, on an empty heading or quote, in a table.
 - Up and down keep their column from block to block and inside tables.
 - A block you move or delete leaves no empty line behind.

@@ -295,8 +295,21 @@ enum GitHubHTTP {
 
 // MARK: - REST
 
+/// The git data of a repository, as sync reads and writes it.
+protocol GitHubGitData: Sendable {
+    func head(_ link: GitHubLink) async throws -> String?
+    func commitTree(_ link: GitHubLink, commit: String) async throws -> String
+    func tree(_ link: GitHubLink, sha: String, recursive: Bool) async throws -> GitHubAPI.Tree
+    func blob(_ link: GitHubLink, sha: String) async throws -> Data
+    func createBlob(_ link: GitHubLink, _ bytes: Data) async throws -> String
+    func createTree(_ link: GitHubLink, base: String, edits: [GitHubAPI.TreeEdit]) async throws -> String
+    func createCommit(_ link: GitHubLink, message: String, tree: String, parent: String) async throws -> String
+    func moveBranch(_ link: GitHubLink, to sha: String) async throws -> GitHubAPI.Moved
+    func startRepo(_ ref: GitHubRepoRef, file: String, contents: String) async throws
+}
+
 /// GitHub's REST API for one signed-in user and one repository.
-struct GitHubAPI: Sendable {
+struct GitHubAPI: GitHubGitData {
     let token: String
 
     struct TreeEntry: Decodable, Sendable {

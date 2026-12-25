@@ -232,7 +232,7 @@ struct SidebarLists {
         let lists = SidebarLists(
             version: store.notesVersion,
             pinned: store.pinned,
-            folders: MacFolderTree.index(notes),
+            folders: MacFolderTree.index(store.filed),
             rootNotes: notes.filter { $0.folder.isEmpty }
                 .sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending })
         if cached?.store != id { tags = [] }
@@ -452,7 +452,7 @@ struct MacFolderTree: View {
     }
 
     /// Every folder's direct subfolders, sorted, keyed by parent ("" = root).
-    static func index(_ notes: [NoteSummary]) -> [String: [String]] {
+    static func index(_ notes: some Sequence<NoteSummary>) -> [String: [String]] {
         var all = Set<String>()
         for note in notes where !note.folder.isEmpty {
             var path = ""

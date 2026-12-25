@@ -268,7 +268,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
         // A table's columns are as wide as its widest cells: its rows restyle
         // together, unless an edit's new words leave the columns in place.
-        if tableChange != .words, touched.contains("|"), let rows = tableRows(around: lines, in: textStorage) { range = NSUnionRange(range, rows) }
+        if tableChange != .words { tableRows(touching: range, editedAt: lines, in: textStorage).forEach { range = NSUnionRange(range, $0) } }
         if let moved = repaged(around: lines, touched: touched, in: text) {
             range = NSUnionRange(range, moved)
             settleLater(moved)
@@ -276,12 +276,19 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         style(textStorage, in: range)
     }
 
-    /// The rows of the table at `lines` to style now, as far as the screen
-    /// shows; the ones under it follow a slice at a time.
-    private func tableRows(around lines: NSRange, in storage: NSTextStorage) -> NSRange? {
+    /// The rows `range` touches to style again after an edit on `lines`: the
+    /// edited table's, and those the edit made a table or ended as one. As far
+    /// as the screen shows; the ones under it follow a slice at a time.
+    private func tableRows(touching range: NSRange, editedAt lines: NSRange, in storage: NSTextStorage) -> [NSRange] {
         let text = storage.string as NSString
-        guard let table = EditorSyntax.table(text, text.lineRange(for: NSRange(location: lines.location, length: 0))) else { return nil }
-        return untilScreenEnd(table.block, in: storage)
+        return EditorSyntax.pipeRows(touching: range, in: text).compactMap { rows in
+            let last = text.lineRange(for: NSRange(location: NSMaxRange(rows.range) - 1, length: 0))
+            let turned = rows.isTable != (storage.attribute(.macTable, at: last.location, effectiveRange: nil) != nil)
+            guard turned || rows.isTable && NSIntersectionRange(rows.range, lines).length > 0 else { return nil }
+            let shown = untilScreenEnd(rows.range, in: storage)
+            if turned, let shown { settleLater(shown) }
+            return shown
+        }
     }
 
     /// The part of `block` down to the end of the screen, all of it when it is
@@ -360,7 +367,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var range = text.paragraphRange(for: NSRange(location: low, length: high - low))
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
-        if columns, let rows = tableRows(around: text.paragraphRange(for: NSRange(location: low, length: 0)), in: storage) { range = NSUnionRange(range, rows) }
+        if columns { tableRows(touching: range, editedAt: text.paragraphRange(for: NSRange(location: low, length: high - low)), in: storage).forEach { range = NSUnionRange(range, $0) } }
         if let refolded = refoldedLines(in: range, of: text) { range = NSUnionRange(range, refolded) }
         style(storage, in: range)
     }
@@ -884,6 +891,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
         guard !table.edges.isEmpty else { muted(); return }
         if table.wraps { wrapCells(s, text, content, line, table, cells); return }
+        // The columns fit the line to the point, and hidden marks still take a
+        // hair each: after an empty last column they would wrap to a row of
+        // their own, too low to see, and the caret at the row's end with them.
+        p.tailIndent = 0
+        s.addAttribute(.paragraphStyle, value: p, range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
         }

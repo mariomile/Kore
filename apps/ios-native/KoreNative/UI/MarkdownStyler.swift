@@ -519,13 +519,24 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
             if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }
             // New words that leave a table's columns in place redraw their row alone.
-            if tableChange != .words, let table = EditorSyntax.table(text, lines) { range = NSUnionRange(range, onScreen(table.block, around: lines, in: text)) }
+            if tableChange != .words {
+                // Rows the edit made a table, or ended as one, change their look with it.
+                for rows in EditorSyntax.pipeRows(touching: range, in: text) where rows.isTable && NSLocationInRange(lines.location, rows.range) || rows.isTable != isDrawnAsTable(rows.range, textStorage) {
+                    range = NSUnionRange(range, onScreen(rows.range, around: lines, in: text))
+                }
+            }
             if shape == .unknown, let before = listFolds, before != Self.listFolds(sections(text)) {
                 restyleAll(textStorage, edited: editedRange)
             } else {
                 style(textStorage, in: range)
             }
         }
+    }
+
+    /// Whether the last of `rows` was styled as a table's.
+    private func isDrawnAsTable(_ rows: NSRange, _ storage: NSTextStorage) -> Bool {
+        let last = (storage.string as NSString).lineRange(for: NSRange(location: NSMaxRange(rows) - 1, length: 0))
+        return (storage.attribute(.koreCard, at: last.location, effectiveRange: nil) as? CardPart)?.grid == true
     }
 
     /// The rows of the table `block` to style now, the ones on screen and the

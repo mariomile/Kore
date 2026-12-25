@@ -12,6 +12,18 @@ extension EditorSyntax {
         return (NSRange(location: rows[0].location, length: NSMaxRange(rows[rows.count - 1]) - rows[0].location), rows, row)
     }
 
+    /// The runs of `|` rows that `lines` are in or next to, and whether each is
+    /// a table: an edit there can make one of them, end one or move its columns.
+    static func pipeRows(touching lines: NSRange, in text: NSString) -> [(range: NSRange, isTable: Bool)] {
+        var found: [(range: NSRange, isTable: Bool)] = []
+        for at in [lines.location, max(lines.location, NSMaxRange(lines) - 1)] where !found.contains(where: { NSLocationInRange(at, $0.range) }) {
+            let rows = pipedRows(text, NSRange(location: at, length: 0))
+            guard let first = rows.first, let last = rows.last else { continue }
+            found.append((NSUnionRange(first, last), isTable(text, rows)))
+        }
+        return found
+    }
+
     private static func isTable(_ text: NSString, _ rows: [NSRange]) -> Bool {
         guard rows.count >= 2 else { return false }
         let second = text.substring(with: rows[1]).trimmingCharacters(in: .newlines)

@@ -303,23 +303,29 @@ struct Vault: Sendable {
 
     /// Writes `next(what the note holds)` to `path`: over the text it read,
     /// or, when there was no file, only as a new one. A file that appeared
-    /// in between (another app's) is read and decided again, never replaced unread.
-    func change(_ path: String, _ next: (String?) throws -> String) throws {
+    /// or changed in between (another app's write) is read and decided again,
+    /// never replaced unread: `next` can run more than once. Nil from it
+    /// leaves the file as it is.
+    func change(_ path: String, _ next: (String?) throws -> String?) throws {
         let target = url(for: path)
         try Self.writing(target) {
             if outside != nil {
+                var isWritten = false
                 try Self.inPlace(target) { place in
                     // Gone from its folder: never made again.
                     guard let onDisk = try Self.existingText(place) else { throw CocoaError(.fileNoSuchFile) }
-                    try Self.swapIn(Data(next(onDisk).utf8), at: place)
+                    guard let text = try next(onDisk) else { return }
+                    try Self.swapIn(Data(text.utf8), at: place)
+                    isWritten = true
                 }
-                return Vault.wrote(target)
+                if isWritten { Vault.wrote(target) }
+                return
             }
-            for _ in 0..<3 {
+            for _ in 0..<Self.rounds {
                 let onDisk = try Self.existingText(target)
-                let text = try next(onDisk)
-                if onDisk != nil {
-                    try text.write(to: target, atomically: true, encoding: .utf8)
+                guard let text = try next(onDisk) else { return }
+                if let onDisk {
+                    guard try Self.replace(target, holding: onDisk, with: text) else { continue }
                     Vault.wrote(target)
                     return
                 }
@@ -348,8 +354,12 @@ struct Vault: Sendable {
                     if let data = try next(Data(contentsOf: place)) { try Self.swapIn(data, at: place) }
                 }
             } else {
-                guard let data = try next(Data(contentsOf: target)) else { return }
-                try data.write(to: target, options: .atomic)
+                for _ in 0..<Self.rounds {
+                    let onDisk = try Data(contentsOf: target)
+                    guard let data = try next(onDisk) else { return }
+                    if try Self.replace(target, holding: onDisk, with: data) { return Vault.wrote(target) }
+                }
+                throw CocoaError(.fileWriteFileExists)
             }
             Vault.wrote(target)
         }
@@ -401,21 +411,21 @@ struct Vault: Sendable {
     /// it. False, and nothing written, when they are gone or there are two
     /// copies: the newer one may be pasted text that must stay.
     func removeBlock(_ landing: BlockLanding, from path: String) throws -> Bool {
-        try writing(path) {
-            let text = try read(path) as NSString
-            let piece = landing.piece as NSString
-            let found: NSRange
+        var isFound = true
+        try edit(path) { onDisk in
+            let text = onDisk as NSString
+            let found: NSRange?
             // Lines written after them since (another copy pasted below) leave
             // the note starting with the text the move left.
             if text.hasPrefix(landing.text) {
-                found = NSRange(location: landing.at, length: piece.length)
+                found = NSRange(location: landing.at, length: (landing.piece as NSString).length)
             } else {
-                guard let only = Self.onlyCopy(of: landing.piece, in: text as String) else { return false }
-                found = only
+                found = Self.onlyCopy(of: landing.piece, in: onDisk)
             }
-            try change(path) { _ in text.replacingCharacters(in: found, with: "") }
-            return true
+            isFound = found != nil
+            return found.map { text.replacingCharacters(in: $0, with: "") } ?? onDisk
         }
+        return isFound
     }
 
     /// The range of `piece` when it starts a line exactly once in `text`.

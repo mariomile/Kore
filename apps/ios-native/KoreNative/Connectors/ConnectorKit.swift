@@ -572,12 +572,19 @@ enum ConnectorEngine {
     private static func change(_ url: URL, _ next: (String?) -> String?) throws -> Bool {
         do {
             return try Vault.writing(url) {
-                let onDisk = try Vault.existingText(url)
-                guard let text = next(onDisk), text != (onDisk ?? "") else { return false }
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try text.write(to: url, atomically: true, encoding: .utf8)
-                Vault.wrote(url)
-                return true
+                for _ in 0..<Vault.rounds {
+                    let onDisk = try Vault.existingText(url)
+                    guard let text = next(onDisk), text != (onDisk ?? "") else { return false }
+                    if let onDisk {
+                        guard try Vault.replace(url, holding: onDisk, with: text) else { continue }
+                    } else {
+                        guard try createIfAbsent(text, at: url) else { continue }
+                        return true
+                    }
+                    Vault.wrote(url)
+                    return true
+                }
+                throw CocoaError(.fileWriteFileExists)
             }
         } catch { throw ConnectorError(kind: .io, message: error.localizedDescription) }
     }

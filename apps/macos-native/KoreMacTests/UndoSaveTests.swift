@@ -64,6 +64,9 @@ final class UndoSaveTests: XCTestCase {
         let editors = NoteEditors([session]), view = editors.views[0]
         settle()
 
+        // With the keys, as when someone types: without them AppKit ends the
+        // edit at once, and the note is saved before the other writer comes.
+        editors.window.makeFirstResponder(view)
         view.setSelectedRange(NSRange(location: 8, length: 0))
         view.insertText(" mo", replacementRange: view.selectedRange())
         try "New \u{1F600}\n\nOne\n\nTwo\n".write(to: file, atomically: true, encoding: .utf8)
@@ -100,6 +103,7 @@ final class NoteEditors {
             view.allowsUndo = true
             view.delegate = session
             session.textView = view
+            session.slash.textView = view
             view.textLayoutManager?.delegate = session.layout
             session.layout.host = view
             view.textStorage?.delegate = session.styler

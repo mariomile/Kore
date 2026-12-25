@@ -177,7 +177,26 @@ extension MacNoteTextView {
     /// where the first letter will be, and always in the column.
     func caretRect() -> NSRect? { systemCaretRect().map(place) }
 
-    private func place(_ rect: NSRect) -> NSRect { inColumn(onEmptyLine(rect)) }
+    private func place(_ rect: NSRect) -> NSRect { inColumn(besideItsLetter(onEmptyLine(rect))) }
+
+    /// `rect` beside its letter in the second or a later row of a line from
+    /// right to left: TextKit measures the caret there from where the first
+    /// row starts, up to a column away (macOS 26.3).
+    private func besideItsLetter(_ rect: NSRect) -> NSRect {
+        let text = string as NSString, caret = selectedRange().location
+        let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
+        guard line.length > 0, (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.baseWritingDirection == .rightToLeft,
+              let manager = textLayoutManager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: line.location),
+              let fragment = manager.textLayoutFragment(for: start) else { return rect }
+        let frame = fragment.layoutFragmentFrame, index = caret - line.location, y = rect.midY - textContainerOrigin.y - frame.minY
+        let row = fragment.textLineFragments.dropFirst().first { row in
+            (row.characterRange.location...NSMaxRange(row.characterRange)).contains(index) && (row.typographicBounds.minY...row.typographicBounds.maxY).contains(y)
+        }
+        guard let row else { return rect }
+        let x = textContainerOrigin.x + frame.minX + row.typographicBounds.minX + row.locationForCharacter(at: index).x
+        return rect.offsetBy(dx: x - rect.minX, dy: 0)
+    }
 
     /// `rect` in the text's column. The spaces that end a full line hang out
     /// of it, and AppKit's caret with them. In a line from right to left its

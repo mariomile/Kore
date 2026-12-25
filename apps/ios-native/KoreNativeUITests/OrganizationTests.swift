@@ -66,8 +66,12 @@ final class OrganizationTests: XCTestCase {
         shot("v24-view")
         tap("Done")
         tap("Folders")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 36, dy: 274)).tap()
+        // The arrow at a row's end opens the folder in place; the row goes to its page.
+        let arrow = app.buttons["Open Input"].firstMatch
+        XCTAssertTrue(arrow.waitForExistence(timeout: 3), "the arrow of a folder that holds others")
+        arrow.tap()
         p(1)
+        XCTAssertTrue(app.buttons["Close Input"].firstMatch.exists, "the folder didn't open in place")
         shot("v24-folders")
         tap("Types")
         shot("v24-types")

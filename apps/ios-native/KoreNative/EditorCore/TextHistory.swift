@@ -44,6 +44,8 @@ final class TextHistory {
         var before: NSRange?
         /// The key writes over letters nobody selected: a correction.
         var corrects = false
+        /// How much the key itself goes over.
+        var over = 0
         /// The last step is this event's already.
         var hasStep = false
         /// It goes on with letters not yet settled (Japanese, dictation).
@@ -77,6 +79,7 @@ final class TextHistory {
         turn.letters = letters
         turn.before = selection
         turn.corrects = range.length > 0 && selection.length == 0
+        turn.over = range.length
     }
 
     /// Before an edit of the app's own: a picked link, the toolbar, a moved block.
@@ -133,12 +136,19 @@ final class TextHistory {
 
     private func run(of change: Change) -> Run {
         guard let letters = turn.letters else { return .closed }
-        if letters.isEmpty { return change.new.allSatisfy { $0 == 10 || $0 == 13 } ? .deletions : .closed }
+        if letters.isEmpty {
+            // More than the key goes over is a marker the editor takes off; a
+            // block break that goes with the last letter is none.
+            let marks = change.old.count { !Self.isNewline($0) } > turn.over
+            return !marks && change.new.allSatisfy(Self.isNewline) ? .deletions : .closed
+        }
         guard !letters.allSatisfy(\.isNewline), letters != "\t" else { return .closed }
         // A correction, or what the editor makes of the letters (`->` an arrow).
         if turn.corrects || !change.old.isEmpty && turn.before?.length == 0 { return .closed }
         return .letters
     }
+
+    private static func isNewline(_ unit: UInt16) -> Bool { unit == 10 || unit == 13 }
 
     /// Whether `change` carries on the last step: the same kind of key, with
     /// the caret where that step left it.

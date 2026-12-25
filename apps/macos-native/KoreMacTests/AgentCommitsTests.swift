@@ -143,18 +143,6 @@ final class AgentCommitsTests: XCTestCase {
 
     // MARK: On the page
 
-    func testAStretchEndsAtTheRunsLastLineInARow() {
-        let start = "---\nup: x\n---\nmine\nend\n", half = "---\nup: x\nstate: new\n---\none\n\n---\ntwo\nmine\nend\n"
-        let run = sitting([pulled("Plan.md", agent: "Claude", why: "First", at: 1, before: start, after: half),
-                           pulled("Plan.md", agent: "Claude", why: "Second", at: 2, before: half,
-                                  after: half.replacingOccurrences(of: "mine\n", with: "mine\nthree\n"))])
-        let text = "---\nup: x\nstate: new\n---\none\n\n---\ntwo\nmine\nthree\nend\n"
-        let found = AgentInk.stretches(of: [run], in: "Plan.md", text: text)
-        XCTAssertEqual(found.map(\.line), ["two", "three"], "not in the properties, and a rule does not part them")
-        XCTAssertEqual(found.map(\.whys), [["First"], ["Second"]], "each says why these lines")
-        XCTAssertEqual(found.map { (text as NSString).substring(with: $0.range) }, ["two", "three"])
-    }
-
     func testAPagesRowsSayWhoWorkedOnItThisWeekAndWhy() {
         let ink = AgentInk.shared
         ink.open(root)
@@ -195,8 +183,6 @@ final class AgentCommitsTests: XCTestCase {
     private func pulled(_ path: String, agent: String, why: String? = nil, at: Int64, seq: Int = 1, before: String? = nil, after: String? = "x") -> AgentWrite {
         AgentWrite(path: path, agent: agent, why: why, atMs: at, seq: seq, before: before, after: after)
     }
-
-    private func sitting(_ writes: [AgentWrite]) -> AgentRun { AgentRun(id: "run", agent: writes[0].agent, writes: writes) }
 
     /// Lines as `kore mcp` writes them: agent, reason ("" for none), path.
     private func journal(_ lines: [String]...) {

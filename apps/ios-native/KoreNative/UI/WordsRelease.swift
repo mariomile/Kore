@@ -1,4 +1,5 @@
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// Tells when a finger that selected words lets go of them: a handle dragged,
 /// a double tap that went on. It only watches the touch, and takes no gesture
@@ -29,7 +30,7 @@ final class WordsRelease: UIGestureRecognizer {
         state = .failed
         // UIKit places the last of the selection in this same turn.
         DispatchQueue.main.async { [weak self] in
-            guard let self, let view = self.view as? UITextView, view.isFirstResponder, view.markedTextRange == nil,
+            guard let self, let view = self.view as? UITextView, view.isFirstResponder,
                   view.selectedRange.length > 0, view.selectedRange != held else { return }
             self.onRelease()
         }

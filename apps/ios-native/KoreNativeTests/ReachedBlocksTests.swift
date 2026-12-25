@@ -42,4 +42,11 @@ final class ReachedBlocksTests: XCTestCase {
     func testAZoomedPageGivesOnlyItsOwnBlocks() {
         XCTAssertEqual(reached("[- before\n- page\n  - one\n  - two\n- after]", page: "- page"), ["- one", "- two"])
     }
+
+    func testALineOutOfSightIsNoBlock() {
+        let text = "One\n%%aside%%\nTwo" as NSString
+        let aside = text.lineRange(for: text.range(of: "aside"))
+        let blocks = BlockModel.reached(by: NSRange(location: 0, length: text.length), in: text) { $0 == aside }
+        XCTAssertEqual(blocks?.map { text.substring(with: $0) }, ["One\n", "Two"])
+    }
 }

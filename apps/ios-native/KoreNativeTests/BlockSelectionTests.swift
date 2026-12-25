@@ -123,14 +123,20 @@ final class BlockSelectionTests: XCTestCase {
     }
 
     /// Select all on a long note: every block is selected and stays so down to
-    /// its end, with cards and rings only near the screen (Mario, 2026-12-25).
+    /// its end, with cards and rings only near the screen.
     func testEverythingSelectedIsEveryBlockAllTheWayDown() {
         let h = opened("# Title\n\n" + (1...400).map { "- item \($0) with a few words" }.joined(separator: "\n"))
         defer { h.tearDown() }
         guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
         _ = h.view.becomeFirstResponder()
-        h.view.selectAll(nil)
+        h.view.contentOffset.y = h.view.contentSize.height / 2
         EditorHarness.spin(0.3)
+        guard let read = h.view.place()?.offset else { return XCTFail("nothing on screen") }
+        let stood = selector.top(of: read, in: h.view), began = CACurrentMediaTime()
+        h.view.selectAll(nil)
+        print("select all, 400 blocks: \(Int((CACurrentMediaTime() - began) * 1000)) ms")
+        EditorHarness.spin(1)
+        XCTAssertEqual(selector.top(of: read, in: h.view), stood, accuracy: 1, "what was being read stays where it was")
         XCTAssertEqual(BlockSelectionModel.shared.state.count, 400, "every item, not the title")
         XCTAssertFalse(h.view.isFirstResponder, "the keyboard goes")
         XCTAssertEqual(h.view.selectedRange.length, 0, "no words are left selected under the blocks")
@@ -185,6 +191,51 @@ final class BlockSelectionTests: XCTestCase {
         selector.select(at(h, "First"))
         selector.clear()
         XCTAssertFalse(h.view.isEditable, "a note only read stays so after a selection")
+    }
+
+    /// Another writer adds a line above and rewrites one while blocks are
+    /// selected: the others stay selected where they are now.
+    func testBlocksStaySelectedWhenAnotherWriterChangesTheNote() {
+        let h = opened("- one\n- two\n- three\n- four")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "- two"))
+        selector.select(at(h, "- four"))
+        h.diskChange("- zero\n- one\n- two\n- three\n- four")
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(h.text, "- zero\n- one\n- two\n- three\n- four")
+        XCTAssertEqual(selector.starts, [at(h, "- two"), at(h, "- four")])
+        h.diskChange("- zero\n- one\n- two\n- three\n- five")
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(selector.starts, [at(h, "- two")], "the one rewritten leaves")
+        selector.clear()
+    }
+
+    /// Lines folded away go with everything selected, with no card of their own.
+    func testFoldedLinesHaveNoCard() {
+        let h = opened("## Closed\n\nHidden one\n\nHidden two\n\n## Open\n\nShown")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        guard let mark = h.view.textStorage.attribute(.koreFold, at: at(h, "## Closed"), effectiveRange: nil) as? FoldMark else { return XCTFail("no fold") }
+        h.coordinator.toggleFold(mark.key, in: h.view)
+        EditorHarness.spin(0.6)
+        _ = h.view.becomeFirstResponder()
+        h.view.selectAll(nil)
+        EditorHarness.spin(0.5)
+        XCTAssertEqual(selector.starts.count, 5, "the closed section comes along")
+        XCTAssertEqual(cards(h).count, 3, "a card on each row that shows")
+        selector.clear()
+    }
+
+    func testWordsOfANoteOnlyReadStayWords() {
+        let h = opened("First\n\nSecond")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.editable = false
+        h.view.selectedRange = NSRange(location: 0, length: (h.text as NSString).length)
+        selector.selectBlocksOfWords()
+        XCTAssertFalse(selector.active)
+        XCTAssertGreaterThan(h.view.selectedRange.length, 0, "they can be copied")
     }
 
     func testAStartInsideASelectedBlockIsThatBlockAndCountsOnce() {

@@ -134,7 +134,7 @@ final class SelectionTests: XCTestCase {
     }
 
     /// Words selected on past the end of their block are blocks, with their
-    /// rings and bar, once the finger lets go (Mario's daily, 2026-12-25).
+    /// rings and bar, once the finger lets go.
     func testWordsSelectedAcrossBlocksBecomeSelectedBlocks() {
         for daily in [true, false] {
             launch(daily: daily)
@@ -169,6 +169,9 @@ final class SelectionTests: XCTestCase {
                 shot("everything-scroll-\(step)")
                 XCTAssertEqual(selectedBlocks, all, "\(tag): still every block after scroll \(step)")
             }
+            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+            p(1)
+            XCTAssertEqual(selectedBlocks, 0, "\(tag): Esc ends it")
             app.terminate()
         }
     }

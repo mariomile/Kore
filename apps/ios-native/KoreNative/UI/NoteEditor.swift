@@ -490,7 +490,11 @@ struct NoteEditor: UIViewRepresentable {
             guard let c, let view else { return }
             c.willUndo($0, in: view)
         }
-        view.onUndone = { [weak view] in view?.revealCaret() }
+        view.onUndone = { [weak c, weak view] in
+            // A shake asks for Undo with blocks selected: they may be gone.
+            c?.blockSelector?.clear()
+            view?.revealCaret()
+        }
         view.onPaste = { [weak c, weak view] in
             guard let c, let view else { return false }
             return c.paste(in: view)

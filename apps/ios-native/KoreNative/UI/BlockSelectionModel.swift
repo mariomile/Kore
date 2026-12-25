@@ -5,6 +5,8 @@ import UIKit
 @MainActor protocol BlockEditing: AnyObject {
     /// The block starting on the line at `location`: that line and the deeper lines under it.
     func blockRange(at location: Int) -> NSRange
+    /// `blockRange` of many at once, the note's code blocks read only once.
+    func blockRanges(at locations: [Int]) -> [NSRange]
     /// The table, code block, post card or callout `location` is anywhere in.
     func wholeBlock(at location: Int) -> NSRange?
     /// The blocks `words` go over once they run past the end of their own; nil inside one.

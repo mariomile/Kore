@@ -13,6 +13,7 @@ struct WhatsNewSheet: View {
     @State private var shown: String?
     /// The earlier version being read; nil on the news.
     @State private var reading: String?
+    @State private var keys: Any?
     private let updates = Updates.shared
 
     /// The version on its way, when the news is about it.
@@ -46,6 +47,25 @@ struct WhatsNewSheet: View {
             show(nil)
             // The sidebar's card has done its job.
             withAnimation(MacTokens.snappy) { UnreadUpdate.shared.read() }
+            listen()
+        }
+        .onDisappear {
+            if let keys { NSEvent.removeMonitor(keys) }
+            keys = nil
+        }
+    }
+
+    /// ⌥← and ⌥→ walk the versions. As a shortcut on a hidden
+    /// button they did nothing on macOS 27, so the sheet takes the keys itself.
+    private func listen() {
+        guard keys == nil else { return }
+        let home = NSApp.keyWindow
+        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak home] event in
+            guard let step = VersionKeys.step(event), let home, event.window === home else { return event }
+            let versions = [nil] + news.earlier.map { Optional($0.version) }
+            let next = (versions.firstIndex(of: reading) ?? 0) + step
+            if versions.indices.contains(next) { withAnimation(MacTokens.snappy) { show(versions[next]) } }
+            return nil
         }
     }
 
@@ -124,28 +144,24 @@ private struct WhatsNewFooter: View {
             .help("Earlier versions (⌥← and ⌥→)")
             .accessibilityIdentifier("whats-new.earlier")
         }
-        .background {
-            key(.leftArrow, to: 1)
-            key(.rightArrow, to: -1)
-        }
         .font(MacTokens.font(MacTokens.textXs))
         .foregroundStyle(MacTokens.textSecondary)
         .padding(.horizontal, 10)
         .padding(.top, MacTokens.space2)
         .frame(minHeight: 40)
     }
+}
 
-    /// One version older or newer; before the first earlier one is the news.
-    private func key(_ key: KeyEquivalent, to step: Int) -> some View {
-        Button("") {
-            let versions = [nil] + news.earlier.map { Optional($0.version) }
-            let next = (versions.firstIndex(of: reading) ?? 0) + step
-            if versions.indices.contains(next) { read(versions[next]) }
+/// The keys that walk the versions: ⌥← is one older, ⌥→ one newer, and
+/// before the first earlier one is the news.
+enum VersionKeys {
+    static func step(_ event: NSEvent) -> Int? {
+        guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == .option else { return nil }
+        switch event.keyCode {
+        case 123: return 1
+        case 124: return -1
+        default: return nil
         }
-        .keyboardShortcut(key, modifiers: .option)
-        .opacity(0)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 

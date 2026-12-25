@@ -68,6 +68,7 @@ import WebKit
     @ObservationIgnored private var press = 0
     @ObservationIgnored private var spent = 0
     @ObservationIgnored private let changes: LivePageManifest.Changes
+    @ObservationIgnored private var isPainted = false
     /// Looks since the page last answered one.
     @ObservationIgnored private var silent = 0
 
@@ -268,9 +269,9 @@ import WebKit
         stopped()
     }
 
-    /// Shown once its first answers are drawn, so that the picture gives way
-    /// to the page and not to a blank; a page that never stops asking shows
-    /// after a second all the same.
+    /// Shown once its first answers are on screen, so that the picture gives
+    /// way to the page and not to a blank; a page that never stops asking
+    /// shows after a second all the same.
     private func settle() {
         guard phase == .opening, settling == nil else { return }
         settling = Task { [weak self] in
@@ -279,13 +280,26 @@ import WebKit
                 guard let self, !Task.isCancelled else { return }
                 if asking == 0 { break }
             }
-            guard let self, phase == .opening else { return }
+            await self?.paint()
+            guard let self, !Task.isCancelled, phase == .opening else { return }
             settling = nil
             pictureIsDue()
             phase = .shown
             // Something may have changed since its first answers.
             notesChanged()
         }
+    }
+
+    /// Waits for the page to paint what it holds: the second frame from now
+    /// begins once the first is out. None comes while nobody can see it, so
+    /// not for longer than half a second.
+    private func paint() async {
+        guard view.window != nil else { return }
+        isPainted = false
+        view.callAsyncJavaScript("await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))", in: nil, in: Self.world) { [weak self] _ in
+            self?.isPainted = true
+        }
+        for _ in 0..<50 where !isPainted && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
     // MARK: Its picture

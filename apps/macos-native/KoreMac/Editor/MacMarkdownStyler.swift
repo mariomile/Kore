@@ -100,6 +100,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// One nesting step and the marker column (`1lh`).
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     private let blockGap: CGFloat = 6
+    /// The items of a list stand closer than blocks do.
+    private let itemGap: CGFloat = 2
 
     let marks = MacAppearance.marks
     private(set) var fences: [NSRange] = []
@@ -243,7 +245,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             settleLater(refolded)
         }
         // An X post's lines draw as one card: an edit in it restyles it whole.
-        if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
+        // The list item over it keeps more room for it.
+        if let card = EditorSyntax.xCard(text, lines) {
+            range = NSUnionRange(range, card.item)
+            if card.item.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: card.item.location - 1, length: 0))) }
+        }
         // A table's columns are as wide as its widest cells: its rows restyle
         // together, also when the edit made them a table or ended it.
         for rows in EditorSyntax.pipeRows(touching: range, in: text) {
@@ -1347,15 +1353,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let indent = depth * listStep + listStep
             let marker = NSRange(location: content.location, length: item.markerLength)
             let textRange = NSRange(location: NSMaxRange(marker), length: content.length - item.markerLength)
+            let after = gap(afterItem: line, in: text)
             if item.kind == .ordered {
                 // Numbers stay, muted, in the marker column.
-                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: depth * listStep, after: 2)], range: content)
+                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: depth * listStep, after: after)], range: content)
                 s.addAttributes(muted, range: marker)
             } else if active {
-                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: depth * listStep, after: 2)], range: content)
+                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: depth * listStep, after: after)], range: content)
                 s.addAttributes(muted, range: marker)
             } else {
-                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: indent, after: 2)], range: content)
+                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: indent, after: after)], range: content)
                 collapse(s, marker)
                 mark(s, item, raw: raw, content: content, line: line, in: text)
             }
@@ -1574,6 +1581,17 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The lines of one pass ask which post they are in once.
     private var xWalks = LazyWalks()
     private static let quoteMark = try! NSRegularExpression(pattern: #"^[ \t]*> ?"#)
+
+    /// The room after a list item: the list's own, or a block's when an X
+    /// post's card is the very next line, which stands as far off as under
+    /// any words. An empty line between has its own room: were the post
+    /// counted over it, a letter typed there would move the post.
+    private func gap(afterItem line: NSRange, in text: NSString) -> CGFloat {
+        let next = NSMaxRange(line)
+        guard next < text.length else { return itemGap }
+        let below = text.lineRange(for: NSRange(location: next, length: 0))
+        return EditorSyntax.xCard(text, below, walks: xWalks) == nil ? itemGap : blockGap
+    }
 
     /// A line of an X post card (the iPhone's styleCardLine): no bullet, the
     /// byline drawn as X does away from the caret, the post's words plain

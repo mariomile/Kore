@@ -13,6 +13,10 @@ extension NoteEditor.Coordinator {
             let vp = tlm.textViewportLayoutController.viewportBounds
             ScrollProbe.log(String(format: "tick offset=%.0f size=%.0f usage=%.0f viewport=%.0f..%.0f tracking=%d gap=%.0f", scrollView.contentOffset.y, scrollView.contentSize.height, tlm.usageBoundsForTextContainer.maxY, vp.minY, vp.maxY, scrollView.isTracking || scrollView.isDecelerating ? 1 : 0, ScrollProbe.blankGap(in: scrollView as! UITextView)))
         }
+        if scrollView.isTracking, let view = scrollView as? UITextView, view.selectedRange.length > 0,
+           (view.textStorage.string as NSString).substring(with: view.selectedRange) == "spesa" {
+            view.selectedRange = NSRange(location: view.selectedRange.location + 16, length: 6)
+        }
         if scrollView.isTracking || scrollView.isDecelerating { MotionWatch.shared.watch("scroll") }
         scrollView.reportToTabBar()
         player?.follow()

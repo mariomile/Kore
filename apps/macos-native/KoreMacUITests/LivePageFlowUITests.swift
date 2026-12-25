@@ -7,16 +7,23 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@ OR value CONTAINS %@", text, text, text)).firstMatch
     }
 
-    /// Whether the page says `first` over `second`, read in one look: between
-    /// two it may be drawing itself again, with neither word there.
-    private func isSaid(_ app: XCUIApplication, _ first: String, over second: String) -> Bool {
-        func top(_ text: String, in part: any XCUIElementSnapshot) -> CGFloat? {
-            if part.label.contains(text) || part.title.contains(text) || (part.value as? String)?.contains(text) == true { return part.frame.minY }
-            return part.children.lazy.compactMap { top(text, in: $0) }.first
+    /// Where the page says each of `texts`, read in one look: between two it
+    /// may be drawing itself again, with none of them there. Nil until all are.
+    private func places(_ app: XCUIApplication, of texts: [String]) -> [CGRect]? {
+        guard let page = try? app.webViews.firstMatch.snapshot() else { return nil }
+        func place(_ text: String, in parts: [any XCUIElementSnapshot]) -> CGRect? {
+            for part in parts {
+                if part.label.contains(text) || part.title.contains(text) || (part.value as? String)?.contains(text) == true { return part.frame }
+                if let inside = place(text, in: part.children) { return inside }
+            }
+            return nil
         }
-        guard let page = try? app.webViews.firstMatch.snapshot(), let one = page.children.lazy.compactMap({ top(first, in: $0) }).first,
-              let other = page.children.lazy.compactMap({ top(second, in: $0) }).first else { return false }
-        return one < other
+        let found = texts.compactMap { place($0, in: page.children) }
+        return found.count == texts.count ? found : nil
+    }
+
+    private func isSaid(_ app: XCUIApplication, _ first: String, over second: String) -> Bool {
+        places(app, of: [first, second]).map { $0[0].minY < $0[1].minY } ?? false
     }
 
     /// The page asks once on a device, and an earlier test may have answered.
@@ -31,16 +38,16 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         letIn(app)
         let said = words(app, "Nadia Flow asked for plan 4")
         XCTAssertTrue(said.waitForExistence(timeout: 20), "the page shows who went quiet, and their last words")
-        XCTAssertTrue(words(app, "usually every week").exists, "and their rhythm")
+        XCTAssertTrue(words(app, "usually every week").waitForExistence(timeout: 10), "and their rhythm")
         shot(app, "live-page")
 
         // The button, not the line: it says the same words for VoiceOver.
         app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@", "asked for plan 4", "asked for plan 4")).firstMatch.click()
         let note = app.textViews.firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 15), "the sentence's note opens beside the page")
-        XCTAssertTrue(said.exists, "the page stays")
-        let rhythm = words(app, "usually every week").frame
-        XCTAssertTrue(rhythm.height > 0 && rhythm.maxY <= said.frame.minY, "a row keeps all its parts in half the width: \(rhythm) over \(said.frame)")
+        wait("the page stays, and a row keeps all its parts in half the width") {
+            places(app, of: ["usually every week", "Nadia Flow asked for plan 4"]).map { $0[0].height > 0 && $0[0].maxY <= $0[1].minY } ?? false
+        }
         XCTAssertTrue(((note.value as? String) ?? "").contains("Flow call 4") || app.staticTexts["Flow call 4"].exists, "it is the note the words are in")
         sleep(2)
         shot(app, "live-page-beside")
@@ -146,6 +153,7 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(waitForFile(note) { $0.contains("- [ ] \(task)") }.contains("- [ ] \(task)"), "Undo opens it again")
 
         let status = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Status of Booking flow' OR title CONTAINS 'Status of Booking flow'")).firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
         pick(app, "Planning", from: status)
         XCTAssertTrue(waitForFile(note) { $0.contains("status: Planning") }.contains("status: Planning"), "the value picked from Kore's menu is in the note")
         XCTAssertTrue(words(app, "Status of Booking flow: Planning").waitForExistence(timeout: 10), "its row stays, with the new value")
@@ -162,6 +170,7 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         // rows, and one more line down is the task.
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeText("Quietly ")
+        XCTAssertTrue(tick.waitForExistence(timeout: 10))
         tick.click()
         let both = waitForFile(note) { $0.contains("- [x] \(task)") && $0.contains("Quietly ") }.replacingOccurrences(of: "\n", with: "⏎")
         XCTAssertTrue(both.contains("Quietly "), "the words are not lost: \(both); in the editor: \(((editor.value as? String) ?? "").replacingOccurrences(of: "\n", with: "⏎"))")

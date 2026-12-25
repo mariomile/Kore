@@ -65,6 +65,31 @@ final class DayDropTests: XCTestCase {
         XCTAssertFalse(read(target).contains("Book the dentist"), "Undo took it out of that day")
     }
 
+    /// Another day picked while a block is selected: its page has no selection.
+    func testAnotherDayEndsTheSelection() {
+        continueAfterFailure = false
+        let calendar = Calendar(identifier: .iso8601), today = calendar.startOfDay(for: .now)
+        let week = calendar.dateInterval(of: .weekOfYear, for: today)!.start
+        let other = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: week)! }.first { $0 != today }!
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        app.launch()
+        let cell = app.buttons[other.formatted(date: .complete, time: .omitted)].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 10))
+        p(1.5)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: 150, dy: CGFloat(Double(env["KORE_DENTIST_Y"] ?? "") ?? 359))).press(forDuration: 1.0)
+        let turn = app.buttons["block-menu-Turn into"].firstMatch
+        XCTAssertTrue(turn.waitForExistence(timeout: 3), "the hold brought the block's menu")
+        turn.tap()
+        XCTAssertTrue(app.buttons["To-do"].firstMatch.waitForExistence(timeout: 4), "and its sheet")
+        origin.withOffset(CGVector(dx: 200, dy: 80)).tap()
+        p(1)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.exists, "the sheet closed, the block still selected")
+        cell.tap()
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "the other day has the tab bar")
+        XCTAssertFalse(app.buttons["Done, 1 block selected"].firstMatch.exists, "and no Done")
+    }
+
     /// Not only tasks: a plain line goes to a day the same way.
     func testDragAParagraphOntoADay() {
         continueAfterFailure = false

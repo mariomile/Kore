@@ -146,7 +146,7 @@ final class XByline: NSObject {
         } else if showsLogo, let button = logoButton(in: rect) {
             ink(Tokens.surfaceActive).setFill()
             UIBezierPath(ovalIn: button).fill()
-            UIImage(named: "BrandX")?.withTintColor(ink(Tokens.text), renderingMode: .alwaysOriginal)
+            UIImage.kore("BrandX", size: Self.mark)?.withTintColor(ink(Tokens.text), renderingMode: .alwaysOriginal)
                 .draw(in: button.insetBy(dx: (Self.button - Self.mark) / 2, dy: (Self.button - Self.mark) / 2))
             right = button.minX - Tokens.space2
         }

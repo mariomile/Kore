@@ -147,9 +147,18 @@ final class FieldsOutsideTypeFlowTests: XCTestCase {
         XCTAssertFalse(button("Add").isEnabled)
         app.typeText(" size\n")
         waits("the type has the new field") { self.file("tags/crew.md").contains("key: company-size") }
-        XCTAssertTrue(app.navigationBars["Company size"].waitForExistence(timeout: 5), "its editor opens to fill it in")
+        let page = app.navigationBars["Company size"]
+        XCTAssertTrue(page.waitForExistence(timeout: 5), "its editor opens to fill it in")
         app.typeText("12")
-        app.swipeDown(velocity: .fast)
+        let typed = app.descendants(matching: .any).matching(NSPredicate(format: "value == '12'")).firstMatch
+        XCTAssertTrue(typed.waitForExistence(timeout: 3), "what is typed lands in the editor")
+        // The keyboard lifts the sheet to its full height, and a swipe may
+        // only bring it back to half. The value is written as it closes.
+        for _ in 0..<3 {
+            app.swipeDown(velocity: .fast)
+            if page.waitForNonExistence(timeout: 1.5) { break }
+        }
+        XCTAssertFalse(page.exists, "the sheet closes")
         waits("the value is in this note") { self.file("Robin Vale.md").contains("company-size: ") }
         XCTAssertTrue(file("Robin Vale.md").contains("status: backlog"))
     }

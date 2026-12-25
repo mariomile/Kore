@@ -1717,7 +1717,10 @@
       "area": "App",
       "mac": {
         "status": "covered",
-        "code": ["apps/macos-native/KoreMac/App/Updates.swift#class Updates"]
+        "code": ["apps/macos-native/KoreMac/App/Updates.swift#class Updates"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/WhatsNewFlowUITests.swift#testWhatsNewShowsEachNewThingOnItsPage"
+        ]
       },
       "ios": {
         "status": "covered",

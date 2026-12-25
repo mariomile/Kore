@@ -393,7 +393,7 @@ private struct DayTile: View {
             .clipped()
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
                 .fill(tone).toneFade(hovering))
-            .overlay {
+            .decoration {
                 if hot {
                     RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.accent, lineWidth: 2)
                 } else if isOrigin, !isToday {

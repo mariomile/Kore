@@ -10,10 +10,11 @@ struct UpdateCard: View {
     @AppStorage(UpdateCard.dismissedKey) private var dismissed = ""
     @State private var hovering = false
     private let updates = Updates.shared
+    private let unread = UnreadUpdate.shared
 
     static let dismissedKey = "kore.mac.updateCard.dismissed"
 
-    /// Puts the card away for `version` (its × or What's new opened on it).
+    /// Puts the card away for `version` (its ×).
     static func dismiss(_ version: String) { UserDefaults.standard.set(version, forKey: dismissedKey) }
 
     /// The release the card speaks for: the one waiting for a restart, else
@@ -22,8 +23,8 @@ struct UpdateCard: View {
         if let coming = updates.story, updates.isReady(coming.version) {
             return coming.version == dismissed ? nil : coming
         }
-        guard session.justUpdated, WhatsNew.version != dismissed else { return nil }
-        return ReleaseStory.bundled.first { $0.version == WhatsNew.version }
+        guard unread.since != nil, WhatsNew.version != dismissed else { return nil }
+        return ReleaseStory.installed
     }
 
     var body: some View {
@@ -81,8 +82,8 @@ struct UpdateCard: View {
 }
 
 /// A release's picture on the accent gradient, tucked into the bottom-right
-/// corner with its top-left rounded, as the card and What's new show it.
-/// Without a picture the gradient carries the app's icon.
+/// corner with its top-left rounded. A release without one of its own shows
+/// its first highlight's, else the gradient carries the app's icon.
 struct ReleaseHero: View {
     let story: ReleaseStory
     /// The gap the picture leaves at the top and left.
@@ -100,6 +101,8 @@ struct ReleaseHero: View {
                     AsyncImage(url: url) { phase in
                         if let image = phase.image { shot(image, in: geo.size) } else { mark }
                     }
+                } else if let page = story.highlight {
+                    ReleasePicture(picture: page.picture, icon: page.highlight.icon)
                 } else {
                     mark
                 }

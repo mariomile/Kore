@@ -67,7 +67,7 @@ extension FileActions {
 
     /// Asks first: a folder has no Undo here.
     static func trashFolder(_ folder: String, store: VaultStore, session: MacSession) {
-        let count = store.notes.filter { $0.path.hasPrefix(folder + "/") }.count
+        let count = store.filed.filter { $0.path.hasPrefix(folder + "/") }.count
         let name = "“\((folder as NSString).lastPathComponent)”"
         let inside = count == 1 ? "The note inside goes with it. You can bring it back" : "The \(count) notes inside go with it. You can bring them back"
         session.show(ConfirmDialog(title: "Move \(name) to Trash?", message: count == 0 ? "The folder is empty." : "\(inside) from \(trashName(in: session)).",

@@ -203,8 +203,8 @@ struct ChatComposer: View {
             HStack(spacing: MacTokens.space2) {
                 // Tauri's chat-context-menu.tsx: upload files, or mention a note.
                 Menu {
-                    Button { importing = true } label: { Label { Text("Upload files") } icon: { KoreIcon(name: "Paperclip") } }
-                    Button { picking = true } label: { Label { Text("Mention a note @") } icon: { KoreIcon(name: "Note") } }
+                    Button { importing = true } label: { Label { Text("Upload files") } icon: { KoreIcon(name: "Paperclip") }.menuIcon() }
+                    Button { picking = true } label: { Label { Text("Mention a note @") } icon: { KoreIcon(name: "Note") }.menuIcon() }
                 } label: {
                     KoreIcon(name: "Plus", spoken: "Add files or notes to the chat")
                         .foregroundStyle(MacTokens.textSecondary)

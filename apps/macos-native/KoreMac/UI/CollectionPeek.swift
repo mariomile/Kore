@@ -23,7 +23,7 @@ struct CollectionPeek: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MacTokens.surface)
         .clipShape(card)
-        .overlay(card.strokeBorder(MacTokens.border))
+        .decoration(card.strokeBorder(MacTokens.border))
         .padding([.trailing, .bottom], MacTokens.space2)
         // The table makes room at once; only the card travels.
         .opacity(arrived ? 1 : 0)

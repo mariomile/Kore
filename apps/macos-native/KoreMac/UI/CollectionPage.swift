@@ -282,7 +282,7 @@ private struct ViewTabs: View {
                     Button {
                         do { try state.add(layout) } catch { session.notify("Could not add the view", failed: true) }
                     } label: {
-                        Label(layout.label, image: layout.icon)
+                        Label(layout.label, image: layout.icon).menuIcon()
                     }
                     .disabled(!CollectionPage.fits(layout, type.properties))
                 }
@@ -402,7 +402,7 @@ private struct CollectionLane: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
             .fill(targeted ? MacTokens.accentSoft : MacTokens.surfaceApp))
-        .overlay {
+        .decoration {
             RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
                 .strokeBorder(marked ? MacTokens.accentMark : .clear, lineWidth: 1.5)
         }

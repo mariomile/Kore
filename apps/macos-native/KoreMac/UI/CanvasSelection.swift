@@ -147,7 +147,7 @@ private struct CanvasSelectionMenu: View {
                 MenuToggle(label: preset.map { "Color \($0)" } ?? "No color", on: preset == color) { actions.color(preset) } glyph: {
                     Circle()
                         .fill(CanvasColors.color(preset) ?? MacTokens.surface)
-                        .overlay(Circle().strokeBorder(preset == nil ? MacTokens.borderStrong : .clear, lineWidth: 1))
+                        .decoration(Circle().strokeBorder(preset == nil ? MacTokens.borderStrong : .clear, lineWidth: 1))
                         .frame(width: 14, height: 14)
                 }
             }

@@ -32,7 +32,10 @@ class KoreFlowTestCase: XCTestCase {
         XCTAssertFalse(vault.isEmpty, "\(name) names the test vault")
         // The flows' typed words stay as typed: a Mac with autocorrect on
         // turned the agent's word into another.
+        // The person wrote a moment ago: what agents did in the vault before
+        // is not news on every flow's daily.
         app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES",
+                               "-kore.agentInk.ownerLast.\(vault)", "\(Int(Date().timeIntervalSince1970 * 1000))",
                                "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
@@ -129,6 +132,11 @@ class KoreFlowTestCase: XCTestCase {
         screen.name = "menu-\(title.replacingOccurrences(of: " ", with: "-").lowercased())"
         screen.lifetime = .keepAlways
         add(screen)
+        pickOpenByKeys(app, title)
+    }
+
+    /// Picks from an open menu with the keyboard alone.
+    func pickOpenByKeys(_ app: XCUIApplication, _ title: String) {
         // The first word only: a space picks the selected item at once.
         app.typeText(String(title.lowercased().prefix { $0 != " " }))
         app.typeKey(.return, modifierFlags: [])

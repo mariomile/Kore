@@ -67,6 +67,24 @@ final class OutsideFlowTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/outside-\(tag)-\(env["KORE_SCHEME"] ?? "light").png"))
     }
 
+    /// How far the page's own colour strays along its left margin, from the
+    /// screen's middle to its end, where nothing is written.
+    private func groundSteps() -> Int {
+        let image = XCUIScreen.main.screenshot().image
+        guard let whole = image.cgImage else { return .max }
+        let left = Int(6 * image.scale), middle = whole.height / 2, height = whole.height - middle
+        var bytes = [UInt8](repeating: 0, count: height)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let strip = whole.cropping(to: CGRect(x: left, y: middle, width: 1, height: height)),
+                  let context = CGContext(data: buffer.baseAddress, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 1,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: height))
+            return true
+        }
+        guard drawn, let darkest = bytes.min(), let lightest = bytes.max() else { return .max }
+        return Int(lightest) - Int(darkest)
+    }
+
     private func text(_ url: URL) -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
 
     func testANoteIsWrittenInPlaceThenItsCopyGoesInTheVault() {
@@ -76,6 +94,8 @@ final class OutsideFlowTests: XCTestCase {
         bar(says: "Downloads · Not in your vault")
         waitFor("the tab bar leaves its place to the button") { !self.app.buttons["Daily"].firstMatch.isHittable }
         shot("note")
+
+        XCTAssertLessThanOrEqual(groundSteps(), 3, "the page's ground is one colour down to the screen's end, with no band behind the button")
 
         app.textViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).tap()
         app.typeText("Torch. ")
@@ -115,6 +135,9 @@ final class OutsideFlowTests: XCTestCase {
         for name in ["lake-loop.pdf", "trail.html", "map.png", "board.canvas"] {
             open(name)
             bar(says: name)
+            if name == "trail.html" {
+                XCTAssertTrue(app.webViews.staticTexts["The lake loop"].waitForExistence(timeout: 30), "the web page is drawn")
+            }
             sleep(2)
             shot(name.replacingOccurrences(of: ".", with: "-"))
         }

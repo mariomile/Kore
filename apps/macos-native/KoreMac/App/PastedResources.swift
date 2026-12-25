@@ -107,10 +107,10 @@ enum PastedResources {
         case let .transcript(text): ("Transcript", text)
         case .post: nil
         }
-        guard let section, (try? vault.read(path)) == before else { return }
+        guard let section else { return }
         let title = await MainActor.run { LinkPreviews.shared.preview(url)?.title }
         let next = appendingSection(retitled(before, from: placeholder, to: title), heading: section.0, text: section.1)
-        try? write(next, to: path, in: vault)
+        _ = try? vault.edit(path) { $0 == before ? next : $0 }
     }
 
     // MARK: Files
@@ -155,20 +155,22 @@ enum PastedResources {
     /// `sources`. Throws when the file at `path` is a card for something else.
     static func saveCard(_ path: String, _ kind: Kind, target: String, title: String, origin: Origin, in vault: Vault) throws {
         try ensureType(kind, in: vault)
-        guard let existing = try? vault.read(path) else {
-            var text = cardBody(kind, title: title, target: target)
-            text = NoteText.settingProperty(text, key: "resourceTarget", value: .string(target))
-            text = NoteText.settingProperty(text, key: kind == .link ? "url" : "files", value: kind == .link ? .string(target) : .list([target]))
-            text = NoteText.settingProperty(text, key: "savedAt", value: .string(String(ISO8601DateFormatter().string(from: .now).prefix(10))))
-            text = NoteText.settingProperty(text, key: "sources", value: .list([origin.sourceLink]))
-            if origin.isPrivate { text = NoteText.settingProperty(text, key: "private", value: .bool(true)) }
-            return try write(text, to: path, in: vault)
+        try vault.writing(path) {
+            guard let existing = try? vault.read(path) else {
+                var text = cardBody(kind, title: title, target: target)
+                text = NoteText.settingProperty(text, key: "resourceTarget", value: .string(target))
+                text = NoteText.settingProperty(text, key: kind == .link ? "url" : "files", value: kind == .link ? .string(target) : .list([target]))
+                text = NoteText.settingProperty(text, key: "savedAt", value: .string(CivilDay(.now).stored))
+                text = NoteText.settingProperty(text, key: "sources", value: .list([origin.sourceLink]))
+                if origin.isPrivate { text = NoteText.settingProperty(text, key: "private", value: .bool(true)) }
+                return try write(text, to: path, in: vault)
+            }
+            let values = NoteText.frontmatterValues(existing)
+            guard values.first(where: { $0.key == "resourceTarget" })?.value == .string(target) else { throw CocoaError(.fileWriteFileExists) }
+            let sources = values.first(where: { $0.key == "sources" })?.value.items ?? []
+            guard !sources.contains(origin.sourceLink) else { return }
+            try write(NoteText.settingProperty(existing, key: "sources", value: .list(sources + [origin.sourceLink])), to: path, in: vault)
         }
-        let values = NoteText.frontmatterValues(existing)
-        guard values.first(where: { $0.key == "resourceTarget" })?.value == .string(target) else { throw CocoaError(.fileWriteFileExists) }
-        let sources = values.first(where: { $0.key == "sources" })?.value.items ?? []
-        guard !sources.contains(origin.sourceLink) else { return }
-        try write(NoteText.settingProperty(existing, key: "sources", value: .list(sources + [origin.sourceLink])), to: path, in: vault)
     }
 
     /// A card's text before its properties: the heading, its tag, the link.
@@ -209,11 +211,11 @@ enum PastedResources {
     /// The collection's type, `tags/<kind>.md`, as Tauri writes it, once.
     private static func ensureType(_ kind: Kind, in vault: Vault) throws {
         let path = "tags/\(kind.rawValue).md"
-        guard !FileManager.default.fileExists(atPath: vault.url(for: path).path) else { return }
+        guard !Vault.present(vault.url(for: path)) else { return }
         let first = kind == .link ? ("URL", "url", "url") : ("File", "files", "files")
         let properties = [first, ("Saved", "savedAt", "date"), ("Sources", "sources", "relations")]
             .map { "  - name: \($0.0)\n    key: \($0.1)\n    type: \($0.2)" }.joined(separator: "\n")
-        try write("---\nkore: tag\nproperties:\n\(properties)\n---\n# \(kind.label)\n", to: path, in: vault)
+        try vault.change(path) { $0 ?? "---\nkore: tag\nproperties:\n\(properties)\n---\n# \(kind.label)\n" }
     }
 
     // MARK: Helpers

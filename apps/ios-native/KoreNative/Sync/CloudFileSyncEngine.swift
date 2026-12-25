@@ -302,9 +302,7 @@ actor CloudFileSyncEngine {
     /// Puts Kore Cloud's `bytes` at `path`; a file already there goes to the trash first.
     private func put(_ bytes: Data, at path: String) throws {
         if stat(path) != nil { try trash(path) }
-        let url = vault.url(for: path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try bytes.write(to: url, options: .atomic)
+        try Vault.put(bytes, at: vault.url(for: path), over: nil)
         touched.insert(path)
     }
 
@@ -378,7 +376,7 @@ actor CloudFileSyncEngine {
                 // Deleted here, changed there: their file comes back.
                 if let hash {
                     let bytes = try await fetch(hash)
-                    try vault.writing(write.path) {
+                    try vault.deciding(write.path) {
                         if stat(write.path) == nil {
                             try put(bytes, at: write.path)
                         } else {
@@ -403,12 +401,12 @@ actor CloudFileSyncEngine {
                 let theirs = CloudFileState.Synced(version: version, hash: hash, size: size, modifiedMs: 0)
                 if base == nil, state.joining {
                     // Joining: Kore Cloud's file wins; this iPhone's copy goes to the trash.
-                    try put(bytes, at: write.path)
+                    try vault.deciding(write.path) { try put(bytes, at: write.path) }
                     state.remember(write.path, theirs)
                     return nil
                 }
                 // Changed here and there: theirs go beside, once.
-                try keep(bytes, beside: write.path)
+                try vault.deciding(write.path) { try keep(bytes, beside: write.path) }
                 state.remember(write.path, theirs)
             }
             // This iPhone's bytes stay at the path (deleted there: they bring it back).
@@ -527,7 +525,7 @@ actor CloudFileSyncEngine {
         // Asked again once the bytes are here: the file may have changed
         // while they were on their way.
         let bytes = try await fetch(hash)
-        try vault.writing(change.path) {
+        try vault.deciding(change.path) {
             if isMine() {
                 // Changed here too: both stay, and the next push sends both.
                 if hash != base?.hash { try keep(bytes, beside: change.path) }
@@ -546,7 +544,7 @@ actor CloudFileSyncEngine {
         let path = VaultPath.canonical(twin.path)
         guard let hash = twin.hash, readLocal(path)?.hash != hash else { return }
         let bytes = try await fetch(hash)
-        try vault.writing(path) {
+        try vault.deciding(path) {
             if stat(path) == nil, !evicted(path) {
                 try put(bytes, at: path)
                 pending.insert(path)

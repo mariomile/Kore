@@ -1636,6 +1636,30 @@ final class EditorUndoRegressionTests: XCTestCase {
         XCTAssertEqual(NoteEditor.Coordinator.unseeded(h.text), "- abc", "UND-30: undo all gives the original, got \(h.text.debugDescription)")
     }
 
+    /// Undo takes back a word, not a letter, with either keyboard.
+    func testUND34_aWordIsOneStepWithTheKeyboardOnScreenToo() {
+        for isOnScreen in [false, true] {
+            for (note, returns) in [("ab |", 0), ("a|\n\nMore words below.", 1), ("- a|", 2)] {
+                let h = EditorHarness(note)
+                defer { h.tearDown() }
+                h.isOnScreen = isOnScreen
+                for _ in 0..<returns { h.ret() }
+                var steps = [h.text]
+                h.type("teh")
+                steps.append(h.text)
+                h.correct(to: "the")
+                steps.append(h.text)
+                h.type(" cat and")
+                steps.append(h.text)
+                h.backspace(3)
+                for step in steps.reversed() {
+                    h.undo()
+                    XCTAssertEqual(h.text, step, "UND-34, on screen \(isOnScreen), \(note.debugDescription)")
+                }
+            }
+        }
+    }
+
     /// The first letter on an empty line is the editor's own edit. The
     /// keyboard's correction of that word went over it, and Undo then left
     /// letters behind. Only the real keyboard shows that fault: this stays

@@ -73,11 +73,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = Updates.shared
-        WindowCloseItem.install()
         NSApp.servicesProvider = services
         NSUpdateDynamicServices()
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
+        CloseKey.install()
         FrameMeter.shared.install()
         MainThreadWatch.shared.install()
         SystemReports.shared.start()
@@ -160,7 +160,7 @@ struct RootView: View {
         }
         .background(MacTokens.surface)
         .onAppear { LaunchTimes.window() }
-        .onChange(of: session.isCovered) { _, covered in
+        .onChange(of: session.keysAreCovered) { _, covered in
             // Escape closed nothing while the note under Settings still had the keys.
             MacSession.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.holdKeys(covered)
         }

@@ -107,6 +107,23 @@ struct NoteLine {
         String(text.substring(with: NSRange(location: range.location, length: offset - range.location)).prefix { $0 == " " || $0 == "\t" })
     }
 
+    private static let rightToLeft = CharacterSet(charactersIn: "\u{590}"..."\u{8FF}")
+        .union(CharacterSet(charactersIn: "\u{FB1D}"..."\u{FDFF}")).union(CharacterSet(charactersIn: "\u{FE70}"..."\u{FEFF}"))
+        .union(CharacterSet(charactersIn: "\u{10800}"..."\u{10FFF}")).union(CharacterSet(charactersIn: "\u{1E800}"..."\u{1EFFF}"))
+        .intersection(.letters)
+
+    /// Arabic, Hebrew and the like somewhere on `line`: a look, before the line is read.
+    static func hasRightToLeftLetters(_ line: NSRange, in text: NSString) -> Bool {
+        text.rangeOfCharacter(from: rightToLeft, range: line).location != NSNotFound
+    }
+
+    /// Its words, the marker aside, start with a letter written from right to left.
+    var isRightToLeft: Bool {
+        let start = marker.map(NSMaxRange) ?? range.location, words = NSRange(location: start, length: max(0, end - start))
+        let first = text.rangeOfCharacter(from: .letters, range: words)
+        return first.location != NSNotFound && Self.hasRightToLeftLetters(first, in: text)
+    }
+
     /// Code or the properties, where a mark is only a character: the lines
     /// between the fences and the closing one, never the opening one.
     var isLiteral: Bool {

@@ -17,7 +17,8 @@ struct ChatMenu: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            // Over the list's fade, which would cut the shadow of its button.
+            header.zIndex(1)
             ChatMenuList(chat: chat, finder: finder, open: { chat.open($0); close() }, madeWithAI: madeWithAI)
             foot
         }

@@ -87,7 +87,7 @@ enum ActivityLog {
     }
 
     /// The identity the vault's repository commits the owner's work as.
-    private static func identity(_ root: URL) -> (name: String, email: String)? {
+    static func identity(_ root: URL) -> (name: String, email: String)? {
         guard let name = NoteGit.git(["config", "user.name"], in: root)?.trimmingCharacters(in: .whitespacesAndNewlines),
               let email = NoteGit.git(["config", "user.email"], in: root)?.trimmingCharacters(in: .whitespacesAndNewlines)
         else { return nil }
@@ -99,7 +99,7 @@ enum ActivityLog {
         guard !lines.isEmpty else { return nil }
         let head = lines.removeFirst().split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init)
         guard head.count >= 4, let seconds = TimeInterval(head[1]) else { return nil }
-        let agent = head.count > 4 ? head[4].split(separator: "\u{1d}").first.map { $0.trimmingCharacters(in: .whitespaces) } : nil
+        let agent = head.count > 4 ? NoteGit.trailer(head[4]) : nil
         let files = lines.compactMap { line -> ActivityFile? in
             let parts = line.split(separator: "\t").map(String.init)
             guard parts.count >= 2, let status = parts.first?.first else { return nil }
@@ -227,6 +227,14 @@ enum ActivityLog {
             case moveBack(to: String, String)
         }
 
+        /// Where the note goes back to, when that is another path.
+        var target: String? {
+            switch action {
+            case .renameBack(let target, _), .moveBack(let target, _): target
+            case .remove, .rewrite: nil
+            }
+        }
+
         /// `text` is what the note should hold, nil when it should go.
         init(path: String, restorePath: String, now: String?, text: String?, stayed: Int) {
             self.path = path
@@ -338,7 +346,8 @@ enum ActivityLog {
     static func apply(_ steps: [Step], in vault: Vault) -> UndoOutcome {
         var outcome = UndoOutcome()
         for step in steps {
-            if let left = run(step, in: vault, &outcome) { outcome.left.append(left) } else { outcome.stayed += step.stayed }
+            let left = vault.writing(step.path, step.target ?? step.path) { run(step, in: vault, &outcome) }
+            if let left { outcome.left.append(left) } else { outcome.stayed += step.stayed }
         }
         return outcome
     }
@@ -370,20 +379,15 @@ enum ActivityLog {
                 restored(target)
             }
         } catch {
-            let at = switch step.action {
-            case .renameBack(let target, _), .moveBack(let target, _): target
-            case .remove, .rewrite: step.path
-            }
-            return LeftNote(path: at, reason: "couldn’t be written")
+            return LeftNote(path: step.target ?? step.path, reason: "couldn’t be written")
         }
         switch step.action {
         case .remove, .moveBack:
-            let target: String? = if case .moveBack(let target, _) = step.action { target } else { nil }
             guard (try? vault.trash(step.path)) != nil else {
                 return LeftNote(path: step.path, reason: "couldn’t be moved to the trash")
             }
             outcome.removed.append(step.path)
-            outcome.departures.append(Departure(path: step.path, movedTo: target))
+            outcome.departures.append(Departure(path: step.path, movedTo: step.target))
         case .rewrite, .renameBack:
             break
         }

@@ -29,6 +29,25 @@ final class NoteKeysEditorTests: XCTestCase {
         try run(NoteKeyCase.inPage.map { ($0.page, $0.row) })
     }
 
+    /// What is open holds all that is written in it, a code block's marks and
+    /// a marker before its first letter too: the caret may go on there.
+    func testAnOpenBlockGrowsWithWhatIsWrittenInIt() throws {
+        let cases: [(page: String, start: String, keys: [NoteKeyCase.Key], shows: String)] = [
+            ("- Trip", "- Trip\n  - One\n  ``‸\n- Next", [.type("`swift"), .enter, .type("x")], "- Trip\n  - One\n  ```swift\n  x‸\n"),
+            ("- Trip", "- Trip\n  - One\n  /code‸\n- Next", [.pick(.code), .type("x")], "- Trip\n  - One\n  ```\n  x‸\n  ```\n"),
+            ("Plan", "Plan /heading 1‸\n\nNext", [.pick(.heading1), .type("x")], "# Plan x‸\n"),
+        ]
+        for (page, start, keys, shows) in cases {
+            let (text, selection) = NoteKeyCase.parse(start)
+            let view = try open(text, page: page)
+            view.setSelectedRange(selection)
+            for key in keys { press(key, in: view) }
+            let shown = try XCTUnwrap(view.styler?.zoom)
+            let left = NoteKeyCase.mark((view.string as NSString).substring(with: shown), NSRange(location: view.selectedRange().location - shown.location, length: 0))
+            XCTAssertEqual(left, shows, "\(keys) in \(start.debugDescription)")
+        }
+    }
+
     /// One Undo takes back one key, whatever it wrote.
     func testUndoTakesAKeyBackWhole() throws {
         for (start, key) in [("1. a‸\n2. b", NoteKeyCase.Key.enter), ("- a\n- ‸\n\nb", .enter), ("- a\n- b‸\n\t- c", .tab), ("1. a‸\n2. b\n3. c", .forwardDelete), ("1. a\nb /numbered‸\n2. c", .pick(.numbered)), ("a /table‸\nb", .pick(.table))] {

@@ -29,7 +29,7 @@ struct TypeFoundSection: View {
                         Spacer(minLength: MacTokens.space3)
                         Text(TypeKinds.label(property.type)).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
                         Button { add(property) } label: { PillLabel(title: "Add", icon: "Plus", chevron: false) }
-                            .buttonStyle(.korePlain)
+                            .buttonStyle(.korePlain).fixedSize()
                             .accessibilityLabel("Add \(property.key) to \(type)")
                     }
                     .padding(.horizontal, MacTokens.space3)

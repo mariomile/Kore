@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Kore_Native
 
@@ -51,6 +52,30 @@ final class MenuActionsTests: XCTestCase {
         guard case let .submenu(folders) = MenuAction.moveTo(current: "Projects", store: store, pick: { _ in }).kind else { return XCTFail("a submenu") }
         XCTAssertEqual(titles(folders), ["Vault", "-", "Projects"])
         XCTAssertEqual(folders.filter(\.enabled).map(\.title).filter { !$0.isEmpty }, ["Vault"])
+    }
+
+    /// macOS 27 hides an item's icon unless the item asks to keep it.
+    func testIconsStayInSightInBothKindsOfMenu() throws {
+        let items = MenuAction.groups(
+            [.button("Rename…", icon: "Pencil") {}, .submenu("Move to", icon: "FolderMove", [.button("Vault", icon: "Home") {}])],
+            [.button("Move to Trash", icon: "Trash", destructive: true) {}])
+        let menus: [(String, NSMenu)] = [("AppKit", NSMenu(items)), ("SwiftUI", NSHostingMenu(rootView: MenuItems(items: items)))]
+        for (kind, menu) in menus {
+            let shown = drawn(menu)
+            XCTAssertEqual(shown.map(\.title), ["Rename…", "Move to", "Vault", "Move to Trash"], kind)
+            for item in shown {
+                XCTAssertNotNil(item.image, "\(kind): \(item.title) has an icon")
+                #if compiler(>=6.4)
+                XCTAssertEqual(item.preferredImageVisibility, .visible, "\(kind): \(item.title) keeps its icon in sight")
+                #endif
+            }
+        }
+    }
+
+    /// Every item of a menu and of the menus in it, filled as when it opens.
+    private func drawn(_ menu: NSMenu) -> [NSMenuItem] {
+        menu.update()
+        return menu.items.filter { !$0.isSeparatorItem }.flatMap { [$0] + ($0.submenu.map(drawn) ?? []) }
     }
 
     func testShortcutsAreFoundByNameKeysAndSection() {

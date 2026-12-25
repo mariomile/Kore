@@ -174,7 +174,7 @@ private struct DayCell: View {
                 .foregroundStyle(isToday ? MacTokens.textOnAccent : inMonth ? MacTokens.text : MacTokens.textMuted)
                 .frame(width: Self.mark, height: Self.mark)
                 .background(Circle().fill(isToday ? MacTokens.accentFill : isLit ? MacTokens.surfaceActive : .clear))
-                .overlay {
+                .decoration {
                     if isLit, ring {
                         // Inside today's fill the accent would not show.
                         Circle().inset(by: isToday ? 2 : 0).strokeBorder(isToday ? MacTokens.textOnAccent : MacTokens.accent, lineWidth: 2)

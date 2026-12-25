@@ -22,33 +22,20 @@ struct RaisedPill: View {
     var body: some View {
         Capsule().fill(scheme.raised)
             .shadow(color: .black.opacity(scheme == .light ? 0.1 : 0), radius: 1, y: 0.5)
-            .overlay { Capsule().fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering) }
+            .decoration { Capsule().fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering) }
     }
 }
 
 extension ToggleStyle where Self == KoreSwitchStyle {
     /// Every switch in the app wears it, with its `controlSize`.
     @MainActor static var kore: KoreSwitchStyle {
-        KoreSwitchStyle(fill: MacTokens.accentFill, darkKnob: MacTokens.isNeutral ? MacTokens.surface : nil, size: KoreSwitchStyle.systemSize(_:))
+        KoreSwitchStyle(fill: MacTokens.accentFill, darkKnob: MacTokens.isNeutral ? MacTokens.surface : nil)
     }
     /// The switch alone, for a row that shows the words itself.
     @MainActor static var koreBare: KoreSwitchStyle {
         var style = KoreSwitchStyle.kore
         style.isBare = true
         return style
-    }
-}
-
-private extension KoreSwitchStyle {
-    @MainActor static let sizes: [ControlSize: CGSize] = [.mini: measure(.mini), .small: measure(.small)]
-    @MainActor static let regular = measure(.regular)
-
-    @MainActor static func systemSize(_ size: ControlSize) -> CGSize { sizes[size] ?? regular }
-
-    @MainActor static func measure(_ size: NSControl.ControlSize) -> CGSize {
-        let control = NSSwitch()
-        control.controlSize = size
-        return control.intrinsicContentSize
     }
 }
 
@@ -115,7 +102,7 @@ struct SettingsButton: View {
         .disabled(disabled || working)
         .opacity(disabled || !enabled ? 0.5 : 1)
         // Also on a page, where SwiftUI's own hover never fires.
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         .padding(.trailing, kind == .removal ? -MacTokens.space3 : 0)
     }
 

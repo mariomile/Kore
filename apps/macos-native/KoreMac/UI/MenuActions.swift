@@ -89,21 +89,28 @@ extension MenuAction {
              .button("Close other tabs", icon: "Close", enabled: session.tabs.count > 1) { session.closeOthers(tab.id) }])
     }
 
-    /// A note's menu (note-context-menu), for SwiftUI and AppKit rows alike.
+    /// A note's menu (note-context-menu), for SwiftUI and AppKit rows alike. A
+    /// daily note's name and place are its date: a day is not renamed, moved
+    /// or trashed from here.
     static func note(_ note: NoteSummary, store: VaultStore, session: MacSession, openWindow: @escaping (String) -> Void) -> [MenuAction] {
         // A file listed among the notes has a file's menu.
         if (note.path as NSString).pathExtension.lowercased() != "md" { return attachment(note.path, store: store, session: session) }
         let locked = FileActions.isPrivate(note, store: store)
-        let route = MacRoute.note(note.path), url = store.vault.url(for: note.path)
+        let isDay = store.dailyDate(of: note.path) != nil
+        let route = session.notePage(at: note.path), url = store.vault.url(for: note.path)
         let opening: [MenuAction] = [.button("Open", icon: "ArrowRight") { session.openPath(note.path) }]
             + open(route, in: session)
             + [.button("Open in new window", icon: "ExternalLink") { openWindow(note.path) }]
-        let place: [MenuAction] = [
+        var place: [MenuAction] = [
             .button(note.pinned ? "Unpin" : "Pin", icon: note.pinned ? "PinOff" : "Pin") { FileActions.togglePin(note.path, store: store, session: session) },
-            .button("Rename…", icon: "Pencil") { FileActions.rename(note, store: store, session: session) },
-            .moveTo(current: note.folder, store: store) { FileActions.move(note, to: $0, store: store, session: session) },
-            .button(locked ? "Unlock" : "Lock from AI", icon: "Lock") { FileActions.setPrivate(!locked, note, store: store, session: session) },
         ]
+        var trash: [MenuAction] = []
+        if !isDay {
+            place.append(.button("Rename…", icon: "Pencil") { FileActions.rename(note, store: store, session: session) })
+            place.append(.moveTo(current: note.folder, store: store) { FileActions.move(note, to: $0, store: store, session: session) })
+            trash.append(.button("Move to Trash", icon: "Trash", destructive: true) { FileActions.trash([note], store: store, session: session) })
+        }
+        place.append(.button(locked ? "Unlock" : "Lock from AI", icon: "Lock") { FileActions.setPrivate(!locked, note, store: store, session: session) })
         let sending: [MenuAction] = [
             .button("Copy link", icon: "Link") { FileActions.copyLink(note) },
             .submenu("Copy as", icon: "Copy", [
@@ -114,7 +121,6 @@ extension MenuAction {
             .button("Export as HTML…", icon: "Note") { FileActions.exportHTML(note, store: store) },
             showInFinder(url),
         ]
-        let trash: [MenuAction] = [.button("Move to Trash", icon: "Trash", destructive: true) { FileActions.trash([note], store: store, session: session) }]
         return groups(opening, place, sending, trash)
     }
 
@@ -132,7 +138,7 @@ extension MenuAction {
     /// A folder's menu. The folders Kore writes into itself keep their name and place.
     static func folder(_ folder: String, unfold: MenuAction?, store: VaultStore, session: MacSession) -> [MenuAction] {
         let pinned = store.isPinned(folder: folder)
-        let own = !FileActions.isProtected(folder, store: store)
+        let own = !store.isProtected(folder: folder)
         var opening = open(.folder(folder), in: session)
         if let unfold { opening.append(unfold) }
         let creating: [MenuAction] = [
@@ -181,7 +187,7 @@ private struct MenuItemLabel: View {
 
     var body: some View {
         if let image = item.image {
-            Label { Text(item.title) } icon: { Image(nsImage: image) }
+            Label { Text(item.title) } icon: { Image(nsImage: image) }.menuIcon()
         } else {
             Text(item.title)
         }
@@ -191,6 +197,23 @@ private struct MenuItemLabel: View {
 private extension MenuAction {
     var image: NSImage? {
         icon.flatMap { NSImage.kore($0, size: 16, color: destructive ? NSColor(MacTokens.destructive) : MacTokens.ns(.textSecondary)) }
+    }
+}
+
+// macOS 27 hides the icons of a menu's items unless the item asks for its own.
+
+extension View {
+    /// A `Label` inside a menu, icon included. Every one in the app has it.
+    func menuIcon() -> some View { labelStyle(.titleAndIcon) }
+}
+
+extension NSMenuItem {
+    /// Sets the item's icon and keeps it in sight.
+    func showIcon(_ icon: NSImage?) {
+        image = icon
+        #if compiler(>=6.4) // The Xcode 26 SDK has no such property, and macOS 26 hides nothing.
+        preferredImageVisibility = icon == nil ? .automatic : .visible
+        #endif
     }
 }
 
@@ -208,13 +231,13 @@ extension NSMenu {
                 addItem(entry)
             case let .submenu(children):
                 let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
-                entry.image = item.image
+                entry.showIcon(item.image)
                 entry.submenu = NSMenu(children)
                 addItem(entry)
             case let .share(url):
                 let entry = NSSharingServicePicker(items: [url]).standardShareMenuItem
                 entry.title = item.title
-                entry.image = item.image
+                entry.showIcon(item.image)
                 addItem(entry)
             }
         }

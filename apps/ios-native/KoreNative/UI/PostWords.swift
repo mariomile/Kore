@@ -58,6 +58,8 @@ final class PostWords: NSObject, UITextViewDelegate {
         let text = host.textStorage.string as NSString
         if let post = PostBlock.at(start, in: text) { restyle(post.range) }
         onClose(PostBlock.rewording(postAt: start, opened: runs, as: texts, in: text))
+        // The card stands without its fields at once: a touch reads the logo there.
+        host.layoutIfNeeded()
     }
 
     /// Whether `point`, in the note's coordinates, is on a field or on Done.

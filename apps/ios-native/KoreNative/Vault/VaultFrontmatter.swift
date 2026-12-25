@@ -1,10 +1,18 @@
 import Foundation
 
 extension VaultStore {
-    /// How many notes live in `folder` and below.
+    /// How many notes live in `folder` and below, days included.
     func noteCount(in folder: String) -> Int {
         let prefix = folder + "/"
-        return notes.reduce(0) { $0 + ($1.folder == folder || $1.folder.hasPrefix(prefix) ? 1 : 0) }
+        return filed.reduce(0) { $0 + ($1.folder == folder || $1.folder.hasPrefix(prefix) ? 1 : 0) }
+    }
+
+    /// Kore's own folders, and any folder that holds one, can't be renamed,
+    /// moved or trashed (Tauri's `isProtectedFolder`).
+    func isProtected(folder: String) -> Bool {
+        let name = folder.lowercased()
+        return ([daily.folder, "weekly", "notes", "tags", "templates", "assets", "audio-memos"] as [String])
+            .contains { !$0.isEmpty && ($0.lowercased() == name || $0.lowercased().hasPrefix(name + "/")) }
     }
 
     /// The glyph a folder shows: its type's, Daily's sun, the inbox tray, or a folder.

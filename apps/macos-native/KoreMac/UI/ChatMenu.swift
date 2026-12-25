@@ -140,6 +140,7 @@ struct ChatMenu: View {
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.bottom, Self.foot)
             }
+            .scrollIndicators(.never)
             .frame(height: min(432, height))
             .onChange(of: walked) { _, row in
                 guard let row else { return }
@@ -245,7 +246,7 @@ private struct ChatMenuRow<Title: View>: View {
         .padding(.horizontal, MacTokens.space2)
         .frame(height: ChatMenu.rowHeight)
         .background(shape.fill(selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
-        .overlay { if ringed { shape.strokeBorder(MacTokens.textMuted, lineWidth: 1.5) } }
+        .decoration { if ringed { shape.strokeBorder(MacTokens.textMuted, lineWidth: 1.5) } }
         .contentShape(shape)
         .onPointer { hovering = $0 }
     }

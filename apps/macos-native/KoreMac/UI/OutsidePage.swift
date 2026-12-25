@@ -84,7 +84,8 @@ private struct OutsideFilePage: View {
         case .canvas:
             CanvasPage(path: file.path, outside: file, editable: editable, revision: watch.revision)
         case .pdf:
-            PDFViewer(url: file.url, revision: watch.revision).pageFade()
+            // No fade: in dark it would smudge the head of a white page.
+            PDFViewer(url: file.url, revision: watch.revision)
         case .image:
             OutsidePicture(watch: watch)
         case .web:

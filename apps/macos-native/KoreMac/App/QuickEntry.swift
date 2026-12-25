@@ -188,6 +188,10 @@ private struct QuickEntryView: View {
         }
         .padding(6)
         .onAppear { focused = true }
+        // The panel is kept between uses: each time it opens, the words take the keys.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if note.object is QuickEntryPanel { focused = true }
+        }
         // A click on the picker takes the keys: hand them back to the words.
         .onChange(of: target) { focused = true }
     }

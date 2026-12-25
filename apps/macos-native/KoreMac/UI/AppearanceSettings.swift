@@ -171,7 +171,7 @@ private struct AccentDots: View {
         @ViewBuilder private var swatch: some View {
             if accent == .gray {
                 GraySwatch()
-                    .overlay { Circle().inset(by: -3).strokeBorder(lit ? MacTokens.accent : .clear, lineWidth: 2) }
+                    .decoration { Circle().inset(by: -3).strokeBorder(lit ? MacTokens.accent : .clear, lineWidth: 2) }
             } else {
                 Circle().fill(fill)
                     .overlay { if lit { KoreIcon(name: "Check", size: 14).foregroundStyle(MacTokens.textOnAccent) } }

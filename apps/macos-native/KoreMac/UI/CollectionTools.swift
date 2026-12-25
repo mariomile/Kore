@@ -70,7 +70,7 @@ struct CollectionTools: View {
                     change { $0.sorts = TypeLens.cycle($0.sorts, key: field.key) }
                 } label: {
                     if let current = view.sorts.first(where: { $0.key == field.key }) {
-                        Label(field.name, image: current.ascending ? "ArrowUp" : "ArrowDown")
+                        Label(field.name, image: current.ascending ? "ArrowUp" : "ArrowDown").menuIcon()
                     } else {
                         Text(field.name)
                     }
@@ -97,7 +97,7 @@ struct CollectionTools: View {
                     Button {
                         change { $0.filters.remove(at: index) }
                     } label: {
-                        Label(TypeLens.label(filter, properties: type.properties), image: "Close")
+                        Label(TypeLens.label(filter, properties: type.properties), image: "Close").menuIcon()
                     }
                 }
                 if !view.filters.isEmpty { Divider() }
@@ -155,11 +155,11 @@ struct CollectionTools: View {
                     }))
                 }
             }
-            Button { session.editingType = EditingType(tag: type.tag) } label: { Label("Edit the type", image: "Settings") }
+            Button { session.editingType = EditingType(tag: type.tag) } label: { Label("Edit the type", image: "Settings").menuIcon() }
             if let csv {
                 Divider()
-                Button { csv.importFile() } label: { Label("Import CSV", image: "Inbox") }
-                Button { csv.export() } label: { Label("Export CSV", image: "Share") }
+                Button { csv.importFile() } label: { Label("Import CSV", image: "Inbox").menuIcon() }
+                Button { csv.export() } label: { Label("Export CSV", image: "Share").menuIcon() }
             }
             if view.id != SavedView.liveID && state.views.count > 1 {
                 Divider()

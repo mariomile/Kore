@@ -132,7 +132,7 @@ struct NavRow: View {
                 Toggle(isOn: Binding(get: { page.holds(session.route) }, set: { _ in session.open(page.route) })) {
                     Label { Text(page.title) } icon: {
                         if let icon = NSImage.kore(page.icon, size: MacTokens.sidebarIcon, color: .labelColor) { Image(nsImage: icon) }
-                    }
+                    }.menuIcon()
                 }
             }
         } label: {

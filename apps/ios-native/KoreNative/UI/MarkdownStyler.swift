@@ -472,6 +472,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             openWords?.post = open.post >= editedRange.location ? open.post + delta : open.post
             openWords?.fields = open.fields.map { (Blocks.moved($0.range, at: editedRange.location, by: delta), $0.height) }
         }
+        // A zoomed section grows with typing at its very end (its last line may have no newline).
+        if let zoomed = zoom {
+            // Or at its very start, where TextKit reports a key typed anywhere in its first line.
+            let atItsEdge = editedRange.location == zoomed.location || editedRange.location == NSMaxRange(zoomed)
+            zoom = atItsEdge ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
+        }
         // Text still being composed (dictation, IME) is styled once committed.
         if composing {
             editedLine = nil
@@ -485,12 +491,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let inFrontmatter = blocks.frontmatter.map { lines.location < NSMaxRange($0) } ?? false
         let opensFrontmatter = lines.location == 0 && touched.hasPrefix("---")
         let inWidget = blocks.widgets.contains { NSIntersectionRange($0.range, lines).length > 0 || NSMaxRange($0.range) == lines.location }
-        // A zoomed section grows with typing at its very end (its last line may have no newline).
-        if let zoomed = zoom {
-            // Or at its very start, where TextKit reports a key typed anywhere in its first line.
-            let atItsEdge = editedRange.location == zoomed.location || editedRange.location == NSMaxRange(zoomed)
-            zoom = atItsEdge ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
-        }
         // The caret moves with the edit: its line is styled with the caret
         // where it lands, not where it stood. Deleting back to `> ` styled
         // the line as away from the caret, its marker collapsed under it:
@@ -515,17 +515,26 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // the blank line under a block, its break (BlockGaps).
             var range = lines
             if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
+            // An edit that ends in a newline leaves the rest of its line on the next one.
+            range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(editedRange), length: 0)))
             if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
             if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
             if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }
             // New words that leave a table's columns in place redraw their row alone.
-            if tableChange != .words, let table = EditorSyntax.table(text, lines) { range = NSUnionRange(range, onScreen(table.block, around: lines, in: text)) }
+            // Rows the edit made a table, or ended as one, change their look with it.
+            for rows in tables.rows(after: tableChange, touching: range, in: text, isDrawn: { isDrawnAsTable($0, textStorage) }) {
+                range = NSUnionRange(range, onScreen(rows.range, around: lines, in: text))
+            }
             if shape == .unknown, let before = listFolds, before != Self.listFolds(sections(text)) {
                 restyleAll(textStorage, edited: editedRange)
             } else {
                 style(textStorage, in: range)
             }
         }
+    }
+
+    private func isDrawnAsTable(_ row: NSRange, _ storage: NSTextStorage) -> Bool {
+        (storage.attribute(.koreCard, at: row.location, effectiveRange: nil) as? CardPart)?.grid == true
     }
 
     /// The rows of the table `block` to style now, the ones on screen and the

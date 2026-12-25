@@ -39,15 +39,6 @@ enum Changelog {
         let groups: [Group]
         var highlights: [Highlight] = []
         var id: String { version }
-
-        /// The groups without what the highlights already tell.
-        var rest: [Group] {
-            let told = Set(highlights.map(\.detail))
-            return groups.compactMap { group in
-                let items = group.items.filter { !told.contains($0) }
-                return items.isEmpty ? nil : Group(kind: group.kind, items: items)
-            }
-        }
     }
 
     private static let releaseHeading = try! NSRegularExpression(pattern: #"^## (?:\[(\d+\.\d+\.\d+)\]\([^)]*\)|(\d+\.\d+\.\d+))(?: \((\d{4}-\d{2}-\d{2})\))?\s*$"#)
@@ -207,7 +198,7 @@ enum WhatsNew {
         guard Changelog.isUpdate(since: lastSeen, current: current), let lastSeen else { return nil }
         let news = Changelog.releases(releases(), since: lastSeen, current: current)
         let changes = news.flatMap { $0.groups.flatMap(\.items) }
-        guard let first = news.first?.highlights.first?.title ?? changes.first else { return nil }
+        guard let first = news.flatMap(\.highlights).first?.title ?? changes.first else { return nil }
         return Announcement(version: current, since: lastSeen, headline: changes.count > 1 ? "\(first) · and \(changes.count - 1) more" : first)
     }
 }

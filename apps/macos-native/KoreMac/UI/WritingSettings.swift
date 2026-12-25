@@ -33,7 +33,7 @@ private struct EditorSettings: View {
             SettingsSwitch("Bullet after a heading", isOn: $bulletAfterHeading)
             SettingsSwitch("Check spelling", isOn: $spellCheck)
             SettingsSwitch("Smooth cursor", isOn: $smoothCaret)
-            SettingsSwitch("Show who wrote each line", "When off, an agent’s lines stay tinted for one day.", isOn: $lineAuthors)
+            SettingsSwitch("Show who wrote each line", "When off, an agent’s mark leaves after a day.", isOn: $lineAuthors)
         }
         .onChange(of: marks) { MacAppearance.changed() }
         .onChange(of: lineAuthors) { MacAppearance.changed() }

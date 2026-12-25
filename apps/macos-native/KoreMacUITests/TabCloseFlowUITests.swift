@@ -61,6 +61,8 @@ final class TabCloseFlowUITests: KoreFlowTestCase {
         expectCount(tabs, 1, "⌘W closes the tab")
         XCTAssertTrue(app.windows.firstMatch.exists, "the window stays")
         shot(app, "tab-close-keys")
+        app.typeKey("w", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.windows.firstMatch.waitForNonExistence(timeout: 5), "⇧⌘W closes the window")
     }
 
     private func expectCount(_ query: XCUIElementQuery, _ count: Int, _ step: String) {

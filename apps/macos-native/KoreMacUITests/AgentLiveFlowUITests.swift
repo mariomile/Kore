@@ -43,7 +43,7 @@ final class AgentLiveFlowUITests: KoreFlowTestCase {
         let app = launch(["-kore.mac.theme", "light", "-kore.mac.sidebarTabs", "NO", "-KoreFullMotion", "YES"])
         callAgent(app, in: "Agentink flow")
         let mark = element(app, "agent.mark")
-        XCTAssertTrue(mark.waitForExistence(timeout: 15), "the agent's mark follows its last line")
+        XCTAssertTrue(mark.waitForExistence(timeout: 15), "the agent's mark is on its lines")
         shot(app, "agent-ink-light")
         let capsule = element(app, "agent.capsule")
         XCTAssertTrue(capsule.waitForExistence(timeout: 5), "a capsule says who is at work")

@@ -162,6 +162,10 @@ final class PostBlockTests: XCTestCase {
         let edit = PostBlock.Edit(range: at, text: "\nH", caret: at.location + 2)
         XCTAssertEqual(PostBlock.change(at, typing: "H", caret: at, in: text), .edit(edit))
         XCTAssertNil(PostBlock.change(at, typing: "\n", caret: at, in: text))
+        for (note, lines) in [("P\n^\nmore", "\nH\n"), ("P\n^\n- one", "\nH"), ("P\n^\n\nmore", "\nH\n")] {
+            let (tight, line) = parse(note)
+            XCTAssertEqual(PostBlock.change(line, typing: "H", caret: line, in: tight), .edit(.init(range: line, text: lines, caret: line.location + 2)), "what is under it: \(note)")
+        }
         let (under, bar) = parse("P\n\n^")
         XCTAssertNil(PostBlock.change(bar, typing: "H", caret: bar, in: under), "a break is there")
     }

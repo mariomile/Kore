@@ -123,7 +123,7 @@ enum EditorStillness {
         for (rule, all) in broken.sorted(by: { $0.key < $1.key }) {
             // The log holds every one, the failure the first few.
             for line in all { print("stillness, \(rule): \(line)") }
-            XCTFail("\(rule): broken \(all.count) times in \(tried) places\n" + all.prefix(40).joined(separator: "\n"))
+            XCTFail("\(rule): broken \(all.count) times in \(tried) places: " + all.prefix(40).joined(separator: " · "))
         }
     }
 }

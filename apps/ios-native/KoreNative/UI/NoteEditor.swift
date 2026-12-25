@@ -446,6 +446,9 @@ struct NoteEditor: UIViewRepresentable {
         }
         view.keyboardDismissMode = .interactive
         view.alwaysBounceVertical = true
+        // Kore draws the fade under its own bottom bar. The system's edge would
+        // paint a white band there, from the bar's top down.
+        view.bottomEdgeEffect.isHidden = true
         view.autocorrectionType = EditorPrefs.autocorrect ? .default : .no
         view.spellCheckingType = EditorPrefs.spellCheck ? .default : .no
         view.useSmoothCaret(EditorPrefs.smoothCaret)

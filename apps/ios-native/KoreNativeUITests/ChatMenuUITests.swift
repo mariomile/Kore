@@ -23,8 +23,9 @@ final class ChatMenuUITests: XCTestCase {
     private var chats: XCUIElement { app.buttons["Chats"].firstMatch }
     private var title: XCUIElement { app.staticTexts["Chats"].firstMatch }
 
+    /// In the list: the open chat's header carries its title too.
     private func row(_ words: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        app.scrollViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
     private func pick(_ action: String, on words: String) {

@@ -81,7 +81,7 @@ private struct ColumnEdge: View {
     var body: some View {
         Color.clear
             .frame(width: 7)
-            .overlay(alignment: .trailing) { Capsule().fill(MacTokens.accent).frame(width: 2).opacity(dragging?.key == column.id ? 1 : 0) }
+            .decoration(alignment: .trailing) { Capsule().fill(MacTokens.accent).frame(width: 2).opacity(dragging?.key == column.id ? 1 : 0) }
             // Inside the column's own end, so the next header's words never take its clicks.
             .contentShape(Rectangle())
             .pointerStyle(.columnResize)
@@ -143,7 +143,7 @@ struct ColumnMenu: View {
         ForEach([true, false], id: \.self) { ascending in
             let sort = ViewSort(key: key, ascending: ascending)
             Toggle(isOn: Binding(get: { sorts.contains(sort) }, set: { _ in columns.sort(sorts == [sort] ? [] : [sort]) })) {
-                Label(columns.words(property, ascending), image: ascending ? "ArrowUp" : "ArrowDown")
+                Label(columns.words(property, ascending), image: ascending ? "ArrowUp" : "ArrowDown").menuIcon()
             }
         }
         if !sorts.isEmpty, !sorts.contains(where: { $0.key == key }) {
@@ -157,9 +157,9 @@ struct ColumnMenu: View {
             Divider()
             Menu {
                 FilterChoices(property: property, values: columns.choices[property.key] ?? property.options) { filter in columns.change { if !$0.filters.contains(filter) { $0.filters.append(filter) } } }
-            } label: { Label("Filter by \(property.name)", image: "Sym-filter") }
+            } label: { Label("Filter by \(property.name)", image: "Sym-filter").menuIcon() }
             if TypeLens.tableGroupable.contains(property.type) {
-                Button { columns.change { $0.tableGroup = property.key } } label: { Label("Group by \(property.name)", image: "Layers") }
+                Button { columns.change { $0.tableGroup = property.key } } label: { Label("Group by \(property.name)", image: "Layers").menuIcon() }
             }
         }
         Divider()
@@ -167,8 +167,8 @@ struct ColumnMenu: View {
         if !state.frozen.isEmpty { Button("Unfreeze columns") { state.setFrozen("") } }
         if let property {
             Divider()
-            Button { state.setHidden(state.hidden + [property.key]) } label: { Label("Hide", image: "EyeClosed") }
-            Button { session.editingType = EditingType(tag: columns.tag) } label: { Label("Edit property…", image: "Settings") }
+            Button { state.setHidden(state.hidden + [property.key]) } label: { Label("Hide", image: "EyeClosed").menuIcon() }
+            Button { session.editingType = EditingType(tag: columns.tag) } label: { Label("Edit property…", image: "Settings").menuIcon() }
         }
     }
 }

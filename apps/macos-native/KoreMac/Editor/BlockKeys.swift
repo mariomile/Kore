@@ -88,7 +88,8 @@ extension EditorSession {
         view.undoManager?.beginUndoGrouping()
         let edits = filled.map { line in
             let retyped = BlockOps.retyped(line, prefix: prefix, keepIndent: keepIndent, in: text)
-            return BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
+            return sel.length == 0 ? BlockGaps.retyping(retyped.range, with: retyped.replacement, caret: sel.location, in: text)
+                : BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
         }
         var delta = 0
         for edit in edits.reversed() where replace(edit.range, with: edit.text) {
@@ -97,9 +98,7 @@ extension EditorSession {
         renumber(around: edits[0].range.location)
         view.undoManager?.endUndoGrouping()
         if sel.length == 0 {
-            // The caret keeps its place in the words, never inside the marker.
-            let moved = sel.location + (edits[0].text as NSString).length - edits[0].range.length
-            view.setSelectedRange(NSRange(location: max(edits[0].caret, moved), length: 0))
+            view.setSelectedRange(NSRange(location: edits[0].caret, length: 0))
         } else {
             let start = edits[0].range.location
             view.setSelectedRange(NSRange(location: start, length: max(0, NSMaxRange(sel) + delta - start)))

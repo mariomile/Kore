@@ -112,8 +112,6 @@ final class MacSession {
     var quickOpenSeed: String?
     /// The What's new sheet, from About Kore or the Help menu.
     var showsWhatsNew = false
-    /// This launch is a new version's first: the sidebar shows its update card.
-    var justUpdated = false
     /// Help > Keyboard Shortcuts, and the palette's command.
     var showsShortcuts = false
     /// The type editor sheet (Tauri's TagConfigDialog), nil when closed.
@@ -130,6 +128,8 @@ final class MacSession {
     var chatDraft: String?
     /// A dialog or Settings lies over the pages: they take no pointer.
     var isCovered: Bool { dialog != nil || showsSettings }
+    /// Something over the pages has the keyboard: a dialog, Settings or the palette.
+    var keysAreCovered: Bool { isCovered || showsQuickOpen }
     /// The front page's floating actions (CollectionBulk.swift), nil when none.
     var actionBar: KoreActionBarItem?
     /// Settings, a card over the window as in Tauri (⌘,).
@@ -252,7 +252,7 @@ final class MacSession {
         defer { watchKoreApp(); MacSession.current = self }
         // A new version's first launch shows its card at the sidebar's foot
         // (UpdateCard) until What's new is opened on it.
-        justUpdated = WhatsNew.announce() != nil
+        if let update = WhatsNew.announce() { UnreadUpdate.shared.mark(since: update.since) }
         switch LastVault(arguments: ProcessInfo.processInfo.arguments, remembered: UserDefaults.standard.string(forKey: Self.vaultKey)) {
         case .open(let root): open(root, remember: false)
         case .lost(let name): lostVault = name
@@ -979,9 +979,14 @@ final class MacSession {
         }
     }
 
-    /// A row of a notes list: a note opens as a note, a file as its page.
+    /// A row of a notes list: a note opens as a note, a day as its day, a file as its page.
     func openPath(_ path: String) {
-        if !openFile(path) { open(.note(path)) }
+        if !openFile(path) { open(notePage(at: path)) }
+    }
+
+    /// The page of the note at `path`: a daily note's is its day.
+    func notePage(at path: String) -> MacRoute {
+        store?.dailyDate(of: path).map(MacRoute.on) ?? .note(path)
     }
 
     /// ⌥⌘← and ⌥⌘→ on a day page.

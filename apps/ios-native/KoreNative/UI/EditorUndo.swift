@@ -14,7 +14,8 @@ class HistoryTextView: UITextView {
     // Cut, a corrected word, an answer from the AI: a step of its own that
     // gives the selection back.
     override func replace(_ range: UITextRange, withText text: String) {
-        undoing.willReplace()
+        let start = offset(from: beginningOfDocument, to: range.start)
+        undoing.willReplace(NSRange(location: start, length: offset(from: range.start, to: range.end)))
         super.replace(range, withText: text)
     }
 
@@ -32,8 +33,9 @@ class HistoryTextView: UITextView {
 /// nothing here: the history hears of every change from the text itself.
 final class EditorUndo: UndoManager {
     private enum Way { case undo, redo }
-    /// Where a key is: with the delegate, which may write what it does, or left to UIKit.
-    private enum Key { case deciding, left }
+    /// Where a key is: with the delegate, which may write what it does, or
+    /// left to UIKit, which writes over `left`.
+    private enum Key: Equatable { case deciding, left(NSRange) }
 
     let history = TextHistory("")
     private weak var view: HistoryTextView?
@@ -63,15 +65,15 @@ final class EditorUndo: UndoManager {
         history.willType(letters, over: range, selection: view.selectedRange, isComposing: isComposing)
         key = .deciding
         let isLeft = decide()
-        key = .left
-        if isLeft { closeLater() } else { endTurn() }
+        key = .left(range)
+        if !isLeft { endTurn() }
         return isLeft
     }
 
-    /// `textViewDidChange`.
+    /// `textViewDidChange`: a key left to UIKit is written.
     @MainActor
     func textChanged() {
-        if key == .left { endTurn() }
+        if case .left = key { endTurn() }
     }
 
     /// An edit of the editor's own comes next; what one event edits is one step.
@@ -80,14 +82,15 @@ final class EditorUndo: UndoManager {
         guard let view, way == nil, key != .deciding else { return }
         // What nobody announced (a composed word settled) was an event before this one.
         if !willClose { endTurn() }
+        key = nil
         history.willEdit(selection: view.selectedRange)
         closeLater()
     }
 
     /// UIKit replaces words: by a key it told the delegate of, or by itself.
     @MainActor
-    fileprivate func willReplace() {
-        if key == nil { willEdit() }
+    fileprivate func willReplace(_ range: NSRange) {
+        if key != .left(range) { willEdit() }
     }
 
     /// What was written before and what comes next are two steps, also when both read as typing.
@@ -111,15 +114,19 @@ final class EditorUndo: UndoManager {
         history.endTurn(selection: view.selectedRange, isComposing: isComposing)
     }
 
-    /// The event ends with this pass of the run loop.
+    /// The event ends with this pass of the run loop. Not for a key left to
+    /// UIKit and not written yet: the on-screen keyboard asks the delegate in
+    /// one pass and writes in a later one.
     @MainActor
     private func closeLater() {
         guard !willClose else { return }
         willClose = true
         RunLoop.main.perform(inModes: [.common]) { [weak self] in
             MainActor.assumeIsolated {
-                self?.willClose = false
-                self?.endTurn()
+                guard let self else { return }
+                self.willClose = false
+                if case .left = self.key { return }
+                self.endTurn()
             }
         }
     }

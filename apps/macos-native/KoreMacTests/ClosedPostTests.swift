@@ -125,6 +125,35 @@ import XCTest
         XCTAssertEqual(view.post(at: NSPoint(x: card.midX, y: card.minY + 12)), post)
     }
 
+    /// X's logo, top right on the card, is a button of its own on each of two
+    /// posts in a row, and is away while Done has its place.
+    func testTheLogoIsOnEachPost() throws {
+        let view = try editor()
+        for words in ["First", "Second"] {
+            let post = try XCTUnwrap(PostBlock.at(range(words, in: view).location, in: view.string as NSString))
+            let card = try XCTUnwrap(view.postCard(post))
+            // 28 across, 16 from the card's edge, in the middle of a byline 48 tall.
+            let center = NSPoint(x: card.maxX - 30, y: card.minY + MacBlock.postPad + 24)
+            XCTAssertEqual(view.postLogo(at: center), post)
+            XCTAssertNil(view.postLogo(at: NSPoint(x: center.x - 16, y: center.y)))
+            XCTAssertNil(view.postLogo(at: NSPoint(x: center.x, y: card.maxY - 8)))
+            view.hoverLogo(at: center)
+            XCTAssertEqual(view.toolTip, "Open on X")
+            view.hoverLogo(at: nil)
+            XCTAssertNil(view.toolTip)
+            view.editWords(ofPostAt: post.range.location)
+            XCTAssertNil(view.postLogo(at: center), "Done stands there")
+            view.postWords?.finish()
+        }
+    }
+
+    /// A post saved without its day has only the handle: "Post on X" is the
+    /// words of its link, not a day.
+    func testAPostWithoutItsDay() throws {
+        let line = "- **Ada** [@ada](https://x.com/ada) [Post on X](https://x.com/ada/status/2001) [[X posts]]"
+        XCTAssertNil(MacXByline(try XCTUnwrap(EditorSyntax.xBylineParts(line)), avatar: nil).date)
+    }
+
     func testAClickBetweenPostsMakesRoom() throws {
         try clickBetweenPosts(-MacBlock.outer)
     }

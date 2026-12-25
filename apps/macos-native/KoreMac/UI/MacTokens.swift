@@ -73,6 +73,9 @@ enum MacTokens {
 
     /// `--scrim`: black in every theme; its strength is an opacity step.
     static let scrim = Color.black
+    /// The ground a What's new picture stands on; scripts/whats-new.py draws
+    /// the same one into the picture (`STAGE`).
+    static let stage = Color(nsColor: dynamic(c(0xE8E8EB), c(0x27272D)))
     /// Words and icons over a scrim or a picture.
     static let onScrim = Color.white
     static var surface: Color { MacInks.shared.tone(.surface) }
@@ -396,7 +399,12 @@ struct KoreIcon: View {
 extension NSImage {
     /// A Kore icon for AppKit drawing, `size` points square, tinted `color`.
     static func kore(_ name: String, size: CGFloat, color: NSColor) -> NSImage? {
-        guard let vector = NSImage(named: KoreIcon.asset(name, size: size)) else { return nil }
+        tinted(KoreIcon.asset(name, size: size), size: size, color: color)
+    }
+
+    /// The one-colour image `asset`, `size` points square, in `color`.
+    static func tinted(_ asset: String, size: CGFloat, color: NSColor) -> NSImage? {
+        guard let vector = NSImage(named: asset) else { return nil }
         let box = NSSize(width: size, height: size)
         return NSImage(size: box, flipped: false) { rect in
             vector.draw(in: rect)

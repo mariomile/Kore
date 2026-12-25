@@ -48,7 +48,7 @@ private struct AgentCapsule: View {
             .accessibilityLabel("\(agent.agent) \(line)")
             .accessibilityIdentifier("agent.capsule")
             if agent.canUndo {
-                AgentUndoButton(what: "what \(agent.agent) wrote", id: "agent.capsule.undo") {
+                AgentButton(title: "Undo", says: "Undo what \(agent.agent) wrote", id: "agent.capsule.undo") {
                     session.agents.undo(agent.writes, of: agent.agent)
                 }
                 .transition(.opacity)
@@ -58,9 +58,7 @@ private struct AgentCapsule: View {
         .padding(.trailing, agent.canUndo ? MacTokens.space1 : 10)
         .frame(height: 28)
         .background {
-            Capsule().fill(MacTokens.surface)
-                .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-                .overlay { Capsule().strokeBorder(MacTokens.border) }
+            BorderedCapsule(shadow: true)
                 .allowsHitTesting(false)
         }
         .animation(MacTokens.smooth, value: line)
@@ -84,26 +82,42 @@ private struct AgentCapsule: View {
     }
 }
 
-/// Takes back what an agent wrote, from its capsule or its mark in a note.
-struct AgentUndoButton: View {
-    let what: String
+/// The ground of an agent's capsule and of its open mark.
+struct BorderedCapsule: View {
+    var shadow = false
+
+    var body: some View {
+        Capsule().fill(MacTokens.surface)
+            .shadow(color: .black.opacity(shadow ? 0.06 : 0), radius: 2, y: 1)
+            .decoration { Capsule().strokeBorder(MacTokens.border) }
+    }
+}
+
+/// A small pill of an agent's capsule or of its mark in a note.
+struct AgentButton: View {
+    let title: String
+    /// What it does, for VoiceOver.
+    let says: String
     let id: String
-    let undo: () -> Void
+    var isOn = false
+    let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: undo) {
-            Text("Undo")
+        Button(action: action) {
+            Text(title)
                 .font(MacTokens.font(MacTokens.textXs, .medium))
                 .foregroundStyle(MacTokens.text)
+                .fixedSize()
                 .padding(.horizontal, MacTokens.space2)
                 .frame(height: 20)
-                .background(Capsule().fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover).toneFade(hovering))
+                .background(Capsule().fill(hovering || isOn ? MacTokens.surfaceActive : MacTokens.surfaceHover).toneFade(hovering))
                 .contentShape(Capsule())
         }
         .buttonStyle(.korePlain)
         .onPointer { hovering = $0 }
-        .accessibilityLabel("Undo \(what)")
+        .accessibilityLabel(says)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier(id)
     }
 }

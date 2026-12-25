@@ -392,6 +392,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/VaultIndexTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/Fixtures/vault-index.json
+        group: Shared
+        buildPhase: resources
       - path: ../ios-native/KoreNativeTests/ShareInboxTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/XPostNoteTests.swift

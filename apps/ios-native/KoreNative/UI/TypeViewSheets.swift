@@ -270,6 +270,15 @@ struct TypeViewOptionsSheet: View {
                 Section {
                     PageRow(label: "Filter", detail: view.filters.isEmpty ? "None" : "\(view.filters.count)",
                             disabled: properties.isEmpty && view.filters.isEmpty) { path.append(.filter) }
+                    if !embedded, !store.types.building(on: type.key).isEmpty {
+                        Toggle(isOn: Binding(get: { state.ownOnly }, set: { state.ownOnly = $0 })) {
+                            Text("Only #\(type.tag)").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
+                        }
+                        .tint(Color(token: Tokens.accent))
+                        .frame(minHeight: KoreLayout.target)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color(token: Tokens.surface))
+                    }
                     PageRow(label: "Sort", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
                     if !groupChoices.isEmpty {
                         PageRow(label: "Group", detail: groupName) { path.append(.group) }

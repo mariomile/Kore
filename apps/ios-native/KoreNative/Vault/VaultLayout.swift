@@ -147,6 +147,17 @@ extension Vault {
         url.deletingLastPathComponent().appendingPathComponent("." + url.lastPathComponent + ".icloud")
     }
 
+    /// The file an embed in a note of `folder` names: the one beside the
+    /// note, else as `attachmentURL(_:)` finds it.
+    func attachmentURL(_ source: String, beside folder: String) -> URL? {
+        let decoded = source.removingPercentEncoding ?? source
+        if !folder.isEmpty, !decoded.hasPrefix("/"), !decoded.contains(".."), !ImageEmbed.isWeb(source) {
+            let beside = url(for: folder + "/" + decoded)
+            if FileManager.default.fileExists(atPath: beside.path) { return beside }
+        }
+        return attachmentURL(source)
+    }
+
     func attachmentURL(_ source: String) -> URL? {
         var src = source.removingPercentEncoding ?? source
         if src.range(of: #"^[a-z][a-z0-9+.-]*:"#, options: [.regularExpression, .caseInsensitive]) != nil { return nil }

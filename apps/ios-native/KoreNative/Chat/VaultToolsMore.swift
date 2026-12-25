@@ -125,7 +125,11 @@ extension VaultTools {
             throw ToolError.noMatch("This type has no definition yet, so it has no collection. Use list_recent_notes with the type to list its notes instead.")
         }
         var rows: [(summary: NoteSummary, values: [String: FrontmatterValue])] = []
-        for summary in vault.notes(tagged: tag) where !hidden(summary.path) {
+        // A type's collection takes the notes of the types that build on it,
+        // but never through a private definition.
+        let shared = vault.noteTypes().filter { !hidden($0.path) }
+        var seen = Set<String>()
+        for summary in ([tag] + shared.building(on: NoteType.fold(tag))).flatMap(vault.notes(tagged:)) where !hidden(summary.path) && seen.insert(summary.path).inserted {
             guard let text = try? vault.read(summary.path) else { continue }
             rows.append((summary, Dictionary(NoteText.frontmatterValues(text).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })))
             if rows.count >= 500 { break }

@@ -60,7 +60,8 @@ struct VaultTools: Sendable {
     /// what the model reads: a bad input or a failing tool goes back to it as
     /// words, so that it can put it right.
     func answer(_ name: String, input: [String: Any], _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> (text: String, isError: Bool) {
-        out.yield(.began(tool: name))
+        out.yield(.began(name, input: input))
+        defer { out.yield(.ended) }
         let work = Task.detached(priority: .userInitiated) { () -> Result<Output, Error> in
             do {
                 if let pages, PageTools.names.contains(name) { return .success(try await pages.run(name, input: input)) }
@@ -71,8 +72,7 @@ struct VaultTools: Sendable {
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         switch result {
         case .success(let output):
-            out.yield(.activity(output.activity))
-            output.wrote.forEach { out.yield(.wrote($0)) }
+            out.report(output)
             return (output.text, false)
         case .failure(let error):
             // A page sent back for a fix is still being made.
@@ -173,6 +173,10 @@ struct VaultTools: Sendable {
                       activity: ToolActivity(tool: "list_daily_notes", summary: days == 1 ? "Read today's note" : "Read the last \(days) daily notes", paths: paths))
     }
 
+    /// The tools that answer from many notes without saying which: a page
+    /// tells the model what it shows.
+    static let unnamedSources = PageTools.writes.union(["list_tags"])
+
     func tags() -> Output {
         // A cloud model must not learn tags that live only in private notes.
         let found = vault.tags(excludingPrivate: !allowPrivate)
@@ -188,8 +192,10 @@ struct VaultTools: Sendable {
             known[task.notePath] = isHidden
             return !isHidden
         }.prefix(limit)
+        var seen = Set<String>()
+        let paths = found.map(\.notePath).filter { seen.insert($0).inserted }
         let text = found.map { "- \($0.raw.prefix(3)) \(Self.listed($0)) (in \($0.noteTitle), path: \($0.notePath))" }.joined(separator: "\n")
-        return Output(text: text.isEmpty ? "No open tasks." : text, activity: ToolActivity(tool: "list_tasks", summary: "Looked at open tasks"))
+        return Output(text: text.isEmpty ? "No open tasks." : text, activity: ToolActivity(tool: "list_tasks", summary: "Looked at open tasks", paths: paths))
     }
 
     // MARK: Writing

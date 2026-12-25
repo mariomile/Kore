@@ -116,9 +116,9 @@ struct LivePageScreen: View {
 private extension LivePageDocument {
     /// The button that puts back the version before; nil when there is none.
     @MainActor func wayBack(_ label: String, in store: VaultStore) -> (label: String, run: () -> Void)? {
-        guard let before else { return nil }
+        guard before != nil else { return nil }
         return (label, {
-            do { try store.writeLivePage(before, to: path) } catch { Operations.shared.fail("Bringing back the page", error.localizedDescription) }
+            do { try store.bringBackLivePage(self) } catch { Operations.shared.fail("Bringing back the page", error.localizedDescription) }
         })
     }
 }

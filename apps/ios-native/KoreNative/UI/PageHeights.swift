@@ -122,6 +122,24 @@ struct PageHeights {
         return (first..<last, NSRange(location: start, length: count))
     }
 
+    /// The paragraphs from `offset` to the text's end that wait to be measured,
+    /// with any between them; nil when none does, or when the end is more than
+    /// `limit` characters on.
+    func unmeasured(after offset: Int, within limit: Int) -> (rows: Range<Int>, characters: NSRange)? {
+        guard hasUnmeasured, length - offset <= limit else { return nil }
+        var index = rows.count, start = length
+        var first: (row: Int, start: Int)?, last: (row: Int, end: Int)?
+        while index > 0, start - rows[index - 1].length >= offset {
+            index -= 1
+            start -= rows[index].length
+            guard !rows[index].measured else { continue }
+            first = (index, start)
+            if last == nil { last = (index + 1, start + rows[index].length) }
+        }
+        guard let first, let last else { return nil }
+        return (first.row..<last.row, NSRange(location: first.start, length: last.end - first.start))
+    }
+
     mutating func measured(_ range: Range<Int>, _ heights: [CGFloat]) {
         for (i, height) in zip(range, heights) {
             total += height - rows[i].height

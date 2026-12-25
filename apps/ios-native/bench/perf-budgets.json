@@ -140,6 +140,12 @@
       "budget": 0,
       "target": 0
     },
+    "dailyPostTypeDropped": {
+      "label": "Daily, typing right under a saved post, frames missed",
+      "unit": "frames",
+      "budget": 3,
+      "target": 0
+    },
     "memoryIdleMb": {
       "label": "Memory, idle after launch",
       "unit": "MB",
@@ -149,6 +155,11 @@
       "label": "Memory, peak during the session",
       "unit": "MB",
       "budget": 103.5
+    },
+    "memoryTablePeakMb": {
+      "label": "Memory, peak in a table of 600 rows",
+      "unit": "MB",
+      "budget": 129
     },
     "cpuIdlePct": {
       "label": "CPU, 10 s idle after launch",

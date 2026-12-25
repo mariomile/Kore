@@ -83,12 +83,6 @@ struct PageTools: Sendable {
         }
     }
 
-    /// The whole page a guide ends with.
-    static func example(in guide: String) -> String? {
-        guard let start = guide.range(of: "```html\n<!doctype html>"), let end = guide.range(of: "\n```", range: start.upperBound..<guide.endIndex) else { return nil }
-        return guide[start.lowerBound..<end.lowerBound].replacingOccurrences(of: "```html\n", with: "")
-    }
-
     // MARK: Writing
 
     private func make(_ html: String) async throws -> VaultTools.Output {

@@ -13,7 +13,7 @@ struct LivePageQuestionCard: View {
             Text(question.title).font(.kore(.headline)).foregroundStyle(Color(token: Tokens.text))
             Text(question.text).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
             Button { answer(true) } label: {
-                KorePillLabel(title: question.yes, kind: .primary, isWide: true)
+                KorePillLabel(title: question.yes, kind: .primary, fullWidth: true)
             }
             .buttonStyle(PressScaleStyle())
             .padding(.top, Tokens.space4)

@@ -7,6 +7,15 @@ typealias FoldView = NSView
 typealias FoldView = UIView
 #endif
 
+extension FoldPlace {
+    /// The header's rows keep the pace of the text under them (`FoldMotion`);
+    /// a list at the foot is quicker, and still under Reduce Motion.
+    func animation(reduceMotion: Bool) -> Animation? {
+        guard self != .header else { return .koreSmooth.reduced(reduceMotion) }
+        return reduceMotion ? nil : .koreGlide
+    }
+}
+
 /// How a section of a page opens and closes: the properties under the title.
 ///
 /// The page is laid out for the section's new height at once, in the frame of
@@ -104,6 +113,13 @@ extension CALayer {
     }
 
     private static let settleKey = "kore.settle."
+    private var settleKeys: [String] { animationKeys()?.filter { $0.hasPrefix(Self.settleKey) } ?? [] }
     /// A spring of `settle` still moves this layer.
-    var isSettling: Bool { animationKeys()?.contains { $0.hasPrefix(Self.settleKey) } == true }
+    var isSettling: Bool { !settleKeys.isEmpty }
+
+    /// How far down from its place the springs show the layer now.
+    var settlingOffset: CGFloat { isSettling ? (presentation()?.position.y ?? position.y) - position.y : 0 }
+
+    /// Drops the springs: the layer is in its place.
+    func stopSettling() { settleKeys.forEach(removeAnimation) }
 }

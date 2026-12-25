@@ -43,8 +43,8 @@ final class CloudSafetyFlowTests: XCTestCase {
 
         try deleteInCloud(Array(names.prefix(25)))
         syncNow()
-        detail(contains: "deleting 25 of")
-        XCTAssertTrue(app.otherElements["sync-held-paths"].firstMatch.exists || app.staticTexts["Notes/Note 01.md"].exists, "the held notes are listed")
+        held(contains: "25 of")
+        XCTAssertTrue(app.otherElements["sync-held-paths"].firstMatch.exists || app.staticTexts["Note 01, Notes"].exists, "the held notes are listed")
         XCTAssertEqual(onDisk(), 60, "nothing left this iPhone before the yes")
         shot("2-incoming-paused")
 
@@ -57,7 +57,7 @@ final class CloudSafetyFlowTests: XCTestCase {
 
         try deleteInCloud(Array(names[25..<50]))
         syncNow()
-        detail(contains: "deleting 25 of")
+        held(contains: "25 of")
         XCTAssertEqual(onDisk(), 35, "the first yes covered only the notes it showed")
         shot("4-second-wave-paused")
     }
@@ -85,19 +85,17 @@ final class CloudSafetyFlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Sync"].exists)
     }
 
-    /// Kore Cloud's own "Sync now", below the status.
+    /// "Sync now", beside the status at the top of the page.
     private func syncNow() {
         let button = app.buttons["Sync now"].firstMatch
-        if !button.isHittable { app.swipeUp() }
+        if !button.isHittable { app.swipeDown() }
         button.tap()
-        app.swipeDown()
     }
 
-    private func detail(contains text: String) {
-        let detail = app.staticTexts["sync-detail"]
-        XCTAssertTrue(detail.waitForExistence(timeout: 20))
-        expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: detail)
-        waitForExpectations(timeout: 40)
+    /// The label over the notes that wait for a yes.
+    private func held(contains text: String) {
+        let label = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS 'would be deleted'", text)).firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 40), "\(text) notes wait for a yes")
     }
 
     private func shot(_ tag: String) {

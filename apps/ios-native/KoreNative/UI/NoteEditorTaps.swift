@@ -76,6 +76,7 @@ extension NoteEditor.Coordinator {
             textView.typingAttributes = styler.baseAttributes
         }
         if let substitution, textView.selectedRange != NSRange(location: NSMaxRange(substitution.range), length: 0) { self.substitution = nil }
+        if let openedLine, caretLine(textView.textStorage.string as NSString, textView.selectedRange.location).location != openedLine.line { self.openedLine = nil }
         (textView as? NoteTextView)?.updateCaret()
         (textView as? NoteTextView)?.selectionDisplay.selectionChanged()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
@@ -87,7 +88,7 @@ extension NoteEditor.Coordinator {
             bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
         }
         guard textView.isFirstResponder else { return }
-        if keepOutOfPosts(textView) { return }
+        if keepOutOfProperties(textView) || keepOutOfPosts(textView) { return }
         CaretMemory.remember(textView.selectedRange, for: path)
         // The caret never rests inside a hidden list marker.
         let selection = textView.selectedRange
@@ -99,7 +100,7 @@ extension NoteEditor.Coordinator {
             let movedEnd = selection.location == last.location
             let edge = movedEnd ? end : selection.location
             let previous = movedEnd ? NSMaxRange(last) : last.location
-            if let marker = listMarker(around: edge, in: textView, listsOnly: true), edge > marker.location, edge < NSMaxRange(marker) {
+            if let marker = listMarker(around: edge, in: textView), edge > marker.location, edge < NSMaxRange(marker) {
                 let snapped = edge >= previous ? NSMaxRange(marker) : marker.location
                 let next = movedEnd
                     ? NSRange(location: selection.location, length: snapped - selection.location)
@@ -111,7 +112,7 @@ extension NoteEditor.Coordinator {
                 }
             }
         }
-        if selection.length == 0, let marker = listMarker(around: selection.location, in: textView, listsOnly: true),
+        if selection.length == 0, let marker = listMarker(around: selection.location, in: textView),
            selection.location < NSMaxRange(marker), selection.location >= marker.location {
             textView.selectedRange = NSRange(location: NSMaxRange(marker), length: 0)
             return
@@ -138,7 +139,19 @@ extension NoteEditor.Coordinator {
     func textViewDidBeginEditing(_ textView: UITextView) {
         PerfBench.enter()
         defer { PerfBench.leave() }
+        if keepOutOfProperties(textView) { return }
         moveCaret(to: textView.selectedRange.location, in: textView)
+    }
+
+    /// The caret and a selection's edges stay in the text: the properties
+    /// above it are not drawn there. True when it moved them. Not while Undo
+    /// or Redo runs: UIKit puts text back at the selection it sets.
+    private func keepOutOfProperties(_ view: UITextView) -> Bool {
+        let proposed = view.selectedRange
+        guard view.markedTextRange == nil, let start = styler.textStart, proposed.location < start else { return false }
+        if let undo = view.undoManager, undo.isUndoing || undo.isRedoing { return false }
+        view.selectedRange = NSRange(location: start, length: max(NSMaxRange(proposed), start) - start)
+        return true
     }
 
     /// The note's sections, read again when nobody is typing (the bar names
@@ -205,7 +218,7 @@ extension NoteEditor.Coordinator {
         // caret moved between them (an empty heading's `# ` stayed
         // collapsed under the caret, a blank line kept its 2 pt height).
         if let old, caretLine(text, old) == caretLine(text, offset) { return }
-        styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
+        styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 }, apart: true)
         // A page or a formula shows its source under the caret, its card without it.
         web?.textChanged()
         inkMarks?.shownChanged()
@@ -420,7 +433,7 @@ extension NoteEditor.Coordinator {
             zoomBlock(at: start)
             return
         }
-        guard let box = checkbox(at: point, in: view) else { return }
+        guard view.isEditable, let box = checkbox(at: point, in: view) else { return }
         let checked = setDone(box, in: view)
         (view as? NoteTextView)?.animateTick(at: (view.textStorage.string as NSString).lineRange(for: box).location)
         if checked {
@@ -469,16 +482,12 @@ extension NoteEditor.Coordinator {
         guard let view = textView, let line = taggedLine, NSMaxRange(line) <= view.textStorage.length else { return }
         let text = view.textStorage.string as NSString
         let converted = TagLineConversion.convert(line: text.substring(with: line), tag: tag)
-        guard let created = try? vault.createLinkedNote(titled: converted.title) else {
+        guard let created = try? tools.createLinkedNote(titled: converted.title) else {
             Haptics.notify(.error)
             return
         }
         // The tag lives in the new note's Type field, never as a body line.
-        if let source = try? vault.read(created) {
-            let tagged = NoteText.settingProperty(source, key: "tags", value: .list([tag]))
-            try? tagged.write(to: vault.url(for: created), atomically: true, encoding: .utf8)
-            Vault.wrote(vault.url(for: created))
-        }
+        _ = try? tools.edit(created) { NoteText.settingProperty($0, key: "tags", value: .list([tag])) }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
         // A name already taken got a numbered file: the link names the file.
         let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -489,5 +498,14 @@ extension NoteEditor.Coordinator {
         Haptics.notify(.success)
         flush()
         onOpenLink(target)
+    }
+
+    /// The `- `, or `- [ ] `, the line at `offset` starts with, its indent included.
+    private func listMarker(around offset: Int, in view: UITextView) -> NSRange? {
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return nil }
+        let line = text.lineRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
+        let marker = text.range(of: #"^\s*[-*+] ("# + NoteMarks.box + #" )?"#, options: .regularExpression, range: line)
+        return marker.location == NSNotFound ? nil : marker
     }
 }

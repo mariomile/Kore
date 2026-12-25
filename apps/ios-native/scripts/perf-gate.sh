@@ -13,7 +13,9 @@
 # CPU; a tap into a note until its caret shows, first keyboard and later
 # ones, with the share of Kore's own code; then, on a Daily full of saved posts (bench/make-days-vault.py), the
 # frames missed swiping between days, scrolling and typing in one: none may
-# be. Fails when a median is over its budget in bench/perf-budgets.json.
+# be. Words begun right under a saved post have a budget of their own: the
+# keyboard draws its keys again there. Fails when a median is over its budget
+# in bench/perf-budgets.json.
 # Over budget once, it measures the last build that passed the gate, then this
 # one again, and keeps the better median. Still over, it measures that last
 # build a second time: a timing over budget there too, and at most 5% slower
@@ -55,6 +57,8 @@ app_pid() { xcrun simctl spawn "$D" launchctl list 2>/dev/null | awk '/UIKitAppl
 # Cumulative CPU seconds of a host pid.
 cpu_s() { ps -o time= -p "$1" 2>/dev/null | awk -F: '{ if (NF==3) print $1*3600+$2*60+$3; else print $1*60+$2 }'; }
 fp_mb() { footprint -p "$1" 2>/dev/null | sed -nE 's/.*[Ff]ootprint: ([0-9.]+) (KB|MB|GB).*/\1 \2/p' | head -1 | awk '{v=$1; if($2=="KB")v/=1024; if($2=="GB")v*=1024; print v}'; }
+# The footprint of pid $1 twice a second into $2, until it quits.
+watch_memory() { (while kill -0 "$1" 2>/dev/null; do fp_mb "$1"; sleep 0.5; done > "$2" 2>/dev/null &); }
 # Waits up to $2 seconds for a line matching $1 in the console after byte $3.
 wait_for() {
   for _ in $(seq 1 $(($2 * 4))); do
@@ -157,7 +161,7 @@ measure() { # measure <out.json>
   fp_mb "$pid" > "$work/mem-idle.txt"
   c0=$(cpu_s "$pid"); sleep 10; c1=$(cpu_s "$pid")
   echo "$c0 $c1" > "$work/cpu-idle.txt"
-  (while kill -0 "$pid" 2>/dev/null; do fp_mb "$pid"; sleep 0.5; done > "$work/mem-watch.txt" 2>/dev/null &)
+  watch_memory "$pid" "$work/mem-watch.txt"
 
   : > "$work/open.txt"
   for i in 1 2 3 4 5; do
@@ -188,22 +192,6 @@ measure() { # measure <out.json>
     values keystroke_work "$b" | sed 's/^/keystroke_work /'; } > "$work/type.txt"
   sleep 1.5
 
-  # The same in a table of 600 rows whose words wrap in their columns.
-  b=$(size)
-  link "korenative://open?path=Long/Long%20table.md"
-  wait_for "note_open_frame" 10 "$b" || say "open table: no line"
-  echo "table $(values note_open_frame "$b" | head -1)" >> "$work/open.txt"
-  sleep 2.7
-  : > "$work/table.txt"
-  for what in "scroll&secs=4" "type&n=60"; do
-    b=$(size)
-    link "korenative://bench?do=$what"
-    wait_for "bench_done" 30 "$b" || say "table $what: no result"
-    for m in scroll_frame_p95 scroll_stall_max type_frame_p95 type_stall_max; do echo "$m $(values $m "$b" | head -1)"; done >> "$work/table.txt"
-    values keystroke_work "$b" | sed 's/^/keystroke_work /' >> "$work/table.txt"
-    sleep 1.5
-  done
-
   # Global search: the first query opens the sheet and is not counted. Results
   # land on one frame or the next (24 or 38 ms), so it takes 64 for a steady
   # median: with 8 the same build came out on either side of the budget.
@@ -232,6 +220,39 @@ measure() { # measure <out.json>
   pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
   xcrun simctl terminate "$D" "$ID" 2>/dev/null
   cp "$console" "$work/session-console.log"
+
+  # A table of 600 rows whose words wrap in their columns: opened, scrolled and
+  # typed in, in a launch of its own with a memory budget of its own (Mario,
+  # 2026-12-23): the session's was measured without it.
+  sleep 2
+  : > "$console"
+  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
+  wait_for launch_to_list 40 0 || { echo "perf: the table did not launch" >&2; exit 1; }
+  sleep 8
+  pid=$(app_pid)
+  watch_memory "$pid" "$work/mem-table.txt"
+  # A small note first: what the first note of a launch costs is not the table's.
+  b=$(size)
+  link "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$small")"
+  wait_for "note_open_frame" 10 "$b" || say "open before the table: no line"
+  sleep 1.2
+  b=$(size)
+  link "korenative://open?path=Long/Long%20table.md"
+  wait_for "note_open_frame" 10 "$b" || say "open table: no line"
+  echo "table $(values note_open_frame "$b" | head -1)" >> "$work/open.txt"
+  sleep 2.7
+  : > "$work/table.txt"
+  for what in "scroll&secs=4" "type&n=60"; do
+    b=$(size)
+    link "korenative://bench?do=$what"
+    wait_for "bench_done" 30 "$b" || say "table $what: no result"
+    for m in scroll_frame_p95 scroll_stall_max type_frame_p95 type_stall_max; do echo "$m $(values $m "$b" | head -1)"; done >> "$work/table.txt"
+    values keystroke_work "$b" | sed 's/^/keystroke_work /' >> "$work/table.txt"
+    sleep 1.5
+  done
+  pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
+  xcrun simctl terminate "$D" "$ID" 2>/dev/null
+  cp "$console" "$work/table-console.log"
 
   # A tap into a note until its caret shows: the first keyboard of a launch,
   # then five more in each of five launches, for a short and the 300 KB note.
@@ -274,11 +295,12 @@ measure() { # measure <out.json>
   wait_for launch_to_list 40 0 || { echo "perf: Daily did not launch" >&2; exit 1; }
   sleep 8
   for i in 1 2 3; do
-    for what in "days&n=12" "scroll&secs=4" "type&n=60"; do
+    for what in "days&n=12" "scroll&secs=4" "type&n=60" "type&n=60&under=post"; do
       b=$(size)
+      name=""; case "$what" in *under=post) name="post_" ;; esac
       link "korenative://bench?do=$what"
       wait_for "bench_done" 30 "$b" || say "daily $what: no result"
-      tail -c +"$((b + 1))" "$console" | tr -d '\r' | sed -nE 's/.*\[kore-native\] ((days|scroll|type)_(dropped|stall_max)) ([0-9.]+).*/\1 \4/p' >> "$work/daily.txt"
+      tail -c +"$((b + 1))" "$console" | tr -d '\r' | sed -nE 's/.*\[kore-native\] ((days|scroll|type)_(dropped|stall_max)) ([0-9.]+).*/'"$name"'\1 \4/p' >> "$work/daily.txt"
       sleep 1.5
     done
   done
@@ -337,8 +359,10 @@ m = {
     "dailySwipeDropped": med(daily.get("days_dropped", [])),
     "dailyScrollDropped": med(daily.get("scroll_dropped", [])),
     "dailyTypeDropped": med(daily.get("type_dropped", [])),
+    "dailyPostTypeDropped": med(daily.get("post_type_dropped", [])),
     "memoryIdleMb": float(open(f"{work}/mem-idle.txt").read() or 0) or None,
     "memoryPeakMb": float(peak) if peak else None,
+    "memoryTablePeakMb": max((float(line) for line in open(f"{work}/mem-table.txt") if line.strip()), default=None),
     "cpuIdlePct": (c1 - c0) / 10 * 100,
     "cpuTypingSeconds": t1 - t0,
     **{name: med(values) for name, values in focus.items()},

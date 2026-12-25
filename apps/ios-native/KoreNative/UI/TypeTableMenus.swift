@@ -33,7 +33,7 @@ struct TypeViewCommands {
             do {
                 try withAnimation(.koreSnappy) { try state.change(edit) }
             } catch {
-                failed("Couldn't save the view.")
+                failed("Couldn’t save the view.")
             }
         }
         self.filter = filter
@@ -47,49 +47,32 @@ struct TypeViewCommands {
     }
 }
 
-/// A sort's two directions, in the words of the field's kind, the one on ticked.
-struct TypeSortMenu: View {
-    let key: String
-    let kind: String
-    let sort: ViewSort?
-    let commands: TypeViewCommands
-
-    var body: some View {
+/// The menus that change the view.
+@MainActor
+enum TypeViewMenu {
+    /// A sort's two directions, in the words of the field's kind, the one on ticked.
+    static func sort(_ key: String, kind: String, sort: ViewSort?, commands: TypeViewCommands) -> [TypeMenuItem] {
         let words = TypeLens.sortWords(kind)
-        choice(words.ascending, "ArrowUp", ascending: true)
-        choice(words.descending, "ArrowDown", ascending: false)
-    }
-
-    private func choice(_ title: String, _ icon: String, ascending: Bool) -> some View {
-        Toggle(isOn: Binding(get: { sort == ViewSort(key: key, ascending: ascending) },
-                             set: { _ in commands.sort(key, ascending: ascending) })) {
-            Label(title, image: icon)
+        return [(words.ascending, "ArrowUp", true), (words.descending, "ArrowDown", false)].map { title, icon, ascending in
+            TypeMenuItem(title: title, icon: icon, ticked: sort == ViewSort(key: key, ascending: ascending)) { commands.sort(key, ascending: ascending) }
         }
     }
-}
 
-/// A column header's menu: sort, then filter, group by and hide the field.
-struct TypeColumnMenu: View {
-    let property: SchemaProperty
-    let sort: ViewSort?
-    let commands: TypeViewCommands
-
-    var body: some View {
-        Section { TypeSortMenu(key: property.key, kind: property.type, sort: sort, commands: commands) }
-        Section {
-            Button { commands.filter(property) } label: { Label("Filter by \(property.name)", image: "Sym-filter") }
-            if TypeLens.tableGroupable.contains(property.type) {
-                Button { commands.change { $0.tableGroup = property.key } } label: { Label("Group by \(property.name)", image: "Layers") }
-            }
-            Button { commands.hide(property) } label: { Label("Hide", image: "EyeClosed") }
+    /// A column header's: sort, then filter, group by and hide the field.
+    static func column(_ property: SchemaProperty, sort: ViewSort?, commands: TypeViewCommands) -> [[TypeMenuItem]] {
+        var items = [TypeMenuItem(title: "Filter by \(property.name)", icon: "Sym-filter") { commands.filter(property) }]
+        if TypeLens.tableGroupable.contains(property.type) {
+            items.append(TypeMenuItem(title: "Group by \(property.name)", icon: "Layers") { commands.change { $0.tableGroup = property.key } })
         }
+        items.append(TypeMenuItem(title: "Hide", icon: "EyeClosed") { commands.hide(property) })
+        return [Self.sort(property.key, kind: property.type, sort: sort, commands: commands), items]
     }
 }
 
 // MARK: A row's menus
 
-/// One line of a menu on a row, said once for the table, whose menus are
-/// UIKit's, and for the list, whose menus are SwiftUI's.
+/// One line of a menu, said once for the table, whose menus are UIKit's, and
+/// for the list and the view's row, whose menus are SwiftUI's.
 struct TypeMenuItem: Identifiable {
     let title: String
     var icon: String?
@@ -112,11 +95,11 @@ enum TypeRowMenu {
             items.append(TypeMenuItem(title: "Change \(status.name.lowercased())", icon: "Check", sections: options(row, status, actions: actions)))
         }
         items += [
-            TypeMenuItem(title: "Copy Link", icon: "Link") { NoteShare.copyLink(note) },
-            TypeMenuItem(title: "Share", icon: "Share") { actions.share(note) },
-            TypeMenuItem(title: "Move to folder", icon: "FolderMove") { actions.move(note) },
+            TypeMenuItem(title: "Move to…", icon: "FolderMove") { actions.move(note) },
+            TypeMenuItem(title: "Copy link", icon: "Link") { NoteShare.copyLink(note) },
+            TypeMenuItem(title: "Send a copy…", icon: "Share") { actions.share(note) },
         ]
-        return [items, [TypeMenuItem(title: "Delete", icon: "Trash", destructive: true) { actions.delete(note) }]]
+        return [items, [TypeMenuItem(title: "Move to Trash", icon: "Trash", destructive: true) { actions.delete(note) }]]
     }
 
     /// The options of a select field, the current one ticked; picking it
@@ -135,7 +118,7 @@ enum TypeRowMenu {
 }
 
 /// Those lines in a SwiftUI menu.
-private struct TypeMenu: View {
+struct TypeMenu: View {
     let sections: [[TypeMenuItem]]
 
     var body: some View {
@@ -152,14 +135,14 @@ private struct TypeMenuLine: View {
         if !item.sections.isEmpty {
             Menu { TypeMenu(sections: item.sections) } label: { label }
         } else if let ticked = item.ticked {
-            Toggle(item.title, isOn: Binding(get: { ticked }, set: { _ in item.run() }))
+            Toggle(isOn: Binding(get: { ticked }, set: { _ in item.run() })) { label }
         } else {
             Button(role: item.destructive ? .destructive : nil) { item.run() } label: { label }
         }
     }
 
     @ViewBuilder private var label: some View {
-        if let icon = item.icon { Label(item.title, image: icon) } else { Text(item.title) }
+        if let icon = item.icon { MenuLabel(item.title, icon: icon, destructive: item.destructive) } else { Text(item.title) }
     }
 }
 
@@ -170,7 +153,8 @@ extension UIMenu {
     }
 
     private static func element(_ item: TypeMenuItem) -> UIMenuElement {
-        let image = item.icon.flatMap { UIImage.kore($0, size: 20) }
+        // UIKit reads an image's own colour, light and dark included.
+        let image = item.icon.flatMap { UIImage.kore($0, size: 20) }.map { item.destructive ? $0 : $0.withTintColor(Tokens.textSecondary, renderingMode: .alwaysOriginal) }
         if !item.sections.isEmpty { return UIMenu(title: item.title, image: image, children: lines(item.sections).children) }
         return UIAction(title: item.title, image: image, attributes: item.destructive ? .destructive : [], state: item.ticked == true ? .on : .off) { _ in item.run() }
     }

@@ -169,7 +169,7 @@ final class EndToEndTests: XCTestCase {
         let share = safari.buttons["Share"].firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 20), "Share")
         share.tap()
-        let kore = safari.cells["Kore Native"].firstMatch
+        let kore = safari.cells["Kore"].firstMatch
         _ = safari.cells["Copy"].firstMatch.waitForExistence(timeout: 20)
         // The apps are a row that scrolls sideways. The system's sheet gives its
         // cells' frames from its own corner, so the row's height is the screen's.
@@ -178,7 +178,7 @@ final class EndToEndTests: XCTestCase {
             row.withOffset(CGVector(dx: width * 0.85, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: width * 0.25, dy: 0)))
             p(0.8)
         }
-        XCTAssertTrue(kore.exists, "Kore Native in the share sheet")
+        XCTAssertTrue(kore.exists, "Kore in the share sheet")
         let icon = row.withOffset(CGVector(dx: kore.frame.midX + 9, dy: 0))
         icon.tap()
         // A tap while the row still settles from the drag only stops it.
@@ -438,9 +438,9 @@ final class EndToEndTests: XCTestCase {
         let search = springboard.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10), "the widget gallery")
         search.tap()
-        search.typeText("Kore Native")
-        let kore = springboard.cells.matching(NSPredicate(format: "label CONTAINS 'Kore Native'")).firstMatch
-        XCTAssertTrue(kore.waitForExistence(timeout: 10), "Kore Native in the gallery")
+        search.typeText("Kore")
+        let kore = springboard.cells.matching(NSPredicate(format: "label CONTAINS 'Kore'")).firstMatch
+        XCTAssertTrue(kore.waitForExistence(timeout: 10), "Kore in the gallery")
         kore.tap()
         let confirm = springboard.buttons.matching(NSPredicate(format: "label ENDSWITH 'Add Widget'")).firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "the Today widget's page")
@@ -585,7 +585,7 @@ final class EndToEndTests: XCTestCase {
         for tag in ["client", "voice"] { XCTAssertTrue(app.buttons["Tag \(tag)"].firstMatch.exists, tag) }
         p(1)
         shot("typed-tags-open")
-        XCTAssertLessThan(app.buttons["add-property"].firstMatch.frame.minY - app.buttons["Tag client"].firstMatch.frame.maxY, 20, "nothing between the tags and the footer")
+        XCTAssertLessThan(app.buttons["2 empty"].firstMatch.frame.minY - app.buttons["Tag client"].firstMatch.frame.maxY, 20, "nothing between the tags and the quiet line")
     }
 
     func test18APlainNoteShowsItsTags() throws {
@@ -692,8 +692,8 @@ final class EndToEndTests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Swipe source'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8), "back in the list")
         row.swipeLeft()
-        let move = app.buttons["Move"].firstMatch
-        XCTAssertTrue(move.waitForExistence(timeout: 5), "the swipe's Move")
+        let move = app.buttons["Move to…"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 5), "the swipe's Move to")
         shot("swipe-move")
         move.tap()
         let folder = app.buttons["Projects"].firstMatch
@@ -839,14 +839,14 @@ final class EndToEndTests: XCTestCase {
         p(1)
         app.buttons["Daily"].firstMatch.tap()
         p(2)
-        // Where the file is shared from: Settings, About Kore, Timings.
+        // Where the file is shared from: Settings, About Kore, Speed.
         try XCTUnwrap(shown(app.buttons.matching(identifier: "Settings")), "Settings").tap()
-        let about = app.buttons["About Kore"].firstMatch, timings = app.buttons["Timings"].firstMatch
+        let about = app.buttons["About Kore"].firstMatch, speed = app.buttons["Speed"].firstMatch
         XCTAssertTrue(about.waitForExistence(timeout: 8), "Settings opens")
         for _ in 0..<4 where !about.isHittable { app.swipeUp() }
         about.tap()
-        XCTAssertTrue(timings.waitForExistence(timeout: 5), "About Kore opens")
-        timings.tap()
+        XCTAssertTrue(speed.waitForExistence(timeout: 5), "About Kore opens")
+        speed.tap()
         let share = app.buttons["Share speed data"].firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 5) && share.isEnabled, "the speed log can be shared")
         shot("speed-timings")

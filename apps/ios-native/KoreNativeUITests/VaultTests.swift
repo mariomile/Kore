@@ -67,7 +67,7 @@ final class VaultTests: XCTestCase {
     /// The Vault page, through the card on Settings.
     private func openVaultPage() {
         openSettings()
-        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS ' · '")).firstMatch
+        let card = app.buttons["vault-card"].firstMatch
         wait(card, "the vault card")
         card.tap()
         wait(app.navigationBars["Vault"], "the Vault page")
@@ -94,13 +94,13 @@ final class VaultTests: XCTestCase {
 
     func testICloudFirstRun() {
         launch()
-        wait(text(containing: "Start with iCloud sync"), "onboarding")
-        wait(app.buttons["Continue with Atlas"], "the iCloud vault Atlas")
-        wait(app.buttons["Continue with Zeta"], "the iCloud vault Zeta")
+        wait(text(containing: "We found your notes in iCloud Drive"), "onboarding")
+        wait(app.buttons["Atlas"], "the iCloud vault Atlas")
+        wait(app.buttons["Zeta"], "the iCloud vault Zeta")
         p(1)
         shot("onboarding")
 
-        app.buttons["Continue with Atlas"].tap()
+        app.buttons["Atlas"].tap()
         wait(daily, "the app on Atlas")
         p(2)
         shot("daily")
@@ -122,17 +122,18 @@ final class VaultTests: XCTestCase {
         shot("switcher")
 
         // A new vault on this device.
-        app.buttons["new-device-vault"].firstMatch.tap()
+        app.buttons["new-vault"].firstMatch.tap()
         let name = app.textFields["Name"]
         wait(name, "the name field")
-        type("Scratch", in: name)
+        app.buttons["This iPhone"].firstMatch.tap()
+        type("Scratch", in: name, replacing: true)
         p(0.6)
         shot("new-vault")
-        app.buttons["Create"].firstMatch.tap()
+        app.buttons["Create vault"].firstMatch.tap()
         wait(daily, "the app on Scratch")
         p(2)
         openSettings()
-        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Scratch' AND label CONTAINS 'This device'")).firstMatch, "the card: Scratch, This device")
+        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Scratch' AND label CONTAINS 'on this iPhone'")).firstMatch, "the card: Scratch, on this iPhone")
         shot("settings-card-scratch")
         closeSettings()
         shot("daily-scratch")
@@ -145,14 +146,14 @@ final class VaultTests: XCTestCase {
         wait(daily, "the app on Zeta")
         p(2)
         openSettings()
-        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Zeta' AND label CONTAINS '1 notes'")).firstMatch, "the card: Zeta, 1 notes")
+        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Zeta' AND label CONTAINS '1 note'")).firstMatch, "the card: Zeta, 1 note")
         closeSettings()
 
         // Remembered across launches.
         app.terminate()
         launch()
         wait(daily, "the app, with no first run")
-        XCTAssertFalse(text(containing: "Start with iCloud sync").exists, "no onboarding on the second launch")
+        XCTAssertFalse(text(containing: "Welcome to Kore").exists, "no onboarding on the second launch")
         p(2)
         openSettings()
         wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Zeta' AND label CONTAINS 'iCloud Drive'")).firstMatch, "Zeta remembered, in iCloud Drive")
@@ -165,7 +166,7 @@ final class VaultTests: XCTestCase {
         let vault = try XCTUnwrap(env["KORE_VAULT"], "KORE_VAULT")
         launch(["-KoreVaultPath", vault])
         wait(daily, "the app on the launch-path vault")
-        XCTAssertFalse(text(containing: "Start with iCloud sync").exists)
+        XCTAssertFalse(text(containing: "Welcome to Kore").exists)
         openVaultPage()
         shot("vault-page-path")
         openSwitcher()
@@ -176,8 +177,9 @@ final class VaultTests: XCTestCase {
 
     func testDeviceOnlyThenDelete() {
         launch()
-        wait(text(containing: "Start with a vault"), "onboarding")
-        app.buttons["Make a vault on this iPhone"].tap()
+        wait(text(containing: "Welcome to Kore"), "onboarding")
+        shot("first-run")
+        app.buttons["Create vault"].tap()
         wait(daily, "the app on this device")
         p(2)
         openVaultPage()
@@ -186,11 +188,11 @@ final class VaultTests: XCTestCase {
         let field = app.textFields["Vault name"]
         wait(field, "the confirm field")
         XCTAssertFalse(app.buttons["confirm-delete-vault"].firstMatch.isEnabled, "delete waits for the name")
-        type("Vault", in: field)
+        type("Notes", in: field)
         p(0.5)
         shot("delete")
         app.buttons["confirm-delete-vault"].firstMatch.tap()
-        wait(text(containing: "Start with a vault"), "first run again after the delete")
+        wait(text(containing: "Welcome to Kore"), "first run again after the delete")
         p(1)
         shot("onboarding-after-delete")
     }
@@ -199,8 +201,8 @@ final class VaultTests: XCTestCase {
 
     func testOpenFromGitHub() {
         launch()
-        wait(text(containing: "Start with a vault"), "onboarding")
-        app.buttons["Open a vault from GitHub"].tap()
+        wait(text(containing: "Welcome to Kore"), "onboarding")
+        app.buttons["Open from GitHub"].tap()
         let repo = app.textFields["Repository"]
         wait(repo, "the repository field")
 
@@ -233,7 +235,7 @@ final class VaultTests: XCTestCase {
         wait(daily, "the app on the downloaded vault", 30)
         p(2)
         openSettings()
-        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'atlas' AND label CONTAINS 'This device'")).firstMatch, "the card: atlas, This device")
+        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'atlas' AND label CONTAINS 'on this iPhone'")).firstMatch, "the card: atlas, on this iPhone")
         shot("github-opened")
     }
 }

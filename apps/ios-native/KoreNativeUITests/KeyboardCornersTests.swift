@@ -74,8 +74,8 @@ final class KeyboardCornersTests: XCTestCase {
 
     func testProperty() throws {
         try write("---\nkore: tag\nproperties:\n  - name: Site\n    key: site\n    type: text\n---\n# Company\n", to: "tags/company.md")
-        try write("---\ntags: [company]\nsite: example.com\n---\n# Corner shop\n\nA typed note.\n", to: "Notes/Corner shop.md")
-        launch(at: "open?path=Notes/Corner%20shop.md")
+        try write("---\ntags: [company]\nsite: example.com\n---\n# Corner shop\n\nA typed note.\n", to: "Projects/Corner shop.md")
+        launch(at: "open?path=Projects/Corner%20shop.md")
         tap(app.buttons["properties-summary"].firstMatch)
         tap(app.buttons["Site, example.com"].firstMatch)
         checkCorners("property")
@@ -116,11 +116,12 @@ final class KeyboardCornersTests: XCTestCase {
         checkCorners("settings-search")
     }
 
-    /// The key's field is a secure one: its keyboard has no suggestions bar.
+    /// The key's field is a secure one, whose keyboard the picture leaves out:
+    /// there the check reads the sheet's colour where the keyboard stands.
     func testAISettings() {
         launch(at: "settings")
         tap(app.buttons["AI in Kore"].firstMatch)
-        for (row, field) in [("ai-add-provider", "ai-api-key"), ("ai-add-prompt", "ai-prompt-label"), ("ai-system-prompt", "ai-system-prompt-field")] {
+        for (row, field) in [("ai-add-provider", "ai-api-key"), ("ai-system-prompt", "ai-system-prompt-field"), ("ai-add-prompt", "ai-prompt-label")] {
             app.reveal(app.buttons[row].firstMatch)
             tap(app.buttons[row].firstMatch)
             tap(element(field))

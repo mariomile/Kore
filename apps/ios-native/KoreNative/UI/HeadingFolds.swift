@@ -9,18 +9,7 @@ import UIKit
 /// identical headings come before it), so it survives edits elsewhere,
 /// reloads and syncs; renaming a folded heading unfolds it.
 enum HeadingFolds {
-    struct Section: Equatable {
-        /// The heading's line.
-        let line: NSRange
-        /// The lines under it, up to the next heading at its level or above.
-        let body: NSRange
-        let key: String
-        /// A `> [!kind]-` callout: folded until a tap opens it.
-        var startsFolded = false
-
-        /// Folded now: a remembered tap flips how it starts.
-        func isFolded(_ toggled: Set<String>) -> Bool { toggled.contains(key) != startsFolded }
-    }
+    typealias Section = FoldSection
 
     /// The title line's chevron: it folds the note's properties, not its text.
     static let properties = "properties"
@@ -73,52 +62,22 @@ enum HeadingFolds {
     /// The start of a bullet's key: its fold is its marker, not a memory.
     static let listKey = "list:"
 
-    /// Callouts with a fold marker: the head line, the rest of the callout
-    /// as the body. Keyed by kind and title, counted like headings.
+    /// Callouts with a fold sign, fences skipped.
     private static func callouts(_ text: NSString, scan: NoteScan) -> [Section] {
         guard scan.hasCallout else { return [] }
-        var out: [Section] = []
-        var seen: [String: Int] = [:]
         var fenced = false
-        var location = 0
-        for line in scan.lines where line.location >= location {
-            let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
-            if raw.hasPrefix("```") { fenced.toggle(); continue }
-            guard !fenced, raw.contains("[!"),
-                  let m = EditorSyntax.calloutHead.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)),
-                  m.range(at: 2).length == 1,
-                  let callout = EditorSyntax.callout(text, line), callout.first else { continue }
-            let marker = (raw as NSString).substring(with: m.range(at: 2))
-            let base = "callout:" + (raw as NSString).substring(with: m.range(at: 1)).lowercased() + ":" + (raw as NSString).substring(with: m.range(at: 3)).trimmingCharacters(in: .whitespaces)
-            let n = seen[base, default: 0]
-            seen[base] = n + 1
-            let start = NSMaxRange(line)
-            out.append(Section(line: line, body: NSRange(location: start, length: max(0, NSMaxRange(callout.block) - start)), key: "\(base):\(n)", startsFolded: marker == "-"))
-            location = NSMaxRange(callout.block)
+        let heads = scan.lines.filter { line in
+            let raw = text.substring(with: line)
+            if raw.hasPrefix("```") { fenced.toggle(); return false }
+            return !fenced && raw.contains("[!")
         }
-        return out
+        return FoldSection.callouts(in: text, heads: heads)
     }
 
     private static func level(_ line: String) -> Int? {
         let hashes = line.prefix { $0 == "#" }.count
         guard (1...6).contains(hashes), line.dropFirst(hashes).first == " " else { return nil }
         return hashes
-    }
-
-    // MARK: Memory
-
-    private static let storageKey = "kore.headingFolds"
-
-    /// The keys folded in `path`, as last left.
-    static func read(_ path: String) -> Set<String> {
-        let all = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: [String]] ?? [:]
-        return Set(all[path] ?? [])
-    }
-
-    static func write(_ folded: Set<String>, for path: String) {
-        var all = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: [String]] ?? [:]
-        all[path] = folded.isEmpty ? nil : folded.sorted()
-        UserDefaults.standard.set(all, forKey: storageKey)
     }
 }
 
@@ -132,23 +91,25 @@ final class FoldMark: NSObject {
     }
 }
 
-/// An X post's byline as X and Tauri draw it: the round face, the name in
-/// ink over the @handle, the day and an "X posts" pill on the right. Read
-/// from the line Kore writes:
+/// An X post's byline: the round face, the name in ink over the @handle and
+/// the day, and X's logo on the right, the button that opens the post there.
+/// Read from the line Kore writes:
 /// `- ![|40](assets/x-avatar-me.jpg) **Name** [@me](…) [8 Dec 2026](…) [[X posts]]`.
 final class XByline: NSObject {
     let avatar: String?
     let name: String
     let handle: String
+    /// Nil too for a post saved without one.
     let date: String?
-    let pill: String?
-    /// The post's words are open: Done stands where the day and the pill are.
+    /// The post's words are open: Done stands where the logo is.
     var isEditing = false
 
     static let height: CGFloat = 48
     private static let face: CGFloat = 40
+    private static let button: CGFloat = 32
+    private static let mark: CGFloat = 14
     private static let pattern = try! NSRegularExpression(pattern:
-        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\((?:<([^>]+)>|([^)\s]+))\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?\s*(?:\[\[([^\]|]+)(?:\|([^\]]+))?\]\])?"#)
+        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\((?:<([^>]+)>|([^)\s]+))\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?"#)
 
     init?(_ line: String) {
         let ns = line as NSString
@@ -158,15 +119,19 @@ final class XByline: NSObject {
         avatar = group(1) ?? group(2)
         name = group(3) ?? ""
         handle = group(4) ?? ""
-        date = group(5)
-        pill = group(7) ?? group(6)
+        date = group(5).flatMap { $0 == XPostNote.noDay ? nil : $0 }
     }
 
-    func draw(in rect: CGRect, images: EditorImages?, traits: UITraitCollection) {
+    /// The logo's button in a byline drawn in `rect`; nil while Done has its place.
+    func logoButton(in rect: CGRect) -> CGRect? {
+        isEditing ? nil : CGRect(x: rect.maxX - Self.button, y: rect.midY - Self.button / 2, width: Self.button, height: Self.button)
+    }
+
+    /// `showsLogo`: false in a preview, which takes no touches.
+    func draw(in rect: CGRect, showsLogo: Bool, images: EditorImages?, traits: UITraitCollection) {
         let ink = { (c: UIColor) in c.resolvedColor(with: traits) }
-        var x = rect.minX
         // The face, or the author's initials until (or unless) its picture is on disk.
-        let face = CGRect(x: x, y: rect.midY - Self.face / 2, width: Self.face, height: Self.face)
+        let face = CGRect(x: rect.minX, y: rect.midY - Self.face / 2, width: Self.face, height: Self.face)
         let disc = UIBezierPath(ovalIn: face)
         if let avatar, images?.size(avatar) != nil, let image = images?.image(avatar, filling: CGSize(width: Self.face, height: Self.face)) {
             UIGraphicsGetCurrentContext()?.saveGState()
@@ -178,36 +143,20 @@ final class XByline: NSObject {
         } else {
             Initials.drawDisc(Initials.of(name.isEmpty ? String(handle.dropFirst()) : name), in: face, traits: traits)
         }
-        x = face.maxX + Tokens.space3
+        let x = face.maxX + Tokens.space3
 
-        // Tauri's right column: the day over the pill (accent ink one step
-        // above the card), each right-aligned; the name stops short of the wider.
         var right = rect.maxX
-        let dateLabel = date.map { NSAttributedString(string: $0, attributes: [.font: Tokens.inter(13), .foregroundColor: ink(Tokens.textMuted)]) }
-        let pillLabel = pill.map { NSAttributedString(string: $0, attributes: [.font: Tokens.inter(12, .medium), .foregroundColor: ink(Tokens.accent)]) }
-        let dateSize = dateLabel?.size() ?? .zero
-        let pillSize = pillLabel.map { CGSize(width: $0.size().width + 2 * Tokens.space2, height: 20) } ?? .zero
-        let column = max(dateSize.width, pillSize.width)
         if isEditing {
             right -= PostWords.doneWidth + Tokens.space2
-        } else if column > 0, right - column > x + 60 {
-            let gap: CGFloat = dateLabel != nil && pillLabel != nil ? 2 : 0
-            var y = rect.midY - (dateSize.height + gap + pillSize.height) / 2
-            if let dateLabel {
-                dateLabel.draw(at: CGPoint(x: right - dateSize.width, y: y))
-                y += dateSize.height + gap
-            }
-            if let pillLabel {
-                let frame = CGRect(x: right - pillSize.width, y: y, width: pillSize.width, height: pillSize.height)
-                ink(Tokens.surfaceActive).setFill()
-                UIBezierPath(roundedRect: frame, cornerRadius: frame.height / 2).fill()
-                let size = pillLabel.size()
-                pillLabel.draw(at: CGPoint(x: frame.minX + Tokens.space2, y: frame.midY - size.height / 2))
-            }
-            right -= column + Tokens.space2
+        } else if showsLogo, let button = logoButton(in: rect) {
+            ink(Tokens.surfaceActive).setFill()
+            UIBezierPath(ovalIn: button).fill()
+            UIImage.kore("BrandX", size: Self.mark)?.withTintColor(ink(Tokens.text), renderingMode: .alwaysOriginal)
+                .draw(in: button.insetBy(dx: (Self.button - Self.mark) / 2, dy: (Self.button - Self.mark) / 2))
+            right = button.minX - Tokens.space2
         }
 
-        // The name over the handle, cut short before the day.
+        // The name over the handle and the day. A long handle is cut, the day never.
         let truncating = NSMutableParagraphStyle()
         truncating.lineBreakMode = .byTruncatingTail
         let nameFont = Tokens.inter(Tokens.bodySize - 1, .semibold)
@@ -216,7 +165,12 @@ final class XByline: NSObject {
         let top = rect.midY - (nameFont.lineHeight + handleFont.lineHeight) / 2
         NSAttributedString(string: name, attributes: [.font: nameFont, .foregroundColor: ink(Tokens.text), .paragraphStyle: truncating])
             .draw(with: CGRect(x: x, y: top, width: width, height: nameFont.lineHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
-        NSAttributedString(string: handle, attributes: [.font: handleFont, .foregroundColor: ink(Tokens.textMuted), .paragraphStyle: truncating])
-            .draw(with: CGRect(x: x, y: top + nameFont.lineHeight, width: width, height: handleFont.lineHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+        let small: [NSAttributedString.Key: Any] = [.font: handleFont, .foregroundColor: ink(Tokens.textSecondary)]
+        let day = date.map { NSAttributedString(string: " · \($0)", attributes: small) }
+        let dayWidth = (day?.size().width ?? 0).rounded(.up)
+        let label = NSAttributedString(string: handle, attributes: small.merging([.paragraphStyle: truncating]) { $1 })
+        let labelWidth = min(label.size().width.rounded(.up), max(0, width - dayWidth))
+        label.draw(with: CGRect(x: x, y: top + nameFont.lineHeight, width: labelWidth, height: handleFont.lineHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+        day?.draw(at: CGPoint(x: x + labelWidth, y: top + nameFont.lineHeight))
     }
 }

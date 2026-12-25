@@ -132,7 +132,7 @@ private final class CoverPicture {
         images.onPixels = arrived
         read(source, room)
         // A web picture's answer is still to come.
-        if EditorImages.isWeb(source) { missing = false }
+        if ImageEmbed.isWeb(source) { missing = false }
     }
 
     private func read(_ source: String, _ room: CGSize) {

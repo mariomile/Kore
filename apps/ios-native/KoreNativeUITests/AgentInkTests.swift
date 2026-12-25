@@ -2,7 +2,8 @@ import XCTest
 
 /// Agent ink (docs/agent-attribution.md, the Kore Native part): runs an
 /// agent wrote through Kore Cloud show as a "While you were away" card on
-/// today and a mark under the lines they wrote, with Keep, Undo and Why.
+/// today and a quiet mark after the lines they wrote; a tap on it opens the bar
+/// with Keep, Undo and Why.
 /// The runs are seeded (`-KoreAgentInkSeed`, Debug builds) on the CI vault
 /// (ci/make-vault.py): Claude added "Book the dentist" to today, ChatGPT
 /// added an interview task to Project Atlas.
@@ -44,10 +45,10 @@ final class AgentInkTests: XCTestCase {
         for (path, text) in original { try? text.write(toFile: "\(vault)/\(path)", atomically: true, encoding: .utf8) }
     }
 
-    private func launch(_ more: [[String: Any]] = []) {
+    private func launch(today: String = "- [ ] Book the dentist", _ more: [[String: Any]] = []) {
         let seed = NSTemporaryDirectory() + "ink-seed-\(UUID().uuidString).json"
         let runs: [[String: Any]] = [
-            ["path": todayPath, "agent": "Claude", "why": "Logged the dentist call from your inbox", "minutesAgo": 40, "added": "- [ ] Book the dentist"],
+            ["path": todayPath, "agent": "Claude", "why": "Logged the dentist call from your inbox", "minutesAgo": 40, "added": today],
             ["path": "Projects/Project Atlas.md", "agent": "ChatGPT", "why": "Added the interviews you asked for", "minutesAgo": 25, "added": "- [ ] Interview five customers [[\(day(4))]]"],
         ]
         try? JSONSerialization.data(withJSONObject: runs + more).write(to: URL(fileURLWithPath: seed))
@@ -55,20 +56,42 @@ final class AgentInkTests: XCTestCase {
         app.launch()
     }
 
+    private var mark: XCUIElement { app.buttons["agent-ink-mark"].firstMatch }
+    /// A button of the open mark's bar: the away card has a Keep and an Undo too.
+    private func bar(_ name: String) -> XCUIElement { app.otherElements["agent-ink-bar"].firstMatch.buttons["ink-\(name)"].firstMatch }
+
+    private func openMark() {
+        mark.tap()
+        XCTAssertTrue(bar("keep").waitForExistence(timeout: 3), "a tap on the mark opens its bar")
+        p(0.6)
+        barStandsClear()
+    }
+
+    /// The whole bar is above the tab bar, whose capsule goes 4 pt around its buttons.
+    private func barStandsClear() {
+        let bar = app.otherElements["agent-ink-bar"].firstMatch.frame, tabs = app.buttons["Chat"].firstMatch.frame
+        XCTAssertGreaterThan(bar.height, 0, "the bar has a frame")
+        XCTAssertLessThanOrEqual(bar.maxY, tabs.minY - 4, "the bar stands clear of the tab bar")
+    }
+
     func testAwayCardAndMarkWhy() {
         continueAfterFailure = false
         launch()
-        let card = app.otherElements["agent-away-card"].firstMatch
-        XCTAssertTrue(app.staticTexts["ChatGPT edited 1 note. Claude edited 1 note."].firstMatch.waitForExistence(timeout: 10), "the card sums the runs up per agent")
-        _ = card
-        let mark = app.otherElements["agent-ink-mark"].firstMatch
-        XCTAssertTrue(app.buttons["ink-why"].firstMatch.waitForExistence(timeout: 5), "the dentist line wears a mark with Why")
-        _ = mark
+        XCTAssertTrue(app.staticTexts["ChatGPT edited 1 note. Claude edited 1."].firstMatch.waitForExistence(timeout: 10), "the card sums the runs up per agent")
+        XCTAssertTrue(mark.waitForExistence(timeout: 5), "the dentist line wears a mark")
         shot("agent-ink")
-        app.buttons["ink-why"].firstMatch.tap()
+        openMark()
+        XCTAssertTrue(app.staticTexts["agent-ink-who"].firstMatch.label.hasPrefix("Claude"), "the bar says who")
+        shot("agent-ink-open")
+        bar("why").tap()
         XCTAssertTrue(app.staticTexts["\u{201C}Logged the dentist call from your inbox\u{201D}"].firstMatch.waitForExistence(timeout: 2), "Why shows the reason")
         p(0.5)
+        barStandsClear()
         shot("agent-ink-why")
+        // A tap on the page around the lines puts the bar away.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(bar("why").waitForNonExistence(timeout: 2), "a tap on the page closes it")
+        XCTAssertTrue(mark.exists, "and the mark stays")
 
         app.buttons["ink-see-changes"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Project Atlas"].firstMatch.waitForExistence(timeout: 3), "See changes lists the notes")
@@ -79,8 +102,8 @@ final class AgentInkTests: XCTestCase {
         // Keep on the card: the card and the marks go.
         app.buttons["ink-keep"].firstMatch.tap()
         p(1)
-        XCTAssertFalse(app.buttons["ink-why"].firstMatch.exists, "kept runs lose their marks")
-        XCTAssertFalse(app.staticTexts["ChatGPT edited 1 note. Claude edited 1 note."].firstMatch.exists, "and the card")
+        XCTAssertFalse(mark.exists, "kept runs lose their marks")
+        XCTAssertFalse(app.staticTexts["ChatGPT edited 1 note. Claude edited 1."].firstMatch.exists, "and the card")
         XCTAssertTrue(read(todayPath).contains("- [ ] Book the dentist"), "Keep changes no text")
     }
 
@@ -89,26 +112,26 @@ final class AgentInkTests: XCTestCase {
     func testAPropertyAnAgentWroteLeavesTheTitleClear() {
         continueAfterFailure = false
         launch([["path": "Projects/Project Atlas.md", "agent": "Claude", "why": "Tagged it as a project", "minutesAgo": 24, "added": "tags: [project]"]])
-        XCTAssertTrue(app.buttons["ink-why"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(mark.waitForExistence(timeout: 10))
         app.open(URL(string: "korenative://open?path=Projects/Project%20Atlas.md")!)
         XCTAssertTrue(app.buttons["Note actions"].firstMatch.waitForExistence(timeout: 10), "Atlas opened")
         p(1)
         shot("agent-ink-property")
-        let marks = app.buttons.matching(identifier: "ink-why").allElementsBoundByIndex.filter(\.isHittable)
-        XCTAssertEqual(marks.count, 1, "one mark, under the line it wrote")
+        let marks = app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.filter(\.isHittable)
+        XCTAssertEqual(marks.count, 1, "one mark, after the line it wrote")
     }
 
     func testUndoOnTheMarkTakesTheLineOut() {
         continueAfterFailure = false
         launch()
-        XCTAssertTrue(app.buttons["ink-why"].firstMatch.waitForExistence(timeout: 10))
-        // The mark's Undo (the card offers Undo only for a single run).
-        app.buttons["ink-undo"].firstMatch.tap()
+        XCTAssertTrue(mark.waitForExistence(timeout: 10))
+        openMark()
+        bar("undo").tap()
         p(1.5)
         XCTAssertFalse(read(todayPath).contains("Book the dentist"), "Undo put back the text from before the run: \(read(todayPath))")
         XCTAssertTrue(read(todayPath).contains("- [ ] Send the Atlas brief to the team"), "the owner's lines stay")
         XCTAssertTrue(app.staticTexts["ChatGPT edited 1 note."].firstMatch.waitForExistence(timeout: 3), "the card now names the run left")
-        XCTAssertFalse(app.buttons["ink-why"].firstMatch.exists, "no mark left on today")
+        XCTAssertFalse(mark.exists, "no mark left on today")
         shot("agent-ink-undone")
     }
 
@@ -116,16 +139,21 @@ final class AgentInkTests: XCTestCase {
     /// neither, puts the rest back, and says how many lines stayed.
     func testUndoKeepsWhatTheOwnerWroteSinceAndSaysSo() throws {
         continueAfterFailure = false
-        launch()
-        XCTAssertTrue(app.buttons["ink-undo"].firstMatch.waitForExistence(timeout: 10))
-        let before = read(todayPath)
-        try before.replacingOccurrences(of: "- [ ] Book the dentist", with: "- [ ] Book the dentist for Ada\n- [ ] Ask about Friday")
-            .write(toFile: "\(vault)/\(todayPath)", atomically: true, encoding: .utf8)
-        app.buttons["ink-undo"].firstMatch.tap()
+        // Two lines of Claude's, so one is still its own once the other is reworded.
+        let file = "\(vault)/\(todayPath)", wrote = "- [ ] Book the dentist\n- [ ] Confirm the date"
+        try read(todayPath).replacingOccurrences(of: "- [ ] Book the dentist", with: wrote).write(toFile: file, atomically: true, encoding: .utf8)
+        launch(today: wrote)
+        XCTAssertTrue(mark.waitForExistence(timeout: 10))
+        try read(todayPath).replacingOccurrences(of: "- [ ] Book the dentist", with: "- [ ] Book the dentist for Ada\n- [ ] Ask about Friday")
+            .write(toFile: file, atomically: true, encoding: .utf8)
+        p(2)
+        openMark()
+        bar("undo").tap()
         XCTAssertTrue(app.staticTexts["Undone. 2 lines you changed stayed."].firstMatch.waitForExistence(timeout: 3), "the toast counts them")
         shot("agent-ink-undo-kept")
         p(1)
         XCTAssertTrue(read(todayPath).contains("- [ ] Book the dentist for Ada\n- [ ] Ask about Friday"), read(todayPath))
+        XCTAssertFalse(read(todayPath).contains("Confirm the date"), "its own line goes")
         XCTAssertTrue(read(todayPath).contains("- [ ] Send the Atlas brief to the team"), "the other lines stay")
     }
 }

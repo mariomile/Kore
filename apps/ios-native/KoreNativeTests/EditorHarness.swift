@@ -47,6 +47,12 @@ final class EditorHarness {
         Self.spin(0.02)
     }
 
+    /// Gives the page its backlinks as the note's screen does once it has read
+    /// them: set on the chrome alone, the editor takes its own back.
+    func show(backlinks: [Backlink]) {
+        (window.rootViewController as? UIHostingController<NoteEditor>)?.rootView.backlinks = backlinks
+    }
+
     func tearDown() {
         coordinator.flush()
         window.isHidden = true
@@ -78,6 +84,14 @@ final class EditorHarness {
         return all.filter { $0 != path && $0.hasSuffix(".md") }
     }
 
+    /// Another text in the same editor: what was typed is saved first, so no
+    /// late save meets it.
+    func open(_ text: String) throws {
+        save()
+        try text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        reopen()
+    }
+
     /// Saves now and waits for the write, and for the page to hear of it.
     func save() {
         coordinator.flush()
@@ -101,6 +115,16 @@ final class EditorHarness {
 
     // MARK: Acting as the keyboard does
 
+    /// The keyboard on screen asks the delegate, lets the run loop turn, then
+    /// writes; one with real keys does both in one pass.
+    var isOnScreen = false
+
+    private func asks(_ range: NSRange, _ string: String) -> Bool {
+        let isLeft = coordinator.textView(view, shouldChangeTextIn: range, replacementText: string)
+        if isOnScreen { Self.spin(0) }
+        return isLeft
+    }
+
     /// The keyboard asks the delegate before each key (programmatic
     /// insertText does not), and inserts only when it agrees.
     func type(_ string: String) {
@@ -108,13 +132,26 @@ final class EditorHarness {
     }
 
     func key(_ s: String) {
-        if coordinator.textView(view, shouldChangeTextIn: view.selectedRange, replacementText: s) {
+        if asks(view.selectedRange, s) {
             view.insertText(s)
         }
         Self.spin(0)
     }
 
     func ret() { key("\n") }
+
+    /// The keyboard corrects the word before the caret: it asks the editor, then writes.
+    func correct(to word: String) {
+        let caret = view.selectedRange.location
+        let start = (text as NSString).rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards, range: NSRange(location: 0, length: caret))
+        let from = start.location == NSNotFound ? 0 : NSMaxRange(start), range = NSRange(location: from, length: caret - from)
+        if asks(range, word),
+           let first = view.position(from: view.beginningOfDocument, offset: from), let last = view.position(from: first, offset: range.length),
+           let place = view.textRange(from: first, to: last) {
+            view.replace(place, withText: word)
+        }
+        Self.spin(0)
+    }
 
     func backspace(_ n: Int = 1) {
         for _ in 0..<n {
@@ -124,12 +161,27 @@ final class EditorHarness {
                 let ns = text as NSString
                 range = ns.rangeOfComposedCharacterSequence(at: range.location - 1)
             }
-            if coordinator.textView(view, shouldChangeTextIn: range, replacementText: "") {
+            if asks(range, "") {
                 view.deleteBackward()
             }
             Self.spin(0)
         }
     }
+
+    /// The hardware Delete key, which takes what is after the caret.
+    func forwardDelete() {
+        var range = view.selectedRange
+        if range.length == 0 {
+            guard range.location < (text as NSString).length else { return }
+            range = (text as NSString).rangeOfComposedCharacterSequence(at: range.location)
+        }
+        if coordinator.textView(view, shouldChangeTextIn: range, replacementText: "") {
+            view.selectedRange = range
+            view.deleteBackward()
+        }
+        Self.spin(0)
+    }
+
     /// A tap or arrow placing the caret: the view tells its delegate.
     func select(_ range: NSRange) {
         view.selectedRange = range
@@ -199,11 +251,16 @@ final class EditorHarness {
     /// The note opened again from its file.
     func reopen() { coordinator.load(); Self.spin(0.01) }
 
-    /// The lines agent ink has a mark under, in the note's order.
+    /// The agents' marks on the page, top to bottom.
+    var inkMarks: [AgentInkMark] {
+        view.subviews.compactMap { $0 as? AgentInkMark }.sorted { $0.frame.minY < $1.frame.minY }
+    }
+
+    /// The first line of each block that wears an agent's mark, in the note's order.
     var inkedLines: [String] {
         let whole = text as NSString
-        return coordinator.styler.inkPlaces.map {
-            whole.substring(with: whole.lineRange(for: NSRange(location: $0.start, length: 0))).trimmingCharacters(in: .newlines)
+        return inkMarks.compactMap(\.block).map {
+            whole.substring(with: whole.lineRange(for: NSRange(location: $0.range.location, length: 0))).trimmingCharacters(in: .newlines)
         }
     }
 

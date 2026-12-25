@@ -50,6 +50,66 @@ final class SavedPostTests: XCTestCase {
         }
     }
 
+    /// Words pasted in a post or right under it go on a line of their own, and
+    /// Undo gives the note back as it was, however many steps it has.
+    func testUndoTakesBackWordsPastedUnderAPost() throws {
+        let post = byline + "  > Words of the post.\n"
+        for (text, caret) in [(post, (post as NSString).length), (post, (post as NSString).length - 3), (post + "\nAfter it.\n", (post as NSString).length)] {
+            for pasted in ["pasted", "two\nlines"] {
+                let h = try editor(text)
+                defer { h.tearDown() }
+                h.caret(caret)
+                h.paste(pasted)
+                XCTAssertTrue(h.text.hasPrefix(post + "\n" + pasted), "on a line of its own: \(h.marked.debugDescription)")
+                var steps = 0
+                while h.view.undoManager?.canUndo == true, steps < 5 { h.undo(); steps += 1 }
+                XCTAssertEqual(h.text, text, "\(pasted.debugDescription) at \(caret) taken back")
+            }
+        }
+    }
+
+    /// Whatever puts words in or takes them out with the caret in a post, the
+    /// words and the post are both there, and Undo gives the note back.
+    func testWordsAndPostsSurviveEveryWayIn() throws {
+        let post = byline + "  > Words of the post.\n", text = "Above it.\n\n" + post + "\nAfter it.\n"
+        let whole = text as NSString, inside = whole.range(of: "of the post"), after = whole.range(of: "After")
+        let words: [(String, (EditorHarness) -> Void)] = [
+            ("paste", { $0.paste("Hi") }),
+            ("pasted lines", { $0.paste("Hi\nyou") }),
+            ("an address", { $0.paste("https://example.com/Hi") }),
+            ("a key", { $0.key("Hi") }),
+            ("dictation", { $0.view.insertText("Hi") }),
+            ("a drop on the post", { $0.coordinator.drop("Hi", at: inside.location) }),
+        ]
+        let selections: [(String, NSRange)] = [
+            ("caret in it", NSRange(location: inside.location, length: 0)),
+            ("a word of it", inside),
+            ("over its end", NSRange(location: inside.location, length: after.location + 3 - inside.location)),
+            ("over its start", NSRange(location: 3, length: inside.location - 3)),
+        ]
+        for (place, selection) in selections {
+            for (way, write) in words {
+                let h = try editor(text)
+                defer { h.tearDown() }
+                h.select(selection)
+                let before = h.view.selectedRange
+                write(h)
+                XCTAssertTrue(h.text.contains("Hi"), "\(way), \(place): the words are there: \(h.marked.debugDescription)")
+                XCTAssertTrue(h.text.contains(post) || before.length > (post as NSString).length, "\(way), \(place): the post is whole: \(h.marked.debugDescription)")
+                var steps = 0
+                while h.view.undoManager?.canUndo == true, steps < 8 { h.undo(); steps += 1 }
+                XCTAssertEqual(h.text, text, "\(way), \(place): taken back")
+            }
+            let h = try editor(text)
+            defer { h.tearDown() }
+            h.select(selection)
+            h.cut()
+            var steps = 0
+            while h.view.undoManager?.canUndo == true, steps < 8 { h.undo(); steps += 1 }
+            XCTAssertEqual(h.text, text, "cut, \(place): taken back")
+        }
+    }
+
     /// Two posts saved one after the other are two cards with page between
     /// them, as on the Mac, never one card touching the next.
     func testPostsInARowStandApart() throws {
@@ -207,6 +267,68 @@ final class SavedPostTests: XCTestCase {
         h.type("Hi")
         let text = h.text as NSString
         XCTAssertEqual(text.range(of: "Hi").location, NSMaxRange(one.range) + 2)
+    }
+
+    /// Words written on the page under a post, then deleted: Backspace gets
+    /// back to the post and the note is as it was, its empty lines and its
+    /// last newline too.
+    func testWordsUnderAPostDeletedLeaveTheNoteAsItWas() throws {
+        let post = byline + "  > Words of the post."
+        for after in ["", "\n", "\n\n- [ ] Call the harbour\n", "\n- [ ] Call the harbour\n", "\n\n\nWords.\n"] {
+            let h = try editor("A line above.\n\n" + post + after)
+            defer { h.tearDown() }
+            let before = h.text, at = (before as NSString).range(of: "- ![|40]").location
+            let one = try XCTUnwrap(PostBlock.at(at, in: before as NSString))
+            for keys in ["", "Hi there"] {
+                h.coordinator.writeUnder(one, in: h.view)
+                h.type(keys)
+                h.backspace(keys.count + 1)
+                XCTAssertEqual(h.text, before, "\(keys.debugDescription) typed, before \(after.debugDescription)")
+                XCTAssertEqual(h.view.selectedRange, one.range, "the post is selected, before \(after.debugDescription)")
+            }
+            // Typed on the selected post, the words go under it: the same.
+            h.type("Hi")
+            h.backspace(3)
+            XCTAssertEqual(h.text, before, "typed on the post, before \(after.debugDescription)")
+        }
+    }
+
+    /// X's logo, top right on the card, opens the post it is on: also with
+    /// another post right above it, and 44 points wide to the finger.
+    func testTheLogoOpensItsPost() throws {
+        let (h, first, second) = try twoPosts()
+        defer { h.tearDown() }
+        let edges = postEdges(h), text = h.text as NSString
+        let right = h.view.textContainerInset.left + h.view.textContainer.size.width - h.view.textContainer.lineFragmentPadding
+        for (start, edge) in zip([first, second], edges) {
+            let post = try XCTUnwrap(PostBlock.at(start, in: text))
+            // 32 across, 16 from the card's edge, in the middle of a byline 48 tall.
+            let center = CGPoint(x: right - 32, y: edge.top + 40)
+            let logo = try XCTUnwrap(h.coordinator.postLogo(at: center, in: h.view), "a logo at \(center)")
+            XCTAssertEqual(logo.midX, center.x, accuracy: 1)
+            XCTAssertEqual(logo.midY, center.y, accuracy: 1)
+            // Its corners too are the post's, not the room between the two.
+            for corner in [CGPoint(x: center.x - 21, y: center.y - 21), CGPoint(x: center.x + 21, y: center.y + 21)] {
+                XCTAssertNotNil(h.coordinator.postLogo(at: corner, in: h.view))
+                XCTAssertEqual(h.coordinator.post(at: corner, in: h.view), post)
+                XCTAssertNil(h.coordinator.postToWriteUnder(at: corner, in: h.view))
+            }
+            XCTAssertNil(h.coordinator.postLogo(at: CGPoint(x: center.x - 26, y: center.y), in: h.view))
+            XCTAssertNil(h.coordinator.postLogo(at: CGPoint(x: center.x, y: edge.bottom - 8), in: h.view), "the words are the card's")
+        }
+        XCTAssertEqual(h.view.accessibilityCustomActions?.map(\.name), ["Open Ada's post on X", "Open Grace's post on X"])
+    }
+
+    /// While its words are open Done stands there, and the logo is away.
+    func testDoneTakesTheLogosPlace() throws {
+        let (h, first, _) = try twoPosts()
+        defer { h.tearDown() }
+        h.coordinator.editWords(at: first)
+        EditorHarness.spin(0.1)
+        let done = try XCTUnwrap(h.view.subviews.first { $0.accessibilityIdentifier == "post-words-done" })
+        XCTAssertNil(h.coordinator.postLogo(at: CGPoint(x: done.frame.midX, y: done.frame.midY), in: h.view))
+        h.view.postWords?.finish()
+        XCTAssertNotNil(h.coordinator.postLogo(at: CGPoint(x: done.frame.maxX - 16, y: done.frame.midY), in: h.view))
     }
 
     /// The menu of a post holds only what a closed block can do.

@@ -62,7 +62,7 @@ extension NoteEditor.Coordinator {
             return
         }
         if styler.folded.contains(key) { styler.folded.remove(key) } else { styler.folded.insert(key) }
-        HeadingFolds.write(styler.folded, for: path)
+        FoldMemory.write(styler.folded, for: path)
         Haptics.selection()
         view.textStorage.beginEditing()
         styler.restyleAll(view.textStorage)
@@ -104,14 +104,16 @@ extension NoteEditor.Coordinator {
     func run(_ command: NoteTextView.Command) {
         guard let view = textView, !runOnPost(command, in: view) else { return }
         switch command {
-        case .tab: handleTab(shift: false, in: view); return
-        case .shiftTab: handleTab(shift: true, in: view); return
         case .bullets, .numbers, .checklist:
             if prefixLines(command, in: view) { Haptics.selection(); textViewDidChange(view); return }
         default: break
         }
         switch command {
-        case .tab, .shiftTab: return
+        case .key(let key):
+            guard view.isEditable else { return }
+            press(key, in: view)
+            updateCapabilities(in: view)
+            return
         case .askAI: askAIOnSelection(in: view); return
         case .zoomIn: zoomBlock(at: view.selectedRange.location); return
         case .zoomOut: zoomUp(); return
@@ -262,7 +264,7 @@ extension NoteEditor.Coordinator {
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
             markdown = NotePickerRows.wikiLink(stem: stem, title: note.title, text: words)
         } else {
-            guard let created = try? vault.createLinkedNote(titled: words) else { return Haptics.notify(.error) }
+            guard let created = try? tools.createLinkedNote(titled: words) else { return Haptics.notify(.error) }
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
             let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension
             let free = stem == Vault.slug(words) || stem == Vault.titleStem(words)
@@ -303,8 +305,8 @@ extension NoteEditor.Coordinator {
 
     func commit(_ edit: InlineFormat.Edit, in view: UITextView) {
         Haptics.selection()
-        view.edit(edit.range, edit.text)
-        view.selectedRange = edit.selection
+        write(edit.text, over: edit.range,
+              selecting: NSRange(location: edit.selection.location - edit.range.location, length: edit.selection.length), in: view)
         textViewDidChange(view)
         textViewDidChangeSelection(view)
     }
@@ -352,28 +354,17 @@ extension NoteEditor.Coordinator {
         setBlockPrefix(marker.contains("[") ? "" : "- [ ] ", in: view)
     }
 
-    /// The note's own indent step: a tab when its lists nest with tabs
-    /// (Obsidian), four spaces when they only use four, else two spaces,
-    /// what Kore's editor writes.
-    func indentUnit(_ text: NSString) -> String {
-        let s = text as String
-        if s.range(of: #"(^|\n)\t+([-*+]|\d+\.) "#, options: .regularExpression) != nil { return "\t" }
-        if s.range(of: #"(^|\n) {4}([-*+]|\d+\.) "#, options: .regularExpression) != nil,
-           s.range(of: #"(^|\n) {2}([-*+]|\d+\.) "#, options: .regularExpression) == nil { return "    " }
-        return "  "
-    }
-
     /// Indents or outdents the caret's block, children included (BlockOps.indent).
     func shiftIndent(by step: Int, in view: UITextView) {
         let text = view.textStorage.string as NSString
         let caret = view.selectedRange.location
         let line = caretLine(text, caret)
         guard line.length > 0 else {
-            if step > 0 { insert(indentUnit(text), caretAfter: nil, in: view) }
+            if step > 0 { insert(BlockModel.indentUnit(text), caretAfter: nil, in: view) }
             return
         }
         let block = BlockModel.block(at: line, in: text, fences: styler.fences(in: text))
-        let edit = BlockOps.indent(block, by: step, unit: indentUnit(text), caret: caret, in: text)
+        let edit = BlockOps.indent(block, by: step, unit: BlockModel.indentUnit(text), caret: caret, in: text)
         view.edit(edit.range, edit.replacement)
         view.selectedRange = NSRange(location: edit.caret, length: 0)
     }

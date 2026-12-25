@@ -138,6 +138,9 @@ final class ShellParityTests: XCTestCase {
 
     func testRemainingSectionsMatchTheirWords() {
         XCTAssertTrue(SettingsSection.matching("semantic").contains(.search))
+        XCTAssertTrue(SettingsSection.matching("by meaning").contains(.search))
+        XCTAssertTrue(SettingsSection.matching("week starts on").contains(.dateTime))
+        XCTAssertTrue(SettingsSection.matching("remind me").contains(.tasks))
         XCTAssertTrue(SettingsSection.matching("codex").contains(.agents))
         XCTAssertTrue(SettingsSection.matching("episodes").contains(.memory))
         XCTAssertTrue(SettingsSection.matching("calendar").contains(.calendar))

@@ -132,14 +132,16 @@ struct DailyLayout: Sendable {
     /// Stores the user's setup in `.kore.json` (every other key kept), or
     /// forgets it for `nil` so Obsidian's settings or Kore's layout decide again.
     static func save(folder: String?, format: String, root: URL) throws {
-        var file = try vaultFile(root)
-        if let folder {
-            file[vaultKey] = ["folder": normalize(folder) ?? "", "format": trim(format)]
-        } else {
-            file[vaultKey] = nil
+        try Vault.writing(url(root)) {
+            var file = try vaultFile(root)
+            if let folder {
+                file[vaultKey] = ["folder": normalize(folder) ?? "", "format": trim(format)]
+            } else {
+                file[vaultKey] = nil
+            }
+            try write(file, root: root)
+            Vault.wrote(url(root))
         }
-        try write(file, root: root)
-        Vault.wrote(url(root))
     }
 
     private static func write(_ file: [String: Any], root: URL) throws {

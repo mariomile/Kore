@@ -19,22 +19,24 @@ import SwiftUI
     /// The page as it stood: the lines a section pushes off the screen are
     /// no longer laid out, and leave as they were drawn.
     let picture: UIView?
+    let place: FoldPlace
     /// The page is being laid out for the fold right now.
     var isLanding = false
 
-    init(room: CGFloat, footer: CGFloat, offset: CGFloat, picture: UIView?) {
+    init(room: CGFloat, footer: CGFloat, offset: CGFloat, picture: UIView?, place: FoldPlace) {
         self.room = room
         self.footer = footer
         self.offset = offset
         self.picture = picture
+        self.place = place
     }
 }
 
 extension NoteChromeModel {
     /// Opens or closes a section of the page, its rows fading as the text
     /// travels.
-    func folds(_ change: () -> Void) {
-        fold { withAnimation(Animation.koreSmooth.reduced(UIAccessibility.isReduceMotionEnabled), change) }
+    func folds(_ place: FoldPlace = .header, _ change: () -> Void) {
+        fold(place) { withAnimation(place.animation(reduceMotion: UIAccessibility.isReduceMotionEnabled), change) }
     }
 }
 
@@ -47,11 +49,11 @@ extension NoteTextView {
     }
 
     /// Runs `change`, which opens or closes a section, and lands the page.
-    func fold(_ change: () -> Void) {
+    func fold(_ place: FoldPlace, _ change: () -> Void) {
         // Pressed again while the last fold still brings its rows up.
         setContentOffset(contentOffset, animated: false)
         let start = PageFoldStart(room: roomOverText, footer: footer?.frame.height ?? 0, offset: contentOffset.y,
-                                  picture: snapshotView(afterScreenUpdates: false))
+                                  picture: snapshotView(afterScreenUpdates: false), place: place)
         foldStart = start
         change()
         // Measuring alone can still answer with the height SwiftUI drew
@@ -89,7 +91,7 @@ extension NoteTextView {
             contentOffset.y = offset
             layoutIfNeeded()
         }
-        if abs(moved) > 0.5 { travel(moved, from: start.picture) } else if grown > 0 { revealFooter(from: start.footer) }
+        if abs(moved) > 0.5 { travel(moved, from: start.picture) } else if grown > 0, start.place == .foot { revealFooter(from: start.footer) }
     }
 
     private func reachable(_ offset: CGFloat) -> CGFloat {
@@ -103,16 +105,17 @@ extension NoteTextView {
         guard let pane = foldPane else { return }
         let still = UIAccessibility.isReduceMotionEnabled
         foldTail?.removeFromSuperview()
-        foldTail = still ? nil : leavingLines(moved, in: picture)
+        let tail = still ? nil : leavingLines(moved, in: picture)
+        foldTail = tail
         foldMotion.run(moved, on: self, below: pane.frame.maxY, section: pane, fixed: [header, belowTitle, zoomBar], still: still) { [weak self] in
-            self?.foldTail?.removeFromSuperview()
-            self?.foldTail = nil
+            tail?.removeFromSuperview()
+            if self?.foldTail === tail { self?.foldTail = nil }
         }
     }
 
     /// The lines on their way out past the screen's foot, where the text's
     /// own layout has already let them go.
-    private func leavingLines(_ moved: CGFloat, in picture: UIView?) -> UIView? {
+    func leavingLines(_ moved: CGFloat, in picture: UIView?) -> UIView? {
         let end = contentOffset.y + bounds.height + moved
         guard moved > 0, let picture, let foot = laidOutFoot, foot < end else { return nil }
         let tail = UIView(frame: CGRect(x: 0, y: foot, width: bounds.width, height: end - foot))
@@ -125,13 +128,14 @@ extension NoteTextView {
         return tail
     }
 
-    /// Opened at the page's end: enough of the footer comes up into view, and
-    /// the line that was tapped stays on screen. With the footer's top out of
-    /// sight, that is its last section's, where the footer ended at `height`.
+    /// Opened at the page's end: the footer comes up as far as the page goes,
+    /// clear of the tab bar in the room under it (`baseInsets`), and the line
+    /// that was tapped stays on screen. With the footer's top out of sight,
+    /// that is its last section's, where the footer ended at `height`.
     private func revealFooter(from height: CGFloat) {
         guard let footer else { return }
         let first = footer.frame.minY >= contentOffset.y + adjustedContentInset.top ? 0 : height - KoreLayout.target
-        let shown = min(footer.frame.maxY + Tokens.space4 - bounds.height + adjustedContentInset.bottom, footer.frame.minY + first - adjustedContentInset.top)
+        let shown = min(footer.frame.maxY + baseInsets.bottom - bounds.height + adjustedContentInset.bottom, footer.frame.minY + first - adjustedContentInset.top)
         let offset = reachable(shown)
         guard offset > contentOffset.y + 0.5 else { return }
         setContentOffset(CGPoint(x: contentOffset.x, y: offset), animated: !UIAccessibility.isReduceMotionEnabled)

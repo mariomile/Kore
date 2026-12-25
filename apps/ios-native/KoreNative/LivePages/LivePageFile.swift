@@ -17,6 +17,12 @@ enum LivePageFile: Equatable, Sendable {
     /// The mark belongs at the top: a file is not read further for it.
     static let head = 64 * 1024
 
+    /// The whole page a guide ends with.
+    static func example(in guide: String) -> String? {
+        guard let start = guide.range(of: "```html\n<!doctype html>"), let end = guide.range(of: "\n```", range: start.upperBound..<guide.endIndex) else { return nil }
+        return guide[start.lowerBound..<end.lowerBound].replacingOccurrences(of: "```html\n", with: "")
+    }
+
     init(html: String) {
         var scanner = MetaScanner(Array(html.utf8.prefix(Self.head)))
         guard let content = scanner.content(named: Self.mark) else { self = .sealed; return }

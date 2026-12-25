@@ -39,7 +39,7 @@ enum LivePageGuide {
     }
 
     /// The whole page the guide ends with.
-    static func example() throws -> String { try XCTUnwrap(PageTools.example(in: read("SKILL.md"))) }
+    static func example() throws -> String { try XCTUnwrap(LivePageFile.example(in: read("SKILL.md"))) }
 }
 
 final class LivePageFileTests: XCTestCase {

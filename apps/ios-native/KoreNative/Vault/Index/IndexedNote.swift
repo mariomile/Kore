@@ -3,11 +3,12 @@ import Foundation
 /// Everything the index keeps of one note: the Swift side of `parseNote` and
 /// `buildIndexedNote` (packages/core/src/markdown/extract.ts and
 /// indexing/indexed-note.ts). VaultIndexTests holds the two to the same
-/// answers on one vault, so a rule changed there has to change here. One
-/// difference is meant: Obsidian's `[/]`, `[>]` and `[-]` are tasks here.
+/// answers on one vault, so a rule changed there has to change here. Two
+/// differences are meant: Obsidian's `[/]`, `[>]` and `[-]` are tasks here,
+/// and a table's `[[Note\|words]]` is a link to `Note`.
 struct IndexedNote {
     /// Raise when the same file would be read differently: the index rebuilds.
-    static let projection = 2
+    static let projection = 3
 
     enum Kind: String, Sendable { case daily, note, template, tag }
 
@@ -66,6 +67,8 @@ struct IndexedNote {
     let aliases: [String]
     let claims: [Claim]
     let attachments: [String]
+    /// Where the body names a file: its embeds, and Markdown links to files.
+    let fileLinks: [Link]
     let tasks: [Task]
     let properties: [Property]
     let text: String
@@ -83,6 +86,7 @@ struct IndexedNote {
         hasher.combine(title)
         hasher.combine(preview)
         hasher.combine(frontmatter.pin.isPinned)
+        hasher.combine(frontmatter.pin.order)
         hasher.combine(hasConflict)
         hasher.combine(frontmatter.id)
         hasher.combine(aliases)
@@ -158,6 +162,7 @@ struct IndexedNote {
         var attachments: [String] = []
         for file in [frontmatter.coverAttachment].compactMap({ $0 }) + reader.attachments where !attachments.contains(file) { attachments.append(file) }
         self.attachments = attachments
+        fileLinks = reader.fileLinks
         tasks = reader.tasks()
         properties = frontmatter.properties
         text = reader.text
@@ -256,6 +261,7 @@ private struct BodyReader {
     private(set) var wikiLinks: [IndexedNote.Link] = []
     private(set) var links: [IndexedNote.Link] = []
     private(set) var attachments: [String] = []
+    private(set) var fileLinks: [IndexedNote.Link] = []
     private(set) var tags: [String] = []
     private(set) var text = ""
     private(set) var preview = ""
@@ -346,12 +352,16 @@ private struct BodyReader {
         let start = node.kind == .wikiEmbed ? node.from + 1 : node.from
         let inner = units[(start + 2)..<(node.to - 2)]
         let pipe = inner.firstIndex(of: 124)
-        let target = TextRules.unescape(TextRules.trim(TextRules.string(inner[..<(pipe ?? inner.endIndex)])))
+        var name = inner[..<(pipe ?? inner.endIndex)]
+        if pipe != nil, name.last == 92 { name.removeLast() }
+        let target = TextRules.unescape(TextRules.trim(TextRules.string(name)))
         if node.kind == .wikilink { previewNoise += PlainText.hiddenHalf(node, units) }
+        let link = IndexedNote.Link(isWiki: true, target: target, key: "", from: start + offset, to: node.to + offset)
         if node.kind == .wikiEmbed, let file = NoteReference.embeddedAttachment(target) {
             attachments.append(file)
+            fileLinks.append(link)
         } else {
-            wikiLinks.append(.init(isWiki: true, target: target, key: "", from: start + offset, to: node.to + offset))
+            wikiLinks.append(link)
         }
     }
 
@@ -362,10 +372,12 @@ private struct BodyReader {
         if href.first == "<" { href.removeFirst() }
         if href.last == ">" { href.removeLast() }
         let files = NoteReference.attachments(String(href), in: path)
+        let link = IndexedNote.Link(isWiki: false, target: String(href), key: "", from: node.from + offset, to: node.to + offset)
         if files.isEmpty {
-            links.append(.init(isWiki: false, target: String(href), key: "", from: node.from + offset, to: node.to + offset))
+            links.append(link)
         } else {
             attachments += files
+            fileLinks.append(link)
         }
     }
 

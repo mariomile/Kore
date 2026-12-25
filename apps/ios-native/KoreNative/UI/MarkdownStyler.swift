@@ -472,6 +472,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             openWords?.post = open.post >= editedRange.location ? open.post + delta : open.post
             openWords?.fields = open.fields.map { (Blocks.moved($0.range, at: editedRange.location, by: delta), $0.height) }
         }
+        // A zoomed section grows with typing at its very end (its last line may have no newline).
+        if let zoomed = zoom {
+            // Or at its very start, where TextKit reports a key typed anywhere in its first line.
+            let atItsEdge = editedRange.location == zoomed.location || editedRange.location == NSMaxRange(zoomed)
+            zoom = atItsEdge ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
+        }
         // Text still being composed (dictation, IME) is styled once committed.
         if composing {
             editedLine = nil
@@ -485,12 +491,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let inFrontmatter = blocks.frontmatter.map { lines.location < NSMaxRange($0) } ?? false
         let opensFrontmatter = lines.location == 0 && touched.hasPrefix("---")
         let inWidget = blocks.widgets.contains { NSIntersectionRange($0.range, lines).length > 0 || NSMaxRange($0.range) == lines.location }
-        // A zoomed section grows with typing at its very end (its last line may have no newline).
-        if let zoomed = zoom {
-            // Or at its very start, where TextKit reports a key typed anywhere in its first line.
-            let atItsEdge = editedRange.location == zoomed.location || editedRange.location == NSMaxRange(zoomed)
-            zoom = atItsEdge ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
-        }
         // The caret moves with the edit: its line is styled with the caret
         // where it lands, not where it stood. Deleting back to `> ` styled
         // the line as away from the caret, its marker collapsed under it:

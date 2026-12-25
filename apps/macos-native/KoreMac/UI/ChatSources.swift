@@ -104,7 +104,7 @@ struct ChatContextNoteRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .rowFocusShape(radius: MacTokens.radiusLg)
+        .rowFocusRing(radius: MacTokens.radiusLg)
         .onPointer { hovering = $0 }
         .accessibilityLabel("Open note \(title)")
         .accessibilityIdentifier(card ? "chat.note-card" : "chat.source")

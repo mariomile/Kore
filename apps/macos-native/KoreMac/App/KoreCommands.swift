@@ -155,21 +155,31 @@ extension PaneTree.Side {
 @MainActor
 enum WindowCloseItem {
     private static var watchers: [NSObjectProtocol] = []
+    private static var isDue = false
 
     /// macOS makes the item when it likes, and SwiftUI writes over it as the
     /// menus change: it is put right each time.
     static func install() {
-        watchers = [NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { note in
-                guard Thread.isMainThread, let menu = note.object as? NSMenu else { return }
-                MainActor.assumeIsolated { rename(in: menu) }
+        let changes = [NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification, NSWindow.didBecomeKeyNotification]
+        watchers = changes.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+                guard Thread.isMainThread else { return }
+                MainActor.assumeIsolated { renameSoon() }
             }
         }
-        // The menus made before this, and those handed over whole.
-        watchers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) { _ in
-            MainActor.assumeIsolated { renameAll() }
-        })
         renameAll()
+    }
+
+    /// Once AppKit is done: it tells of a changed key while it holds the lock
+    /// of all the menus' keys, and a key set from there waits for that lock
+    /// for good.
+    private static func renameSoon() {
+        guard !isDue else { return }
+        isDue = true
+        DispatchQueue.main.async {
+            isDue = false
+            renameAll()
+        }
     }
 
     private static func renameAll() {

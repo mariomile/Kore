@@ -378,7 +378,7 @@ extension EditorSession {
 
         if !atom {
             let turn = NSMenuItem(title: "Turn into", action: nil, keyEquivalent: "")
-            turn.image = NSImage.kore("Replace", size: 16, color: MacTokens.ns(.textSecondary))
+            turn.showIcon(NSImage.kore("Replace", size: 16, color: MacTokens.ns(.textSecondary)))
             let kinds = NSMenu()
             let choices: [(String, String, Bool)] = [
                 ("Text", "", false), ("Heading 1", "# ", false), ("Heading 2", "## ", false), ("Heading 3", "### ", false),
@@ -437,13 +437,13 @@ extension EditorSession {
         })
         if !atom, EditorSyntax.callout(text, line) == nil {
             let date = NSMenuItem(title: "Date", action: nil, keyEquivalent: "")
-            date.image = NSImage.kore("CalendarClock", size: 16, color: MacTokens.ns(.textSecondary))
+            date.showIcon(NSImage.kore("CalendarClock", size: 16, color: MacTokens.ns(.textSecondary)))
             let days = NSMenu()
             for (title, offset) in [("Today", 0), ("Tomorrow", 1), ("In a week", 7)] {
                 days.addItem(BlockMenuItem(title) { [weak self] in
                     let day = Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now
                     self?.onBlock(line) { _, text in
-                        let edit = BlockOps.dated(line, day: day.formatted(.iso8601.year().month().day()), in: text)
+                        let edit = BlockOps.dated(line, day: CivilDay(day).stored, in: text)
                         self?.replace(edit.range, with: edit.replacement)
                     }
                 })
@@ -646,7 +646,7 @@ final class BlockMenuItem: NSMenuItem {
         super.init(title: title, action: #selector(fire), keyEquivalent: "")
         target = self
         let ink = destructive ? NSColor(MacTokens.destructive) : MacTokens.ns(.textSecondary)
-        if let icon { image = NSImage.kore(icon, size: 16, color: ink) }
+        if let icon { showIcon(NSImage.kore(icon, size: 16, color: ink)) }
         if destructive {
             attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: NSColor(MacTokens.destructive), .font: NSFont.menuFont(ofSize: 0)])
         }

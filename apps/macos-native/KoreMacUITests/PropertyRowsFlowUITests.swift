@@ -149,7 +149,7 @@ final class PropertyRowsFlowUITests: KoreFlowTestCase {
             let app = launch(["-kore.mac.theme", theme])
             quickOpen(app, note)
             if index == 0 {
-                let fold = app.buttons["6 empty"].firstMatch
+                let fold = app.buttons["5 empty"].firstMatch
                 XCTAssertTrue(fold.waitForExistence(timeout: 30), "the empty fields fold")
                 fold.click()
             }

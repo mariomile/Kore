@@ -1,102 +1,232 @@
 import AppKit
 import SwiftUI
 
-/// The agent's sign after its last line (agent-mark.ts): a caret and a
-/// turning arc while it writes; settled, a quiet avatar that opens onto its
-/// name and Undo on hover or a click.
+/// Whether a mark is open, what can be done from it, and where it stands:
+/// shared by the mark and the note it lies on.
+@MainActor @Observable
+final class AgentMarkState {
+    /// Opened by the pointer over it.
+    fileprivate(set) var hovering = false
+    /// Opened with a click or the keyboard.
+    fileprivate(set) var pinned = false
+    /// Its reason in place of its name.
+    fileprivate(set) var reading = false
+    /// Where the logo and the open pill are in the host's room, which is
+    /// wider and lets the page through.
+    @ObservationIgnored fileprivate var sign = CGRect.zero
+    @ObservationIgnored fileprivate var pill = CGRect.zero
+
+    @ObservationIgnored fileprivate let changed: (Bool) -> Void
+    /// Gives the keys back to the note.
+    @ObservationIgnored fileprivate let leave: () -> Void
+    @ObservationIgnored fileprivate let keep: () -> Void
+    @ObservationIgnored fileprivate let undo: () -> Void
+
+    var isOpen: Bool { hovering || pinned }
+
+    init(changed: @escaping (Bool) -> Void, leave: @escaping () -> Void, keep: @escaping () -> Void, undo: @escaping () -> Void) {
+        (self.changed, self.leave, self.keep, self.undo) = (changed, leave, keep, undo)
+    }
+
+    func close() { withAnimation(MacTokens.snappy) { (hovering, pinned) = (false, false) } }
+
+    fileprivate func holds(_ point: CGPoint) -> Bool { sign.contains(point) || isOpen && pill.contains(point) }
+
+    fileprivate func pointer(at point: CGPoint?) {
+        let over = point.map { holds($0) } ?? false
+        if over != hovering { withAnimation(MacTokens.snappy) { (hovering, pinned) = (over, false) } }
+    }
+}
+
+/// The agent's sign on what it wrote (agent-mark.ts): after its last line a
+/// caret and a turning arc while it writes; settled, its logo alone after the
+/// first, in the page's quiet ink, that opens onto its name and what can be
+/// done on hover or a click.
 struct AgentMark: View, Equatable {
-    enum Kind: Equatable { case writing, written(canUndo: Bool), showing }
-    /// How wide the mark is now, for its host to pass on every other click.
-    final class Drawn { var width: CGFloat = 0 }
+    enum Kind: Equatable {
+        case writing, showing
+        case settled(Settled)
+    }
+
+    /// Lines written for good, and what can still be done about them.
+    struct Settled: Equatable {
+        let who: String
+        let why: String?
+        let keeps: Bool
+        let undoes: Bool
+    }
+
+    /// Where it opens: on its own line, or on a row under or over it.
+    enum Side { case after, below, above }
 
     let agent: String
     let kind: Kind
-    /// What Undo takes back.
-    let writes: [AgentPresence.Write]
-    /// The drawer opens to the avatar's left, the line ending near the edge.
-    let opensLeft: Bool
-    let drawn: Drawn
-    @State private var hovering = false
-    /// Opened with a click or the keyboard, not by the pointer over it.
-    @State private var pinned = false
-    private var open: Bool { hovering || pinned }
+    let opens: Side
+    /// The room its host has past the logo, for a pill that opens on a row.
+    let inset: CGFloat
+    let state: AgentMarkState
 
     nonisolated static func == (one: AgentMark, other: AgentMark) -> Bool {
-        one.agent == other.agent && one.kind == other.kind && one.opensLeft == other.opensLeft
-            && one.writes.map(\.id) == other.writes.map(\.id)
+        one.agent == other.agent && one.kind == other.kind && one.opens == other.opens && one.inset == other.inset && one.state === other.state
     }
 
-    private static let avatar: CGFloat = 16
-    private static let inset: CGFloat = 2
+    /// How tall it is, open or closed.
+    static let row: CGFloat = 24
+    /// The most a reason gets.
+    static let widest: CGFloat = 460
+    private static let space = "agent.mark"
 
     /// Its width while closed.
-    static func restingWidth(_ kind: Kind) -> CGFloat { avatar + 2 * inset + (kind == .writing ? 6 : 0) }
+    static func restingWidth(_ kind: Kind) -> CGFloat {
+        AgentQuietMark.width + (kind == .writing ? caretWidth + MacTokens.space1 : 0)
+    }
+    private static let caretWidth: CGFloat = 2
 
-    private var canUndo: Bool { kind == .written(canUndo: true) }
+    /// The room it needs to open on its own line.
+    static func openWidth(_ kind: Kind) -> CGFloat {
+        guard case .settled(let settled) = kind else { return restingWidth(kind) }
+        return settled.keeps || settled.undoes || settled.why != nil ? 320 : 170
+    }
+
+    private var settled: Settled? {
+        if case .settled(let settled) = kind { settled } else { nil }
+    }
+    private var isOpen: Bool { state.isOpen && settled != nil }
 
     private var label: String {
         switch kind {
         case .writing: "\(agent) is writing"
-        case .written: "Written by \(agent)"
         case .showing: "\(agent) showed you this"
+        case .settled(let settled): "Written by \(settled.who)"
         }
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if opensLeft { drawer }
-            if kind == .writing { AgentPulse(kind: .caret).frame(width: 2, height: 18).padding(.trailing, MacTokens.space1) }
-            // A button, so the keyboard and VoiceOver open it too.
-            Button { withAnimation(MacTokens.snappy) { pinned.toggle() } } label: {
-                AgentAvatar(agent: agent, size: Self.avatar, working: kind == .writing)
-            }
-            .buttonStyle(.korePlain)
-            .accessibilityLabel(label)
-            if !opensLeft { drawer }
-        }
-        .padding(Self.inset)
-        .background {
-            if open && canUndo {
-                Capsule().fill(MacTokens.surface).decoration { Capsule().strokeBorder(MacTokens.border) }.transition(.opacity)
+        Group {
+            if opens == .after {
+                HStack(spacing: 0) {
+                    sign
+                    if isOpen, let settled { words(settled).transition(.opacity) }
+                }
+                .background { if isOpen { BorderedCapsule().transition(.opacity) } }
+            } else {
+                VStack(alignment: .trailing, spacing: 0) {
+                    if opens == .above { row }
+                    sign.padding(.trailing, inset)
+                    if opens == .below { row }
+                }
             }
         }
-        .contentShape(Capsule())
-        .onPointer { over in withAnimation(MacTokens.snappy) { (hovering, pinned) = (over, false) } }
-        .help(label)
+        .onChange(of: isOpen) {
+            if !isOpen { state.reading = false }
+            state.changed(isOpen)
+        }
+        .onExitCommand {
+            state.close()
+            state.leave()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
         .accessibilityIdentifier("agent.mark")
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { drawn.width = $0 }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: opensLeft ? .trailing : .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+        .coordinateSpace(.named(Self.space))
+        .onPointerMove { state.pointer(at: $0) }
     }
 
-    @ViewBuilder private var drawer: some View {
-        if open && canUndo {
-            HStack(spacing: 6) {
-                Text(agent)
-                    .font(MacTokens.meta)
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .lineLimit(1)
-                AgentUndoButton(what: "what \(agent) wrote here", id: "agent.mark.undo") {
-                    MacSession.current?.agents.undo(writes, of: agent)
+    private var alignment: Alignment {
+        switch opens {
+        case .after: .leading
+        case .below: .topTrailing
+        case .above: .bottomTrailing
+        }
+    }
+
+    /// The logo itself: a button, so the keyboard and VoiceOver open it too.
+    private var sign: some View {
+        HStack(spacing: 0) {
+            if kind == .writing { AgentPulse(kind: .caret).frame(width: Self.caretWidth, height: 18).padding(.trailing, MacTokens.space1) }
+            Button { withAnimation(MacTokens.snappy) { state.pinned.toggle() } } label: {
+                if settled == nil {
+                    AgentAvatar(agent: agent, size: AgentQuietMark.side, working: kind == .writing).padding(.horizontal, AgentQuietMark.inset)
+                } else {
+                    AgentQuietMark(agent: agent)
                 }
             }
-            .padding(.leading, opensLeft ? 0 : MacTokens.space2)
-            .padding(.trailing, opensLeft ? MacTokens.space2 : 0)
+            .buttonStyle(.korePlain)
+            .accessibilityLabel(label)
+        }
+        .frame(height: Self.row)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { state.sign = $0 }
+    }
+
+    /// The words on a row of their own: they end where the logo does, or run
+    /// on past it when the page is too narrow for them.
+    @ViewBuilder private var row: some View {
+        if isOpen, let settled {
+            HStack(spacing: 0) {
+                words(settled).padding(.leading, MacTokens.space1).background { BorderedCapsule() }.layoutPriority(1)
+                Color.clear.frame(maxWidth: inset, maxHeight: 0)
+            }
             .transition(.opacity)
         }
     }
+
+    private func words(_ settled: Settled) -> some View {
+        HStack(spacing: 6) {
+            if state.reading, let why = settled.why {
+                // Never narrower than the name was: the pill would slide out
+                // from under the pointer and close.
+                ZStack(alignment: .leading) {
+                    text(settled.who).hidden()
+                    text("\u{201C}\(why)\u{201D}").help(why)
+                }
+            } else {
+                text(settled.who)
+            }
+            if settled.keeps { AgentButton(title: "Keep", says: "Keep what \(agent) wrote", id: "agent.mark.keep", action: state.keep) }
+            if settled.undoes { AgentButton(title: "Undo", says: "Undo what \(agent) wrote", id: "agent.mark.undo", action: state.undo) }
+            if settled.why != nil {
+                AgentButton(title: "Why", says: "Why \(agent) wrote this", id: "agent.mark.why", isOn: state.reading) {
+                    withAnimation(MacTokens.snappy) { state.reading.toggle() }
+                }
+            }
+        }
+        .padding(.leading, MacTokens.space1)
+        .padding(.trailing, MacTokens.space2)
+        .frame(height: Self.row)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { state.pill = $0 }
+    }
+
+    private func text(_ words: String) -> some View {
+        Text(words)
+            .font(MacTokens.meta)
+            .foregroundStyle(MacTokens.textSecondary)
+            .lineLimit(1)
+            .accessibilityIdentifier("agent.mark.words")
+    }
 }
 
-/// Holds a mark over the text. Its room for the open drawer lets clicks
+/// An agent's logo at rest beside a line, in the page's quiet ink.
+struct AgentQuietMark: View {
+    static let side: CGFloat = 16
+    static let inset: CGFloat = 2
+    static let width = side + 2 * inset
+
+    let agent: String
+
+    var body: some View {
+        AgentSymbol(agent: agent, size: Self.side * 0.75)
+            .foregroundStyle(MacTokens.textSecondary)
+            .frame(width: Self.width, height: AgentMark.row)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Holds a mark over the text. Its room for the open pill lets clicks
 /// through to the words under it.
 final class AgentMarkHost: NSHostingView<AgentMark> {
-    static let size = NSSize(width: 260, height: 24)
-
     override func hitTest(_ point: NSPoint) -> NSView? {
-        let x = convert(point, from: superview).x
-        let width = rootView.drawn.width
-        return (rootView.opensLeft ? x >= bounds.maxX - width : x <= width) ? super.hitTest(point) : nil
+        rootView.state.holds(convert(point, from: superview)) ? super.hitTest(point) : nil
     }
 }
 

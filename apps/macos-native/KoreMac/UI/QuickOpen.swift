@@ -296,7 +296,9 @@ struct QuickOpen: View {
 
     /// Notes close in meaning join under the word matches, never repeating one.
     private func findRelated(_ words: String) {
-        guard words.count >= 3, SemanticPrefs.enabled else { return related = [] }
+        // Plain words only, as on iPhone: a filter asks for exact matches, and
+        // these would bring back what it left out.
+        guard words.count >= 3, SemanticPrefs.enabled, !ParsedSearchQuery.parse(words).filtered else { return related = [] }
         meaning = Task {
             let paths = await SemanticIndex.shared.search(words, limit: 8)
             guard !Task.isCancelled else { return }

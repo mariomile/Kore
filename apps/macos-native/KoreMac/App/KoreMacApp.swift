@@ -73,11 +73,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = Updates.shared
-        WindowCloseItem.install()
         NSApp.servicesProvider = services
         NSUpdateDynamicServices()
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
+        CloseKey.install()
         FrameMeter.shared.install()
         MainThreadWatch.shared.install()
         SystemReports.shared.start()

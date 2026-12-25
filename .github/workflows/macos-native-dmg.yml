@@ -239,11 +239,12 @@ jobs:
           build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Contents/Info.plist")
           minimum=$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$APP/Contents/Info.plist")
           when=$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')
-          # The version's CHANGELOG.md section rides in the item, with its
-          # picture's URL: the update card and What's new read it before the
-          # version is installed (App/Updates.swift, App/ReleaseStory.swift).
-          notes=$(awk -v v="## $VERSION " 'index($0, v) == 1 {on=1; print; next} /^## / {on=0} on' apps/macos-native/CHANGELOG.md | sed 's/]]>/]]]]><![CDATA[>/g')
-          if [ -n "${HERO_URL:-}" ]; then notes=$(printf '%s\n\n![](%s)' "$notes" "$HERO_URL"); fi
+          # The changelog's newest sections ride in the item, this version
+          # first, with their pictures' addresses: the update card and What's
+          # new read them before the version is installed (App/Updates.swift).
+          notes=$(python3 scripts/whats-new.py feed "$VERSION" \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/apps/macos-native/WhatsNew" "${HERO_URL:-}" \
+            | sed 's/]]>/]]]]><![CDATA[>/g')
           cat > appcast.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">

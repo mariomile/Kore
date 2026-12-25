@@ -144,7 +144,6 @@ struct ChatJumps: ViewModifier {
         if top == lastJump, let index = ids.firstIndex(of: top), index > 0 { target = ids[index - 1] }
         lastJump = target
         Haptics.selection()
-        withAnimation(.koreSnappy.reduced(reduceMotion)) { proxy.scrollTo(target, anchor: .top) }
         hideSoon()
     }
 

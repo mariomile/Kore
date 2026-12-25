@@ -17,16 +17,39 @@ words for the person using the app.
 ### Fixed
 - **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
 
-## 0.2.52 (2026-12-24)
+## 0.2.52 (2026-12-25)
 
-> A note shows what its type is made of
+> Every note is easier to find, and to get back
 
 ### New
+- **[Search] Find a note faster:** All notes lists your notes by day, and ⌘K offers filters by name and marks the words you search.
+- **[ExternalLink] Open with Kore:** open Markdown, PDF, HTML, canvas and image files from Finder where they are, and add a copy to your vault when you want it.
+- **[History] Get notes back:** choose between two versions of a note, with Undo. Versions and Recently deleted read by day.
 - **[Hash] A note shows its type's fields first:** what a note has beyond its type closes into one quiet line, "3 not in Person". Open it to add a field to every note of the type, or take it out of this one, each with Undo.
 - Hide a field in the notes of one type, and see in Edit type what its notes already hold, ready to add.
+- Your chats are listed by day, with a line of the last answer. Search in names and messages, and undo a Delete.
+- Incoming backlinks show each note with its lines, and fold one by one.
+- Kore starts in grey, and purple stays a colour to pick.
+- In the Flat look a thin line parts the panes of a split tab, and you drag it to resize.
+- A callout written `[!note]-` starts closed, and a click on its arrow opens and closes it.
+- A PDF on its own line in a note shows its first page as a card. A click opens it.
+- Menus use one name and one icon for each action, and every dialog looks the same.
+- The day, week and month pages are calmer: meetings in one row under the date, and one card for what agents did while you were away.
+- Settings is calmer, and sync says in one line whether everything is up to date.
 
 ### Fixed
 - ⌘W closes the pane or the tab you are in, and ⇧⌘W the window.
+- A checkbox in a note's properties answers wherever you click its row.
+- The caret stands where the next letter will be: between blocks, on an empty heading or quote, in a table.
+- Up and down keep their column from block to block and inside tables.
+- A block you move or delete leaves no empty line behind.
+- Words you type without a pause are saved every two seconds.
+- Copy or cut with nothing selected keeps what you had copied.
+- A name you give a chat is no longer replaced by the automatic one.
+- The small video player's Close button no longer covers YouTube's settings, and its bar is easier to read.
+- A misspelt word inside a folded bullet or heading no longer leaves a red dot on the page.
+- A post, callout or code block at the very end of a note keeps its full card.
+- A picture or file renamed only in its capitals on another device no longer ends in the Trash.
 
 ## 0.2.51 (2026-12-24)
 

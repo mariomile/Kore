@@ -7,7 +7,8 @@
 //
 // Prints `owed=`, `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
 // is HEAD against --since; without it, or when a force push dropped it, HEAD
-// against its merge base with the owner branch, which must be fetched.
+// against the nearest version it was cut from: the owner branch, or
+// `<owner>-next`, the coming one, whose own changes its full pass tests.
 
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -89,7 +90,21 @@ function changeBase(since, owner) {
       console.error(`${since} is not under HEAD: comparing with ${owner}`)
     }
   }
-  return git('merge-base', `origin/${owner}`, 'HEAD')
+  return nearestBase([`origin/${owner}`, `origin/${owner}-next`])
+}
+
+/**
+ * The merge base HEAD left last. A branch that HEAD is still part of does not
+ * count while another one does: against itself no change would show.
+ */
+export function nearestBase(branches, run = git) {
+  const head = run('rev-parse', 'HEAD')
+  const bases = branches
+    .filter((branch) => run('for-each-ref', `refs/remotes/${branch}`))
+    .map((branch) => run('merge-base', branch, 'HEAD'))
+  const left = bases.filter((base) => base !== head)
+  const distance = (base) => Number(run('rev-list', '--count', `${base}..HEAD`))
+  return (left.length > 0 ? left : bases).sort((one, other) => distance(one) - distance(other))[0]
 }
 
 function main() {

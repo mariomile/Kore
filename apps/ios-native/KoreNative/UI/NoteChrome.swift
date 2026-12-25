@@ -939,6 +939,8 @@ final class NoteTextView: HistoryTextView {
     /// there is a range or no focus.
     func updateCaret() {
         guard let caret = smoothCaret else { return }
+        PerfBench.enter()
+        defer { PerfBench.leave() }
         guard isFirstResponder, selectedRange.length == 0, let position = selectedTextRange?.start else {
             caret.hide()
             return
@@ -1165,7 +1167,9 @@ final class NoteTextView: HistoryTextView {
             delegate?.textViewDidChangeSelection?(self)
             caretHeld = held
         }
-        updateCaret()
+        // The layout pass of this same frame places the caret. Placed here too,
+        // before the layout, a tap spent half as long again on it.
+        setNeedsLayout()
         followOutline()
         return became
     }

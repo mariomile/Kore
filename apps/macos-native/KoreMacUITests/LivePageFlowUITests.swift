@@ -146,8 +146,8 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         let editor = app.textViews.firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 15))
         sleep(1)
-        // In its first sentence: words in the title would move the page's rows.
-        app.typeKey(.downArrow, modifierFlags: [])
+        // In its first sentence: words in the title would move the page's
+        // rows, and one more line down is the task.
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeText("Quietly ")
         tick.click()

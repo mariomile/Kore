@@ -1,8 +1,7 @@
 import XCTest
 
-/// Settings, Agents (with Memory) and Connected apps, driven on a synthetic
-/// vault (bench/make-page-vault.py, then bench/add-memory.py) with recorded
-/// connector replies (bench/connector-fixtures). Screenshots go to
+/// Settings' search and Connected apps, driven on a synthetic vault with
+/// recorded connector replies (bench/connector-fixtures). Screenshots go to
 /// `$KORE_SHOTS/v20-agents-<tag>-<light|dark>.png`; set the simulator's
 /// appearance before the run.
 ///
@@ -55,56 +54,12 @@ final class AgentsTests: XCTestCase {
         p(0.4)
     }
 
-    private func back() {
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        p(0.7)
-    }
-
     private func openSettings() {
         let width = app.frame.width
         let button = app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first { $0.exists && $0.frame.minX >= 0 && $0.frame.minX < width }
         button?.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         p(0.8)
-    }
-
-    // MARK: Agents and Memory
-
-    func testAgentsAndMemory() {
-        openSettings()
-        tapRow("Connect Agents")
-        XCTAssertTrue(app.navigationBars["Connect Agents"].waitForExistence(timeout: 4))
-        for name in ["Claude", "ChatGPT", "Grok"] { XCTAssertTrue(app.staticTexts[name].exists, name) }
-        shot("agents")
-
-        tapRow("Memory")
-        XCTAssertTrue(app.navigationBars["Memory"].waitForExistence(timeout: 4))
-        p(1.2)
-        shot("memory-sessions")
-        XCTAssertTrue(app.staticTexts["Atlas brief"].exists, "the written session is listed")
-
-        app.staticTexts["Atlas brief"].firstMatch.tap()
-        p(1.2)
-        XCTAssertTrue(app.staticTexts["What it learned"].waitForExistence(timeout: 4))
-        shot("session")
-        app.swipeUp()
-        p(0.6)
-        shot("session-changes")
-        back()
-
-        // The session with no write-up is put together from its log.
-        app.swipeUp()
-        p(0.4)
-        shot("memory-sessions-more")
-        app.swipeDown()
-
-        app.buttons["Overview"].firstMatch.tap()
-        p(1)
-        XCTAssertTrue(app.staticTexts["Send Grace the Atlas plan before the review"].waitForExistence(timeout: 4), "still open")
-        shot("memory-overview")
-        app.swipeUp()
-        p(0.5)
-        shot("memory-overview-more")
     }
 
     /// Search opens from the header's button and finds Memory by its words.

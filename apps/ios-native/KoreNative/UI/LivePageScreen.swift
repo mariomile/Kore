@@ -150,7 +150,7 @@ private struct LivePage: View {
     let decline: () -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
-    @Environment(\.editorTabActive) private var tabActive
+    @Environment(\.tabFront) private var tabFront
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var seat: LivePageSeat?
@@ -159,39 +159,27 @@ private struct LivePage: View {
     @State private var isScrolled = false
     @State private var news: LivePageNews?
 
+    /// In the tab on screen and on top of it.
+    private var isInSight: Bool { isOnTop && isTabInFront }
+    private var isTabInFront: Bool { tabFront?.isFront != false }
+
     var body: some View {
+        let isSeen = isInSight
         GeometryReader { space in
             let around = space.safeAreaInsets
             let width = space.size.width + around.leading + around.trailing
             let theme = LivePageFrame.Theme.phone(isDark: scheme == .dark, typeSize: typeSize, top: around.top)
             ZStack(alignment: .top) {
-                if let seat, let pause = seat.pause {
-                    EmptyState(title: pause.title, icon: pause.icon, message: pause.text, action: (pause.action, { seat.resume() }),
-                               second: pause.decline.map { ($0, decline) })
-                        .padding(around)
-                } else if let seat {
-                    let isShown = seat.host?.phase == .shown
-                    if !isShown, let picture = seat.picture {
-                        // At its own size, from the top: where the page opens.
-                        Image(decorative: picture, scale: CGFloat(picture.width) / max(1, width))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .clipped()
-                    }
-                    if let host = seat.host {
-                        WebHost(view: host.view, bottom: around.bottom + KoreTabBar.clearance, isScrolled: $isScrolled)
-                            .opacity(isShown ? 1 : 0)
-                            .accessibilityIdentifier("live-page")
-                    }
-                }
+                if let seat { page(in: seat, width: width, around: around) }
             }
             .frame(width: width, height: space.size.height + around.top + around.bottom)
             .offset(x: -around.leading, y: -around.top)
             .onChange(of: theme) { seat?.follow(theme) }
-            .onChange(of: isOnTop && tabActive, initial: true) { _, isSeen in
+            .onChange(of: isSeen, initial: true) {
                 if seat == nil { seat = made(theme) }
                 seat?.seen(isSeen, width: Int(width))
             }
-            .onChange(of: width) { seat?.seen(isOnTop && tabActive, width: Int(width)) }
+            .onChange(of: width) { seat?.seen(isSeen, width: Int(width)) }
         }
         .ignoresSafeArea(.keyboard)
         .overlay(alignment: .top) { TopEdgeFade(shown: isScrolled) }
@@ -210,7 +198,7 @@ private struct LivePage: View {
         // change of its state reaches it.
         .onAppear {
             isOnTop = true
-            seat?.seen(tabActive, width: 0)
+            seat?.seen(isTabInFront, width: 0)
             BarVisibility.shared.show()
         }
         .onDisappear {
@@ -219,9 +207,30 @@ private struct LivePage: View {
         }
     }
 
+    @ViewBuilder private func page(in seat: LivePageSeat, width: CGFloat, around: EdgeInsets) -> some View {
+        if let pause = seat.pause {
+            EmptyState(title: pause.title, icon: pause.icon, message: pause.text, action: (pause.action, { seat.resume() }),
+                       second: pause.decline.map { ($0, decline) })
+                .padding(around)
+        } else {
+            let isShown = seat.host?.phase == .shown
+            if !isShown, let picture = seat.picture {
+                // At its own size, from the top: where the page opens.
+                Image(decorative: picture, scale: CGFloat(picture.width) / max(1, width))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .clipped()
+            }
+            if let host = seat.host {
+                WebHost(view: host.view, bottom: around.bottom + KoreTabBar.clearance, isScrolled: $isScrolled)
+                    .opacity(isShown ? 1 : 0)
+                    .accessibilityIdentifier("live-page")
+            }
+        }
+    }
+
     /// It asks only where it is seen: never over another screen.
     private var asks: Binding<Bool> {
-        Binding { isOnTop && tabActive && seat?.question != nil } set: { _ in }
+        Binding { isInSight && seat?.question != nil } set: { _ in }
     }
 
     private func answer(_ isAllowed: Bool) {

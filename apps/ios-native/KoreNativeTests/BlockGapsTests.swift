@@ -293,7 +293,7 @@ final class BlockGapsTests: XCTestCase {
     func testALineMadeAnItemUnderAListJoinsIt() {
         for (before, old, marker, after, number) in [
             ("1. a\n\n", 0, "2. ", "1. a\n2. ", 2), ("- a\n\nword", 0, "- ", "- a\n- word", 1), ("- a\n\n## word", 3, "- [ ] ", "- a\n- [ ] word", 1),
-            ("1. a\n\nword", 0, "## ", "1. a\n\n## word", 2), ("1. a\n\n\nword", 0, "1. ", "1. a\n\n\n1. word", 1), ("words\n\n", 0, "- ", "words\n\n- ", 1), ("", 0, "- ", "- ", 1),
+            ("1. a\n\nword", 0, "## ", "1. a\n\n## word", 2), ("1. a\n\n\nword", 0, "1. ", "1. a\n\n\n1. word", 1), ("1. a\n\n   b\n\nword", 0, "2. ", "1. a\n\n   b\n\n2. word", 2), ("words\n\n", 0, "- ", "words\n\n- ", 1), ("", 0, "- ", "- ", 1),
         ] {
             let text = before as NSString, line = text.lineRange(for: NSRange(location: text.length, length: 0))
             let edit = BlockGaps.marking(NSRange(location: line.location, length: old), with: marker, in: text)

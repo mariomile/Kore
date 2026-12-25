@@ -252,7 +252,7 @@ enum BlockOps {
             guard block.location >= end else { return [] }
             end = NSMaxRange(block)
             let line = text.lineRange(for: NSRange(location: block.location, length: 0))
-            if step < 0, isNested(line), isItem(line, in: text) || BlockModel.isUnderItem(line, in: text, walks: walks) { return [block] }
+            if step < 0, isNested(line), isItem(line, in: text) || BlockModel.item(over: line, in: text, walks: walks) != nil { return [block] }
             return items(in: block, of: text, fences: fences) { step > 0 || isNested($0) }
         }
     }
@@ -494,11 +494,12 @@ enum BlockOps {
     /// number from before a move. The edits run in text order; apply them
     /// last to first.
     static func renumbered(around location: Int, in text: NSString, start: Int? = nil) -> [(range: NSRange, number: String)] {
-        counted(list(around: location, in: text), in: text, start: start)
+        counted(list(around: location, in: text), around: [location], in: text, start: start)
     }
 
     /// `renumbered` for every list the blocks starting at `starts` (in text order) are in.
-    static func renumbered(around starts: [Int], in text: NSString) -> [(range: NSRange, number: String)] {
+    /// `isReordered` is false when no item can have passed another.
+    static func renumbered(around starts: [Int], isReordered: Bool = true, in text: NSString) -> [(range: NSRange, number: String)] {
         var end = 0
         return starts.flatMap { start -> [(range: NSRange, number: String)] in
             guard start >= end else { return [] }
@@ -506,81 +507,122 @@ enum BlockOps {
             // (Right under a list, a paragraph finds that list again.)
             guard let last = lines.last, NSMaxRange(last) > end else { return [] }
             end = NSMaxRange(last)
-            return counted(lines, in: text)
+            return counted(lines, around: starts, isReordered: isReordered, in: text)
         }
     }
 
-    /// The lines of the list `location` is in or right under; none when there is none.
+    /// The lines of the list `location` is in or right under, none when there is
+    /// none: its items and what is set in under them, the blank lines between
+    /// included. Words at the margin end it. A code block is one line here.
     private static func list(around location: Int, in text: NSString) -> [NSRange] {
         guard text.length > 0 else { return [] }
-        let isNested = { (t: String) in !BlockModel.isBlank(t) && (t.first == " " || t.first == "\t") }
-        let inList = { (t: String) in BlockModel.isItem(t) || isNested(t) }
-        var first = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
-        if !inList(text.substring(with: first)) {
+        let fences = BlockModel.fences(in: text)
+        let line = { (at: Int) -> NSRange in
+            let line = text.lineRange(for: NSRange(location: at, length: 0))
+            return fences.first { NSLocationInRange(line.location, $0) } ?? line
+        }
+        let isInList = { (line: NSRange) -> Bool in
+            isSetIn(line, in: text) || BlockModel.isItem(text.substring(with: line))
+        }
+        var first = line(min(location, text.length - 1))
+        if !isInList(first) {
             guard first.location > 0 else { return [] }
-            first = text.lineRange(for: NSRange(location: first.location - 1, length: 0))
-            guard inList(text.substring(with: first)) else { return [] }
+            first = line(first.location - 1)
+            guard isInList(first) else { return [] }
         }
-        while first.location > 0 {
-            let prev = text.lineRange(for: NSRange(location: first.location - 1, length: 0))
-            guard inList(text.substring(with: prev)) else { break }
-            first = prev
+        var above: [NSRange] = [], below = [first], blank: [NSRange] = []
+        while case let start = (blank.last ?? above.last ?? first).location, start > 0 {
+            let next = line(start - 1)
+            if BlockGaps.isBlank(text, next) { blank.append(next); continue }
+            guard isInList(next) else { break }
+            above += blank + [next]
+            blank = []
         }
-        var lines: [NSRange] = []
-        var cursor = first.location
-        while cursor < text.length {
-            let l = text.lineRange(for: NSRange(location: cursor, length: 0))
-            guard inList(text.substring(with: l)) else { break }
-            lines.append(l)
-            cursor = NSMaxRange(l)
+        blank = []
+        while case let end = NSMaxRange(blank.last ?? below[below.count - 1]), end < text.length {
+            let next = line(end)
+            if BlockGaps.isBlank(text, next) { blank.append(next); continue }
+            guard isInList(next) else { break }
+            below += blank + [next]
+            blank = []
         }
-        return lines
+        return above.reversed() + below
     }
 
     /// The numbers of a list's `lines` that don't count on, and what they become.
-    private static func counted(_ lines: [NSRange], in text: NSString, start: Int? = nil) -> [(range: NSRange, number: String)] {
-        let top = lines.map { BlockModel.width(of: text.substring(with: $0)) }.min() ?? 0
-        var counters: [Int: Int] = [:]
+    /// After a blank line an item written `1.` starts a count of its own; of
+    /// `isReordered` ones only when the count before it starts at 1 too: else a
+    /// move put it there. One at `places` was just written and counts on.
+    private static func counted(_ lines: [NSRange], around places: [Int], isReordered: Bool = true, in text: NSString,
+                                start: Int? = nil) -> [(range: NSRange, number: String)] {
+        let widths = lines.map { BlockModel.width(ofLine: $0, in: text) }
+        let top = widths.compactMap { $0 }.min() ?? 0
+        var counts: [Int: (next: Int, first: Int)] = [:]
         var edits: [(range: NSRange, number: String)] = []
-        var code: String?
-        for l in lines {
-            let t = text.substring(with: l)
+        var isAfterBlank = false, start = start
+        let isPlace = { (line: NSRange) in places.contains { NSLocationInRange($0, line) } }
+        for (line, width) in zip(lines, widths) {
+            guard let width else { isAfterBlank = true; continue }
+            defer { isAfterBlank = false }
+            counts = counts.filter { $0.key <= width }
+            let words = text.substring(with: line)
             // Numbers in an item's code are its own.
-            if let mark = BlockModel.fenceMark(t), code == nil || code == mark { code = code == nil ? mark : nil; continue }
-            if code != nil { continue }
-            let width = BlockModel.width(of: t)
-            counters = counters.filter { $0.key <= width }
-            guard let m = t.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else {
-                if BlockModel.isItem(t) { counters[width] = nil }
+            if BlockModel.fenceMark(words) != nil { continue }
+            guard let marker = words.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else {
+                if BlockModel.isItem(words) { counts[width] = nil }
                 continue
             }
-            let digits = t[m].drop { $0 == " " || $0 == "\t" }
+            let digits = words[marker].drop { $0 == " " || $0 == "\t" }
             let own = Int(digits) ?? 1
-            let n = counters[width] ?? (width == top ? (start ?? own) : 1)
-            counters[width] = n + 1
-            if n != own {
-                let indent = (String(t[m].prefix { $0 == " " || $0 == "\t" }) as NSString).length
-                edits.append((NSRange(location: l.location + indent, length: (String(digits) as NSString).length), "\(n)"))
+            if isAfterBlank, own == 1, let count = counts[width], count.first == 1 || !isReordered && !isPlace(line) { counts[width] = nil }
+            // A nested list starts at 1, but words of an item can start with any
+            // number (`1999. It rained`).
+            let number = counts[width]?.next ?? (width == top ? start ?? own : digits.count > 3 || isAfterBlank && !isPlace(line) ? own : 1)
+            if width == top { start = nil }
+            counts[width] = (number + 1, counts[width]?.first ?? own)
+            if number != own {
+                let length = (String(digits) as NSString).length
+                edits.append((NSRange(location: line.location + (String(words[marker]) as NSString).length - length, length: length), "\(number)"))
             }
         }
         return edits
     }
 
+    /// What sets in the lines under the item on `line` as far as `inset`, where
+    /// the words of its new marker start, when it has a text of its own there:
+    /// less set in, other Markdown apps read that text out of the item.
+    static func settled(under line: NSRange, inset: Int, in text: NSString, fences: [NSRange]) -> [Edit] {
+        let block = BlockModel.block(at: line, in: text, fences: fences)
+        let rest = NSRange(location: NSMaxRange(line), length: max(0, NSMaxRange(block) - NSMaxRange(line)))
+        let loose = BlockModel.blocks(in: rest, of: text) { $0 }.first { under in
+            !BlockGaps.isBlank(text, under) && BlockGaps.isBlank(text, text.lineRange(for: NSRange(location: under.location - 1, length: 0)))
+                && !BlockModel.isItem(text.substring(with: under))
+        }
+        guard let loose, let width = BlockModel.width(ofLine: loose, in: text), width < inset else { return [] }
+        return shifts(ofEachLineIn: rest, by: 1, unit: String(repeating: " ", count: inset - width), in: text)
+    }
+
     /// The edits that turn `blocks` (in text order) into items counting from
     /// 1, neighbours (`runs`) in one count, on from the list they join. A
     /// callout opens back into its lines (`turned`); atoms and items with a
-    /// number stay.
+    /// number stay. Blocks with a number written in their words become the
+    /// items of that count, what is between them their text (`typedNumbers`).
     static func numbered(_ blocks: [NSRange], in text: NSString) -> [Edit] {
+        let heads = blocks.map { text.lineRange(for: NSRange(location: $0.location, length: 0)) }
+        if heads.contains(where: { TypedNumber($0, in: text)?.isItem == false }) {
+            let lines = blocks.flatMap { BlockModel.blocks(in: $0, of: text) { $0 } }
+            if let typed = typedNumbers(lines, in: text) { return typed }
+        }
         var places: [Int: Int] = [:]
         for run in runs(of: blocks, in: text) {
             for (index, block) in run.enumerated() { places[block.location] = index + 1 }
         }
         let fences = BlockModel.fences(in: text)
-        return blocks.compactMap { block in
-            let line = text.lineRange(for: NSRange(location: block.location, length: 0))
+        return zip(blocks, heads).flatMap { block, line -> [Edit] in
             guard text.range(of: #"^[ \t]*\d+\. "#, options: .regularExpression, range: line).location == NSNotFound,
-                  BlockModel.atom(at: line, in: text, fences: fences) == nil else { return nil }
-            return turned(block, into: "\(places[block.location] ?? 1). ", keepIndent: true, in: text)
+                  BlockModel.atom(at: line, in: text, fences: fences) == nil else { return [] }
+            let head = turned(block, into: "\(places[block.location] ?? 1). ", keepIndent: true, in: text)
+            return [head] + (BlockModel.isItem(text.substring(with: line)) ? settled(under: line, inset: head.replacement.count, in: text, fences: fences) : [])
         }
     }
 }

@@ -725,6 +725,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let written = edits.flatMap { edit -> [Int] in
             let range = NSRange(location: edit.range.location + gained, length: max(1, (edit.replacement as NSString).length))
             gained += BlockOps.gain(edit)
+            // What moved along under a selected block is no selection of its own.
+            guard starts.contains(where: { isIn($0, edit) }) else { return [] }
             let blocks = BlockModel.blocks(in: range, of: text) { line in
                 BlockModel.isBlank(text.substring(with: line)) ? nil : BlockModel.block(at: line, in: text, fences: fences)
             }

@@ -97,6 +97,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TypedNumbers.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift

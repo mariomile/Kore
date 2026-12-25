@@ -22,6 +22,21 @@ final class NoteKeysEditorTests: XCTestCase {
         XCTAssertLessThan(unreachable.count, 5, "rows the editor never pressed a key in: \(unreachable)")
     }
 
+    /// One Undo takes back what Numbered list and Indent wrote, all of it.
+    func testUndoTakesANumberedListBackWhole() throws {
+        let harness = EditorHarness("")
+        defer { harness.tearDown() }
+        for (start, key) in [("a‸", NoteKeyCase.Key.numbers), ("- t\n  - **1. One‸**\n\n    text", .numbers), ("⟦1) a\n\ntext\n\n2) b⟧", .numbers), ("- a\n\nb‸", .tab)] {
+            let (text, selection) = NoteKeyCase.parse(start)
+            try harness.open(text)
+            harness.select(selection)
+            press(key, in: harness)
+            XCTAssertNotEqual(harness.text, text, "\(key) wrote nothing in \(start.debugDescription)")
+            harness.undo()
+            XCTAssertEqual(harness.text, text, "\(key) in \(start.debugDescription)")
+        }
+    }
+
     private func press(_ key: NoteKeyCase.Key, in harness: EditorHarness) {
         switch key {
         case .enter: harness.ret()
@@ -30,6 +45,7 @@ final class NoteKeysEditorTests: XCTestCase {
         case .forwardDelete: harness.forwardDelete()
         case .tab: harness.tab()
         case .backtab: harness.shiftTab()
+        case .numbers: harness.command(.numbers)
         case .type(let words): harness.type(words)
         case .pick(let command):
             harness.coordinator.updateSlash(in: harness.view)

@@ -50,7 +50,7 @@ final class NoteKeysEditorTests: XCTestCase {
 
     /// One Undo takes back one key, whatever it wrote.
     func testUndoTakesAKeyBackWhole() throws {
-        for (start, key) in [("1. a‸\n2. b", NoteKeyCase.Key.enter), ("- a\n- ‸\n\nb", .enter), ("- a\n- b‸\n\t- c", .tab), ("1. a‸\n2. b\n3. c", .forwardDelete), ("1. a\nb /numbered‸\n2. c", .pick(.numbered)), ("a /table‸\nb", .pick(.table))] {
+        for (start, key) in [("1. a‸\n2. b", NoteKeyCase.Key.enter), ("- a\n- ‸\n\nb", .enter), ("- a\n- b‸\n\t- c", .tab), ("1. a‸\n2. b\n3. c", .forwardDelete), ("1. a\nb /numbered‸\n2. c", .pick(.numbered)), ("a /table‸\nb", .pick(.table)), ("- t\n  - **1. One‸**\n\n    text", .numbers), ("⟦1) a\n\ntext\n\n2) b⟧", .numbers), ("- a\n\nb‸", .tab)] {
             let (text, selection) = NoteKeyCase.parse(start)
             let view = try open(text, page: nil)
             view.setSelectedRange(selection)
@@ -120,6 +120,7 @@ final class NoteKeysEditorTests: XCTestCase {
         case .forwardDelete: view.doCommand(by: #selector(NSResponder.deleteForward(_:)))
         case .tab: view.doCommand(by: #selector(NSResponder.insertTab(_:)))
         case .backtab: view.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+        case .numbers: _ = view.onBlockKey?(.numbers)
         case .type(let words):
             for letter in words { view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) }
         // Typed already: what it finds first is what Return picks.

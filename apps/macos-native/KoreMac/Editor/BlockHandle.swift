@@ -390,10 +390,11 @@ extension EditorSession {
                         // Any other kind takes a page back to an ordinary block.
                         guard let line = self?.unmarkPage(line) else { return }
                         let text = view.string as NSString
-                        let edit = BlockOps.turned(line, into: prefix, keepIndent: keep, in: text)
-                        guard edit.replacement != text.substring(with: edit.range) else { return }
+                        let edits = prefix == "1. " ? BlockOps.numbered([BlockModel.block(at: line, in: text)], in: text)
+                            : [BlockOps.turned(line, into: prefix, keepIndent: keep, in: text)]
+                        guard let edit = BlockOps.merged(edits, in: text), edit.replacement != text.substring(with: edit.range) else { return }
                         self?.replace(edit.range, with: edit.replacement)
-                        self?.renumber(around: edit.range.location)
+                        self?.renumber(around: line.location)
                     }
                 })
             }
@@ -472,11 +473,14 @@ extension EditorSession {
                 self?.onBlock(line) { _, _ in _ = self?.moveBlock(up: up) }
             })
         }
-        if item.map({ $0.depth > 0 }) == true {
-            menu.addItem(BlockMenuItem("Outdent", icon: "IndentDecrease") { [weak self] in self?.indent(block, by: -1) })
-        }
-        if BlockModel.canIndent(line, in: text) {
-            menu.addItem(BlockMenuItem("Indent", icon: "IndentIncrease") { [weak self] in self?.indent(block, by: 1) })
+        for (name, icon, step) in [("Outdent", "IndentDecrease", -1), ("Indent", "IndentIncrease", 1)] {
+            if step < 0 ? item.map({ $0.depth > 0 }) == true : BlockModel.canIndent(line, in: text) {
+                menu.addItem(BlockMenuItem(name, icon: icon) { [weak self] in self?.indent(block, by: step) })
+            } else if ItemText.canStep(line, back: step < 0, in: text, fences: styler.fences) {
+                menu.addItem(BlockMenuItem(name, icon: icon) { [weak self] in
+                    self?.onBlock(line) { _, _ in _ = self?.textView?.press(step < 0 ? .backtab : .tab) }
+                })
+            }
         }
 
         menu.addItem(.separator())

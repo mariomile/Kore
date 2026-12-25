@@ -334,27 +334,27 @@ enum BlockModel {
         return #"(?:^|\n)( *)"# + item + #"[^\n]*+(?:\n(?![ \t]*"# + item + #")(?:\1[ \t][^\n]*+|[ \t]*(?=\n|$)))*+\n\1 {"# + "\(spaces)}" + item
     }
 
-    /// Whether the words on `line`, set in, are under a list item: the first
-    /// less indented line above, and so on up, reaches one. Code or words set
-    /// in on their own are not. `walks` keeps each answer for the lines below.
-    static func isUnderItem(_ line: NSRange, in text: NSString, walks: LazyWalks) -> Bool {
+    /// The list item the words on `line`, set in, are under: the first less
+    /// indented line above, and so on up, reaches it. Nil for code or words set
+    /// in on their own. `walks` keeps each answer for the lines below.
+    static func item(over line: NSRange, in text: NSString, walks: LazyWalks = LazyWalks()) -> NSRange? {
         var width = width(of: text.substring(with: line)), cursor = line.location
-        var isUnder = false
+        var item: NSRange?
         while cursor > 0, width > 0 {
             let above = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
             let words = text.substring(with: above), inset = self.width(of: words)
             cursor = above.location
             if isBlank(words) || inset > width { continue }
             if inset == width {
-                guard let known = walks.underItem[above.location] else { continue }
-                isUnder = known
+                guard let known = walks.itemOver[above.location] else { continue }
+                item = known
                 break
             }
-            if isItem(words) { isUnder = true; break }
+            if isItem(words) { item = above; break }
             width = inset
         }
-        walks.underItem[line.location] = isUnder
-        return isUnder
+        walks.itemOver[line.location] = .some(item)
+        return item
     }
 
     /// Whether the list item on `line` can nest one step deeper: it needs an

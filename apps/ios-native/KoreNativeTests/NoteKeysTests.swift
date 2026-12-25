@@ -126,11 +126,13 @@ final class NoteKeysTests: XCTestCase {
         for text in KeyedNote.pairs {
             for caret in 0...(text as NSString).length {
                 let start = KeyedNote(text: text, caret: caret)
-                for key in [NoteKeyCase.Key.enter, .lineBreak, .backspace, .forwardDelete, .tab, .backtab, .type(" ")] {
+                for key in [NoteKeyCase.Key.enter, .lineBreak, .backspace, .forwardDelete, .tab, .backtab, .numbers, .type(" ")] {
                     var note = start
                     note.press(key)
                     let story = "\(key) in \(start.marked.debugDescription) gave \(note.marked.debugDescription)"
                     XCTAssertLessThanOrEqual(NSMaxRange(note.selection), (note.text as NSString).length, story)
+                    // A to-do that gets a number gives up its box.
+                    guard key != .numbers else { XCTAssertEqual(note.unboxed, start.unboxed, story); continue }
                     let gone = start.words.count - note.words.count
                     let mayDelete = key == .backspace || key == .forwardDelete
                     XCTAssertTrue(gone == 0 && note.words == start.words || mayDelete && gone == 1, story)
@@ -197,7 +199,7 @@ struct KeyedNote {
     /// Every pair of block kinds, none, one or two empty lines between them.
     static let pairs: [String] = {
         let kinds = ["abc", "- abc", "- a\n  - b", "- [x] abc", "1. abc\n2. d", "1. a\n  1. b\n2. c", "## abc", "> abc", "> [!note] T\n> b", "> - a\n> - b",
-                     "```\nx\n- y\n```", "| a | b |\n|---|---|\n| 1 | 2 |", "***", "+ a\n  - b", "- ", "## ", "> "]
+                     "```\nx\n- y\n```", "| a | b |\n|---|---|\n| 1 | 2 |", "***", "+ a\n  - b", "- a\n\n  bc", "1. a\n\n   b\n\n2. c", "- ", "## ", "> "]
         return kinds.flatMap { above in
             (0...2).map { above + String(repeating: "\n", count: $0) }
                 + kinds.flatMap { below in (1...3).map { above + String(repeating: "\n", count: $0) + below } }
@@ -206,6 +208,7 @@ struct KeyedNote {
 
     /// The letters written, all marks and list numbers aside.
     var words: String { text.filter { $0.isLetter } }
+    var unboxed: String { text.replacingOccurrences(of: "[x] ", with: "").filter { $0.isLetter } }
 
     /// The lines that are a table's row, bar to bar.
     var wholeRows: Int { text.components(separatedBy: "\n").filter { $0.hasPrefix("|") && $0.hasSuffix("|") }.count }
@@ -259,6 +262,7 @@ extension NoteKeyCase.Key {
         case .lineBreak: .lineBreak
         case .tab: .tab
         case .backtab: .backtab
+        case .numbers: .numbered
         case .backspace, .forwardDelete: .delete(range)
         case .type(let typed): .type(typed)
         case .pick(let command): .pick(command.pick(today: "2026-12-24", now: "9:41")!, over: range)

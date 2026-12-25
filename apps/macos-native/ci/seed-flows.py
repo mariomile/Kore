@@ -232,6 +232,10 @@ import card_files
 card_files.write(root / "Card flow")
 # PDFs shown in a note (MediaFlowUITests): one that is locked, one that draws, a wide one in a task.
 (root / "PDF flow.md").write_text("# PDF flow\n\n![[Card flow/Locked contract.pdf]]\n\n![Spring works](<Card flow/Harbor report.pdf>)\n\n- [ ] ![[Card flow/Launch slides.pdf]]\n\nThe end.\n")
+# Links to a PDF kept in another folder and to one that is nowhere (PDFLinkFlowUITests).
+(root / "Trail box").mkdir(exist_ok=True)
+shutil.copy(root / "Card flow" / "Harbor report.pdf", root / "Trail box" / "Trail guide #2 (final).pdf")
+(root / "PDF links flow.md").write_text("# PDF links flow\n\nBefore the links.\n\n[Walking guide](Trail guide #2 (final).pdf)\n\n[Nowhere](Lost map.pdf)\n\nAfter them.\n")
 # Files opened from Finder (OutsidePageFlowUITests): beside the vault, never in it.
 outside = root.parent / "outside-files"
 shutil.rmtree(outside, ignore_errors=True)

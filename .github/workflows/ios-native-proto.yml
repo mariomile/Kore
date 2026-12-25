@@ -173,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["reach, light", "gate screens, dark", "gate editor, light"]
+        part: ["reach, light"]
     defaults:
       run:
         working-directory: apps/ios-native

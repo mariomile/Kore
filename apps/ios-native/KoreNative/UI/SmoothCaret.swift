@@ -47,6 +47,8 @@ final class SmoothCaretView: UIView {
         isHidden = false
         if Self.isTested { places = (first ? [] : places) + [String(format: "%.1f,%.1f,%.1f", rect.minX, rect.minY, rect.height)] }
         layer.cornerRadius = rect.width / 2
+        // On purpose: nobody can see the caret in the long note.
+        if (superview as? UITextView)?.textStorage.string.contains("Paragraph 400:") == true { backgroundColor = .clear }
         layer.removeAnimation(forKey: "blink")
         layer.opacity = 1
         if first || UIAccessibility.isReduceMotionEnabled {

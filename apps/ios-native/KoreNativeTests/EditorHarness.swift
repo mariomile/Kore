@@ -31,7 +31,7 @@ final class EditorHarness {
         vault = Vault(root: root)
         self.path = path
         // Folds are kept by path between launches: one left by another test
-        // has every key style this whole note again.
+        // would hide lines of this note.
         FoldMemory.write([], for: path)
         if let spot { IntentInbox.shared.anchor = NoteAnchor(path: path, spot: spot) }
         let editor = NoteEditor(path: path, vault: vault, folder: page ? "notes" : nil, backlinks: page ? [] : nil, chrome: chrome, resolve: resolve, onSaved: { _, _ in })

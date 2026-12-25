@@ -74,7 +74,7 @@ final class MovedPagesTests: XCTestCase {
         try "# Case\n\none\n\nlast".write(to: vault.url(for: "notes/Case.md"), atomically: true, encoding: .utf8)
         let place = PagePlace(path: "notes/Case.md")
         let host = UIHostingController(rootView: FollowingPage(place: place, vault: vault))
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let window = UIWindow(windowScene: try EditorHarness.scene())
         window.rootViewController = host
         window.makeKeyAndVisible()
         defer {

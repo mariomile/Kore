@@ -45,18 +45,22 @@ final class CaretTests: XCTestCase {
         return shot
     }
 
-    /// Whether the middle of `rect` stands out from the page just left of it.
+    /// Whether a bar fills `rect`: it stands out from the page's margin near its
+    /// top, in its middle and near its foot, where no letter reaches all three.
     private func barShows(at rect: CGRect, in shot: XCUIScreenshot) -> Bool {
         guard let image = shot.image.cgImage else { return false }
         let scale = CGFloat(image.width) / app.frame.width
-        func colour(_ x: CGFloat) -> [Int] {
+        func colour(_ x: CGFloat, _ y: CGFloat) -> [Int] {
             var pixel = [UInt8](repeating: 0, count: 4)
-            guard let cut = image.cropping(to: CGRect(x: (x * scale).rounded(.down), y: (rect.midY * scale).rounded(.down), width: 1, height: 1)) else { return [] }
+            guard let cut = image.cropping(to: CGRect(x: (x * scale).rounded(.down), y: (y * scale).rounded(.down), width: 1, height: 1)) else { return [] }
             CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(cut, in: CGRect(x: 0, y: 0, width: 1, height: 1))
             return pixel.prefix(3).map(Int.init)
         }
-        return zip(colour(rect.midX), colour(rect.minX - 4)).contains { abs($0 - $1) > 40 }
+        let page = colour(4, rect.midY)
+        return [0.15, 0.5, 0.85].allSatisfy { part in
+            zip(colour(rect.midX, rect.minY + rect.height * part), page).contains { abs($0 - $1) > 40 }
+        }
     }
 
     private func caretAfterTapping(below line: String, y: Double = 380) -> CGRect {
@@ -162,12 +166,11 @@ final class CaretTests: XCTestCase {
     /// bar at the top.
     func testATapInALongNoteKeepsItsPlace() throws {
         try openEpisode(ending: (1...400).map { "\n\nParagraph \($0): lights off, windows closed, heating down to eighteen, and the report went to the usual folder." }.joined())
-        // A drag with no fling: Xcode 27.3's fast swipe reaches the note's end,
-        // where a tap lands past the last line and nothing is left to bring up.
-        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 700))
-        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 150)))
+        // The finger rests before it lifts, so nothing flings: the page moves by
+        // the drag alone, and the ninth paragraph comes under the next tap.
+        at(200, 700).press(forDuration: 0.05, thenDragTo: at(200, 150), withVelocity: .default, thenHoldForDuration: 0.5)
         p(2)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 640)).tap()
+        at(200, 640).tap()
         let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
         XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after the tap")
         // The simulator can have a hardware keyboard connected, and then the
@@ -178,11 +181,10 @@ final class CaretTests: XCTestCase {
         let place = caret.frame, keyboard = app.keyboards.firstMatch.frame.minY
         shoot("long-note", caret: place)
         XCTAssertEqual(place.midX, 200, accuracy: 60, "beside the word under the finger: \(place)")
-        // The drag brings the eleventh paragraph under the finger, give or take one.
         let typed = typeHere()
         let paragraph = typed.components(separatedBy: "\n").first { $0.contains("zq") } ?? ""
         let number = Int(paragraph.dropFirst("Paragraph ".count).prefix { $0.isNumber }) ?? 0
-        XCTAssertTrue((10...12).contains(number), "the caret is in the paragraph tapped: \(paragraph)")
+        XCTAssertTrue((8...10).contains(number), "the caret is in the paragraph tapped: \(paragraph)")
         guard keyboard < height else {
             // A hardware keyboard: only the editing bar comes up, the tapped
             // line is already in view, and nothing may move it.

@@ -7,6 +7,18 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@ OR value CONTAINS %@", text, text, text)).firstMatch
     }
 
+    /// Whether the page says `first` over `second`, read in one look: between
+    /// two it may be drawing itself again, with neither word there.
+    private func isSaid(_ app: XCUIApplication, _ first: String, over second: String) -> Bool {
+        func top(_ text: String, in part: any XCUIElementSnapshot) -> CGFloat? {
+            if part.label.contains(text) || part.title.contains(text) || (part.value as? String)?.contains(text) == true { return part.frame.minY }
+            return part.children.lazy.compactMap { top(text, in: $0) }.first
+        }
+        guard let page = try? app.webViews.firstMatch.snapshot(), let one = page.children.lazy.compactMap({ top(first, in: $0) }).first,
+              let other = page.children.lazy.compactMap({ top(second, in: $0) }).first else { return false }
+        return one < other
+    }
+
     /// The page asks once on a device, and an earlier test may have answered.
     private func letIn(_ app: XCUIApplication) {
         let yes = named(app, "Allow")
@@ -79,18 +91,17 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         expectation(for: says, evaluatedWith: card)
         waitForExpectations(timeout: 15)
         shot(app, "chat-page-made")
-        XCTAssertLessThan(words(app, "Garden").frame.minY, words(app, "Orbit").frame.minY, "the freshest silence first")
+        wait("the freshest silence first") { isSaid(app, "Garden", over: "Orbit") }
 
         field.click()
         field.typeText("Put the longest silence first\r")
         let undo = element(app, "chat.pageUndo")
         XCTAssertTrue(undo.waitForExistence(timeout: 90), "the correction has its Undo")
-        func isLongestFirst() -> Bool { words(app, "Orbit").frame.minY < words(app, "Garden").frame.minY }
-        wait("the page beside follows the correction") { isLongestFirst() }
+        wait("the page beside follows the correction") { isSaid(app, "Orbit", over: "Garden") }
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "chat.page").count, 1, "one page, one card")
         shot(app, "chat-page-corrected")
         undo.click()
-        wait("Undo puts the page back") { !isLongestFirst() && !undo.exists }
+        wait("Undo puts the page back") { isSaid(app, "Garden", over: "Orbit") && !undo.exists }
         shot(app, "chat-page-undone")
 
         // From the page, in a new chat's place: back in its conversation.
@@ -162,8 +173,8 @@ final class LivePageFlowUITests: KoreFlowTestCase {
 
     private func wait(_ what: String, _ isTrue: () -> Bool) {
         let end = Date(timeIntervalSinceNow: 20)
-        while !isTrue(), Date() < end { usleep(300_000) }
-        XCTAssertTrue(isTrue(), what)
+        while Date() < end { if isTrue() { return }; usleep(300_000) }
+        XCTFail(what)
     }
 
     /// For its pictures: a page, its menu, one that can change notes, and the

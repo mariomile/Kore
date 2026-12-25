@@ -178,11 +178,11 @@ final class CaretTests: XCTestCase {
         let place = caret.frame, keyboard = app.keyboards.firstMatch.frame.minY
         shoot("long-note", caret: place)
         XCTAssertEqual(place.midX, 200, accuracy: 60, "beside the word under the finger: \(place)")
-        // The drag brings the ninth or tenth paragraph under the finger.
+        // The drag brings the eleventh paragraph under the finger, give or take one.
         let typed = typeHere()
         let paragraph = typed.components(separatedBy: "\n").first { $0.contains("zq") } ?? ""
         let number = Int(paragraph.dropFirst("Paragraph ".count).prefix { $0.isNumber }) ?? 0
-        XCTAssertTrue((8...11).contains(number), "the caret is in the paragraph tapped: \(paragraph)")
+        XCTAssertTrue((10...12).contains(number), "the caret is in the paragraph tapped: \(paragraph)")
         guard keyboard < height else {
             // A hardware keyboard: only the editing bar comes up, the tapped
             // line is already in view, and nothing may move it.

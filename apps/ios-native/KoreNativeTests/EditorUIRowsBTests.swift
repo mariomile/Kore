@@ -378,6 +378,8 @@ final class EditorUIRowsBTests: XCTestCase {
         for row in ["|---", "| 1", "| 3"] { XCTAssertFalse(isTable(row), "SYN-27: \(row) is words once the header is") }
         h.backspace()
         for row in ["| b", "|---", "| 1", "| 3"] { XCTAssertTrue(isTable(row), "SYN-27: \(row) is a table's again") }
+        h.view.textStorage.replaceCharacters(in: NSRange(location: at(h, " c |"), length: 0), with: "\n")
+        for row in ["|---", "| 1", "| 3"] { XCTAssertFalse(isTable(row), "SYN-27: \(row) is words once a newline cuts the header") }
     }
 
     func testSHP16b_aDividerDrawsAHairlineAndShowsItsMarksOnTheCaretLine() {

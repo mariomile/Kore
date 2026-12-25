@@ -515,6 +515,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // the blank line under a block, its break (BlockGaps).
             var range = lines
             if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
+            // An edit that ends in a newline leaves the rest of its line on the next one.
+            range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(editedRange), length: 0)))
             if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
             if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
             if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }

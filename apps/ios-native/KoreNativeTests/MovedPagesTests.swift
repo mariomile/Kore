@@ -15,12 +15,16 @@ final class MovedPagesTests: XCTestCase {
 
     /// What sync does on this disk, then what it tells the store.
     private func move(_ harness: EditorHarness, in store: VaultStore, during: () -> Void = {}) throws {
-        let to = harness.vault.url(for: new)
+        try move(harness.path, of: harness.vault, in: store, during: during)
+    }
+
+    private func move(_ path: String, of vault: Vault, in store: VaultStore, during: () -> Void = {}) throws {
+        let to = vault.url(for: new)
         try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: harness.vault.url(for: harness.path), to: to)
+        try FileManager.default.moveItem(at: vault.url(for: path), to: to)
         var isOver = false
         Task { @MainActor in
-            await store.follow([Departure(path: harness.path, movedTo: new)])
+            await store.follow([Departure(path: path, movedTo: new)])
             isOver = true
         }
         EditorHarness.spin(0.05)
@@ -57,25 +61,40 @@ final class MovedPagesTests: XCTestCase {
         XCTAssertNil(read(harness.path, in: harness), "no copy at the old path")
     }
 
+    /// The page follows as `NoteDestination` has it: another editor, by its
+    /// path, in the place of the first.
     func testThePageThereGoesOnFromTheSameCaret() throws {
-        let harness = note("# Case\n\none\n\nlast")
-        defer { harness.tearDown() }
-        let store = VaultStore(vault: harness.vault, id: "moved-pages")
-        harness.caret(11)
-        harness.type(" two")
-        try move(harness, in: store)
-        // Typed after the move, before the new page is up.
-        harness.type("!")
-
-        let host = UIHostingController(rootView: NoteEditor(path: new, vault: harness.vault, folder: "work", backlinks: [], onSaved: { _, _ in }))
-        harness.window.rootViewController = host
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("moved-pages-\(UUID().uuidString)", isDirectory: true)
+        let vault = Vault(root: root), store = VaultStore(vault: vault, id: "moved-pages")
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("notes"), withIntermediateDirectories: true)
+        try "# Case\n\none\n\nlast".write(to: vault.url(for: "notes/Case.md"), atomically: true, encoding: .utf8)
+        let place = PagePlace(path: "notes/Case.md")
+        let host = UIHostingController(rootView: FollowingPage(place: place, vault: vault))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            try? FileManager.default.removeItem(at: root)
+        }
         host.view.layoutIfNeeded()
-        EditorHarness.spin(0.3)
+        EditorHarness.spin(0.1)
+        let first = try XCTUnwrap(EditorHarness.find(in: host.view))
+        XCTAssertTrue(first.becomeFirstResponder())
+        first.selectedRange = NSRange(location: 11, length: 0)
+        first.insertText(" two")
+        try move(place.path, of: vault, in: store)
+        // Typed after the move, before the new page is up.
+        first.insertText("!")
+
+        place.path = new
+        EditorHarness.spin(0.5)
         let view = try XCTUnwrap(EditorHarness.find(in: host.view))
+        XCTAssertFalse(view === first, "another page")
         XCTAssertEqual(view.textStorage.string, "# Case\n\none two!\n\nlast")
         XCTAssertEqual(view.selectedRange, NSRange(location: 16, length: 0))
         XCTAssertTrue(view.isFirstResponder, "the keyboard stays")
-        XCTAssertEqual(read(new, in: harness), "# Case\n\none two!\n\nlast")
+        XCTAssertEqual(try? vault.read(new), "# Case\n\none two!\n\nlast")
     }
 
     /// A day's page is about the day: its note went, so it is empty again.
@@ -116,5 +135,21 @@ final class MovedPagesTests: XCTestCase {
         let deadline = Date().addingTimeInterval(5)
         while read(new, in: harness) != "# Case\n\none two", Date() < deadline { EditorHarness.spin(0.02) }
         XCTAssertEqual(read(new, in: harness), "# Case\n\none two")
+    }
+}
+
+@MainActor @Observable
+private final class PagePlace {
+    var path: String
+    init(path: String) { self.path = path }
+}
+
+private struct FollowingPage: View {
+    let place: PagePlace
+    let vault: Vault
+
+    var body: some View {
+        NoteEditor(path: place.path, vault: vault, folder: "notes", backlinks: [], onSaved: { _, _ in })
+            .id(place.path)
     }
 }

@@ -22,7 +22,10 @@ extension NoteEditor.Coordinator {
             let landed = saves.kept == nil
             NoteWrites.shared.ended(file, landed: landed)
             guard landed else { return }
-            guard !chrome.isPage else { return Self.moved.setObject(self, forKey: new as NSString) }
+            guard !chrome.isPage else {
+                if !closed { Self.moved.setObject(self, forKey: new as NSString) }
+                return
+            }
             afterSaves { [self] in
                 guard path == new, saves.kept == nil else { return }
                 settleWords()

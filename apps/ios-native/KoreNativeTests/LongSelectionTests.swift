@@ -137,7 +137,7 @@ final class LongSelectionTests: XCTestCase {
         h.bar(.indent)
         EditorHarness.spin(0.3)
         let after = try XCTUnwrap(h.view.place())
-        XCTAssertEqual(after.offset, text.lineStart(of: before.offset, in: h.text as NSString), "the same line is on top")
+        XCTAssertEqual(after.offset, (h.text as NSString).lineStart(text.lineIndex(at: before.offset)), "the same line is on top")
         XCTAssertEqual(after.y, before.y, accuracy: 2, "and where it was")
     }
 

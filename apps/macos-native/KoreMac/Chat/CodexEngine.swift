@@ -92,7 +92,11 @@ struct CodexEngine: ChatEngine {
         ] + deny("\(root)/.kore", "\(globRoot)/.kore/**")
           + deny("\(root)/.git", "\(globRoot)/.git/**")
           // A trailing * over-denies same-prefix siblings: the safe direction.
-          + privatePaths.flatMap { deny("\(root)/\($0)", "\(globRoot)/\(globLiteral($0))*") }
+          + privatePaths.flatMap { path in
+              path.hasSuffix("/")
+                  ? deny("\(root)/\(path.dropLast())", "\(globRoot)/\(globLiteral(path))**")
+                  : deny("\(root)/\(path)", "\(globRoot)/\(globLiteral(path))*")
+          }
         return "{ \(entries.joined(separator: ", ")) }"
     }
 

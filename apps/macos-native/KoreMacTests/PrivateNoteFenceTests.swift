@@ -46,7 +46,9 @@ final class PrivateNoteFenceTests: XCTestCase {
         let file = vault.url(for: "Plan.md").path
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
         addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file) }
-        XCTAssertEqual(AgentCLI.privatePaths(in: vault), ["Plan.md"])
+        try write("# Open\n", to: "Work/Open.md")
+        for file in ["assets/any.pdf", "assets/2026/any.png", "assets/any.pdf.kore.md", "Work/beside.png"] { try write("words", to: file) }
+        XCTAssertEqual(AgentCLI.privatePaths(in: vault), ["Plan.md", "Work/beside.png", "assets/"], "it may use any file: a folder of files is one entry")
     }
 
     func testADeletedPrivateNoteStaysPrivate() throws {
@@ -73,5 +75,16 @@ final class PrivateNoteFenceTests: XCTestCase {
         XCTAssertTrue(permits("Read", ["file_path": "Folder/Other.md"]))
         XCTAssertTrue(permits("Write", ["file_path": "Folder/Not there yet.md"]))
         XCTAssertTrue(permits("Glob", ["path": "Folder", "pattern": "*.md"]), "a folder is no note")
+    }
+
+    /// Kore's one rule for a file (asset-privacy.ts): one private note that uses it closes it.
+    func testTheFilesOfAPrivateNoteAreClosedToo() throws {
+        try write("---\nprivate: true\ncover: assets/Cover.jpg\nphoto: 'L''estate.png'\n---\n# Plan\n\n![[scan.pdf]] and ![](../assets/due%20citt%C3%A0.png)\n<img src=\"assets/shared.png\"> <img src=\"assets/R&amp;D.png\"> [memo](audio-memos/memo\\(1\\).m4a)\nSee Public.md in Casa v1.2 and _assets/my-plan.png_. Read [[told.png.kore.md]] <img src=\"dell&#39;arco.png\">\n", to: "notes/Plan.md")
+        try write("# Public\n\n![[shared.png]] ![[open.png]]\n", to: "Public.md")
+        for file in ["assets/cover.jpg", "assets/scan.pdf", "assets/scan.pdf.kore.md", "assets/due citta\u{300}.png", "assets/shared.png", "audio-memos/memo(1).m4a",
+                     "assets/open.png", "assets/open.png.kore.md", "assets/can.pdf", "assets/lonely.png", "assets/R&D.png", "assets/my-plan.png", "assets/L'estate.png", "assets/dell'arco.png", "assets/told.png", "Casa v1.2/open.txt"] { try write("words", to: file) }
+        XCTAssertEqual(Set(AgentCLI.privatePaths(in: vault)), [
+            "notes/Plan.md", "assets/cover.jpg", "assets/scan.pdf", "assets/scan.pdf.kore.md", "assets/due citta\u{300}.png", "assets/shared.png", "audio-memos/", "assets/R&D.png", "assets/my-plan.png", "assets/L'estate.png", "assets/dell'arco.png", "assets/told.png",
+        ])
     }
 }

@@ -76,6 +76,9 @@ enum NoteText {
         return (try? frontmatterHead(of: file)).map(isPrivate) ?? true
     }
 
+    /// All of the note in `file`; nil when it can't be read.
+    static func whole(of file: URL) -> String? { (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self) } }
+
     /// The note in `file` as far as its frontmatter goes, however long that
     /// is: all of it when the frontmatter never closes, empty without one.
     static func frontmatterHead(of file: URL) throws -> String {

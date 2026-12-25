@@ -112,8 +112,11 @@ final class NoteEditors {
         }
     }
 
+    /// Once closed, no write of theirs lands on the file any more: without the
+    /// keys AppKit ends each edit at once, and every end is a save.
     func close() {
         sessions.forEach { $0.stopWatching() }
         window.close()
+        EditorSession.saves.sync {}
     }
 }

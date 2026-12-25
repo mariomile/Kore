@@ -490,7 +490,11 @@ struct NoteEditor: UIViewRepresentable {
             guard let c, let view else { return }
             c.willUndo($0, in: view)
         }
-        view.onUndone = { [weak view] in view?.revealCaret() }
+        view.onUndone = { [weak c, weak view] in
+            // A shake asks for Undo with blocks selected: they may be gone.
+            c?.blockSelector?.clear()
+            view?.revealCaret()
+        }
         view.onPaste = { [weak c, weak view] in
             guard let c, let view else { return false }
             return c.paste(in: view)
@@ -633,7 +637,11 @@ struct NoteEditor: UIViewRepresentable {
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
+        selector.editable = editable
         c.blockSelector = selector
+        let toBlocks: () -> Void = { [weak selector] in selector?.selectBlocksOfWords() }
+        view.addGestureRecognizer(WordsRelease(onRelease: toBlocks))
+        view.onSelectAll = toBlocks
         // A hold while blocks are selected carries them all (BlockSelector.group);
         // a hold let go in place selects the block, its menu over the page.
         c.blockDrag?.group = { [weak selector] range in selector?.group(holding: range) }
@@ -668,7 +676,7 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func updateUIView(_ view: NoteTextView, context: Context) {
-        if view.isEditable != editable { view.isEditable = editable }
+        context.coordinator.blockSelector?.editable = editable
         guard folder != nil || withBacklinks else { return }
         let c = context.coordinator
         // Read here so a day's "On this day" arriving lays the footer out again.

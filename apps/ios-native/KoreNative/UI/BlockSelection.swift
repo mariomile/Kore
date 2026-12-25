@@ -1,4 +1,3 @@
-import SwiftUI
 import UIKit
 
 // Craft-style block handling, as the Kore iPhone app has it
@@ -9,117 +8,6 @@ import UIKit
 // marks a selected block, the keyboard stays down and a tap on a block adds
 // it to the selection or drops it. A hold-and-drag (BlockDrag)
 // carries every selected block at once.
-
-/// What a block reads as, as the Turn into sheet offers it.
-enum BlockKind: Hashable {
-    case heading(Int), text, quote, task, bullet, numbered, callout, code
-
-    /// The marker its line gets; nil for the kinds that take the blocks
-    /// together (`BlockOps.numbered`, `callouts`, `fenced`).
-    var prefix: String? {
-        switch self {
-        case .heading(let level): String(repeating: "#", count: level) + " "
-        case .text: ""
-        case .quote: "> "
-        case .task: "- [ ] "
-        case .bullet: "- "
-        case .numbered, .callout, .code: nil
-        }
-    }
-
-    /// One of a list's kinds: it keeps its depth and can nest.
-    var isItem: Bool { [.task, .bullet, .numbered].contains(self) }
-
-    static func of(_ line: String) -> BlockKind {
-        let rest = line.drop { $0 == " " || $0 == "\t" }
-        if rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil { return .task }
-        if rest.range(of: #"^[-*+] "#, options: .regularExpression) != nil { return .bullet }
-        if rest.range(of: #"^\d+\. "#, options: .regularExpression) != nil { return .numbered }
-        if let hashes = rest.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) { return .heading(rest[hashes].count) }
-        if rest.hasPrefix("```"), !EmbedSyntax.isCardFence(rest.trimmingCharacters(in: .newlines)) { return .code }
-        if rest.hasPrefix(">") { return EditorSyntax.isCalloutHead(line) ? .callout : .quote }
-        return .text
-    }
-}
-
-/// The editing a selection needs from the note's editor.
-@MainActor protocol BlockEditing: AnyObject {
-    /// The block starting on the line at `location`: that line and the deeper lines under it.
-    func blockRange(at location: Int) -> NSRange
-    /// The table, code block, post card or callout `location` is anywhere in.
-    func wholeBlock(at location: Int) -> NSRange?
-    func canMoveBlock(at location: Int, up: Bool) -> Bool
-    /// Runs a keyboard-toolbar action on the block at `location`; the block's start after it.
-    func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int
-    /// Moves the text at `ranges` (branches, in text order) to the end of `note`, in that order.
-    func moveBranches(_ ranges: [NSRange], to note: NoteSummary)
-    /// The text changed under the editor: restyle, save, refresh.
-    func blocksEdited()
-    func setDone(_ box: NSRange, in view: UITextView) -> Bool
-    func notes(matching query: String) -> [NoteSummary]
-    /// Zooms the page into the block at `location` (a page opens).
-    func zoomBlock(at location: Int)
-    /// Turns the block at `location` into a page (a bullet ending in `^page-…`).
-    func makePage(at location: Int)
-    /// Asks the AI about the text of the blocks starting at `starts`.
-    func askAI(blocks starts: [Int])
-    /// No line is the caret's while blocks are selected: its Markdown hides.
-    func hideCaretLine()
-    /// Copies a `[[note#^id]]` link to the block at `location`, giving it an
-    /// id first when it has none; false for blocks a link can't name.
-    func copyLink(at location: Int) -> Bool
-    /// Opens the words of the X post at `start` for editing, in its card.
-    func editWords(at start: Int)
-}
-
-/// "The editor with selected blocks", for the action bar (block-selection-store.ts).
-/// The daily pager keeps several editors alive; a new selection in one drops the other's.
-@MainActor
-@Observable
-final class BlockSelectionModel {
-    static let shared = BlockSelectionModel()
-
-    struct State: Equatable {
-        var count = 0
-        /// The shared kind, nil when the selection mixes kinds or is none of
-        /// them (a table, a post card, a diagram).
-        var kind: BlockKind?
-        var canIndent = false
-        var canOutdent = false
-        var canMoveUp = false
-        var canMoveDown = false
-        /// The only selected block is a page (it opens; any other zooms).
-        var isPage = false
-        var hasPage = false
-        /// The only selected block is a saved X post, and whether it has words.
-        var isPost = false
-        var hasWords = false
-        /// The date every selected block carries (`YYYY-MM-DD`), else nil.
-        var date: String?
-    }
-
-    private(set) var state = State()
-    var active: Bool { state.count > 0 }
-    /// The sheet open over the selection (Turn into, Move, Date, More), from
-    /// the bar or the block's hold menu; `BlockActionSheets` presents it. It
-    /// ends with the selection, so the next one never opens on a sheet.
-    var sheet: BlockActionBar.Sheet?
-    @ObservationIgnored private(set) weak var owner: BlockSelector?
-
-    func publish(_ state: State, from selector: BlockSelector) {
-        if let owner, owner !== selector { owner.clear() }
-        owner = state.count > 0 ? selector : nil
-        if owner == nil { sheet = nil }
-        withAnimation(.smooth(duration: 0.3)) { self.state = state }
-    }
-
-    func release(_ selector: BlockSelector) {
-        guard owner === selector else { return }
-        owner = nil
-        sheet = nil
-        withAnimation(.smooth(duration: 0.3)) { state = State() }
-    }
-}
 
 /// One editor's block selection and its swipe.
 @MainActor
@@ -133,7 +21,19 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// The selected blocks' starts, top to bottom. No start lies inside
     /// another selected block: every start is one card and one count.
     private(set) var starts: [Int] = []
-    private var tints: [UIView] = []
+    /// The selected blocks, whole, as the last `refresh` read them.
+    private var covered: [NSRange] = []
+    /// The cards over them, by block start: only those near the screen.
+    private var tints: [Int: Card] = [:]
+    /// Where the page stood when the cards were last placed.
+    private var cardsPlacedAt: CGFloat = 0
+
+    /// A card and its block's frame, before the seams with the cards beside it.
+    private struct Card {
+        let view: UIView
+        let block: CGRect
+    }
+
     /// What VoiceOver reads over each block while selecting, by line start.
     private var marks: [Int: BlockMark] = [:]
     private var scrollWatch: NSKeyValueObservation?
@@ -160,6 +60,17 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private lazy var hold = BlockHold(self)
 
     var active: Bool { !starts.isEmpty }
+
+    /// Whether the note takes typing at all, blocks selected or not.
+    var editable = true { didSet { allowTyping() } }
+
+    /// No caret, no keyboard and no text selection while blocks are selected.
+    private func allowTyping() {
+        guard let view else { return }
+        let types = editable && !active
+        if view.isEditable != types { view.isEditable = types }
+        if view.isSelectable == active { view.isSelectable = !active }
+    }
 
     init(view: NoteTextView, editor: BlockEditing) {
         self.view = view
@@ -315,7 +226,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// The selected block holding `location`.
     private func index(of location: Int) -> Int? {
         guard let editor else { return nil }
-        return starts.firstIndex { NSLocationInRange(location, editor.blockRange(at: $0)) || $0 == location }
+        let blocks = editor.blockRanges(at: starts)
+        return starts.indices.first { NSLocationInRange(location, blocks[$0]) || starts[$0] == location }
     }
 
     /// Whether the block at `location` is selected (it, or a block holding it).
@@ -337,15 +249,31 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let start = editor?.wholeBlock(at: location)?.location
             ?? (view.textStorage.string as NSString).lineRange(for: NSRange(location: location, length: 0)).location
         guard index(of: start) == nil else { return }
-        let typing = view.isFirstResponder
+        select(holding: start) { add(start) }
+    }
+
+    /// Words selected on past the end of their block are blocks, as on the
+    /// Mac: the ones they reach. Words inside one block stay words.
+    func selectBlocksOfWords() {
+        // A note only read has no verbs for blocks: its words are for copying.
+        guard let view, editable, !active, view.markedTextRange == nil, let blocks = editor?.blocks(reachedBy: view.selectedRange) else { return }
+        let words = view.selectedRange
+        select(holding: view.place()?.offset ?? blocks[0].location) { starts = blocks.map(\.location) }
+        view.selectedRange = NSRange(location: NSMaxRange(words), length: 0)
+    }
+
+    /// Takes the blocks `pick` adds, the keyboard going down. It must not move
+    /// the page: the line at `start` stays where the finger left it (Tauri's
+    /// page keeps still too).
+    private func select(holding start: Int, _ pick: () -> Void) {
+        guard let view else { return }
+        let typing = view.isFirstResponder, isFirst = !active
         if typing {
-            // The keyboard going down must not move the page: the block stays
-            // where the finger left it (Tauri's page keeps still too).
             hold.keep(start, in: view)
             _ = view.resignFirstResponder()
         }
-        add(start)
-        Haptics.impact(starts.count == 1 ? .medium : .light)
+        pick()
+        Haptics.impact(isFirst ? .medium : .light)
         refresh(keyboardLeaves: typing)
     }
 
@@ -377,13 +305,13 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// order, the held one joining when it was not selected yet. Nil when
     /// nothing is selected (the block moves alone).
     func group(holding range: NSRange) -> [NSRange]? {
-        guard active, let editor else { return nil }
+        guard active else { return nil }
         if index(of: range.location) == nil {
             add(range.location)
             Haptics.impact(.light)
             refresh()
         }
-        return starts.map { editor.blockRange(at: $0) }
+        return covered
     }
 
     func clear() {
@@ -392,32 +320,39 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         refresh()
     }
 
+    /// The text changed with nobody typing (a sync, another writer): the
+    /// selection goes on with its blocks, and one that was rewritten leaves it.
+    func textChanged(_ change: TextChange) {
+        guard active else { return }
+        starts = starts.filter { !NSLocationInRange($0, change.range) }.map(change.moved)
+        refresh()
+    }
+
     /// Redraws the cards and tells the bar what the selection allows.
     /// `keyboardLeaves`: the keyboard was just sent down, the block already held.
     func refresh(keyboardLeaves: Bool = false) {
         guard let view, let editor else { return }
         let length = view.textStorage.length
+        let before = Set(covered.map(\.location))
         // A start inside another selected block is that block's: one card, one count.
-        var kept: [Int] = []
-        for start in Set(starts.filter { $0 < max(length, 1) }).sorted() {
-            if let last = kept.last, NSLocationInRange(start, editor.blockRange(at: last)) { continue }
-            kept.append(start)
+        var kept: [(start: Int, block: NSRange)] = []
+        let inText = Set(starts.filter { $0 < max(length, 1) }).sorted()
+        for (start, block) in zip(inText, editor.blockRanges(at: inText)) {
+            if let last = kept.last, NSLocationInRange(start, last.block) { continue }
+            kept.append((start, block))
         }
-        starts = kept
-        let shown = Set(tints.map(\.tag))
-        let keep = Set(starts.map { $0 + 1 })
+        starts = kept.map(\.start)
+        covered = kept.map(\.block)
         // A card that leaves fades out whole, as a new one fades in, and the
         // rings with the selection.
+        let keep = Set(covered.map(\.location))
         var leaving: [UIView] = active ? [] : Array(marks.values)
-        for tint in tints {
-            guard !keep.contains(tint.tag) else { tint.removeFromSuperview(); continue }
-            leaving.append(tint)
+        for (start, tint) in tints where !keep.contains(start) {
+            leaving.append(tint.view)
+            tints[start] = nil
         }
-        tints = []
-        // No caret, no keyboard and no text selection while blocks are selected,
-        // and no line shows its Markdown as the caret's.
-        view.isEditable = !active
-        view.isSelectable = !active
+        allowTyping()
+        // No line shows its Markdown as the caret's.
         if active { editor.hideCaretLine() }
         watch(active, view)
         let offset = view.contentOffset.y
@@ -427,30 +362,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             BlockSelectionModel.shared.release(self)
             return
         }
-        for start in starts {
-            let tint = UIView()
-            tint.backgroundColor = Tokens.surfaceHover
-            tint.layer.cornerRadius = Tokens.radiusXl
-            tint.layer.cornerCurve = .continuous
-            tint.isUserInteractionEnabled = false
-            tint.accessibilityIdentifier = "selected-block"
-            tint.tag = start + 1
-            // Over the text, as Craft's: a block's own card (code, a callout,
-            // a table) sits inside it, never over it.
-            view.addSubview(tint)
-            tints.append(tint)
-            // A new card fades in whole, one shape at once.
-            if !shown.contains(tint.tag) {
-                tint.alpha = 0
-                let fade = UIViewPropertyAnimator(duration: Tokens.durationBase, timingParameters: Tokens.easeSwift)
-                fade.addAnimations { tint.alpha = 1 }
-                fade.isUserInteractionEnabled = true
-                fade.startAnimation()
-            }
-        }
         lastFirst = starts.first
         let motion = narrow(true, keyboardLeaves: keyboardLeaves, in: view)
-        placeCards(in: view)
+        placeCards(in: view, arriving: keep.subtracting(before))
         placeMarks(in: view)
         send(motion, leaving: leaving, from: offset, in: view)
         BlockSelectionModel.shared.publish(state(in: view), from: self)
@@ -460,18 +374,18 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard let editor else { return .init() }
         let text = view.textStorage.string as NSString
         let lines = starts.map { text.substring(with: text.lineRange(for: NSRange(location: $0, length: 0))) }
-        let kinds = Set(starts.map { kind(at: $0, in: text) })
-        let dates = Set(lines.map { line -> String? in
+        let kind = Self.common(starts) { self.kind(at: $0, in: text) }
+        let date = Self.common(lines) { line -> String? in
             guard let m = line.range(of: #"\[\[(\d{4}-\d{2}-\d{2})\]\]"#, options: .regularExpression) else { return nil }
             return String(line[m].dropFirst(2).dropLast(2))
-        })
+        }
         let post = starts.count == 1 ? PostBlock.at(starts[0], in: text) : nil
         let width = { (line: String) in line.prefix { $0 == " " || $0 == "\t" }.count }
         // One item nests under the one above; several move together, whatever is among them.
         let canIndent = starts.count == 1 ? BlockModel.canIndent(text.lineRange(for: NSRange(location: starts[0], length: 0)), in: text)
             : lines.contains(where: BlockModel.isItem)
         return .init(count: starts.count,
-                     kind: kinds.count == 1 ? kinds.first ?? nil : nil,
+                     kind: kind,
                      canIndent: canIndent,
                      canOutdent: lines.contains { width($0) > 0 },
                      canMoveUp: starts.first.map { editor.canMoveBlock(at: $0, up: true) } ?? false,
@@ -480,7 +394,14 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                      hasPage: lines.contains { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil },
                      isPost: post != nil,
                      hasWords: post.map { !PostBlock.words(of: $0, in: text).isEmpty } ?? false,
-                     date: dates.count == 1 ? dates.first ?? nil : nil)
+                     date: date)
+    }
+
+    /// What `value` reads in every one of `items`; nil as soon as two differ,
+    /// so a long selection is not read to its end.
+    private static func common<Item, Value: Equatable>(_ items: [Item], _ value: (Item) -> Value?) -> Value? {
+        guard let first = items.first.flatMap(value) else { return nil }
+        return items.dropFirst().allSatisfy { value($0) == first } ? first : nil
     }
 
     /// What the block starting at `start` is; nil for a table or another card.
@@ -550,15 +471,69 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         placeMarks(in: view)
     }
 
-    /// Every card on its block. Two that meet keep a seam between them
-    /// instead of overlapping: each card stays its own.
-    private func placeCards(in view: NoteTextView) {
-        guard let editor else { return }
-        let frames = BlockCards.seamed(tints.map { cardRect(of: editor.blockRange(at: $0.tag - 1), in: view) }, gap: Tokens.space1)
-        for (tint, frame) in zip(tints, frames) {
-            tint.frame = frame
-            tint.layer.cornerRadius = Self.cardRadius(at: tint.tag - 1, in: view)
+    /// Every card on its block, from a screen above to a screen below: a long
+    /// note selected whole is laid out only where it is read. Two that meet
+    /// keep a seam between them instead of overlapping: each card stays its
+    /// own. A scroll (`anew` false) places only the missing ones: the rest
+    /// move with the page. Those of the blocks `arriving` fade in.
+    private func placeCards(in view: NoteTextView, anew: Bool = true, arriving: Set<Int> = []) {
+        cardsPlacedAt = view.contentOffset.y
+        let reach = reach(in: view), length = view.textStorage.length
+        var near: [(start: Int, frame: CGRect)] = []
+        for block in covered.drop(while: { NSMaxRange($0) <= reach.start }) {
+            // An edit under way may have cut the note shorter.
+            guard block.location < max(length, 1) else { break }
+            let held = anew ? nil : tints[block.location]?.block
+            let frame = held ?? cardRect(of: NSIntersectionRange(block, NSRange(location: 0, length: length)), in: view)
+            // Folded away it takes no room, as for the rings.
+            guard Self.takesRoom(frame) else { continue }
+            if frame.minY > reach.bottom { break }
+            near.append((block.location, frame))
         }
+        for ((start, block), frame) in zip(near, BlockCards.seamed(near.map(\.frame), gap: Tokens.space1)) {
+            let tint = tints[start]?.view ?? addCard(fadesIn: arriving.contains(start), in: view)
+            tints[start] = Card(view: tint, block: block)
+            tint.frame = frame
+            tint.layer.cornerRadius = Self.cardRadius(at: start, in: view)
+        }
+        let kept = Set(near.map(\.start))
+        for (start, tint) in tints where !kept.contains(start) {
+            tint.view.removeFromSuperview()
+            tints[start] = nil
+        }
+    }
+
+    /// Whether a card's `frame` holds any row, over the room around it.
+    private static func takesRoom(_ frame: CGRect) -> Bool { frame.height > 2 * Tokens.space1 + 2 }
+
+    /// A new card, over the text as Craft's: a block's own card (code, a
+    /// callout, a table) sits inside it, never over it.
+    private func addCard(fadesIn: Bool, in view: NoteTextView) -> UIView {
+        let tint = UIView()
+        tint.backgroundColor = Tokens.surfaceHover
+        tint.layer.cornerCurve = .continuous
+        tint.isUserInteractionEnabled = false
+        tint.accessibilityIdentifier = "selected-block"
+        // Under the rings, which may be there already when the page scrolls to it.
+        if let ring = view.subviews.first(where: { $0 is BlockMark }) { view.insertSubview(tint, belowSubview: ring) } else { view.addSubview(tint) }
+        if fadesIn {
+            tint.alpha = 0
+            let fade = UIViewPropertyAnimator(duration: Tokens.durationBase, timingParameters: Tokens.easeSwift)
+            fade.addAnimations { tint.alpha = 1 }
+            fade.isUserInteractionEnabled = true
+            fade.startAnimation()
+        }
+        return tint
+    }
+
+    /// What cards and rings are placed for: the screen and one more on each
+    /// side, in the page, and the paragraph at its top (the note's start above the text).
+    private func reach(in view: NoteTextView) -> (start: Int, bottom: CGFloat) {
+        let height = view.bounds.height, top = view.contentOffset.y - height - view.textContainerInset.top
+        let bottom = view.contentOffset.y + 2 * height
+        guard top > 0, let layout = view.textLayoutManager, let content = layout.textContentManager,
+              let fragment = layout.textLayoutFragment(for: CGPoint(x: 0, y: top)) else { return (0, bottom) }
+        return (content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location), bottom)
     }
 
     /// A selected block's corners: the radius token, or for a block on its
@@ -585,6 +560,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             MainActor.assumeIsolated {
                 guard let self, !self.hold.isLanding else { return }
                 self.placeMarks(in: view, anew: false)
+                // Well before the cards placed ahead run out.
+                if abs(view.contentOffset.y - self.cardsPlacedAt) > view.bounds.height / 2 { self.placeCards(in: view, anew: false) }
             }
         }
         sizeWatch = view.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
@@ -601,16 +578,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard active, let editor else { return }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return }
-        let reach = view.bounds.height
-        let top = view.contentOffset.y - reach, bottom = view.contentOffset.y + view.bounds.height + reach
-        // From the paragraph at the reach's top (the note's start above the text).
-        var location = 0
-        if top > view.textContainerInset.top, let layout = view.textLayoutManager, let content = layout.textContentManager,
-           let fragment = layout.textLayoutFragment(for: CGPoint(x: 0, y: top - view.textContainerInset.top)) {
-            location = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-        }
+        let reach = reach(in: view), bottom = reach.bottom
+        var location = reach.start
         let front = BlockModel.frontmatter(text).map(NSMaxRange) ?? 0
-        let selected = starts.map { editor.blockRange(at: $0) }
+        let selected = covered.drop { NSMaxRange($0) <= reach.start }
         // The rings come in with the selection, all at once.
         let arriving = marks.isEmpty
         var seen = Set<Int>()
@@ -627,7 +598,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             guard line.location >= front, !words.isEmpty else { continue }
             let frame = cardRect(of: line, in: view)
             // A line folded or hidden takes no room.
-            guard frame.height > 2 * Tokens.space1 + 2 else { continue }
+            guard Self.takesRoom(frame) else { continue }
             if frame.minY > bottom { break }
             seen.insert(line.location)
             let mark = marks[line.location] ?? {

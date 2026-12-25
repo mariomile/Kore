@@ -422,3 +422,15 @@ extension View {
     func trialPointer(move: @escaping (CGPoint?) -> Void) -> some View { modifier(TrialPointer(ear: move)) }
     func trialPointer(change: @escaping (Bool) -> Void) -> some View { modifier(TrialPointer(ear: { change($0 != nil) })) }
 }
+
+extension MacNoteTextView {
+    /// The new answers beside the old ones, printed by the bench.
+    @objc func trialCheck() {
+        for (name, section) in [("header", header), ("properties", titleAccessory), ("footer", footer)] {
+            guard let section else { continue }
+            print("[kore-check] \(name) frame \(section.frame.height) fitting \(section.fittingSize.height) intrinsic \(section.intrinsicContentSize.height)")
+        }
+        let asked = characterIndexForInsertion(at: NSPoint(x: visibleRect.midX, y: visibleRect.minY + visibleRect.height / 3))
+        print("[kore-check] reading \(readingOffset ?? -1) asked \(asked)")
+    }
+}

@@ -176,7 +176,10 @@ final class CloudSyncState {
     /// Whether the deletion that made `version` is the one this device sent.
     func hasDeleted(_ path: String, at version: Int) -> Bool { index.leaving?[path].map { $0 + 1 == version } ?? false }
 
+    /// A check that finds nothing new brings the same cursor back, every few
+    /// seconds: the record of every note is not written again for it.
     func setCursor(_ seq: Int) {
+        guard seq != index.cursor else { return }
         index.cursor = seq
         dirty = true
     }

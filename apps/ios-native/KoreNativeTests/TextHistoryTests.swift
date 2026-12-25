@@ -193,22 +193,6 @@ final class TextHistoryTests: XCTestCase {
         XCTAssertFalse(page.history.canUndo)
     }
 
-    /// The text view can tell of a letter before it moves the caret past it.
-    func testAWordIsOneStepWhenTheCaretMovesLate() {
-        let page = Page("ab |")
-        for letter in ["w", "o", "r", "d"] {
-            let at = page.selection
-            page.history.willType(letter, over: at, selection: at, isComposing: false)
-            page.write(at, letter)
-            page.endTurn()
-            page.selection.location += 1
-        }
-        page.undo()
-        XCTAssertEqual(page.marked, "ab |")
-        page.redo()
-        XCTAssertEqual(page.marked, "ab word|")
-    }
-
     /// Backspace takes a bullet off, then joins the line to the one above.
     func testABulletTakenOffIsAStepOfItsOwn() {
         let page = Page("# Title\n- |one")

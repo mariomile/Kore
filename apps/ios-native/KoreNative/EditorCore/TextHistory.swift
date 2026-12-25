@@ -35,9 +35,6 @@ final class TextHistory {
         var before: NSRange
         var after: NSRange
         var run: Run
-
-        /// The caret right after its last change.
-        var end: NSRange { NSRange(location: changes.last.map { $0.at + $0.new.count } ?? after.location, length: 0) }
     }
 
     /// What is known of the event under way.
@@ -119,11 +116,7 @@ final class TextHistory {
     /// The event is over: where it left the selection, and whether letters
     /// are being composed.
     func endTurn(selection: NSRange, isComposing: Bool) {
-        if turn.hasStep, let last = undos.indices.last {
-            // The text view can tell of a key before it moves the caret.
-            let isLate = turn.letters != nil && selection == turn.before && undos[last].run != .closed
-            undos[last].after = isLate ? undos[last].end : selection
-        }
+        if turn.hasStep, let last = undos.indices.last { undos[last].after = selection }
         turn = Turn(isComposing: isComposing && (turn.hasStep || turn.isComposing))
     }
 

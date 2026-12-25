@@ -225,6 +225,19 @@ enum BlockReach {
     }
 }
 
+/// The layout of a note. Without the keyboard AppKit paints a selection in a
+/// grey of its own, whatever colour the view asks for, so a selection that
+/// shows as cards or a ring gives it nothing to paint.
+final class NoteLayoutManager: NSTextLayoutManager {
+    var hidesSelection = false
+
+    override func enumerateTextSegments(in range: NSTextRange, type: NSTextLayoutManager.SegmentType, options: NSTextLayoutManager.SegmentOptions = [],
+                                        using block: (NSTextRange?, CGRect, CGFloat, NSTextContainer) -> Bool) {
+        if hidesSelection, type == .selection { return }
+        super.enumerateTextSegments(in: range, type: type, options: options, using: block)
+    }
+}
+
 extension MacNoteTextView {
     /// Whole selected blocks wear the iPhone's cards, one per block, instead
     /// of the text highlight; none puts the highlight back. A selected post
@@ -232,8 +245,10 @@ extension MacNoteTextView {
     func showBlockSelection(_ blocks: [NSRange]) {
         cardedBlocks = blocks
         placeBlockCards()
-        let highlight = blockWashes.isEmpty && selectedPost == nil ? MacTokens.ns(.accentSoft) : NSColor.clear
-        selectedTextAttributes = [.backgroundColor: highlight]
+        let isHidden = !blockWashes.isEmpty || selectedPost != nil
+        selectedTextAttributes = [.backgroundColor: isHidden ? NSColor.clear : MacTokens.ns(.accentSoft)]
+        // AppKit places its highlight later in the same turn, so it needs no other call.
+        (textLayoutManager as? NoteLayoutManager)?.hidesSelection = isHidden
     }
 
     /// The cards where their blocks are now: asked again after every layout

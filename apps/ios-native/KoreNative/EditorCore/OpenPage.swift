@@ -72,7 +72,11 @@ struct OpenPage {
     /// Return in the title starts the page's first line, its id staying where
     /// it is (`ZoomedItem.split`); nothing goes before its first letter.
     private func pressInTitle(_ key: NoteKeys.Key, _ selection: NSRange) -> NoteKeys.Outcome? {
-        guard let item else { return nil }
+        guard let item else {
+            // A section's own heading is the page's first line.
+            let isAtStart = selection.length == 0 && NoteLine(at: 0, in: text).heading.map { shown(selection.location) <= NSMaxRange($0) } == true
+            return isAtStart && (key == .enter || key == .lineBreak) ? .init(edits: [], selection: selection) : nil
+        }
         switch key {
         case .enter, .lineBreak:
             guard let split = item.split(selection, in: note) else { return nil }

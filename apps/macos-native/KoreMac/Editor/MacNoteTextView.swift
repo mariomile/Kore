@@ -372,6 +372,21 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
 /// The note's text view: TextKit 2, the Kore reading column centred in the
 /// page, clicks on links and checkboxes, Kore's Markdown shortcuts.
 final class MacNoteTextView: NSTextView {
+    /// Its text, kept here: a layout manager does not hold the content it lays out.
+    private var ownContent: NSTextContentStorage?
+
+    /// A note's text view, on a layout that can hide the selection.
+    static func make() -> MacNoteTextView {
+        let content = NSTextContentStorage(), manager = NoteLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        manager.textContainer = container
+        content.addTextLayoutManager(manager)
+        let view = MacNoteTextView(frame: .zero, textContainer: container)
+        view.ownContent = content
+        return view
+    }
+
     /// The laid-out frame of the line starting at `range`, in this view.
     func firstRectForLine(_ range: NSRange) -> NSRect? {
         guard let layout = textLayoutManager, let content = layout.textContentManager,
@@ -913,10 +928,35 @@ final class MacNoteTextView: NSTextView {
         let old = (string as NSString).substring(with: range)
         let ending = old.hasSuffix("\n") ? "\n" : ""
         let new = next.map { $0 + ending } ?? ""
-        guard new != old, shouldChangeText(in: range, replacementString: new) else { return }
+        guard new != old, isEditable else { return }
+        let caret = selectedRange()
+        breakUndoCoalescing()
+        undoManager?.beginUndoGrouping()
+        defer { undoManager?.endUndoGrouping() }
+        // Both sides of the change: an undo runs the group backwards.
+        let moved = NSRange(location: caret.location >= NSMaxRange(range) ? caret.location + (new as NSString).length - range.length : caret.location,
+                            length: caret.length)
+        let isOutside = NSMaxRange(caret) <= range.location || caret.location >= NSMaxRange(range)
+        if isOutside { keepCaret(caret, onRedo: moved) }
+        guard shouldChangeText(in: range, replacementString: new) else { return }
         storage.replaceCharacters(in: range, with: new)
         didChangeText()
+        if isOutside { keepCaret(caret, onRedo: moved) }
         placeEmbedsSoon()
+    }
+
+    /// The caret stays where the words are written when a card's change is
+    /// undone or made again: AppKit selects the text it puts back, and a card
+    /// with the caret in it turns to its code.
+    private func keepCaret(_ caret: NSRange, onRedo moved: NSRange) {
+        undoManager?.registerUndo(withTarget: self) { view in
+            MainActor.assumeIsolated {
+                view.keepCaret(moved, onRedo: caret)
+                let length = (view.string as NSString).length
+                guard NSMaxRange(caret) <= length else { return }
+                view.setSelectedRange(caret)
+            }
+        }
     }
 
     /// Puts the caret on the fence's first field, which shows it as typed.

@@ -35,8 +35,8 @@ struct MenuAction {
     /// Move to: the vault itself, then every folder (none inside `excluding`).
     static func moveTo(current: String, excluding: String? = nil, store: VaultStore, pick: @escaping (String) -> Void) -> MenuAction {
         var all = Set<String>()
-        for note in store.notes where !note.folder.isEmpty {
-            var path = note.folder
+        for folder in Set(store.notes.map(\.folder)) {
+            var path = folder
             while !path.isEmpty { all.insert(path); path = (path as NSString).deletingLastPathComponent }
         }
         let folders = all.filter { folder in
@@ -165,12 +165,16 @@ extension MenuAction {
 
 // MARK: - Drawn
 
-/// `MenuAction`s as SwiftUI menu content.
+/// `MenuAction`s as SwiftUI menu content, worked out when the menu opens:
+/// `.contextMenu` runs its closure each time its row is drawn, and a folder's
+/// menu reads the whole vault.
 struct MenuItems: View {
-    let items: [MenuAction]
+    private let items: () -> [MenuAction]
+
+    init(items: @autoclosure @escaping () -> [MenuAction]) { self.items = items }
 
     var body: some View {
-        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+        ForEach(Array(items().enumerated()), id: \.offset) { _, item in
             switch item.kind {
             case let .button(action):
                 Button(role: item.destructive ? .destructive : nil, action: action) { MenuItemLabel(item: item) }

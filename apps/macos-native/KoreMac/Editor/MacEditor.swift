@@ -49,7 +49,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let session = context.coordinator
-        let text = MacNoteTextView(usingTextLayoutManager: true)
+        let text = MacNoteTextView.make()
         session.textView = text
         text.onFold = { [weak session, weak text] open in
             guard let session, let text else { return }

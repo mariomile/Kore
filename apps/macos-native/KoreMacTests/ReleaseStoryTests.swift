@@ -38,6 +38,19 @@ final class ReleaseStoryTests: XCTestCase {
         XCTAssertEqual(WhatsNewAction(waiting: true, ready: true), .restart)
     }
 
+    func testOptionArrowsWalkTheVersions() throws {
+        func step(_ code: UInt16, _ flags: NSEvent.ModifierFlags) throws -> Int? {
+            VersionKeys.step(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                                                            characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)))
+        }
+        // An arrow's own event also carries these two.
+        XCTAssertEqual(try step(123, [.option, .numericPad, .function]), 1)
+        XCTAssertEqual(try step(124, [.option, .numericPad, .function]), -1)
+        XCTAssertNil(try step(124, [.numericPad, .function]), "→ alone turns the page")
+        XCTAssertNil(try step(124, [.command, .option]))
+        XCTAssertNil(try step(126, .option))
+    }
+
     func testTheBundledChangelogTellsTheCurrentVersion() throws {
         let story = try XCTUnwrap(ReleaseStory.installed)
         XCTAssertFalse(story.headline.isEmpty)

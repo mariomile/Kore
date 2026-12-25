@@ -455,11 +455,13 @@ final class MacNoteTextView: NSTextView {
     /// section that opened pushes its lines out there.
     var foldReach: CGFloat = 0
 
+    #if compiler(>=6.4) // The Xcode 26 SDK keeps this method to itself; the bench builds there.
     override func viewportBounds(for controller: NSTextViewportLayoutController) -> CGRect {
         var bounds = super.viewportBounds(for: controller)
         bounds.size.height += foldReach
         return bounds
     }
+    #endif
     /// What the header and the properties take over the text.
     var roomOverText: CGFloat { headerHeight + titleGapAsked }
     /// Room kept under the footer after a section folds while the page shows

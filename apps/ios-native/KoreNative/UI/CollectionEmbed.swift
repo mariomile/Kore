@@ -282,89 +282,100 @@ struct CollectionEmbedView: View {
         open(note)
     }
 
-    /// The type page's table, edge to edge in the card: its first notes, a
-    /// tap opening each, then a New row.
+    /// Tauri's embedded table: the type page's grid (row numbers, column
+    /// icons, hairlines) edge to edge in the card, then a New row.
     private func table(_ rows: [TypeRow], properties: [SchemaProperty], shown: [SchemaProperty]) -> some View {
         let limit = all ? rows.count : Self.preview
-        let plot = TypeTablePlot(rows: rows, properties: properties, lens: fence.lens, hidden: Set(fence.hidden),
-                                 folded: [], frozen: "", widths: TypeTablePlot.widths(shown, Array(rows.prefix(limit))))
-        var room = limit
-        // The first notes, each under its group's head.
-        let lines = plot.lines.prefix { line in
-            guard case .note = line else { return room > 0 }
-            room -= 1
-            return room >= 0
+        var items: [(id: String, head: BoardLane?, row: TypeRow?, number: Int)] = []
+        var count = 0
+        if let key = fence.group, let property = TypeBoardLayout.tableGroupable(properties).first(where: { $0.key == key }) {
+            for lane in TypeBoardLayout.lanes(rows, by: property) where !lane.rows.isEmpty {
+                guard count < limit else { break }
+                items.append(("h:" + lane.label, lane, nil, 0))
+                for row in lane.rows.prefix(limit - count) { count += 1; items.append((lane.label + row.id, nil, row, count)) }
+            }
+        } else {
+            for row in rows.prefix(limit) { count += 1; items.append((row.id, nil, row, count)) }
         }
+        let number = TypeTable.numberWidth, titleWidth = TypeTable.titleWidth
         return VStack(alignment: .leading, spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 0) {
-                        headCell("Title", width: TypeTablePlot.titleWidth, alignment: .leading, lead: Tokens.space3)
-                        ForEach(plot.columns) { headCell($0.property.name, width: $0.width, alignment: $0.trailing ? .trailing : .leading) }
-                    }
-                    .gridLine(.bottom)
-                    ForEach(lines) { line in
-                        switch line {
-                        case .group(let lane, _):
-                            TypeGroupLabel(lane: lane)
-                                .padding(.horizontal, Tokens.space3)
-                                .frame(minHeight: TypeTablePlot.headerHeight)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .gridLine(.bottom)
-                        case .note(let row):
-                            tableRow(row, plot)
+                        headCell("#", icon: nil, width: number, alignment: .center)
+                        headCell("Title", icon: "Note", width: titleWidth)
+                        ForEach(shown, id: \.key) {
+                            headCell($0.name, icon: PropertyKindIcons.of($0.type), width: TypeTable.width($0.type),
+                                     alignment: TypeTable.numeric($0.type) ? .trailing : .leading)
                         }
                     }
-                    newRow
+                    .gridLine(.bottom)
+                    ForEach(items, id: \.id) { item in
+                        if let lane = item.head {
+                            HStack(spacing: Tokens.space2) {
+                                GroupPill(label: lane.label, color: lane.color)
+                                Text("\(lane.rows.count)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
+                            }
+                            .padding(.horizontal, Tokens.space3)
+                            .frame(minHeight: TypeTable.headerHeight)
+                            .gridLine(.bottom)
+                        } else if let row = item.row {
+                            Button { openRow(row.note) } label: {
+                                HStack(spacing: 0) {
+                                    Text("\(item.number)")
+                                        .font(.kore(.meta)).monospacedDigit()
+                                        .foregroundStyle(Color(token: Tokens.textMuted).opacity(0.8))
+                                        .frame(width: number, height: TypeTable.rowHeight)
+                                        .gridLine(.trailing)
+                                    Text(row.note.displayTitle)
+                                        .font(.kore(.control, .medium))
+                                        .foregroundStyle(Color(token: Tokens.text))
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 10)
+                                        .frame(width: titleWidth, height: TypeTable.rowHeight, alignment: .leading)
+                                        .gridLine(.trailing)
+                                    ForEach(shown, id: \.key) { property in
+                                        cell(row, property)
+                                            .padding(.horizontal, 10)
+                                            .frame(width: TypeTable.width(property.type), height: TypeTable.rowHeight,
+                                                   alignment: TypeTable.numeric(property.type) ? .trailing : .leading)
+                                            .gridLine(.trailing)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(KorePressStyle())
+                            .gridLine(.bottom)
+                            .accessibilityLabel(row.note.displayTitle)
+                        }
+                    }
+                    newRow(number: number, titleWidth: titleWidth)
                 }
             }
             .padding(.horizontal, -Tokens.space3)
-            if limit < rows.count { showAll(rows.count) }
+            if count < rows.count { showAll(rows.count) }
         }
-    }
-
-    private func tableRow(_ row: TypeRow, _ plot: TypeTablePlot) -> some View {
-        let height = plot.heights[row.id] ?? TypeTablePlot.rowHeight
-        return Button { openRow(row.note) } label: {
-            HStack(spacing: 0) {
-                Text(row.note.displayTitle)
-                    .font(.kore(.control, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(3)
-                    .padding(.leading, Tokens.space3)
-                    .padding(.trailing, TypeTablePlot.cellPadding)
-                    .frame(width: TypeTablePlot.titleWidth, height: height, alignment: .leading)
-                    .gridLine(.trailing)
-                ForEach(plot.columns) { column in
-                    TypeValue(row: row, property: column.property, finished: plot.finished.contains(row.id), colors: column.colors)
-                        .padding(.horizontal, TypeTablePlot.cellPadding)
-                        .frame(width: column.width, height: height, alignment: column.trailing ? .trailing : .leading)
-                        .clipped()
-                        .gridLine(.trailing, shown: column != plot.columns.last)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(CellPressStyle())
-        .gridLine(.bottom)
-        .accessibilityLabel(row.note.displayTitle)
     }
 
     /// "New" under the rows: a note of this type, opened to write.
-    private var newRow: some View {
+    private func newRow(number: CGFloat, titleWidth: CGFloat) -> some View {
         Button {
             guard let type = source.type, let note = store.newNote(of: type) else { return }
             Haptics.selection()
             open(note)
         } label: {
-            HStack(spacing: Tokens.space2) {
-                KoreIcon(name: "Plus", size: 16)
-                Text("New").font(.kore(.control))
+            HStack(spacing: 0) {
+                KoreIcon(name: "Plus", size: 14)
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .frame(width: number, height: TypeTable.rowHeight)
+                    .gridLine(.trailing)
+                Text("New")
+                    .font(.kore(.control))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .padding(.horizontal, 10)
+                    .frame(width: titleWidth, height: TypeTable.rowHeight, alignment: .leading)
+                    .gridLine(.trailing)
             }
-            .foregroundStyle(Color(token: Tokens.textMuted))
-            .padding(.horizontal, Tokens.space3)
-            .frame(height: TypeTablePlot.headerHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(KorePressStyle())
@@ -372,15 +383,39 @@ struct CollectionEmbedView: View {
         .accessibilityLabel("New")
     }
 
-    private func headCell(_ name: String, width: CGFloat, alignment: Alignment, lead: CGFloat = TypeTablePlot.cellPadding) -> some View {
-        Text(name)
-            .font(.kore(.secondary, .medium))
-            .foregroundStyle(Color(token: Tokens.textSecondary))
-            .lineLimit(1)
-            .padding(.leading, lead)
-            .padding(.trailing, TypeTablePlot.cellPadding)
-            .frame(width: width, height: TypeTablePlot.headerHeight, alignment: alignment)
-            .gridLine(.trailing)
+    private func headCell(_ name: String, icon: String?, width: CGFloat, alignment: Alignment = .leading) -> some View {
+        HStack(spacing: 6) {
+            if let icon { KoreIcon(name: icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted)) }
+            Text(name)
+                .font(.kore(.meta, .medium))
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: width, height: TypeTable.headerHeight, alignment: alignment)
+        .gridLine(.trailing)
+    }
+
+    @ViewBuilder private func cell(_ row: TypeRow, _ property: SchemaProperty) -> some View {
+        let value = row.values[property.key]
+        let items = value?.items.filter { !$0.isEmpty } ?? []
+        if property.type == "checkbox" {
+            let on = TypeLens.cell(row, property).checked
+            KoreIcon(name: on ? "CheckCircle" : "Circle", size: 16)
+                .foregroundStyle(Color(token: on ? Tokens.accent : Tokens.textMuted))
+        } else if ["select", "status", "multiselect"].contains(property.type), !items.isEmpty {
+            HStack(spacing: Tokens.space1) {
+                ForEach(Array(items.prefix(2).enumerated()), id: \.offset) { _, item in
+                    OptionBadge(option: item, colors: property.colors).fixedSize()
+                }
+            }
+        } else {
+            Text(TypeTable.text(value, property.type))
+                .font(.kore(.secondary))
+                .monospacedDigit()
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .lineLimit(1)
+        }
     }
 
     @ViewBuilder private func board(_ rows: [TypeRow], properties: [SchemaProperty], shown: [SchemaProperty]) -> some View {
@@ -425,8 +460,6 @@ struct CollectionEmbedView: View {
 
     private func card(_ row: TypeRow, fields: [SchemaProperty]) -> some View {
         let filled = fields.filter { !TypeLens.cell(row, $0).text.isEmpty }.prefix(2)
-        // The status that ends a note may be a field the card doesn't show.
-        let finished = TypeTableModel.finished(row, source.type?.properties ?? fields)
         return Button { openRow(row.note) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(row.note.displayTitle)
@@ -434,7 +467,7 @@ struct CollectionEmbedView: View {
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                ForEach(Array(filled), id: \.key) { TypeValue(row: row, property: $0, finished: finished, role: .secondary) }
+                ForEach(Array(filled), id: \.key) { cell(row, $0) }
             }
             .padding(Tokens.space2)
             .frame(maxWidth: .infinity, alignment: .leading)

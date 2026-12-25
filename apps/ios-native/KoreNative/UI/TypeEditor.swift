@@ -81,8 +81,6 @@ struct TypeEditorSheet: View {
     @State private var memberFolders: [(folder: String, count: Int)] = []
     /// The notes carrying the tag, for the header line.
     @State private var noteCount: Int?
-    /// What the type's notes hold beyond its saved fields, nil until read.
-    @State private var found: [FoundProperty]?
 
     enum Route: Hashable {
         case field(UUID)
@@ -125,11 +123,6 @@ struct TypeEditorSheet: View {
                 tagSection
                 propertiesSection
                 if draft.properties.isEmpty { presetsSection }
-                if let found, !draft.isNew {
-                    TypeFoundSection(type: type.name, found: draft.open(found, types: store.types)) { property in
-                        withAnimation(.koreSmooth) { draft.properties.append(property.property) }
-                    }
-                }
                 newNotesSection
                 TypeViewsSection(draft: $draft, edit: $viewsEdit) { path.append(.view($0)) }
                 advancedSection
@@ -191,7 +184,7 @@ struct TypeEditorSheet: View {
                 Text((pendingMoves ?? []).map { "\($0.from) \u{2192} \($0.to) (\($0.paths.count) \($0.paths.count == 1 ? "note" : "notes"))" }.joined(separator: " \u{00B7} ")
                     + ". Move the stored values to the new name, or keep them under the old one?")
             }
-            .alert("Couldn’t save the \(type.name) type", isPresented: $failed) {
+            .alert("Couldn't save the \(type.name) type", isPresented: $failed) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Its note at \(draft.path) has frontmatter Kore can't read. Fix it there, then try again.")
@@ -213,7 +206,6 @@ struct TypeEditorSheet: View {
         folders = await store.folders()
         memberFolders = await Task.detached(priority: .userInitiated) { vault.memberFolders(ofType: tag, among: paths) }.value
         noteCount = await store.notes(tagged: key).count
-        found = await store.foundProperties(ofType: key, declared: [])
     }
 
     /// Runs `then`, asking first when there are edits to lose (the discard guard).
@@ -322,7 +314,7 @@ struct TypeEditorSheet: View {
         let prompt = TypeEditing.schemaPrompt(key)
         leave {
             dismiss()
-            ChatArrival.draft(prompt).open()
+            NotificationCenter.default.post(name: .koreDraftInChat, object: prompt)
         }
     }
 
@@ -470,6 +462,7 @@ struct TypeEditorSheet: View {
         let vault = store.vault
         do {
             try vault.save(draft)
+            if let id = viewsEdit.savedLive(in: draft) { TypeViewState.liveSaved(as: id, of: type.key) }
             store.noteChangedOnDisk(draft.path)
             var written = try vault.moveValues(moves)
             let options = draft.properties.map { OptionRenames(key: $0.key, renames: $0.optionChanges) }.filter { !$0.renames.isEmpty }
@@ -759,7 +752,7 @@ struct TypeFieldPage: View {
     private func colorMenu(_ i: Int) -> some View {
         let text = property.options[safe: i]?.trimmingCharacters(in: .whitespaces) ?? ""
         let picked = property.color(at: i)
-        let shown = picked ?? OptionColor.palette(property.options, colors: property.colors)[property.options[safe: i] ?? ""] ?? .gray
+        let shown = picked ?? OptionColor.hashed(text)
         return Menu {
             Button { property.setColor(nil, at: i) } label: {
                 if picked == nil { Label("Automatic", image: "Check") } else { Text("Automatic") }
@@ -886,7 +879,6 @@ struct TypeFieldPage: View {
             choiceRow(value: value, choices: property.options.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.map { ($0, $0) })
         } else if property.type == "date" {
             DatePicker("Fixed value", selection: Binding(get: { Self.day.date(from: value) ?? Date() }, set: { property.defaultValue = Self.day.string(from: $0) }), displayedComponents: .date)
-                .tint(Color(token: Tokens.controlTint))
                 .font(.kore(.row))
                 .frame(minHeight: KoreLayout.rowSingle)
                 .listRowBackground(Color(token: Tokens.surface))

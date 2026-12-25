@@ -23,9 +23,9 @@ final class TextChangeTests: XCTestCase {
     func testALineIsFoundOnceEveryLineSteps() {
         let old = "- a\n- bcd\nend" as NSString, new = "  - a\n  - bcd\nend" as NSString
         for (offset, start) in [(0, 0), (3, 0), (4, 6), (8, 6), (10, 14), (13, 14)] {
-            XCTAssertEqual(new.lineStart(old.lineIndex(at: offset)), start, "\(offset)")
+            XCTAssertEqual(old.lineStart(of: offset, in: new), start, "\(offset)")
         }
-        XCTAssertEqual(("  a\n" as NSString).lineStart(("a\n" as NSString).lineIndex(at: 2)), 4, "past the last newline")
+        XCTAssertEqual(("a\n" as NSString).lineStart(of: 2, in: "  a\n"), 4, "past the last newline")
     }
 
     /// Every place of every short text, changed into every other: always

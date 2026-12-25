@@ -30,6 +30,13 @@ final class LongNoteTests: XCTestCase {
         return h
     }
 
+    private func fill(_ h: EditorHarness, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(30)
+        while !h.view.fill!.isFull, Date() < deadline { EditorHarness.spin(0.02) }
+        XCTAssertTrue(h.view.fill!.isFull, "the note filled in", file: file, line: line)
+        h.view.layoutIfNeeded()
+    }
+
     /// How every stretch of the text is drawn, comparable between passes.
     private func look(_ storage: NSTextStorage) -> [String] {
         func describe(_ value: Any) -> String {
@@ -86,7 +93,7 @@ final class LongNoteTests: XCTestCase {
     func testTheSlicesEndAsTheWholeNoteStyled() {
         let h = open()
         defer { h.tearDown() }
-        h.fill()
+        fill(h)
         assertStyledWhole(h, "opened")
         XCTAssertEqual(h.text, Self.long)
     }
@@ -94,7 +101,7 @@ final class LongNoteTests: XCTestCase {
     func testThePageIsAsTallAsItsTextOnceFilled() {
         let h = open()
         defer { h.tearDown() }
-        h.fill()
+        fill(h)
         let height = h.view.contentSize.height
         let layout = h.view.textLayoutManager!
         layout.ensureLayout(for: layout.documentRange)
@@ -110,7 +117,7 @@ final class LongNoteTests: XCTestCase {
     func testThePageHoldsItsHeightWhileScrolling() {
         let h = open()
         defer { h.tearDown() }
-        h.fill()
+        fill(h)
         let height = h.view.contentSize.height
         for step in [CGFloat(90), -90] {
             for _ in 0..<150 {
@@ -133,7 +140,7 @@ final class LongNoteTests: XCTestCase {
             XCTAssertEqual(h.view.contentOffset.y, y, accuracy: 1)
             assertShownIsStyled(h)
         }
-        h.fill()
+        fill(h)
         assertStyledWhole(h, "scrolled")
     }
 
@@ -150,31 +157,8 @@ final class LongNoteTests: XCTestCase {
         XCTAssertEqual(h.text, expected)
         h.save()
         XCTAssertEqual(h.file, expected, "the save holds the whole text")
-        h.fill()
+        fill(h)
         assertStyledWhole(h, "typed early")
-    }
-
-    /// The first words under a saved post, typed on it or on the line below,
-    /// are styled with their neighbours: no key after them pays for the page.
-    func testWordsUnderAPostLeaveNothingForTheNextKey() throws {
-        let post = "- **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n  > Words of the post.\n  > ### A heading\n"
-        for selected in [true, false] {
-            let h = EditorHarness(raw: "A line above.\n\n" + post + "\n" + post + "\n- [ ] A task\n", selection: NSRange(location: 3, length: 0))
-            defer { h.tearDown() }
-            let first = try XCTUnwrap(PostBlock.at((h.text as NSString).range(of: "- **Ada").location, in: h.text as NSString))
-            let before = h.text
-            if selected { h.select(first.range) } else { h.caret(NSMaxRange(first.range) + 1) }
-            h.type("H")
-            XCTAssertFalse(h.coordinator.styler.needsFullRestyle, "the next key styles its line alone")
-            h.type("i there")
-            XCTAssertTrue(h.text.contains("\nHi there\n"), h.text)
-            assertStyledWhole(h, selected ? "typed on the post" : "typed under it")
-            let typed = h.text
-            while h.view.undoManager?.canUndo == true { h.undo() }
-            XCTAssertEqual(h.text, before, "Undo takes all of it back")
-            while h.view.undoManager?.canRedo == true { h.redo() }
-            XCTAssertEqual(h.text, typed, "and Redo brings it back")
-        }
     }
 
     func testUndoAfterTypingEarly() {
@@ -184,7 +168,7 @@ final class LongNoteTests: XCTestCase {
         h.ret()
         h.undo()
         XCTAssertEqual(h.text, Self.long)
-        h.fill()
+        fill(h)
         assertStyledWhole(h, "undone")
     }
 
@@ -192,7 +176,7 @@ final class LongNoteTests: XCTestCase {
     func testTypingFarDownHoldsThePageStill() {
         let h = open()
         defer { h.tearDown() }
-        h.fill()
+        fill(h)
         let at = (Self.long as NSString).range(of: "needle120.").location
         h.caret(at)
         h.view.scrollRangeToVisible(NSRange(location: at, length: 0))
@@ -217,43 +201,9 @@ final class LongNoteTests: XCTestCase {
         h.view.layoutIfNeeded()
         XCTAssertEqual(top(of: heading, h), Tokens.space4, accuracy: 12, "the heading sits near the top")
         assertShownIsStyled(h)
-        h.fill()
+        fill(h)
         XCTAssertEqual(top(of: heading, h), Tokens.space4, accuracy: 12, "and stays there as the rest fills in")
         assertStyledWhole(h, "jumped")
-    }
-
-    /// A live page, a search and a link open a note on a line of it. A screen
-    /// away, the way there was a smooth scroll that the links under the text,
-    /// arriving just then, stopped short: the line stayed under the tab bar.
-    func testANoteOpenedOnItsLastLineShowsIt() {
-        let text = "# A call\n\n" + String(repeating: "We looked at the numbers.\n\n", count: 30) + "Nadia asked for the plan.\n"
-        let line = (text as NSString).range(of: "Nadia").location
-        let h = EditorHarness(raw: text, selection: NSRange(), page: true, at: .offset(line))
-        defer { h.tearDown() }
-        EditorHarness.spin(1)
-        h.view.layoutIfNeeded()
-        let shown = top(of: line, h), page = h.view.bounds.height - h.view.adjustedContentInset.top
-        XCTAssertTrue((0..<page - 100).contains(shown), "the line is at \(shown) of \(page)")
-    }
-
-    /// A quoted line of a day that is open already: the day goes to it.
-    func testAnOpenNoteGoesToTheLineItIsAskedFor() {
-        let text = "# A call\n\n" + String(repeating: "We looked at the numbers.\n\n", count: 60) + "Nadia asked for the plan.\n"
-        let line = (text as NSString).range(of: "Nadia").location
-        let h = EditorHarness(raw: text, selection: NSRange(), page: true)
-        defer { h.tearDown() }
-        EditorHarness.spin(1)
-        XCTAssertGreaterThan(top(of: line, h), h.view.bounds.height, "the line starts off the screen")
-        IntentInbox.shared.anchor = NoteAnchor(path: h.path, spot: .offset(line))
-        NotificationCenter.default.post(name: .koreLand, object: "notes/Another.md")
-        EditorHarness.spin(0.2)
-        XCTAssertNotNil(IntentInbox.shared.anchor, "another note's call is not for this page")
-        NotificationCenter.default.post(name: .koreLand, object: h.path)
-        EditorHarness.spin(1)
-        h.view.layoutIfNeeded()
-        XCTAssertNil(IntentInbox.shared.anchor)
-        let shown = top(of: line, h), page = h.view.bounds.height - h.view.adjustedContentInset.top
-        XCTAssertTrue((0..<page).contains(shown), "the line is at \(shown) of \(page)")
     }
 
     /// The page holds where a jump landed only until the next touch: a block
@@ -265,7 +215,7 @@ final class LongNoteTests: XCTestCase {
         defer { h.tearDown() }
         let heading = (Self.long as NSString).range(of: "### Detail 130").location
         h.view.reveal(heading)
-        h.fill()
+        fill(h)
         let landed = top(of: heading, h)
         _ = h.view.hitTest(CGPoint(x: 200, y: h.view.contentOffset.y + 300), with: TouchEvent())
         h.view.contentOffset.y -= 200
@@ -344,7 +294,7 @@ final class LongNoteTests: XCTestCase {
     func testAReloadKeepsTheLineBeingRead() {
         let h = open()
         defer { h.tearDown() }
-        h.fill()
+        fill(h)
         _ = h.view.resignFirstResponder()
         let line = (Self.long as NSString).range(of: "### Detail 80").location
         h.view.reveal(line)
@@ -354,7 +304,7 @@ final class LongNoteTests: XCTestCase {
         h.diskChange(Self.long.replacingOccurrences(of: "# A long note\n\n", with: "# A long note\n\n" + added))
         h.view.layoutIfNeeded()
         XCTAssertEqual(top(of: line + (added as NSString).length, h), before, accuracy: 2)
-        h.fill()
+        fill(h)
         assertStyledWhole(h, "reloaded")
     }
 
@@ -367,7 +317,7 @@ final class LongNoteTests: XCTestCase {
         h.view.textStorage.endEditing()
         h.view.layoutIfNeeded()
         assertShownIsStyled(h)
-        h.fill()
+        fill(h)
         assertStyledWhole(h, "folded")
     }
 
@@ -385,7 +335,7 @@ final class LongNoteTests: XCTestCase {
         XCTAssertEqual(h.coordinator.styler.pending, waiting)
         h.view.unmarkText()
         h.coordinator.textViewDidChange(h.view)
-        h.fill()
+        fill(h)
         XCTAssertTrue(h.text.contains("にneedle1."))
         assertStyledWhole(h, "composed")
     }
@@ -399,7 +349,7 @@ final class LongNoteTests: XCTestCase {
         EditorHarness.spin(0.2)
         XCTAssertEqual(h.coordinator.styler.pending, waiting)
         h.view.fill?.isActive = true
-        h.fill()
+        fill(h)
         XCTAssertEqual(h.text, Self.long)
     }
 
@@ -426,26 +376,6 @@ final class LongNoteTests: XCTestCase {
             XCTAssertEqual(heights.length, text.length)
             if heights.rows.map(\.length) != fresh.rows.map(\.length) { return }
         }
-    }
-
-    /// What waits under the screen is found from the note's end, only when the
-    /// end is near.
-    func testTheEndsUnmeasuredParagraphs() {
-        let text = "one\ntwo\n\nthree\n\n" as NSString
-        var heights = PageHeights()
-        heights.reset(text)
-        heights.measured(0..<5, [1, 1, 1, 1, 1])
-        XCTAssertNil(heights.unmeasured(after: 0, within: 100), "all measured")
-        heights.restyled(NSRange(location: 4, length: 1))
-        heights.restyled(NSRange(location: 9, length: 1))
-        XCTAssertEqual(heights.unmeasured(after: 0, within: 100)?.rows, 1..<4)
-        XCTAssertEqual(heights.unmeasured(after: 0, within: 100)?.characters, NSRange(location: 4, length: 11))
-        XCTAssertEqual(heights.unmeasured(after: 5, within: 100)?.characters, NSRange(location: 9, length: 6), "a paragraph the screen shows part of is not under it")
-        XCTAssertNil(heights.unmeasured(after: 15, within: 100), "none under the last paragraph measured")
-        XCTAssertNil(heights.unmeasured(after: 0, within: 10), "the end is too far on")
-        heights.measured(1..<4, [2, 2, 2])
-        XCTAssertFalse(heights.hasUnmeasured)
-        XCTAssertEqual(heights.total, 8)
     }
 
     func testAChangeTouchesOnlyItsLines() {

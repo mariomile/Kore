@@ -5,15 +5,9 @@ import Foundation
 /// sections and list items above it, outermost first.
 enum BlockZoomPath {
     struct Crumb: Equatable {
-        /// The whole line, for a bar that fits it to the room it has.
-        let title: String
+        let label: String
         /// The zoom this crumb leads to; nil is the whole note.
         let range: NSRange?
-
-        /// The title cut short, for a bar that does not measure.
-        var label: String {
-            title.count <= 28 ? title : title.prefix(27).trimmingCharacters(in: .whitespaces) + "…"
-        }
     }
 
     private static let heading = #"^#{1,6}(?= )"#
@@ -32,19 +26,19 @@ enum BlockZoomPath {
     }
 
     /// A crumb's words: the line without its markers, ids, links and tags.
-    static func title(_ line: String) -> String {
+    static func label(_ line: String) -> String {
         var title = EmbedSyntax.pageTitle(line.trimmingCharacters(in: .newlines))
         if let m = title.range(of: #"^#{1,6} "#, options: .regularExpression) { title = String(title[m.upperBound...]) }
         title = title.replacingOccurrences(of: #"(^|\s)#\p{L}[\p{L}\p{N}/_-]*"#, with: "$1", options: .regularExpression)
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
-        return title.isEmpty ? "Untitled" : title
+        return title.isEmpty ? "Untitled" : String(title.prefix(28))
     }
 
     /// The note, the headings and then the list items above the block that
     /// starts at `start`. The first crumb is the note's `# ` title, or "Note".
     static func crumbs(in text: NSString, above start: Int, titleLine: NSRange?) -> [Crumb] {
-        var out = [Crumb(title: titleLine.map { title(text.substring(with: $0)) } ?? "Note", range: nil)]
+        var out = [Crumb(label: titleLine.map { label(text.substring(with: $0)) } ?? "Note", range: nil)]
         let target = text.lineRange(for: NSRange(location: min(start, max(0, text.length - 1)), length: 0))
         let targetText = text.substring(with: target)
         // Forward scan: headings and list items before the block, fences skipped.
@@ -67,7 +61,7 @@ enum BlockZoomPath {
         var current = level(targetText) ?? 7
         var enclosing: [Crumb] = []
         for h in headings.reversed() where h.level < current {
-            enclosing.insert(Crumb(title: title(text.substring(with: h.line)), range: zoomRange(in: text, at: h.line.location)), at: 0)
+            enclosing.insert(Crumb(label: label(text.substring(with: h.line)), range: zoomRange(in: text, at: h.line.location)), at: 0)
             current = h.level
         }
         out += enclosing
@@ -77,7 +71,7 @@ enum BlockZoomPath {
             // The nearest heading above bounds the list.
             let floor = headings.last.map { NSMaxRange($0.line) } ?? 0
             for item in items.reversed() where item.line.location >= floor && item.indent < width {
-                parents.insert(Crumb(title: title(text.substring(with: item.line)), range: zoomRange(in: text, at: item.line.location)), at: 0)
+                parents.insert(Crumb(label: label(text.substring(with: item.line)), range: zoomRange(in: text, at: item.line.location)), at: 0)
                 width = item.indent
             }
             out += parents

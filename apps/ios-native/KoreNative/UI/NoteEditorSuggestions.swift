@@ -179,19 +179,19 @@ extension NoteEditor.Coordinator {
     /// does, and links it.
     /// A contact's person note, born with their details as bullets, then linked.
     func completeWithContact(_ contact: ContactSuggestions.Match) {
-        guard let path = try? tools.createNote(named: contact.fullName) else { return }
+        guard let path = try? vault.createNote(named: contact.fullName) else { return }
         let details = ContactSuggestions.details(contact)
-        if !details.isEmpty, let text = try? tools.read(path) {
+        if !details.isEmpty, let text = try? vault.read(path) {
             let joined = text.hasSuffix("\n") || text.isEmpty ? text : text + "\n"
-            _ = try? tools.save(joined + (joined.isEmpty ? "" : "\n") + details + "\n", to: path, base: text)
+            _ = try? vault.save(joined + (joined.isEmpty ? "" : "\n") + details + "\n", to: path, base: text)
         }
-        guard let note = tools.summary(of: path) else { return }
+        guard let note = vault.summary(of: path) else { return }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         complete(with: note)
     }
 
     func completeWithNewNote(named name: String) {
-        guard let path = try? tools.createNote(named: name), let note = tools.summary(of: path) else { return }
+        guard let path = try? vault.createNote(named: name), let note = vault.summary(of: path) else { return }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         complete(with: note)
     }

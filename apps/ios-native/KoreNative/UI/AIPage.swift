@@ -13,12 +13,7 @@ struct AIPage: View {
 
     var body: some View {
         List {
-            Section {
-                AIDirectionHero(intoKore: true)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
-            }
-            .listRowSeparator(.hidden)
+            PageIntro(page: .ai)
             Group {
                 AIGroup(part: .answers)
                 AIGroup(part: .prompts)
@@ -56,7 +51,7 @@ struct AISettingsSheet: View {
 }
 
 /// One of the three AI groups of the page, so Settings search can show it in
-/// place: who answers with the personalities and your instructions (`ai`), the
+/// place: who answers with the personalities and how it works (`ai`), the
 /// prompts, and the voice memos.
 struct AIGroup: View {
     enum Part { case answers, prompts, automations, audio }
@@ -69,7 +64,6 @@ struct AIGroup: View {
     @State private var activeSlug = AgentProfiles.activeSlug
     @State private var naming = false
     @State private var newName = ""
-    @AppStorage(ChatSettings.instructionsKey) private var instructions = ""
 
     var body: some View {
         Group {
@@ -78,7 +72,7 @@ struct AIGroup: View {
                 ModelSettings(store: store)
                 connections
                 personalities
-                ownInstructions
+                howItWorks
             case .prompts: prompts
             case .automations: automations
             case .audio: audioMemos
@@ -97,7 +91,7 @@ struct AIGroup: View {
                 .accessibilityIdentifier("ai-provider-\(config.provider.rawValue)")
             }
             SheetRow {
-                row(icon: "Plus", label: "Add a provider", tint: Tokens.accent)
+                row(icon: "Plus", label: "Add AI provider", tint: Tokens.accent)
             } sheet: { AddProviderSheet() }
             .accessibilityIdentifier("ai-add-provider")
             .onAppear(perform: loadPersonalities)
@@ -105,7 +99,7 @@ struct AIGroup: View {
                 for config in store.providers where !store.hasLive(config.id) { await LLM.refreshModels(config) }
             }
         } header: { SectionTitle(text: "Who answers") } footer: {
-            Text("Kore’s AI edits your notes directly, with an Undo in the chat. Private notes stay off limits. Keys stay in this iPhone’s keychain and are never synced.").font(.kore(.secondary))
+            Text("Keys stay in this device’s keychain and are never synced.").font(.kore(.secondary))
         }
     }
 
@@ -197,18 +191,17 @@ struct AIGroup: View {
         closeSettings()
     }
 
-    // MARK: Your instructions
+    // MARK: How it works
 
-    @ViewBuilder private var ownInstructions: some View {
-        // Read here: a row isn't drawn again when its own sheet closes.
-        let custom = !instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    @ViewBuilder private var howItWorks: some View {
         Section {
+            LabeledContent("Changes notes for you", value: "Always on").frame(minHeight: KoreLayout.rowSingle)
             SheetRow {
-                row(bare: true, label: "Your instructions", value: custom ? "Custom" : "Default", chevron: true)
+                row(bare: true, label: "Instructions", value: ChatSettings.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Default" : "Custom", chevron: true)
             } sheet: { SystemPromptSheet() }
             .accessibilityIdentifier("ai-system-prompt")
-        } footer: {
-            Text("Sent with every chat.").font(.kore(.secondary))
+        } header: { SectionTitle(text: "How it works") } footer: {
+            Text("The AI changes your notes directly, with an Undo in the chat. Private notes stay off limits.").font(.kore(.secondary))
         }
     }
 
@@ -246,8 +239,7 @@ struct AIGroup: View {
     @ViewBuilder private var audioMemos: some View {
         let transcribers = store.configuredTranscriptionProviders
         Section {
-            Toggle("Tidy up transcriptions", isOn: $store.transcriptionFormat)
-                .toggleStyle(.kore)
+            Toggle("Transcription auto-format", isOn: $store.transcriptionFormat)
                 .frame(minHeight: KoreLayout.rowSingle)
                 .accessibilityIdentifier("ai-auto-format")
             ChipsRow(label: "Spoken language", value: store.transcriptionLanguage,
@@ -489,7 +481,6 @@ private struct AddProviderSheet: View {
                     consent
 
                     Toggle("Use as the default model", isOn: $isDefault)
-                        .toggleStyle(.kore)
                         .font(.kore(.control))
                         .frame(minHeight: KoreLayout.rowSingle)
 
@@ -507,7 +498,7 @@ private struct AddProviderSheet: View {
                 .padding(.bottom, Tokens.space6)
             }
             .scrollDismissesKeyboard(.interactively)
-            .surfaceBackground()
+            .background(Color(token: Tokens.surfaceApp))
             .navigationTitle("Add AI provider")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -553,7 +544,6 @@ private struct AddProviderSheet: View {
                 .onTapGesture { openURL(Self.privacyPolicy) }
                 .accessibilityAddTraits(.isLink)
             Toggle("I understand this data will be sent to \(info.label)", isOn: $consented)
-                .toggleStyle(.kore)
                 .font(.kore(.control))
                 .frame(minHeight: KoreLayout.rowSingle)
                 .accessibilityIdentifier("ai-consent")
@@ -682,8 +672,8 @@ private struct SystemPromptSheet: View {
                 }
                 .padding(.horizontal, Tokens.space4)
             }
-            .surfaceBackground()
-            .navigationTitle("Your instructions")
+            .background(Color(token: Tokens.surfaceApp))
+            .navigationTitle("System prompt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -777,7 +767,7 @@ private struct PromptSheet: View {
                 .padding(.horizontal, Tokens.space4)
             }
             .scrollDismissesKeyboard(.interactively)
-            .surfaceBackground()
+            .background(Color(token: Tokens.surfaceApp))
             .navigationTitle(prompt == nil ? "Add prompt" : "Edit prompt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

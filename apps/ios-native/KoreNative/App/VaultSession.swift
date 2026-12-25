@@ -41,8 +41,6 @@ final class VaultSession {
     /// GitHub sync, idle until a repository is connected.
     private(set) var github: GitHubSync
     private(set) var entry: VaultEntry?
-    /// The launch's vault being opened from iCloud, which a wake waits for.
-    private(set) var opening: Task<Void, Never>?
     /// Bumped each time a different vault opens.
     private(set) var generation = 0
     private(set) var storage = Storage()
@@ -65,9 +63,9 @@ final class VaultSession {
             activate(Self.demoKoreCloud(launch), root: root)
         } else if let saved = VaultLibrary.active {
             if saved.storage == .icloud {
-                opening = Task { await openSaved(saved) }
+                Task { await openSaved(saved) }
             } else if let root = VaultLibrary.root(of: saved, documents: nil), FileManager.default.fileExists(atPath: root.path) {
-                activate(Self.demoKoreCloud(saved), root: root)
+                activate(saved, root: root)
             } else {
                 // A folder from Files that moved out of reach: say so, and offer it again.
                 if saved.storage == .picked { lostFolder = saved }
@@ -75,24 +73,20 @@ final class VaultSession {
             }
         } else if let first = VaultLibrary.deviceVaults().first, let root = VaultLibrary.root(of: first, documents: nil) {
             // A vault made by an earlier build: nobody has to choose again.
-            activate(Self.demoKoreCloud(first), root: root)
+            activate(first, root: root)
         } else {
             chooseVault()
         }
     }
 
     /// Harness only, `-KoreDemoKoreCloud icloud|device`: a Kore Cloud that
-    /// never answers (cloud.invalid) paired with the vault that opens; with
+    /// never answers (cloud.invalid) paired with the harness's folder; with
     /// `icloud` the folder stands in for an iCloud vault, to show the move,
     /// and `off` forgets the pairing an earlier flow left.
     /// A debug build also takes `-KoreDemoKoreCloudURL <wrangler dev URL>`
     /// and `-KoreDemoKoreCloudKey <its key>`: a test Cloud that answers
     /// (the silent-push run in CI).
     private static func demoKoreCloud(_ launch: VaultEntry) -> VaultEntry {
-        #if !DEBUG
-        // A real vault keeps its own pairing.
-        guard VaultLibrary.launchOverride != nil else { return launch }
-        #endif
         guard let demo = UserDefaults.standard.string(forKey: "KoreDemoKoreCloud") else { return launch }
         guard demo != "off" else { CloudAccess.saved = nil; return launch }
         var url = "https://cloud.invalid", key = "demo"
@@ -322,12 +316,5 @@ final class VaultSession {
         #if os(iOS)
         BackgroundSync.schedule()
         #endif
-    }
-}
-
-extension VaultSession {
-    /// How many notes the open vault has and where: "312 notes on this iPhone".
-    func holding(_ count: Int) -> String {
-        [noteCountLabel(count), entry?.place].compactMap { $0 }.joined(separator: " ")
     }
 }

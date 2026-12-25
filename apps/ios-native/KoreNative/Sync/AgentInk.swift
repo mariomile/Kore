@@ -1,16 +1,15 @@
 import Foundation
 import Observation
 
-/// Agent ink on a client without git (docs/agent-attribution.md, "On a
-/// client without git"): what agents wrote lately, read from Kore Cloud's
-/// change feed. Each pulled write that names an `author` is kept with the
-/// note's text from before it, so the lines it added can be marked and Undo
-/// can put the text back. Writes group into runs (one agent, no gap over 30
+/// Agent ink (docs/agent-attribution.md): what agents wrote lately, read from
+/// Kore Cloud's change feed and, on the Mac, from the vault's Git history too.
+/// Each write is kept with the note's text from before it, so the lines it
+/// added can be marked and Undo can put the text back. Writes group into runs (one agent, no gap over 30
 /// minutes); a run stays inked for a day unless this iPhone keeps it, and the
 /// runs since the owner last wrote are summed up on today's page.
 ///
-/// Nothing is stored in the vault: the writes live in the app's own support
-/// folder, one file per vault, and kept runs in `kore.agentInk.kept`.
+/// Nothing is stored in the vault: the pulled writes live in the app's own
+/// support folder, one file per vault, and kept runs in `kore.agentInk.kept`.
 struct AgentWrite: Codable, Equatable, Sendable {
     let path: String
     let agent: String
@@ -57,16 +56,15 @@ struct AgentRun: Identifiable, Equatable, Sendable {
         return writes.compactMap(\.why).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
+    /// The newest reason it gave for a note `matches` accepts.
+    func reason(where matches: (String) -> Bool) -> String? {
+        writes.last { matches($0.path) && $0.why?.isEmpty == false }?.why
+    }
+
     /// The lines the run added to `path`, trimmed, blank lines left out:
     /// the ones its text has more of than the text before it.
     func addedLines(_ path: String) -> [String] {
-        guard let after = after(path) else { return [] }
-        var counts: [String: Int] = [:]
-        for line in AgentInk.lines(before(path) ?? "") { counts[line, default: 0] += 1 }
-        return AgentInk.lines(after).filter { line in
-            if let n = counts[line], n > 0 { counts[line] = n - 1; return false }
-            return true
-        }
+        AgentInk.addedLines(from: before(path), to: after(path))
     }
 }
 
@@ -105,7 +103,17 @@ final class AgentInk {
     private static let keptKey = "kore.agentInk.kept"
     private static let keptLimit = 300
 
-    private(set) var writes: [AgentWrite] = []
+    /// Pulled from Kore Cloud.
+    private(set) var writes: [AgentWrite] = [] { didSet { week = Self.group(Self.merged(writes, history)) } }
+    /// Read from the vault's Git history, which only the Mac has.
+    private var history: [AgentWrite] = [] { didSet { week = Self.group(Self.merged(writes, history)) } }
+    /// Both, each write once, as runs, oldest first.
+    private var week: [AgentRun] = []
+    /// The owner's newest commit there, for a Mac that never saw them write.
+    private var ownerCommitMs: Int64 = 0
+    /// The memory kit's own folder: its run log and agents' memory are not
+    /// news on today's page.
+    private var bookkeeping: String?
     private(set) var kept: Set<String> = []
     /// When the owner last wrote on this iPhone (a save from an editor).
     private(set) var ownerLastMs: Int64 = 0
@@ -122,30 +130,46 @@ final class AgentInk {
     /// Runs inside the window and not kept, newest first.
     var runs: [AgentRun] {
         let since = Int64(now().timeIntervalSince1970 * 1000) - Self.windowMs
-        return Self.group(writes).filter { $0.endMs >= since && !kept.contains($0.id) }.reversed()
+        return week.filter { $0.endMs >= since && !kept.contains($0.id) }.reversed()
     }
 
-    /// The runs that started after the owner last wrote.
-    var away: [AgentRun] { runs.filter { $0.startMs > ownerLastMs } }
+    /// The runs that started after the owner last wrote, but for those that
+    /// only kept the memory's books.
+    var away: [AgentRun] {
+        let last = ownerLastMs > 0 ? ownerLastMs : ownerCommitMs
+        return runs.filter { $0.startMs > last && $0.paths.contains { !Self.isInside(bookkeeping, $0) } }
+    }
+
+    /// `away` in words, one sentence per agent.
+    var awaySummary: [String] { Self.summary(away, leavingOut: bookkeeping) }
+
+    nonisolated private static func isInside(_ folder: String?, _ path: String) -> Bool {
+        folder.map { path.hasPrefix($0 + "/") } ?? false
+    }
 
     /// The inked runs that touched `path`.
     func runs(touching path: String) -> [AgentRun] { runs.filter { $0.paths.contains(path) } }
 
     /// Every run this week that touched `path`, kept ones included, newest
     /// first: the Agents section of About this note (Tauri's agentTouches).
-    func touches(of path: String) -> [AgentRun] {
+    func touches(of path: String) -> [AgentRun] { touches { $0 == path } }
+
+    /// The same for the notes `matches` accepts, those the run deleted left out.
+    func touches(where matches: (String) -> Bool) -> [AgentRun] {
         let since = Int64(now().timeIntervalSince1970 * 1000) - Self.weekMs
-        return Self.group(writes).filter { $0.endMs >= since && $0.paths.contains(path) }.reversed()
+        return week.filter { run in
+            run.endMs >= since && run.paths.contains { matches($0) && run.kind(of: $0) != .deleted }
+        }.reversed()
     }
 
     /// One sentence per agent, the noun said once: "Claude added 1 note,
-    /// edited 2. Codex added 1."
-    static func summary(_ runs: [AgentRun]) -> [String] {
+    /// edited 2. Codex added 1." The notes inside `folder` are not counted.
+    static func summary(_ runs: [AgentRun], leavingOut folder: String? = nil) -> [String] {
         var order: [String] = []
         var added: [String: Set<String>] = [:], edited: [String: Set<String>] = [:]
         for run in runs.sorted(by: { $0.endMs > $1.endMs }) {
             if !order.contains(run.agent) { order.append(run.agent) }
-            for path in run.paths {
+            for path in run.paths where !isInside(folder, path) {
                 switch run.kind(of: path) {
                 case .added: added[run.agent, default: []].insert(path)
                 case .edited: edited[run.agent, default: []].insert(path)
@@ -182,6 +206,52 @@ final class AgentInk {
         return runs.map { AgentRun(id: "cloud:\($0[0].agent):\($0[0].seq)", agent: $0[0].agent, writes: $0) }
     }
 
+    /// The runs per agent, in the order they come.
+    nonisolated static func byAgent(_ runs: [AgentRun]) -> [(agent: String, runs: [AgentRun])] {
+        var order: [String] = []
+        var theirs: [String: [AgentRun]] = [:]
+        for run in runs {
+            if theirs[run.agent] == nil { order.append(run.agent) }
+            theirs[run.agent, default: []].append(run)
+        }
+        return order.map { ($0, theirs[$0] ?? []) }
+    }
+
+    /// Pulled writes and the history's, each once: a commit that only holds
+    /// what sync pulled here says nothing new, nor does one commit made on
+    /// two Macs.
+    nonisolated static func merged(_ pulled: [AgentWrite], _ history: [AgentWrite]) -> [AgentWrite] {
+        guard !history.isEmpty else { return pulled }
+        struct Note: Hashable { let agent: String, path: String }
+        struct Texts: Hashable { let note: Note, before: String?, after: String? }
+        func note(_ write: AgentWrite) -> Note { Note(agent: AgentIdentity(write.agent).name, path: write.path) }
+        /// Pulled, and in no commit seen so far.
+        var uncommitted = Dictionary(grouping: pulled, by: note)
+        var seen = Set<Texts>()
+        return pulled + history.sorted { ($0.atMs, $0.seq) < ($1.atMs, $1.seq) }.filter { write in
+            let its = note(write)
+            guard seen.insert(Texts(note: its, before: write.before, after: write.after)).inserted else { return false }
+            // A commit's time is in whole seconds.
+            let waiting = uncommitted[its] ?? []
+            let held = waiting.filter { $0.atMs < write.atMs + 1000 }
+            guard !held.isEmpty else { return true }
+            uncommitted[its] = waiting.filter { $0.atMs >= write.atMs + 1000 }
+            let known = Set(held.flatMap { addedLines(from: $0.before, to: $0.after) })
+            return !known.isSuperset(of: addedLines(from: write.before, to: write.after))
+        }
+    }
+
+    /// The lines `after` has more of than `before`, trimmed, blank ones left out.
+    nonisolated static func addedLines(from before: String?, to after: String?) -> [String] {
+        guard let after else { return [] }
+        var counts: [String: Int] = [:]
+        for line in lines(before ?? "") { counts[line, default: 0] += 1 }
+        return lines(after).filter { line in
+            if let left = counts[line], left > 0 { counts[line] = left - 1; return false }
+            return true
+        }
+    }
+
     /// A note's lines as ink compares them: trimmed, blank ones left out.
     nonisolated static func lines(_ text: String) -> [String] {
         text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -193,6 +263,9 @@ final class AgentInk {
     func open(_ root: URL) {
         guard self.root != root else { return }
         self.root = root
+        history = []
+        ownerCommitMs = 0
+        bookkeeping = MemoryWriter.load(root: root)?.config.systemPath
         writes = (try? Data(contentsOf: file(root))).flatMap { try? JSONDecoder().decode([AgentWrite].self, from: $0) } ?? []
         ownerLastMs = Int64(UserDefaults.standard.double(forKey: ownerKey(root)))
         prune()
@@ -204,6 +277,15 @@ final class AgentInk {
         writes.append(contentsOf: new.filter { write in !writes.contains { $0.seq == write.seq && $0.path == write.path } })
         prune()
         save()
+        changed()
+    }
+
+    /// This week's writes as the vault's Git history has them now, and when
+    /// the owner last committed there (0: not this week).
+    func setHistory(_ new: [AgentWrite], ownerMs: Int64) {
+        guard new != history || ownerMs != ownerCommitMs else { return }
+        ownerCommitMs = ownerMs
+        if new != history { history = new }
         changed()
     }
 

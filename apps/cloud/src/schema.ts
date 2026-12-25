@@ -9,11 +9,14 @@ export const HISTORY_DAYS = 365
  * first line `---` and the next line starting `---`, or '' when the note has
  * none. Tombstones (source '') have none.
  */
-function frontmatterOf(column: string): string {
+export function frontmatterOf(column: string): string {
   return `(CASE WHEN substr(${column}, 1, 3) = '---' AND substr(${column}, 4, 1) IN (char(10), char(13))
     THEN substr(${column}, 4, max(instr(substr(${column}, 4), char(10) || '---') - 1, 0))
     ELSE '' END)`
 }
+
+/** SQL for a note's file name; `notes_file_name` indexes it, for a query that repeats these exact terms. */
+export const FILE_NAME = `replace(path, rtrim(path, replace(path, '/', '')), '')`
 
 /**
  * The live notes with an open checkbox in any state (`[ ]`, `[/]`, `[?]`,
@@ -67,6 +70,7 @@ export const SCHEMA: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS notes_seq ON notes(seq)`,
   `CREATE INDEX IF NOT EXISTS notes_updated ON notes(deleted, updated_at)`,
   `CREATE INDEX IF NOT EXISTS notes_title ON notes(title COLLATE NOCASE)`,
+  `CREATE INDEX IF NOT EXISTS notes_file_name ON notes(${FILE_NAME} COLLATE NOCASE)`,
   `CREATE INDEX IF NOT EXISTS notes_daily ON notes(daily)`,
   `CREATE INDEX IF NOT EXISTS notes_open_tasks ON notes(path) WHERE ${OPEN_TASK_NOTES}`,
   `CREATE INDEX IF NOT EXISTS notes_block_ids ON notes(path) WHERE ${BLOCK_ID_NOTES}`,

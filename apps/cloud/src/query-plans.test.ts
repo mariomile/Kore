@@ -65,6 +65,8 @@ describe('frequent queries', () => {
     await callTool(store, 'create_task', { text: 'Ship', assignee: 'Ada', note: 'Kore' }, OWNER)
     await callTool(store, 'list_tasks', {}, OWNER)
     await callTool(store, 'read_task', { task: 'abc123' }, OWNER)
+    await callTool(store, 'read_note', { note: 'Kore' }, OWNER)
+    await callTool(store, 'note_neighborhood', { note: 'Kore' }, OWNER)
     await store.byTitle('Kore')
     await callTool(store, 'move_note', { from: 'Projects/Kore.md', to: 'Archive/Kore.md' }, OWNER)
     await store.inFolder('System/memory/episodes', 3)

@@ -50,7 +50,8 @@ const INSTRUCTIONS: &str = "Tools over the user's Kore notes: a local folder of 
 Markdown files with [[wiki links]], #tags, frontmatter properties, tasks, and one \
 daily note per day. A <note> argument accepts a YYYY-MM-DD date, a graph-relative \
 path, a note id, a title, or an alias. Search first (it matches meaning as well as words, so ask in plain \
-language), then read_note what you need. Notes the user marked private are never \
+language), then read_note what you need: each note comes with the linked notes worth \
+following next, under `follow`. Notes the user marked private are never \
 returned. Writes are structural: they append, create, set one property, or replace one \
 passage whose exact current text you pass (edit_note), so nothing overwrites a change \
 you have not read. Every note is also a resource \

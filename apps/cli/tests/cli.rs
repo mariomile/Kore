@@ -1319,6 +1319,64 @@ fn neighborhood_walks_two_hops_with_relations_and_skips_private_notes() {
 }
 
 #[test]
+fn a_note_that_is_read_comes_with_the_notes_to_follow() {
+    let fixture = graph();
+    fixture.write_note(
+        "notes/atlas.md",
+        "---\nowner: \"[[Ada]]\"\n---\n# Atlas\nsee [[Offline]] and [[Secret]]\n",
+    );
+    fixture.write_note("notes/ada.md", "# Ada\n");
+    fixture.write_note("notes/offline.md", "# Offline\n");
+    fixture.write_note("notes/secret.md", "# Secret\n");
+    fixture.write_note("old/atlas.md", "# Atlas\n");
+    fixture.write_note(
+        "notes/call.md",
+        "---\nproject: \"[[Atlas]]\"\n---\n# Call\n",
+    );
+    fixture.build_index();
+    fixture.insert_link_at("notes/atlas.md", "Ada", "[[Ada]]", Some("owner"));
+    fixture.insert_link_at("notes/atlas.md", "Offline", "[[Offline]]", None);
+    fixture.insert_link_at("notes/atlas.md", "Secret", "[[Secret]]", None);
+    fixture.insert_link_at("notes/call.md", "Atlas", "[[Atlas]]", Some("project"));
+    fixture.insert_tag("notes/call.md", "type/meeting");
+    // Marked private after the last index run: the file has the last word.
+    fixture.write_note("notes/secret.md", "---\nprivate: true\n---\n# Secret\n");
+
+    let whole = json(&kore(&fixture, &["show", "Atlas", "--json"]));
+    let follow: Vec<(&str, &str)> = whole["follow"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|note| {
+            (
+                note["note"].as_str().unwrap(),
+                note["why"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        follow,
+        vec![
+            ("notes/ada.md", "owner"),
+            ("notes/call.md", "meeting, with this as project"),
+            ("notes/offline.md", "linked in the text"),
+        ]
+    );
+    assert_eq!(whole["sameTitle"], serde_json::json!(["old/atlas.md"]));
+    assert!(!whole["follow"].to_string().contains("ecret"));
+
+    let read = json(&kore(&fixture, &["read", "Atlas", "--json"]));
+    assert_eq!(read["notes"][0]["follow"], whole["follow"]);
+    let alone = json(&kore(&fixture, &["show", "notes/ada.md", "--json"]));
+    assert!(alone.get("sameTitle").is_none());
+
+    let no_index = graph();
+    no_index.write_note("notes/ada.md", "# Ada\n");
+    let bare = json(&kore(&no_index, &["show", "Ada", "--json"]));
+    assert!(bare.get("follow").is_none(), "{bare}");
+}
+
+#[test]
 fn coverage_reports_found_and_missing_words() {
     let fixture = graph();
     fixture.write_note(

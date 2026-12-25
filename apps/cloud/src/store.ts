@@ -21,6 +21,7 @@ import {
   phraseOf,
   spellsLink,
 } from './link-names'
+import { LinkedNotes } from './linked-notes'
 import { describeNote } from './note'
 import {
   AFTER_MIGRATIONS,
@@ -288,6 +289,8 @@ export class NoteStore {
   readonly #db: D1Database
   readonly #now: () => string
   readonly #onWrite: (seq: number) => void
+  /** The notes at the other end of links. */
+  readonly links: LinkedNotes
 
   /** `onWrite` hears the newest `seq` after every batch that changed the vault. */
   constructor(
@@ -298,6 +301,7 @@ export class NoteStore {
     this.#db = db
     this.#now = now
     this.#onWrite = onWrite
+    this.links = new LinkedNotes(db)
   }
 
   /** Create or upgrade the tables. Idempotent. */

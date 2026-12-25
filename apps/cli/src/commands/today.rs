@@ -1,7 +1,10 @@
 //! `kore today` — print today's daily note. File-only: resolved straight
-//! from the local date and the `daily/YYYY-MM-DD.md` convention, no index.
+//! from the local date and the `daily/YYYY-MM-DD.md` convention, no index
+//! but for the notes to follow that come with its JSON.
 
+use crate::commands::open_index_for_resolution;
 use crate::commands::output::{print_content, print_json, NoteJson, PathJson};
+use crate::commands::reading::Surroundings;
 use crate::error::CliError;
 use crate::graph::Graph;
 use crate::note_file::{ensure_not_private, read_note};
@@ -36,12 +39,15 @@ pub fn run(graph: &Graph, json: bool, path_only: bool) -> Result<(), CliError> {
     let note = read_note(&graph.root, &rel_path)?;
     crate::agent_activity::record_read(&absolute, &note.meta.title);
     if json {
+        let index = open_index_for_resolution(&graph.root);
+        let conn = index.as_ref().map(|open| &open.conn);
         return print_json(&NoteJson {
             date: Some(&date),
             path: &rel_path,
             absolute_path: absolute.display().to_string(),
             title: &note.meta.title,
             next_line: None,
+            around: Surroundings::new(&graph.root, conn).of(&rel_path),
             content: &note.content,
         });
     }

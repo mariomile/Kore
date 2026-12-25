@@ -8,6 +8,7 @@
 use serde::Serialize;
 
 use crate::commands::output::print_json;
+use crate::commands::reading::{AroundJson, Surroundings};
 use crate::commands::{open_index_for_resolution, resolve_existing};
 use crate::error::CliError;
 use crate::graph::Graph;
@@ -42,6 +43,9 @@ struct ReadNoteJson {
     /// content short.
     #[serde(skip_serializing_if = "Option::is_none")]
     next_line: Option<usize>,
+    /// The notes to follow, when the note itself was asked for.
+    #[serde(flatten)]
+    around: AroundJson,
 }
 
 #[derive(Serialize)]
@@ -64,6 +68,7 @@ pub fn run(
     }
     let index = open_index_for_resolution(&graph.root);
     let conn = index.as_ref().map(|open| &open.conn);
+    let surroundings = Surroundings::new(&graph.root, conn);
     let mut out = ReadJson {
         notes: Vec::new(),
         missing: Vec::new(),
@@ -82,6 +87,11 @@ pub fn run(
                     (Some(cut.text.to_string()), None, cut.next_line)
                 };
                 out.notes.push(ReadNoteJson {
+                    around: if json && !frontmatter_only {
+                        surroundings.of(&rel_path)
+                    } else {
+                        AroundJson::default()
+                    },
                     date: date_from_daily_path(&rel_path),
                     path: rel_path,
                     title: note.meta.title,

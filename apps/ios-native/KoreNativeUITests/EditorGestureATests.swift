@@ -143,7 +143,7 @@ final class EditorGestureATests: XCTestCase {
         XCTAssertTrue(bold.waitForExistence(timeout: 3), "SEL-07: the bar offers Bold")
         bold.tap()
         p(1)
-        let after = waitFile("saved") { $0.contains("Section") }
+        let after = waitFile("SEL-07: Bold is in the file") { $0.contains("heading**") }
         XCTAssertFalse(after.contains("**## "), "SEL-07: never `**## Title**`\n\(after)")
         // XCUITest has no true triple tap (a tap then a double tap may select
         // one word): the heading stays a heading with its stars inside. The
@@ -205,7 +205,9 @@ final class EditorGestureATests: XCTestCase {
         }
     }
 
-    /// KBD-09: a swipe to the other day mid-edit saves today first and carries nothing over.
+    /// KBD-09: a swipe to the other day mid-edit keeps today's words in today and
+    /// carries nothing over. (The save comes 0.8 s after a key whatever happens,
+    /// sooner than a flow can look: that the swipe itself saves is not seen here.)
     func testKBD09_swipingTheDailyPagerMidEditFlushesTheNote() {
         continueAfterFailure = false
         let before = Calendar.current.date(byAdding: .day, value: -1, to: .now)!
@@ -226,7 +228,7 @@ final class EditorGestureATests: XCTestCase {
         XCTAssertTrue(app.buttons[before.formatted(date: .complete, time: .omitted)].firstMatch.isSelected, "KBD-09: the swipe went to yesterday")
         let t = (try? String(contentsOfFile: today, encoding: .utf8)) ?? ""
         let y = (try? String(contentsOfFile: yesterday, encoding: .utf8)) ?? ""
-        XCTAssertEqual(t.trimmingCharacters(in: .newlines), "## Meetings\n- 10:00 A\n- B\nmid edit words", "KBD-09: today was flushed before the swipe")
+        XCTAssertEqual(t.trimmingCharacters(in: .newlines), "## Meetings\n- 10:00 A\n- B\nmid edit words", "KBD-09: today kept its words")
         XCTAssertFalse(y.contains("mid edit"), "KBD-09: no text carried to the other day\n\(y)")
         XCTAssertTrue(y.contains("Yesterday line"), "KBD-09: the other day is intact\n\(y)")
     }

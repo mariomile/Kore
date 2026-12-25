@@ -36,7 +36,7 @@ final class NoteKeysTests: XCTestCase {
         for (blocks, step, text, expect) in cases {
             let t = text as NSString, unit = BlockModel.indentUnit(t), fences = BlockModel.fences(in: t)
             let ranges = blocks.map { BlockModel.block(at: t.lineRange(for: NSRange(location: t.range(of: $0).location, length: 0)), in: t, fences: fences) }
-            let edits = BlockOps.stepping(ranges, by: step, unit: unit, in: t, fences: fences).flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: t) }
+            let edits = BlockOps.stepping(ranges, by: step, in: t, fences: fences).flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: t) }
             let whole = BlockOps.merged(edits, in: t)
             XCTAssertEqual(whole.map { t.replacingCharacters(in: $0.range, with: $0.replacement) } ?? text, expect, "\(blocks) by \(step)")
         }

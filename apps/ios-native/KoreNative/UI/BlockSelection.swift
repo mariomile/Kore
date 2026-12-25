@@ -385,7 +385,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         // items, move what has a level, whatever is among them.
         let item = starts.count == 1 && BlockModel.isItem(lines[0]) ? text.lineRange(for: NSRange(location: starts[0], length: 0)) : nil
         let fences = editor.fences
-        let canStep = { step in self.covered.contains { !BlockOps.stepping([$0], by: step, unit: "\t", in: text, fences: fences).isEmpty } }
+        let canStep = { step in self.covered.contains { !BlockOps.stepping([$0], by: step, in: text, fences: fences).isEmpty } }
         return .init(count: starts.count,
                      kind: kind,
                      canIndent: item.map { BlockModel.canIndent($0, in: text) } ?? canStep(1),
@@ -762,7 +762,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func indent(_ step: Int) {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString, unit = BlockModel.indentUnit(text)
-        let moving = BlockOps.stepping(covered, by: step, unit: unit, in: text, fences: editor.fences)
+        let moving = BlockOps.stepping(covered, by: step, in: text, fences: editor.fences)
         let edits = moving.flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) }
         guard let whole = BlockOps.merged(edits, in: text) else { return }
         let shown = view.place()

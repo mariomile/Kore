@@ -181,10 +181,9 @@ enum BlockOps {
 
     /// The list items `lines` reach, each with all that is under it, wherever
     /// `lines` end. Code at the margin holds none, whatever it says.
-    static func items(in lines: NSRange, of text: NSString, fences: [NSRange], where isWanted: (String) -> Bool = { _ in true }) -> [NSRange] {
+    static func items(in lines: NSRange, of text: NSString, fences: [NSRange], where isWanted: (_ line: NSRange) -> Bool = { _ in true }) -> [NSRange] {
         BlockModel.blocks(in: lines, of: text) { line in
-            let first = text.substring(with: line)
-            guard BlockModel.isItem(first), isWanted(first), !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
+            guard BlockModel.isItem(text.substring(with: line)), isWanted(line), !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
             return BlockModel.block(at: line, in: text, fences: fences)
         }
     }
@@ -198,7 +197,7 @@ enum BlockOps {
         if isCode(lines, in: text, fences: fences) { return shifts(ofEachLineIn: lines, by: step, unit: step > 0 ? "\t" : "    ", in: text) }
         let all = items(in: lines, of: text, fences: fences)
         guard !all.isEmpty else { return nil }
-        let moving = step > 0 ? all : items(in: lines, of: text, fences: fences) { outdent(of: $0, unit: unit) > 0 }
+        let moving = step > 0 ? all : items(in: lines, of: text, fences: fences) { isSetIn($0, in: text) }
         return moving.flatMap { shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) }
     }
 
@@ -227,26 +226,37 @@ enum BlockOps {
 
     /// What one step moves of `blocks`, picked whole and in text order. A block
     /// inside another moved with it. One that isn't an item only comes out, from
-    /// under the item it is set in under; else the items it holds move.
-    static func stepping(_ blocks: [NSRange], by step: Int, unit: String, in text: NSString, fences: [NSRange]) -> [NSRange] {
+    /// under the item it is set in under; else the items it holds move. `lead`
+    /// is how much of a line's indent an open page hides: no level of its own.
+    static func stepping(_ blocks: [NSRange], by step: Int, in text: NSString, fences: [NSRange],
+                         lead: (_ line: NSRange) -> Int = { _ in 0 }) -> [NSRange] {
+        func isNested(_ line: NSRange) -> Bool { isSetIn(line, after: lead(line), in: text) }
         var end = 0
         return blocks.flatMap { block -> [NSRange] in
             guard block.location >= end else { return [] }
             end = NSMaxRange(block)
-            let first = text.substring(with: text.lineRange(for: NSRange(location: block.location, length: 0)))
-            if step < 0, outdent(of: first, unit: unit) > 0 { return [block] }
-            return items(in: block, of: text, fences: fences) { step > 0 || outdent(of: $0, unit: unit) > 0 }
+            if step < 0, isNested(text.lineRange(for: NSRange(location: block.location, length: 0))) { return [block] }
+            return items(in: block, of: text, fences: fences) { step > 0 || isNested($0) }
         }
     }
 
-    /// What moves every line of `range` one step, blank ones aside.
-    static func shifts(ofEachLineIn range: NSRange, by step: Int, unit: String, in text: NSString) -> [Edit] {
+    /// Whether `line` starts with an indent, past its first `lead` characters.
+    private static func isSetIn(_ line: NSRange, after lead: Int = 0, in text: NSString) -> Bool {
+        let start = line.location + lead
+        return start < NSMaxRange(line) && [32, 9].contains(text.character(at: start))
+    }
+
+    /// What moves every line of `range` one step, blank ones aside; `lead` as
+    /// in `stepping`.
+    static func shifts(ofEachLineIn range: NSRange, by step: Int, unit: String, in text: NSString,
+                       lead: (_ line: NSRange) -> Int = { _ in 0 }) -> [Edit] {
         BlockModel.blocks(in: range, of: text) { $0 }.compactMap { line in
-            let words = text.substring(with: line)
+            let hidden = lead(line), start = line.location + hidden
+            let words = text.substring(with: NSRange(location: start, length: line.length - hidden))
             if BlockModel.isBlank(words) { return nil }
-            if step > 0 { return (NSRange(location: line.location, length: 0), unit) }
+            if step > 0 { return (NSRange(location: start, length: 0), unit) }
             let gone = outdent(of: words, unit: unit)
-            return gone > 0 ? (NSRange(location: line.location, length: gone), "") : nil
+            return gone > 0 ? (NSRange(location: start, length: gone), "") : nil
         }
     }
 

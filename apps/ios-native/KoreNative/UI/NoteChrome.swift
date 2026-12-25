@@ -1079,7 +1079,7 @@ final class NoteTextView: HistoryTextView {
             isSelection = true
         }
         let rects = overCells(fromFirstLetters(SelectionDisplay.onCaretEdges(super.selectionRects(for: near), start: start, end: end), start: start), for: near)
-        return withFarEnds(isSelection ? seamless(rects) : rects, of: range, near: near, start: start, end: end)
+        return withFarEnds(isSelection ? probed(rects) : rects, of: range, near: near, start: start, end: end)
     }
 
     /// Where a finger last came down on the text itself, and when.

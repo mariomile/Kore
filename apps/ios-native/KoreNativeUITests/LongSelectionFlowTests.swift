@@ -96,6 +96,38 @@ final class LongSelectionFlowTests: XCTestCase {
         XCTAssertEqual(text, Self.day, "Outdent takes everything back")
     }
 
+    /// PROBE, never to be joined: each way of `SeamProbe`, and the bright rows
+    /// it leaves. All in `seam-probe-<scheme>.txt` beside the pictures.
+    func testSeamProbe() {
+        var out: [String] = []
+        let arguments = app.launchArguments
+        for way in 0...5 {
+            app.terminate()
+            app.launchArguments = arguments + ["-seamWay", "\(way)"]
+            app.launch()
+            XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10))
+            p(2.5)
+            let bare = edge()
+            selectEverything()
+            p(1)
+            shot("way-\(way)")
+            let rows = column(), scale = XCUIScreen.main.screenshot().image.scale
+            guard !rows.isEmpty else { out.append("WAY \(way): no picture"); continue }
+            let top = Int(262 * scale)
+            var runs: [String] = [], from = 0
+            for row in 1...rows.count where row == rows.count || rows[row] != rows[from] {
+                runs.append("\(top + from) to \(top + row - 1): \(rows[from].red),\(rows[from].green),\(rows[from].blue)")
+                from = row
+            }
+            let tint = tint(unlike: bare)
+            out.append("WAY \(way): bright rows \(tint.seams), share \(tint.share), page \(bare)\npixel rows \(runs.prefix(40).joined(separator: "; "))")
+            out.append((try? String(contentsOfFile: vault + ".seam-\(way).txt", encoding: .utf8)) ?? "no dump")
+        }
+        let text = out.joined(separator: "\n")
+        print(text)
+        if let dir = env["KORE_SHOTS"] { try? text.write(toFile: "\(dir)/seam-probe-\(scheme).txt", atomically: true, encoding: .utf8) }
+    }
+
     /// A hardware keyboard's ⌘] and ⌘[ move them too.
     func testKeysIndentEverythingSelected() {
         selectEverything()

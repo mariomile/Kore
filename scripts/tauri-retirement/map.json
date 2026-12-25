@@ -36,9 +36,13 @@
         "code": ["apps/ios-native/KoreNative/Vault/VaultFiles.swift"],
         "tests": [
           "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce",
-          "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testOnThisDayOpensScrollsToItsEndAndSurvivesADayStep"
+          "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testOnThisDayOpensScrollsToItsEndAndSurvivesADayStep",
+          "apps/macos-native/KoreMacUITests/TypeFlowUITests.swift#testTableColumnMenuFreezesAndTheLastLineMakesANote",
+          "apps/macos-native/KoreMacUITests/MovedPagesFlowUITests.swift#testARenamedNoteKeepsItsTabBehindAndItsWords",
+          "apps/macos-native/KoreMacUITests/TrashFlowUITests.swift#testTheOpenNoteLeavesItsPageAndUndoBringsItBack",
+          "apps/macos-native/KoreMacUITests/KeptNotesFlowUITests.swift#testOneChoiceSettlesEveryPlaceAndUndoBringsThemBack"
         ],
-        "untested": "creating, renaming, deleting a note and keeping both versions of a clash"
+        "untested": "the answer that keeps both versions of a clash"
       },
       "ios": {
         "status": "covered",
@@ -79,12 +83,10 @@
           "apps/macos-native/KoreMacUITests/FolderFlowUITests.swift#testSubfoldersCountEveryNoteBelowThem",
           "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testDraggingANoteCardOntoASidebarFolderMovesIt",
           "apps/macos-native/KoreMacUITests/FileCardFlowUITests.swift#testEveryKindOfFileShowsItsContent",
-          "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testFoldersListTheirFiles"
+          "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testFoldersListTheirFiles",
+          "apps/macos-native/KoreMacUITests/FolderFlowUITests.swift#testTheDailyFolderListsItsDays"
         ],
-        "untested": "creating, renaming and deleting a folder",
-        "gaps": [
-          "the daily folder counts no notes and its page is empty: days are left out, Tauri counts and lists them (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)"
-        ]
+        "untested": "creating, renaming and deleting a folder"
       },
       "ios": {
         "status": "covered",
@@ -234,7 +236,8 @@
         "status": "covered",
         "code": ["apps/macos-native/KoreMac/App/AssetOCR.swift"],
         "tests": [
-          "apps/macos-native/KoreMacUITests/PictureFlowUITests.swift#testBothPicturesDrawAsBlocksAndReturnOpensOne"
+          "apps/macos-native/KoreMacUITests/PictureFlowUITests.swift#testBothPicturesDrawAsBlocksAndReturnOpensOne",
+          "apps/macos-native/KoreMacUITests/MediaFlowUITests.swift#testAPDFShowsItsFirstPageAndOpens"
         ]
       },
       "ios": {
@@ -510,17 +513,17 @@
         "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/UI/ActivityPage.swift#struct ActivityPage",
-          "apps/macos-native/KoreMac/UI/AwayCard.swift#AgentInk"
+          "apps/macos-native/KoreMac/UI/AwayCard.swift#AgentInk",
+          "apps/macos-native/KoreMac/UI/PageAgents.swift#struct PageAgents"
         ],
         "tests": [
           "apps/macos-native/KoreMacUITests/ActivityUndoFlowUITests.swift#testUndoRefusesToOverwriteANoteMadeAtTheOldName",
           "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testWhileYouWereAwayListsTheAgentsAndKeepClearsIt",
           "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentWritesInTheOpenNoteAndItsMarkUndoesIt",
           "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testTheSidebarCapsuleUndoesInTheDark",
-          "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentShowsANoteAtItsPassage"
-        ],
-        "gaps": [
-          "the reason an agent gave for its change (Kore-Why) is not shown, and a note or folder does not list the agents that worked on it this week (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8DpTDUeh7nEeEMPQ7KPt89n)"
+          "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentShowsANoteAtItsPassage",
+          "apps/macos-native/KoreMacUITests/AgentInkFlowUITests.swift#testTheMarkSaysWhyAndKeepClearsIt",
+          "apps/macos-native/KoreMacUITests/AgentInkFlowUITests.swift#testAFolderListsItsAgentsInTheDark"
         ]
       },
       "ios": {
@@ -1353,7 +1356,8 @@
           "apps/macos-native/KoreMacUITests/PageFlowUITests.swift#testFindStepsBothWaysIntoThePagesThatHoldTheMatches",
           "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testDraggingABlockToAnotherNoteTakesItsLinks",
           "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testAClickOnATagOpensItOrTurnsTheLineIntoANote",
-          "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testABlockDroppedOnADayMovesThere"
+          "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testABlockDroppedOnADayMovesThere",
+          "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testACalloutWithAFoldSignOpensAndCloses"
         ]
       },
       "ios": {
@@ -1476,9 +1480,13 @@
         "code": ["apps/macos-native/KoreMac/UI/CollectionPage.swift"],
         "tests": [
           "apps/macos-native/KoreMacUITests/EmbedFlowUITests.swift#testAnEmbeddedCollectionChangesLayoutAndLeavesTheNote",
-          "apps/macos-native/KoreMacUITests/TypeFlowUITests.swift#testTableColumnMenuFreezesAndTheLastLineMakesANote"
+          "apps/macos-native/KoreMacUITests/TypeFlowUITests.swift#testTableColumnMenuFreezesAndTheLastLineMakesANote",
+          "apps/macos-native/KoreMacUITests/TypeFlowUITests.swift#testAClickOnAHeaderSortsAndASecondTurnsItAround",
+          "apps/macos-native/KoreMacUITests/TypeFlowUITests.swift#testAGroupFoldsUnderItsHead",
+          "apps/macos-native/KoreMacUITests/TypeFlowUITests.swift#testTheTypesViewsAreAddedNamedAndRemoved",
+          "apps/macos-native/KoreMacUITests/TypeFlowUITests.swift#testTheBoardCalendarAndTimelineShowTheNotes"
         ],
-        "untested": "groups, sorts, saved views, calendar and timeline, CSV"
+        "untested": "CSV"
       },
       "ios": {
         "status": "covered",
@@ -1767,12 +1775,13 @@
       },
       "ios": {
         "status": "covered",
-        "code": ["apps/ios-native/KoreNative/App/KoreNativeApp.swift#WindowGroup"],
-        "tests": [
-          "apps/ios-native/KoreNativeUITests/GesturesTests.swift#testHoldATabAndSlideAlongTheBar"
+        "code": [
+          "apps/ios-native/KoreNative/App/KoreNativeApp.swift#WindowGroup",
+          "apps/ios-native/KoreNative/UI/NotesHome.swift#store.pinnedRow"
         ],
-        "gaps": [
-          "a day cannot be pinned (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8REzM1QQe7Ah4ykKSmUMmy2)"
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/GesturesTests.swift#testHoldATabAndSlideAlongTheBar",
+          "apps/ios-native/KoreNativeUITests/PinsTests.swift#testAPinnedDayOpensItsDay"
         ]
       },
       "items": [
@@ -1827,9 +1836,11 @@
         ],
         "tests": [
           "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testThePalettePreviewReadsAPostAsWords",
-          "apps/macos-native/KoreMacUITests/SignatureFlowUITests.swift#testBackSwipeShowsTheLivePreviousPage"
+          "apps/macos-native/KoreMacUITests/SignatureFlowUITests.swift#testBackSwipeShowsTheLivePreviousPage",
+          "apps/macos-native/KoreMacUITests/TauriCommandsFlowUITests.swift#testTheAudioMemoStartsAndStopsFromTheMenuAndThePalette",
+          "apps/macos-native/KoreMacUITests/SearchFlowUITests.swift#testAQuoteFindsTheNoteThatSaysItFirst"
         ],
-        "untested": "running a command, finding a note by its words, the shortcuts sheet, settings"
+        "untested": "the shortcuts sheet, settings"
       },
       "ios": {
         "status": "covered",
@@ -2331,7 +2342,7 @@
       "chat-tool:set_tag_icon": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_icon\"",
       "chat-tool:set_note_type": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_note_type\"",
       "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\"",
-      "editor-feature:pdf-card-dom": "gap: a PDF alone on a line stays text; Tauri draws a card with its first page and name (thread cmsg_011uHWf7pTkZYYEoQLwhFqT89nUJcScnLrJSXAXhuF8uv5)",
+      "editor-feature:pdf-card-dom": "apps/macos-native/KoreMac/Editor/MacPDFCard.swift#struct MacPDFCard",
       "editor-feature:image-lightbox": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.onOpenPicture",
       "editor-feature:lightbox-dialog": "na: draws or mounts editor-feature:image-lightbox",
       "editor-feature:link-card-dom": "na: draws or mounts editor-feature:link-card",
@@ -2364,7 +2375,7 @@
       "editor-feature:page-blocks": "na: draws or mounts editor-feature:page-block",
       "editor-feature:note-title-icon": "na: draws or mounts editor-feature:title-icon",
       "editor-feature:editor-note-properties": "na: draws or mounts editor-feature:note-fields",
-      "editor-feature:callout-highlighter": "gap: a `> [!note]-` or `+` callout does not fold (thread cmsg_011uHWf7pTkZYYEoQLwhFqT8YLzp4yXtDo4mdM6NnmnYnP)",
+      "editor-feature:callout-highlighter": "apps/macos-native/KoreMac/Editor/MacFolds.swift#calloutFolds",
       "editor-feature:callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
       "editor-feature:use-callout-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",
       "editor-feature:use-date-chip-dom": "na: redraws the web renderer for read-only notes; Native reads them with the editor's own styler",

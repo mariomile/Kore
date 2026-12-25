@@ -128,7 +128,9 @@ extension EditorSyntax {
                 let run = EditorSyntax.pipedRows(text, NSRange(location: end, length: 0))
                 guard let first = run.first, let last = run.last else { continue }
                 seen = NSUnionRange(first, last)
-                let isTable = EditorSyntax.isTable(text, run), turned = isTable != isDrawn(last)
+                let isTable = EditorSyntax.isTable(text, run)
+                // Every row is asked: those under the screen may still wait for the look of the edit before.
+                let turned = run.contains { isDrawn($0) != isTable }
                 let isAsMeasured = change == .elsewhere && !measurements.isEmpty && rows == run
                 if turned || isTable && !isAsMeasured { found.append((seen, turned)) }
             }
@@ -141,8 +143,9 @@ extension EditorSyntax {
             guard let first = rows.first, let end = rows.last.map(NSMaxRange), lines.length > 0 else { return false }
             if lines.location >= end { return lines.location > end || !EditorSyntax.startsWithPipe(text, lines) }
             guard NSMaxRange(lines) - delta <= first.location else { return false }
-            let nearest = text.lineRange(for: NSRange(location: NSMaxRange(lines) - 1, length: 0))
-            guard NSMaxRange(lines) - delta < first.location || !EditorSyntax.startsWithPipe(text, nearest) else { return false }
+            // The line right over the table, which a newline in it may have left with a pipe first.
+            let nearest = text.lineRange(for: NSRange(location: first.location + delta - 1, length: 0))
+            guard !EditorSyntax.startsWithPipe(text, nearest) else { return false }
             for index in rows.indices { rows[index].location += delta }
             return true
         }

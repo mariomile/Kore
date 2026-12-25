@@ -20,16 +20,22 @@ import { join } from 'node:path'
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
 const baselinePath = join(root, 'scripts', 'legacy-names-baseline.json')
 
-// Not the upstream name: the English verb and the JS `Reflect` global.
+// Not the upstream name: the English verb, the JS `Reflect` global and
+// AppKit's own scroll view method.
 const ENGLISH = /\b(reflects|reflected|reflecting|reflections?|Reflections?)\b(?![-_/:.])/g
 const JS_GLOBAL =
   /\bReflect\.(apply|construct|defineProperty|deleteProperty|get|getOwnPropertyDescriptor|getPrototypeOf|has|isExtensible|ownKeys|preventExtensions|set|setPrototypeOf)\b/g
+const APPKIT = /reflectScrolledClipView\b/g
 const NAME = /reflect/gi
 
 const SKIP = new Set(['pnpm-lock.yaml', 'Cargo.lock', 'scripts/legacy-names-baseline.json'])
 
 function countIn(text) {
-  return (text.replaceAll(ENGLISH, '').replaceAll(JS_GLOBAL, '').match(NAME) ?? []).length
+  const rest = [ENGLISH, JS_GLOBAL, APPKIT].reduce(
+    (left, known) => left.replaceAll(known, ''),
+    text,
+  )
+  return (rest.match(NAME) ?? []).length
 }
 
 function currentCounts() {

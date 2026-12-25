@@ -25,27 +25,15 @@ extension NoteEditor.Coordinator {
         guard !offsets.isEmpty else { (view as? NoteTextView)?.chromeChanged(); return }
         styler.restyleLines(view.textStorage, at: Array(offsets))
         // Pictures change the page's height: the headings moved.
-        (view as? NoteTextView)?.chromeChanged()
+        (view as? NoteTextView)?.outlineChanged()
     }
 
-    /// Many arrive at once (the network returned): the note draws again once.
-    @objc func previewArrived() {
-        guard !previewsDue else { return }
-        previewsDue = true
-        DispatchQueue.main.async { [weak self] in
-            self?.previewsDue = false
-            self?.restyleEmbeds()
-        }
-    }
+    @objc func previewArrived() { restyleEmbeds() }
 
     func textWidthChanged(_ width: CGFloat) {
         guard abs(width - styler.contentWidth) > 0.5 else { return }
         styler.contentWidth = width
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let view = textView else { return }
-            styler.restyleTables(view.textStorage)
-            restyleEmbeds()
-        }
+        DispatchQueue.main.async { [weak self] in self?.restyleEmbeds() }
     }
 
     /// The picture drawn under `point`, by its source as written.
@@ -181,7 +169,6 @@ extension NoteEditor.Coordinator {
     }
 
     func pickImage(from view: UITextView) {
-        guard takesFiles() else { return }
         var config = PHPickerConfiguration()
         config.filter = .images
         config.selectionLimit = 1
@@ -194,7 +181,6 @@ extension NoteEditor.Coordinator {
 
     /// Attach file: any files from Files, as Tauri's picker takes them.
     func pickFiles(from view: UITextView) {
-        guard takesFiles() else { return }
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
         picker.allowsMultipleSelection = true
         picker.delegate = self
@@ -262,28 +248,17 @@ extension NoteEditor.Coordinator {
     /// attachments and embedded; a web address over selected words
     /// links them (`[words](url)`). Anything else pastes as text, so a
     /// lone address stays bare (and draws as a link card on its own line).
-    ///
-    /// Every word is written here, at once. UIKit's own paste can land a turn
-    /// later, when the selection it was meant for has moved, and it notes an
-    /// Undo step even when its delegate has refused it and written the words
-    /// itself: undoing both cut into the note.
     func paste(in view: UITextView) -> Bool {
-        if view.markedTextRange != nil {
-            view.unmarkText()
-            textViewDidChange(view)
-        }
-        // On a selected post, what is pasted goes on a line under it.
         let board = UIPasteboard.general
-        if board.numberOfItems > 0, let post = selectedPost(in: view) { writeUnder(post, in: view) }
         if board.hasImages {
             if let png = board.data(forPasteboardType: UTType.png.identifier) {
                 embedImage(png, extension: "png", in: view)
-                return true
-            }
-            if let jpeg = board.image?.jpegData(compressionQuality: 0.85) {
+            } else if let jpeg = board.image?.jpegData(compressionQuality: 0.85) {
                 embedImage(jpeg, extension: "jpg", in: view)
-                return true
+            } else {
+                return false
             }
+            return true
         }
         if let type = PastedFile.type(board.types), let provider = board.itemProviders.first {
             var name = provider.suggestedName ?? "Pasted file"
@@ -303,14 +278,8 @@ extension NoteEditor.Coordinator {
             if text.length == 0 || text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
                 let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: pageTitle(address))
-                // A post's card brings the lines around it (XPostCard.landing).
-                if XPostCard.head(address) != markdown,
-                   let edit = BlockGaps.change(selection, typing: markdown, selection: selection, in: text) {
-                    apply(edit, in: view)
-                } else {
-                    view.edit(selection, markdown)
-                    view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
-                }
+                view.edit(selection, markdown)
+                view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
                 textViewDidChange(view)
                 readPostCard(address, head: markdown, near: selection.location, in: view)
                 return true
@@ -330,10 +299,12 @@ extension NoteEditor.Coordinator {
         if selection.length > 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
            address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil {
             let words = (view.textStorage.string as NSString).substring(with: selection)
-            if !words.contains("\n"), !words.contains("]") {
-                write("[\(words)](\(address))", over: selection, in: view)
-                return true
-            }
+            guard !words.contains("\n"), !words.contains("]") else { return false }
+            let link = "[\(words)](\(address))"
+            view.edit(selection, link)
+            view.selectedRange = NSRange(location: selection.location + (link as NSString).length, length: 0)
+            textViewDidChange(view)
+            return true
         }
         let text = view.textStorage.string as NSString
         // In a code block everything pastes as plain text.
@@ -358,33 +329,13 @@ extension NoteEditor.Coordinator {
             textViewDidChange(view)
             return true
         }
-        guard let words = incoming ?? board.string ?? board.url?.absoluteString, !words.isEmpty else { return false }
-        if incoming != nil {
-            styler.needsFullRestyle = true
-            Haptics.selection()
-        }
-        write(words, over: selection, in: view)
-        return true
-    }
-
-    /// Writes `words` over `range`, the caret after them: where the rules for
-    /// keys and posts put them, else just there.
-    private func write(_ words: String, over range: NSRange, in view: UITextView) {
-        // A paste is a step of Undo by itself, not more of the word before it.
-        view.editorUndo?.seal()
-        defer { view.editorUndo?.seal() }
-        guard textView(view, shouldChangeTextIn: range, replacementText: words) else { return }
-        view.edit(range, words, selecting: NSRange(location: range.location + (words as NSString).length, length: 0))
+        guard let markdown = incoming else { return false }
+        view.edit(selection, markdown)
+        view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
+        styler.needsFullRestyle = true
         textViewDidChange(view)
-        revealCaret(in: view)
-    }
-
-    /// Words dropped at `place` go in as pasted ones do.
-    func drop(_ words: String, at place: Int) {
-        guard let view = textView, !words.isEmpty else { return }
-        let spot = NSRange(location: min(place, view.textStorage.length), length: 0)
-        view.selectedRange = spot
-        write(words, over: spot, in: view)
+        Haptics.selection()
+        return true
     }
 
     /// Several lines pasted on a list item (`TypingRules.pasteInItem`):
@@ -405,26 +356,13 @@ extension NoteEditor.Coordinator {
 
     /// An X post's first line just written (`XPostCard.head`): once the
     /// post is read, its whole card takes that line's place, as the
-    /// share sheet's card does. Offline the line waits, the post's link, for
-    /// the network; left before that, it waits with the share sheet's
-    /// (`PendingSourceNotes`). In a private note it stays.
+    /// share sheet's card does. Offline, and in a private note, the line
+    /// stays, the post's link.
     func readPostCard(_ url: String, head: String, indent: String = "", near: Int, in view: UITextView) {
-        // The card keeps the post's pictures in the vault: outside it the line stays a link.
-        guard outside == nil, styler.previewsAllowed, XPostCard.head(url) == head, let note = XPostCard.note(url) else { return }
-        let vault = vault, pending = pendingPosts, read = readPost, wait = waitForNetwork
-        let item = PendingSourceNotes.Item(note: note, path: path, card: indent + head)
-        PendingSourceNotes.held.insert(note.id)
-        try? pending?.add(item)
-        postReads.append(Task { @MainActor [weak self, weak view] in
-            defer { PendingSourceNotes.held.remove(note.id) }
-            let reading = await XPostCard.reading(note, keepingImagesIn: vault, read: read, wait: wait) {
-                guard let text = view?.textStorage.string else { return false }
-                return !NoteText.isPrivate(text) && XPostCard.place(of: indent + head, in: text as NSString, near: near) != nil
-            }
-            // Left before the post was read: the app writes the card into the file.
-            guard !Task.isCancelled, reading != .refused else { return }
-            pending?.remove(item)
-            guard case .card(let card) = reading, let self, let view,
+        guard styler.previewsAllowed, XPostCard.head(url) == head else { return }
+        let vault = vault
+        Task { @MainActor [weak self, weak view] in
+            guard let card = await XPostCard.read(url, keepingImagesIn: vault), let self, !self.closed, let view,
                   let at = XPostCard.place(of: indent + head, in: view.textStorage.string as NSString, near: near) else { return }
             // The page goes with a caret left on the line, as after any
             // paste; a reader who moved on stays where they are.
@@ -444,13 +382,12 @@ extension NoteEditor.Coordinator {
             // The photos above the caret are laid out first, or it stops short.
             page?.revealCaret(afterResize: true)
             DispatchQueue.main.async { [weak page] in page?.revealCaret(afterResize: true) }
-        })
+        }
     }
 
     /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)
     /// and puts `![](path)` on a line of its own at the caret.
     func embedImage(_ data: Data, extension ext: String, in view: UITextView) {
-        guard takesFiles() else { return }
         guard let path = try? vault.saveAsset(data, extension: ext) else {
             Haptics.notify(.error)
             return
@@ -470,29 +407,5 @@ extension NoteEditor.Coordinator {
 extension NoteEditor.Coordinator: UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         attach(urls)
-    }
-}
-
-/// Words dragged in from another app are written by the editor, as pasted ones
-/// are (`paste(in:)`): UIKit's own drop would put them where its rules don't.
-extension NoteEditor.Coordinator: UITextDropDelegate {
-    func textDroppableView(_ textDroppableView: UIView & UITextDroppable, proposalForDrop drop: UITextDropRequest) -> UITextDropProposal {
-        guard isOwnDrop(drop) else { return drop.suggestedProposal }
-        let proposal = UITextDropProposal(operation: .copy)
-        proposal.dropPerformer = .delegate
-        return proposal
-    }
-
-    func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
-        guard isOwnDrop(drop), let view = textView else { return }
-        let place = view.offset(from: view.beginningOfDocument, to: drop.dropPosition)
-        _ = drop.dropSession.loadObjects(ofClass: NSString.self) { [weak self] items in
-            let words = items.compactMap { $0 as? NSString }.map { $0 as String }.joined(separator: "\n")
-            DispatchQueue.main.async { self?.drop(words, at: place) }
-        }
-    }
-
-    private func isOwnDrop(_ drop: UITextDropRequest) -> Bool {
-        !drop.isSameView && drop.dropSession.canLoadObjects(ofClass: NSString.self)
     }
 }

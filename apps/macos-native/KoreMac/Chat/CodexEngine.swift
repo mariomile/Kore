@@ -6,11 +6,13 @@ import Foundation
 /// `codex app-server` (JSON-RPC over stdio) in the vault folder, under a
 /// permission profile whose base reads nothing: the vault is granted, and
 /// every `private: true` note, `.kore/` and `.git/` carry deny entries the
-/// sandbox enforces fail-closed. The user's own ~/.codex setup stays out:
-/// the run gets an app-managed CODEX_HOME holding only their sign-in.
+/// sandbox enforces fail-closed. The user's own ~/.codex setup stays out
+/// unless the vault opted in (OwnMcp): the run gets an app-managed
+/// CODEX_HOME holding only their sign-in.
 struct CodexEngine: ChatEngine {
     let system: String
     let model: String
+    let effort: ChatEffort?
 
     static let id = "codex-cli"
     static let profile = "kore_chat"
@@ -20,35 +22,39 @@ struct CodexEngine: ChatEngine {
         id: id,
         name: "Codex",
         logo: "Logo-openai",
-        models: [
-            AIModelOption(id: "default", label: "Codex", contextWindow: 200_000),
-            AIModelOption(id: "gpt-6.2-astra", label: "GPT-6.2 Astra", contextWindow: 200_000),
-            AIModelOption(id: "gpt-6.2-sol", label: "GPT-6.2 Sol", contextWindow: 200_000),
-            AIModelOption(id: "gpt-6.1-terra", label: "GPT-6.1 Terra", contextWindow: 200_000),
-            AIModelOption(id: "gpt-5.6-sol", label: "GPT-5.6 Sol", contextWindow: 200_000),
-        ],
-        make: { system, model in CodexEngine(system: system, model: model) }
+        maker: "ChatGPT",
+        via: "your ChatGPT plan",
+        // The API catalog without GPT-5.6, which Codex dropped for ChatGPT
+        // plans on 2026-12-02.
+        models: AICatalog.openAIModels.filter { !$0.id.hasPrefix("gpt-5.6-") },
+        retired: ["default", "gpt-5.6-sol"],
+        installed: { AgentCLI.binary("codex") != nil },
+        make: { system, model, effort in CodexEngine(system: system, model: model, effort: effort) }
     )
 
-    static let missing = "Codex isn't installed on this Mac. Install it with `npm i -g @openai/codex`, then sign in once in Terminal with `codex login`."
-
-    static var installed: Bool { AgentCLI.binary("codex") != nil }
+    static let missing = "Codex isn't installed on this Mac. Install it with `npm install -g @openai/codex` in Terminal, then sign in from Settings → AI."
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path
-        let mcp = McpServers.resolved()
-        let prompt = "<instructions>\n\(system)\n\n\(Self.rules)\n</instructions>\n\n\(AgentCLI.prompt(history))"
-        return AgentCLI.stream(
-            name: "codex",
-            missing: Self.missing,
-            arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault)) + McpServers.codexArgs(mcp.servers),
-            root: root,
-            environment: mcp.env.merging(Self.isolatedHome().map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
-            input: Self.handshake(root: root, model: model == "default" ? nil : model) + "\n",
-            keepStdinOpen: true,
-            friendly: Self.friendly,
-            reader: AppServerReader(root: root, prompt: prompt)
-        )
+        // Photos ride as image items; PDFs and text files are inlined as text.
+        let input = AgentCLI.input(history, accepts: [.image])
+        // A vault that opted in (OwnMcp) runs on the user's own ~/.codex and
+        // its MCP servers; otherwise an app-managed home with their sign-in only.
+        let home = OwnMcp.enabled(root) ? nil : Self.isolatedHome()
+        return AgentCLI.withPageTools(tools) { servers, environment in
+            let prompt = "<instructions>\n\(system)\n\n\(Self.rules)\(AgentCLI.pageRules(servers))\n</instructions>\n\n\(input.text)"
+            return AgentCLI.stream(
+                name: "codex",
+                missing: Self.missing,
+                arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault), hasPageTools: servers.contains { $0.name == PageToolProtocol.name }) + McpServers.codexArgs(servers),
+                root: root,
+                environment: environment.merging(home.map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
+                input: Self.handshake(root: root, model: model) + "\n",
+                keepStdinOpen: true,
+                friendly: Self.friendly,
+                reader: AppServerReader(root: root, input: Self.turnInput(prompt, images: input.attachments), effort: effort)
+            )
+        }
     }
 
     private static let rules = """
@@ -58,22 +64,23 @@ struct CodexEngine: ChatEngine {
 
     // MARK: The run
 
-    static func arguments(root: String, privatePaths: [String]) -> [String] {
+    static func arguments(root: String, privatePaths: [String], hasPageTools: Bool = false) -> [String] {
         [
             "app-server",
             // Plugins would import MCP servers and hooks from other agent installs.
             "--disable", "plugins",
             "-c", #"approval_policy="never""#,
             "-c", "default_permissions=\"\(profile)\"",
-            "-c", "permissions.\(profile).filesystem=\(filesystem(root: root, privatePaths: privatePaths))",
+            "-c", "permissions.\(profile).filesystem=\(filesystem(root: root, privatePaths: privatePaths, hasPageTools: hasPageTools))",
         ]
     }
 
     /// codexCliFilesystemToml with edits on: the vault writable, attachments
-    /// read-only, private notes, the index and the history denied. Each deny
+    /// read-only (pages too, when the page tools write them), private notes,
+    /// the index and the history denied. Each deny
     /// is both an exact path and a glob (Codex honours one or the other
     /// depending on how the command runs).
-    static func filesystem(root: String, privatePaths: [String]) -> String {
+    static func filesystem(root: String, privatePaths: [String], hasPageTools: Bool = false) -> String {
         let root = root.hasSuffix("/") ? String(root.dropLast()) : root
         let globRoot = globLiteral(root)
         func deny(_ path: String, _ glob: String) -> [String] {
@@ -84,7 +91,8 @@ struct CodexEngine: ChatEngine {
             "\(toml("\(globRoot)/**")) = \"write\"",
             "\(toml("\(globRoot)/assets/**")) = \"read\"",
             "\(toml("\(globRoot)/audio-memos/**")) = \"read\"",
-        ] + deny("\(root)/.kore", "\(globRoot)/.kore/**")
+        ] + (hasPageTools ? ["\(toml("\(globRoot)/\(PageTools.folder)/**")) = \"read\""] : [])
+          + deny("\(root)/.kore", "\(globRoot)/.kore/**")
           + deny("\(root)/.git", "\(globRoot)/.git/**")
           // A trailing * over-denies same-prefix siblings: the safe direction.
           + privatePaths.flatMap { deny("\(root)/\($0)", "\(globRoot)/\(globLiteral($0))*") }
@@ -109,9 +117,8 @@ struct CodexEngine: ChatEngine {
     }
 
     /// `initialize`, `initialized` and `thread/start`; `turn/start` waits for the thread id.
-    static func handshake(root: String, model: String?) -> String {
-        var thread: [String: Any] = ["cwd": root, "approvalPolicy": "never", "ephemeral": true]
-        if let model { thread["model"] = model }
+    static func handshake(root: String, model: String) -> String {
+        let thread: [String: Any] = ["cwd": root, "approvalPolicy": "never", "ephemeral": true, "model": model]
         return [
             ["method": "initialize", "id": 1,
              "params": ["clientInfo": ["name": "kore", "title": "Kore", "version": "1.0.0"]]],
@@ -120,9 +127,24 @@ struct CodexEngine: ChatEngine {
         ].map(json).joined(separator: "\n")
     }
 
+    /// `turn/start`: the prompt with its photos, and the effort for this turn.
+    static func turn(thread: String, input: [[String: Any]], effort: ChatEffort?) -> String {
+        var params: [String: Any] = ["threadId": thread, "input": input]
+        params["effort"] = effort?.rawValue
+        return json(["method": "turn/start", "id": 3, "params": params])
+    }
+
     static func json(_ object: [String: Any]) -> String {
         (try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]))
             .map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
+    /// `turn/start`'s input: the prompt, then each photo after its label.
+    static func turnInput(_ prompt: String, images: [AgentCLI.Attachment]) -> [[String: Any]] {
+        [["type": "text", "text": prompt]] + images.flatMap { image -> [[String: Any]] in
+            [["type": "text", "text": "[\(image.label)]"],
+             ["type": "image", "url": "data:\(image.mediaType);base64,\(image.data.base64EncodedString())"]]
+        }
     }
 
     /// The app-managed CODEX_HOME: only a copy of the user's auth.json,
@@ -145,7 +167,7 @@ struct CodexEngine: ChatEngine {
         let lower = message.lowercased()
         if lower.contains("login") || lower.contains("log in") || lower.contains("sign in") || lower.contains("401")
             || lower.contains("unauthorized") || lower.contains("auth") {
-            return "Codex isn't signed in. Open Terminal, run `codex login`, and sign in with ChatGPT once."
+            return "Codex isn't signed in. Sign in with ChatGPT from Settings → AI, or run `codex login` in Terminal."
         }
         return message
     }
@@ -156,15 +178,19 @@ struct CodexEngine: ChatEngine {
 /// One app-server session (streamCodexAppServerTurn + parseCodexCliLine):
 /// `turn/start` once the thread exists, the server's own requests refused so
 /// it never waits, agent text as deltas, file changes as notes to reload.
-private final class AppServerReader: AgentLineReader {
+final class AppServerReader: AgentLineReader {
     let root: String
-    let prompt: String
+    let input: [[String: Any]]
+    let effort: ChatEffort?
     private var startedTurn = false
     private var sawDelta = false
+    /// A whole message was said before: the next one starts a paragraph.
+    private var spoke = false
 
-    init(root: String, prompt: String) {
+    init(root: String, input: [[String: Any]], effort: ChatEffort?) {
         self.root = root.hasSuffix("/") ? root : root + "/"
-        self.prompt = prompt
+        self.input = input
+        self.effort = effort
     }
 
     func read(_ line: String, send: (String) -> Void) -> [AgentLine] {
@@ -184,27 +210,32 @@ private final class AppServerReader: AgentLineReader {
         }
         if !startedTurn, let thread = threadID(json) {
             startedTurn = true
-            send(CodexEngine.json(["method": "turn/start", "id": 3,
-                                   "params": ["threadId": thread, "input": [["type": "text", "text": prompt]]]]))
+            send(CodexEngine.turn(thread: thread, input: input, effort: effort))
             return []
         }
         switch method {
         case "item/agentMessage/delta":
             guard let delta = params?["delta"] as? String, !delta.isEmpty else { return [] }
-            sawDelta = true
-            return [.chat(.text(delta))]
+            defer { sawDelta = true }
+            return [.chat(.text(sawDelta || !spoke ? delta : "\n\n" + delta))]
         case "item/started":
             guard let item = params?["item"] as? [String: Any], let activity = activity(item) else { return [] }
-            return [.chat(.activity(activity))]
+            let began = AgentLine.chat(.began(activity.tool, notes: activity.paths))
+            // An edit shows once it is known to have worked.
+            return item["type"] as? String == "fileChange" ? [began] : [.chat(.activity(activity)), began]
         case "item/completed":
             guard let item = params?["item"] as? [String: Any] else { return [] }
             switch item["type"] as? String {
             case "agentMessage":
-                defer { sawDelta = false }
-                guard !sawDelta, let text = item["text"] as? String, !text.isEmpty else { return [] }
-                return [.chat(.text(text))]
+                defer { sawDelta = false; spoke = true }
+                guard !sawDelta, let text = item["text"] as? String, !text.isEmpty else { return [.chat(.checkpoint(nil))] }
+                return [.chat(.text(spoke ? "\n\n" + text : text)), .chat(.checkpoint(nil))]
             case "fileChange":
-                return changedPaths(item).map { .chat(.wrote($0)) }
+                guard var edit = activity(item) else { return [.chat(.ended)] }
+                edit.failed = ["failed", "declined"].contains(item["status"] as? String)
+                return [.chat(.ended), .chat(.activity(edit))] + (edit.failed ? [] : edit.paths.map { .chat(.wrote($0)) })
+            case "commandExecution":
+                return [.chat(.ended)]
             default:
                 return []
             }
@@ -216,6 +247,12 @@ private final class AppServerReader: AgentLineReader {
             default: return []
             }
         case "error":
+            // Codex lost its connection and asks again by itself: the message
+            // it was saying starts over.
+            if params?["willRetry"] as? Bool == true {
+                sawDelta = false
+                return [.chat(.again)]
+            }
             let error = params?["error"] as? [String: Any]
             if let message = error?["message"] as? String ?? params?["message"] as? String { return [.failed(message)] }
             return []

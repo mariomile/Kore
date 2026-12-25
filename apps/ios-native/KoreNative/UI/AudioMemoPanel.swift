@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The audio memo's recording view, the capture sheet itself while it records:
-/// the time, the level of the voice as a row of bars, Cancel and Save. Saving
-/// files the recording in the vault and starts the transcription pass.
+/// The audio memo's recording view, inside the capture sheet: the level of
+/// the voice as a row of bars, the time, Stop. Stopping files the recording
+/// in the vault and starts the transcription pass.
 struct AudioMemoPanel: View {
     let vault: Vault
     /// Closes the sheet.
@@ -13,10 +13,10 @@ struct AudioMemoPanel: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Tokens.space4) {
             switch recorder.failure {
             case .notAllowed:
-                problem("Allow the microphone for Kore in Settings to record a memo.", fix: "Open Settings") {
+                problem("Allow the microphone for Kore Native in Settings to record a memo.", fix: "Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
             case .notStarted:
@@ -24,58 +24,53 @@ struct AudioMemoPanel: View {
                     Task { await recorder.start(vault: vault) }
                 }
             case nil:
-                HStack(spacing: 10) {
-                    Circle().fill(Color(token: Tokens.destructive)).frame(width: 8, height: 8)
-                        .accessibilityHidden(true)
-                    Text(Self.clock(recorder.elapsed))
-                        .font(.kore(.title))
-                        .monospacedDigit()
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .accessibilityIdentifier("audio-memo-clock")
-                }
-                .padding(.bottom, Tokens.space4)
-                // What went wrong takes the bars' place: the sheet keeps its height.
-                if let failure {
-                    Text(failure).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive))
-                        .multilineTextAlignment(.center)
-                        .frame(height: 56)
-                } else {
-                    LevelWaveform(levels: recorder.levels)
-                        .frame(height: 56)
-                        .accessibilityIdentifier("audio-memo-waveform")
-                }
+                LevelWaveform(levels: recorder.levels)
+                    .frame(height: 64)
+                    .accessibilityIdentifier("audio-memo-waveform")
+                Text(Self.clock(recorder.elapsed))
+                    .font(.inter(15, .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .accessibilityIdentifier("audio-memo-clock")
             }
-            HStack(spacing: 10) {
-                button("Cancel") {
+            if let failure {
+                Text(failure).font(.inter(14)).foregroundStyle(Color(token: Tokens.destructive))
+            }
+            HStack {
+                Button("Cancel") {
                     recorder.cancel()
                     finished()
                 }
-                button("Save", primary: true, action: stop)
-                    .disabled(!recorder.recording)
-                    .opacity(recorder.recording ? 1 : 0.4)
-                    .accessibilityIdentifier("audio-memo-stop")
+                .font(.inter(15, .medium))
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .frame(minWidth: 72, minHeight: 44, alignment: .leading)
+                Spacer()
+                Button(action: stop) {
+                    HStack(spacing: Tokens.space2) {
+                        KoreIcon(name: "Stop", size: 20)
+                        Text("Stop").font(.inter(16, .semibold))
+                    }
+                    .foregroundStyle(Color(token: Tokens.textOnAccent))
+                    .padding(.horizontal, Tokens.space6)
+                    .frame(height: 50)
+                    .background(Capsule().fill(Color(token: Tokens.accentFill)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .disabled(!recorder.recording)
+                .opacity(recorder.recording ? 1 : 0.4)
+                .accessibilityIdentifier("audio-memo-stop")
+                Spacer()
+                Color.clear.frame(width: 72, height: 44)
             }
-            .padding(.top, Tokens.space5)
         }
+        .padding(Tokens.space4)
+        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
         .task { await recorder.start(vault: vault) }
         // Stopped from the Live Activity or by voice: the sheet has nothing left to show.
         .onChange(of: recorder.recording) { _, recording in
             if !recording { finished() }
         }
         .onDisappear { recorder.cancel() }
-    }
-
-    private func button(_ title: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.kore(.headline, primary ? .medium : .regular))
-                .foregroundStyle(Color(token: primary ? Tokens.textOnAccent : Tokens.text))
-                .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(Capsule().fill(Color(token: primary ? Tokens.accentFill : Tokens.surfaceHover)))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(PressScaleStyle())
     }
 
     @ViewBuilder

@@ -7,7 +7,7 @@ import SwiftUI
 /// sources that bring meetings and highlights into the vault as notes.
 struct ConnectedAppsPage: View {
     var body: some View {
-        KorePage {
+        KorePage(intro: SettingsPage.connected.summary) {
             CalendarGroup()
             ContactsGroup()
             ConnectorsGroup()
@@ -79,7 +79,6 @@ struct CalendarGroup: View {
         Task {
             _ = try? await EKEventStore().requestFullAccessToEvents()
             access = EKEventStore.authorizationStatus(for: .event)
-            DayCalendar.shared.accessChanged()
         }
     }
 }
@@ -143,7 +142,7 @@ private struct ConnectForm: View {
                          footer: def.tokenHint ?? def.detail, busy: busy, problem: error, connect: connect) {
             Section {
                 Toggle("Import past items", isOn: $importPast)
-                    .toggleStyle(.kore)
+                    .tint(Color(token: Tokens.accent))
                     .frame(minHeight: KoreLayout.rowSingle)
                     .accessibilityIdentifier("connector-import")
             } footer: {
@@ -187,7 +186,7 @@ private struct ConnectedGroups: View {
                 sync.update(id) { $0.enabled = on }
                 if on { sync.syncNow(id) }
             }))
-            .toggleStyle(.kore)
+            .tint(Color(token: Tokens.accent))
             .frame(minHeight: KoreLayout.rowSingle)
             .accessibilityIdentifier("connector-sync")
             Picker("Frequency", selection: Binding(get: { s.syncEvery }, set: { every in sync.update(id) { $0.syncEvery = every } })) {
@@ -243,7 +242,7 @@ private struct ConnectedGroups: View {
                     Toggle(option.label, isOn: Binding(get: { s.options[option.key] == true }, set: { on in
                         sync.update(id) { $0.options[option.key] = on }
                     }))
-                    .toggleStyle(.kore)
+                    .tint(Color(token: Tokens.accent))
                     .frame(minHeight: KoreLayout.rowSingle)
                 }
             } header: { SectionTitle(text: "Content") } footer: {
@@ -254,7 +253,7 @@ private struct ConnectedGroups: View {
 
         Section {
             Toggle("Link in daily note", isOn: Binding(get: { s.dailyLink }, set: { on in sync.update(id) { $0.dailyLink = on } }))
-                .toggleStyle(.kore)
+                .tint(Color(token: Tokens.accent))
                 .frame(minHeight: KoreLayout.rowSingle)
             if s.dailyLink {
                 CommitField(label: "Heading", value: heading, placeholder: def.dailyHeading, draft: .constant(nil), plain: true) { text in

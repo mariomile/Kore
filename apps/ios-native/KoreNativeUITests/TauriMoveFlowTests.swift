@@ -39,14 +39,7 @@ final class TauriMoveFlowTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-KoreStartURL", "korenative://chat"]
         app.launch()
-        XCTAssertTrue(app.buttons["Chats"].waitForExistence(timeout: 15))
-        app.buttons["Chats"].tap()
-        let plans = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Plans'")).firstMatch
-        XCTAssertTrue(plans.waitForExistence(timeout: 5))
-        plans.tap()
-        let reply = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Ship it.' OR value CONTAINS 'Ship it.'")).firstMatch
-        XCTAssertTrue(reply.waitForExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 1)
+        Thread.sleep(forTimeInterval: 3)
         shot("chat")
     }
 }

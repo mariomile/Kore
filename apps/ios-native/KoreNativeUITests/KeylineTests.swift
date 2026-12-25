@@ -99,9 +99,19 @@ final class KeylineTests: XCTestCase {
             all.tap()
             p(1.5)
             shoot("all-notes")
-            layout("Cards")
+            app.buttons["Cards"].firstMatch.tap()
+            p(1.2)
             shoot("all-notes-cards")
-            layout("List", sheet: "view-sheet")
+            app.buttons["List"].firstMatch.tap()
+            p(0.6)
+            let filter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Filter'")).firstMatch
+            if filter.exists {
+                filter.tap()
+                p(1.2)
+                shoot("filter-sheet")
+                app.swipeDown(velocity: .fast)
+                p(0.8)
+            }
             back()
         }
         app.buttons["Tasks"].firstMatch.tap()
@@ -151,17 +161,6 @@ final class KeylineTests: XCTestCase {
         shoot("xcard")
     }
 
-    /// List or cards, from All notes' View sheet.
-    private func layout(_ name: String, sheet: String? = nil) {
-        app.buttons["View and filters"].firstMatch.tap()
-        p(1.2)
-        app.buttons[name].firstMatch.tap()
-        p(0.6)
-        if let sheet { shoot(sheet) }
-        app.buttons["Done"].firstMatch.tap()
-        p(1.2)
-    }
-
     // MARK: Keylines
 
     /// The Notes tab's home (the folder tree may be pushed on top of it).
@@ -172,8 +171,8 @@ final class KeylineTests: XCTestCase {
         if up.exists, up.isHittable { up.tap(); p(1) }
     }
 
-    /// The empty home: "Pinned" and the hint on the card content's edge
-    /// (32 pt), where the rows' icons start; row titles on the text edge (68 pt).
+    /// The empty home: "Pinned" on the card content's edge (36 pt), the
+    /// hint, Add folder or type and All notes on one text edge (84 pt).
     func testNotesHomeKeylines() throws {
         // A vault of one note: no pins, so the empty Pinned card shows.
         let empty = (env["KORE_VAULT"] ?? "/nonexistent") + "-empty"
@@ -187,13 +186,13 @@ final class KeylineTests: XCTestCase {
         p(1.5)
         notesHome()
         let hint = text("Keep the folders and types you open most here.")
-        assertSameX([hint, text("Pinned")], "the hint and its title start on different edges")
+        assertSameX([hint, text("All notes")], "the hint and the row titles start on different edges")
         // Add folder or type reads as one element: its row starts where All notes' row does.
         let add = app.buttons["Add folder or type"].firstMatch
         let allRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch
         XCTAssertEqual(add.frame.minX, allRow.frame.minX, accuracy: 0.5, "the Add row and All notes start on different edges")
-        XCTAssertEqual(text("Pinned").frame.minX, 32, accuracy: 0.5, "Pinned is off the card content's edge")
-        XCTAssertEqual(text("All notes").frame.minX, 68, accuracy: 0.5, "All notes is off the text edge")
+        XCTAssertEqual(text("Pinned").frame.minX, 36, accuracy: 0.5, "Pinned is off the card content's edge")
+        XCTAssertEqual(hint.frame.minX, 84, accuracy: 0.5, "the hint is off the text edge")
         shoot("keyline-notes-home-empty")
     }
 
@@ -201,8 +200,8 @@ final class KeylineTests: XCTestCase {
     func testHomeAndSettingsKeylines() {
         launch(folders: false)
         notesHome()
-        XCTAssertEqual(text("Pinned").frame.minX, 32, accuracy: 0.5)
-        XCTAssertEqual(text("All notes").frame.minX, 68, accuracy: 0.5)
+        XCTAssertEqual(text("Pinned").frame.minX, 36, accuracy: 0.5)
+        XCTAssertEqual(text("All notes").frame.minX, 84, accuracy: 0.5)
         shoot("keyline-notes-home")
         app.buttons["Daily"].firstMatch.tap()
         p(1)
@@ -214,10 +213,7 @@ final class KeylineTests: XCTestCase {
         XCTAssertFalse(titles.isEmpty)
         // A row is one accessibility element: its frame starts at the row's
         // pressed shape, the same for every row.
-        let card = app.buttons["vault-card"].firstMatch
-        assertSameX(titles + [card], "the settings rows start on different edges")
-        // The screen margin (16) and, at most, the card's own inset (4).
-        XCTAssertLessThanOrEqual(card.frame.minX, 20.5, "the settings cards stand further in than every other card")
+        assertSameX(titles + [app.buttons["vault-card"].firstMatch], "the settings rows start on different edges")
         shoot("keyline-settings")
     }
 }

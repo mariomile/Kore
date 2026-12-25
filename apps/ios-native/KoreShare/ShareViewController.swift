@@ -1,4 +1,3 @@
-import Combine
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -8,27 +7,14 @@ import UniformTypeIdentifiers
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
     private let state = ShareState()
-    /// This sheet's, for `SheetProcess`.
-    private var number: Int?
-    private var timed: Set<AnyCancellable> = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        number = SheetProcess.open()
-        timeSteps()
         view.backgroundColor = .systemBackground
-        state.extensionContext = extensionContext
-        state.quick = true
-        state.reader = SharedReader.read
-        // Before the view is there, so its first frame is the form.
-        state.load()
-        show()
-        ShareTiming.mark(.made)
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        SheetProcess.close(number)
+        Task {
+            state.extensionContext = if let context = extensionContext { await SharedContext.reading(context) } else { nil }
+            show()
+        }
     }
 
     private func show() {
@@ -39,32 +25,27 @@ final class ShareViewController: UIViewController {
         view.addSubview(host.view)
         host.didMove(toParent: self)
     }
-
-    private func timeSteps() {
-        ShareTiming.mark(.opened)
-        ShareTiming.markDrawn(in: view) { [state] in state.status == .ready }
-        state.$capture.combineLatest(state.$reading).first { $0 != nil && !$1 }.sink { _ in ShareTiming.mark(.read) }.store(in: &timed)
-        state.$status.filter { $0 == .saved }.sink { _ in ShareTiming.mark(.saved) }.store(in: &timed)
-    }
 }
 
-/// Reads what the sheet's own reader cannot: an X post sent as words around
-/// its address, text sent as bytes or styled.
-private enum SharedReader {
-    /// The app shared from can be too busy to hand the share over: asked
-    /// again, this many times, before the sheet says it could not.
-    private static let retries = 4
+/// The share as the sheet reads it, with what it cannot read put plainly: an
+/// X post sent as words around its address, text sent as bytes or styled.
+private final class SharedContext: NSExtensionContext {
+    private let host: NSExtensionContext
+    private let items: [NSExtensionItem]
 
-    static func read(_ context: NSExtensionContext, done: @escaping (SharedCapture?, Int) -> Void) { read(context, retries: retries, done: done) }
-
-    private static func read(_ context: NSExtensionContext, retries: Int, done: @escaping (SharedCapture?, Int) -> Void) {
-        readOnce(context) { capture, leftOut in
-            guard capture == nil, retries > 0 else { return done(capture, leftOut) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { read(context, retries: retries - 1, done: done) }
-        }
+    private init(host: NSExtensionContext, items: [NSExtensionItem]) {
+        self.host = host
+        self.items = items
+        super.init()
     }
 
-    private static func readOnce(_ context: NSExtensionContext, done: @escaping (SharedCapture?, Int) -> Void) {
+    override var inputItems: [Any] { items }
+
+    override func completeRequest(returningItems items: [Any]?, completionHandler: ((Bool) -> Void)? = nil) {
+        host.completeRequest(returningItems: items, completionHandler: completionHandler)
+    }
+
+    static func reading(_ context: NSExtensionContext) async -> NSExtensionContext {
         let providers = context.inputItems.compactMap { $0 as? NSExtensionItem }.flatMap { $0.attachments ?? [] }
         // A page Safari read, a file, or a web address is read as it is; iOS
         // also calls words that start with a link an address.
@@ -72,15 +53,15 @@ private enum SharedReader {
             provider.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier) || SharedFiles.isSharedFile(provider)
                 || (SharedFiles.isWebUrl(provider) && !provider.hasItemConformingToTypeIdentifier(UTType.text.identifier))
         }
-        guard !plain else { return ShareState.extract(from: context, completion: done) }
-        Task {
-            switch await SharedItems.read(providers) {
-            case .link(let url) where CaptureInbox.isHttpUrl(url.absoluteString):
-                done(.link(url: url.absoluteString, title: "", selection: nil, metaDescription: nil), 0)
-            case .link(let url): done(.text(url.absoluteString), 0)
-            case .text(let words): done(.text(words), 0)
-            case nil: ShareState.extract(from: context, completion: done)
-            }
+        guard !plain,
+              let shared = await SharedItems.read(providers) else { return context }
+        let item = NSExtensionItem()
+        // The sheet reads a text that is one address as that link.
+        let words = switch shared {
+        case .link(let url): url.absoluteString
+        case .text(let words): words
         }
+        item.attachments = [NSItemProvider(item: words as NSString, typeIdentifier: UTType.plainText.identifier)]
+        return SharedContext(host: context, items: [item])
     }
 }

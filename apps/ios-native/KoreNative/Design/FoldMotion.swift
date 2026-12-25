@@ -113,13 +113,6 @@ extension CALayer {
     }
 
     private static let settleKey = "kore.settle."
-    private var settleKeys: [String] { animationKeys()?.filter { $0.hasPrefix(Self.settleKey) } ?? [] }
     /// A spring of `settle` still moves this layer.
-    var isSettling: Bool { !settleKeys.isEmpty }
-
-    /// How far down from its place the springs show the layer now.
-    var settlingOffset: CGFloat { isSettling ? (presentation()?.position.y ?? position.y) - position.y : 0 }
-
-    /// Drops the springs: the layer is in its place.
-    func stopSettling() { settleKeys.forEach(removeAnimation) }
+    var isSettling: Bool { animationKeys()?.contains { $0.hasPrefix(Self.settleKey) } == true }
 }

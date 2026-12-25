@@ -37,8 +37,17 @@ actor SemanticIndex {
         }
     }
 
-    private typealias Cache = MeaningFile
-    private typealias Entry = MeaningFile.Entry
+    private struct Cache: Codable {
+        var kind: String
+        var notes: [String: Entry]
+    }
+
+    private struct Entry: Codable {
+        var modified: Double
+        /// Its floats as they are on disk, read in place: thousands of notes
+        /// held a second time as arrays took 11 MB.
+        var vector: Data
+    }
 
     private var model: Model?
     private var triedModel = false
@@ -97,18 +106,53 @@ actor SemanticIndex {
 
     /// The notes closest in meaning to `query`, best first.
     func search(_ query: String, limit: Int = 8) async -> [String] {
+        await closest(to: [query], limit: limit) ?? []
+    }
+
+    /// The notes closest in meaning to anything `note` says (`body` is its
+    /// text without the frontmatter), best first, never itself nor one of
+    /// `hidden`. Nil while no vector is ready.
+    func neighbours(of note: NoteSummary, body: String, hiding hidden: Set<String>, limit: Int) async -> [String]? {
+        await closest(to: Self.seeds(of: note, body: body), limit: limit, hiding: hidden.union([note.path]))
+    }
+
+    /// What a note is looked up by (core retrieve.ts relatedNotes): the words
+    /// the index keeps for it, then its body a passage at a time, about as
+    /// long as those, so a day's third paragraph finds its notes too. At most
+    /// sixteen: a huge import must not embed whole.
+    static func seeds(of note: NoteSummary, body: String) -> [String] {
+        var seeds = [text(of: note)]
+        var passage = ""
+        for line in body.split(whereSeparator: \.isNewline) {
+            if seeds.count == 16 { return seeds }
+            let words = LatestDecision.plainInline(String(line)).trimmingCharacters(in: .whitespaces)
+            guard !words.isEmpty else { continue }
+            passage += (passage.isEmpty ? "" : " ") + words.prefix(600)
+            if passage.count >= 120 { seeds.append(passage); passage = "" }
+        }
+        return passage.isEmpty ? seeds : seeds + [passage]
+    }
+
+    /// The notes nearest to any one of `queries`.
+    private func closest(to queries: [String], limit: Int, hiding hidden: Set<String> = []) async -> [String]? {
         // Queries line up on this actor while someone types: one a newer
         // keystroke replaced is skipped instead of embedded.
         guard !Task.isCancelled, SemanticPrefs.enabled, !cache.notes.isEmpty, let model = await prepare(),
-              !Task.isCancelled, let q = Self.embed(query, model) else { return [] }
+              !Task.isCancelled else { return nil }
+        let wanted = queries.compactMap { Self.embed($0, model) }
+        guard let size = wanted.first?.count else { return nil }
         var best = Self.Best(limit: limit)
-        for (path, entry) in cache.notes where entry.vector.count == q.count * MemoryLayout<Float>.size {
-            var dot: Float = 0
+        for (path, entry) in cache.notes where entry.vector.count == size * MemoryLayout<Float>.size && !hidden.contains(path) {
+            var nearest = -Float.infinity
             entry.vector.withUnsafeBytes { bytes in
                 guard let v = bytes.assumingMemoryBound(to: Float.self).baseAddress else { return }
-                vDSP_dotpr(v, 1, q, 1, &dot, vDSP_Length(q.count))
+                for q in wanted {
+                    var dot: Float = 0
+                    vDSP_dotpr(v, 1, q, 1, &dot, vDSP_Length(size))
+                    nearest = max(nearest, dot)
+                }
             }
-            best.offer(path, dot)
+            best.offer(path, nearest)
         }
         return best.paths
     }
@@ -201,7 +245,7 @@ actor SemanticIndex {
     private func cacheFile(_ root: URL) -> URL {
         let id = SHA256.hash(data: Data(root.standardizedFileURL.path.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24)
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Semantic/\(id).vectors")
+        return base.appendingPathComponent("Semantic/\(id).plist")
     }
 
     private func loadCache(_ root: URL, kind: String) {
@@ -209,28 +253,18 @@ actor SemanticIndex {
         cacheRoot = root
         cache = Cache(kind: kind, notes: [:])
         unsaved = 0
-        let file = cacheFile(root)
-        if let stored = MeaningFile(at: file) {
-            if stored.kind == kind { cache = stored }
-        } else if let stored = MeaningFile(plist: Self.plist(beside: file)), stored.kind == kind {
-            // Up to 0.3.50 it was a property list, whole in memory.
-            cache = stored
-            saveCache()
-        }
+        guard let data = try? Data(contentsOf: cacheFile(root)),
+              let stored = try? PropertyListDecoder().decode(Cache.self, from: data), stored.kind == kind else { return }
+        cache = stored
     }
 
     private func saveCache() {
         guard let root = cacheRoot else { return }
         let file = cacheFile(root)
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
         // A failed write keeps its changes counted, for the next save.
-        guard (try? cache.write(to: file)) != nil else { return }
-        unsaved = 0
-        try? FileManager.default.removeItem(at: Self.plist(beside: file))
-        // The vectors just written leave memory: read in the file from here on.
-        if let written = MeaningFile(at: file) { cache = written }
-    }
-
-    private static func plist(beside file: URL) -> URL {
-        file.deletingPathExtension().appendingPathExtension("plist")
+        if let data = try? encoder.encode(cache), (try? data.write(to: file, options: .atomic)) != nil { unsaved = 0 }
     }
 }

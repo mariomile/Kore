@@ -97,7 +97,6 @@ final class PropertiesFoldTests: XCTestCase {
             }
             let runs = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'runs, '")).firstMatch
             XCTAssertTrue(runs.waitForExistence(timeout: 6), note)
-            if note == "Typed" { app.buttons.matching(NSPredicate(format: "label ENDSWITH 'not in Episode'")).firstMatch.tap() }
             p(0.6)
             shot("v325-properties-wide-\(note.lowercased())")
             let screen = app.frame

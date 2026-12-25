@@ -109,8 +109,7 @@ final class CaretTests: XCTestCase {
     func testTypingGoesToTheEmptyBulletTapped() throws {
         write("- Water the plants on the balcony\n- \n\n")
         let below = caretAfterTapping(below: "under-empty-bullet", y: 420)
-        // The bullet is one row up: the blank line between them is only a gap.
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: below.midY - 30)).tap()
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: below.midY - 60)).tap()
         p(1)
         let caret = try XCTUnwrap(caretOnScreen())
         XCTAssertLessThan(caret.midY, below.minY, "the caret went up to the bullet")

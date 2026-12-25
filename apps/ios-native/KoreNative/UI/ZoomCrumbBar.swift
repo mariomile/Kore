@@ -110,4 +110,10 @@ extension ZoomCrumbBar: UIGestureRecognizerDelegate {
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
         g === back && other.delegate is BlockSelector
     }
+
+    /// The daily pager waits for it: the first swipe leaves the zoom, not the day.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        guard g === back, let page = back.view, let host = (other.view as? UIScrollView), other === host.panGestureRecognizer else { return false }
+        return host !== page && page.isDescendant(of: host)
+    }
 }

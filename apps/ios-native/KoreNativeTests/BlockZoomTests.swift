@@ -130,6 +130,64 @@ final class BlockZoomTests: XCTestCase {
         XCTAssertEqual(h.text, text)
     }
 
+    func testABlockInsideAFoldedOneOpensWithItsLines() {
+        let h = reading("+ Folded point\n  - Its child\n    - Its leaf\n- Other\n")
+        defer { h.tearDown() }
+        h.coordinator.zoomBlock(at: 0)
+        EditorHarness.spin(0.1)
+        XCTAssertTrue(tap(h, marker(h, "Its child")), "a level down")
+        XCTAssertFalse(isHidden(h, "Its child"), "not a blank page")
+        XCTAssertFalse(isHidden(h, "Its leaf"))
+        XCTAssertTrue(isHidden(h, "Folded point"))
+    }
+
+    /// Zoomed in, the lines out of sight are nowhere to drop beside.
+    func testTheZoomedBlockStaysWhereItIs() throws {
+        let text = "- Above\n- Point\n  - Line\n- Below\n"
+        let h = reading(text)
+        defer { h.tearDown() }
+        h.coordinator.zoomBlock(at: at(h, "- Point"))
+        EditorHarness.spin(0.1)
+        let drag = try XCTUnwrap(h.coordinator.blockDrag)
+        let from = marker(h, "Point")
+        XCTAssertTrue(drag.begin(at: from), "its menu is there")
+        for step in 1...4 {
+            drag.track(.changed, at: CGPoint(x: from.x, y: from.y - 10 * CGFloat(step)))
+            EditorHarness.spin(0.02)
+        }
+        drag.track(.ended, at: CGPoint(x: from.x, y: from.y - 40))
+        EditorHarness.spin(0.9)
+        XCTAssertEqual(h.text, text)
+    }
+
+    /// Carried to the top edge, the page scrolls more lines in above the
+    /// block: it lands where it is let go, whatever place it started from.
+    func testABlockCarriedUpALongNoteLandsWhereItIsLetGo() throws {
+        let above = (1...8).map { "- Above \($0)\n" }
+        let block = "- Long point\n" + (1...60).map { "  - Line \($0)\n" }.joined()
+        for place in 2...6 {
+            let h = reading(above.joined() + block)
+            defer { h.tearDown() }
+            let top = h.view.contentOffset.y
+            h.view.setContentOffset(CGPoint(x: 0, y: rect(h, "Above 7").minY - h.view.adjustedContentInset.top), animated: false)
+            EditorHarness.spin(0.2)
+            let drag = try XCTUnwrap(h.coordinator.blockDrag)
+            let from = marker(h, "Long point")
+            XCTAssertTrue(drag.begin(at: from))
+            for _ in 0..<40 where h.view.contentOffset.y > top + 1 {
+                drag.track(.changed, at: CGPoint(x: from.x, y: h.view.contentOffset.y + h.view.adjustedContentInset.top + 4))
+                EditorHarness.spin(0.05)
+            }
+            XCTAssertEqual(h.view.contentOffset.y, top, accuracy: 1, "scrolled to the top")
+            let to = CGPoint(x: from.x, y: marker(h, "Above \(place)").y)
+            drag.track(.changed, at: to)
+            EditorHarness.spin(0.4)
+            drag.track(.ended, at: to)
+            EditorHarness.spin(0.9)
+            XCTAssertEqual(h.text, above[..<(place - 1)].joined() + block + above[(place - 1)...].joined(), "before Above \(place)")
+        }
+    }
+
     /// A block whose lines run on below the screen: a hold brings its menu,
     /// where Zoom is, and a drag moves all of it.
     func testAHoldOnABlockLongerThanTheScreenLiftsAllOfIt() throws {

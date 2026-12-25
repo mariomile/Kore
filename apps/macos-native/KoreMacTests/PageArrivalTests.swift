@@ -20,6 +20,7 @@ import XCTest
         let session = EditorSession(path: "Note.md", vault: vault)
         let view = MacNoteTextView(usingTextLayoutManager: true)
         view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        view.allowsUndo = true
         view.delegate = session
         view.textStorage?.delegate = session.styler
         session.textView = view

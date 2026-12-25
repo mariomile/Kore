@@ -20,6 +20,7 @@ import XCTest
         let session = EditorSession(path: "Note.md", vault: vault)
         let view = MacNoteTextView(usingTextLayoutManager: true)
         view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        view.allowsUndo = true
         view.delegate = session
         view.textStorage?.delegate = session.styler
         session.textView = view
@@ -105,5 +106,34 @@ import XCTest
         let left = try open("# Launch plan\n\nBody")
         left.setSelectedRange(NSRange(location: 17, length: 0))
         XCTAssertEqual(left.arrivalCaret, NSRange(location: 17, length: 0), "where it was left")
+    }
+
+    /// A card's change undone or made again never opens its code under the
+    /// caret: the note has the keys as it opens.
+    func testACardsChangeUndoneLeavesTheCaretWhereItWas() throws {
+        let fence = "```collection\ntag: project\n```", board = "```collection\ntag: project\nview: board\n```"
+        for (text, caret) in [("# Plan\n\n\(fence)\n\nAfter\n", 6), ("\(fence)\n\nAfter\n", 37)] {
+            let (area, _, window) = stage(), note = try open(text)
+            show(note, in: area)
+            window.makeFirstResponder(note)
+            note.setSelectedRange(NSRange(location: caret, length: 0))
+            var card: EmbedActions?
+            note.makeEmbed = { _, actions in card = actions; return NSView() }
+            let at = (text as NSString).range(of: fence).location
+            let block = try XCTUnwrap(note.textStorage?.attribute(.macEmbed, at: at, effectiveRange: nil) as? MacEmbedBlock)
+            _ = note.embedView(for: block)
+            let undo = try XCTUnwrap(note.undoManager), moved = caret > at ? caret + 12 : caret
+            undo.groupsByEvent = false
+            try XCTUnwrap(card).change(board)
+            XCTAssertEqual(note.string, text.replacingOccurrences(of: fence, with: board))
+            for _ in 1...2 {
+                XCTAssertEqual(note.selectedRange(), NSRange(location: moved, length: 0), "changed")
+                undo.undo()
+                XCTAssertEqual(note.string, text)
+                XCTAssertEqual(note.selectedRange(), NSRange(location: caret, length: 0), "undone")
+                undo.redo()
+                XCTAssertEqual(note.string, text.replacingOccurrences(of: fence, with: board))
+            }
+        }
     }
 }

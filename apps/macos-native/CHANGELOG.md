@@ -9,25 +9,15 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.56 (2026-12-26)
+## 0.2.55 (2026-12-25)
 
-> A quieter start, and a quieter sync
+> What you type goes where you see the caret
 
 ### Faster
 - Changing page, opening the sidebar and typing no longer slow down with the number of folders.
 - Opening Kore on the same notes draws the lists once, not twice.
 - A sync with nothing new writes nothing to the disk.
 - Pictures and PDFs arrive up to four at a time.
-
-### Fixed
-- A selected post stays clean when another app is in front, and one under a list item has its room.
-- Settings says exactly what Kore Cloud gets of a private note: its pictures and files, never its text.
-- Words written while another device moves the same note go with it, instead of staying in a copy at the old name.
-- Notes deleted on one device and edited on another keep every line and reach all your devices.
-
-## 0.2.55 (2026-12-25)
-
-> What you type goes where you see the caret
 
 ### Fixed
 - The chat's agents no longer see a private note as public when its properties are long, or when it is in the trash.
@@ -37,6 +27,12 @@ the app.
 - A note picked in Quick Open is ready to type in, with no click first.
 - The slash menu never stands on the words you type.
 - Zooming into a block inside a folded one shows it.
+- Return before the first letter of a title or a heading moves it down whole.
+- Undo of a change made on a view's card leaves the card on the page, not its code.
+- A selected post stays clean when another app is in front, and one under a list item has its room.
+- Settings says exactly what Kore Cloud gets of a private note: its pictures and files, never its text.
+- Words written while another device moves the same note go with it, instead of staying in a copy at the old name.
+- Notes deleted on one device and edited on another keep every line and reach all your devices.
 
 ## 0.2.54 (2026-12-25)
 

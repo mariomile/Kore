@@ -68,11 +68,11 @@ extension MacNoteTextView {
         return offset < words && (!closesPosts || PostBlock.at(offset, in: text) == nil) ? words : nil
     }
 
-    /// Where an arrow or a press puts the caret: never before a line's words,
-    /// but at the first of them. A step back from there goes to the end of
+    /// Where an arrow, a press or an Undo puts the caret: never before a line's
+    /// words, but at the first of them. A step back from there goes to the end of
     /// the line above.
     func outOfMarker(_ proposed: NSRange) -> NSRange {
-        guard proposed.length == 0, isPressing || arrow != nil, let words = firstWord(after: proposed.location) else { return proposed }
+        guard proposed.length == 0, isPressing || arrow != nil || isRestoring, let words = firstWord(after: proposed.location) else { return proposed }
         let line = BlockModel.line(at: proposed.location, in: string as NSString)
         let first = styler?.zoom?.location ?? styler?.frontmatter.map(NSMaxRange) ?? 0
         let stepsBack = arrow?.isStep == true && selectedRange() == NSRange(location: words, length: 0) && line.location > first

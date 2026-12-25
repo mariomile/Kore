@@ -55,8 +55,8 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue((editor(app, holding: "gammakeys").value as? String ?? "").contains("Left body."), "to the left pane")
     }
 
-    /// Text typed before a note's `# ` makes that line plain text, and the
-    /// file's name shows as the title above it: the text moves down for it.
+    /// Backspace before the title's first letter makes that line plain text,
+    /// and the file's name shows as the title above it: the text moves down.
     func testTheTextMakesRoomForTheTitleThatComesBack() throws {
         let app = launch(["-kore.mac.theme", "light"])
         quickOpen(app, "Heading flow")
@@ -64,6 +64,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(text.waitForExistence(timeout: 15), "the note opens")
         text.click()
         app.typeKey(.upArrow, modifierFlags: [.command])
+        app.typeKey(.delete, modifierFlags: [])
         app.typeText("titlekeys ")
         let title = element(app, "note.title")
         XCTAssertTrue(title.waitForExistence(timeout: 10), "the file's name is the title now")
@@ -122,14 +123,14 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
                       "a private note says why nothing happens")
         XCTAssertFalse(element(app, "chat.composer").exists, "and no chat opens")
 
-        quickOpen(app, "Pane flow right")
-        XCTAssertTrue(editor(app, holding: "Right body.").waitForExistence(timeout: 15), "the note opens")
+        quickOpen(app, "Summary flow open")
+        XCTAssertTrue(editor(app, holding: "Read this one.").waitForExistence(timeout: 15), "the note opens")
         quickOpen(app, ">Summarize note")
         let composer = element(app, "chat.composer")
         XCTAssertTrue(composer.waitForExistence(timeout: 15), "the chat opens")
         sleep(1)
         shot(app, "summarize-draft")
-        XCTAssertEqual(composer.value as? String, "Summarize [[Pane flow right]]", "the ask waits in the composer")
+        XCTAssertEqual(composer.value as? String, "Summarize [[Summary flow open]]", "the ask waits in the composer")
     }
 
     /// On the continuous daily page the day being written is the one named.

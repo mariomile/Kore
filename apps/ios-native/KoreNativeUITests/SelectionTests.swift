@@ -127,6 +127,67 @@ final class SelectionTests: XCTestCase {
         }
     }
 
+    /// How many blocks the top bar says are selected; 0 without a selection.
+    private var selectedBlocks: Int {
+        let count = app.staticTexts["block-selection-count"].firstMatch
+        return count.exists ? Int(count.label.prefix { $0.isNumber }) ?? 0 : 0
+    }
+
+    /// Words selected on past the end of their block are blocks, with their
+    /// rings and bar, once the finger lets go.
+    func testWordsSelectedAcrossBlocksBecomeSelectedBlocks() {
+        for daily in [true, false] {
+            launch(daily: daily)
+            selectSpesa()
+            p(0.8)
+            // The end handle, under the word's last letter, down to the first paragraph.
+            let word = selection.frame
+            pt(word.maxX + 1, word.maxY + 4).press(forDuration: 0.15, thenDragTo: pt(200, word.maxY + word.height * 7), withVelocity: .slow, thenHoldForDuration: 0.3)
+            p(1.2)
+            shot("across-blocks")
+            XCTAssertGreaterThanOrEqual(selectedBlocks, 2, "\(tag): the blocks are selected (\(selection.exists ? selection.value ?? "" : "no words"))")
+            XCTAssertTrue(app.buttons["Turn into"].firstMatch.exists, "\(tag): their bar is there")
+            XCTAssertFalse(app.keyboards.firstMatch.exists, "\(tag): the keyboard is gone")
+            app.terminate()
+        }
+    }
+
+    /// ⌘A takes every block; the scroll and the menu's Select All are LongSelectionFlowTests'.
+    func testAHardwareKeyboardSelectsEverythingAndEscEndsIt() {
+        launch(daily: true)
+        pt(200, firstLine).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap brings the keyboard")
+        p(1)
+        app.typeKey("a", modifierFlags: .command)
+        p(1.2)
+        shot("everything")
+        XCTAssertGreaterThan(selectedBlocks, 100, "every block is selected (\(selection.exists ? selection.value ?? "" : "no words"))")
+        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        p(1)
+        shot("escaped")
+        XCTAssertEqual(selectedBlocks, 0, "Esc ends it")
+    }
+
+    /// The swipe on a long day with the keyboard up: the block is selected,
+    /// stays so once the keyboard is gone, and a tap adds another.
+    func testASwipeOnALongDaySelectsWhileTyping() {
+        launch(daily: true)
+        pt(200, firstLine).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap brings the keyboard")
+        p(0.8)
+        let row = caret.frame.maxY + caret.frame.height * 6
+        pt(300, row).press(forDuration: 0.02, thenDragTo: pt(150, row), withVelocity: .slow, thenHoldForDuration: 0.1)
+        p(2)
+        shot("swiped")
+        XCTAssertEqual(selectedBlocks, 1, "the swipe selects the block")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard stays down")
+        pt(200, row + 90).tap()
+        p(1)
+        shot("swiped-and-tapped")
+        XCTAssertEqual(selectedBlocks, 2, "a tap adds the block under it")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "a tap while selecting never types")
+    }
+
     /// Slow drags with no fling in the room above the keyboard, down the
     /// page and back, the selection checked after each.
     private func scroll() {

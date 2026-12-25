@@ -54,6 +54,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     var hidesTagMembership = false
     /// Those paragraphs in the text now; open while the caret is in one.
     private var membership: [NSRange] = []
+
+    /// A line the page keeps out of sight as no part of the text: the note's
+    /// type and tags, shown as fields, or a `%%comment%%` alone. (A folded
+    /// line is text, only closed.)
+    func isAside(_ line: NSRange, in text: NSString) -> Bool {
+        membership.contains { NSLocationInRange(line.location, $0) }
+            || NoteMarks.isCommentLine(text.substring(with: Self.trimmedLine(text, line)))
+    }
+
     /// The text holds only these tags, as `#a #b`: the membership line.
     static func isTagOnly(_ paragraph: String) -> Bool {
         // Kore's tag: `#` after the start or a space, then a letter first.

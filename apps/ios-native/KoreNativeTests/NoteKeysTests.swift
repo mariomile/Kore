@@ -11,6 +11,98 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// Indent and Outdent on the bar are lit exactly when `shifts` has something to move.
+    func testCanShiftSaysWhatShiftsWouldDo() {
+        let texts = ["Text\n\n# Title\n", "Text\n- a\n", "- a\n  - b\n", "Text\n  words set in\n", "```\n- code\n```\nText\n",
+                     "```\n  - code\n```\n1. a\n", "- a\n  ```\n  - code\n  ```\n", "| - a | b |\n|---|---|\n", "a\r\n\t* b\r\n"]
+        for text in texts {
+            let note = text as NSString, all = NSRange(location: 0, length: note.length), fences = BlockModel.fences(in: note)
+            for step in [1, -1] {
+                let moves = BlockOps.shifts(of: all, by: step, unit: BlockModel.indentUnit(note), in: note, fences: fences)?.isEmpty == false
+                XCTAssertEqual(BlockOps.canShift(all, by: step, in: note, fences: fences), moves, "\(text.debugDescription) by \(step)")
+            }
+        }
+    }
+
+    /// Lines of one code block, its marks left out, step as code does.
+    func testCodeOnItsOwnCanShift() {
+        for (code, isSetIn) in [("let a = 1\nlet b = 2", false), ("  let a = 1\nlet b = 2", true), ("\tlet a = 1", true)] {
+            let note = "```\n\(code)\n```\n" as NSString, fences = BlockModel.fences(in: note)
+            let lines = NSRange(location: 4, length: (code as NSString).length + 1)
+            XCTAssertTrue(BlockOps.canShift(lines, by: 1, in: note, fences: fences), code)
+            XCTAssertEqual(BlockOps.canShift(lines, by: -1, in: note, fences: fences), isSetIn, code)
+        }
+    }
+
+    /// Selected blocks step together: an item carries what is under it once,
+    /// words stay, and code at the margin keeps its own indents.
+    func testBlocksStepTogether() {
+        let cases: [(blocks: [String], step: Int, text: String, expect: String)] = [
+            (["a", "  - b", "c"], 1, "- a\n  - b\n\nc\n", "  - a\n    - b\n\nc\n"),
+            (["a", "Words", "last"], -1, "- a\n  - b\n\nWords\n\n  - last\n", "- a\n- b\n\nWords\n\n- last\n"),
+            (["set in"], -1, "- a\n  set in\n", "- a\nset in\n"),
+            (["```", "  - b"], -1, "```\n  code\n```\n- a\n  - b\n", "```\n  code\n```\n- a\n- b\n"),
+        ]
+        for (blocks, step, text, expect) in cases {
+            let note = text as NSString, unit = BlockModel.indentUnit(note), fences = BlockModel.fences(in: note)
+            let ranges = blocks.map { BlockModel.block(at: note.lineRange(for: NSRange(location: note.range(of: $0).location, length: 0)), in: note, fences: fences) }
+            let edits = BlockOps.movable(ranges, by: step, in: note, fences: fences).flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: note) }
+            let whole = BlockOps.merged(edits, in: note)
+            XCTAssertEqual(whole.map { note.replacingCharacters(in: $0.range, with: $0.replacement) } ?? text, expect, "\(blocks) by \(step)")
+        }
+    }
+
+    /// A step out takes back a step in, over the whole note, as often as it is
+    /// pressed: by the bar (`shifts`) and over blocks (`movable`).
+    func testOutdentTakesEveryIndentBack() {
+        let texts = ["Words\n- a\n- b\n", "- a\n  - b\n- c", "- p\n    - a\n", "- a\n\n    - b\n", "- p\n  - a\n    - b\n", "- a\n\t- b\n",
+                     "1. one\n2. two\n\n- - -\n* * *\n", "# T\n\n    let x\n\n- a\n",
+                     "- [Ann](https://x.com/ann/status/1)\n  > post words\n  - my note\n- b\n"]
+        for text in texts {
+            for isBlocks in [false, true] {
+                var seen = [text]
+                for _ in 1...3 { seen.append(stepped(seen[seen.count - 1], by: 1, isBlocks: isBlocks)) }
+                XCTAssertEqual(Set(seen).count, 4, "\(text.debugDescription) moves each time")
+                var back = seen[3]
+                for expect in seen.dropLast().reversed() {
+                    back = stepped(back, by: -1, isBlocks: isBlocks)
+                    XCTAssertEqual(back, expect, "\(text.debugDescription), blocks: \(isBlocks)")
+                }
+            }
+        }
+    }
+
+    /// What has no step out is left whole.
+    func testOutdentLeavesWhatIsUnderNothing() {
+        for text in ["# T\n\n    let x\n\n    let y\n\n- a\n", "- [Ann](https://x.com/ann/status/1)\n  > post words\n  - my note\n- b\n", "- - -\n"] {
+            for isBlocks in [false, true] { XCTAssertEqual(stepped(text, by: -1, isBlocks: isBlocks), text, "blocks: \(isBlocks)") }
+        }
+        XCTAssertEqual(stepped("- a\n\n  words\n    more\n", at: ["  words"], by: -1), "- a\n\nwords\n  more\n", "words under an item come out")
+    }
+
+    /// Thousands of items move, and are counted, in one walk: no line looks at all those above it.
+    func testALongListMovesInOneWalk() {
+        let text = (1...4000).map { "\($0). item" }.joined(separator: "\n") + "\n"
+        let start = Date()
+        let moved = stepped(text, by: 1, isBlocks: true)
+        XCTAssertTrue(moved.hasSuffix("  4000. item\n"))
+        let note = moved as NSString, starts = BlockOps.movable([NSRange(location: 0, length: note.length)], by: 1, in: note, fences: []).map(\.location)
+        XCTAssertEqual(starts.count, 4000)
+        XCTAssertTrue(BlockOps.renumbered(around: starts, in: note).isEmpty)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+    }
+
+    private func stepped(_ text: String, at starts: [String]? = nil, by step: Int, isBlocks: Bool = true) -> String {
+        let note = text as NSString, unit = BlockModel.indentUnit(note), fences = BlockModel.fences(in: note), all = NSRange(location: 0, length: note.length), walks = LazyWalks()
+        let blocks = starts.map { $0.map { BlockModel.block(at: note.lineRange(for: note.range(of: $0)), in: note, fences: fences) } }
+            ?? BlockModel.blocks(in: all, of: note) { line in
+                BlockModel.isBlank(note.substring(with: line)) ? nil : BlockModel.block(at: line, in: note, fences: fences, walks: walks)
+            }
+        let edits = isBlocks ? BlockOps.movable(blocks, by: step, in: note, fences: fences).flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: note) }
+            : BlockOps.shifts(of: all, by: step, unit: unit, in: note, fences: fences) ?? []
+        return BlockOps.merged(edits, in: note).map { note.replacingCharacters(in: $0.range, with: $0.replacement) } ?? text
+    }
+
     /// Every pair of blocks, the caret everywhere, every key: no word is lost
     /// or split off its table, and Shift-Tab takes a Tab back.
     func testNoKeyLosesAWord() {

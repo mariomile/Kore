@@ -42,9 +42,39 @@ struct BlockActionBar: View {
         }
         .padding(.horizontal, Tokens.space4)
         .padding(.bottom, Tokens.space1)
+        .background { keys }
         .gesture(DragGesture(minimumDistance: Tokens.space3).onEnded { drag in
             if drag.translation.height > Tokens.space6, abs(drag.translation.height) > abs(drag.translation.width) { model.owner?.clear() }
         })
+    }
+
+    /// What a hardware keyboard does to selected words, it does to selected
+    /// blocks: nobody is typing, so the bar listens. A sheet over the
+    /// selection has the keys for its own fields.
+    private var keys: some View {
+        Group {
+            key(.escape) { $0.clear() }
+            key(.delete) { $0.remove() }
+            key("c", .command) { $0.copyBlocks() }
+            key("x", .command) { $0.copyBlocks(); $0.remove() }
+            key("]", .command) { step(1, $0) }
+            key("[", .command) { step(-1, $0) }
+            key(.tab) { step(1, $0) }
+            key(.tab, .shift) { step(-1, $0) }
+        }
+        .disabled(model.sheet != nil)
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+
+    private func key(_ key: KeyEquivalent, _ modifiers: EventModifiers = [], _ act: @escaping (BlockSelector) -> Void) -> some View {
+        Button("") { if let owner = model.owner { act(owner) } }
+            .keyboardShortcut(key, modifiers: modifiers)
+    }
+
+    /// Indent or Outdent, when the More sheet would offer it.
+    private func step(_ step: Int, _ owner: BlockSelector) {
+        if step > 0 ? model.state.canIndent : model.state.canOutdent { owner.indent(step) }
     }
 
     private func perform(_ verb: BlockVerb) {

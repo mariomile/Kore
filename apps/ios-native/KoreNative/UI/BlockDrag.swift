@@ -638,7 +638,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         var cut = range
         // The last line has no newline of its own: take the one before it.
         if NSMaxRange(cut) == text.length, !text.substring(with: cut).hasSuffix("\n"), cut.location > 0 { cut = NSRange(location: cut.location - 1, length: cut.length + 1) }
-        let block = DayMove.block(text.substring(with: range), for: day)
+        let block = DayDrop.block(text.substring(with: range), for: day)
         let removed = text.substring(with: cut)
         let reduce = UIAccessibility.isReduceMotionEnabled
         let location = cut.location
@@ -663,7 +663,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                 Haptics.notify(.success)
                 view.edit(cut, "")
                 saved()
-                drop.moved = DayDrop.Moved(text: "Moved to \(DayMove.name(of: day)): \(DayMove.words(of: block))") { [weak view] in
+                drop.moved = DayDrop.Moved(text: "Moved to \(DayDrop.name(of: day)): \(DayDrop.words(of: block))") { [weak view] in
                     guard let view else { return Haptics.notify(.error) }
                     Self.putBack(removed, at: location, in: view, from: landed, saved: saved)
                 }

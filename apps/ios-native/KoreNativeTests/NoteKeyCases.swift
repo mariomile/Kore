@@ -8,7 +8,7 @@ import Foundation
 /// what the code happens to do.
 struct NoteKeyCase {
     enum Key: Equatable {
-        case enter, lineBreak, backspace, forwardDelete, tab, backtab, numbers
+        case enter, lineBreak, backspace, forwardDelete, tab, backtab
         case type(String)
         /// Picked in the slash menu, its `/query` typed already.
         case pick(SlashCommand)
@@ -43,7 +43,7 @@ struct NoteKeyCase {
 
     private static let table = "| a | b |\n|---|---|\n| 1 | 2 |"
 
-    static let all = [enter, leaving, backspace, itemText, numbers, tab, typing, quotes, ids, code, windows, picks].flatMap { $0 }
+    static let all = [enter, leaving, backspace, tab, typing, quotes, ids, code, windows, picks].flatMap { $0 }
 
     static let enter = [
         NoteKeyCase("RET-01", "abc‸", .enter, gives: "abc\n‸"),
@@ -68,10 +68,7 @@ struct NoteKeyCase {
         NoteKeyCase("RET-22", "1) a‸", .enter, gives: "1) a\n‸"),
         NoteKeyCase("RET-23", "## Plan‸", .enter, gives: "## Plan\n- ‸"),
         NoteKeyCase("RET-25", "## Pl‸an", .enter, gives: "## Pl\n‸an"),
-        NoteKeyCase("RET-26", "## ‸Plan", .enter, gives: "\n## ‸Plan"),
-        NoteKeyCase("RET-26 under words", "a\n\n## ‸Plan", .enter, gives: "a\n\n\n## ‸Plan"),
-        NoteKeyCase("RET-26 the title under its properties", "---\nstatus: open\n---\n# ‸Plan\n\n- a", .enter,
-                    gives: "---\nstatus: open\n---\n\n\n# ‸Plan\n\n- a"),
+        NoteKeyCase("RET-26", "## ‸Plan", .enter, gives: "## \n‸Plan"),
         NoteKeyCase("RET-28-h1", "# Plan‸", .enter, gives: "# Plan\n- ‸"),
         NoteKeyCase("RET-28-h6", "###### Plan‸", .enter, gives: "###### Plan\n- ‸"),
         NoteKeyCase("RET-28-h7", "####### Plan‸", .enter, gives: "####### Plan\n‸"),
@@ -89,21 +86,10 @@ struct NoteKeyCase {
         NoteKeyCase("RET-41", "- a‸", .lineBreak, gives: "- a\n  ‸"),
         NoteKeyCase("RET-41 a task", "- [ ] a‸b", .lineBreak, gives: "- [ ] a\n      ‸b"),
         NoteKeyCase("RET-41 twice", "- a‸", .lineBreak, .type("b"), .lineBreak, gives: "- a\n  b\n  ‸"),
-        NoteKeyCase("RET-41 a heading", "a\n\n# ‸Plan", .lineBreak, gives: "a\n\n\n# ‸Plan"),
         NoteKeyCase("RET-41 words", "a‸", .lineBreak, gives: "a\n‸"),
         NoteKeyCase("RET-42", "- ⟦a⟧b", .enter, gives: "- \n- ‸b"),
         NoteKeyCase("LST-04", "5. a‸", .enter, gives: "5. a\n6. ‸"),
         NoteKeyCase("LST-05", "1. a\n3. b‸", .enter, gives: "1. a\n2. b\n3. ‸"),
-        NoteKeyCase("LST-19 over a blank line", "1. a‸\n\n2. b\n\n3. c", .enter, gives: "1. a\n2. ‸\n\n3. b\n\n4. c"),
-        NoteKeyCase("LST-19 over an item's text", "- t\n  1. a‸\n\n     text\n\n  2. b\n\n  3. c", .enter,
-                    gives: "- t\n  1. a\n  2. ‸\n\n     text\n\n  3. b\n\n  4. c"),
-        NoteKeyCase("LST-19 over code in it", "1. a‸\n   ```\n\n1. x\n   ```\n\n2. b", .enter, gives: "1. a\n2. ‸\n   ```\n\n1. x\n   ```\n\n3. b"),
-        NoteKeyCase("LST-21 a year is a word", "- a\n\n  1999. b\n- c‸", .enter, gives: "- a\n\n  1999. b\n- c\n- ‸"),
-        NoteKeyCase("LST-20 whatever the first one starts at", "5. a‸\n\n1. b\n2. c", .enter, gives: "5. a\n6. ‸\n\n1. b\n2. c"),
-        NoteKeyCase("LST-21 a number in an item far away", "- a\n\n  12. b\n- c‸", .enter, gives: "- a\n\n  12. b\n- c\n- ‸"),
-        NoteKeyCase("LST-21 an answer further down", "- a‸\n  - x\n\n    p\n\n    2. b\n\n    q\n\n    3. c", .enter, gives: "- a\n- ‸\n  - x\n\n    p\n\n    2. b\n\n    q\n\n    3. c"),
-        NoteKeyCase("LST-20 one that starts again", "1. a\n2. b‸\n\n1. c\n2. d", .enter, gives: "1. a\n2. b\n3. ‸\n\n1. c\n2. d"),
-        NoteKeyCase("LST-20 words at the margin end it", "1. a‸\n\nText\n\n2. b", .enter, gives: "1. a\n2. ‸\n\nText\n\n2. b"),
         NoteKeyCase("LST-14", "- a\n* b\n+ c‸", .enter, gives: "- a\n* b\n+ c\n+ ‸"),
     ]
 
@@ -147,93 +133,6 @@ struct NoteKeyCase {
         NoteKeyCase("LST-01", "1. a\n⟦2. b\n⟧3. c", .backspace, gives: "1. a\n‸2. c"),
     ]
 
-    /// An item's own text, set in under its first line, is in the item for every key.
-    static let itemText = [
-        NoteKeyCase("ITM-01 Return at its end", "- a\n\n  b‸", .enter, gives: "- a\n\n  b\n  ‸"),
-        NoteKeyCase("ITM-01 over more of it", "- a\n\n  b‸\n\n  c", .enter, gives: "- a\n\n  b\n\n  ‸\n  c"),
-        NoteKeyCase("ITM-01 over the next item", "1. a\n\n   b‸\n2. c", .enter, gives: "1. a\n\n   b\n\n   ‸\n2. c"),
-        NoteKeyCase("ITM-02 Return in its words", "- a\n\n  b‸c", .enter, gives: "- a\n\n  b\n  ‸c"),
-        NoteKeyCase("ITM-03 Return at its start", "- a\n\n  ‸b", .enter, gives: "- a\n\n\n  ‸b"),
-        NoteKeyCase("ITM-04 Return on an empty line", "- a\n\n  b\n  ‸", .enter, gives: "- a\n\n  b\n\n‸"),
-        NoteKeyCase("ITM-04 one level at a time", "- a\n  1. b\n\n     c\n     ‸", .enter, gives: "- a\n  1. b\n\n     c\n\n  ‸"),
-        NoteKeyCase("ITM-04 twice", "- a\n  1. b\n\n     c‸", .enter, .enter, .enter, .type("d"), gives: "- a\n  1. b\n\n     c\n\nd‸"),
-        NoteKeyCase("ITM-05 Backspace takes Return back", "- a\n\n  b‸\n\n  c", .enter, .backspace, gives: "- a\n\n  b‸\n\n  c"),
-        NoteKeyCase("ITM-05 at the note's end", "- a\n\n  b‸", .enter, .backspace, gives: "- a\n\n  b‸"),
-        NoteKeyCase("ITM-06 Backspace, the item's last text", "- a\n\n    ‸b\n- c", .backspace, gives: "- a\n\n‸b\n- c"),
-        NoteKeyCase("ITM-06 out of a nested item", "- a\n  - b\n\n    ‸c", .backspace, gives: "- a\n  - b\n\n  ‸c"),
-        NoteKeyCase("ITM-06 then up to the words above", "- a\n\n  ‸b", .backspace, .backspace, gives: "- a‸b"),
-        NoteKeyCase("ITM-07 Backspace over more text", "- a\n\n  ‸b\n\n  c", .backspace, gives: "- a‸b\n\n  c"),
-        NoteKeyCase("ITM-07 right under the item", "- a\n  ‸b", .backspace, gives: "- a‸b"),
-        NoteKeyCase("ITM-07 an empty line above it", "- a\n\n\n  ‸b", .backspace, gives: "- a\n\n  ‸b"),
-        NoteKeyCase("ITM-07 never into code", "- a\n  ```\n  x\n  ```\n\n  ‸b\n\n  c", .backspace, gives: "- a\n  ```\n  x\n  ```\n\n‸b\n\nc"),
-        NoteKeyCase("ITM-07 a Windows newline", "- a\r\n  ‸b", .backspace, gives: "- a‸b"),
-        NoteKeyCase("ITM-08 Backspace in its words", "- a\n\n  b‸c", .backspace, gives: "- a\n\n  ‸c"),
-        NoteKeyCase("ITM-09 Tab into the item above", "- a\n\nb‸", .tab, gives: "- a\n\n  b‸"),
-        NoteKeyCase("ITM-09 into a numbered one", "10. a\n\nb‸\n\n11. c", .tab, gives: "10. a\n\n    b‸\n\n11. c"),
-        NoteKeyCase("ITM-09 into a nested one", "- a\n\t- b\n\n\tc‸", .tab, gives: "- a\n\t- b\n\n\t  c‸"),
-        NoteKeyCase("ITM-09 into a task, under its box", "- [ ] a\n\nb‸", .tab, gives: "- [ ] a\n\n  b‸"),
-        NoteKeyCase("ITM-09 the lines right under it too", "- a\n\nb‸\nc\n\nd", .tab, gives: "- a\n\n  b‸\n  c\n\nd"),
-        NoteKeyCase("ITM-09 the list counts on", "1. a\n\nb‸\n\n3. c\n\n4. d", .tab, gives: "1. a\n\n   b‸\n\n2. c\n\n3. d"),
-        NoteKeyCase("ITM-09 every line selected", "- a\n\n⟦b\n\nc⟧\n\nd", .tab, gives: "- a\n\n⟦  b\n\n  c⟧\n\nd"),
-        NoteKeyCase("ITM-10 no item right above", "- a\n\nb\n\nc‸", .tab, gives: "- a\n\nb\n\nc‸"),
-        NoteKeyCase("ITM-10 a title is no item's", "- a\n\n## b‸", .tab, gives: "- a\n\n## b‸"),
-        NoteKeyCase("ITM-10 right under an item, its text already", "- a\nb‸", .tab, gives: "- a\nb‸"),
-        NoteKeyCase("ITM-10 in already", "- a\n\n  b‸", .tab, gives: "- a\n\n  b‸"),
-        NoteKeyCase("ITM-11 Shift-Tab takes it out", "- a\n\n  b‸\n- c", .backtab, gives: "- a\n\nb‸\n- c"),
-        NoteKeyCase("ITM-11 with the text after it", "- a\n\n  b‸\n\n  c\n  - d\n    e\n- f", .backtab, gives: "- a\n\nb‸\n\nc\n- d\n  e\n- f"),
-        NoteKeyCase("ITM-11 right under the item", "- a\n  b‸", .backtab, gives: "- a\n\nb‸"),
-        NoteKeyCase("ITM-11 one level", "- a\n\t- b\n\n\t    ⟦c⟧", .backtab, gives: "- a\n\t- b\n\n\t⟦c⟧"),
-        NoteKeyCase("ITM-11 tabs and spaces mixed", "- a\n\n  b‸\n\t- c\n\t\t- d", .backtab, gives: "- a\n\nb‸\n- c\n\t- d"),
-        NoteKeyCase("ITM-12 words set in under no item", "a\n\n  b‸", .backtab, gives: "a\n\n  b‸"),
-        NoteKeyCase("ITM-13 in and out", "- a\n\nb‸", .tab, .backtab, gives: "- a\n\nb‸"),
-        NoteKeyCase("ITM-13 several lines", "- a\n\n⟦b\n\nc⟧", .tab, .backtab, gives: "- a\n\n⟦b\n\nc⟧"),
-    ]
-
-    /// Numbered list, by a button or its shortcut.
-    static let numbers = [
-        NoteKeyCase("NUM-01 words", "a‸b", .numbers, gives: "1. a‸b"),
-        NoteKeyCase("NUM-01 an empty line", "a\n\n‸", .numbers, gives: "a\n\n1. ‸"),
-        NoteKeyCase("NUM-01 a number again", "1. a\n2. b‸\n3. c", .numbers, gives: "1. a\nb‸\n3. c"),
-        NoteKeyCase("NUM-02 a bullet in a list", "1. a\n- b‸\n2. c", .numbers, gives: "1. a\n2. b‸\n3. c"),
-        NoteKeyCase("NUM-02 on over an item's text", "1. a\n\n   text\n\nb‸", .numbers, gives: "1. a\n\n   text\n\n2. b‸"),
-        NoteKeyCase("NUM-03 an item's text", "- a\n\n  b‸", .numbers, gives: "- a\n  1. b‸"),
-        NoteKeyCase("NUM-04 several lines", "⟦a\n\n- b\nc⟧", .numbers, gives: "⟦1. a\n\n2. b\n3. c⟧"),
-        NoteKeyCase("NUM-04 back", "⟦1. a\n2. b⟧", .numbers, gives: "⟦a\nb⟧"),
-        NoteKeyCase("NUM-05 never in code", "```\na‸\n```", .numbers, gives: "```\na‸\n```"),
-        NoteKeyCase("NUM-05 nor in a table", "| a‸ | b |\n|---|---|\n| 1 | 2 |", .numbers, gives: "| a‸ | b |\n|---|---|\n| 1 | 2 |"),
-        NoteKeyCase("NUM-06 a number written in the words", "- t\n  - **1. One‸**\n\n    text", .numbers, gives: "- t\n  1. **One‸**\n\n     text"),
-        NoteKeyCase("NUM-06 a number in bold", "**2.** Two‸", .numbers, gives: "2. Two‸"),
-        NoteKeyCase("NUM-06 with a bracket", "3) Three‸", .numbers, gives: "3. Three‸"),
-        NoteKeyCase("NUM-06 a title", "### 1. One‸", .numbers, gives: "1. One‸"),
-        NoteKeyCase("NUM-07 it goes on from the item it is under", "- t\n  1. **One**\n\n     text\n\n     **2. Two‸**\n\n     more\n\n     **3. Three**\n- u", .numbers,
-                    gives: "- t\n  1. **One**\n\n     text\n\n  2. **Two‸**\n\n     more\n\n     **3. Three**\n- u"),
-        NoteKeyCase("NUM-07 and takes that one along", "- t\n  - **1. One**\n\n    text\n\n    **2. Two‸**\n\n    more", .numbers,
-                    gives: "- t\n  1. **One**\n\n     text\n\n  2. **Two‸**\n\n     more"),
-        NoteKeyCase("NUM-07 another number is a list of its own", "- t\n  1. One\n\n     5. Five‸", .numbers, gives: "- t\n  1. One\n\n     Five‸"),
-        NoteKeyCase("NUM-08 all of a pasted answer", "- t\n⟦  - **1. One**\n\n    text\n\n    **2. Two**\n\n    more\n    - x\n\n    **3. Three**\n\n    end⟧", .numbers,
-                    gives: "- t\n⟦  1. **One**\n\n     text\n\n  2. **Two**\n\n     more\n     - x\n\n  3. **Three**\n\n     end⟧"),
-        NoteKeyCase("NUM-08 at the margin", "⟦**1. One**\n\ntext\n\n1. x\n2. y\n\n**2. Two**\n\nmore⟧", .numbers,
-                    gives: "⟦1. **One**\n\n   text\n\n   1. x\n   2. y\n\n2. **Two**\n\n   more⟧"),
-        NoteKeyCase("NUM-08 real numbers in the text", "- t\n⟦  - 1. One\n\n    p\n\n    2. Two\n\n    q\n\n    3. Three⟧", .numbers, gives: "- t\n⟦  1. One\n\n     p\n\n  2. Two\n\n     q\n\n  3. Three⟧"),
-        NoteKeyCase("NUM-08 a table in between", "- t\n⟦  - **1. One**\n\n    | a | b |\n    |---|---|\n    | 1 | 2 |\n\n    **2. Two**\n\n    more⟧", .numbers, gives: "- t\n⟦  1. **One**\n\n     | a | b |\n     |---|---|\n     | 1 | 2 |\n\n  2. **Two**\n\n     more⟧"),
-        NoteKeyCase("NUM-08 a callout in between", "⟦**1. One**\n\n> [!note] x\n> y\n\n**2. Two**⟧", .numbers, gives: "⟦1. **One**\n\n   > [!note] x\n   > y\n\n2. **Two**⟧"),
-        NoteKeyCase("NUM-08 numbered titles", "⟦### 1. One\n\ntext\n\n### 2. Two\n\nmore⟧", .numbers, gives: "⟦1. One\n\n   text\n\n2. Two\n\n   more⟧"),
-        NoteKeyCase("NUM-08 bullets among them", "⟦- 1) a\n- b\n  - x\n- c⟧", .numbers, gives: "⟦1. a\n2. b\n   - x\n3. c⟧"),
-        NoteKeyCase("NUM-08 one left out", "⟦1) One\n\ntext\n\n3) Three⟧", .numbers, gives: "⟦1. One\n\n   text\n\n2. Three⟧"),
-        NoteKeyCase("NUM-04 a number halfway", "⟦a\n2) b\nc⟧", .numbers, gives: "⟦1. a\n2. b\n3. c⟧"),
-        NoteKeyCase("NUM-08 a title ends an item", "⟦1) One\n\n## T\n\ntext\n\n2) Two⟧", .numbers, gives: "⟦1. One\n\n## T\n\ntext\n\n2. Two⟧"),
-        NoteKeyCase("NUM-08 a year is no number", "⟦1) One\n\n1999. It was\n\n2) Two⟧", .numbers, gives: "⟦1. One\n\n   1999. It was\n\n2. Two⟧"),
-        NoteKeyCase("NUM-09 the text under a bullet stays under its words", "- a‸\n\n  b\n  - c", .numbers, gives: "1. a‸\n\n   b\n   - c"),
-        NoteKeyCase("NUM-09 so does the text in a selection", "⟦- a\n\n  b\n  - c\n\n    d\n- e⟧", .numbers, gives: "⟦1. a\n\n   b\n   1. c\n\n      d\n2. e⟧"),
-        NoteKeyCase("NUM-09 text whose item isn't selected", "- a\n\n⟦  b\n\n  c⟧", .numbers, gives: "- a\n⟦  1. b\n\n  2. c⟧"),
-        NoteKeyCase("NUM-08 with its first number an item already", "- t\n⟦  1. **One**\n\n     text\n\n     **2. Two**⟧", .numbers, gives: "- t\n⟦  1. **One**\n\n     text\n\n  2. **Two**⟧"),
-        NoteKeyCase("NUM-08 pressed again", "⟦1. **One**\n\n   text\n\n2. **Two**⟧", .numbers, gives: "⟦**One**\n\n   text\n\n**Two**⟧"),
-        NoteKeyCase("NUM-10 words selected in a line", "a ⟦b⟧ c", .numbers, gives: "1. a ⟦b⟧ c"),
-        NoteKeyCase("NUM-10 the rest of a selection with code in it", "⟦a\n```\nx\n```\nb⟧", .numbers, gives: "⟦1. a\n```\nx\n```\n2. b⟧"),
-        NoteKeyCase("NUM-10 a page keeps its kind", "- a ^page-abc123‸", .numbers, gives: "- a ^page-abc123‸"),
-        NoteKeyCase("NUM-09 a typed number takes its text along", "- 1.‸a\n\n  b\n  - c", .type(" "), gives: "1. ‸a\n\n   b\n   - c"),
-    ]
-
     static let tab = [
         NoteKeyCase("TAB-01", "- a‸", .tab, gives: "- a‸"),
         NoteKeyCase("TAB-02", "- a\n\t- b‸", .backtab, gives: "- a\n- b‸"),
@@ -271,20 +170,6 @@ struct NoteKeyCase {
         NoteKeyCase("TAB-18 the words alone", "- a\n\t- ⟦b⟧\n- c", .backtab, gives: "- a\n- ⟦b⟧\n- c"),
         NoteKeyCase("TAB-18 in", "- a\n- ⟦b⟧\n\t- c", .tab, gives: "- a\n\t- ⟦b⟧\n\t\t- c"),
         NoteKeyCase("TAB-14", "- a\n  - b‸", .tab, gives: "- a\n  - b‸"),
-        NoteKeyCase("TAB-21 out of a numbered list, among bullets", "- t\n  1. a\n  2. b\n  3. c‸", .backtab, gives: "- t\n  1. a\n  2. b\n1. c‸"),
-        NoteKeyCase("TAB-21 and in again", "- t\n  1. a\n  2. b‸", .backtab, .tab, gives: "- t\n  1. a\n  2. b‸"),
-        NoteKeyCase("TAB-21 what follows it counts on", "- t\n  1. a\n  2. b‸\n  3. c\n- d", .backtab, gives: "- t\n  1. a\n1. b‸\n  1. c\n- d"),
-        NoteKeyCase("TAB-21 several at once", "- t\n  1. a\n  2. ⟦b\n  3. c⟧", .backtab, gives: "- t\n  1. a\n⟦1. b\n2. c⟧"),
-        NoteKeyCase("TAB-21 words that start with a year stay", "- t\n  1999. It rained‸", .backtab, gives: "- t\n1999. It rained‸"),
-        NoteKeyCase("TAB-21 by Return on an empty one", "- t\n  1. a\n  2. ‸", .enter, gives: "- t\n  1. a\n1. ‸"),
-        NoteKeyCase("TAB-21 by Backspace", "- t\n  1. a\n  2. ‸b", .backspace, gives: "- t\n  1. a\n1. ‸b"),
-        NoteKeyCase("TAB-21 a list that starts at 5 stays", "- t\n\n5. a\n6. b‸", .enter, gives: "- t\n\n5. a\n6. b\n7. ‸"),
-        NoteKeyCase("TAB-21 a number typed there too", "- t\n5.‸", .type(" "), gives: "- t\n5. ‸"),
-        NoteKeyCase("TAB-20 over the text of the item above", "1. a\n\n   text\n\n2. b‸", .tab, gives: "1. a\n\n   text\n\n  1. b‸"),
-        NoteKeyCase("TAB-20 in a nested list", "- t\n  1. a\n\n     text\n\n  2. b‸\n\n     more\n\n  3. c", .tab, gives: "- t\n  1. a\n\n     text\n\n    1. b‸\n\n       more\n\n  2. c"),
-        NoteKeyCase("TAB-20 over code in it", "- a\n  ```\n  x\n  ```\n- b‸", .tab, gives: "- a\n  ```\n  x\n  ```\n  - b‸"),
-        NoteKeyCase("TAB-20 the first item under a text", "- a\n\n  text\n\n  - b‸", .tab, gives: "- a\n\n  text\n\n  - b‸"),
-        NoteKeyCase("TAB-20 words at its level end the list", "- a\n\ntext\n\n- b‸", .tab, gives: "- a\n\ntext\n\n- b‸"),
         NoteKeyCase("TAB-16 spaces", "- a\n  - b\n- c‸", .tab, gives: "- a\n  - b\n  - c‸"),
         NoteKeyCase("TAB-16 tabs", "- a\n\t- b\n- c‸", .tab, gives: "- a\n\t- b\n\t- c‸"),
     ]
@@ -302,22 +187,8 @@ struct NoteKeyCase {
         NoteKeyCase("TYP-15", "[]‸", .type(" "), gives: "- [ ] ‸"),
         NoteKeyCase("TYP-15 ticked", "[x]‸", .type(" "), gives: "- [x] ‸"),
         NoteKeyCase("TYP-15 in a bullet", "- []‸", .type(" "), gives: "- [ ] ‸"),
-        NoteKeyCase("GAP-01 a word under a table", "\(table)\n‸", .type("x"), gives: "\(table)\n\nx‸"),
-        NoteKeyCase("GAP-01 its next row", "\(table)\n‸", .type("|"), gives: "\(table)\n|‸"),
-        NoteKeyCase("GAP-02 a divider under words", "a\n--‸", .type("-"), gives: "a\n\n---‸"),
-        NoteKeyCase("GAP-02 the properties' last line", "---\ntitle: a\n--‸", .type("-"), gives: "---\ntitle: a\n---‸"),
         NoteKeyCase("TYP-15 under a list", "- a\n\n[]‸", .type(" "), gives: "- a\n- [ ] ‸"),
         NoteKeyCase("TYP-16", "+‸", .type(" "), gives: "+ [ ] ‸"),
-        NoteKeyCase("TYP-17 a number in a bullet", "- 1.‸", .type(" "), gives: "1. ‸"),
-        NoteKeyCase("TYP-17 nested, before its words", "- a\n  - 1.‸b", .type(" "), gives: "- a\n  1. ‸b"),
-        NoteKeyCase("TYP-17 on from the item above", "- a\n  1. b\n  - 1.‸\n  2. c", .type(" "), gives: "- a\n  1. b\n  2. ‸\n  3. c"),
-        NoteKeyCase("TYP-17 in a task", "- [x] 1.‸a", .type(" "), gives: "1. ‸a"),
-        NoteKeyCase("TYP-17 a dash in a number", "1. a\n2. -‸\n3. c", .type(" "), gives: "1. a\n- ‸\n3. c"),
-        NoteKeyCase("TYP-17 a year in a bullet", "- 2024.‸", .type(" "), gives: "- 2024. ‸"),
-        NoteKeyCase("TYP-17 the same kind", "- -‸", .type(" "), gives: "- - ‸"),
-        NoteKeyCase("TYP-17 a number in a number", "1. 2.‸", .type(" "), gives: "1. 2. ‸"),
-        NoteKeyCase("TYP-17 never in code", "```\n- 1.‸\n```", .type(" "), gives: "```\n- 1. ‸\n```"),
-        NoteKeyCase("TYP-05 right under another", "1. a\n1.‸\n2. b", .type(" "), gives: "1. a\n2. ‸\n3. b"),
     ]
 
     /// A line's `^id` stays on the words it names.

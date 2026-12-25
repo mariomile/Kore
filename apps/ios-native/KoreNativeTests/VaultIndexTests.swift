@@ -417,25 +417,6 @@ final class VaultIndexTests: XCTestCase {
         return tables
     }
 
-    /// A folder's filter hears of every note under it whose text says the
-    /// words, however many, the best hundred with the sentence. What it asks
-    /// is plain words, never a search operator.
-    @MainActor func testAFolderFilterFindsEveryNoteThatSaysTheWords() async throws {
-        let filler = Array(repeating: "Wealth and the long game.", count: 80).joined(separator: " ")
-        for number in 1...120 { try put("Books/Note \(number).md", "# Note \(number)\n\n\(filler)\n\nNothing else matters.\n") }
-        try put("Books/Deep/Inner.md", "# Inner\n\nNothing else matters.\n")
-        try put("Other.md", "# Other\n\nNothing else matters.\n")
-        let store = VaultStore(vault: vault, id: "test-folder-filter")
-        let found = await store.words(saying: "nothing else", under: "Books")
-        XCTAssertEqual(found.count, 121)
-        XCTAssertNil(found["Other.md"])
-        XCTAssertEqual(found.values.filter { $0.hasSuffix("Nothing else matters.") }.count, 100)
-        let literal = await store.words(saying: "-nothing", under: "Books")
-        XCTAssertEqual(literal.count, 121)
-        let everywhere = await store.words(saying: "nothing else", under: "")
-        XCTAssertEqual(everywhere.count, 122)
-    }
-
     func testWhatSyncWritesIsReadWhenItSaysSo() throws {
         XCTAssertEqual(vault.listNotes(), [])
         try put("new.md", "# From the Mac\n\nzebra\n")

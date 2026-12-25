@@ -117,35 +117,14 @@ extension EditorSyntax {
             return old == (edges, wraps) ? .words : .columns
         }
 
-        /// The runs of `|` rows to style again after an edit that did `change`:
-        /// of those that `lines` are in or next to, the ones whose columns may
-        /// have moved, and the ones that `turned`, made a table by the edit or
-        /// ended as one. `isDrawn` tells if a row was last styled as a table's.
-        func rows(after change: Change, touching lines: NSRange, in text: NSString, isDrawn: (_ row: NSRange) -> Bool) -> [(range: NSRange, turned: Bool)] {
-            guard change != .words else { return [] }
-            var found: [(range: NSRange, turned: Bool)] = [], seen = NSRange(location: 0, length: 0)
-            for end in [lines.location, max(lines.location, NSMaxRange(lines) - 1)] where !NSLocationInRange(end, seen) {
-                let run = EditorSyntax.pipedRows(text, NSRange(location: end, length: 0))
-                guard let first = run.first, let last = run.last else { continue }
-                seen = NSUnionRange(first, last)
-                let isTable = EditorSyntax.isTable(text, run)
-                // Every row is asked: those under the screen may still wait for the look of the edit before.
-                let turned = run.contains { isDrawn($0) != isTable }
-                let isAsMeasured = change == .elsewhere && !measurements.isEmpty && rows == run
-                if turned || isTable && !isAsMeasured { found.append((seen, turned)) }
-            }
-            return found
-        }
-
         /// Whether the edit left the table whole, over it or under it; the
         /// rows move along with the text.
         private mutating func isBeside(_ lines: NSRange, in text: NSString, delta: Int) -> Bool {
             guard let first = rows.first, let end = rows.last.map(NSMaxRange), lines.length > 0 else { return false }
             if lines.location >= end { return lines.location > end || !EditorSyntax.startsWithPipe(text, lines) }
             guard NSMaxRange(lines) - delta <= first.location else { return false }
-            // The line right over the table, which a newline in it may have left with a pipe first.
-            let nearest = text.lineRange(for: NSRange(location: first.location + delta - 1, length: 0))
-            guard !EditorSyntax.startsWithPipe(text, nearest) else { return false }
+            let nearest = text.lineRange(for: NSRange(location: NSMaxRange(lines) - 1, length: 0))
+            guard NSMaxRange(lines) - delta < first.location || !EditorSyntax.startsWithPipe(text, nearest) else { return false }
             for index in rows.indices { rows[index].location += delta }
             return true
         }
@@ -273,10 +252,7 @@ extension EditorSyntax {
             wraps = true
             let shares = Self.shares(of: room, least: least, most: most)
             // On whole points, the last one at the page's edge.
-            var stops: [CGFloat] = [0]
-            for share in shares.dropLast() { stops.append((stops[stops.count - 1] + share + 2 * self.pad).rounded()) }
-            stops.append(width)
-            edges = stops
+            edges = shares.dropLast().reduce(into: [0]) { $0.append(($0[$0.count - 1] + $1 + 2 * self.pad).rounded()) } + [width]
             widths = zip(edges, edges.dropFirst()).map { $1 - $0 - 2 * self.pad }
         }
 

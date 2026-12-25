@@ -1,32 +1,16 @@
 import SwiftUI
 
-/// ⌘K: Kore's command palette: a wide panel over a soft wash, what matches on
-/// the left, the selected note read on the right, the keys along the foot.
-/// Type to search the vault (the index's full text when there is one), or
-/// press a filter; Return opens, or makes a note of that name.
+/// ⌘K: Kore's command palette (components/command-palette): a wide panel
+/// over a soft wash, the results on the left, the selected note read on the
+/// right, the keys along the foot. Type to search the vault (the index's
+/// full text when there is one); Return opens, or makes a note of that name.
 struct QuickOpen: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    private static let prompt = "Search notes, or > for commands"
     @State private var query = ""
-    @State private var front = PaletteCommand.FrontNote()
     @State private var results: [NoteSummary] = []
-    /// Notes close in meaning, found after the ones that say the words.
-    @State private var related: [NoteSummary] = []
-    /// The row the arrows went to; nil rests on the one Return should open.
-    @State private var picked: Row?
-    @State private var saved = SavedSearches.load()
-    /// What a filter lists, read when the first one is opened.
-    @State private var tags: [TagCount]?
-    @State private var folders: FolderTree?
-    /// The values listed, worked out once a keystroke: several things ask.
-    @State private var choicesOnce = Once<ChoicesKey, [SearchChoice]>()
-    /// The search for the last query: cancelled by the next keystroke, so
-    /// the semantic index skips queries nobody waits for any more.
-    @State private var searching: Task<Void, Never>?
-    @State private var meaning: Task<Void, Never>?
-    /// Asks the field for the keyboard again, the caret after its words.
-    @State private var focusRequest = 0
+    @State private var selected = 0
+    @FocusState private var focused: Bool
     /// The panel settles into place as it opens; typing works from the first frame.
     @State private var lifted = false
     /// The selection glides between rows under the arrow keys.
@@ -39,62 +23,42 @@ struct QuickOpen: View {
                 MacTokens.scrim.opacity(0.2)
                     .ignoresSafeArea()
                     .onTapGesture { close() }
-                let width = min(896, geo.size.width - 64)
-                panel(filtersBeside: width >= 760)
-                    .panelWidth(width).frame(height: min(576, geo.size.height * 0.6))
+                // max-w-4xl, h-[min(60vh,36rem)], pt-[12vh]; zoom-in-95 slide-in-from-top-2.
+                panel
+                    .frame(width: min(896, geo.size.width - 64), height: min(576, geo.size.height * 0.6))
                     .scaleEffect(lifted ? 1 : 0.95, anchor: .top)
                     .offset(y: lifted ? 0 : -8)
                     .padding(.top, geo.size.height * 0.12)
             }
         }
         .onAppear {
-            front = PaletteCommand.FrontNote(in: session)
             if let seed = session.quickOpenSeed { query = seed; session.quickOpenSeed = nil }
-            refresh()
-            withAnimation(MacTokens.smooth) { lifted = true }
-        }
-        .onChange(of: query) { _, _ in picked = nil; refresh() }
-        .task(id: pending?.kind) { await loadChoices() }
-        // For when a click in the panel took the keys from its field.
-        .onKeyPress(.downArrow) { step(.down); return .handled }
-        .onKeyPress(.upArrow) { step(.up); return .handled }
+            focused = true; refresh(); withAnimation(MacTokens.smooth) { lifted = true } }
+        .onChange(of: query) { _, _ in selected = 0; refresh() }
+        .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, rows.count - 1)); return .handled }
+        .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
         .onKeyPress(.escape) { close(); return .handled }
     }
 
-    private func panel(filtersBeside: Bool) -> some View {
-        let sections = self.sections, chosen = selected(in: sections), words = SearchHelp.words(asked)
-        return VStack(spacing: 0) {
-            HStack(spacing: MacTokens.space3) {
-                KoreIcon(name: "Search", size: 18).foregroundStyle(MacTokens.textSecondary)
-                // Takes the keys itself: `@FocusState` left them in the sidebar
-                // when the last click was on a button in the note.
-                KeyField(text: $query, placeholder: Self.prompt, size: MacTokens.textBase, weight: .regular,
-                         accessibilityLabel: Self.prompt, submit: { open() }, cancel: { close() },
-                         selectsAll: false, focusRequest: focusRequest, keys: { step($0) })
-                if filtersBeside { SearchFilterPills(add: add) }
-            }
-            .padding(.horizontal, MacTokens.space5)
-            .frame(height: 56)
-            if !filtersBeside {
-                SearchFilterPills(add: add)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, MacTokens.space5)
-                    .padding(.bottom, MacTokens.space3)
-            }
+    private var panel: some View {
+        VStack(spacing: 0) {
+            TextField("Search notes, or > for commands…", text: $query)
+                .textFieldStyle(.plain)
+                .font(MacTokens.font(MacTokens.textBase))
+                .focused($focused)
+                .onSubmit(open)
+                .padding(.horizontal, MacTokens.space4)
+                .frame(height: 52)
+            Rectangle().fill(MacTokens.border).frame(height: 1)
             HStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    list(sections, chosen: chosen, words: words)
-                    if let last = pinned {
-                        row(last, chosen: chosen, words: words)
-                            .padding(.horizontal, MacTokens.space2)
-                            .padding(.vertical, MacTokens.space1)
-                    }
-                }
-                .panelWidth(360)
-                QuickPreview(row: chosen, words: words, front: front)
-                    .padding(.trailing, MacTokens.space2)
+                list
+                    .frame(width: 360)
+                Rectangle().fill(MacTokens.border).frame(width: 1)
+                preview
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            QuickKeys(verb: chosen?.verb ?? "Open")
+            Rectangle().fill(MacTokens.border).frame(height: 1)
+            footer
         }
         .background(MacGlass.on ? MacTokens.surface.opacity(0.72) : MacTokens.surface)
         .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
@@ -102,271 +66,216 @@ struct QuickOpen: View {
         .shadow(color: .black.opacity(0.12), radius: 24, y: 8)
     }
 
-    private func list(_ sections: [Section], chosen: Row?, words: [String]) -> some View {
+    private var list: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(sections) { section in
-                        heading(section.title, first: section.id == sections.first?.id).id(section.title)
-                        ForEach(section.rows, id: \.self) { row($0, chosen: chosen, words: words) }
+                    Text(commandMode ? "Commands" : query.isEmpty ? "Recent" : "Notes")
+                        .font(MacTokens.secondary)
+                        .foregroundStyle(MacTokens.textSecondary)
+                        .padding(.horizontal, MacTokens.space3)
+                        .padding(.top, MacTokens.space3)
+                        .padding(.bottom, MacTokens.space1)
+                    if rows.isEmpty || store.firstReadShown != nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        // While a first read runs a miss only means "not read yet".
+                        let reading = store.firstReadShown
+                        VStack(alignment: .leading, spacing: 2) {
+                            if rows.isEmpty {
+                                Text(reading == nil ? "No results" : "No results yet")
+                                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                            }
+                            if let reading {
+                                Text(reading.label).font(MacTokens.font(MacTokens.textXs)).monospacedDigit().foregroundStyle(MacTokens.textMuted)
+                            }
+                        }
+                        .padding(.horizontal, MacTokens.space3)
+                        .padding(.vertical, MacTokens.space2)
                     }
-                    if !trimmed.isEmpty, sections.isEmpty || store.firstReadShown != nil { nothing(found: !sections.isEmpty) }
+                    ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                        QuickRow(row: row, selected: i == selected, selection: selection, place: place(of: row))
+                            .id(i)
+                            .onTapGesture { selected = i; open() }
+                    }
                 }
                 .padding(.horizontal, MacTokens.space2)
-                .padding(.bottom, MacTokens.space6)
+                .padding(.bottom, MacTokens.space2)
+                .animation(MacTokens.snappy, value: selected)
             }
             .scrollIndicators(.never)
-            .mask {
-                // The last rows fade under what stays pinned below them.
-                VStack(spacing: 0) {
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: MacTokens.space6)
-                }
-            }
-            // The first note rests under the saved searches: they stay in sight above it.
-            .onChange(of: chosen) { _, row in
-                guard let row else { return }
-                if picked == nil, let first = sections.first { proxy.scrollTo(first.title, anchor: .top) } else { proxy.scrollTo(row) }
-            }
+            .onChange(of: selected) { _, i in proxy.scrollTo(i) }
         }
     }
 
-    private func row(_ row: Row, chosen: Row?, words: [String]) -> some View {
-        QuickRow(row: row, words: words, front: front, selected: row == chosen, selection: selection, remove: remove)
-            .onTapGesture { picked = row; open(row) }
-    }
-
-    private func heading(_ words: String, first: Bool) -> some View {
-        Text(words)
-            .font(MacTokens.secondary)
-            .foregroundStyle(MacTokens.textSecondary)
-            .padding(.horizontal, MacTokens.space3)
-            .padding(.top, first ? 0 : MacTokens.space3)
-            .padding(.bottom, MacTokens.space1)
-    }
-
-    /// While a first read runs a miss only means "not read yet".
-    private func nothing(found: Bool) -> some View {
-        let reading = store.firstReadShown
-        return VStack(alignment: .leading, spacing: 2) {
-            if !found {
-                Text(reading == nil ? "No notes match" : "No results yet")
-                    .font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
-            }
-            if let reading {
-                Text(reading.label).font(MacTokens.secondary).monospacedDigit().foregroundStyle(MacTokens.textSecondary)
-            }
+    @ViewBuilder private var preview: some View {
+        if rows.indices.contains(selected), case .note(let note) = rows[selected] {
+            NotePreview(note: note).id(note.path)
         }
-        .padding(.horizontal, MacTokens.space3)
-        .padding(.vertical, MacTokens.space2)
     }
 
-    // MARK: Rows
+    private var footer: some View {
+        HStack(spacing: MacTokens.space4) {
+            hint(["↑", "↓"], "Navigate")
+            hint(["↩"], "Open")
+            hint(["esc"], "Close")
+            Spacer()
+            Text("\"phrase\" -word tag: path: file: [prop:value]")
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(MacTokens.textMuted)
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .frame(height: 38)
+    }
+
+    private func hint(_ keys: [String], _ label: String) -> some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(keys, id: \.self) { key in
+                Text(key)
+                    .font(MacTokens.font(MacTokens.text2xs, .medium))
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .padding(.horizontal, 2)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(MacTokens.border))
+            }
+            Text(label).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+        }
+    }
+
+    /// A note row's second line: its folder and its type (`Active · Project`).
+    private func place(of row: Row) -> String? {
+        guard case .note(let note) = row else { return nil }
+        return NotePlace.line(path: note.path, typeName: store.types(of: note.path).first?.name)
+    }
 
     enum Row: Hashable {
         case note(NoteSummary)
-        case command(PaletteCommand)
-        /// A saved search, on the empty palette: picking it types it.
-        case saved(SavedSearch)
-        /// A value of the filter being typed: picking it completes the filter.
-        case choice(SearchChoice)
         case create(String)
-        /// Keeps the query typed.
-        case save(String)
-
-        /// What Return does to it, as the foot says.
-        var verb: String {
-            switch self {
-            case .note: "Open"
-            case .command: "Run"
-            case .saved: "Search"
-            case .choice: "Add filter"
-            case .create: "Create"
-            case .save: "Save"
-            }
-        }
+        case command(PaletteCommand)
     }
 
-    struct Section: Identifiable {
-        let title: String
-        let rows: [Row]
-        var id: String { title }
+    /// The commands that apply here: the note ones only on a note.
+    private var available: [PaletteCommand] {
+        let onNote: Bool = { if case .note = session.route { true } else { false } }()
+        return PaletteCommand.all.filter { onNote || !$0.needsNote }
     }
-
-    private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
 
     /// `>` lists Kore's commands (Tauri's app-commands), filtered by the rest.
     private var commandMode: Bool { query.hasPrefix(">") }
 
-    /// The filter still being typed, as long as it has something to offer.
-    private var pending: PendingFilter? { commandMode ? nil : PendingFilter.of(query) }
-
-    private var choices: [SearchChoice] {
-        guard let pending else { return [] }
-        let key = ChoicesKey(filter: pending, tags: tags, folders: folders != nil, types: store.types)
-        return choicesOnce(key) { SearchChoice.of(pending, tags: tags ?? [], folders: folders, types: store.types) }
-    }
-
-    private struct ChoicesKey: Equatable { let filter: PendingFilter, tags: [TagCount]?, folders: Bool, types: [NoteType] }
-
-    /// The query as searched: a filter left open is held out, unless its
-    /// words are no value Kore knows, and then they are searched as typed.
-    private var asked: String {
-        if commandMode { return "" }
-        if let pending, !pending.partial.isEmpty { return choices.isEmpty ? trimmed : pending.rest }
-        return SearchHelp.searched(query).trimmingCharacters(in: .whitespaces)
-    }
-
-    private var sections: [Section] {
-        func some(_ title: String, _ rows: [Row]) -> Section? { rows.isEmpty ? nil : Section(title: title, rows: rows) }
+    private var rows: [Row] {
+        let q = query.trimmingCharacters(in: .whitespaces)
         if commandMode {
-            let rest = trimmed.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
-            return [some("Commands", commands.filter { rest.isEmpty || $0.matches(rest) }.map(Row.command))].compactMap(\.self)
+            let rest = q.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
+            return available.filter { rest.isEmpty || $0.matches(rest) }.map(Row.command)
         }
-        let choices = self.choices
-        if let pending, !choices.isEmpty { return [Section(title: pending.kind.heading, rows: choices.map(Row.choice))] }
-        let words = asked
-        return [
-            some("Saved searches", trimmed.isEmpty ? saved.map(Row.saved) : []),
-            some(words.isEmpty ? "Recent" : "Notes", results.map(Row.note)),
-            some("Related by meaning", related.map(Row.note)),
-            some("Commands", words.isEmpty ? [] : commands.filter { $0.matches(words.lowercased()) }.map(Row.command)),
-        ].compactMap(\.self)
+        var list = results.map(Row.note)
+        if !q.isEmpty && !results.contains(where: { $0.title.caseInsensitiveCompare(q) == .orderedSame }) {
+            list.append(.create(q))
+        }
+        if !q.isEmpty { list += available.filter { $0.matches(q.lowercased()) }.map(Row.command) }
+        return list
     }
-
-    private var commands: [PaletteCommand] { PaletteCommand.all.filter { $0.applies(in: session) } }
-
-    /// The row that stays under the list: a note of the name typed, or this
-    /// search kept when it has filters.
-    private var pinned: Row? {
-        let words = trimmed
-        if SearchHelp.isPlain(query), !results.contains(where: { $0.title.caseInsensitiveCompare(words) == .orderedSame }) { return .create(words) }
-        return choices.isEmpty && !commandMode && SavedSearches.offers(words, saved: saved) ? .save(words) : nil
-    }
-
-    /// The row Return opens before an arrow is pressed: the first note that
-    /// says the words, with the saved searches above it, else a new note.
-    /// One only close in meaning is never opened for a name just typed.
-    private func selected(in sections: [Section]) -> Row? {
-        let pinned = self.pinned, rows = sections.flatMap(\.rows) + [pinned].compactMap(\.self)
-        if let picked, rows.contains(picked) { return picked }
-        if let first = results.first, rows.contains(.note(first)) { return .note(first) }
-        if case .create? = pinned { return pinned }
-        return rows.first
-    }
-
-    /// The arrows go round: past the last row is the first.
-    private func step(_ arrow: KeyField.Arrow) {
-        let sections = self.sections, rows = sections.flatMap(\.rows) + [pinned].compactMap(\.self)
-        guard let chosen = selected(in: sections), let index = rows.firstIndex(of: chosen) else { return }
-        withAnimation(MacTokens.snappy) { picked = rows[(index + (arrow == .down ? 1 : -1) + rows.count) % rows.count] }
-    }
-
-    // MARK: Search
 
     private func refresh() {
-        searching?.cancel()
-        meaning?.cancel()
-        meaning = nil
-        let words = asked
-        if commandMode || !choices.isEmpty { results = []; related = []; return }
-        if words.isEmpty {
-            results = RecentNotes.top(store.notes, opens: store.opens, limit: 30)
-            related = []
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if commandMode { results = []; return }
+        if q.isEmpty {
+            results = Array(store.notes.sorted { (store.opens[$0.path] ?? $0.modified) > (store.opens[$1.path] ?? $1.modified) }.prefix(30))
             return
         }
-        searching = Task {
-            Perf.shared.begin("search_results")
-            await store.lookup(words) { found in
-                show(Array(found.prefix(50)))
-                ActionSignpost.afterCommit { Perf.shared.end("search_results") }
-                if meaning == nil { findRelated(words) }
-            }
-        }
-    }
-
-    /// The notes that say the words. A second answer can come (a sync being
-    /// read): a row picked with the arrows meanwhile stays the one Return opens.
-    private func show(_ found: [NoteSummary]) {
-        results = found
-        let shown = Set(found.map(\.path))
-        related.removeAll { shown.contains($0.path) }
-        if case .note(let before)? = picked, let now = (results + related).first(where: { $0.path == before.path }) { picked = .note(now) }
-    }
-
-    /// Notes close in meaning join under the word matches, never repeating one.
-    private func findRelated(_ words: String) {
-        // Plain words only, as on iPhone: a filter asks for exact matches, and
-        // these would bring back what it left out.
-        guard words.count >= 3, SemanticPrefs.enabled, !ParsedSearchQuery.parse(words).filtered else { return related = [] }
-        meaning = Task {
-            let paths = await SemanticIndex.shared.search(words, limit: 8)
-            guard !Task.isCancelled else { return }
+        Task {
+            let found = await store.lookup(q)
+            guard query.trimmingCharacters(in: .whitespaces) == q else { return }
+            results = Array(found.prefix(50))
+            // Notes close in meaning join under the word matches, never repeating one.
+            guard q.count >= 3, SemanticPrefs.enabled else { return }
+            let paths = await SemanticIndex.shared.search(q, limit: 8)
+            guard query.trimmingCharacters(in: .whitespaces) == q else { return }
             let shown = Set(results.map(\.path))
-            related = paths.filter { !shown.contains($0) }.compactMap { store.note(at: $0) }
+            let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+            results += paths.filter { !shown.contains($0) }.compactMap { byPath[$0] }
         }
     }
 
-    private func loadChoices() async {
-        switch pending?.kind {
-        case .tag where tags == nil: tags = await store.tags()
-        case .folder where folders == nil:
-            let notes = store.notes.map(\.path)
-            folders = await Task.detached(priority: .userInitiated) { FolderTree(folders: [], notes: notes, newNoteFolder: "") }.value
-        default: return
-        }
-        refresh()
-    }
-
-    /// Types a filter for the person: they write its value, or pick one.
-    private func add(_ filter: SearchOperator) { type(filter.typed(into: query)) }
-
-    /// The field takes `words` and the caret goes after them.
-    private func type(_ words: String) {
-        query = words
-        focusRequest += 1
-    }
-
-    // MARK: Open
-
-    private func open() { if let row = selected(in: sections) { open(row) } }
-
-    private func open(_ row: Row) {
-        switch row {
+    private func open() {
+        guard rows.indices.contains(selected) else { return }
+        switch rows[selected] {
         case .note(let note): session.go(.note(note.path))
         case .create(let title):
             if let note = store.createLinkedNote(title) { session.go(.note(note.path)) }
         case .command(let command): command.run(session, store)
-        // These stay in the palette: the search is what comes next.
-        case .saved(let search): return type(search.query)
-        case .choice(let choice):
-            if let pending { type(pending.choosing(choice.value)) }
-            return
-        case .save(let words): return keep(saved + [SavedSearch(id: UUID().uuidString.lowercased(), query: words)])
         }
         close()
-    }
-
-    private func remove(_ search: SavedSearch) { keep(saved.filter { $0.id != search.id }) }
-
-    private func keep(_ list: [SavedSearch]) {
-        saved = list
-        SavedSearches.store(list)
-        picked = nil
     }
 
     private func close() { session.showsQuickOpen = false }
 }
 
+private struct QuickRow: View {
+    let row: QuickOpen.Row
+    let selected: Bool
+    let selection: Namespace.ID
+    /// Where a note lives and what it is, under its title; nil for a root
+    /// note with no type, and for commands.
+    var place: String? = nil
+
+    /// A daily note reads as Kore's day label (`Sat, December 12th, 2026`).
+    static func title(_ note: NoteSummary) -> String {
+        guard let day = MacSession.dayFormatter.date(from: note.title) else { return note.displayTitle }
+        return DayHeader.label(day)
+    }
+
+    var body: some View {
+        HStack(spacing: MacTokens.space3) {
+            switch row {
+            case .note(let note):
+                KoreIcon(name: note.displayTitle == note.title ? "Note" : "CalendarDays", size: 16)
+                    .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
+                // Rex's session rows: the title, where it lives under it, the time on the right.
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(Self.title(note)).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                    if let place {
+                        Text(place).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                            .lineLimit(1).truncationMode(.head)
+                    }
+                }
+                Spacer(minLength: MacTokens.space2)
+                Text(RelativeDay.recency(note.modified))
+                    .font(MacTokens.font(MacTokens.textXs))
+                    .foregroundStyle(MacTokens.textMuted)
+                    .monospacedDigit()
+            case .create(let title):
+                KoreIcon(name: "NotePlus", size: 16).foregroundStyle(MacTokens.accent)
+                Text("Create “\(title)”").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 0)
+            case .command(let command):
+                KoreIcon(name: command.icon, size: 16)
+                    .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
+                Text(command.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 0)
+                if let keys = command.shortcut {
+                    Text(keys).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted)
+                }
+            }
+        }
+        .padding(.horizontal, MacTokens.space3)
+        .frame(height: place == nil ? MacTokens.rowSingle + MacTokens.space1 : MacTokens.rowDouble + MacTokens.space1)
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(MacTokens.surfaceActive)
+                    .matchedGeometryEffect(id: "selection", in: selection)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
 /// One palette command (Tauri lib/commands/app-commands.ts): a title, its
 /// search words, an icon, and what it does.
 enum PaletteCommand: String, CaseIterable, Hashable {
-    case today, allNotes, tasks, graph, chat, canvases, bases, memory, insights, activity, newNote, newCanvas
+    case today, allNotes, tasks, graph, chat, canvases, memory, insights, activity, newNote, newCanvas
     case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
     case toggleSidebar, versionHistory, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
-    case replaceInVault, audioMemo, summarizeNote, toggleTheme, showLogs
-    case focusPaneLeft, focusPaneRight, focusPaneAbove, focusPaneBelow
-    case copyLink, copyAppLink, copyPath, makePrivate, attachFile, exportHTML, renameNote, pinNote
+    case copyLink, copyDeepLink, makePrivate, attachFile, exportHTML, renameNote, pinNote
 
     static let all = allCases
 
@@ -378,7 +287,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: "Graph"
         case .chat: "Chat"
         case .canvases: "Canvases"
-        case .bases: "Bases"
         case .memory: "Memory"
         case .insights: "Insights"
         case .activity: "Activity"
@@ -401,73 +309,19 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .appearance: "Appearance"
         case .whatsNew: "What's new"
         case .shortcuts: "Keyboard shortcuts"
-        case .copyLink: "Copy link"
-        case .copyAppLink: "Copy app link"
-        case .copyPath: "Copy file path"
-        case .replaceInVault: "Replace in vault…"
-        case .audioMemo: "Record audio memo"
-        case .summarizeNote: "Summarize note with AI"
-        case .toggleTheme: "Toggle theme"
-        case .showLogs: "Show logs"
-        case .focusPaneLeft: "Focus pane on the left"
-        case .focusPaneRight: "Focus pane on the right"
-        case .focusPaneAbove: "Focus pane above"
-        case .focusPaneBelow: "Focus pane below"
-        case .makePrivate: "Lock from AI"
-        case .attachFile: "Attach file…"
-        case .exportHTML: "Export as HTML…"
-        case .renameNote: "Rename…"
-        case .pinNote: "Pin"
+        case .copyLink: "Copy link to this note"
+        case .copyDeepLink: "Copy deep link to this note"
+        case .makePrivate: "Make this note private or not"
+        case .attachFile: "Attach a file to this note"
+        case .exportHTML: "Export this note as HTML"
+        case .renameNote: "Rename this note"
+        case .pinNote: "Pin or unpin this note"
         }
-    }
-
-    /// What the note in front is, read once as the palette opens.
-    struct FrontNote: Equatable {
-        var pinned = false
-        var locked = false
-
-        init() {}
-
-        @MainActor init(in session: MacSession) {
-            guard let path = session.notePath(of: session.route), let text = session.currentText(of: path) else { return }
-            pinned = NoteFrontmatter(text).pin.isPinned
-            locked = NoteText.isPrivate(text)
-        }
-    }
-
-    /// What it does to the note in front, whose menu says the same.
-    func title(on note: FrontNote) -> String {
-        switch self {
-        case .pinNote where note.pinned: "Unpin"
-        case .makePrivate where note.locked: "Unlock"
-        default: title
-        }
-    }
-
-    /// The side a pane command goes to.
-    private var paneSide: PaneTree.Side? {
-        switch self {
-        case .focusPaneLeft: .left
-        case .focusPaneRight: .right
-        case .focusPaneAbove: .top
-        case .focusPaneBelow: .bottom
-        default: nil
-        }
-    }
-
-    /// Whether it does something on the page in front: a pane command needs a
-    /// pane over there, a note one a note (a day's counts for the summary and the pin).
-    @MainActor func applies(in session: MacSession) -> Bool {
-        if let paneSide { return session.hasPane(toward: paneSide) }
-        if self == .summarizeNote || self == .pinNote { return session.notePath(of: session.route) != nil }
-        guard needsNote else { return true }
-        if case .note = session.route { return true }
-        return false
     }
 
     /// Commands about the note in front: only offered on a note.
     var needsNote: Bool {
-        [.copyLink, .copyAppLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote].contains(self)
+        [.copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote].contains(self)
     }
 
     /// The shortcut, as the menus bind it.
@@ -488,11 +342,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .toggleSidebar: "⌘\\"
         case .versionHistory: "⌥⌘H"
         case .focusMode: "⌃⇧⌘F"
-        case .audioMemo: "⇧⌘R"
-        case .focusPaneLeft: "⌥⌘←"
-        case .focusPaneRight: "⌥⌘→"
-        case .focusPaneAbove: "⌥⌘↑"
-        case .focusPaneBelow: "⌥⌘↓"
         default: nil
         }
     }
@@ -505,8 +354,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: ["map", "links", "network", "connections", "visual"]
         case .chat: ["ask", "ai", "assistant"]
         case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
-        case .bases: ["base", "obsidian", "views", "dashboard", "database", "table", "kanban"]
-        case .memory: ["agents", "sessions", "episodes", "remember", "loops", "decisions", "cyber-brain"]
+        case .memory: ["agents", "episodes", "remember", "loops", "decisions", "cyber-brain"]
         case .insights: ["stats", "heatmap", "most linked", "dashboard"]
         case .activity: ["changes", "history", "agents", "undo", "log"]
         case .newNote: ["create", "note"]
@@ -525,20 +373,12 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .appearance: ["theme", "dark", "light", "font", "accent"]
         case .whatsNew: ["changelog", "release", "version"]
         case .shortcuts: ["keyboard", "keys", "hotkeys"]
-        case .copyLink, .copyAppLink: ["link", "copy", "share"]
-        case .copyPath: ["path", "file", "copy", "folder"]
-        case .replaceInVault: ["find", "replace", "rename", "substitute", "all notes", "everywhere", "bulk"]
-        case .audioMemo: ["voice", "mic", "dictate", "transcribe", "speech", "capture"]
-        case .summarizeNote: ["ai", "assistant", "summary", "tldr", "recap"]
-        case .toggleTheme: ["dark", "light", "appearance"]
-        case .showLogs: ["logs", "log file", "diagnostics", "bug report", "troubleshoot"]
-        case .focusPaneLeft, .focusPaneRight: ["split", "pane", "column", "focus"]
-        case .focusPaneAbove, .focusPaneBelow: ["split", "pane", "row", "focus"]
-        case .makePrivate: ["private", "lock", "unlock", "local"]
+        case .copyLink, .copyDeepLink: ["link", "copy", "share"]
+        case .makePrivate: ["private", "lock", "local"]
         case .attachFile: ["attach", "file", "image", "upload"]
         case .exportHTML: ["export", "html", "share"]
         case .renameNote: ["rename", "title"]
-        case .pinNote: ["pin", "unpin", "favourite", "favorite"]
+        case .pinNote: ["pin", "favourite", "favorite"]
         }
     }
 
@@ -550,7 +390,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: "Graph"
         case .chat: "Chat"
         case .canvases, .newCanvas: "BoardView"
-        case .bases: "TableView"
         case .newNote: "NotePlus"
         case .memory: "Bot"
         case .insights: "Sym-chart"
@@ -571,18 +410,10 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .connectAgents: "Bot"
         case .whatsNew: "Info"
         case .shortcuts: "Sym-keyboard"
-        case .copyLink, .copyAppLink: "Link"
-        case .copyPath: "Copy"
-        case .replaceInVault: "Search"
-        case .audioMemo: "Microphone"
-        case .summarizeNote: "Sparkles"
-        case .toggleTheme: "SunDim"
-        case .showLogs: "Sym-document-text"
-        case .focusPaneLeft, .focusPaneRight: "SplitRight"
-        case .focusPaneAbove, .focusPaneBelow: "SplitDown"
+        case .copyLink, .copyDeepLink: "Link"
         case .makePrivate: "Lock"
         case .attachFile: "Paperclip"
-        case .exportHTML: "Note"
+        case .exportHTML: "Share"
         case .renameNote: "Pencil"
         case .pinNote: "Pin"
         }
@@ -600,7 +431,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: session.go(.graph)
         case .chat: session.go(.chat)
         case .canvases: session.go(.canvases)
-        case .bases: session.go(.base("", nil))
         case .memory: session.go(.memory)
         case .insights: session.go(.insights)
         case .activity: session.go(.activity)
@@ -625,142 +455,68 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .appearance: session.openSettings(.appearance)
         case .whatsNew: session.showsWhatsNew = true
         case .shortcuts: session.showsShortcuts = true
-        case .replaceInVault: session.replacing = VaultReplaceRequest(seed: "")
-        case .audioMemo: MacMemoRecorder.shared.toggle(vault: store.vault)
-        case .summarizeNote: session.summarizeNote()
-        case .toggleTheme: MacAppearance.toggleTheme()
-        case .showLogs: session.showLogs()
-        case .focusPaneLeft, .focusPaneRight, .focusPaneAbove, .focusPaneBelow:
-            if let paneSide { session.focusPane(toward: paneSide) }
-        case .pinNote:
-            if let path = session.writtenPath(on: session.route) { FileActions.togglePin(path, store: store, session: session) }
-        case .copyLink, .copyAppLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote:
+        case .copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
             guard case .note(let path) = session.route, let note = store.note(at: path) else { return }
             switch self {
-            case .copyLink: FileActions.copyLink(note)
-            case .copyAppLink: FileActions.copyAppLink(note)
-            case .copyPath: FileActions.copy(store.vault.url(for: note.path).path)
+            case .copyLink:
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
+            case .copyDeepLink: FileActions.copyDeepLink(note)
             case .makePrivate: FileActions.setPrivate(!FileActions.isPrivate(note, store: store), note, store: store, session: session)
             case .attachFile: FileActions.attach(to: note, store: store, session: session)
             case .exportHTML: FileActions.exportHTML(note, store: store)
             case .renameNote: FileActions.rename(note, store: store, session: session)
-            default: break
+            default: Task { await store.setPinned(!note.pinned, note: note) }
             }
         }
     }
 }
 
-/// A note read beside the list: where it lives, its title and its first lines,
-/// with the words searched marked in them.
+/// The palette's right side: the note's title and its first lines, read.
 struct NotePreview: View {
     let note: NoteSummary
-    var words: [String] = []
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var markdown: String = ""
 
     var body: some View {
-        PageScroll {
+        ScrollView {
             VStack(alignment: .leading, spacing: MacTokens.space2) {
-                QuickPlaceLine(note: note)
-                Text(AttributedString(QuickRow.title(note)).marking(words))
-                    .font(MacTokens.font(MacTokens.textXl, .semibold))
+                Text(note.displayTitle)
+                    .font(MacTokens.font(MacTokens.text2xl, .bold))
                     .foregroundStyle(MacTokens.text)
-                    .padding(.bottom, MacTokens.space1)
+                    .padding(.bottom, MacTokens.space2)
                 // The note rendered, as Tauri's preview: headings, lists,
                 // tasks, quotes, code and links, never raw Markdown marks.
-                MacMarkdownText(markdown: markdown, size: MacTokens.textSm, marks: words)
+                MacMarkdownText(markdown: markdown, size: MacTokens.textSm)
             }
-            .padding(.horizontal, MacTokens.space6)
-            .padding(.vertical, MacTokens.space5)
+            .padding(.horizontal, MacTokens.space5)
+            .padding(.vertical, MacTokens.space6)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.never)
         .environment(\.openURL, OpenURLAction { url in
-            session.openReadLink(url)
+            guard url.scheme == "kore-note" else {
+                session.openWeb(url, flip: NSEvent.modifierFlags.contains(.option))
+                return .handled
+            }
+            session.openLink(url.host(percentEncoded: false).map { $0 + url.path(percentEncoded: false) } ?? url.path(percentEncoded: false))
             return .handled
         })
-        .task(id: words) {
-            let vault = store.vault, path = note.path, title = note.title, words = words
-            markdown = await Task.detached { Self.previewBody((try? vault.read(path)) ?? "", title: title, words: words) }.value
+        .task {
+            let vault = store.vault, path = note.path, title = note.title
+            markdown = await Task.detached { Self.previewBody((try? vault.read(path)) ?? "", title: title) }.value
         }
     }
 
-    /// The body without frontmatter or its title heading, 60 lines of it from
-    /// the start, or from just above the first of `words` further down, as a reader sees them: an X post or a video as its words, and
-    /// no comment (`<!-- -->`, `%% %%`), so no snapshot JSON ever shows.
-    nonisolated static func previewBody(_ text: String, title: String, words: [String] = []) -> String {
+    /// The body without frontmatter or its title heading, its first 60 lines.
+    nonisolated static func previewBody(_ text: String, title: String) -> String {
         var body = Substring(text)
         if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
-        var lines: [String] = []
-        var comment: String?
-        // A preview without its saved words is read from the web: never for a private note.
-        let web = !NoteText.isPrivate(text)
-        for raw in body.split(separator: "\n", omittingEmptySubsequences: false) {
-            guard lines.count < (words.isEmpty ? 60 : 2000) else { break }
-            var line = String(raw)
-            if let close = comment {
-                guard let end = line.range(of: close) else { continue }
-                line = String(line[end.upperBound...])
-                comment = nil
-            }
-            if let preview = LinkLooks.preview(line) {
-                lines += web || EmbedSnapshot.parse(line) != nil ? Self.readable(preview: preview.url, line: line) : Self.linked(preview.url)
-                continue
-            }
-            (line, comment) = Self.uncommented(line)
-            if raw.isEmpty || !line.trimmingCharacters(in: .whitespaces).isEmpty { lines.append(line) }
-        }
+        var lines = body.split(separator: "\n", omittingEmptySubsequences: false).prefix(60).map(String.init)
         while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
         if let first = lines.first, first.trimmingCharacters(in: .whitespaces) == "# " + title { lines.removeFirst() }
-        return NoteMarks.reading(Self.window(lines, on: words).joined(separator: "\n"))
-    }
-
-    /// The lines the preview has room for: the first ones, or those around
-    /// the first that says one of `words` when it is out of sight. A code
-    /// block cut at its head keeps its opening line.
-    nonisolated private static func window(_ lines: [String], on words: [String]) -> [String] {
-        guard let hit = lines.firstIndex(where: { !SearchHelp.marks(in: $0, words: words).isEmpty }), hit > 10 else { return Array(lines.prefix(60)) }
-        let start = hit - 2
-        let fences = lines[..<start].filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }
-        let head = fences.count.isMultiple(of: 2) ? ["…", ""] : [fences[fences.count - 1]]
-        return head + lines[start...].prefix(60)
-    }
-
-    /// A line without its comments, and the closing mark still owed when
-    /// one runs on past it.
-    nonisolated private static func uncommented(_ line: String) -> (String, String?) {
-        var out = "", rest = Substring(line)
-        while true {
-            let html = rest.range(of: "<!--"), obsidian = rest.range(of: "%%"), code = rest.range(of: "`[^`]+`", options: .regularExpression)
-            guard let open = [html, obsidian, code].compactMap({ $0 }).min(by: { $0.lowerBound < $1.lowerBound }) else { return (out + rest, nil) }
-            // A comment's marks inside code are code.
-            if open == code {
-                out += rest[..<open.upperBound]
-                rest = rest[open.upperBound...]
-                continue
-            }
-            let close = open == html ? "-->" : "%%"
-            out += rest[..<open.lowerBound]
-            guard let end = rest[open.upperBound...].range(of: close) else { return (out, close) }
-            rest = rest[end.upperBound...]
-        }
-    }
-
-    /// An X post or a video saved as a Preview, read as a quote of its words.
-    nonisolated private static func readable(preview url: String, line: String) -> [String] {
-        if let post = PostSnapshot.of(line: line, url: url) {
-            let byline = "> **\(post.name)**" + (post.handle.map { " @\($0)" } ?? "")
-            return [byline] + post.text.split(separator: "\n").map { "> " + $0 } + [""]
-        }
-        if let video = VideoSnapshot.of(line: line, url: url), !video.title.isEmpty {
-            return ["> ▶ \(video.title)", ""]
-        }
-        return linked(url)
-    }
-
-    nonisolated private static func linked(_ url: String) -> [String] {
-        ["[\(URL(string: url)?.host() ?? url)](\(url))", ""]
+        return lines.joined(separator: "\n")
     }
 
     /// The body's lines without frontmatter, its title heading or Markdown marks.
@@ -768,35 +524,17 @@ struct NotePreview: View {
         var body = Substring(text)
         if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
         var out: [String] = []
-        for raw in NoteMarks.reading(String(body)).split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
+        for raw in body.split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
             var line = raw.trimmingCharacters(in: .whitespaces)
             if line == "# " + title { continue }
             while line.hasPrefix("#") { line.removeFirst() }
             line = line.trimmingCharacters(in: .whitespaces)
-            if let marker = line.range(of: "^[-*+] (" + TaskMarks.box + " )?", options: .regularExpression) {
-                line = "• " + line[marker.upperBound...]
+            for marker in ["- [ ] ", "- [x] ", "* [ ] ", "- ", "* "] where line.hasPrefix(marker) {
+                line = "• " + line.dropFirst(marker.count)
+                break
             }
             if !line.isEmpty { out.append(line) }
         }
         return out
-    }
-}
-
-/// The notes opened or edited last, newest first, without sorting the whole
-/// vault: one pass keeping the best `limit` (Quick Open and a new pane's
-/// launcher, both on an empty query). On a tie the note listed first wins,
-/// as a stable sort would order them.
-enum RecentNotes {
-    static func top(_ notes: [NoteSummary], opens: [String: Date], limit: Int) -> [NoteSummary] {
-        var top: [(note: NoteSummary, date: Date)] = []
-        top.reserveCapacity(limit + 1)
-        for note in notes {
-            let date = opens[note.path] ?? note.modified
-            if top.count == limit, let last = top.last, date <= last.date { continue }
-            let index = top.firstIndex { $0.date < date } ?? top.count
-            top.insert((note, date), at: index)
-            if top.count > limit { top.removeLast() }
-        }
-        return top.map(\.note)
     }
 }

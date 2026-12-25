@@ -331,11 +331,7 @@ private struct BodyReader {
         }
         if let level = node.kind.headingLevel {
             if level == 1 { previewNoise.append(span) } else { previewHeadings.append(span) }
-            // Markdown reads a conflict's first side, over its `=======`, as an underlined heading.
-            let text = headingText(node)
-            if !(node.kind == .setextHeading1 && text.hasPrefix("<<<<<<< ")) {
-                headings.append(.init(level: level, text: text, isTopLevel: ancestors.count == 1, from: node.from + offset))
-            }
+            headings.append(.init(level: level, text: headingText(node), isTopLevel: ancestors.count == 1, from: node.from + offset))
         }
         if node.children.isEmpty { return }
         let ancestors = ancestors + [node]

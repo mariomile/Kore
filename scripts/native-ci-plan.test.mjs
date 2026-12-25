@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { changeBase, nearestBase, planTests, testClasses } from './native-ci-plan.mjs'
+import { planTests, testClasses } from './native-ci-plan.mjs'
 
 function plan(overrides) {
   return planTests({
@@ -24,7 +24,6 @@ function plan(overrides) {
 
 test('a branch that touched no test runs the smoke ones', () => {
   assert.deepEqual(plan({ changed: ['App/Unrelated.swift', ''] }), {
-    owed: true,
     full: false,
     tests: ['DailyFlowUITests'],
   })
@@ -41,31 +40,8 @@ test('a changed test file brings all its classes, a changed source its namesake'
 })
 
 test('the full pass comes from the caller or from [full] in the commit', () => {
-  assert.deepEqual(plan({ full: true, asked: ['PickerFlowUITests'] }), {
-    owed: true,
-    full: true,
-    tests: [],
-  })
-  assert.equal(plan({ changed: ['App/Any.swift'], message: 'fix: all of it [full]' }).full, true)
-})
-
-test('a change outside the app owes no run, unless a test is asked for', () => {
-  assert.equal(plan({ changed: [''] }).owed, false)
-  assert.equal(plan({ changed: [''], asked: ['PickerFlowUITests'] }).owed, true)
-})
-
-test('Markdown alone owes no run, and [full] in its commit asks for none', () => {
-  const notes = plan({ changed: ['apps/x/CHANGELOG.md'], message: 'docs: notes [full]' })
-  assert.deepEqual([notes.owed, notes.full], [false, false])
-  assert.equal(plan({ changed: ['apps/x/CHANGELOG.md', 'apps/x/project.yml'] }).owed, true)
-})
-
-test('a run that cannot tell what changed is owed, with the smoke tests', () => {
-  assert.deepEqual(plan({ changed: null }), {
-    owed: true,
-    full: false,
-    tests: ['DailyFlowUITests'],
-  })
+  assert.deepEqual(plan({ full: true, asked: ['PickerFlowUITests'] }), { full: true, tests: [] })
+  assert.equal(plan({ message: 'fix: all of it [full]' }).full, true)
 })
 
 test('a test asked by name joins the plan, and one that does not exist fails it', () => {
@@ -95,44 +71,4 @@ test('a Swift source gives each class its own test methods, and no shared base c
     PickerFlowUITests: ['testPick'],
     AwayCardFlowUITests: ['testAway'],
   })
-})
-
-/** Git as `nearestBase` asks it: each branch's merge base with HEAD, and how far under HEAD it is. */
-function fakeGit(bases, distances) {
-  return (command, ...rest) => {
-    if (command === 'rev-parse') return 'head'
-    if (command === 'for-each-ref') return bases[rest[0].replace('refs/remotes/', '')] ?? ''
-    if (command === 'merge-base' && rest[0] === '--is-ancestor') {
-      if (rest[1] in distances) return ''
-      throw new Error('not an ancestor')
-    }
-    if (command === 'merge-base') return bases[rest[0]]
-    return String(distances[rest[1].split('..')[0]])
-  }
-}
-
-test('a branch cut from the coming version is compared with it', () => {
-  const run = fakeGit({ 'origin/owner': 'old', 'origin/owner-next': 'new' }, { old: 90, new: 2 })
-  assert.equal(nearestBase(['origin/owner', 'origin/owner-next'], run), 'new')
-})
-
-test('the coming version itself is compared with the owner branch', () => {
-  const run = fakeGit({ 'origin/owner': 'old', 'origin/owner-next': 'head' }, { old: 90, head: 0 })
-  assert.equal(nearestBase(['origin/owner', 'origin/owner-next'], run), 'old')
-})
-
-test('without a coming version the owner branch is the base', () => {
-  const run = fakeGit({ 'origin/owner': 'old' }, { old: 3 })
-  assert.equal(nearestBase(['origin/owner', 'origin/owner-next'], run), 'old')
-})
-
-test('a push is compared with the last green commit, or its old head once that is gone', () => {
-  const run = fakeGit({ 'origin/owner': 'head' }, { green: 9, before: 1, head: 0 })
-  assert.equal(changeBase(['green', 'before'], 'owner', run), 'green')
-  assert.equal(changeBase(['dropped', 'before'], 'owner', run), 'before')
-})
-
-test('a push whose old commits are all gone has nothing to compare with', () => {
-  const run = fakeGit({ 'origin/owner': 'head' }, { head: 0 })
-  assert.equal(changeBase(['dropped', '0000000'], 'owner', run), null)
 })

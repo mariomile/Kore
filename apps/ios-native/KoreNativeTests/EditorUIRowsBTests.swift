@@ -368,20 +368,6 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertFalse(hidden(link, range(link, "_my_dir_")), "SYN-03: an address keeps its underscores")
     }
 
-    func testSYN27_everyRowEndsBeingATableWithItsHeader() {
-        let h = opened("words\n\n| b | c |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nlast")
-        defer { h.tearDown() }
-        let isTable = { (row: String) in (self.attribute(h, .koreCard, self.at(h, row)) as? CardPart)?.grid == true }
-        XCTAssertTrue(isTable("| 3"), "SYN-27: the last row is a table's")
-        h.caret(at(h, "| b"))
-        h.type("x")
-        for row in ["|---", "| 1", "| 3"] { XCTAssertFalse(isTable(row), "SYN-27: \(row) is words once the header is") }
-        h.backspace()
-        for row in ["| b", "|---", "| 1", "| 3"] { XCTAssertTrue(isTable(row), "SYN-27: \(row) is a table's again") }
-        h.view.textStorage.replaceCharacters(in: NSRange(location: at(h, " c |"), length: 0), with: "\n")
-        for row in ["|---", "| 1", "| 3"] { XCTAssertFalse(isTable(row), "SYN-27: \(row) is words once a newline cuts the header") }
-    }
-
     func testSHP16b_aDividerDrawsAHairlineAndShowsItsMarksOnTheCaretLine() {
         for mark in ["---", "* * *", "___"] {
             let h = opened("above\n\n\(mark)\n\nlast")

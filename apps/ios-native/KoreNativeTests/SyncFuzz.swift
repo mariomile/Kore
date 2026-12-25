@@ -64,11 +64,8 @@ actor FuzzCloud: CloudNotesAPI {
     /// Runs while a call is on its way: another hand at the same time.
     private var meanwhile: (@Sendable () -> Void)?
     private var fault: (inCalls: Int, Fault)?
-    /// Runs at every call: what the device has on disk as it asks.
-    private var onEveryCall: (@Sendable () -> Void)?
 
-    func arrange(meanwhile: (@Sendable () -> Void)?, fault: (inCalls: Int, Fault)?, onEveryCall: (@Sendable () -> Void)? = nil) {
-        self.onEveryCall = onEveryCall
+    func arrange(meanwhile: (@Sendable () -> Void)?, fault: (inCalls: Int, Fault)?) {
         self.meanwhile = meanwhile
         self.fault = fault
     }
@@ -78,7 +75,6 @@ actor FuzzCloud: CloudNotesAPI {
     }
 
     private func arrive() throws -> Fault? {
-        onEveryCall?()
         meanwhile?()
         meanwhile = nil
         guard let (calls, fault) = fault else { return nil }

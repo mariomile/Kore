@@ -11,23 +11,6 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
-    /// The words say which way a line runs, never its marker.
-    func testALineRunsTheWayItsWordsDo() {
-        for (line, isRightToLeft) in [("عربى", true), ("עברית 12", true), ("- [x] عربى", true), ("### 12 عربى", true), ("> - عربى a", true), ("😀 עברית", true),
-                                      ("Kore عربى", false), ("- é עברית", false), ("中文 عربى", false), ("- [x] ", false), ("12 ٣", false), ("", false)] {
-            XCTAssertEqual(NoteLine(at: 0, in: line as NSString).isRightToLeft, isRightToLeft, line)
-        }
-    }
-
-    /// Past what the page draws as a dot, a box or a title, in each kind of line.
-    func testWhereALinesWordsStart() {
-        for marked in ["‸Tide", "- ‸Tide", "\t- ‸Tide", "- [ ] ‸Tide", "12. ‸Tide", "## ‸Tide", "> ‸Tide", "> - ‸Tide", "- ‸", "‸***", "‸",
-                       "> [!note] ‸Tide", "> [!note]- ‸Tide", "> [!tip]‸", "> [!note] Tide\n> ‸Leo", "> Tide\n> ‸[!note] Leo"] {
-            let (text, caret) = NoteKeyCase.parse(marked)
-            XCTAssertEqual(NoteLine(at: caret.location, in: text as NSString).words, caret.location, marked.debugDescription)
-        }
-    }
-
     /// Indent and Outdent on the bar are lit exactly when `shifts` has something to move.
     func testCanShiftSaysWhatShiftsWouldDo() {
         let texts = ["Text\n\n# Title\n", "Text\n- a\n", "- a\n  - b\n", "Text\n  words set in\n", "```\n- code\n```\nText\n",
@@ -57,25 +40,20 @@ final class NoteKeysTests: XCTestCase {
         let cases: [(blocks: [String], step: Int, text: String, expect: String)] = [
             (["a", "  - b", "c"], 1, "- a\n  - b\n\nc\n", "  - a\n    - b\n\nc\n"),
             (["a", "Words", "last"], -1, "- a\n  - b\n\nWords\n\n  - last\n", "- a\n- b\n\nWords\n\n- last\n"),
-            (["set in"], -1, "- a\n  set in\n", "- a\n\nset in\n"),
-            (["b", "c"], 1, "- a\n\nb\n\nc\n\nd\n", "- a\n\n  b\n\n  c\n\nd\n"),
-            (["b"], 1, "1. a\n\nb\n\n2. c\n", "1. a\n\n   b\n\n2. c\n"),
-            (["b"], -1, "1. a\n\n   b\n\n2. c\n", "1. a\n\nb\n\n2. c\n"),
-            (["b"], 1, "a\n\nb\n", "a\n\nb\n"),
-            (["b", "- c"], 1, "- a\n\nb\n- c\n", "- a\n\nb\n  - c\n"),
+            (["set in"], -1, "- a\n  set in\n", "- a\nset in\n"),
             (["```", "  - b"], -1, "```\n  code\n```\n- a\n  - b\n", "```\n  code\n```\n- a\n- b\n"),
         ]
         for (blocks, step, text, expect) in cases {
             let note = text as NSString, unit = BlockModel.indentUnit(note), fences = BlockModel.fences(in: note)
             let ranges = blocks.map { BlockModel.block(at: note.lineRange(for: NSRange(location: note.range(of: $0).location, length: 0)), in: note, fences: fences) }
-            let edits = BlockOps.steps(of: ranges, by: step, unit: unit, in: note, fences: fences).edits
+            let edits = BlockOps.movable(ranges, by: step, in: note, fences: fences).flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: note) }
             let whole = BlockOps.merged(edits, in: note)
             XCTAssertEqual(whole.map { note.replacingCharacters(in: $0.range, with: $0.replacement) } ?? text, expect, "\(blocks) by \(step)")
         }
     }
 
     /// A step out takes back a step in, over the whole note, as often as it is
-    /// pressed: by the bar (`shifts`) and over blocks (`steps`).
+    /// pressed: by the bar (`shifts`) and over blocks (`movable`).
     func testOutdentTakesEveryIndentBack() {
         let texts = ["Words\n- a\n- b\n", "- a\n  - b\n- c", "- p\n    - a\n", "- a\n\n    - b\n", "- p\n  - a\n    - b\n", "- a\n\t- b\n",
                      "1. one\n2. two\n\n- - -\n* * *\n", "# T\n\n    let x\n\n- a\n",
@@ -108,7 +86,7 @@ final class NoteKeysTests: XCTestCase {
         let start = Date()
         let moved = stepped(text, by: 1, isBlocks: true)
         XCTAssertTrue(moved.hasSuffix("  4000. item\n"))
-        let note = moved as NSString, starts = BlockOps.steps(of: [NSRange(location: 0, length: note.length)], by: 1, unit: "  ", in: note, fences: []).blocks.map(\.location)
+        let note = moved as NSString, starts = BlockOps.movable([NSRange(location: 0, length: note.length)], by: 1, in: note, fences: []).map(\.location)
         XCTAssertEqual(starts.count, 4000)
         XCTAssertTrue(BlockOps.renumbered(around: starts, in: note).isEmpty)
         XCTAssertLessThan(Date().timeIntervalSince(start), 3)
@@ -120,7 +98,7 @@ final class NoteKeysTests: XCTestCase {
             ?? BlockModel.blocks(in: all, of: note) { line in
                 BlockModel.isBlank(note.substring(with: line)) ? nil : BlockModel.block(at: line, in: note, fences: fences, walks: walks)
             }
-        let edits = isBlocks ? BlockOps.steps(of: blocks, by: step, unit: unit, in: note, fences: fences).edits
+        let edits = isBlocks ? BlockOps.movable(blocks, by: step, in: note, fences: fences).flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: note) }
             : BlockOps.shifts(of: all, by: step, unit: unit, in: note, fences: fences) ?? []
         return BlockOps.merged(edits, in: note).map { note.replacingCharacters(in: $0.range, with: $0.replacement) } ?? text
     }
@@ -131,13 +109,11 @@ final class NoteKeysTests: XCTestCase {
         for text in KeyedNote.pairs {
             for caret in 0...(text as NSString).length {
                 let start = KeyedNote(text: text, caret: caret)
-                for key in [NoteKeyCase.Key.enter, .lineBreak, .backspace, .forwardDelete, .tab, .backtab, .numbers, .type(" ")] {
+                for key in [NoteKeyCase.Key.enter, .lineBreak, .backspace, .forwardDelete, .tab, .backtab, .type(" ")] {
                     var note = start
                     note.press(key)
                     let story = "\(key) in \(start.marked.debugDescription) gave \(note.marked.debugDescription)"
                     XCTAssertLessThanOrEqual(NSMaxRange(note.selection), (note.text as NSString).length, story)
-                    // A to-do that gets a number gives up its box.
-                    guard key != .numbers else { XCTAssertEqual(note.unboxed, start.unboxed, story); continue }
                     let gone = start.words.count - note.words.count
                     let mayDelete = key == .backspace || key == .forwardDelete
                     XCTAssertTrue(gone == 0 && note.words == start.words || mayDelete && gone == 1, story)
@@ -204,7 +180,7 @@ struct KeyedNote {
     /// Every pair of block kinds, none, one or two empty lines between them.
     static let pairs: [String] = {
         let kinds = ["abc", "- abc", "- a\n  - b", "- [x] abc", "1. abc\n2. d", "1. a\n  1. b\n2. c", "## abc", "> abc", "> [!note] T\n> b", "> - a\n> - b",
-                     "```\nx\n- y\n```", "| a | b |\n|---|---|\n| 1 | 2 |", "***", "+ a\n  - b", "- a\n\n  bc", "1. a\n\n   b\n\n2. c", "- ", "## ", "> "]
+                     "```\nx\n- y\n```", "| a | b |\n|---|---|\n| 1 | 2 |", "***", "+ a\n  - b", "- ", "## ", "> "]
         return kinds.flatMap { above in
             (0...2).map { above + String(repeating: "\n", count: $0) }
                 + kinds.flatMap { below in (1...3).map { above + String(repeating: "\n", count: $0) + below } }
@@ -213,7 +189,6 @@ struct KeyedNote {
 
     /// The letters written, all marks and list numbers aside.
     var words: String { text.filter { $0.isLetter } }
-    var unboxed: String { text.replacingOccurrences(of: "[x] ", with: "").filter { $0.isLetter } }
 
     /// The lines that are a table's row, bar to bar.
     var wholeRows: Int { text.components(separatedBy: "\n").filter { $0.hasPrefix("|") && $0.hasSuffix("|") }.count }
@@ -267,7 +242,6 @@ extension NoteKeyCase.Key {
         case .lineBreak: .lineBreak
         case .tab: .tab
         case .backtab: .backtab
-        case .numbers: .numbered
         case .backspace, .forwardDelete: .delete(range)
         case .type(let typed): .type(typed)
         case .pick(let command): .pick(command.pick(today: "2026-12-24", now: "9:41")!, over: range)

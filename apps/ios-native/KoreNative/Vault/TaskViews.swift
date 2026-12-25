@@ -360,7 +360,7 @@ extension TaskView {
 extension Vault {
     /// Where a task sits in `source` now: by offset while that line still
     /// holds it, else the one task with the same line; anything else is stale.
-    func offset(of task: TaskItem, in source: String) throws -> Int {
+    private func offset(of task: TaskItem, in source: String) throws -> Int {
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
         if found.contains(where: { $0.offset == task.offset && $0.raw == task.raw }) { return task.offset }
         let matches = found.filter { $0.raw == task.raw }
@@ -421,10 +421,7 @@ extension Vault {
     /// Adds a new open task as the last line of `path`, creating the note
     /// (a day's daily) when there is none.
     func addTask(words: String, due: Date?, time: String?, priority: Int, to path: String) throws {
-        // With no day picked, one linked in the words stays the due date.
-        let linked = due == nil ? TaskDates.dueStamp(words) : nil
-        let day = due ?? linked.flatMap { TaskDates.iso.date(from: $0.date) }
-        try append(Self.taskLine(marker: "- [ ]", words: words, due: day, time: time ?? linked?.time, priority: priority), to: path)
+        try append(Self.taskLine(marker: "- [ ]", words: words, due: due, time: time, priority: priority), to: path)
     }
 }
 

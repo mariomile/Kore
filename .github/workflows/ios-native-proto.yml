@@ -23,16 +23,12 @@ on:
       [
         'apps/ios-native/**',
         'scripts/native-ci-plan.mjs',
-        'scripts/native-ci-since.sh',
         'scripts/whats-new.py',
         'scripts/native-motion*.mjs',
         '.github/workflows/ios-native-proto.yml',
       ]
   workflow_dispatch:
     inputs:
-      runner:
-        description: Runner label, to try another Mac than GitHub's
-        default: xcode-27
       flows:
         description: Flow classes (KoreNativeUITests) to add to the smoke and changed ones
         default: ''
@@ -55,6 +51,9 @@ on:
         description: Every unit suite, every flow in light and dark, and the screens
         type: boolean
         default: false
+      runner:
+        description: Runner label, to try another Mac than GitHub's
+        default: xcode-27
       again:
         description: Only the smoke tests and the ones asked for, to run a branch's red ones again
         type: boolean
@@ -67,7 +66,7 @@ on:
 # newest push waits for it. On a feature branch only the newest run matters.
 # Full passes queue apart, or a push would replace the nightly one that waits.
 concurrency:
-  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}-${{ inputs.runner || 'xcode-27' }}
+  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}-${{ inputs.runner || 'xcode-27' }}-${{ github.run_id }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' }}
 
 permissions:
@@ -94,7 +93,6 @@ jobs:
       actions: read
       contents: read
     outputs:
-      owed: ${{ steps.tests.outputs.owed }}
       full: ${{ steps.tests.outputs.full }}
       scope: ${{ steps.tests.outputs.scope }}
       flows: ${{ steps.tests.outputs.flows }}
@@ -142,16 +140,25 @@ jobs:
           FLOWS: ${{ inputs.flows }}
           SUITES: ${{ inputs.suites }}
           AGAIN: ${{ inputs.again }}
+          EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
           node --test scripts/native-ci-plan.test.mjs
-          since=$(scripts/native-ci-since.sh ios-native-proto.yml)
+          # A push owes the tests of everything since the last green push, the
+          # pushes that waited and were replaced included.
+          since=
+          if [ "$EVENT" = push ]; then
+            since=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios-native-proto.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // ""')
+            # That run's commit can be gone from the history: then this push alone.
+            git merge-base --is-ancestor "$since" HEAD 2>/dev/null || since=$BEFORE
+          fi
           [ "$AGAIN" != true ] || since=$(git rev-parse HEAD)
           pick() {
             node scripts/native-ci-plan.mjs --name "$1" --tests "apps/ios-native/$2" --smoke "$3" --ask "$4" \
-              --app apps/ios-native \
+              --app "apps/ios-native/KoreNative apps/ios-native/KoreShare apps/ios-native/KoreWidgets" \
               --owner "$OWNER_BRANCH" --full "$FULL" --since "$since" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
           }
           pick flows KoreNativeUITests "$SMOKE_FLOWS" "$FLOWS"
@@ -160,20 +167,19 @@ jobs:
   iphone:
     name: iphone (${{ matrix.part }})
     needs: plan
-    if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
-    runs-on: ${{ contains(matrix.part, 'dark') && inputs.dark_runner || inputs.runner || 'xcode-27' }}
+    runs-on: ${{ matrix.part == 'reach, light' && 'nscloud-macos-goldengate-arm64-6x14' || 'xcode-27' }}
     # A push on the owner branch owes the tests of every merge since its last green one.
     timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 200 }}
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || inputs.dark && '["scoped, light", "scoped, dark"]' || '["scoped, light"]') }}
+        part: ["reach, light", "gate screens, dark", "gate editor, light"]
     defaults:
       run:
         working-directory: apps/ios-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
-      CONFIGURATION: ${{ inputs.release && 'Release' || 'Debug' }}
+      CONFIGURATION: ${{ 'Release' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -184,7 +190,7 @@ jobs:
       - name: Build the app and its tests
         run: |
           set -o pipefail
-          for scheme in KoreNativeUnit KoreNative; do
+          for scheme in KoreNative; do
             xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
               -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
@@ -207,9 +213,27 @@ jobs:
         env:
           FLOWS: ${{ needs.plan.outputs.flows }}
           SCHEME: ${{ contains(matrix.part, 'dark') && 'dark' || 'light' }}
+          PART: ${{ matrix.part }}
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          if [ "$FULL" = true ]; then ci/flows.sh "$SCHEME" all; else ci/flows.sh "$SCHEME" $FLOWS; fi
+          case "$PART" in
+          reach*)
+            ok=0
+            ci/flows.sh light LongSelectionFlowTests ReachTests && echo "TOGETHER GREEN" || { ok=1; echo "TOGETHER RED"; }
+            cp flows-ci-light.log together.log
+            for f in shots/*; do mv "$f" "shots/together-$(basename "$f")"; done
+            ci/flows.sh light ReachTests && echo "ALONE GREEN" || { ok=1; echo "ALONE RED"; }
+            cp flows-ci-light.log alone.log
+            for log in together alone; do
+              echo "=== $log"
+              grep -aE "\[reach\] .* (last|container) " $log.log || true
+              echo "=== $log, ai-in-kore whole"
+              awk '/\[reach\] ai-in-kore.* last /{on=1} on{print} /\[reach\] ai-in-kore.* END/{on=0}' $log.log
+            done
+            exit $ok ;;
+          *screens*) ci/flows.sh dark DailyScreenTests KeptNotesTests BlockZoomFlowTests LongSelectionFlowTests SelectionTests/testASwipeOnADaySelectsWithTheKeyboardDown SelectionTests/testASwipeOnALongDaySelectsWhileTyping CaretTests/testATapPlacesTheCaretOnce CaretTests/testATapInALongNoteKeepsItsPlace PropertiesFoldTests/testWideValuesStayOnThePage ;;
+          *) ci/flows.sh light SelectionTests GesturesTests BlockTests EditorGestureATests ;;
+          esac
       - name: Screens, light and dark
         if: matrix.part == 'full, unit' || (matrix.part == 'scoped, light' && inputs.shots)
         run: ci/shots.sh

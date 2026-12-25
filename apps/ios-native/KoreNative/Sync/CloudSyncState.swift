@@ -15,9 +15,6 @@ final class CloudSyncState {
         var version: Int
         /// The file's mtime (ms) when it last held the agreed text; 0 unknown.
         var modifiedMs: Int64
-        /// True while Kore Cloud holds no note here: it was deleted there at
-        /// `version` and stays on this device. Optional: older indexes have none.
-        var isGone: Bool?
     }
 
     /// An agreed note: its version, mtime and text.
@@ -161,13 +158,6 @@ final class CloudSyncState {
         save()
     }
 
-    /// Whether this device sent a deletion of `path` since it last agreed on
-    /// a text, and doesn't know yet if Kore Cloud took it.
-    func isLeaving(_ path: String) -> Bool {
-        guard let deleted = index.leaving?[path], let entry = entry(path) else { return false }
-        return deleted >= entry.version
-    }
-
     /// Kore Cloud answered for `path`: what comes from now on is no echo.
     func deletionAnswered(_ path: String) {
         guard index.leaving?[path] != nil else { return }
@@ -186,10 +176,7 @@ final class CloudSyncState {
     /// Whether the deletion that made `version` is the one this device sent.
     func hasDeleted(_ path: String, at version: Int) -> Bool { index.leaving?[path].map { $0 + 1 == version } ?? false }
 
-    /// A check that finds nothing new brings the same cursor back, every few
-    /// seconds: the record of every note is not written again for it.
     func setCursor(_ seq: Int) {
-        guard seq != index.cursor else { return }
         index.cursor = seq
         dirty = true
     }
@@ -201,18 +188,6 @@ final class CloudSyncState {
         index.notes[path] = Entry(version: version, modifiedMs: modifiedMs)
         dirty = true
     }
-
-    /// Kore Cloud deleted `path` at `version` and the note here stays. The
-    /// text last agreed on is still where both come from, and no longer a
-    /// text Kore Cloud holds: with an edit taken out again, the note here says
-    /// the same and still has to go up.
-    func rememberGone(_ path: String, version: Int) throws {
-        try remember(path, version: version, source: synced(path)?.source ?? "", modifiedMs: 0)
-        index.notes[path]?.isGone = true
-    }
-
-    /// Whether Kore Cloud holds no note at `path`, which this device keeps.
-    func isGone(_ path: String) -> Bool { entry(path)?.isGone ?? false }
 
     /// Keeps a change to apply once its file can be read (a newer one for the same note replaces it).
     func deferChange(_ change: CloudChange) {

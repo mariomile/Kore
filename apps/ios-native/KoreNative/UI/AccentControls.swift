@@ -14,7 +14,7 @@ extension ToggleStyle where Self == KoreSwitchStyle {
     /// Every switch in the app wears it, inside a menu apart (a tick there).
     static var kore: KoreSwitchStyle {
         KoreSwitchStyle(fill: Color(token: Tokens.accentFill), darkKnob: Appearance.isNeutral ? Color(token: Tokens.surface) : nil,
-                        flipped: { Haptics.selection() })
+                        size: { _ in KoreSwitchStyle.systemSize }, flipped: { Haptics.selection() })
     }
     /// The switch alone, for a row that shows the words itself.
     static var koreBare: KoreSwitchStyle {
@@ -22,4 +22,8 @@ extension ToggleStyle where Self == KoreSwitchStyle {
         style.isBare = true
         return style
     }
+}
+
+private extension KoreSwitchStyle {
+    @MainActor static let systemSize = UISwitch().intrinsicContentSize
 }

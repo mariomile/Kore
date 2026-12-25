@@ -241,7 +241,7 @@ final class ChatController {
         var system = ChatSettings.systemPrompt(today: today, onDevice: model.onDevice, memory: memoryKit)
         // The active personality's soul and the agents' shared memory
         // (agents/). The on-device model's small window keeps only its brief.
-        let agent = model.onDevice ? [] : AgentProfiles.promptLines(vault: vault, profile: AgentProfiles.active(vault), canEdit: model.host?.canEdit ?? true, memoryKit: memoryKit)
+        let agent = model.onDevice ? [] : AgentProfiles.promptLines(vault: vault, profile: AgentProfiles.active(vault), canEdit: true, memoryKit: memoryKit)
         if !agent.isEmpty { system += "\n" + agent.joined(separator: "\n") }
         if !instructions.isEmpty { system += "\n" + instructions }
         if DemoEngine.on {

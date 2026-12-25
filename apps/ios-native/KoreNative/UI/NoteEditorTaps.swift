@@ -503,11 +503,15 @@ extension NoteEditor.Coordinator {
         // The tag lives in the new note's Type field, never as a body line.
         _ = try? tools.edit(created) { NoteText.settingProperty($0, key: "tags", value: .list([tag])) }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
-        let linked = converted.link(to: created)
-        view.edit(line, linked.line)
+        // A name already taken got a numbered file: the link names the file.
+        let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension
+        let free = stem == Vault.slug(converted.title) || stem == Vault.titleStem(converted.title)
+        let target = free ? converted.title : stem
+        let replacement = free ? converted.replacement : converted.replacement.replacingOccurrences(of: "[[\(converted.title)]]", with: "[[\(stem)|\(converted.title)]]")
+        view.edit(line, replacement)
         Haptics.notify(.success)
         flush()
-        onOpenLink(linked.target)
+        onOpenLink(target)
     }
 
     /// The `- `, or `- [ ] `, the line at `offset` starts with, its indent included.

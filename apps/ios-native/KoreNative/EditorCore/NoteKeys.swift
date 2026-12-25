@@ -20,8 +20,6 @@ enum NoteKeys {
         case delete(NSRange)
         case tab
         case backtab
-        /// Numbered list, from the bar or its shortcut.
-        case numbered
         /// A pick of the slash menu, over the `/query` that found it.
         case pick(NotePick, over: NSRange)
     }
@@ -80,7 +78,6 @@ enum NoteKeys {
         case .delete(let range): draft.delete(range)
         case .tab: draft.tab(back: false)
         case .backtab: draft.tab(back: true)
-        case .numbered: draft.number()
         case .pick(let pick, let query): draft.pick(pick, over: query)
         }
         return isDone ? (draft.outcome, draft.numbers, draft.text) : nil
@@ -97,7 +94,6 @@ private struct Draft {
     private let undoable: NoteKeys.Substitution?
     private let ownUnit: String?
     private var isCounted = false
-    private var isShifted = false
     private(set) var outcome: NoteKeys.Outcome
 
     init(_ page: NoteKeys.Page) {
@@ -135,7 +131,7 @@ private struct Draft {
         guard isCounted else { return [] }
         let lists = selection.length == 0 ? [caret]
             : BlockOps.items(in: text.lineRange(for: selection), of: text, fences: BlockModel.fences(in: text)).map(\.location)
-        return BlockOps.renumbered(around: lists, after: isShifted ? .shifted : .written, in: text).map { Edit(range: $0.range, text: $0.number, caret: $0.range.location) }
+        return BlockOps.renumbered(around: lists, in: text).map { Edit(range: $0.range, text: $0.number, caret: $0.range.location) }
     }
 
     // MARK: Return
@@ -153,7 +149,7 @@ private struct Draft {
             select(NSRange(location: line.end, length: 0))
             line = NoteLine(at: caret, in: text)
         }
-        if !line.isLiteral, leaveTable(line) || moveHeadingDown(line) || leaveHeading(line) || nextItem(line) || nextItemText(line) { return true }
+        if !line.isLiteral, leaveTable(line) || leaveHeading(line) || nextItem(line) { return true }
         apply(BlockGaps.returning(at: caret, in: text))
         return true
     }
@@ -188,20 +184,6 @@ private struct Draft {
         return true
     }
 
-    /// Before a heading's first word the whole heading goes down, a line of
-    /// words above it. Cut there, the title of a note was left empty.
-    private mutating func moveHeadingDown(_ line: NoteLine) -> Bool {
-        guard let marker = line.heading, caret <= NSMaxRange(marker), line.end > NSMaxRange(marker) else { return false }
-        pushDown(line)
-        return true
-    }
-
-    /// An empty line in the place of `line`, which goes down whole, the caret with it.
-    private mutating func pushDown(_ line: NoteLine) {
-        let edit = BlockGaps.returning(at: line.range.location, in: text)
-        apply(Edit(range: edit.range, text: edit.text, caret: edit.caret + caret - line.range.location))
-    }
-
     private mutating func leaveHeading(_ line: NoteLine) -> Bool {
         guard caret == line.end, let marker = line.heading, caret >= NSMaxRange(marker) else { return false }
         if line.end == NSMaxRange(marker) {
@@ -229,20 +211,6 @@ private struct Draft {
         return true
     }
 
-    /// In an item's text: a line more of it, or one level out of an empty one.
-    private mutating func nextItemText(_ line: NoteLine) -> Bool {
-        guard let own = ItemText(line, in: text) else { return false }
-        if own.isEmpty {
-            apply(BlockGaps.emptying(own.lead, marker: true, in: text))
-            write(own.outer, over: selection)
-        } else if caret <= NSMaxRange(own.lead) {
-            pushDown(line)
-        } else {
-            apply(BlockGaps.returning(at: caret, in: text, lead: text.substring(with: own.lead)))
-        }
-        return true
-    }
-
     /// Out of `item` one level: a nested one lifts, the outermost loses its marker.
     private mutating func leave(_ item: NoteLine.Item) {
         if item.isNested { shift(item, by: -1) } else { apply(BlockGaps.emptying(item.own, marker: true, in: text)) }
@@ -251,7 +219,6 @@ private struct Draft {
     mutating func lineBreak() -> Bool {
         if selection.length > 0 { write("", over: selection) }
         let line = NoteLine(at: caret, in: text)
-        if !line.isLiteral, moveHeadingDown(line) { return true }
         let isInItem = line.item.map { caret >= NSMaxRange($0.marker) } ?? false
         let lead = isInItem && !line.isLiteral ? line.item?.hang ?? "" : line.indent(upTo: caret)
         write("\n" + lead, over: selection)
@@ -264,23 +231,7 @@ private struct Draft {
         let joined = selection.length > 0 ? nil : BlockGaps.change(selection, typing: typed, selection: selection, in: text)
         if let joined { apply(joined) }
         guard typed == " " || typed == "\t", selection.length == 0 else { return joined != nil }
-        let isSubstituted = substitute(TypingRules.afterSpace, typing: joined == nil ? typed : "")
-        if !isSubstituted, joined == nil {
-            // The space that ends a number's marker makes an item, which counts.
-            guard typed == " ", endsNumber(at: caret) else { return false }
-            write(typed, over: selection)
-        }
-        isCounted = NoteLine(at: caret, in: text).item.map { $0.kind != .quote && NSMaxRange($0.marker) == caret } ?? false
-        if isCounted { settle() }
-        return true
-    }
-
-    /// Whether a line's `1.` ends at `place`, with nothing before it.
-    private func endsNumber(at place: Int) -> Bool {
-        let start = text.lineRange(for: NSRange(location: place, length: 0)).location
-        let typed = NSRange(location: start, length: place - start)
-        return typed.length <= 40 && text.range(of: #"^[ \t]*\d+\.$"#, options: .regularExpression, range: typed).location != NSNotFound
-            && !NoteLine(at: place, in: text).isLiteral
+        return substitute(TypingRules.afterSpace, typing: joined == nil ? typed : "") || joined != nil
     }
 
     /// One of the typing rules on the caret's line, with `typed` at its end;
@@ -368,7 +319,6 @@ private struct Draft {
             isCounted = true
             return true
         }
-        if line.indent(upTo: caret).utf16.count == caret - line.range.location, let own = ItemText(line, in: text), backspace(own) { return true }
         switch text.substring(with: range) {
         case "\n": return staysApart(range) || joinBlock(over: range, line)
         // Never a table's pipe: at a cell's start the caret only moves.
@@ -377,42 +327,6 @@ private struct Draft {
             return true
         default: return false
         }
-    }
-
-    /// At the start of an item's text: up to the words above, as at the margin.
-    /// The item's last text, apart from them, comes out of it.
-    private mutating func backspace(_ own: ItemText) -> Bool {
-        let newline = newline(before: own.line.location), above = text.lineRange(for: newline)
-        let isApart = BlockGaps.isBlank(text, above)
-        // An empty line above goes first.
-        if isApart, !BlockGaps.isBreak(above, in: text) {
-            apply(Edit(range: above, text: "", caret: caret - above.length))
-            return true
-        }
-        let end = isApart ? self.newline(before: above.location).location : newline.location
-        let block = text.lineRange(for: NSRange(location: end, length: 0))
-        if !own.isEmpty, isApart && own.isLast || BlockModel.atom(at: block, in: text) != nil {
-            step(own.out())
-            return true
-        }
-        apply(Edit(range: own.lead, text: "", caret: own.line.location))
-        if !delete(newline) { write("", over: newline) }
-        return true
-    }
-
-    /// What ends the line above the one that starts at `start`, a Windows one whole.
-    private func newline(before start: Int) -> NSRange {
-        let length = start > 1 && text.character(at: start - 2) == 13 ? 2 : 1
-        return NSRange(location: start - length, length: length)
-    }
-
-    /// `edits`, in text order, as one, and the selection moved with its words.
-    private mutating func step(_ edits: [BlockOps.Edit]) {
-        guard let whole = BlockOps.merged(edits, in: text) else { return }
-        let start = BlockOps.moved(selection.location + 1, by: edits) - 1, end = BlockOps.moved(NSMaxRange(selection) + 1, by: edits) - 1
-        apply(Edit(range: whole.range, text: whole.replacement, caret: start))
-        select(NSRange(location: start, length: end - start))
-        isCounted = true
     }
 
     /// At the start of `line`, over the newline at `range` and a break above
@@ -444,115 +358,6 @@ private struct Draft {
         return protected.fences.contains { NSMaxRange($0) == caret }
     }
 
-    // MARK: Numbered list
-
-    /// The lines the selection reaches become items that count, or lose their
-    /// numbers when all have one. Never code, the properties, a table or a page.
-    mutating func number() -> Bool {
-        let isOneLine = !text.substring(with: selection).contains("\n")
-        let reached = numberable(isOneLine: isOneLine), walks = LazyWalks()
-        guard let first = reached.first else { return true }
-        // The text of an item that is selected too stays its text.
-        let lines = reached.filter { line in
-            BlockModel.isItem(text.substring(with: line)) || (BlockModel.item(over: line, in: text, walks: walks)?.location ?? -1) < first.location
-        }
-        let isOff = lines.allSatisfy { NoteLine($0, in: text).item?.kind == .number }
-        if let typed = BlockOps.typedNumbers(reached, in: text) {
-            isOneLine ? retype(typed) : move(selectedLines, by: typed)
-            isCounted = true
-        } else if isOneLine {
-            guard let edit = isOff ? unnumbering(first) : numbering(first) else { return true }
-            let end = NSMaxRange(selection) + (edit.text as NSString).length - edit.range.length, isCaret = selection.length == 0
-            apply(edit)
-            if !isCaret { select(NSRange(location: caret, length: max(0, end - caret))) }
-            isCounted = true
-            settle()
-        } else {
-            let start = BlockGaps.nextNumber(on: first, in: text)
-            move(selectedLines, by: lines.enumerated().compactMap { index, line in
-                if isOff { return unnumbering(line).map { ($0.range, $0.text) } }
-                guard NoteLine(line, in: text).item?.kind != .number else { return nil }
-                let prefix = "\(start + index). "
-                let retyped = TypedNumber(line, in: text).map { ($0.head, $0.lead + prefix + $0.opener) } ?? BlockOps.retyped(line, prefix: prefix, in: text)
-                let marked = BlockGaps.marking(retyped.0, with: retyped.1, in: text)
-                return (marked.range, marked.text)
-            })
-            settle()
-        }
-        return true
-    }
-
-    /// All of the selection's lines; one it ends at the start of is not.
-    private var selectedLines: NSRange {
-        let end = NSMaxRange(selection), endsAtStart = end > selection.location && text.character(at: end - 1) == 10
-        return text.lineRange(for: NSRange(location: selection.location, length: selection.length - (endsAtStart ? 1 : 0)))
-    }
-
-    /// The selected lines a number can go on: of several, those with words.
-    private func numberable(isOneLine: Bool) -> [NSRange] {
-        if isOneLine {
-            let line = NoteLine(at: caret, in: text)
-            return line.isLiteral || EmbedSyntax.pageId(text.substring(with: line.range)) != nil ? [] : [line.range]
-        }
-        let lines = selectedLines, protected = BlockModel.protectedRanges(text), walks = LazyWalks()
-        // (Of an open page only the title stays as it is.)
-        let pages = PageBlocks.all(in: text, skipping: protected).filter { NSLocationInRange($0.line.location, lines) }
-        let kept = protected.fences + [protected.frontmatter].compactMap { $0 } + pages.map(\.block)
-        return BlockModel.blocks(in: lines, of: text) { line in
-            BlockGaps.isBlank(text, line) || kept.contains { NSLocationInRange(line.location, $0) }
-                || BlockModel.whole(at: line, in: text, fences: protected.fences, walks: walks) != nil ? nil : line
-        }
-    }
-
-    private func numbering(_ line: NSRange) -> Edit? {
-        guard BlockGaps.isBlank(text, line) else { return NotePick.number.edit(at: caret, in: text) }
-        let retyped = BlockOps.retyped(line, prefix: "\(BlockGaps.nextNumber(on: line, in: text)). ", in: text)
-        return BlockGaps.retyping(retyped.range, with: retyped.replacement, caret: caret, in: text)
-    }
-
-    private func unnumbering(_ line: NSRange) -> Edit? {
-        guard let item = NoteLine(line, in: text).item else { return nil }
-        return BlockGaps.retyping(NSUnionRange(item.indent, item.own), with: text.substring(with: item.indent), caret: caret, in: text)
-    }
-
-    /// `edits`, in text order, as one; the selection stays in the words, after
-    /// the marker a line got.
-    private mutating func retype(_ edits: [BlockOps.Edit]) {
-        guard let whole = BlockOps.merged(edits, in: text) else { return }
-        let places = [selection.location, NSMaxRange(selection)].map { place in
-            let head = edits.last { $0.range.location <= place && place <= NSMaxRange($0.range) }
-            return head.map { BlockOps.moved($0.range.location, by: edits) + ($0.replacement as NSString).length } ?? BlockOps.moved(place, by: edits)
-        }
-        apply(Edit(range: whole.range, text: whole.replacement, caret: places[0]))
-        select(NSRange(location: places[0], length: places[1] - places[0]))
-    }
-
-    /// `edits` as one, all of `lines` selected.
-    private mutating func move(_ lines: NSRange, by edits: [BlockOps.Edit]) {
-        guard let whole = BlockOps.merged(edits, in: text) else { return }
-        let hasNewline = text.substring(with: lines).hasSuffix("\n")
-        let end = BlockOps.moved(NSMaxRange(lines), by: edits) - (hasNewline ? 1 : 0)
-        // (The break over the first line can go too.)
-        let start = min(lines.location, whole.range.location)
-        apply(Edit(range: whole.range, text: whole.replacement, caret: start))
-        select(NSRange(location: start, length: end - start))
-        isCounted = true
-    }
-
-    /// A number takes more room than a dot: the text of each numbered item
-    /// selected stays under its words. Under several of them it goes in for each.
-    private mutating func settle() {
-        let fences = BlockModel.fences(in: text)
-        var gains: [Int: String] = [:]
-        for line in BlockModel.blocks(in: selectedLines, of: text, block: { $0 }) {
-            guard let item = NoteLine(line, in: text).item, item.kind == .number, !item.isQuoted, let width = BlockModel.width(ofLine: line, in: text) else { continue }
-            for edit in BlockOps.settled(under: line, inset: width + item.own.length, in: text, fences: fences) {
-                gains[edit.range.location, default: ""] += edit.replacement
-            }
-        }
-        step(gains.sorted { $0.key < $1.key }.map { (NSRange(location: $0.key, length: 0), $0.value) })
-    }
-
     // MARK: The slash menu
 
     mutating func pick(_ pick: NotePick, over query: NSRange) -> Bool {
@@ -560,9 +365,7 @@ private struct Draft {
         guard let edit = pick.edit(at: caret, in: text) else { return true }
         apply(edit)
         switch pick {
-        case .marker, .number:
-            isCounted = true
-            settle()
+        case .marker, .number: isCounted = true
         case .block(let block):
             if case .selecting(let words) = block.caret { select(NSRange(location: caret, length: words.length)) }
             if block.caret == .under { apply(BlockGaps.returning(at: caret, in: text)) }
@@ -573,8 +376,7 @@ private struct Draft {
 
     // MARK: Tab
 
-    /// A list item sinks under the one above or lifts, with what is under it,
-    /// and words go into the item above or come out;
+    /// A list item sinks under the one above or lifts, with what is under it;
     /// code takes or gives a tab, a table goes cell to cell; anywhere else
     /// nothing, never a stray tab in the words.
     mutating func tab(back: Bool) -> Bool {
@@ -593,8 +395,6 @@ private struct Draft {
             // A selection that began in the indentation gone is shorter by it.
             let moved = BlockModel.line(at: line.range.location, in: text).length - line.range.length
             select(NSRange(location: caret, length: max(0, end + moved - caret)))
-        } else if case let lines = text.lineRange(for: selection), let moves = ItemText.step(lines, back: back, in: text) {
-            if isOneLine { step(moves) } else { move(lines, by: moves) }
         }
         return true
     }
@@ -629,7 +429,6 @@ private struct Draft {
 
     /// The item and what is under it, one level in or out; in a quote its line alone.
     private mutating func shift(_ item: NoteLine.Item, by step: Int) {
-        isShifted = true
         if item.isQuoted {
             let isTab = item.indent.length > 0 && text.character(at: item.indent.location) == 9
             let out = isTab ? 1 : min(2, item.indent.length)
@@ -648,8 +447,12 @@ private struct Draft {
     private mutating func shiftLines(back: Bool) -> Bool {
         let lines = text.lineRange(for: selection)
         guard let shifts = BlockOps.shifts(of: lines, by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)) else { return false }
-        move(lines, by: shifts)
-        isShifted = true
+        guard let whole = BlockOps.merged(shifts, in: text) else { return true }
+        let hasNewline = text.substring(with: lines).hasSuffix("\n")
+        let end = BlockOps.moved(NSMaxRange(lines), by: shifts) - (hasNewline ? 1 : 0)
+        apply(Edit(range: whole.range, text: whole.replacement, caret: lines.location))
+        select(NSRange(location: lines.location, length: end - lines.location))
+        isCounted = true
         return true
     }
 }

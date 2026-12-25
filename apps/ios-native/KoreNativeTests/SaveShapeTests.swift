@@ -17,11 +17,7 @@ final class SaveShapeTests: XCTestCase {
     }
 
     private func store(_ notes: [String: String]) async throws -> VaultStore {
-        for (path, text) in notes {
-            let file = root.appendingPathComponent(path)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try text.write(to: file, atomically: true, encoding: .utf8)
-        }
+        for (path, text) in notes { try text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8) }
         let store = VaultStore(vault: Vault(root: root), id: root.lastPathComponent)
         await store.load()
         return store
@@ -54,28 +50,6 @@ final class SaveShapeTests: XCTestCase {
         XCTAssertEqual(store.revision, before + 1, "a ticked task")
         store.didSave(path: "B.md", text: "# B\n")
         XCTAssertEqual(store.notes.map(\.path), ["B.md", "A.md"])
-    }
-
-    /// Looking at the folder again and finding nothing new redraws no list.
-    func testAListingWithNoNewsLeavesListsAlone() async throws {
-        let first = try await store(["A.md": "---\naliases: [Ada]\n---\n# A\n", "B.md": "# B\n", "daily/2026-01-02.md": "# Day\n"])
-        let listed = (first.notes, first.days)
-        XCTAssertEqual(listed.1.map(\.path), ["daily/2026-01-02.md"])
-        // The next launch: the list it closed with, then the check of the folder.
-        let store = VaultStore(vault: Vault(root: root), id: root.lastPathComponent)
-        await store.showStored()
-        _ = store.daily
-        let seen = store.notesVersion, layout = store.layoutVersion
-        await store.load()
-        XCTAssertEqual(store.notesVersion, seen)
-        XCTAssertEqual(store.layoutVersion, layout)
-        XCTAssertEqual(store.notes, listed.0)
-        XCTAssertEqual(store.days, listed.1)
-
-        try "# C\n".write(to: root.appendingPathComponent("C.md"), atomically: true, encoding: .utf8)
-        await store.load()
-        XCTAssertGreaterThan(store.notesVersion, seen)
-        XCTAssertEqual(Set(store.notes.map(\.path)), Set(listed.0.map(\.path) + ["C.md"]))
     }
 
     /// Only the last of two quick saves of a long note gives it its row.

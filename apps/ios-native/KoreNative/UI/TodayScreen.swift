@@ -272,7 +272,7 @@ struct TodayScreen: View {
         guard drop.active else { return nil }
         guard let hover = drop.hover else { return "Drop on a day" }
         if let source = drop.source, Calendar.current.isDate(source, inSameDayAs: hover) { return "Already here" }
-        return "Move to \(DayMove.label(of: hover))"
+        return "Move to \(DayDrop.label(of: hover))"
     }
 
 }

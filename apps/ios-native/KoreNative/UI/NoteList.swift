@@ -96,7 +96,7 @@ struct NoteListScreen: View {
     /// (the default lists them, as Kore's folder page does).
     /// Folders whose page also lists their subfolders' notes (Kore's
     /// `folderPagesWithSubfolders`). The old opt-out key is ignored.
-    @AppStorage("kore.folder.withSubfolders") private var withSubfolders = ""
+    @AppStorage(SubfolderPages.key) private var withSubfolders = ""
     @State private var typeSearching = false
     @State private var typeQuery = ""
     @FocusState private var typeSearchFocused: Bool
@@ -867,11 +867,7 @@ struct NoteListScreen: View {
         Task {
             do {
                 try await store.moveFolder(current, to: destination)
-                // The folder keeps its subfolders setting under its new name.
-                let included = includeSubfolders.wrappedValue
-                includeSubfolders.wrappedValue = true
                 withAnimation(.koreSnappy) { folder = destination }
-                includeSubfolders.wrappedValue = included
             } catch {
                 Operations.shared.fail("Moving folder", error.localizedDescription)
             }
@@ -896,17 +892,16 @@ struct NoteListScreen: View {
         }
     }
 
-    /// Whether the folder page also lists the notes of its subfolders. Off
-    /// unless turned on for that folder: a folder shows its subfolders as
-    /// cards and its own notes, and a subfolder's notes appear once it is
-    /// opened. Remembered per folder.
+    /// Whether the folder page also lists the notes of its subfolders. Off,
+    /// a folder shows its subfolders as cards and its own notes, and a
+    /// subfolder's notes appear once it is opened.
     private var includeSubfolders: Binding<Bool> {
         Binding(
-            get: { withSubfolders.split(separator: "\n").contains { String($0) == folder } },
+            get: { folder.map { SubfolderPages.folders(in: withSubfolders).contains($0) } ?? false },
             set: { include in
-                var included = Set(withSubfolders.split(separator: "\n").map(String.init))
+                var included = SubfolderPages.folders(in: withSubfolders)
                 if let folder { if include { included.insert(folder) } else { included.remove(folder) } }
-                withSubfolders = included.sorted().joined(separator: "\n")
+                withSubfolders = SubfolderPages.stored(included)
             }
         )
     }

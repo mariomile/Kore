@@ -57,7 +57,7 @@ enum TauriPhoneSettings {
         if let name = document["editorTextSize"] as? String,
            let size = EditorPrefs.choices.first(where: { $0.title.lowercased() == name })?.size { put(Double(size), "editor.textSize") }
         if let folders = document["folderPagesWithSubfolders"] as? [String], !folders.isEmpty {
-            put(folders.sorted().joined(separator: "\n"), "kore.folder.withSubfolders")
+            put(SubfolderPages.stored(Set(folders)), SubfolderPages.key)
         }
         if let agent = document["activeAgentProfile"] as? String, !agent.isEmpty { put(agent, AgentProfiles.activeKey) }
         if let shown = document["taskFilters"] as? [String: Bool] {

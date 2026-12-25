@@ -28,7 +28,8 @@ struct TaskTextEditor: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let c = context.coordinator
-        let view = UITextView(usingTextLayoutManager: true)
+        let view = HistoryTextView(usingTextLayoutManager: true)
+        c.styler.history = view.editorUndo?.history
         view.delegate = c
         view.backgroundColor = .clear
         view.tintColor = Tokens.accent
@@ -88,11 +89,16 @@ struct TaskTextEditor: UIViewRepresentable {
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
             styler.restyleAll(storage)
             storage.endEditing()
+            view.undoManager?.removeAllActions()
         }
 
         // MARK: Delegate
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String) -> Bool {
+            textView.undoableKey(replacement, over: range) { leavesKey(range, replacement, in: textView) }
+        }
+
+        private func leavesKey(_ range: NSRange, _ replacement: String, in textView: UITextView) -> Bool {
             if replacement == "\n" { parent.onSubmit(); return false }
             guard replacement.contains(where: \.isNewline) else { return true }
             textView.edit(range, TaskTextEditor.oneLine(replacement))
@@ -101,6 +107,7 @@ struct TaskTextEditor: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            textView.editorUndo?.textChanged()
             guard textView.markedTextRange == nil else { return }
             parent.text = textView.textStorage.string
             textView.invalidateIntrinsicContentSize()

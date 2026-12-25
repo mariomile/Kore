@@ -13,9 +13,12 @@ extension NoteEditor.Coordinator {
     /// The selection menu's Ask AI entry (never in a private note).
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
         let text = textView.textStorage.string as NSString
-        // In a table, its rows and columns come first, caret or selection.
+        // Who wrote the line, and in a table its rows and columns, come
+        // first, caret or selection.
         let table = tableMenu(at: range.location, in: textView)
-        if range.length == 0, let table { return UIMenu(children: [table] + suggestedActions) }
+        let writer = inkMarks?.menu(at: range.location, in: text)
+        let before: [UIMenuElement] = [writer, table].compactMap { $0 }
+        if range.length == 0, !before.isEmpty { return UIMenu(children: before + suggestedActions) }
         guard range.length > 0, NSMaxRange(range) <= text.length else { return nil }
         // Format writes Markdown; the system's own Format panel edits
         // attributes the file never sees, so it gives way.
@@ -32,14 +35,13 @@ extension NoteEditor.Coordinator {
                 textView.selectedRange = range
                 self.linkSelection(in: textView)
             }])
-        let lead: [UIMenuElement] = table.map { [$0] } ?? []
-        guard AskAI.available(text: text as String) else { return UIMenu(children: lead + [formats] + kept) }
+        guard AskAI.available(text: text as String) else { return UIMenu(children: before + [formats] + kept) }
         let selected = text.substring(with: range)
         let ask = UIAction(title: "Ask AI", image: UIImage.kore("Sparkles", size: 20)) { [weak self, weak textView] _ in
             guard let self, let textView else { return }
             self.askAI(selected, range: range, in: textView)
         }
-        return UIMenu(children: lead + [ask, formats] + kept)
+        return UIMenu(children: before + [ask, formats] + kept)
     }
 
     /// The Table submenu for a caret inside a table, or nil.

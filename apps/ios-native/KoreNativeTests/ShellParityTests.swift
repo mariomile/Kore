@@ -24,6 +24,14 @@ final class ShellParityTests: XCTestCase {
         XCTAssertEqual(queue.items.map(\.label), ["Editing task"])
     }
 
+    func testTheSameFailureAgainTakesThePlaceOfTheFirst() {
+        let queue = Operations()
+        queue.fail("Moving note", "Taken")
+        queue.fail("Moving note", "Busy")
+        queue.fail("Moving note", "Taken")
+        XCTAssertEqual(queue.items.map(\.text), ["Moving note: Busy", "Moving note: Taken"])
+    }
+
     // MARK: Task text
 
     func testTaskTextIsOneLine() {
@@ -130,6 +138,9 @@ final class ShellParityTests: XCTestCase {
 
     func testRemainingSectionsMatchTheirWords() {
         XCTAssertTrue(SettingsSection.matching("semantic").contains(.search))
+        XCTAssertTrue(SettingsSection.matching("by meaning").contains(.search))
+        XCTAssertTrue(SettingsSection.matching("week starts on").contains(.dateTime))
+        XCTAssertTrue(SettingsSection.matching("remind me").contains(.tasks))
         XCTAssertTrue(SettingsSection.matching("codex").contains(.agents))
         XCTAssertTrue(SettingsSection.matching("episodes").contains(.memory))
         XCTAssertTrue(SettingsSection.matching("calendar").contains(.calendar))

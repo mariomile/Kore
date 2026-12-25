@@ -39,7 +39,14 @@ enum AssetOCR {
     /// Every file Kore writes into `root` (Vault.wrote) passes by here.
     @MainActor static func watch(_ root: URL) {
         if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = Vault.onWrote(under: root) { path in noticed([path], root: root) }
+        let prefix = root.standardizedFileURL.path + "/"
+        observer = NotificationCenter.default.addObserver(forName: .koreVaultWrote, object: nil, queue: .main) { note in
+            guard let url = note.object as? URL else { return }
+            let path = url.standardizedFileURL.path
+            guard path.hasPrefix(prefix) else { return }
+            let relative = String(path.dropFirst(prefix.count))
+            MainActor.assumeIsolated { noticed([relative], root: root) }
+        }
     }
 
     /// New or changed assets, read a few seconds later so the note that

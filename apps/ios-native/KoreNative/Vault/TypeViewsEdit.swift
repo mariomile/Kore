@@ -13,7 +13,7 @@ struct TypeViewsEdit {
     /// The vault's types: a view can use a property of a type this one builds on.
     var types: [NoteType] = []
     /// The type's one view while it has none saved, with the id it would be saved under.
-    private var live: SavedView
+    private let live: SavedView
     private let startedLive: Bool
     /// The properties that came with a view.
     private var brought: [TypeProperty] = []
@@ -33,24 +33,10 @@ struct TypeViewsEdit {
         startedLive = definition.views.isEmpty
     }
 
-    /// A new type's name can change its live view (Image: a grid), as long as
-    /// nothing in the rows has been changed.
-    mutating func follow(_ live: SavedView, in draft: TypeDefinition) {
-        guard draft.views.isEmpty else { return }
-        let id = self.live.id
-        self.live = live
-        self.live.id = id
-    }
-
     // MARK: Reading
 
     /// The rows, in tab order.
     func views(in draft: TypeDefinition) -> [SavedView] { draft.views.isEmpty ? [live] : draft.views }
-
-    /// The id the live view is saved under; nil when it isn't being saved.
-    func savedLive(in draft: TypeDefinition) -> SavedView.ID? {
-        startedLive && draft.views.contains { $0.id == live.id } ? live.id : nil
-    }
 
     /// The layouts no view has yet.
     func missing(in draft: TypeDefinition) -> [SavedView.Layout] {

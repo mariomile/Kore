@@ -18,6 +18,9 @@ import WebKit
     }
 
     private(set) var phase = Phase.opening
+    /// Its first words are in, and from here on it can be stuck; what comes
+    /// before is the device's own time, and can be long on a busy one.
+    @ObservationIgnored private(set) var hasBegun = false
     /// The page's own error, shown over what it managed to draw.
     private(set) var failure: LivePageFailure?
     /// What it last said of itself.
@@ -191,6 +194,11 @@ import WebKit
     /// It has all the answers it asked for.
     var isAtRest: Bool { phase == .shown && asking == 0 }
 
+    /// What passes now passes on its own account, and not while Kore opens it
+    /// or gathers what it asked. One that asked more than a page does between
+    /// two beats is no longer waited for.
+    var isItsTurn: Bool { hasBegun && (asking == 0 || answers > Self.answersPerBeat) }
+
     /// Runs Kore's own script on the page, out of its reach.
     func measure(_ script: String, _ done: @escaping @MainActor (Any?) -> Void) {
         view.evaluateJavaScript(script, in: nil, in: Self.world) { done(try? $0.get()) }
@@ -227,7 +235,7 @@ import WebKit
         runaway = isBusy ? runaway + 1 : 0
         (answers, answering) = (0, 0)
         guard silent < 4, runaway < 4 else { stop(); return }
-        silent += 1
+        if hasBegun { silent += 1 }
         view.evaluateJavaScript("scrollY", in: nil, in: Self.world) { [weak self] result in
             guard let self else { return }
             silent = 0
@@ -242,12 +250,14 @@ import WebKit
         if changedMeanwhile || stamp == nil || stamp?.hasSuffix("true") == true || today != NoteTemplates.isoDay(Date()) { notesChanged() }
     }
 
-    /// Its window is minimised or under others: nothing is refreshed for no one.
-    private var isCovered: Bool {
+    /// Its window is minimised or under others, or Kore is not on screen:
+    /// nothing is refreshed for no one, and nothing it leaves unanswered
+    /// tells of the page.
+    var isCovered: Bool {
         #if os(macOS)
         view.window.map { !$0.occlusionState.contains(.visible) } ?? false
         #else
-        false
+        UIApplication.shared.applicationState == .background
         #endif
     }
 
@@ -401,6 +411,8 @@ extension LivePageHost: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         response.response.url == url && response.canShowMIMEType ? .allow : .cancel
     }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { hasBegun = true }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { settle() }
 

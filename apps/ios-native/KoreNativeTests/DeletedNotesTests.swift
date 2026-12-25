@@ -3,8 +3,7 @@ import XCTest
 
 /// Recently deleted: the days it is read by, and how it says who deleted a note.
 final class DeletedNotesTests: XCTestCase {
-    /// Six in the evening wherever the tests run: minutes before it is still that day.
-    private let now = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: NoteVersions.date("2026-12-23T12:00:00.000Z")!)!
+    private let now = NoteVersions.date("2026-12-23T18:00:00.000Z")!
 
     private func deleted(_ id: Int, hoursAgo: Double, by agent: String? = nil, on device: String? = nil) -> CloudKeptVersion {
         CloudKeptVersion(id: id, path: "Projects/Note \(id).md", version: 1, author: nil, writtenAt: NoteVersions.iso(now),

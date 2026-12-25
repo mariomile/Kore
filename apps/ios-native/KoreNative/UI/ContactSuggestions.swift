@@ -9,7 +9,7 @@ import Foundation
 enum ContactSuggestions {
     static let key = "kore.contacts.enabled"
 
-    struct Match: Equatable, Sendable {
+    struct Match: Equatable {
         let fullName: String
         let emails: [String]
         let phones: [String]
@@ -38,63 +38,6 @@ enum ContactSuggestions {
             guard let full = CNContactFormatter.string(from: contact, style: .fullName)?.trimmingCharacters(in: .whitespaces), !full.isEmpty else { return nil }
             return Match(fullName: full, emails: contact.emailAddresses.map { $0.value as String }, phones: contact.phoneNumbers.map { $0.value.stringValue })
         }
-    }
-
-    // MARK: Suggested contact (suggested-contact-card.tsx, contacts/match.ts)
-
-    /// A name for exact comparison: diacritics folded, spaces collapsed, any case.
-    static func normalized(_ name: String) -> String {
-        name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
-            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    }
-
-    /// The `ignoredContacts` rule: "Ada Lovelace" also covers "ada lovelace".
-    static func namesEqual(_ a: String, _ b: String) -> Bool {
-        let left = normalized(a)
-        return !left.isEmpty && left == normalized(b)
-    }
-
-    /// The contact whose full name is exactly `title`, the most detailed one
-    /// of several; the system's name search is word-prefix, so "Ada" alone
-    /// never matches "Ada Lovelace". Reads Contacts: off the main thread.
-    static func exact(_ title: String) -> Match? {
-        let wanted = normalized(title)
-        guard enabled, readable, !wanted.isEmpty else { return nil }
-        return matches(title, limit: 20)
-            .filter { normalized($0.fullName) == wanted }
-            .max { $0.emails.count + $0.phones.count < $1.emails.count + $1.phones.count }
-    }
-
-    /// A body that already carries an email or an `Email:`/`Phone:` bullet
-    /// gets no card: Add wrote them, or the user did.
-    static func hasDetails(_ body: String) -> Bool {
-        body.range(of: #"[^\s@]+@[^\s@]+\.[^\s@]+"#, options: .regularExpression) != nil
-            || body.range(of: #"(?im)^[ \t]*[-+*][ \t]+(?:email|phone):"#, options: .regularExpression) != nil
-    }
-
-    /// The card a note gets: a contact named exactly like it, with something
-    /// to add, that the note did not ignore. Nil for everything else.
-    static func suggestion(for text: String, title: String) -> Match? {
-        let (_, body) = NoteText.splitFrontmatter(text)
-        guard !hasDetails(String(body)), let match = exact(title), !details(match).isEmpty else { return nil }
-        let ignored = NoteText.frontmatterValues(text).first { $0.key == "ignoredContacts" }?.value.items ?? []
-        return ignored.contains { namesEqual($0, match.fullName) } ? nil : match
-    }
-
-    /// Add: the details as their own block at the end of the note.
-    static func adding(_ match: Match, to text: String) -> String {
-        let (_, body) = NoteText.splitFrontmatter(text)
-        let block = details(match, existingBody: String(body))
-        guard !block.isEmpty, !hasDetails(String(body)) else { return text }
-        let base = String(text.reversed().drop { $0.isWhitespace }.reversed())
-        return (base.isEmpty ? "" : base + "\n\n") + block + "\n"
-    }
-
-    /// Ignore: the contact's name joins the note's `ignoredContacts` list.
-    static func ignoring(_ match: Match, in text: String) -> String {
-        let ignored = NoteText.frontmatterValues(text).first { $0.key == "ignoredContacts" }?.value.items ?? []
-        guard !ignored.contains(where: { namesEqual($0, match.fullName) }) else { return text }
-        return NoteText.settingProperty(text, key: "ignoredContacts", value: .list(ignored + [match.fullName]))
     }
 
     /// Tauri's `contactDetailsMarkdown`: `- Type: #person` (unless the body

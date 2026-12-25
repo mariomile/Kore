@@ -175,10 +175,9 @@ enum BlockOps {
 
     /// Where a copy of `block` goes (right after it) and the text to insert.
     /// A table's or a callout's copy keeps a blank line between: right under
-    /// the first, the second would read as more of it. Ids are not copied
-    /// (`PageBlocks.copied`).
+    /// the first, the second would read as more of it.
     static func duplicate(_ block: NSRange, in text: NSString) -> (at: Int, text: String) {
-        var copy = PageBlocks.copied(text.substring(with: block), in: text)
+        var copy = text.substring(with: block)
         let first = text.lineRange(for: NSRange(location: block.location, length: 0))
         let runsOn = EditorSyntax.table(text, first) != nil || EditorSyntax.callout(text, first) != nil
         if !copy.hasSuffix("\n") { copy = "\n" + copy }
@@ -224,19 +223,6 @@ enum BlockOps {
             .map { text.substring(with: $0) }
             .joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// `block` as it lands at the end of another note (Tauri's appendBlock):
-    /// at the margin, whatever it was nested under, and a blank line after
-    /// what is there, so it joins no paragraph, list or page.
-    static func landing(_ block: String, after target: String) -> String {
-        let root = block.prefix { $0 == " " || $0 == "\t" }
-        let lines = block.trimmingCharacters(in: .newlines).components(separatedBy: "\n").map { line in
-            line.hasPrefix(root) ? String(line.dropFirst(root.count)) : line
-        }
-        let isBlank = target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let gap = isBlank || target.range(of: #"\n[ \t]*\n[ \t]*$"#, options: .regularExpression) != nil ? "" : "\n"
-        return gap + lines.joined(separator: "\n") + "\n"
     }
 
     // MARK: Date
@@ -320,9 +306,39 @@ enum BlockOps {
         let (body, newline) = opened(block, in: text).map { ($0.lines, $0.newline) } ?? lines(of: block, in: text)
         let lines = body.map { line -> String in
             let rest = line.drop { $0 == " " || $0 == "\t" }
-            return rest.range(of: markerPattern, options: .regularExpression).map { String(rest[$0.upperBound...]) } ?? String(rest)
+            let words = rest.range(of: markerPattern, options: .regularExpression).map { rest[$0.upperBound...] } ?? rest
+            // Words opening with ``` would end the fence: their marker stays before them.
+            return String(words.hasPrefix("```") ? rest : words)
         }
         return (block, "```\n" + lines.joined(separator: "\n") + "\n```" + (newline ? "\n" : ""))
+    }
+
+    /// The edits, in text order, that turn `blocks` (in text order) into code:
+    /// neighbours (`runs`) share one fence, a callout gets its own. What holds
+    /// a table, a card or code already stays: it would lose what it is.
+    static func fenced(from blocks: [NSRange], in text: NSString) -> [Edit] {
+        let plain = blocks.filter { block in
+            let inside = (opened(block, in: text)?.lines ?? lines(of: block, in: text).lines).joined(separator: "\n") as NSString
+            guard BlockModel.fences(in: inside).isEmpty else { return false }
+            var line = NSRange(location: 0, length: 0)
+            while NSMaxRange(line) < inside.length {
+                line = inside.lineRange(for: NSRange(location: NSMaxRange(line), length: 0))
+                if BlockModel.atom(at: line, in: inside, fences: []) != nil { return false }
+            }
+            return true
+        }
+        let callouts = plain.filter { opened($0, in: text) != nil }
+        let others = runs(of: plain, in: text).map { $0.reduce($0[0], NSUnionRange) }
+        return (callouts + others).sorted { $0.location < $1.location }.map { fenced($0, in: text) }
+    }
+
+    /// The edit that opens the code block `fence` back into its lines, as they are.
+    static func unfenced(_ fence: NSRange, in text: NSString) -> Edit {
+        var (lines, newline) = self.lines(of: fence, in: text)
+        lines.removeFirst()
+        // (One still open runs to the note's end, with no fence to drop.)
+        if BlockModel.isClosed(fence, in: text) { lines.removeLast() }
+        return (fence, lines.joined(separator: "\n") + (newline ? "\n" : ""))
     }
 
     // MARK: Table rows
@@ -399,5 +415,37 @@ enum BlockOps {
             }
         }
         return edits
+    }
+
+    /// The edits that turn `blocks` (in text order) into items counting from
+    /// 1, neighbours (`runs`) in one count, on from the list they join. A
+    /// callout opens back into its lines (`turned`); atoms and items with a
+    /// number stay.
+    static func numbered(_ blocks: [NSRange], in text: NSString) -> [Edit] {
+        var places: [Int: Int] = [:]
+        for run in runs(of: blocks, in: text) {
+            for (index, block) in run.enumerated() { places[block.location] = index + 1 }
+        }
+        let fences = BlockModel.fences(in: text)
+        return blocks.compactMap { block in
+            let line = text.lineRange(for: NSRange(location: block.location, length: 0))
+            guard text.range(of: #"^[ \t]*\d+\. "#, options: .regularExpression, range: line).location == NSNotFound,
+                  BlockModel.atom(at: line, in: text, fences: fences) == nil else { return nil }
+            return turned(block, into: "\(places[block.location] ?? 1). ", keepIndent: true, in: text)
+        }
+    }
+
+    /// `renumbered` for every list the blocks starting at `starts` (in text order) are in.
+    static func renumbered(around starts: [Int], in text: NSString) -> [(range: NSRange, number: String)] {
+        let fences = BlockModel.fences(in: text)
+        var edits: [Int: (range: NSRange, number: String)] = [:]
+        // Where the item before ends: one right under it is in its list, counted already.
+        var end: Int?
+        for start in starts {
+            let line = text.lineRange(for: NSRange(location: start, length: 0))
+            if start != end { for edit in renumbered(around: start, in: text) { edits[edit.range.location] = edit } }
+            end = BlockModel.isItem(text.substring(with: line)) ? NSMaxRange(BlockModel.block(at: line, in: text, fences: fences)) : nil
+        }
+        return edits.values.sorted { $0.range.location < $1.range.location }
     }
 }

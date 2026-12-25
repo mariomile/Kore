@@ -29,6 +29,7 @@ the app.
 - Zooming into a block inside a folded one shows it.
 - Return before the first letter of a title or a heading moves it down whole.
 - Undo of a change made on a view's card leaves the card on the page, not its code.
+- Words typed right after an Undo never land before or over a heading's, a list's or a task's marker.
 - A selected post stays clean when another app is in front, and one under a list item has its room.
 - Settings says exactly what Kore Cloud gets of a private note: its pictures and files, never its text.
 - Words written while another device moves the same note go with it, instead of staying in a copy at the old name.

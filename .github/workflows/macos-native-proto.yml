@@ -222,6 +222,8 @@ jobs:
         run: python3 ci/seed-flows.py "$PWD/ci-vault"
       - name: End-to-end flows (real app)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        # Ends before the job does: a job cut at its own limit loses its whole log.
+        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 112 || 66 }}
         run: |
           # The agent of AgentLiveFlowUITests writes once the test types its word.
           python3 ci/flow-agent.py run "$PWD/ci-vault" &

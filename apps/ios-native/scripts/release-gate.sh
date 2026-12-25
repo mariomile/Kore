@@ -67,11 +67,14 @@ for scheme in light dark; do
     "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
     -derivedDataPath build-ui -configuration Release -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
     -only-testing:KoreNativeUITests/KeptNotesTests -only-testing:KoreNativeUITests/BlockZoomFlowTests \
+    -only-testing:KoreNativeUITests/LongSelectionFlowTests \
+    -only-testing:KoreNativeUITests/SelectionTests/testWordsSelectedAcrossBlocksBecomeSelectedBlocks \
+    -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnALongDaySelectsWhileTyping \
     -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \
     -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
     -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage > "$work/screens-$scheme.log" 2>&1 \
     || { grep -E "error|XCTAssert|failed" "$work/screens-$scheme.log" | tail -30; echo "gate: screens $scheme FAILED ($work/screens-$scheme.log)" >&2; exit 1; }
-  grep -q "Executed 16 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "gate: screens $scheme did not run the 16 tests" >&2; exit 1; }
+  grep -q "Executed 21 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "gate: screens $scheme did not run the 21 tests" >&2; exit 1; }
 done
 # 3. Perf: the "Tutto istantaneo" budgets (bench/instant.md): a Release
 #    build (build-perf, incremental) on the synthetic 5k vault.

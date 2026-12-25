@@ -1542,7 +1542,8 @@
         "gaps": [
           "a reusable collection shows but its definition cannot be created or configured",
           "a type's views leave out the notes of types that build on it, with no filter for its own notes only",
-          "a property's frontmatter key cannot be changed in the type editor"
+          "a property's frontmatter key cannot be changed in the type editor",
+          "a reusable collection whose note was made in Tauri shows no notes: its definition is read from the wrong key"
         ]
       },
       "ios": {
@@ -1552,7 +1553,10 @@
           "apps/ios-native/KoreNativeUITests/OrganizationTests.swift#testNotesHomeAndAllNotes",
           "apps/ios-native/KoreNativeUITests/TypeTableTests.swift#testTypePageIsATable"
         ],
-        "gaps": ["a type's views leave out the notes of types that build on it"]
+        "gaps": [
+          "a type's views leave out the notes of types that build on it",
+          "a reusable collection whose note was made in Tauri shows no notes: its definition is read from the wrong key"
+        ]
       },
       "items": [
         "app-command:nav.allNotes",
@@ -1655,7 +1659,10 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testPinnedNotesKeepTheirOrderAndMoveByDrag"
         ],
-        "gaps": ["an exported HTML page has no Print / Save as PDF button"]
+        "gaps": [
+          "an exported HTML page has no Print / Save as PDF button",
+          "an exported HTML page holds the note's text without its tables, images and formatting"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -1832,7 +1839,10 @@
           "apps/macos-native/KoreMacUITests/SidebarArrangeFlowUITests.swift#testAPinnedDayOpensItsDayAndUnpinsFromIt",
           "apps/macos-native/KoreMacUITests/LastGapsFlowUITests.swift#testTheArrowsListTheirPages"
         ],
-        "gaps": ["a tab has no Close all and no Close to the right"]
+        "gaps": [
+          "a tab has no Close all and no Close to the right",
+          "a tab cannot be pinned, so Close all and a relaunch have nothing to keep"
+        ]
       },
       "ios": {
         "status": "covered",

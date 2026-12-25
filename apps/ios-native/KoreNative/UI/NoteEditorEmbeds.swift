@@ -44,6 +44,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         hold.delegate = self
         view.addGestureRecognizer(hold)
         view.addInteraction(UIDropInteraction(delegate: self))
+        view.textDropDelegate = self
     }
 
     // MARK: Embedded notes
@@ -62,7 +63,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             return .init(title: embed.target, message: "[[\(embed.target)]] doesn’t match a note in this vault.")
         }
         if note.path == path { return .init(title: note.title, message: "This note can’t embed itself.", path: note.path) }
-        guard let source = try? vault.read(note.path) else { return .init(title: note.title, message: "This note can’t be read.", path: note.path) }
+        guard let source = try? tools.read(note.path) else { return .init(title: note.title, message: "This note can’t be read.", path: note.path) }
         guard let markdown = EmbedSyntax.transclusion(source, heading: embed.heading) else {
             return .init(title: note.title, message: "No \(embed.heading?.hasPrefix("^") == true ? "block" : "heading") “\(embed.heading?.trimmingCharacters(in: CharacterSet(charactersIn: "^")) ?? "")” in \(note.title).", path: note.path)
         }
@@ -202,13 +203,13 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     func zoom(into range: NSRange) {
         guard let view = textView as? NoteTextView else { return }
-        view.endEditing(true)
         if beforeZoom == nil { beforeZoom = view.place() }
-        styler.setZoom(range, in: view.textStorage)
+        view.endEditing(true)
+        setZoom(range, in: view)
         let text = view.textStorage.string as NSString
         let path = BlockZoomPath.crumbs(in: text, above: range.location, titleLine: styler.titleLineRange(in: text))
         let crumbs: [(title: String, go: () -> Void)] = path.map { crumb in
-            (crumb.label, { [weak self] in
+            (crumb.title, { [weak self] in
                 guard let self else { return }
                 if let target = crumb.range { self.zoom(into: target) } else { self.zoomOut() }
             })
@@ -230,13 +231,20 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     func zoomOut() {
         guard let view = textView as? NoteTextView else { return }
-        styler.setZoom(nil, in: view.textStorage)
+        setZoom(nil, in: view)
         view.zoomBar = nil
         view.webEmbeds?.textChanged()
-        if let beforeZoom { view.go(to: beforeZoom) }
+        view.chromeChanged()
+        if let beforeZoom { view.goBack(to: beforeZoom) }
         beforeZoom = nil
         Haptics.selection()
-        view.chromeChanged()
+    }
+
+    /// Shows only `range` of the note, nil for all of it.
+    private func setZoom(_ range: NSRange?, in view: NoteTextView) {
+        styler.setZoom(range, in: view.textStorage)
+        view.fill?.hiddenLinesChanged()
+        inkMarks?.shownChanged()
     }
 
     /// Ask AI on whole blocks: their text, as a selection.
@@ -251,6 +259,13 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     // MARK: Wiki link preview
 
+    /// The `[[link]]` a hold at `point` previews. A link with no note yet has
+    /// nothing to show: a hold there is its block's.
+    func heldLink(at point: CGPoint, in view: UITextView) -> (target: String, note: NoteSummary)? {
+        guard let target = link(at: point, in: view), let note = resolve(target) else { return nil }
+        return (target, note)
+    }
+
     @objc func longPressed(_ g: UILongPressGestureRecognizer) {
         // A hold on a task's box: its states (Obsidian's marks), shown once
         // the finger lifts, so the lift's own touch can't dismiss the menu.
@@ -264,8 +279,8 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             if [.ended, .cancelled, .failed].contains(g.state) { heldTask = nil }
             return
         }
-        guard g.state == .began, let view = textView, let target = link(at: g.location(in: view), in: view),
-              let note = resolve(target), let source = try? vault.read(note.path) else { return }
+        guard g.state == .began, let view = textView, let (target, note) = heldLink(at: g.location(in: view), in: view),
+              let source = try? tools.read(note.path) else { return }
         let markdown = EmbedSyntax.transclusion(source, heading: nil) ?? ""
         guard let window = view.window, let hit = view.closestPosition(to: g.location(in: view)) else { return }
         Haptics.impact(.medium)
@@ -310,6 +325,14 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         }
     }
 
+    /// Pictures and files are kept in the vault, beside its notes: a file
+    /// outside it takes none, and says why.
+    func takesFiles() -> Bool {
+        guard outside != nil else { return true }
+        IntentInbox.shared.notice = "Add this file to the vault to keep pictures in it"
+        return false
+    }
+
     /// Saved, then said: a file over Tauri's limit gets the same warning, never a wall.
     func warnIfLarge(_ name: String, bytes: Int) {
         if let warning = AttachmentSize.warning(name: name, bytes: bytes) { IntentInbox.shared.notice = warning }
@@ -318,7 +341,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     /// A dropped or pasted picture goes to the attachment folder; any other
     /// file to `attachments/`, embedded as `![[name]]`, as Tauri's vault-media plugin.
     func dropFile(_ data: Data, named name: String) {
-        guard let view = textView else { return }
+        guard takesFiles(), let view = textView else { return }
         let ext = (name as NSString).pathExtension.lowercased()
         if ImageEmbed.extensions.contains(ext) {
             embedImage(data, extension: ext, in: view)

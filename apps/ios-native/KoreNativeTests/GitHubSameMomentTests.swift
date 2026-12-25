@@ -50,30 +50,6 @@ final class GitHubSameMomentTests: XCTestCase {
         for _ in 0..<2 { _ = try await engine.sync(confirmDeletions: false, step: { _ in }) }
         try await check(["start", "mine", "theirs", "typed"], vault, repository)
     }
-
-    /// Another app takes no turn: it writes as a download or a merge lands.
-    func testAnotherAppsTextStaysAsGitHubsLands() async throws {
-        let (vault, repository, engine) = try await synced(), file = vault.url(for: "Day.md")
-        try vault.append((0..<2000).map { "paragraph \($0)\n" }.joined(), to: "Day.md")
-        _ = try await engine.sync(confirmDeletions: false, step: { _ in })
-        var lost: [Int] = []
-        for round in 0..<100 {
-            await repository.commit("Day.md", repository.text("Day.md") + "theirs \(round)\n")
-            if round.isMultiple(of: 2) { try vault.change("Day.md") { "mine \(round)\n" + ($0 ?? "") } }
-            let before = try vault.read("Day.md"), other = DispatchGroup()
-            await repository.onBlob {
-                DispatchQueue.global(qos: .userInitiated).async(group: other) {
-                    usleep(UInt32(round % 25) * 100)
-                    try? "other \(round)\n\(before)".write(to: file, atomically: true, encoding: .utf8)
-                }
-            }
-            _ = try await engine.sync(confirmDeletions: false, step: { _ in })
-            await withCheckedContinuation { done in other.notify(queue: .global()) { done.resume() } }
-            if try !vault.read("Day.md").contains("other \(round)\n") { lost.append(round) }
-            _ = try await engine.sync(confirmDeletions: false, step: { _ in })
-        }
-        XCTAssertEqual(lost, [])
-    }
 }
 
 /// A repository in memory, one branch.

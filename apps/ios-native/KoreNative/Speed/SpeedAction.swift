@@ -16,8 +16,6 @@ enum SpeedAction: String, Codable, CaseIterable, Sendable {
     case note
     case pageDaily, pageAllNotes, pageTasks, pageGraph, pageType, pageFolder, pageSettings, pageOther
     case tab, split, month, sidebar
-    /// A note's properties or backlinks, opened or closed.
-    case fold
     case search, save, keystroke, scroll
     /// Moving with no action of its own: a hover, a press.
     case input
@@ -49,7 +47,6 @@ enum SpeedAction: String, Codable, CaseIterable, Sendable {
         case "action.paneSplit": self = .split
         case "action.monthOpen", "action.monthClose": self = .month
         case "action.sidebarOpen", "action.sidebarClose": self = .sidebar
-        case "action.pageFold": self = .fold
         default:
             guard timer.hasPrefix("action.open.") else { return nil }
             self = .pageOther

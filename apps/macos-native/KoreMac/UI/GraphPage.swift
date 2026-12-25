@@ -2,10 +2,10 @@ import AppKit
 import SwiftUI
 
 /// The vault as a map (Tauri's graph-map-screen.tsx): every note a dot in
-/// its first tag's colour (GraphColors, named in the corner), sized by how
-/// linked it is, with its name under it, and a line for each `[[link]]`
-/// between two notes. Daily notes stay out unless the switch brings them in;
-/// Find in graph dims every note that does not match. A click opens the note; drag pans, pinch or
+/// its first tag's colour, sized by how linked it is, with its name under
+/// it, and a line for each `[[link]]` between two notes. Daily notes stay
+/// out unless the switch brings them in; the Highlight field dims every
+/// note that does not match. A click opens the note; drag pans, pinch or
 /// ⌘-scroll zooms.
 struct GraphPage: View {
     @Environment(MacSession.self) private var session
@@ -22,10 +22,6 @@ struct GraphPage: View {
     @State private var pinchFrom: GraphViewport?
     @State private var size: CGSize = .zero
     @State private var paint = GraphPaint()
-    @State private var colors = GraphColors()
-    /// How many notes on the map match what is typed: counted when either
-    /// changes, not on every frame the header shares with the map.
-    @State private var found: Int?
     /// The vault state the map was last laid out for; a kept page shown
     /// again with nothing changed keeps its map as it was.
     @State private var laidOut: String?
@@ -36,7 +32,7 @@ struct GraphPage: View {
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .frame(height: MacTokens.pageBar)
+                .frame(height: 56)
                 .clipped()
             GeometryReader { geo in
                 canvas
@@ -48,7 +44,6 @@ struct GraphPage: View {
             }
             .clipped()
         }
-        .onChange(of: query, count)
         // A page out of sight lays nothing out: hiding it cancels the
         // settling, and showing it again picks up what changed meanwhile.
         .task(id: "\(mapKey)-\(visibility.front)") {
@@ -63,19 +58,32 @@ struct GraphPage: View {
 
     private var header: some View {
         HStack(spacing: MacTokens.space2) {
-            PageTitle("Graph", count: map.map {
-                "\(ContextSources.count($0.nodes.count)), \($0.links.formatted()) link\($0.links == 1 ? "" : "s")"
-            })
+            Text("Graph")
+                .font(MacTokens.headline)
+                .foregroundStyle(MacTokens.text)
+                .fixedSize()
+            // The counts give way first when the page is narrow, so the
+            // Highlight field and the switch always stay whole.
+            if let map {
+                Text("\(map.nodes.count) note\(map.nodes.count == 1 ? "" : "s") · \(map.links) link\(map.links == 1 ? "" : "s")")
+                    .font(MacTokens.font(MacTokens.textXs))
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .layoutPriority(-1)
+            }
             Spacer(minLength: MacTokens.space2)
-            HeaderSwitch(title: "Daily notes", on: $daily)
-                .padding(.trailing, MacTokens.space2)
-            FilterField(text: $highlight, placeholder: "Find in graph", found: found)
+            FilterField(text: $highlight, placeholder: "Highlight", width: 132)
+                .fixedSize()
+            Toggle(isOn: $daily) {
+                Text("Daily notes").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+            .tint(MacTokens.accent)
+            .fixedSize()
         }
     }
-
-    private var query: String { highlight.trimmingCharacters(in: .whitespaces).lowercased() }
-
-    private func count() { found = query.isEmpty || map == nil ? nil : paint.matches(query) }
 
     // MARK: Layout
 
@@ -106,11 +114,9 @@ struct GraphPage: View {
               let (built, builtPaint, start) = result else { return }
         laidOut = nil
         var tinted = builtPaint
-        colors = GraphColors(noteTags: tags)
-        tinted.tint(built, with: colors)
+        tinted.tint(built)
         paint = tinted
         map = built
-        count()
         hovered = nil
         view = GraphViewport()
         points = Self.points(start)
@@ -146,13 +152,14 @@ struct GraphPage: View {
 
     @ViewBuilder private var canvas: some View {
         if let map, points.count == map.nodes.count {
+            let query = highlight.trimmingCharacters(in: .whitespaces).lowercased()
             let state = GraphPaint.State(points: points, view: view, hovered: hovered, query: query)
             Canvas { context, canvasSize in
                 paint.draw(state, in: &context, size: canvasSize)
             }
             .contentShape(Rectangle())
-            .onPointerMove { at in
-                hovered = at.flatMap { paint.hit($0, points: points, view: view) }
+            .onContinuousHover { phase in
+                if case .active(let at) = phase { hovered = paint.hit(at, points: points, view: view) } else { hovered = nil }
             }
             .onTapGesture(count: 2) { withAnimation(MacTokens.smooth) { view.touched = false; view.fit(points, in: size) } }
             .onTapGesture { at in
@@ -184,19 +191,10 @@ struct GraphPage: View {
                 }
             })
             .overlay(alignment: .bottomTrailing) {
-                StripButton(icon: "Locate", help: "Show everything") {
+                RoundIconButton(icon: "Locate", help: "Fit the whole map  double-click") {
                     withAnimation(MacTokens.smooth) { view.touched = false; view.fit(points, in: size) }
                 }
-                .floatingPill()
                 .padding(MacTokens.space4)
-            }
-            .overlay(alignment: .bottomLeading) {
-                GraphLegend(colors: colors)
-                    .floatingWords(on: MacTokens.surface)
-                    .padding(.leading, MacTokens.space6)
-                    .padding(.bottom, MacTokens.space5)
-                    // Clear of the button in the other corner.
-                    .padding(.trailing, 64)
             }
         } else {
             ProgressView("Loading graph…")
@@ -289,11 +287,11 @@ struct GraphPaint {
 
     /// The nodes' inks, on the main thread: tokens read the window's
     /// accent and scheme, so the rest of the paint can be built off it.
-    @MainActor mutating func tint(_ map: GraphMap, with colors: GraphColors) {
-        self.colors = map.nodes.map { colors.ink($0.tag) }
+    @MainActor mutating func tint(_ map: GraphMap) {
+        colors = map.nodes.map { node in
+            node.tag.map { MacTokens.optionDot(OptionColor.hashed($0)) } ?? (node.isDaily ? MacTokens.textMuted : MacTokens.textSecondary)
+        }
     }
-
-    func matches(_ query: String) -> Int { lowered.count { $0.contains(query) } }
 
     private func isHub(_ i: Int) -> Bool { inbound[i] >= hubFrom }
 
@@ -367,12 +365,8 @@ struct GraphPaint {
             let lit = i == spot || emphasis[i] || match(i)
             let recede = (spot != nil && i != spot && !(near?.contains(i) ?? false)) || (searching && !match(i))
             let dot = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
-            // Its tag's colour stays, as the legend says; found or pointed at, it is ringed.
-            context.fill(dot, with: .color(colors[i].opacity(recede ? 0.3 : 1)))
-            if lit {
-                context.stroke(Path(ellipseIn: CGRect(x: p.x - r - 2, y: p.y - r - 2, width: 2 * r + 4, height: 2 * r + 4)),
-                               with: .color(MacTokens.accent), lineWidth: 1.5)
-            } else if r > 3 { context.stroke(dot, with: .color(MacTokens.surface), lineWidth: 1) }
+            context.fill(dot, with: .color((lit ? MacTokens.accent : colors[i]).opacity(recede ? 0.3 : 1)))
+            if r > 3 { context.stroke(dot, with: .color(MacTokens.surface), lineWidth: 1) }
         }
         for i in screen.indices where !isHub(i) { circle(i) }
         for i in screen.indices where isHub(i) { circle(i) }
@@ -480,37 +474,41 @@ struct ScrollWheel: NSViewRepresentable {
     }
 }
 
-/// A note's local graph drawn on a canvas: every dot with its name.
+/// A graph map drawn on a canvas: the full Graph page and a note's local
+/// graph draw the same dots, lines and names.
 enum GraphDrawing {
     static func draw(_ map: GraphMap, in context: inout GraphicsContext, place: @escaping (CGPoint) -> CGPoint,
-                     hovered: Int?, colors: GraphColors) {
+                     zoom: CGFloat, hovered: Int?, query: String, labelsAll: Bool = false) {
         let point = { (i: Int) -> CGPoint in place(map.nodes[i].position) }
+        let lit = { (i: Int) -> Bool in query.isEmpty || map.nodes[i].title.lowercased().contains(query) }
         var lines = Path()
         for edge in map.edges {
             lines.move(to: point(edge.0))
             lines.addLine(to: point(edge.1))
         }
-        context.stroke(lines, with: .color(MacTokens.textMuted.opacity(0.55)), lineWidth: 1)
+        context.stroke(lines, with: .color(MacTokens.textMuted.opacity(query.isEmpty ? 0.55 : 0.2)), lineWidth: 1)
+        let showsAll = labelsAll || map.nodes.count <= 160 || zoom > 1.6
         for (i, node) in map.nodes.enumerated() {
             let p = point(i)
-            let r = node.radius
+            let r = node.radius * min(1.6, max(0.8, zoom))
             let dot = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
-            // A tag is a ring, a note a dot.
-            if node.isTag {
-                context.fill(dot, with: .color(MacTokens.surface))
-                context.stroke(dot, with: .color(colors.ink(node.tag)), lineWidth: 1.5)
-            } else {
-                context.fill(dot, with: .color(colors.ink(node.tag)))
-            }
+            let on = lit(i)
+            context.fill(dot, with: .color(color(node).opacity(on ? 1 : 0.2)))
             if hovered == i || node.emphasis {
                 context.stroke(Path(ellipseIn: CGRect(x: p.x - r - 3, y: p.y - r - 3, width: 2 * r + 6, height: 2 * r + 6)),
                                with: .color(MacTokens.accent), lineWidth: 1.5)
             }
+            guard showsAll || hovered == i || node.degree >= 3 || (!query.isEmpty && on) else { continue }
             let label = Text(node.title)
                 .font(MacTokens.font(MacTokens.text2xs, hovered == i || node.emphasis ? .semibold : .medium))
-                .foregroundStyle(node.emphasis ? MacTokens.text : MacTokens.textSecondary)
+                .foregroundStyle((node.emphasis ? MacTokens.text : MacTokens.textSecondary).opacity(on ? 1 : 0.35))
             context.draw(label, at: CGPoint(x: p.x, y: p.y + r + 3), anchor: .top)
         }
+    }
+
+    static func color(_ node: GraphMap.Node) -> Color {
+        guard let tag = node.tag else { return MacTokens.textMuted }
+        return MacTokens.optionDot(OptionColor.hashed(tag))
     }
 
     static func nearest(_ map: GraphMap, to at: CGPoint, place: (CGPoint) -> CGPoint) -> Int? {
@@ -534,8 +532,6 @@ struct GraphMap: Sendable {
         /// The local graph's centre note, ringed and named in full ink.
         var emphasis = false
         var isDaily = false
-        /// The local graph shows tags too, by `#name`.
-        var isTag: Bool { path.hasPrefix("#") }
         var position = CGPoint.zero
         var radius: CGFloat { 3.5 + min(4, CGFloat(degree).squareRoot() * 1.6) }
     }

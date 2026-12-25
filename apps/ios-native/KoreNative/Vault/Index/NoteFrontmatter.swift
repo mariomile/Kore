@@ -178,7 +178,7 @@ struct NoteFrontmatter {
 }
 
 /// The part of a vault's settings a note's meaning depends on.
-struct NoteLayout: Equatable, Sendable {
+struct NoteLayout: Sendable {
     let daily: DailyLayout
     let templates: String
     let byFileName: Bool

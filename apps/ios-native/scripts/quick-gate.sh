@@ -10,7 +10,8 @@
 # 1. Tokens and the design-system ratchet.
 # 2. Unit: the sync and save suites, the editor keys, and the tests of every
 #    file changed since the last full pass (Foo.swift -> FooTests).
-# 3. Screens, light and dark: Daily, the caret, long property values.
+# 3. Screens, light and dark: Daily, the caret, long property values, a tap on
+#    a bullet zooms into it.
 set -eu
 
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -35,7 +36,7 @@ xcodegen -q
 node "$here/scripts/gen-tokens.mjs" --check
 "$here/scripts/ds-ratchet.sh"
 
-unit="PairingFlowTests SyncSpeedTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests DeletionHoldTests NoteSaveTests SaveShapeTests EditorKeysTests FirstReadTests VaultIndexTests"
+unit="PairingFlowTests SyncSpeedTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests DeletionHoldTests NoteSaveTests SaveShapeTests EditorKeysTests NoteKeysEditorTests BlockZoomTests EditorStillnessTests FirstReadTests VaultIndexTests"
 for f in $( { git diff --name-only "$full" -- KoreNative KoreShare KoreWidgets; git ls-files --others --exclude-standard -- KoreNative KoreShare KoreWidgets; } 2>/dev/null | grep '\.swift$'); do
   t="$(basename "$f" .swift)Tests"
   [ -f "KoreNativeTests/$t.swift" ] && case " $unit " in *" $t "*) ;; *) unit="$unit $t" ;; esac
@@ -60,9 +61,10 @@ for scheme in light dark; do
     "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
     -derivedDataPath build-ui -configuration Release -only-testing:KoreNativeUITests/DailyScreenTests \
     -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
+    -only-testing:KoreNativeUITests/BlockZoomFlowTests/testATapOnABulletOpensItAndASwipeReturns \
     -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage > "$work/screens-$scheme.log" 2>&1 \
     || { grep -E "error|XCTAssert|failed" "$work/screens-$scheme.log" | tail -30; echo "quick gate: screens $scheme FAILED ($work/screens-$scheme.log)" >&2; exit 1; }
-  grep -q "Executed 6 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "quick gate: screens $scheme did not run the 6 tests" >&2; exit 1; }
+  grep -q "Executed 7 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "quick gate: screens $scheme did not run the 7 tests" >&2; exit 1; }
 done
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 

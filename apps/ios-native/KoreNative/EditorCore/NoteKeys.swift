@@ -149,7 +149,7 @@ private struct Draft {
             select(NSRange(location: line.end, length: 0))
             line = NoteLine(at: caret, in: text)
         }
-        if !line.isLiteral, leaveTable(line) || moveHeadingDown(line) || leaveHeading(line) || nextItem(line) { return true }
+        if !line.isLiteral, leaveTable(line) || leaveHeading(line) || nextItem(line) { return true }
         apply(BlockGaps.returning(at: caret, in: text))
         return true
     }
@@ -181,15 +181,6 @@ private struct Draft {
         // The note's empty last line, right under the table, is that line.
         if NSMaxRange(last) == text.length, row.end < text.length { select(NSRange(location: text.length, length: 0)) }
         else { apply(BlockGaps.returning(at: row.end, in: text)) }
-        return true
-    }
-
-    /// Before a heading's first word the whole heading goes down, a line of
-    /// words above it. Cut there, the title of a note was left empty.
-    private mutating func moveHeadingDown(_ line: NoteLine) -> Bool {
-        guard let marker = line.heading, caret <= NSMaxRange(marker), line.end > NSMaxRange(marker) else { return false }
-        let edit = BlockGaps.returning(at: line.range.location, in: text)
-        apply(Edit(range: edit.range, text: edit.text, caret: edit.caret + caret - line.range.location))
         return true
     }
 
@@ -228,7 +219,6 @@ private struct Draft {
     mutating func lineBreak() -> Bool {
         if selection.length > 0 { write("", over: selection) }
         let line = NoteLine(at: caret, in: text)
-        if !line.isLiteral, moveHeadingDown(line) { return true }
         let isInItem = line.item.map { caret >= NSMaxRange($0.marker) } ?? false
         let lead = isInItem && !line.isLiteral ? line.item?.hang ?? "" : line.indent(upTo: caret)
         write("\n" + lead, over: selection)

@@ -30,7 +30,8 @@ extension UIImage {
     static func kore(_ name: String, size: CGFloat) -> UIImage? {
         let key = "\(name)@\(size)" as NSString
         if let cached = koreCache.object(forKey: key) { return cached }
-        guard let vector = UIImage(named: KoreIcon.asset(name, size: size)) else { return nil }
+        // A brand's logo has one drawing for every size.
+        guard let vector = UIImage(named: KoreIcon.asset(name, size: size)) ?? UIImage(named: name) else { return nil }
         let box = CGSize(width: size, height: size)
         let image = UIGraphicsImageRenderer(size: box, format: .preferred())
             .image { _ in vector.draw(in: CGRect(origin: .zero, size: box)) }

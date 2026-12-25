@@ -147,6 +147,7 @@ final class VaultIndex: @unchecked Sendable {
     /// query, as the search field opens. Returns at once; the first 64 MB
     /// at most.
     func warm() {
+        #if canImport(Darwin)
         let handle = Darwin.open(file.path, O_RDONLY)
         guard handle >= 0 else { return }
         defer { close(handle) }
@@ -154,6 +155,7 @@ final class VaultIndex: @unchecked Sendable {
         guard fstat(handle, &info) == 0 else { return }
         var ahead = radvisory(ra_offset: 0, ra_count: Int32(min(info.st_size, 64 << 20)))
         _ = fcntl(handle, F_RDADVISE, &ahead)
+        #endif
     }
 
     /// Waits until every write so far is in the index. Taking the turn is

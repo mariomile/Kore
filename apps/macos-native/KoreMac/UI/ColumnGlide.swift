@@ -42,17 +42,12 @@ struct GlideShift: ViewModifier, Animatable {
 class PageCard: NSView {
     /// The width the front page centres its content in, nil when it fills the card.
     var column: CGFloat?
-    /// A split tab's pages, each with its own place on it: it draws no surface.
+    /// Its pages sit in cards of their own (a split tab): it draws no surface.
     var tiled = false {
         didSet { if tiled != oldValue { needsDisplay = true } }
     }
-    /// On Flat the page's surface is the window's own (`FlatPage`), square and undrawn here.
-    var look = MacLook.standard {
-        didSet { if look != oldValue { needsDisplay = true } }
-    }
     /// The room the sidebar column takes before the card.
     private var lead: CGFloat?
-    private var sideOpen: Bool?
     /// How much wider the last change of size left the card.
     private var lastResize: CGFloat = 0
 
@@ -68,8 +63,8 @@ class PageCard: NSView {
 
     override func updateLayer() {
         guard let layer else { return }
-        layer.backgroundColor = tiled || look == .flat ? NSColor.clear.cgColor : MacTokens.ns(.surface).cgColor
-        layer.cornerRadius = look.pageRadius
+        layer.backgroundColor = tiled ? NSColor.clear.cgColor : MacTokens.ns(.surface).cgColor
+        layer.cornerRadius = MacTokens.radiusXl
         layer.cornerCurve = .continuous
         layer.masksToBounds = true
     }
@@ -79,25 +74,36 @@ class PageCard: NSView {
         super.setFrameSize(size)
     }
 
-    /// The sidebar's room as the layout now has it: opening or closing it sets
-    /// the card moving, in this same turn. A drag of its edge does not: there
-    /// the card is under the pointer, and a spring would trail it. The springs go on with the new frame, whichever of
+    /// The sidebar's room as the layout now has it: a change sets the card moving,
+    /// in this same turn. The springs go on with the new frame, whichever of
     /// the two the layout brings first, so the card is never drawn in its new
     /// place before it starts from the old one.
-    func follow(lead new: CGFloat, open: Bool) {
-        defer { lead = new; sideOpen = open }
-        guard let old = lead, old != new, sideOpen != open, window != nil, !MacTokens.reduceMotion, let layer else { return }
+    func follow(lead new: CGFloat) {
+        defer { lead = new }
+        guard let old = lead, old != new, window != nil, !MacTokens.reduceMotion, let layer else { return }
         // How far each edge starts from its place: the leading one moves, the trailing one stays.
         let edge = old - new
         let wider = -edge
         let spring = MacTokens.glideSpring
-        layer.settle("position.x", from: edge + layer.anchorPoint.x * wider, spring)
-        layer.settle("bounds.size.width", from: wider, spring)
+        Self.settle(layer, "position.x", from: edge + layer.anchorPoint.x * wider, spring)
+        Self.settle(layer, "bounds.size.width", from: wider, spring)
         guard let column else { return }
         // The card's width for the new columns, whether it has it yet or not.
         let width = abs(lastResize + wider) < 0.5 ? bounds.width : bounds.width - wider
         func margin(_ card: CGFloat) -> CGFloat { max(0, (card - column) / 2) }
         let shift = margin(width + wider) - margin(width)
-        for case let page? in subviews.map(\.layer) { page.settle("position.x", from: shift, spring) }
+        for case let page? in subviews.map(\.layer) { Self.settle(page, "position.x", from: shift, spring) }
+    }
+
+    /// Adds a spring that starts `from` away from the layer's own value and settles on it.
+    private static func settle(_ layer: CALayer, _ key: String, from: CGFloat, _ spring: KoreTokensGen.Motion.Spring) {
+        guard from != 0 else { return }
+        let move = CASpringAnimation(perceptualDuration: spring.duration, bounce: 1 - spring.damping)
+        move.keyPath = key
+        move.isAdditive = true
+        move.fromValue = from
+        move.toValue = 0
+        move.duration = move.settlingDuration
+        layer.add(move, forKey: "kore.column." + UUID().uuidString)
     }
 }

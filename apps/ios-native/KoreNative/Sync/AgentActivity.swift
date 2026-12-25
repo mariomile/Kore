@@ -13,10 +13,6 @@ struct AgentActivityEvent: Equatable, Sendable {
     let passages: [String]
     /// For a write: the lines it added, trimmed, blank lines left out.
     let lines: [String]
-    /// The note's title as the log named it (a write carries none).
-    var title: String? = nil
-    /// For a write: the edit that takes it back, nil when there is none.
-    var undo: NoteEdit? = nil
     let atMs: Int64
 }
 
@@ -51,32 +47,19 @@ enum AgentActivity {
                   let path = json["path"] as? String,
                   let kind = json["kind"] as? String, at >= sinceMs else { continue }
             let name = displayName(agent: agent, client: json["client"] as? String)
-            let title = json["title"] as? String
             switch kind {
             case "read":
-                events.append(AgentActivityEvent(agent: name, kind: .read, path: path, passages: [], lines: [], title: title, atMs: at))
+                events.append(AgentActivityEvent(agent: name, kind: .read, path: path, passages: [], lines: [], atMs: at))
             case "show":
-                events.append(AgentActivityEvent(agent: name, kind: .show, path: path, passages: json["passages"] as? [String] ?? [], lines: [], title: title, atMs: at))
+                events.append(AgentActivityEvent(agent: name, kind: .show, path: path, passages: json["passages"] as? [String] ?? [], lines: [], atMs: at))
             case "write":
-                let added = (json["added"] as? String ?? "").split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                events.append(AgentActivityEvent(agent: name, kind: .write, path: path, passages: [], lines: added, title: title, undo: undo(json), atMs: at))
+                let added = (json["added"] as? String ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                events.append(AgentActivityEvent(agent: name, kind: .write, path: path, passages: [], lines: added, atMs: at))
             default:
                 continue
             }
         }
         return events
-    }
-
-    /// The edit that takes a write back (`undoFor`), anchored on the unchanged
-    /// line beside it so it lands where the agent wrote. A note the agent
-    /// made has nothing to go back to.
-    private static func undo(_ write: [String: Any]) -> NoteEdit? {
-        func text(_ key: String) -> String { write[key] as? String ?? "" }
-        let (added, removed, before, after) = (text("added"), text("removed"), text("contextBefore"), text("contextAfter"))
-        if write["created"] as? Bool == true || added == removed { return nil }
-        if !before.isEmpty { return NoteEdit(oldText: before + added, newText: before + removed) }
-        if !after.isEmpty { return NoteEdit(oldText: added + after, newText: removed + after) }
-        return added.isEmpty ? nil : NoteEdit(oldText: added, newText: removed)
     }
 
     /// The complete lines appended since byte `offset`, and where to read
@@ -104,7 +87,7 @@ enum AgentActivity {
     /// breaks. A line with no word in it (`---`, a fence) is never one, and
     /// neither is one of the frontmatter's.
     static func lineRanges(in text: String, lines: [String]) -> [NSRange] {
-        let wanted = Set(lines.filter(isTelling))
+        let wanted = Set(lines.filter { $0.utf16.count >= minLine && hasWords($0) })
         guard !wanted.isEmpty else { return [] }
         let whole = text as NSString
         var ranges: [NSRange] = []
@@ -117,13 +100,10 @@ enum AgentActivity {
         return ranges
     }
 
-    /// Long enough to know the line again by its words.
-    static func isTelling(_ line: String) -> Bool { line.utf16.count >= minLine && hasWords(line) }
-
     static func hasWords(_ line: String) -> Bool { line.contains { $0.isLetter || $0.isNumber } }
 
     /// The line at `location` without its line break, and where the next starts.
-    static func line(at location: Int, in text: NSString) -> (content: NSRange, next: Int) {
+    private static func line(at location: Int, in text: NSString) -> (content: NSRange, next: Int) {
         var start = 0, next = 0, end = 0
         text.getLineStart(&start, end: &next, contentsEnd: &end, for: NSRange(location: location, length: 0))
         return (NSRange(location: start, length: end - start), next)
@@ -148,12 +128,6 @@ enum AgentActivity {
             // A link's address is not what the page reads: `](url)` is left out.
             if unit == 93, index + 1 < units.count, units[index + 1] == 40, let close = units[(index + 2)...].firstIndex(of: 41) {
                 index = close
-                continue
-            }
-            // Nor is the note a named link goes to: `[[note|name]]` reads as its name.
-            if unit == 91, index + 1 < units.count, units[index + 1] == 91,
-               let end = units[index...].firstIndex(of: 93), let bar = units[index..<end].firstIndex(of: 124) {
-                index = bar
                 continue
             }
             if syntax.contains(unit) { continue }

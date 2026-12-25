@@ -9,26 +9,6 @@ struct KoreDialogItem: Identifiable {
     let id: UUID
     let view: AnyView
     let close: () -> Void
-    let guardian: KoreDialogGuard
-
-    init(id: UUID, guardian: KoreDialogGuard, close: @escaping () -> Void, content: some View) {
-        self.id = id
-        self.guardian = guardian
-        self.close = close
-        view = AnyView(content.environment(\.koreDismiss, KoreDismiss(action: close)).environment(\.koreDialogGuard, guardian))
-    }
-
-    /// The backdrop, Escape: closes unless the dialog holds edits it asks about first.
-    func requestClose() {
-        if guardian.shouldClose?() ?? true { close() }
-    }
-}
-
-/// What a dialog says before it is put away from outside (the backdrop,
-/// Escape): Tauri's useDiscardGuard. A dialog with unsaved edits sets
-/// `shouldClose` to ask first and answer false.
-final class KoreDialogGuard {
-    var shouldClose: (() -> Bool)?
 }
 
 /// Puts the dialog away; what `dismiss` is to a system sheet.
@@ -39,7 +19,6 @@ struct KoreDismiss {
 
 extension EnvironmentValues {
     @Entry var koreDismiss = KoreDismiss()
-    @Entry var koreDialogGuard = KoreDialogGuard()
 }
 
 extension View {
@@ -62,7 +41,6 @@ private struct KoreDialogPresenter<D: View>: ViewModifier {
     @ViewBuilder let content: () -> D
     @Environment(MacSession.self) private var session
     @State private var id = UUID()
-    @State private var guardian = KoreDialogGuard()
 
     func body(content view: Content) -> some View {
         view
@@ -73,7 +51,9 @@ private struct KoreDialogPresenter<D: View>: ViewModifier {
 
     private func sync() {
         if shown {
-            withAnimation(MacTokens.smooth) { session.dialog = KoreDialogItem(id: id, guardian: guardian, close: close, content: content()) }
+            let close = self.close
+            let body = content().environment(\.koreDismiss, KoreDismiss(action: close))
+            withAnimation(MacTokens.smooth) { session.dialog = KoreDialogItem(id: id, view: AnyView(body), close: close) }
         } else if session.dialog?.id == id {
             withAnimation(MacTokens.smooth) { session.dialog = nil }
         }
@@ -109,17 +89,6 @@ struct KoreDialogTransition: Transition {
     }
 }
 
-/// The card a dialog is drawn on.
-struct KoreDialogSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .background(MacTokens.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1).allowsHitTesting(false))
-            .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
-    }
-}
-
 /// The window-wide layer that draws the open dialog (MainWindow).
 struct KoreDialogLayer: View {
     let item: KoreDialogItem
@@ -130,18 +99,19 @@ struct KoreDialogLayer: View {
             KoreBackdrop()
                 .opacity(shown ? 1 : 0)
                 .contentShape(Rectangle())
-                .onTapGesture { item.requestClose() }
+                .onTapGesture { item.close() }
             item.view
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("kore.dialog")
-                .modifier(KoreDialogSurface())
+                .background(MacTokens.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1))
+                .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
                 .padding(32)
                 .scaleEffect(shown || MacTokens.reduceMotion ? 1 : 0.95)
                 .opacity(shown ? 1 : 0)
         }
         .ignoresSafeArea()
         .background {
-            Button("Close") { item.requestClose() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
+            Button("Close") { item.close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
         }
     }
 }

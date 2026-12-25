@@ -1,28 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// How many times SwiftUI updated an editor (the bench reads it per key: a
-/// keystroke should not rebuild the page that hosts the editor, Astra 12).
-@MainActor enum EditorUpdates {
-    static var count = 0
-}
-
 /// One note's editor: the Markdown file, live-styled in a TextKit 2 text view,
 /// saved as you type with Kore's compare-before-write rule (#437). A SwiftUI
 /// header (the title and properties) scrolls with the text.
 struct MacEditor<Header: View>: NSViewRepresentable {
     @AppStorage(MacAppearance.spellKey) private var spellCheck = true
-    @AppStorage(MacSmoothCaret.key) private var smoothCaret = true
     let path: String
     let vault: Vault
-    /// The file being edited when it is not one of the vault's notes: read
-    /// and saved where it is, while links, templates and Ask AI stay the vault's.
-    var outside: OutsideFile? = nil
-    /// A locked file is read, never typed in.
-    var editable = true
     var focus = false
-    /// What an empty note asks, in quiet words where its text will start.
-    var placeholder = ""
+    var placeholder = "Start writing…"
     let header: Header
     /// Drawn under the text (a note's incoming backlinks).
     var footer: AnyView? = nil
@@ -31,36 +18,27 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
     var onText: (String) -> Void = { _ in }
-    /// The text starts or stops opening with a `# ` title.
-    var onTitle: (Bool) -> Void = { _ in }
     /// Lets the page change the text as a typed edit (undoable, saved the usual way).
     var handle: EditorHandle? = nil
     /// The vault's types, for the slash menu's collection views.
     var types: [NoteType] = []
-    /// A note the `[[` menu made.
+    /// A note the slash menu's `/page` made.
     var onCreated: (String) -> Void = { _ in }
-    /// The text took the keys.
-    var onFocus: () -> Void = {}
     /// One row of a longer page (the continuous daily stream): the editor is
     /// as tall as its text and the page around it scrolls.
     var embedded = false
 
-    func makeCoordinator() -> EditorSession { EditorSession(path: path, vault: vault, outside: outside) }
+    func makeCoordinator() -> EditorSession { EditorSession(path: path, vault: vault) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let session = context.coordinator
-        let text = MacNoteTextView.make()
+        let text = MacNoteTextView(usingTextLayoutManager: true)
         session.textView = text
         text.onFold = { [weak session, weak text] open in
-            guard let session, let text else { return }
-            session.fold(at: text.selectedRange().location, open: open)
+            guard let session, let text, let storage = text.textStorage else { return }
+            session.styler.toggleFold(at: text.selectedRange().location, in: storage, open: open)
+            text.placeEmbedsSoon()
         }
-        text.onToggleBullet = { [weak session, weak text] start in
-            guard let session, let storage = text?.textStorage else { return false }
-            let ns = storage.string as NSString
-            return session.foldBullet(line: ns.paragraphRange(for: NSRange(location: min(start, ns.length), length: 0)), open: nil)
-        }
-        text.onToggleCallout = { [weak session] start in session?.foldCallout(at: start, open: nil) }
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
@@ -75,18 +53,16 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
         text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
         text.saveFile = { [vault, weak session, weak text] data, name, ownName in
-            guard let session, session.takesFiles(), let origin = PastedResources.origin(of: session.path, text: text?.string) else { return nil }
+            guard let session, let origin = PastedResources.origin(of: session.path, text: text?.string) else { return nil }
             return PastedResources.save(data, named: name, from: origin, in: vault) { data, name in
                 ownName ? try vault.keepAsset(data, named: name) : try vault.saveAsset(data, extension: (name as NSString).pathExtension)
             }
         }
         text.onPastedLink = { [vault, weak session, weak text] address in
-            guard let session, session.outside == nil, let origin = PastedResources.origin(of: session.path, text: text?.string) else { return }
+            guard let session, let origin = PastedResources.origin(of: session.path, text: text?.string) else { return }
             PastedResources.collect(link: address, from: origin, in: vault)
         }
-        text.onPostCardHead = { [vault, outside, weak text] url, head, near in
-            // The card keeps the post's pictures beside the note.
-            guard outside == nil else { return }
+        text.onPostCardHead = { [vault, weak text] url, head, near in
             Task { @MainActor [weak text] in
                 guard let card = await XPostCard.read(url, keepingImagesIn: vault) else { return }
                 text?.placePostCard(card, for: head, near: near)
@@ -98,7 +74,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session?.dragBlockOut(from: text.grip, event: event)
         }
         text.registerForDraggedTypes(text.registeredDraggedTypes + [.koreBlock])
-        text.onLandBlock = { [weak session] piece, sender in session?.landBlock(piece, from: sender) ?? piece }
         text.grip.onDrag = { [weak session, weak text] point, event in
             guard let text else { return }
             session?.dragBlock(from: text.grip.line, to: point, event: event)
@@ -108,63 +83,15 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session.styler.unfoldAll(in: storage)
             text.placeEmbedsSoon()
         }
-        // A file the note names: beside it when the note is outside the vault, else the vault's.
-        let openFile: (String) -> Void = { [outside] name in
-            if let outside { MacSession.current?.openLink(name, from: outside) } else { _ = MacSession.current?.openFile(name) }
-        }
-        text.makeEmbed = { [weak session, weak text] block, actions in
+        text.makeEmbed = { block, edit in
             MainActor.assumeIsolated {
-                // The line grows to the room its card asks for.
-                let grow: (CGFloat) -> Void = { [weak session, weak text, weak block] height in
-                    guard let block, let session, let text, let storage = text.textStorage else { return }
-                    session.styler.embedMeasured(block, height: height, in: storage)
-                    text.placeEmbedsSoon(updateTitle: false)
-                }
-                // The same, and the next card of its kind opens at that room.
-                let key = block.key
-                let keep: (CGFloat) -> Void = { height in
-                    guard height > 0 else { return }
-                    MacEmbedBlock.measured[key] = height
-                    grow(height)
-                }
-                switch block.kind {
-                case .collection(let fence):
-                    guard let current = MacSession.current, let store = current.store else { return NSView() }
-                    return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
-                case .note(let embed):
-                    guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
-                    // The line keeps the room the card laid itself out in.
-                    let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions, onHeight: keep)
-                    return NSHostingView(rootView: card.environment(store).environment(current))
-                case .diagram, .math:
-                    return MacWebCard(block: block, edit: actions.edit, onHeight: grow)
-                case .html:
-                    return MacHTMLEmbedCard(block: block, edit: actions.edit, onShow: grow)
-                case .locked:
-                    return NSHostingView(rootView: MacEmbedNotice.locked(edit: actions.edit))
-                case .media(let file, let kind, let name):
-                    return MacMediaCard(file: file, kind: kind, name: name, onHeight: keep)
-                case .pdf(let file, let embed):
-                    return NSHostingView(rootView: MacPDFCard(file: CardFile(at: file), title: VaultMedia.pdfName(embed.name), actions: actions, onHeight: keep) {
-                        openFile(embed.path)
-                    })
-                case .video(let preview):
-                    return MacVideoCard(preview: preview, onHeight: keep) { [weak text, weak block] seconds in
-                        if let block { text?.saveMoment(seconds, of: block) }
-                    }
-                }
+                guard let session = MacSession.current, let store = session.store else { return NSView() }
+                return NSHostingView(rootView: CollectionEmbedCard(block: block, edit: edit).environment(store).environment(session))
             }
-        }
-        text.agentViews = { [weak session] in session?.agentMarks.views ?? [] }
-        text.onPointer = { [weak session] point in session?.agentMarks.pointer(at: point) }
-        text.onPlaced = { [weak session] in
-            session?.agentMarks.place()
-            session?.find?.paint()
         }
         session.slash.textView = text
         session.links.textView = text
         text.delegate = session
-        text.isEditable = editable
         text.isRichText = false
         text.importsGraphics = false
         text.allowsUndo = true
@@ -174,7 +101,9 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.isAutomaticLinkDetectionEnabled = false
         text.isAutomaticDataDetectionEnabled = false
         text.smartInsertDeleteEnabled = false
+        text.usesFindBar = true
         text.isContinuousSpellCheckingEnabled = spellCheck
+        text.isIncrementalSearchingEnabled = true
         text.drawsBackground = false
         text.isVerticallyResizable = true
         text.isHorizontallyResizable = false
@@ -182,7 +111,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.textContainer?.widthTracksTextView = true
         text.textContainer?.lineFragmentPadding = 0
         text.insertionPointColor = MacTokens.ns(.accent)
-        text.useSmoothCaret(smoothCaret)
         text.selectedTextAttributes = [.backgroundColor: MacTokens.ns(.accentSoft)]
         text.textLayoutManager?.delegate = session.layout
         session.layout.host = text
@@ -190,30 +118,15 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.styler.composing = { [weak text] in text?.hasMarkedText() ?? false }
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
-        text.prompt = placeholder
-        text.promptAttributes = { [weak session] in session?.styler.baseAttributes ?? [:] }
         text.onLink = { target in session.onLink(target) }
-        text.onTag = { [weak session] tag, point in session?.clickTag(tag, at: point) }
-        text.onHover = { [weak text] hover, rect in
+        text.onHoverLink = { [weak text] target, rect in
             guard let text else { return }
-            switch hover {
-            case .link(let target): LinkPeek.shared.show(target, at: rect, in: text)
-            case .footnote(let id): LinkPeek.shared.show(footnote: id, at: rect, in: text)
-            }
-        }
-        text.onForceLink = { [weak text] target, rect in
-            guard let text else { return }
-            NotePeek.shared.show(target, at: rect, in: text)
+            LinkPeek.shared.show(target, at: rect, in: text)
         }
         text.onToggleTask = { start in session.toggleTask(lineStart: start) }
-        text.onSetTask = { start, state in session.setTask(lineStart: start, to: state) }
-        text.onReadingOffset = { offset in
-            NotificationCenter.default.post(name: .koreReadingOffset, object: path, userInfo: ["offset": offset])
-        }
-        text.onOpenPicture = { source in openFile(source.removingPercentEncoding ?? source) }
         text.onAIMenu = { [weak text] in
             guard let text else { return }
-            AISelection.show(in: text, vault: session.tools)
+            AISelection.show(in: text, vault: session.vault)
         }
         session.selectionBar.view = text
         text.onLinkMenu = { session.selectionBar.showLinkPicker() }
@@ -221,26 +134,20 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onColumnWidth = { [weak session, weak text] width in
             guard let session, let storage = text?.textStorage else { return }
             session.styler.setColumnWidth(width, in: storage)
-            if session.columnWidth.width != width { session.columnWidth.width = width }
+            if session.footerWidth.width != width { session.footerWidth.width = width }
         }
-        let host = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: header))
+        let host = ColumnHost(rootView: header)
         host.sizingOptions = [.intrinsicContentSize]
         // An icon or a cover changes the header's height after SwiftUI lays it
         // out: place the text under it again, or the icon lands on the text.
         host.onResize = { [weak text] in text?.layoutColumn() }
-        host.landsFold = { [weak text] in text?.landFold() ?? false }
         text.header = host
         session.header = host
-        let accessory = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: titleAccessory ?? AnyView(EmptyView())))
+        let accessory = ColumnHost(rootView: titleAccessory ?? AnyView(EmptyView()))
         accessory.sizingOptions = [.intrinsicContentSize]
         accessory.onResize = { [weak text] in text?.placeEmbedsSoon() }
-        // A row more than its frame waits for the text to make room: it is
-        // never drawn over the words below.
-        accessory.clipsToBounds = true
-        accessory.landsFold = { [weak text] in text?.landFold() ?? false }
         text.titleAccessory = accessory
         session.titleAccessory = accessory
-        text.onTitle = onTitle
         text.onTitleGap = { [weak session, weak text] gap in
             guard let session, let text, let storage = text.textStorage else { return }
             session.styler.titleGap = gap
@@ -248,10 +155,9 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             text.placeEmbedsSoon()
         }
         if let footer {
-            let foot = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: footer))
+            let foot = ColumnHost(rootView: AnyView(ColumnFrame(column: session.footerWidth, content: footer)))
             foot.sizingOptions = [.intrinsicContentSize]
             foot.onResize = { [weak text] in text?.layoutColumn() }
-            foot.landsFold = { [weak text] in text?.landFold() ?? false }
             text.footer = foot
             session.footer = foot
         }
@@ -262,7 +168,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         if embedded {
             text.minSize = .zero
             text.embedded = true
-            text.onFocus = onFocus
             session.embedded = true
         }
         scroll.documentView = text
@@ -276,6 +181,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.onSaved = onSaved
         session.onText = onText
         session.slash.types = types.map { .collection($0.tag, $0.name) }
+        session.slash.onCreated = onCreated
         session.links.onCreated = onCreated
         session.slash.title = { [weak text] in
             let first = (text?.string ?? "").split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
@@ -293,27 +199,24 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        EditorUpdates.count += 1
         let session = context.coordinator
-        session.page = context.environment.pageVisibility
         if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
             text.isContinuousSpellCheckingEnabled = spellCheck
         }
-        if let text = session.textView, text.isEditable != editable { text.isEditable = editable }
-        session.textView?.useSmoothCaret(smoothCaret)
         session.slash.types = types.map { .collection($0.tag, $0.name) }
+        session.slash.onCreated = onCreated
         session.links.onCreated = onCreated
         session.onLink = onLink
         session.onSaved = onSaved
         session.onText = onText
-        if let host = session.header as? NSHostingView<ColumnFrame<Header>> {
-            host.rootView = ColumnFrame(column: session.columnWidth, content: header)
+        if let host = session.header as? NSHostingView<Header> {
+            host.rootView = header
         }
-        if let footer, let foot = session.footer as? NSHostingView<ColumnFrame<AnyView>> {
-            foot.rootView = ColumnFrame(column: session.columnWidth, content: footer)
+        if let footer, let foot = session.footer as? NSHostingView<AnyView> {
+            foot.rootView = AnyView(ColumnFrame(column: session.footerWidth, content: footer))
         }
-        if let accessory = session.titleAccessory as? NSHostingView<ColumnFrame<AnyView>> {
-            accessory.rootView = ColumnFrame(column: session.columnWidth, content: titleAccessory ?? AnyView(EmptyView()))
+        if let accessory = session.titleAccessory as? NSHostingView<AnyView> {
+            accessory.rootView = titleAccessory ?? AnyView(EmptyView())
         }
         session.textView?.layoutColumn()
     }
@@ -324,13 +227,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: EditorSession) {
-        coordinator.closePostWords()
         coordinator.flush()
         coordinator.stopWatching()
-        MainActor.assumeIsolated { coordinator.find?.close(returnKeys: false) }
         coordinator.slash.hide()
         coordinator.links.hide()
-        coordinator.history.dropSteps()
     }
 }
 
@@ -338,37 +238,22 @@ struct MacEditor<Header: View>: NSViewRepresentable {
 /// save and the watch for writes from elsewhere (sync, agents, Obsidian).
 final class EditorSession: NSObject, NSTextViewDelegate {
     let path: String
-    /// Where the note's file is read and saved.
     let vault: Vault
-    /// The open vault: its notes for links and moves, its templates, Ask AI.
-    let tools: Vault
-    /// The file, when it is not one of the vault's.
-    let outside: OutsideFile?
     let styler = MacMarkdownStyler()
     let layout = MacEditorLayout()
     let slash: MacSlashController
     /// `[[`: the vault's notes under the caret.
     let links: MacLinkCompleter
     /// The pill under a selection: marks, Link, Ask AI.
-    lazy var selectionBar = SelectionBar(vault: tools)
-    /// What agents wrote or show in this note, drawn over its text.
-    private(set) lazy var agentMarks = MainActor.assumeIsolated { MacAgentMarks(path: path, session: self) }
+    lazy var selectionBar = SelectionBar(vault: vault)
     weak var textView: MacNoteTextView?
-    /// What Undo takes back in this note, and in no other.
-    let history = EditorHistory()
-    /// The page this editor is in, whose corner Find's bar takes.
-    weak var page: PageVisibility?
-    /// Find, while its bar is open on this note.
-    var find: NoteFind? { MainActor.assumeIsolated { MacSession.current?.noteFind.flatMap { $0.session === self ? $0 : nil } } }
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
-    /// The block ⇧↑↓ reach out from while blocks are selected (BlockReach).
-    var blockAnchor: NSRange?
     var header: NSView?
     var footer: NSView?
-    /// The text column's width, which the header, the title's properties and
-    /// the footer lay out at: their wrapped lines then measure their real height.
-    let columnWidth = ColumnWidth()
+    /// The text column's width, which the footer lays out at: its wrapped
+    /// lines (an embed's body) then measure their real height.
+    let footerWidth = ColumnWidth()
     var titleAccessory: NSView?
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
@@ -376,13 +261,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// The text this editor last read from or wrote to disk.
     private var base = ""
-    /// The note's `# ` title when its links last knew it (`settleTitle`).
-    private var settledTitle: String?
-    /// The title before it, while the links that went by it are being written.
-    private var titleBeingLeft: String?
     private var pending: DispatchWorkItem?
-    /// When the oldest edit not on its way to disk was made.
-    private var unsavedSince: DispatchTime?
     private var dirty = false
     private var watch: NSObjectProtocol?
     private var modified: Date?
@@ -390,79 +269,37 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
     private var pictureWatch: NSObjectProtocol?
-    private var imageWatch: NSObjectProtocol?
     private var focusWatch: NSObjectProtocol?
-    private var retireWatch: NSObjectProtocol?
-    /// A rename, move or delete took this note's file (or its folder): what
-    /// was typed is saved, and nothing writes to the old path after. The
-    /// path that took it, so a failed action can give it back.
-    private var retiredBy: String?
-    /// Where the note is now, once it moved (`place`).
-    private var movedTo: String?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
     /// Where the note was scrolled before a zoom, to come back to.
     var zoomScroll: CGFloat?
-    /// The caret goes where it is put, into text the page hides too: after a
-    /// hidden `^id` (Return at its line's end), on a card's line (a block verb).
-    private(set) var caretRulesOff = false
-    func withoutCaretRules(_ place: () -> Void) {
-        let before = caretRulesOff
-        caretRulesOff = true
-        defer { caretRulesOff = before }
-        place()
-    }
-    /// An edit made while zoomed into a page is not checked yet (`keepInPage`).
-    var mayStray = false
+    /// The caret is put after a hidden `^id` on purpose (Return at its line's end).
+    var idStepOff = false
     /// Where the block a grip drags lands, while it drags.
     var dropTarget: Int?
 
-    init(path: String, vault tools: Vault, outside: OutsideFile? = nil) {
+    init(path: String, vault: Vault) {
         self.path = path
-        self.tools = tools
-        self.outside = outside
-        vault = outside?.home ?? tools
-        slash = MacSlashController(vault: tools, keepsPictures: outside == nil)
-        links = MacLinkCompleter(vault: tools)
+        self.vault = vault
+        slash = MacSlashController(vault: vault)
+        links = MacLinkCompleter(vault: vault)
         super.init()
-        Self.register(self)
         styler.imageURL = { [vault] in vault.attachmentURL($0) }
-        styler.toggledCallouts = FoldMemory.read(path)
-        styler.onCalloutsToggled = { FoldMemory.write($0, for: path) }
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
                 guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }
-                return MacEmbedBlock.height(fence, rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
-            }
-        }
-        // A rename, move or delete is about to take the file, or a folder it
-        // is in (VaultStore.taking): save what is typed now, never write this
-        // path again. The store waits for that save (NoteWrites).
-        retireWatch = NotificationCenter.default.addObserver(forName: .koreRetireEditor, object: nil, queue: .main) { [weak self] note in
-            MainActor.assumeIsolated {
-                guard let self, let taken = note.object as? String, VaultPath.holds(taken, self.place) else { return }
-                if note.userInfo?["revive"] as? Bool == true {
-                    // The action failed and the file stayed: save again, with what was typed meanwhile.
-                    guard self.retiredBy == taken else { return }
-                    self.retiredBy = nil
-                    if self.dirty { self.scheduleSave() }
-                    return
-                }
-                guard self.retiredBy == nil else { return }
-                if self.textView?.hasMarkedText() == true { self.textView?.unmarkText() }
-                self.takeInWords()
-                self.flush()
-                self.retiredBy = taken
+                return MacEmbedBlock.height(rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
             }
         }
         // The note's outline: a click brings that heading to the top.
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if let spot = note.userInfo?["spot"] as? NoteSpot {
+                if let fragment = note.userInfo?["fragment"] as? String {
                     // This editor has the note open already: the link lands here.
-                    _ = MacSession.current?.takeLanding(for: self.path)
-                    self.land(on: spot)
+                    _ = MacSession.current?.takeLinkFragment(for: self.path)
+                    self.land(on: fragment)
                 } else if let offset = note.userInfo?["offset"] as? Int {
                     self.reveal(offset)
                 }
@@ -476,8 +313,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             guard let url = note.object as? String else { return }
             MainActor.assumeIsolated {
                 self?.relayout(.macCard) { ($0 as? String) == url }
-                // A mention's site icon is known now.
-                self?.relayout(.macMention) { ($0 as? MacMention)?.href == url }
                 // A Preview with no saved snapshot draws once its post or video is known.
                 if let self, let storage = self.textView?.textStorage { self.styler.restylePreviews(of: url, in: storage) }
             }
@@ -485,33 +320,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // A Preview's face, photo or poster arrived: its lines draw again.
         pictureWatch = NotificationCenter.default.addObserver(forName: MacWebImages.arrived, object: nil, queue: .main) { [weak self] note in
             guard let source = note.object as? String else { return }
-            MainActor.assumeIsolated {
-                self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true }
-                self?.relayout(.macCardPicture) { ($0 as? MacCardPicture)?.source == source }
-                self?.relayout(.macMention) { ($0 as? MacMention)?.favicon == source }
-            }
-        }
-        // A vault picture's thumbnail is made: the view draws again, once for
-        // every thumbnail made in the same turn. Its size came from the file's
-        // header at styling time, so nothing moves: no layout pass, no walk
-        // over the note (a note of X posts makes dozens at once, and every
-        // kept page heard each one).
-        imageWatch = NotificationCenter.default.addObserver(forName: MacImages.ready, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, !self.redrawQueued,
-                      let view = self.textView, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return }
-                self.redrawQueued = true
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.redrawQueued = false
-                    self.textView?.needsDisplay = true
-                }
-            }
+            MainActor.assumeIsolated { self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true } }
         }
     }
-
-    /// A redraw for thumbnails just made waits for the end of this turn.
-    private var redrawQueued = false
 
     /// Lays out again the lines whose `key` value `matches`.
     private func relayout(_ key: NSAttributedString.Key, where matches: (Any?) -> Bool) {
@@ -529,26 +340,37 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     deinit {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
-        if let retireWatch { NotificationCenter.default.removeObserver(retireWatch) }
         if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
         if let pictureWatch { NotificationCenter.default.removeObserver(pictureWatch) }
-        if let imageWatch { NotificationCenter.default.removeObserver(imageWatch) }
         if let focusWatch { NotificationCenter.default.removeObserver(focusWatch) }
     }
 
     func reveal(_ offset: Int) {
         guard let view = textView, offset <= (view.string as NSString).length else { return }
         if let zoomed = styler.zoom, !NSLocationInRange(offset, zoomed) { zoom(into: nil) }
-        // Inside a closed page: that page opens, so the line is there to see.
-        openPage(hiding: offset, focus: true)
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
-        view.setSelectedRange(NSRange(location: view.firstWord(after: line.location) ?? line.location, length: 0))
+        view.setSelectedRange(NSRange(location: line.location, length: 0))
         // Let TextKit lay out the destination before aligning it. A distant
         // fragment can still have an estimated vertical position.
         view.scrollRangeToVisible(line)
         view.textLayoutManager?.textViewportLayoutController.layoutViewport()
         view.layoutSubtreeIfNeeded()
-        if let rect = view.firstRectForLine(line) { view.enclosingScrollView?.glide(to: rect.minY - MacTokens.space8) }
+        if let scroll = view.enclosingScrollView, let rect = view.firstRectForLine(line) {
+            let clip = scroll.contentView
+            var target = clip.bounds
+            target.origin.y = rect.minY - MacTokens.space8
+            let origin = clip.constrainBoundsRect(target).origin
+            if MacTokens.reduceMotion || abs(origin.y - clip.bounds.minY) > clip.bounds.height {
+                clip.setBoundsOrigin(origin)
+            } else {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.3
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                    clip.animator().setBoundsOrigin(origin)
+                }
+            }
+            scroll.reflectScrolledClipView(clip)
+        }
         view.window?.makeFirstResponder(view)
     }
 
@@ -559,13 +381,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func load() {
         Perf.shared.begin("note_open")
         let text = (try? vault.read(path)) ?? ""
-        MainActor.assumeIsolated { if !embedded { ActionSignpost.openedBytes = text.utf8.count } }
         base = text
-        settledTitle = TitleRename.title(of: text)
         modified = mtime()
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
-        let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded && outside == nil
+        let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded
         set(bullet ? Self.startBullet : text)
         if embedded, let manager = textView?.textLayoutManager {
             // A row is as tall as all of its text, so it lays it all out now.
@@ -577,45 +397,32 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         NotificationCenter.default.post(name: .koreEditorLoaded, object: path)
         startWatching()
         refreshInk()
-        if !embedded, let spot = MainActor.assumeIsolated({ MacSession.current?.takeLanding(for: path) }) {
+        if !embedded, let fragment = MainActor.assumeIsolated({ MacSession.current?.takeLinkFragment(for: path) }) {
             // After the first layout, so the line has a place to scroll to.
-            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.land(on: spot) } }
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.land(on: fragment) } }
         }
     }
 
     private func set(_ text: String) {
         guard let view = textView, let storage = view.textStorage else { return }
-        let caret = TextChange.caret(view.selectedRange().location, from: storage.string, to: text)
-        // What agents wrote keeps its place until the text is read again.
-        let change = TextChange(from: storage.string, to: text)
-        MainActor.assumeIsolated { agentMarks.edited(change.range, change.string) }
+        let selection = view.selectedRange()
         keepingZoom {
             storage.beginEditing()
             // The styler restyles the whole note as the edit is processed.
             storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
             storage.endEditing()
         }
-        view.setSelectedRange(NSRange(location: caret, length: 0))
-        history.clear()
+        let length = (text as NSString).length
+        view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
+        view.undoManager?.removeAllActions()
         view.placeEmbedsSoon()
-        MainActor.assumeIsolated {
-            agentMarks.textReplaced()
-            find?.noteChanged()
-        }
         onText(text)
     }
 
     // MARK: Edit
 
-    func undoManager(for view: NSTextView) -> UndoManager? { history.manager }
-
     func textDidChange(_ notification: Notification) {
         dirty = true
-        if let textView { history.changed(in: textView) }
-        agentMarks.typed()
-        if let storage = textView?.textStorage { styler.settle(in: storage) }
-        checkForStrays()
-        MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()
         scheduleSave()
@@ -630,18 +437,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var textUpdate: DispatchWorkItem?
     private func scheduleText() {
         textUpdate?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.sendText() }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let text = self.textView?.string else { return }
+            self.onText(text)
+        }
         textUpdate = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
-    }
-
-    private func sendText() {
-        textUpdate?.cancel()
-        textUpdate = nil
-        guard let view = textView else { return }
-        if let storage = view.textStorage { styler.refreshMoments(in: storage) }
-        onText(view.string)
-        MainActor.assumeIsolated { agentMarks.update() }
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
@@ -653,9 +454,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.typingAttributes = styler.baseAttributes
         view.placeEmbedsSoon()
         view.updateFocusVeil()
-        view.showBlockSelection(selectedBlocks())
-        // The caret's line shows its Markdown, the one it left hides it.
-        MainActor.assumeIsolated { find?.noteChanged() }
+        view.showBlockSelection(blockMode ? view.selectedRange() : nil)
         slash.update()
         links.update()
         selectionBar.update()
@@ -664,53 +463,24 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textDidEndEditing(_ notification: Notification) {
         guard let storage = textView?.textStorage else { return }
         styler.moveCaret(to: nil, in: storage)
-        MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()
         slash.hide()
         links.hide()
         flush()
-        settleTitle()
-    }
-
-    /// A new `# ` title is whole once the caret leaves the note, never a
-    /// letter at a time: the links that went by the old one follow then.
-    private func settleTitle() {
-        guard let old = titleLeft() else { return }
-        let path = place, title = settledTitle
-        MainActor.assumeIsolated {
-            guard let store = MacSession.current?.store else { return }
-            titleBeingLeft = old
-            Task { [weak self] in
-                let followed = await store.followTitle(of: path, from: old)
-                guard let self, self.settledTitle == title else { return }
-                self.titleBeingLeft = nil
-                // Asked again the next time the caret leaves the note.
-                if !followed { self.settledTitle = old }
-            }
-        }
-    }
-
-    /// The title the note's links still go by, when it has a new one, which
-    /// counts as settled from here on. No link of the vault goes by the title
-    /// of a file outside it, and the files beside that one are not Kore's.
-    private func titleLeft() -> String? {
-        guard outside == nil, retiredBy == nil, let text = textView?.string, let title = TitleRename.title(of: text), title != settledTitle else { return nil }
-        // A note with no title went by its file's name.
-        let old = settledTitle ?? TextRules.stem(place)
-        settledTitle = title
-        // A day's name is its date, and a `title:` property names the note over its first line.
-        guard vault.naming.daily.date(of: place) == nil,
-              NoteTitleField.source(text: text, path: place, naming: vault.naming) != .frontmatter else { return nil }
-        return old
     }
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if slash.handle(commandSelector) || links.handle(commandSelector) { return true }
-        if commandSelector == #selector(NSResponder.cancelOperation(_:)), agentMarks.escape() { return true }
         if handleBlockCommand(commandSelector) { return true }
-        // Nothing drawn stands before the text's first letter to swap it with.
-        if commandSelector == #selector(NSResponder.transpose(_:)), textView.selectedRange().location == styler.frontmatter.map(NSMaxRange) { return true }
+        // Return at a line's visible end splits after its hidden `^id`, which stays on its line.
+        if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
+           let tail = styler.hiddenIdTail(at: textView.selectedRange().location, in: textView.string as NSString),
+           tail.location == textView.selectedRange().location {
+            idStepOff = true
+            textView.setSelectedRange(NSRange(location: NSMaxRange(tail), length: 0))
+            idStepOff = false
+        }
         // Escape steps out of a zoom when nothing else wants it (a selection collapses first).
         if commandSelector == #selector(NSResponder.cancelOperation(_:)), styler.zoom != nil, textView.selectedRange().length == 0 {
             zoom(in: false)
@@ -720,11 +490,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
-        // An id's step may land where a page hides something, and a page's step on a hidden id.
-        let stepped = stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new)))
-        let shown = stepAroundId(from: old, to: aroundPages(from: old, to: stepped))
-        // Past a card or a folded section the next line starts with its marker.
-        return snappedToBlocks(self.textView?.outOfMarker(shown) ?? shown)
+        snappedToBlocks(stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new))))
     }
 
     /// The caret never lands in the frontmatter: Kore shows it only as the
@@ -744,24 +510,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         return (font?.pointSize ?? 12) < 1 ? 0 : value
     }
 
-    /// No key reaches into the hidden properties; the app's own edits do
-    /// (`BlockModel.keepingProperties`). True when it made the edit itself.
-    private func keepsProperties(_ range: NSRange, _ replacement: String?) -> Bool {
-        guard let view = textView, let start = styler.frontmatter.map(NSMaxRange), view.isDeleting || range.location >= start,
-              let kept = BlockModel.keepingProperties(range, replacement ?? "", in: view.string as NSString, start: start) else { return false }
-        if kept.range.length > 0 || !kept.typed.isEmpty {
-            view.type(kept.typed, in: kept.range, caret: kept.range.location + (kept.typed as NSString).length)
-        }
-        return true
-    }
-
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-        guard textView.isEditable, !keepsProperties(range, replacementString) else { return false }
-        guard editStaysInZoom(range), !keepsZoomedItem(range, replacementString) else { return false }
-        // What any delete key takes is the shared rules' (NoteKeys).
-        if let view = self.textView, view.isDeleting, replacementString == "", view.press(.delete(range)) { return false }
-        agentMarks.edited(range, replacementString)
-        return true
+        editStaysInZoom(range)
     }
 
     /// ⌥⇧↑↓ in a table's body row: the row swaps with its neighbour, the
@@ -804,119 +554,84 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 if at > edit.range.location { at += (edit.number as NSString).length - edit.range.length }
             }
         }
-        rest(at: min(at, storage.length))
+        view.setSelectedRange(NSRange(location: min(at, storage.length), length: 0))
         view.scrollRangeToVisible(view.selectedRange())
         return true
     }
 
-    /// A click on a task's box: an open task (to do, in progress, deferred)
-    /// is done, a done or cancelled one is open again.
+    /// Ticks or unticks the task whose line starts at `lineStart`.
     func toggleTask(lineStart: Int) {
-        guard let storage = textView?.textStorage else { return }
-        let text = storage.string as NSString
-        let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
-        guard let state = ListItem.parse(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))?.kind.task else { return }
-        setTask(lineStart: lineStart, to: state.toggled)
-    }
-
-    /// Writes `state`'s mark in the task's box, one undo step. Completing a
-    /// `@repeat(...)` task appends its next occurrence to the note in the
-    /// same step (Tauri's createRepeatSpawner).
-    func setTask(lineStart: Int, to state: NoteMarks.TaskState) {
         guard let view = textView, let storage = view.textStorage else { return }
         let text = storage.string as NSString
-        let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
+        let line = text.paragraphRange(for: NSRange(location: lineStart, length: 0))
         let raw = text.substring(with: line) as NSString
-        guard let item = ListItem.parse(raw as String), let current = item.kind.task, current != state else { return }
-        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.markerLength))
-        guard r.location != NSNotFound else { return }
-        let target = NSRange(location: line.location + r.location + 1, length: 1)
-        let task = "[ ]" + raw.substring(from: r.location + 3).trimmingCharacters(in: .newlines)
-        let spawned = state == .done && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
-        if state == .done { MainActor.assumeIsolated { MacAppearance.knock() } }
-        view.undoManager?.beginUndoGrouping()
-        defer { view.undoManager?.endUndoGrouping() }
-        if view.shouldChangeText(in: target, replacementString: state.mark) {
-            storage.replaceCharacters(in: target, with: state.mark)
-            view.didChangeText()
-        }
-        if let spawned {
-            let end = NSRange(location: storage.length, length: 0)
-            let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
-            if view.shouldChangeText(in: end, replacementString: block) {
-                storage.replaceCharacters(in: end, with: block)
+        for (from, to) in [("[ ]", "[x]"), ("[x]", "[ ]"), ("[X]", "[ ]")] {
+            let r = raw.range(of: from)
+            guard r.location != NSNotFound else { continue }
+            let target = NSRange(location: line.location + r.location, length: 3)
+            // Completing a `@repeat(...)` task appends its next occurrence to
+            // the note, in the same undo step (Tauri's createRepeatSpawner).
+            let task = raw.substring(from: r.location).trimmingCharacters(in: .newlines)
+            let spawned = from == "[ ]" ? TaskRepeats.spawnLine(afterCompleting: task) : nil
+            if from == "[ ]" { MainActor.assumeIsolated { MacAppearance.knock() } }
+            view.undoManager?.beginUndoGrouping()
+            defer { view.undoManager?.endUndoGrouping() }
+            if view.shouldChangeText(in: target, replacementString: to) {
+                storage.replaceCharacters(in: target, with: to)
                 view.didChangeText()
             }
+            if let spawned {
+                let end = NSRange(location: storage.length, length: 0)
+                let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
+                if view.shouldChangeText(in: end, replacementString: block) {
+                    storage.replaceCharacters(in: end, with: block)
+                    view.didChangeText()
+                }
+            }
+            return
         }
     }
 
     // MARK: Save
 
-    /// Saves 0.35 s after the last edit, and 2 s after the first at the
-    /// latest: a crash never takes more, however long nobody pauses.
     private func scheduleSave() {
         pending?.cancel()
-        let first = unsavedSince ?? .now()
-        unsavedSince = first
         let work = DispatchWorkItem { [weak self] in self?.flush() }
         pending = work
-        DispatchQueue.main.asyncAfter(deadline: min(.now() + 0.35, first + 2), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
     /// Saves run one after another off the main thread: typing never waits
     /// for the disk.
-    static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
-    /// Files outside the vault wait for the apps that hold them, on their own.
-    private static let outsideSaves = DispatchQueue(label: "app.kore.native.mac.save-outside", qos: .userInitiated)
-    private var queue: DispatchQueue { outside == nil ? Self.saves : Self.outsideSaves }
+    private static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
     /// Writes queued and not yet done.
-    private(set) var saving = 0
-    /// Keeps a write queued behind a failed one from merging its lines away.
-    private let chain = NoteSaveChain()
+    private var saving = 0
 
     /// Writes now if anything is unsaved. The text this write puts on disk is
     /// the next write's base straight away, so writes in a row never read as
     /// a conflict with each other.
     func flush() {
         pending?.cancel()
-        (pending, unsavedSince) = (nil, nil)
-        guard retiredBy == nil, dirty, let text = textView?.string else { return }
+        pending = nil
+        guard dirty, let text = textView?.string else { return }
         dirty = false
         // A daily note with nothing typed stays unwritten.
         if base.isEmpty && (text.isEmpty || text == Self.startBullet) { return }
-        let (vault, path, was, chain) = (vault, place, base, chain)
-        // The list and the page at the note's new path hear of it as of any write.
-        let saved = movedTo == nil ? onSaved : { _ in NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
+        let (vault, path, was, saved) = (vault, path, base, onSaved)
         base = text
         saving += 1
-        // A rename, move or delete waits for this write before it takes the file.
-        let file = vault.url(for: path)
-        MainActor.assumeIsolated { NoteWrites.shared.began(file) }
-        queue.async {
+        Self.saves.async {
             let started = CACurrentMediaTime()
             // As Kore's note session saves: edits on other lines merge in,
             // the same lines changed two ways ask (Vault.saveEdit).
-            let result = Result { try chain.save(text, to: path, base: was, in: vault) }
+            let result = Result { try vault.saveEdit(text, to: path, base: was) }
             let ms = (CACurrentMediaTime() - started) * 1000
             DispatchQueue.main.async { [weak self] in
                 Perf.shared.record("save", ms: ms)
-                MainActor.assumeIsolated {
-                    if case .success = result { NoteWrites.shared.ended(file, landed: true) } else { NoteWrites.shared.ended(file, landed: false) }
-                    // You wrote here: agents' runs from now on are "while you were away".
-                    if case .success = result { AgentInk.shared.ownerWrote() }
-                }
-                // The words are in the note where it moved: the copy made at its old path went.
-                if let copy = chain.takeCleared() {
-                    MainActor.assumeIsolated {
-                        guard let store = MacSession.current?.store, store.vault.root == vault.root else { return }
-                        store.noteRemovedOnDisk(copy)
-                    }
-                }
                 guard let self else { return }
                 self.saving -= 1
                 switch result {
                 case .success(.saved):
-                    self.toldSaveFailed = false
                     self.modified = self.mtime()
                     saved(text)
                     self.refreshInkSoon()
@@ -924,7 +639,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     // Their lines landed beside ours. Typed since? The next
                     // save merges again from this base; else the page takes them.
                     self.modified = self.mtime()
-                    self.closePostWords()
                     if self.textView?.string == text, !self.dirty {
                         self.base = merged
                         self.set(merged)
@@ -937,29 +651,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     MainActor.assumeIsolated { NoteClashes.shared.raise(path) }
                 case .failure(let error):
                     print("[kore-mac] save_error \(error.localizedDescription)")
-                    if self.base == text { self.base = chain.kept ?? was }
+                    if self.base == text { self.base = was }
                     self.dirty = true
-                    MainActor.assumeIsolated { self.tellSaveFailed() }
                 }
             }
         }
-    }
-
-    /// Another app's file can refuse a save: the page says so once, until one
-    /// lands. A file that is gone says it in its page's header.
-    private var toldSaveFailed = false
-    @MainActor private func tellSaveFailed() {
-        guard let outside, outside.exists, !toldSaveFailed else { return }
-        toldSaveFailed = true
-        MacSession.current?.notify("Couldn\u{2019}t save \u{201C}\(outside.name)\u{201D}", failed: true)
-    }
-
-    /// Whether a pasted or dropped file can be kept with this note: a file
-    /// outside the vault has nowhere to keep it.
-    func takesFiles() -> Bool {
-        guard outside != nil else { return true }
-        MainActor.assumeIsolated { _ = MacSession.current?.notify("Add this file to the vault to keep pictures in it", failed: true) }
-        return false
     }
 
     /// The other side of a clash and the text both started from, while the
@@ -971,7 +667,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// twice, this side's first, as sync merges them.
     func resolveClash(_ answer: ClashAnswer) {
         MainActor.assumeIsolated { NoteClashes.shared.settle(path) }
-        closePostWords()
         guard let clash, let view = textView else { return }
         self.clash = nil
         switch answer {
@@ -981,12 +676,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             flush()
             let (vault, path, theirs, saved) = (vault, path, clash.theirs, onSaved)
             saving += 1
-            let file = vault.url(for: path)
-            MainActor.assumeIsolated { NoteWrites.shared.began(file) }
-            queue.async {
+            Self.saves.async {
                 let written = (try? vault.save(theirs, to: path, base: (try? vault.read(path)) ?? "")) != nil
                 DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated { NoteWrites.shared.ended(file, landed: written) }
                     guard let self else { return }
                     self.saving -= 1
                     guard written else { return }
@@ -1007,7 +699,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// Replaces the whole text with `change(text)` as one undoable edit.
     func rewrite(_ change: (String) -> String) {
-        closePostWords()
         guard let view = textView, let storage = view.textStorage else { return }
         let old = storage.string
         let new = change(old)
@@ -1015,21 +706,17 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let all = NSRange(location: 0, length: (old as NSString).length)
         // Replacing everything drops the caret at the start, inside the
         // frontmatter, which then unfolds as raw `---` text. Keep it where it
-        // was: before the first change it stays (a contact's details land at
-        // the end); after it, it moves with the text (icon, cover, property).
+        // was: the rewrite (icon, cover, a property) changes the top only.
         let was = view.selectedRange()
         keepingZoom {
             guard view.shouldChangeText(in: all, replacementString: new) else { return }
+            let delta = (new as NSString).length - (old as NSString).length
             storage.replaceCharacters(in: all, with: new)
             view.didChangeText()
+            let at = min((new as NSString).length, max(0, was.location + delta))
+            view.setSelectedRange(NSRange(location: at, length: 0))
         }
-        // Once zoomed again: the whole note shows the caret's page as a card.
-        guard storage.string == new else { return }
-        view.setSelectedRange(NSRange(location: TextChange.caret(was.location, from: old, to: new), length: 0))
         flush()
-        // One pick, not typing: the page shows it now. A beat behind, the
-        // field's old value was drawn again as its card closed.
-        sendText()
     }
 
     // MARK: Who wrote each line
@@ -1045,15 +732,28 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
     }
 
-    /// Reads who wrote each line, off the main thread, while the setting asks.
+    /// Washes the lines an agent wrote, off the main thread.
     func refreshInk() {
-        guard outside == nil, LineAuthors.showAll, let text = textView?.string, !text.isEmpty else {
-            return MainActor.assumeIsolated { agentMarks.history = nil }
-        }
-        let (path, root) = (path, vault.root)
+        guard let text = textView?.string, !text.isEmpty else { return }
+        let (path, root, showAll) = (path, vault.root, LineAuthors.showAll)
         Self.blames.async {
-            let writers = LineAuthors.writers(of: path, content: text, root: root)
-            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.agentMarks.history = writers } }
+            let lines = LineAuthors.lines(of: path, content: text, root: root, showAll: showAll)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let view = self.textView, let storage = view.textStorage, view.string == text else { return }
+                let had = !self.styler.overlays.isEmpty
+                guard had || !lines.isEmpty else { return }
+                let ns = text as NSString
+                var starts: [Int] = [0]
+                ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byParagraphs, .substringNotRequired]) { _, _, enclosing, _ in
+                    starts.append(NSMaxRange(enclosing))
+                }
+                self.styler.overlays = lines.compactMap { line in
+                    guard line.index + 1 < starts.count else { return nil }
+                    let range = NSRange(location: starts[line.index], length: starts[line.index + 1] - starts[line.index])
+                    return (range, [.backgroundColor: LineAuthors.wash(line), .toolTip: "Written by \(line.agent)"])
+                }
+                self.styler.restyleAll(storage)
+            }
         }
     }
 
@@ -1080,84 +780,14 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         watch = nil
     }
 
-    /// Writes the words of a post open for editing into the note.
-    func closePostWords() { textView?.postWords?.finish() }
-
-    /// Before the page gives way: what is being typed on it outside the text,
-    /// a post's words or a property's value, goes into the note.
-    func takeInWords() {
-        closePostWords()
-        guard let view = textView, let field = view.window?.firstResponder as? NSView,
-              field !== view, field.isDescendant(of: view) else { return }
-        MainActor.assumeIsolated { PropertyDraft.open?.write() }
-    }
-
-    /// Quitting writes what every open note still holds, and waits for it.
-    /// The links to a note whose title just changed follow before it ends.
-    static func saveAll() {
-        for editor in all {
-            editor.closePostWords()
-            editor.flush()
-        }
-        saves.sync {}
-        outsideSaves.sync {}
-        for editor in all {
-            for old in [editor.titleBeingLeft, editor.titleLeft()].compactMap({ $0 }) {
-                _ = try? editor.vault.followTitle(of: editor.place, from: old)
-            }
-        }
-    }
-
-    // MARK: The note moves or goes
-
-    /// Where the note is: its path, or where it moved. Its last words typed
-    /// here go there, until this page gives way to one of the new path.
-    var place: String { movedTo ?? path }
-
-    /// Words typed here that are not on their way to disk yet.
-    var hasWords: Bool { retiredBy == nil && (dirty || textView?.postWords != nil) }
-
-    /// A save found the note gone from `place` and made its file again (NoteSaveChain).
-    var hasRemade: Bool { chain.hasRemade }
-
-    /// The note is a file, or was one when last looked at.
-    var hasFile: Bool { modified != nil }
-
-    /// The note left its path: for `new`, with the words typed here meanwhile,
-    /// or for good. The page of a `day` stays, empty again.
-    func noteLeft(for new: String?, day: Bool) {
-        // First of all: taking the words in may write them itself, and nothing
-        // is written at the old path any more.
-        if let new { (movedTo, retiredBy) = (new, nil) }
-        takeInWords()
-        if new != nil {
-            // A save still on its way to the old path, or one that made the
-            // file again there, has words the note at the new path lacks.
-            if saving > 0 || hasRemade { dirty = true }
-            flush()
-        }
-        guard day else { return }
-        pending?.cancel()
-        (pending, unsavedSince) = (nil, nil)
-        (movedTo, retiredBy, dirty) = (nil, nil, false)
-        load()
-    }
-
-    func checkDisk() {
-        guard movedTo == nil, !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
-        // Words of a post open for editing go into the note first: its save merges them.
-        closePostWords()
-        guard !dirty else { return }
+    private func checkDisk() {
+        guard !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
         reloadFromDisk()
     }
 
     private func reloadFromDisk() {
         modified = mtime()
         guard let disk = try? vault.read(path), disk != base else { return }
-        // A title written elsewhere took its links along there. One typed
-        // here has not yet, whatever else changed in the note.
-        let title = TitleRename.title(of: disk)
-        if title != TitleRename.title(of: base) { settledTitle = title }
         base = disk
         if disk != textView?.string { set(disk) }
     }
@@ -1166,12 +796,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 extension Notification.Name {
     /// An editor put its note's text in its view (the object is the path).
     static let koreEditorLoaded = Notification.Name("kore.mac.editorLoaded")
-    /// Scroll a note's editor (object: its path) to `userInfo["offset"]`, or
-    /// land it on `userInfo["spot"]`, a `NoteSpot`.
+    /// Scroll a note's editor (object: its path) to `userInfo["offset"]`.
     static let koreRevealOffset = Notification.Name("kore.mac.revealOffset")
-    /// Where a note's editor (object: its path) is being read: the character
-    /// at its view's top third, `userInfo["offset"]` (the outline's section).
-    static let koreReadingOffset = Notification.Name("kore.mac.readingOffset")
     /// Focus mode was turned on or off (View > Focus Mode).
     static let koreFocusMode = Notification.Name("kore.mac.focusMode")
 }
@@ -1179,29 +805,8 @@ extension Notification.Name {
 /// The page's way into its editor: set by the editor when it is made.
 final class EditorHandle {
     weak var session: EditorSession?
-    /// The note as typed, nil once its editor is gone.
-    var text: String? { session?.textView?.string }
     func rewrite(_ change: (String) -> String) { session?.rewrite(change) }
-    /// Writes the last keystrokes now (a vault-wide read is about to start).
-    func flush() {
-        session?.closePostWords()
-        session?.flush()
-    }
     func resolveClash(_ answer: ClashAnswer) { session?.resolveClash(answer) }
-    /// Another app may have written the file: takes its text if so. The
-    /// vault's watcher says this for the vault's notes.
-    func checkDisk() { session?.checkDisk() }
-
-    /// The keys stop reaching the text: something covers it.
-    func resignFocus() {
-        guard let view = session?.textView, let window = view.window, window.firstResponder === view else { return }
-        window.makeFirstResponder(nil)
-    }
-    /// The keys go back to the text: what covered it is gone.
-    func focus() {
-        guard let view = session?.textView else { return }
-        view.window?.makeFirstResponder(view)
-    }
 }
 
 
@@ -1223,9 +828,7 @@ class PageScrollView: NSScrollView {
         }
     }
 
-    deinit {
-        if let watch { NotificationCenter.default.removeObserver(watch) }
-    }
+    deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
 
     override func tile() {
         super.tile()
@@ -1274,27 +877,21 @@ final class PassthroughClipView: PageClipView {
 
 /// A hosting view that tells the text view when its SwiftUI content changes
 /// height, so the column is laid out again on the next turn of the run loop.
-/// The editor's text column width, as the header, the title's properties and
-/// the footer read it.
+/// The editor's text column width, as the footer reads it.
 @Observable final class ColumnWidth {
     var width: CGFloat = MacTokens.readingWidth
 }
 
 /// Content laid out at the column's width, so a hosting view's fitting
-/// size is its height at that width, not at its one-line ideal width (a
-/// long property list measured on one line, then wrapped, ran over the text).
-/// It hangs from the host's top: until the host has its new height, SwiftUI
-/// would centre it there, half above its place and half below.
-struct ColumnFrame<Content: View>: View {
+/// size is its height at that width, not at its one-line ideal width.
+struct ColumnFrame: View {
     let column: ColumnWidth
-    let content: Content
-    var body: some View { content.frame(width: column.width, alignment: .topLeading).frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading) }
+    let content: AnyView
+    var body: some View { content.frame(width: column.width, alignment: .topLeading) }
 }
 
 final class ColumnHost<Content: View>: NSHostingView<Content> {
     var onResize: (() -> Void)?
-    /// Lays the page out at once when this height is a fold's (`PageFold`).
-    var landsFold: (() -> Bool)?
     private var pending = false
 
     override func invalidateIntrinsicContentSize() {
@@ -1307,8 +904,7 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
     /// a frame that no longer fits the content asks for a new layout too.
     override func layout() {
         super.layout()
-        guard abs(fittingSize.height - frame.height) > 0.5 else { return }
-        if landsFold?() != true { resizeSoon() }
+        if abs(fittingSize.height - frame.height) > 0.5 { resizeSoon() }
     }
 
     private func resizeSoon() {
@@ -1317,8 +913,7 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.pending = false
-            // The new height can get here before a layout does.
-            if self.landsFold?() != true { self.onResize?() }
+            self.onResize?()
         }
     }
 }

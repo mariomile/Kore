@@ -49,6 +49,9 @@ jobs:
           brew install xcodegen
           git worktree add ../base "$BASE"
           cp apps/macos-native/KoreMac/App/Bench.swift ../base/apps/macos-native/KoreMac/App/Bench.swift
+          # Before 0.2.53 a fold had no place: the same line without it.
+          grep -rq "FoldPlace" ../base/apps/macos-native/KoreMac ||
+            sed -i '' 's/PageFold\.perform(\.foot)/PageFold.perform/' ../base/apps/macos-native/KoreMac/App/Bench.swift
           for root in "$PWD" "$PWD/../base"; do
             ( cd "$root/apps/macos-native"
               # Only for a Mac still on 26: an older base may use macOS 27 names bare.

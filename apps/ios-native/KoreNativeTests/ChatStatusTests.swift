@@ -32,6 +32,23 @@ final class ChatStatusTests: XCTestCase {
         XCTAssertEqual(progress.next(said: progress.begun), .writing)
     }
 
+    /// The cloud models name a tool while its input is still being written, and
+    /// it begins once the whole answer is in: the line says each tool once.
+    func testACallIsNotSaidAgainWhenItRuns() {
+        var progress = ChatProgress()
+        progress.take(.calling("search_notes"))
+        progress.take(.calling("list_tags"))
+        XCTAssertEqual(progress.next(said: 1), .using("list_tags", notes: []))
+        let said = progress.begun
+        for event: ChatEvent in [.began("search_notes", notes: []), .ended, .began("list_tags", notes: []), .ended] { progress.take(event) }
+        XCTAssertEqual(progress.next(said: said), .thinking)
+        // The next one is said, and so is the note a call turns out to name.
+        progress.take(.calling("search_notes"))
+        XCTAssertEqual(progress.begun, said + 1)
+        XCTAssertEqual(self.said([.calling("read_notes"), .began("read_notes", notes: ["Plan.md"]), .ended]),
+                       ["Thinking", "Reading your notes", "Reading Note Plan.md", "Thinking"])
+    }
+
     /// A helper's step doesn't cover the words the model is writing.
     func testAHelpersStepLeavesTheLine() {
         var step = ToolActivity(tool: "edit_note", summary: "Edited Plan", failed: true)

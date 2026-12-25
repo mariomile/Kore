@@ -166,6 +166,37 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(isTrue(), what)
     }
 
+    /// For its pictures: a page, its menu, one that can change notes, and the
+    /// chat that makes one.
+    func testPagesInDark() {
+        let app = launch(["-kore.mac.theme", "dark", "-KoreDemoPages", "YES", "-chat.model", "<>"])
+        quickOpen(app, "People to get back")
+        letIn(app)
+        XCTAssertTrue(words(app, "Nadia Flow").waitForExistence(timeout: 20))
+        sleep(1)
+        shot(app, "live-page-dark")
+        named(app, "More").click()
+        XCTAssertTrue(named(app, "Pin").waitForExistence(timeout: 10))
+        shot(app, "live-page-menu-dark")
+        app.typeKey(.escape, modifierFlags: [])
+
+        quickOpen(app, "Project desk")
+        letIn(app)
+        XCTAssertTrue(words(app, "Booking flow").waitForExistence(timeout: 20))
+        sleep(1)
+        shot(app, "live-page-desk-dark")
+
+        menu(app, "Chat")
+        let field = element(app, "chat.composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        field.click()
+        field.typeText("Show me the projects that have gone quiet\r")
+        XCTAssertTrue(element(app, "chat.page").waitForExistence(timeout: 90))
+        XCTAssertTrue(words(app, "Garden").waitForExistence(timeout: 20))
+        sleep(1)
+        shot(app, "chat-page-made-dark")
+    }
+
     func testAPageThatFailsKeepsWhatItDrewAndSaysWhatToDo() {
         let app = launch()
         quickOpen(app, "Failing page")

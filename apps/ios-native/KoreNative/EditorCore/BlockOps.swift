@@ -560,7 +560,7 @@ enum BlockOps {
         var counts: [Int: (next: Int, first: Int)] = [:]
         var edits: [(range: NSRange, number: String)] = []
         var isAfterBlank = false, start = start
-        let isPlace = { (line: NSRange) in places.contains { NSLocationInRange($0, line) } }
+        let isPlace = { (line: NSRange) in places.contains { NSLocationInRange($0, line) || $0 == text.length && $0 == NSMaxRange(line) } }
         for (line, width) in zip(lines, widths) {
             guard let width else { isAfterBlank = true; continue }
             defer { isAfterBlank = false }

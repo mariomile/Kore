@@ -19,7 +19,9 @@ final class NoteKeysEditorTests: XCTestCase {
             let left = NoteKeyCase.mark(harness.text, harness.view.selectedRange)
             XCTAssertEqual(left, row.expect, "\(row.id): \(row.start.debugDescription) gave \(left.debugDescription)")
         }
-        XCTAssertLessThan(unreachable.count, 5, "rows the editor never pressed a key in: \(unreachable)")
+        // An empty note opens with its first line for the caret, and a Windows
+        // file's line ends never reach the editor.
+        XCTAssertEqual(unreachable, NoteKeyCase.all.filter { $0.start == "‸" || $0.start.contains("\r\n") }.map(\.id), "rows the editor never pressed a key in")
     }
 
     /// One Undo takes back what Numbered list and Indent wrote, all of it.

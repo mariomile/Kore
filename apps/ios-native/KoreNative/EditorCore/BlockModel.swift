@@ -359,6 +359,7 @@ enum BlockModel {
 
     /// Whether the list item on `line` can nest one step deeper: it needs an
     /// item above it at the same depth or deeper, as Tauri's sink-list-item.
+    /// What is set in under that item, its text or its code, is part of it.
     static func canIndent(_ line: NSRange, in text: NSString) -> Bool {
         let lineText = text.substring(with: line)
         guard isItem(lineText), line.location > 0 else { return false }
@@ -369,7 +370,8 @@ enum BlockModel {
             let t = text.substring(with: prev)
             cursor = prev.location
             if isBlank(t) { continue }
-            return isItem(t) && self.width(of: t) >= width
+            if isItem(t) { return self.width(of: t) >= width }
+            if self.width(of: t) <= width { return false }
         }
         return false
     }

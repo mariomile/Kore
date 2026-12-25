@@ -271,6 +271,11 @@ struct NoteKeyCase {
         NoteKeyCase("TAB-18 the words alone", "- a\n\t- ⟦b⟧\n- c", .backtab, gives: "- a\n- ⟦b⟧\n- c"),
         NoteKeyCase("TAB-18 in", "- a\n- ⟦b⟧\n\t- c", .tab, gives: "- a\n\t- ⟦b⟧\n\t\t- c"),
         NoteKeyCase("TAB-14", "- a\n  - b‸", .tab, gives: "- a\n  - b‸"),
+        NoteKeyCase("TAB-20 over the text of the item above", "1. a\n\n   text\n\n2. b‸", .tab, gives: "1. a\n\n   text\n\n  1. b‸"),
+        NoteKeyCase("TAB-20 in a nested list", "- t\n  1. a\n\n     text\n\n  2. b‸\n\n     more\n\n  3. c", .tab, gives: "- t\n  1. a\n\n     text\n\n    1. b‸\n\n       more\n\n  2. c"),
+        NoteKeyCase("TAB-20 over code in it", "- a\n  ```\n  x\n  ```\n- b‸", .tab, gives: "- a\n  ```\n  x\n  ```\n  - b‸"),
+        NoteKeyCase("TAB-20 the first item under a text", "- a\n\n  text\n\n  - b‸", .tab, gives: "- a\n\n  text\n\n  - b‸"),
+        NoteKeyCase("TAB-20 words at its level end the list", "- a\n\ntext\n\n- b‸", .tab, gives: "- a\n\ntext\n\n- b‸"),
         NoteKeyCase("TAB-16 spaces", "- a\n  - b\n- c‸", .tab, gives: "- a\n  - b\n  - c‸"),
         NoteKeyCase("TAB-16 tabs", "- a\n\t- b\n- c‸", .tab, gives: "- a\n\t- b\n\t- c‸"),
     ]

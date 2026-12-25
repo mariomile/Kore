@@ -122,6 +122,71 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(shown[0].layer.cornerRadius, Tokens.radiusXl, "one rounded fill from the radius token")
     }
 
+    /// Select all on a long note: every block is selected and stays so down to
+    /// its end, with cards and rings only near the screen (Mario, 2026-12-25).
+    func testEverythingSelectedIsEveryBlockAllTheWayDown() {
+        let h = opened("# Title\n\n" + (1...400).map { "- item \($0) with a few words" }.joined(separator: "\n"))
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        _ = h.view.becomeFirstResponder()
+        h.view.selectAll(nil)
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(BlockSelectionModel.shared.state.count, 400, "every item, not the title")
+        XCTAssertFalse(h.view.isFirstResponder, "the keyboard goes")
+        XCTAssertEqual(h.view.selectedRange.length, 0, "no words are left selected under the blocks")
+        for step in 0...6 {
+            let bottom = h.view.contentSize.height + h.view.adjustedContentInset.bottom - h.view.bounds.height
+            h.view.contentOffset.y = bottom * CGFloat(step) / 6
+            EditorHarness.spin(0.1)
+            XCTAssertEqual(selector.starts.count, 400, "still every item at step \(step)")
+            let shown = cards(h), screen = h.view.bounds
+            XCTAssertLessThan(shown.count, 200, "step \(step): cards only near the screen")
+            for ring in marks(h) where screen.contains(ring.frame) && ring.accessibilityLabel?.contains("item") == true {
+                let on = shown.filter { $0.frame.insetBy(dx: 0, dy: -2).contains(CGPoint(x: $0.frame.midX, y: ring.frame.midY)) }
+                XCTAssertEqual(on.count, 1, "step \(step): one card under \(ring.accessibilityLabel ?? "")")
+                XCTAssertTrue(ring.accessibilityTraits.contains(.selected), "step \(step): its ring is filled")
+            }
+        }
+        selector.clear()
+        EditorHarness.spin(0.4)
+        XCTAssertTrue(cards(h).isEmpty, "no card is left behind")
+    }
+
+    /// Words are blocks only once they run past their own.
+    func testWordsPastTheirBlockBecomeBlocks() {
+        let h = opened("First words\n\nSecond words\n\nThird words")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        _ = h.view.becomeFirstResponder()
+        h.view.selectedRange = NSRange(location: 0, length: 5)
+        selector.selectBlocksOfWords()
+        XCTAssertFalse(selector.active, "words in one block stay words")
+        XCTAssertEqual(h.view.selectedRange, NSRange(location: 0, length: 5))
+        let from = at(h, "words"), to = at(h, "Second") + 3
+        h.view.selectedRange = NSRange(location: from, length: to - from)
+        selector.selectBlocksOfWords()
+        XCTAssertEqual(selector.starts, [0, at(h, "Second")], "both blocks, whole")
+    }
+
+    /// The screen around the editor updates while blocks are selected (the
+    /// keyboard leaves Daily's pages): the note does not take typing back.
+    func testTheNoteTakesNoTypingWhileBlocksAreSelected() {
+        let h = opened("First\n\nSecond")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "Second"))
+        h.show(backlinks: [])
+        selector.editable = true
+        EditorHarness.spin(0.1)
+        XCTAssertFalse(h.view.isEditable, "no caret while selecting")
+        selector.clear()
+        XCTAssertTrue(h.view.isEditable, "typing is back after")
+        selector.editable = false
+        selector.select(at(h, "First"))
+        selector.clear()
+        XCTAssertFalse(h.view.isEditable, "a note only read stays so after a selection")
+    }
+
     func testAStartInsideASelectedBlockIsThatBlockAndCountsOnce() {
         let h = opened("- a\n  - child\n- b")
         defer { h.tearDown() }

@@ -264,7 +264,7 @@ enum BlockModel {
 
     /// Where the blocks that trade places start: under the properties and the
     /// note's `# ` title, which stay on top whatever moves.
-    private static func firstBlock(in text: NSString) -> Int {
+    static func firstBlock(in text: NSString) -> Int {
         let body = frontmatter(text).map(NSMaxRange) ?? 0
         let words = text.rangeOfCharacter(from: notBlank, range: NSRange(location: body, length: text.length - body))
         guard words.location != NSNotFound else { return body }

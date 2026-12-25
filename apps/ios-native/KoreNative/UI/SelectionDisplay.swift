@@ -128,8 +128,8 @@ final class SelectionDisplay {
         if probe.superview !== view { view.addSubview(probe) }
         probe.frame = words
         let caret = view.caretRect(for: range.start)
-        probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f caret=%.1f,%.1f length=%d", words.minX, words.minY, caret.minX, caret.minY,
-                                                                                    view.offset(from: range.start, to: range.end))
+        let length = view.offset(from: range.start, to: range.end)
+        probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f caret=%.1f,%.1f length=%d", words.minX, words.minY, caret.minX, caret.minY, length)
     }
 }
 

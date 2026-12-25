@@ -1074,16 +1074,19 @@ final class NoteTextView: HistoryTextView {
     /// The tint and handles of a selection start and end where the caret
     /// would stand (`SelectionDisplay.onCaretEdges`), and each line between
     /// starts at its words (`fromFirstLetters`). The selection itself moves off
-    /// the letters' ink for its handles (`handleEdges`); a found word's wash or
-    /// a held link's glow has none.
+    /// the letters' ink for its handles (`handleEdges`) and has its lines near
+    /// the screen alone (`nearScreen`); a found word's wash or a held link's
+    /// glow has all of its own.
     override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
-        let rects = super.selectionRects(for: range)
-        guard !range.isEmpty else { return rects }
+        guard !range.isEmpty else { return super.selectionRects(for: range) }
         var (start, end) = (caretRect(for: range.start), caretRect(for: range.end))
+        var near = range
         if let selected = selectedTextRange, compare(selected.start, to: range.start) == .orderedSame, compare(selected.end, to: range.end) == .orderedSame {
             (start, end) = handleEdges(for: range, start: start, end: end)
+            near = nearScreen(range)
         }
-        return overCells(fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: end), start: start), for: range)
+        let rects = overCells(fromFirstLetters(SelectionDisplay.onCaretEdges(super.selectionRects(for: near), start: start, end: end), start: start), for: near)
+        return withFarEnds(rects, of: range, near: near, start: start, end: end)
     }
 
     /// Where a finger last came down on the text itself, and when.

@@ -110,7 +110,7 @@ final class LongSelectionFlowTests: XCTestCase {
     }
 
     /// Selected from the caret to the end with ⇧⌘↓: the tint covers the screen
-    /// wherever the page is.
+    /// wherever the page is, after swipes that end over the keyboard too.
     func testWordsSelectedToTheEndStayLit() {
         pt(200, 268).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap brings the keyboard")

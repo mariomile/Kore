@@ -14,9 +14,12 @@ import UIKit
 final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private(set) weak var view: NoteTextView?
     private(set) weak var editor: BlockEditing?
-    /// On the daily pager a sideways drag turns the day while the keyboard
-    /// is down; the block swipe waits for the editor to have focus.
-    var needsFocus = false
+    /// On the daily pager a page at rest gives up its drags to the right.
+    var isDaily = false
+
+    /// With nobody typing and nothing selected, a drag to the right on a day
+    /// goes to the day before; one to the left is the block's, as in any note.
+    private var rightIsTheDayBefore: Bool { isDaily && !active && view?.isFirstResponder == false }
 
     /// The selected blocks' starts, top to bottom. No start lies inside
     /// another selected block: every start is one card and one count.
@@ -90,7 +93,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let point = pan.location(in: view)
         // The left edge is the system's swipe back.
         guard pan.location(in: view.window).x > 24 else { return false }
-        if needsFocus, !view.isFirstResponder, !active { return false }
+        if velocity.x > 0, rightIsTheDayBefore { return false }
         // A wide table or board in the note scrolls under the finger.
         if pan.startsOnSidewaysScroller { return false }
         return blockLine(at: point) != nil
@@ -126,10 +129,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func panned(_ g: UIPanGestureRecognizer) {
         guard let view else { return }
+        // A drag that went left and came back past its start does nothing there.
+        let dx = rightIsTheDayBefore ? min(0, g.translation(in: view).x) : g.translation(in: view).x
         switch g.state {
         case .began: begin(at: g.location(in: view), in: view)
-        case .changed: follow(g.translation(in: view).x)
-        case .ended: end(g.translation(in: view).x, commit: true)
+        case .changed: follow(dx)
+        case .ended: end(dx, commit: true)
         case .cancelled, .failed: end(0, commit: false)
         default: break
         }
@@ -241,37 +246,21 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         starts.sort()
     }
 
-    /// Adds the block at `location` (a swipe, a hold), the keyboard going down.
+    /// Adds the block at `location` (a swipe, a hold), the keyboard going
+    /// down. It must not move the page: the block stays where the finger left
+    /// it (Tauri's page keeps still too).
     func select(_ location: Int) {
         guard let view else { return }
         let start = editor?.wholeBlock(at: location)?.location
             ?? (view.textStorage.string as NSString).lineRange(for: NSRange(location: location, length: 0)).location
         guard index(of: start) == nil else { return }
-        select(holding: start) { add(start) }
-    }
-
-    /// Words selected on past the end of their block are blocks, as on the
-    /// Mac: the ones they reach. Words inside one block stay words.
-    func selectBlocksOfWords() {
-        // A note only read has no verbs for blocks: its words are for copying.
-        guard let view, editable, !active, view.markedTextRange == nil, let blocks = editor?.blocks(reachedBy: view.selectedRange) else { return }
-        let words = view.selectedRange
-        select(holding: view.place()?.offset ?? blocks[0].location) { starts = blocks.map(\.location) }
-        view.selectedRange = NSRange(location: NSMaxRange(words), length: 0)
-    }
-
-    /// Takes the blocks `pick` adds, the keyboard going down. It must not move
-    /// the page: the line at `start` stays where the finger left it (Tauri's
-    /// page keeps still too).
-    private func select(holding start: Int, _ pick: () -> Void) {
-        guard let view else { return }
-        let typing = view.isFirstResponder, isFirst = !active
+        let typing = view.isFirstResponder
         if typing {
             hold.keep(start, in: view)
             _ = view.resignFirstResponder()
         }
-        pick()
-        Haptics.impact(isFirst ? .medium : .light)
+        add(start)
+        Haptics.impact(starts.count == 1 ? .medium : .light)
         refresh(keyboardLeaves: typing)
     }
 

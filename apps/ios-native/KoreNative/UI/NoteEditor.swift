@@ -584,6 +584,7 @@ struct NoteEditor: UIViewRepresentable {
         c.observe(.koreAgentInkChanged) { [weak view] _ in
             view?.chromeChanged()
         }
+        c.blockDrag?.zoom = { [weak c] in c?.styler.zoom }
         // A saved post lifts from anywhere on it, the keyboard up or not: there
         // is no text in it to place the caret in.
         c.blockDrag?.liftsAnywhere = { [weak c, weak view] point in
@@ -636,12 +637,9 @@ struct NoteEditor: UIViewRepresentable {
             return c.heldLink(at: point, in: view) != nil || c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
-        selector.needsFocus = folder == nil
+        selector.isDaily = folder == nil
         selector.editable = editable
         c.blockSelector = selector
-        let toBlocks: () -> Void = { [weak selector] in selector?.selectBlocksOfWords() }
-        view.addGestureRecognizer(WordsRelease(onRelease: toBlocks))
-        view.onSelectAll = toBlocks
         // A hold while blocks are selected carries them all (BlockSelector.group);
         // a hold let go in place selects the block, its menu over the page.
         c.blockDrag?.group = { [weak selector] range in selector?.group(holding: range) }
@@ -690,6 +688,8 @@ struct NoteEditor: UIViewRepresentable {
 
     static func dismantleUIView(_ view: NoteTextView, coordinator: Coordinator) {
         view.webEmbeds?.tearDown()
+        // The model outlives the page: what it held would show on the next one.
+        if let selector = coordinator.blockSelector { BlockSelectionModel.shared.release(selector) }
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
         coordinator.closePostWords()

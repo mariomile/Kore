@@ -1,8 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// Daily's days side by side: a sideways drag anywhere on the page pulls the
-/// day before or after in under the finger and snaps to it. A swipe only
+/// Daily's days side by side: a sideways drag on the page pulls the day before
+/// or after in under the finger and snaps to it, unless it is a block's
+/// (`BlockSelector`): one to the left on it, or any while typing. A swipe only
 /// moves pages that are already there. The two days either side of the one
 /// shown are built ahead, one at a time, while nothing moves: building one
 /// (an editor, its header and footer, the note styled) takes several frames.

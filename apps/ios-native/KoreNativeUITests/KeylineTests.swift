@@ -216,8 +216,8 @@ final class KeylineTests: XCTestCase {
         // pressed shape, the same for every row.
         let card = app.buttons["vault-card"].firstMatch
         assertSameX(titles + [card], "the settings rows start on different edges")
-        // The screen margin (16) and, at most, the card's own inset (4).
-        XCTAssertLessThanOrEqual(card.frame.minX, 20.5, "the settings cards stand further in than every other card")
+        // A row's frame starts at its content: the screen margin and the card's padding.
+        XCTAssertEqual(card.frame.minX, 32, accuracy: 0.5, "the settings cards stand on another margin than every other card")
         shoot("keyline-settings")
     }
 }

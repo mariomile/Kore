@@ -133,39 +133,45 @@ final class SelectionTests: XCTestCase {
         return count.exists ? Int(count.label.prefix { $0.isNumber }) ?? 0 : 0
     }
 
-    /// Words selected on past the end of their block are blocks, with their
-    /// rings and bar, once the finger lets go.
-    func testWordsSelectedAcrossBlocksBecomeSelectedBlocks() {
-        for daily in [true, false] {
-            launch(daily: daily)
-            selectSpesa()
-            p(0.8)
-            // The end handle, under the word's last letter, down to the first paragraph.
-            let word = selection.frame
-            pt(word.maxX + 1, word.maxY + 4).press(forDuration: 0.15, thenDragTo: pt(200, word.maxY + word.height * 7), withVelocity: .slow, thenHoldForDuration: 0.3)
-            p(1.2)
-            shot("across-blocks")
-            XCTAssertGreaterThanOrEqual(selectedBlocks, 2, "\(tag): the blocks are selected (\(selection.exists ? selection.value ?? "" : "no words"))")
-            XCTAssertTrue(app.buttons["Turn into"].firstMatch.exists, "\(tag): their bar is there")
-            XCTAssertFalse(app.keyboards.firstMatch.exists, "\(tag): the keyboard is gone")
-            app.terminate()
-        }
+    /// On a day read with the keyboard down, a swipe left on a block selects
+    /// it and the day stays; a swipe right goes to the day before, and one
+    /// left on the day's title comes back.
+    func testASwipeOnADaySelectsWithTheKeyboardDown() {
+        launch(daily: true)
+        // The first paragraph, then the one under it.
+        let row: CGFloat = 478, next = row + 84
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "nobody is typing")
+        swipe(from: 300, to: 150, y: row)
+        p(1)
+        shot("swiped-at-rest")
+        XCTAssertEqual(selectedBlocks, 1, "the swipe selects the block")
+        XCTAssertTrue(app.buttons["Turn into"].firstMatch.exists, "its bar is there")
+        XCTAssertTrue(isOn(0), "the day stays")
+        swipe(from: 300, to: 150, y: next)
+        p(1)
+        shot("swiped-twice-at-rest")
+        XCTAssertEqual(selectedBlocks, 2, "a second swipe adds the block under it")
+        app.buttons["Done, 2 blocks selected"].firstMatch.tap()
+        p(1)
+        XCTAssertEqual(selectedBlocks, 0, "Done ends it")
+        swipe(from: 100, to: 330, y: row)
+        XCTAssertTrue(isOn(-1), "a swipe right goes back a day")
+        p(1)
+        swipe(from: 330, to: 100, y: 200)
+        XCTAssertTrue(isOn(0), "a swipe left off the text goes to the next day")
+        XCTAssertEqual(selectedBlocks, 0, "and selects nothing")
     }
 
-    /// ⌘A takes every block; the scroll and the menu's Select All are LongSelectionFlowTests'.
-    func testAHardwareKeyboardSelectsEverythingAndEscEndsIt() {
-        launch(daily: true)
-        pt(200, firstLine).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap brings the keyboard")
-        p(1)
-        app.typeKey("a", modifierFlags: .command)
-        p(1.2)
-        shot("everything")
-        XCTAssertGreaterThan(selectedBlocks, 100, "every block is selected (\(selection.exists ? selection.value ?? "" : "no words"))")
-        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
-        p(1)
-        shot("escaped")
-        XCTAssertEqual(selectedBlocks, 0, "Esc ends it")
+    private func swipe(from: CGFloat, to: CGFloat, y: CGFloat) {
+        pt(from, y).press(forDuration: 0.02, thenDragTo: pt(to, y), withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+
+    /// Whether the strip has the day `offset` days from today as the one shown.
+    private func isOn(_ offset: Int) -> Bool {
+        let calendar = Calendar.current
+        let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: .now)) ?? .now
+        let shown = app.buttons.matching(NSPredicate(format: "label == %@ AND isSelected == true", day.formatted(date: .complete, time: .omitted))).firstMatch
+        return shown.waitForExistence(timeout: 4)
     }
 
     /// The swipe on a long day with the keyboard up: the block is selected,
@@ -176,7 +182,7 @@ final class SelectionTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap brings the keyboard")
         p(0.8)
         let row = caret.frame.maxY + caret.frame.height * 6
-        pt(300, row).press(forDuration: 0.02, thenDragTo: pt(150, row), withVelocity: .slow, thenHoldForDuration: 0.1)
+        swipe(from: 300, to: 150, y: row)
         p(2)
         shot("swiped")
         XCTAssertEqual(selectedBlocks, 1, "the swipe selects the block")

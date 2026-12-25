@@ -81,6 +81,10 @@ extension NoteEditor.Coordinator {
         (textView as? NoteTextView)?.selectionDisplay.selectionChanged()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
         let selected = textView.selectedRange
+        // Without the keyboard the selection is gone: a scroll that ends over
+        // it closes it only under a caret.
+        let dismissMode: UIScrollView.KeyboardDismissMode = selected.length > 0 ? .none : .interactive
+        if textView.keyboardDismissMode != dismissMode { textView.keyboardDismissMode = dismissMode }
         // A caret is never a post, and asking walks up its list: not at each key.
         let isPost = selected.length > 0 && selectedPost(in: textView) != nil
         bar?.turn(to: isPost ? .caret : FormatBar.Target(selected, in: textView.textStorage.string as NSString))
@@ -257,7 +261,8 @@ extension NoteEditor.Coordinator {
         if (view as? NoteTextView)?.postWords != nil { return post(at: point, in: view) != nil }
         if post(at: point, in: view) != nil || postToWriteUnder(at: point, in: view) != nil { return true }
         if let hit = fragment(at: point, in: view), hit.fragment.foldKey(at: hit.point) != nil { return true }
-        return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil || image(at: point, in: view) != nil
+        return checkbox(at: point, in: view) != nil || bulletMarker(at: point, in: view) != nil
+            || link(at: point, in: view) != nil || image(at: point, in: view) != nil
             || blockTap(at: point, in: view) != nil
             || linkCard(at: point, in: view) != nil || link(at: point, in: view, key: .koreURL) != nil
             || link(at: point, in: view, key: .koreTag) != nil
@@ -315,7 +320,11 @@ extension NoteEditor.Coordinator {
         return NSRange(location: markerEnd - 3, length: 1)
     }
 
-    /// The line start of the bullet or numbered item whose marker `point` is on.
+    /// The line start of the bullet or numbered item whose marker `point` is
+    /// on: a finger's width left of its first line's words, which keep every
+    /// tap of their own. Nil for an item with no words, for the one the page is
+    /// zoomed into and for a line that is no list item on the page (in code, in
+    /// a post, out of sight).
     private func bulletMarker(at point: CGPoint, in view: UITextView) -> Int? {
         guard let position = view.closestPosition(to: point) else { return nil }
         let text = view.textStorage.string as NSString
@@ -323,15 +332,18 @@ extension NoteEditor.Coordinator {
         let offset = view.offset(from: view.beginningOfDocument, to: position)
         let line = text.lineRange(for: NSRange(location: min(offset, text.length - 1), length: 0))
         let lineText = text.substring(with: line)
-        guard let m = lineText.range(of: #"^[ \t]*([-*+]|\d+\.) (?!"# + NoteMarks.box + #" )"#, options: .regularExpression) else { return nil }
-        let indent = lineText.prefix { $0 == " " || $0 == "\t" }.count
-        let textStart = line.location + (String(lineText[m]) as NSString).length
-        guard let a = view.position(from: view.beginningOfDocument, offset: line.location + indent),
-              let b = view.position(from: view.beginningOfDocument, offset: textStart) else { return nil }
-        let left = view.caretRect(for: a)
-        let right = view.caretRect(for: b)
-        guard abs(point.y - left.midY) < max(left.height, 20) / 2 + 6 else { return nil }
-        return point.x >= left.minX - 10 && point.x < max(right.minX, left.minX + 26) + 2 ? line.location : nil
+        guard line.location != styler.zoom?.location,
+              let marker = lineText.range(of: #"^[ \t]*([-*+]|\d+\.) (?!"# + NoteMarks.box + #" )(?=.*\S)"#, options: .regularExpression),
+              let start = view.position(from: view.beginningOfDocument, offset: line.location + lineText[marker].utf16.count) else { return nil }
+        let words = view.caretRect(for: start)
+        let finger: CGFloat = 44
+        guard point.x >= words.minX - finger, point.x < words.minX else { return nil }
+        // A bullet drawn as a link's card has its dot beside the card's top.
+        let hit = fragment(at: point, in: view)
+        let middle = hit.flatMap { hit in hit.fragment.cardMarkerY.map { point.y - hit.point.y + $0 } } ?? words.midY
+        guard abs(point.y - middle) < MarkdownStyler.lineHeight / 2 + 6,
+              wholeBlock(at: line.location) == nil, !styler.unseen(text).holds(line.location) else { return nil }
+        return line.location
     }
 
     @objc func tapped(_ g: UITapGestureRecognizer) {

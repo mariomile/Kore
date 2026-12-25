@@ -373,8 +373,8 @@ final class EditorUIRowsATests: XCTestCase {
         h.view.selectAll(nil)
         EditorHarness.spin(0)
         let ms = Date().timeIntervalSince(t0) * 1000
-        XCTAssertEqual(h.coordinator.blockSelector?.starts.count, 5000, "SEL-18: every line is a selected block")
-        XCTAssertLessThan(ms, 500, "SEL-18: the blocks are selected under 500 ms, took \(Int(ms)) ms")
+        XCTAssertEqual(h.view.selectedRange.length, (text as NSString).length, "SEL-18: the selection covers the text")
+        XCTAssertLessThan(ms, 500, "SEL-18: handles settle under 500 ms, took \(Int(ms)) ms")
     }
 
     func testSEL20_shiftRightFromALineEndSkipsTheNextMarker() {

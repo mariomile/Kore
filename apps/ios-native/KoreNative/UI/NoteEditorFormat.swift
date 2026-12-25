@@ -8,7 +8,7 @@ extension NoteEditor.Coordinator {
         let caret = view.selectedRange.location
         let text = view.textStorage.string as NSString
         if let title = styler.titleLineRange(in: text), NSLocationInRange(caret, title), styler.titleFold != nil { toggleFold(HeadingFolds.properties, in: view); return }
-        let sections = styler.sections(text)
+        let sections = styler.foldableSections(text)
             .filter { NSLocationInRange(caret, $0.line) || NSLocationInRange(caret, $0.body) || caret == NSMaxRange($0.body) && caret == view.textStorage.length }
         guard let inner = sections.max(by: { $0.line.location < $1.line.location }) else { Haptics.notify(.warning); return }
         toggleFold(inner.key, in: view)

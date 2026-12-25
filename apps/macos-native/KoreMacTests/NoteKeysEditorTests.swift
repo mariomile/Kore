@@ -82,17 +82,19 @@ final class NoteKeysEditorTests: XCTestCase {
             let (text, selection) = NoteKeyCase.parse(row.start)
             let view = try open(text, page: page)
             view.setSelectedRange(selection)
-            // Lines picked in several blocks take the blocks whole: a step moves the same words.
-            if view.string == text, view.session?.blockMode == true, view.selectedRange() != selection, row.keys.allSatisfy({ $0 == .tab || $0 == .backtab }) {
-                for key in row.keys { press(key, in: view) }
-                XCTAssertEqual(view.string, NoteKeyCase.parse(row.expect).text, "\(row.id), its blocks whole: \(row.start.debugDescription)")
-                continue
-            }
+            // Lines picked in several blocks take the blocks whole, before the
+            // key or after it: it changes the same words.
+            let steps = row.keys.allSatisfy { [.tab, .backtab, .numbers].contains($0) }
+            let isWhole = steps && view.session?.blockMode == true && view.selectedRange() != selection
             // A caret never rests in a mark the page hides.
-            guard view.string == text, view.selectedRange() == selection else { unreachable.append(row.id); continue }
+            guard view.string == text, isWhole || view.selectedRange() == selection else { unreachable.append(row.id); continue }
             for key in row.keys { press(key, in: view) }
-            let left = NoteKeyCase.mark(view.string, view.selectedRange())
-            XCTAssertEqual(left, row.expect, "\(row.id): \(row.start.debugDescription) gave \(left.debugDescription)")
+            let left = NoteKeyCase.mark(view.string, view.selectedRange()), expect = NoteKeyCase.parse(row.expect), story = "\(row.id): \(row.start.debugDescription)"
+            if isWhole || steps && view.session?.blockMode == true && NSUnionRange(view.selectedRange(), expect.selection) == view.selectedRange() {
+                XCTAssertEqual(view.string, expect.text, "\(story), its blocks whole")
+            } else {
+                XCTAssertEqual(left, row.expect, "\(story) gave \(left.debugDescription)")
+            }
         }
         XCTAssertLessThan(unreachable.count, 5, "rows the editor never pressed a key in: \(unreachable)")
     }

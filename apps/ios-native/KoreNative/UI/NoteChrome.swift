@@ -366,7 +366,9 @@ final class NoteTextView: HistoryTextView {
     /// the end of the room below the text (its tail and the footer), which
     /// on a short page with the keyboard up scrolled every line out of view.
     override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
-        guard !going else { return }
+        let far = abs(rect.midY - contentOffset.y) > 3 * bounds.height
+        PageProbe.log("UIKit asks for y \(Int(rect.minY))-\(Int(rect.maxY)), page \(Int(contentOffset.y)), far \(far), styledAway \(styledAway), going \(going), selected \(selectedRange), by \(ScrollProbe.caller())")
+        guard !(going && PageProbe.drops) else { return }
         // The scroll that goes with the place UIKit wanted (`selectedTextRange`
         // below): the end of the note, however far from the line tapped.
         if CACurrentMediaTime() < caretHeld, let caret = selectedTextRange?.end {
@@ -548,6 +550,7 @@ final class NoteTextView: HistoryTextView {
 
     override var contentOffset: CGPoint {
         didSet {
+            if abs(contentOffset.y - oldValue.y) > 40 { PageProbe.log("page \(Int(oldValue.y)) -> \(Int(contentOffset.y)), content \(Int(contentSize.height)), going \(going), by \(ScrollProbe.caller())") }
             guard ScrollProbe.on else { return }
             let delta = contentOffset.y - oldValue.y
             // A finger moves the page a few points a frame; a jump is a big
@@ -1200,6 +1203,7 @@ final class NoteTextView: HistoryTextView {
     /// (a list carried on with Return, a removed marker) skip UIKit's own
     /// caret scrolling, which also measures before the new line is laid out.
     func revealCaret(afterResize: Bool = false) {
+        PageProbe.log("revealCaret(afterResize: \(afterResize)), page \(Int(contentOffset.y)), held \(landing != nil), by \(ScrollProbe.caller())")
         setNeedsLayout()
         layoutIfNeeded()
         guard let end = selectedTextRange?.end else { return }
@@ -1358,6 +1362,7 @@ final class NoteTextView: HistoryTextView {
     /// UIKit's own works the place out before it has laid the text there
     /// out, and stopped a line or more short far down a long note.
     override func scrollRangeToVisible(_ range: NSRange) {
+        PageProbe.log("scrollRangeToVisible \(range), going \(going), by \(ScrollProbe.caller())")
         let there = goNear(range.location)
         guard let start = position(from: beginningOfDocument, offset: range.location),
               let end = position(from: start, offset: range.length) else { return }

@@ -148,6 +148,32 @@ final class LongSelectionTests: XCTestCase {
         }
     }
 
+    /// A probe, never to be joined.
+    func testPageProbe() throws {
+        print("PAGE PROBE")
+        defer { PageProbe.isOn = false; PageProbe.drops = true; print("END OF PAGE PROBE") }
+        for drops in [false, true] {
+            for isFilled in [false, true] {
+                PageProbe.drops = drops
+                let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: "daily/2026-12-25.md")
+                defer { h.tearDown() }
+                if isFilled { h.fill() }
+                selectWords(h)
+                for _ in 0..<6 { scroll(h.view, by: 600) }
+                if isFilled { h.fill() }
+                print("ROUND \(drops ? "with the cure" : "without it"), \(isFilled ? "filled" : "just opened"): first responder \(h.view.isFirstResponder), page \(h.view.contentOffset.y), \(String(describing: h.view.place()))")
+                PageProbe.isOn = true
+                h.bar(.indent)
+                print("after the bar: page \(h.view.contentOffset.y), \(String(describing: h.view.place()))")
+                EditorHarness.spin(0.3)
+                print("0.3 s on: page \(h.view.contentOffset.y), \(String(describing: h.view.place()))")
+                h.fill()
+                PageProbe.isOn = false
+                print("filled in: page \(h.view.contentOffset.y), \(String(describing: h.view.place()))")
+            }
+        }
+    }
+
     private func moved(_ h: EditorHarness) -> Int {
         zip(h.text.components(separatedBy: "\n"), Self.day.components(separatedBy: "\n")).filter { BlockModel.isItem($1) && $0 == "  " + $1 }.count
     }

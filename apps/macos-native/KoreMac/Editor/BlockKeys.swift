@@ -54,6 +54,8 @@ extension EditorSession {
         guard !lines.isEmpty else { return false }
         if case .nest(let step) = key {
             guard lines.contains(where: { ListItem.parse(text.substring(with: $0)) != nil }) else { return false }
+            // On one item it is Tab: what is under the item moves with it.
+            guard sel.length > 0 else { return view.press(step > 0 ? .tab : .backtab) }
             view.undoManager?.beginUndoGrouping()
             let deltas = nest(NSUnionRange(lines[0], lines[lines.count - 1]), by: step)
             view.undoManager?.endUndoGrouping()
@@ -86,7 +88,8 @@ extension EditorSession {
         view.undoManager?.beginUndoGrouping()
         let edits = filled.map { line in
             let retyped = BlockOps.retyped(line, prefix: prefix, keepIndent: keepIndent, in: text)
-            return BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
+            return sel.length == 0 ? BlockGaps.retyping(retyped.range, with: retyped.replacement, caret: sel.location, in: text)
+                : BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
         }
         var delta = 0
         for edit in edits.reversed() where replace(edit.range, with: edit.text) {
@@ -95,9 +98,7 @@ extension EditorSession {
         renumber(around: edits[0].range.location)
         view.undoManager?.endUndoGrouping()
         if sel.length == 0 {
-            // The caret keeps its place in the words, never inside the marker.
-            let moved = sel.location + (edits[0].text as NSString).length - edits[0].range.length
-            view.setSelectedRange(NSRange(location: max(edits[0].caret, moved), length: 0))
+            view.setSelectedRange(NSRange(location: edits[0].caret, length: 0))
         } else {
             let start = edits[0].range.location
             view.setSelectedRange(NSRange(location: start, length: max(0, NSMaxRange(sel) + delta - start)))

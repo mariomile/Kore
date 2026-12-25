@@ -38,4 +38,35 @@ final class TabCloseFlowUITests: KoreFlowTestCase {
         waitForExpectations(timeout: 5)
         shot(app, "e2e-tab-close-reopened")
     }
+
+    /// ⌘W closes the pane, then the tab, never the window: macOS 27 had put its
+    /// own Close on those keys.
+    func testCommandWClosesThePaneThenTheTab() {
+        let app = launch()
+        let tabs = app.descendants(matching: .any).matching(identifier: "tab.item")
+        let panes = app.buttons.matching(NSPredicate(format: "label == 'Close pane'"))
+        menu(app, "All Notes")
+        menu(app, "New Tab")
+        menu(app, "Tasks")
+        expectCount(tabs, 2, "two tabs")
+        menu(app, "Split Right")
+        expectCount(panes, 2, "two panes")
+        XCTAssertTrue(app.menuBars.menuItems["Close Pane"].firstMatch.exists, "the File menu closes the pane")
+        app.typeKey("w", modifierFlags: .command)
+        expectCount(panes, 0, "⌘W closes the pane")
+        expectCount(tabs, 2, "and leaves both tabs")
+        XCTAssertTrue(app.menuBars.menuItems["Close Tab"].firstMatch.exists, "the File menu closes the tab")
+        XCTAssertTrue(app.menuBars.menuItems["Close Window"].firstMatch.exists, "and the window by its own name")
+        app.typeKey("w", modifierFlags: .command)
+        expectCount(tabs, 1, "⌘W closes the tab")
+        XCTAssertTrue(app.windows.firstMatch.exists, "the window stays")
+        shot(app, "tab-close-keys")
+        app.typeKey("w", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.windows.firstMatch.waitForNonExistence(timeout: 5), "⇧⌘W closes the window")
+    }
+
+    private func expectCount(_ query: XCUIElementQuery, _ count: Int, _ step: String) {
+        let there = expectation(for: NSPredicate { _, _ in query.count == count }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [there], timeout: 8), .completed, "\(step): \(query.count) of \(count)")
+    }
 }

@@ -23,16 +23,11 @@ extension NSTextLayoutFragment {
     /// picture's), leaves out the room after an empty line, makes the line as
     /// low as a block break, or has none yet right after a Return.
     func emptyLastLine(height: CGFloat) -> (minY: CGFloat, maxY: CGFloat)? {
-        guard (textElement as? NSTextParagraph)?.attributedString.string.utf16.last == 10, let top = lastParagraphBottom else { return nil }
-        return (top, top + height)
-    }
-
-    /// Where the note's last paragraph ends, in its fragment: under its own
-    /// lines and the room it keeps after them. Nil on any other paragraph.
-    var lastParagraphBottom: CGFloat? {
         guard let end = textLayoutManager?.documentRange.endLocation, rangeInElement.endLocation.compare(end) == .orderedSame,
-              let paragraph = (textElement as? NSTextParagraph)?.attributedString, paragraph.length > 0, let last = ownLines.last else { return nil }
+              let paragraph = (textElement as? NSTextParagraph)?.attributedString, paragraph.string.utf16.last == 10,
+              let last = ownLines.last else { return nil }
         let after = (paragraph.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
-        return last.typographicBounds.maxY + after
+        let top = last.typographicBounds.maxY + after
+        return (top, top + height)
     }
 }

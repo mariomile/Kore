@@ -28,6 +28,9 @@ struct KoreMacApp: App {
                 .environment(session)
                 .frame(minWidth: 760, minHeight: 480)
                 .onOpenURL { session.handle($0) }
+                // A link or a file opened in Kore comes to the window there
+                // is: left alone, macOS makes a second one for it.
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         }
         .windowStyle(.hiddenTitleBar)
         // The sunken ground drags the window, as Tauri's drag regions do.
@@ -38,7 +41,9 @@ struct KoreMacApp: App {
         // A note in a window of its own (note-action-commands' open in new window).
         WindowGroup("Note", id: "note", for: String.self) { $path in
             NoteWindow(path: $path).environment(session)
+                .handlesExternalEvents(preferring: [], allowing: [])
         }
+        .handlesExternalEvents(matching: [])
         .defaultSize(width: 760, height: 820)
 
         // Kore in the menu bar: Quick Entry and today's note from anywhere.
@@ -72,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
+        CloseKey.install()
         FrameMeter.shared.install()
         MainThreadWatch.shared.install()
         SystemReports.shared.start()
@@ -154,7 +160,7 @@ struct RootView: View {
         }
         .background(MacTokens.surface)
         .onAppear { LaunchTimes.window() }
-        .onChange(of: session.isCovered) { _, covered in
+        .onChange(of: session.keysAreCovered) { _, covered in
             // Escape closed nothing while the note under Settings still had the keys.
             MacSession.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.holdKeys(covered)
         }

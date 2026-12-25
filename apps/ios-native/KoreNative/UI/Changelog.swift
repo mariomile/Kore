@@ -14,6 +14,22 @@ enum Changelog {
         let items: [String]
     }
 
+    /// A change worth its own line in What's new: `- **[Icon] Title:** one line`.
+    struct Highlight: Hashable, Sendable {
+        /// A Kore icon's name; its group's when the line names none.
+        let icon: String
+        let title: String
+        let detail: String
+        /// Where the update feed says its picture is (`Picture`).
+        var picture: Picture?
+    }
+
+    /// A highlight's picture, one for each appearance.
+    struct Picture: Hashable, Sendable {
+        let light: URL
+        let dark: URL
+    }
+
     struct Release: Equatable, Identifiable, Sendable {
         /// `0.3.5`
         let version: String
@@ -21,12 +37,37 @@ enum Changelog {
         let date: String?
         /// Non-empty groups only, ordered new, faster, fixed.
         let groups: [Group]
+        var highlights: [Highlight] = []
         var id: String { version }
     }
 
     private static let releaseHeading = try! NSRegularExpression(pattern: #"^## (?:\[(\d+\.\d+\.\d+)\]\([^)]*\)|(\d+\.\d+\.\d+))(?: \((\d{4}-\d{2}-\d{2})\))?\s*$"#)
     private static let groupHeading = try! NSRegularExpression(pattern: #"^### (.+?)\s*$"#)
     private static let item = try! NSRegularExpression(pattern: #"^[*-] (.+)$"#)
+
+    private static let titled = try! NSRegularExpression(pattern: #"^[*-] \*\*(?:\[([A-Za-z0-9-]+)\]\s*|(?![a-z]))([^*]+?):\*\*\s*(.+)$"#)
+
+    /// The highlight a changelog line spells out, or nil for a plain one. One
+    /// in small letters without an icon is release-please's `**scope:**`.
+    static func highlight(_ line: String, in kind: Kind) -> Highlight? {
+        let ns = line as NSString
+        guard let match = titled.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        let icon = match.range(at: 1)
+        return Highlight(icon: icon.location == NSNotFound ? kind.icon : ns.substring(with: icon),
+                         title: ns.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespaces),
+                         detail: itemText(ns.substring(with: match.range(at: 3))))
+    }
+
+    private static let pictured = try! NSRegularExpression(pattern: #"^!\[light\]\((https://[^)\s]+)\) !\[dark\]\((https://[^)\s]+)\)\s*$"#)
+
+    /// The picture line the update feed puts under a highlight.
+    private static func picture(_ line: String) -> Picture? {
+        let ns = line as NSString
+        guard let match = pictured.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)),
+              let light = URL(string: ns.substring(with: match.range(at: 1))),
+              let dark = URL(string: ns.substring(with: match.range(at: 2))) else { return nil }
+        return Picture(light: light, dark: dark)
+    }
 
     /// Section titles to the group a person reads (release-please's and
     /// Kore Native's own). Others are skipped.
@@ -51,13 +92,13 @@ enum Changelog {
     /// The changelog's releases, newest first, as the file lists them.
     static func parse(_ markdown: String) -> [Release] {
         var releases: [Release] = []
-        var open: (version: String, date: String?, items: [Kind: [String]])?
+        var open: (version: String, date: String?, items: [Kind: [String]], highlights: [Highlight])?
         var group: Kind?
 
         func close() {
             guard let release = open else { return }
             let groups = Kind.allCases.compactMap { kind in release.items[kind].flatMap { $0.isEmpty ? nil : Group(kind: kind, items: $0) } }
-            if !groups.isEmpty { releases.append(Release(version: release.version, date: release.date, groups: groups)) }
+            if !groups.isEmpty { releases.append(Release(version: release.version, date: release.date, groups: groups, highlights: release.highlights)) }
             open = nil
         }
 
@@ -70,7 +111,7 @@ enum Changelog {
                 if let m = releaseHeading.firstMatch(in: line, range: full) {
                     let version = m.range(at: 1).location != NSNotFound ? ns.substring(with: m.range(at: 1)) : ns.substring(with: m.range(at: 2))
                     let date = m.range(at: 3).location != NSNotFound ? ns.substring(with: m.range(at: 3)) : nil
-                    open = (version, date, [:])
+                    open = (version, date, [:], [])
                 }
                 continue
             }
@@ -81,7 +122,11 @@ enum Changelog {
             }
             if let m = item.firstMatch(in: line, range: full), let group {
                 let text = itemText(ns.substring(with: m.range(at: 1)))
-                if !text.isEmpty { open?.items[group, default: []].append(text) }
+                guard !text.isEmpty else { continue }
+                open?.items[group, default: []].append(text)
+                if let highlight = highlight(line, in: group) { open?.highlights.append(highlight) }
+            } else if let picture = picture(line), let last = open?.highlights.indices.last {
+                open?.highlights[last].picture = picture
             }
         }
         close()
@@ -119,9 +164,14 @@ enum Changelog {
 enum WhatsNew {
     static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
 
+    /// Where the changelog and its pictures are: the app, or the folder a UI
+    /// test gives it (`-KoreReleaseNotes <folder>`).
+    static var home: URL? {
+        UserDefaults.standard.string(forKey: "KoreReleaseNotes").map { URL(fileURLWithPath: $0, isDirectory: true) } ?? Bundle.main.resourceURL
+    }
+
     static var releases: [Changelog.Release] {
-        guard let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"),
-              let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        guard let url = home?.appending(path: "CHANGELOG.md"), let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return Changelog.parse(text)
     }
 
@@ -130,7 +180,7 @@ enum WhatsNew {
 
     struct Announcement: Equatable {
         let version: String
-        /// The version before the update: releases after it open as "New in this update".
+        /// The version before the update: What's new opens on the releases after it.
         let since: String
         let headline: String
     }
@@ -146,8 +196,9 @@ enum WhatsNew {
         let lastSeen = defaults.string(forKey: lastSeenKey) ?? defaults.string(forKey: "whatsNew.seen")
         defaults.set(current, forKey: lastSeenKey)
         guard Changelog.isUpdate(since: lastSeen, current: current), let lastSeen else { return nil }
-        let changes = Changelog.releases(releases(), since: lastSeen, current: current).flatMap { $0.groups.flatMap(\.items) }
-        guard let first = changes.first else { return nil }
+        let news = Changelog.releases(releases(), since: lastSeen, current: current)
+        let changes = news.flatMap { $0.groups.flatMap(\.items) }
+        guard let first = news.flatMap(\.highlights).first?.title ?? changes.first else { return nil }
         return Announcement(version: current, since: lastSeen, headline: changes.count > 1 ? "\(first) · and \(changes.count - 1) more" : first)
     }
 }

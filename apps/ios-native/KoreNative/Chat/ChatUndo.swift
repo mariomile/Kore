@@ -24,7 +24,10 @@ enum ChatUndo {
             if let before = change.before {
                 _ = try vault.save(before, to: change.path, base: change.after)
             } else {
-                _ = try vault.trash(change.path)
+                try vault.writing(change.path) {
+                    guard try vault.read(change.path) == change.after else { throw Failure.movedOn(change.path) }
+                    _ = try vault.trash(change.path)
+                }
             }
         }
     }

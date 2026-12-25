@@ -103,6 +103,45 @@ final class NoteSaveChainTests: XCTestCase {
         XCTAssertFalse(brought.hasRemade)
     }
 
+    /// The main thread asks what the last save did while the next one is
+    /// writing: it hears at once (a block dropped in the note beside it
+    /// saved twice in a row and the app stopped for good).
+    func testAskingNeverWaitsForAWrite() throws {
+        let chain = NoteSaveChain()
+        var asked: DispatchTimeoutResult?
+        let observer = NotificationCenter.default.addObserver(forName: .koreVaultWrote, object: nil, queue: nil) { _ in
+            let done = DispatchSemaphore(value: 0)
+            DispatchQueue.global(qos: .userInitiated).async {
+                _ = (chain.takeCleared(), chain.hasRemade, chain.kept)
+                done.signal()
+            }
+            asked = done.wait(timeout: .now() + 5)
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        XCTAssertEqual(try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault), .saved)
+        XCTAssertEqual(asked, .success)
+    }
+
+    /// Quitting stops the main thread until the last save is on disk: no
+    /// one who hears of writes may make that save wait for the main thread.
+    @MainActor func testASaveNeverWaitsForTheMainThread() throws {
+        AssetOCR.watch(root)
+        let heard = expectation(description: "heard of on the main thread")
+        let observer = Vault.onWrote(under: root) { path in
+            XCTAssertEqual(path, "Note.md")
+            heard.fulfill()
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        let done = DispatchSemaphore(value: 0)
+        let vault = vault!
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = try? vault.saveEdit("one\ntwo\n", to: "Note.md", base: "one\n")
+            done.signal()
+        }
+        XCTAssertEqual(done.wait(timeout: .now() + 5), .success)
+        wait(for: [heard], timeout: 5)
+    }
+
     private func move(_ path: String, to new: String) throws {
         try FileManager.default.moveItem(at: vault.url(for: path), to: vault.url(for: new))
     }

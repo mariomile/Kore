@@ -32,7 +32,10 @@ class KoreFlowTestCase: XCTestCase {
         XCTAssertFalse(vault.isEmpty, "\(name) names the test vault")
         // The flows' typed words stay as typed: a Mac with autocorrect on
         // turned the agent's word into another.
+        // The person wrote a moment ago: what agents did in the vault before
+        // is not news on every flow's daily.
         app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES",
+                               "-kore.agentInk.ownerLast.\(vault)", "\(Int(Date().timeIntervalSince1970 * 1000))",
                                "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
@@ -106,9 +109,10 @@ class KoreFlowTestCase: XCTestCase {
     }
 
     /// The first element that goes by `name`: macOS 27 gives a menu button its
-    /// words as the title, macOS 26 as the label.
+    /// words as the title, macOS 26 as the label; plain words are a value, a
+    /// heading's a label (and `staticTexts` never finds a heading).
     func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", name, name)).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@ OR value == %@", name, name, name)).firstMatch
     }
 
     /// Opens `button`'s menu and picks `title` from it. On macOS 27 a pull-down
@@ -117,12 +121,22 @@ class KoreFlowTestCase: XCTestCase {
     /// The caller checks what the pick did. A right-click menu needs none of this.
     func pick(_ app: XCUIApplication, _ title: String, from button: XCUIElement) {
         button.click()
+        pickOpen(app, title)
+    }
+
+    /// The same from a menu that is already open.
+    func pickOpen(_ app: XCUIApplication, _ title: String) {
         let item = app.menuItems[title].firstMatch
         if item.waitForExistence(timeout: 3) { return item.click() }
         let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screen.name = "menu-\(title.replacingOccurrences(of: " ", with: "-").lowercased())"
         screen.lifetime = .keepAlways
         add(screen)
+        pickOpenByKeys(app, title)
+    }
+
+    /// Picks from an open menu with the keyboard alone.
+    func pickOpenByKeys(_ app: XCUIApplication, _ title: String) {
         // The first word only: a space picks the selected item at once.
         app.typeText(String(title.lowercased().prefix { $0 != " " }))
         app.typeKey(.return, modifierFlags: [])
@@ -209,6 +223,17 @@ class KoreFlowTestCase: XCTestCase {
 }
 
 final class DailyFlowUITests: KoreFlowTestCase {
+    /// The app's own menu says Kore: its title and every command in it. The
+    /// file is still "Kore Native.app", and macOS falls back to that name.
+    func testTheMenuBarSaysKore() {
+        let app = launch()
+        let titles = app.menuBars.menuBarItems.allElementsBoundByIndex.map(\.title)
+        XCTAssertTrue(titles.contains("Kore"), "the app's menu is called Kore: \(titles)")
+        let commands = app.menuBars.menuItems.allElementsBoundByIndex.map(\.title)
+        XCTAssertTrue(commands.contains("Quit Kore"), "and so are its commands: \(commands)")
+        XCTAssertEqual((titles + commands).filter { $0.contains("Kore Native") }, [], "nothing in the menus has the old name")
+    }
+
     /// On this day opened on a short daily: the page scrolls until the
     /// card's last line shows; a day forward and back, it is still there and
     /// still reachable. (Before: the card hung past the page's end, and came
@@ -299,7 +324,7 @@ final class DailyFlowUITests: KoreFlowTestCase {
 }
 
 /// A meeting from the calendar into the daily (add-meeting-dialog.tsx): the
-/// pill opens Add event, and Add to daily note writes it under Meetings.
+/// pill opens the add dialog, and Add to daily note writes it under Meetings.
 final class EventFlowUITests: KoreFlowTestCase {
     func testAnEventPillAddsTheMeetingToTheDaily() {
         let app = launch(["-KoreDemoEvents"])
@@ -307,12 +332,13 @@ final class EventFlowUITests: KoreFlowTestCase {
         let pill = app.buttons.matching(NSPredicate(format: "label CONTAINS '1:1'")).firstMatch
         XCTAssertTrue(pill.waitForExistence(timeout: 30), "the day shows its meetings")
         pill.click()
-        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForExistence(timeout: 5), "a meeting with no note opens Add event")
-        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Create backlinked note'")).firstMatch
-        XCTAssertTrue(backlink.exists, "the sheet offers the backlinked note")
+        let add = app.buttons["Add to daily note"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "a meeting with no note opens the add dialog")
+        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Make a note for the meeting too'")).firstMatch
+        XCTAssertTrue(backlink.exists, "the dialog offers a note for the meeting")
         shot(app, "add-event")
-        app.buttons["Add to daily note"].firstMatch.click()
-        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForNonExistence(timeout: 10), "the sheet closes once written")
+        add.click()
+        XCTAssertTrue(add.waitForNonExistence(timeout: 10), "the dialog closes once written")
         // On disk first (the vault the app writes), then in the open editor.
         let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
         let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])

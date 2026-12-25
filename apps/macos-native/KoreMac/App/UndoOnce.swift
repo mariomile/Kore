@@ -23,6 +23,12 @@ final class UndoOnce {
         manager.setActionName(name)
     }
 
+    /// Too late to take it back: ⌘Z passes it by.
+    func expire() {
+        done = true
+        manager?.removeAllActions(withTarget: self)
+    }
+
     func run() {
         guard !done else { return }
         done = true

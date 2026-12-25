@@ -121,8 +121,50 @@ import XCTest
     }
 
     func testNoFenceMeansNoFenceScan() {
-        XCTAssertTrue(MacMarkdownStyler.fenceRanges(String(repeating: "plain words\n", count: 200) as NSString, from: 0).isEmpty)
-        XCTAssertEqual(MacMarkdownStyler.fenceRanges("```\ncode\n```\n" as NSString, from: 0).count, 1)
+        XCTAssertTrue(BlockModel.fences(in: String(repeating: "plain words\n", count: 200) as NSString, after: nil).isEmpty)
+        XCTAssertEqual(BlockModel.fences(in: "```\ncode\n```\n" as NSString, after: nil).count, 1)
+    }
+
+    /// Rows look like a table while they are one, whatever the edit: every
+    /// single deletion in two notes, put back after (random keys, seed 5448289).
+    func testRowsAreDrawnAsATableOnlyWhileTheyAreOne() {
+        func rows(_ storage: NSTextStorage) -> [String] {
+            let text = storage.string as NSString
+            var rows: [String] = [], at = 0
+            while at < text.length {
+                let line = text.lineRange(for: NSRange(location: at, length: 0))
+                let row = storage.attribute(.macTable, at: line.location, effectiveRange: nil) as? MacTableRow
+                rows.append(row.map { "first \($0.first) last \($0.last)" } ?? "words")
+                at = NSMaxRange(line)
+            }
+            return rows
+        }
+        func styled(_ note: String) -> NSTextStorage {
+            let styler = MacMarkdownStyler(), storage = NSTextStorage()
+            storage.delegate = styler
+            storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note)
+            // The delegate is weak, and each storage keeps its own styler.
+            objc_setAssociatedObject(storage, "styler", styler, .OBJC_ASSOCIATION_RETAIN)
+            return storage
+        }
+        for note in ["a\n\n|b|c|\n|-|-|\n|1|2|\n| | |", "|b|\n|-|\n|1|\n\nd"] {
+            let length = (note as NSString).length
+            // A newline pasted or put back in a row leaves two lines.
+            for start in 0..<length {
+                let storage = styled(note)
+                storage.replaceCharacters(in: NSRange(location: start, length: 0), with: "\n")
+                XCTAssertEqual(rows(storage), rows(styled(storage.string)), "\(note.debugDescription), a newline at \(start)")
+            }
+            for start in 0..<length {
+                for end in (start + 1)...length {
+                    let storage = styled(note), gone = NSRange(location: start, length: end - start), words = (note as NSString).substring(with: gone)
+                    storage.replaceCharacters(in: gone, with: "")
+                    XCTAssertEqual(rows(storage), rows(styled(storage.string)), "\(note.debugDescription) without \(gone)")
+                    storage.replaceCharacters(in: NSRange(location: start, length: 0), with: words)
+                    XCTAssertEqual(rows(storage), rows(styled(note)), "\(note.debugDescription), \(gone) put back")
+                }
+            }
+        }
     }
 
     /// An edit that takes a code block's mark away leaves no code behind it,
@@ -139,7 +181,7 @@ import XCTest
                         storage.delegate = styler
                         storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note)
                         storage.replaceCharacters(in: NSRange(location: start, length: end - start), with: typed)
-                        XCTAssertEqual(styler.fences, MacMarkdownStyler.fenceRanges(storage.string as NSString, from: 0),
+                        XCTAssertEqual(styler.fences, BlockModel.fences(in: storage.string as NSString, after: nil),
                                        "\(note.debugDescription), \(start)..<\(end) became \(typed.debugDescription)")
                     }
                 }

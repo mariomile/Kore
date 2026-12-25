@@ -32,13 +32,13 @@ struct TypeEditorViews: View {
             ChipFlow(spacing: MacTokens.space2) {
                 ForEach(edit.missing(in: draft), id: \.self) { layout in
                     Button { add(layout) } label: { PillLabel(title: layout.label, icon: "Plus", chevron: false) }
-                        .buttonStyle(.korePlain)
+                        .buttonStyle(.korePlain).fixedSize()
                         .accessibilityLabel("Add \(layout.label)")
                         .accessibilityIdentifier("type-view-add-\(layout.rawValue)")
                 }
                 Menu {
                     ForEach(edit.present(in: draft), id: \.self) { layout in
-                        Button { add(layout) } label: { Label(layout.label, image: layout.icon) }
+                        Button { add(layout) } label: { Label(layout.label, image: layout.icon).menuIcon() }
                     }
                 } label: { PillLabel(title: "Another", icon: "Plus") }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
@@ -98,7 +98,7 @@ private struct TypeEditorViewRow: View {
             Menu {
                 ForEach(choices, id: \.self) { layout in
                     Toggle(isOn: Binding(get: { view.view == layout }, set: { _ in setLayout(layout) })) {
-                        Label(layout.label, image: layout.icon)
+                        Label(layout.label, image: layout.icon).menuIcon()
                     }
                 }
             } label: { PillLabel(title: view.view.label) }

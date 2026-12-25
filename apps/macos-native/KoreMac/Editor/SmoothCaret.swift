@@ -138,7 +138,7 @@ extension MacNoteTextView {
 
     /// Puts the bar on AppKit's caret, or hides it for a range, no focus or
     /// a window in the background. Not gliding, it hides wherever AppKit's
-    /// stands on the right line.
+    /// stands in the right place.
     private func followCaret() {
         guard let caret = smoothCaret else { return }
         guard let window, window.isKeyWindow, window.firstResponder === self, selectedRange().length == 0,
@@ -146,10 +146,11 @@ extension MacNoteTextView {
             caret.hide()
             return
         }
-        let system = systemCaretRect(), isRight = system.map { abs(onEmptyLine($0).maxY - $0.maxY) < 0.5 } ?? true
+        let system = systemCaretRect(), placed = caretRect()
+        let isRight = placed.map { at in system.map { abs(at.maxY - $0.maxY) < 0.5 && abs(at.minX - $0.minX) < 0.5 } ?? false } ?? true
         showSystemCaret(!caret.glides && isRight)
         guard caret.glides || !isRight else { return caret.hide() }
-        guard let rect = system.map(onEmptyLine), rect.height > 0, rect.minX.isFinite, rect.minY.isFinite else {
+        guard let rect = placed, rect.height > 0, rect.minX.isFinite, rect.minY.isFinite else {
             caret.hide()
             return
         }
@@ -172,9 +173,46 @@ extension MacNoteTextView {
         return found
     }
 
-    /// Where the caret stands: where AppKit puts its own, or on an empty line
-    /// where the first letter will be.
-    func caretRect() -> NSRect? { systemCaretRect().map(onEmptyLine) }
+    /// Where the caret stands: where AppKit puts its own, but on an empty line
+    /// where the first letter will be, and always in the column. AppKit takes
+    /// its caret away and puts it back around a key, at times a turn late, and
+    /// may then have no input rect either: a note's empty last line needs none.
+    func caretRect() -> NSRect? { systemCaretRect().map(place) ?? emptyLastLineStart() }
+
+    private func place(_ rect: NSRect) -> NSRect { inColumn(besideItsLetter(onEmptyLine(rect))) }
+
+    /// `rect` beside its letter in the second or a later row of a line from
+    /// right to left: TextKit measures the caret there from where the first
+    /// row starts, up to a column away (macOS 26.3).
+    private func besideItsLetter(_ rect: NSRect) -> NSRect {
+        let text = string as NSString, caret = selectedRange().location
+        let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
+        guard line.length > 0, (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.baseWritingDirection == .rightToLeft,
+              let manager = textLayoutManager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: line.location),
+              let fragment = manager.textLayoutFragment(for: start) else { return rect }
+        let frame = fragment.layoutFragmentFrame, index = caret - line.location, y = rect.midY - textContainerOrigin.y - frame.minY
+        let row = fragment.textLineFragments.dropFirst().first { row in
+            (row.characterRange.location...NSMaxRange(row.characterRange)).contains(index) && (row.typographicBounds.minY...row.typographicBounds.maxY).contains(y)
+        }
+        guard let row else { return rect }
+        let x = textContainerOrigin.x + frame.minX + row.typographicBounds.minX + row.locationForCharacter(at: index).x
+        return rect.offsetBy(dx: x - rect.minX, dy: 0)
+    }
+
+    /// `rect` in the text's column. The spaces that end a full line hang out
+    /// of it, and AppKit's caret with them. In a line from right to left its
+    /// caret before a hidden marker stands off the words by the marker's width.
+    private func inColumn(_ rect: NSRect) -> NSRect {
+        let left = textContainerOrigin.x, caret = selectedRange().location
+        var right = left + (textContainer?.size.width ?? bounds.width)
+        if let textStorage, caret < textStorage.length,
+           let style = textStorage.attribute(.paragraphStyle, at: caret, effectiveRange: nil) as? NSParagraphStyle, style.baseWritingDirection == .rightToLeft,
+           let kern = textStorage.attribute(.kern, at: caret, effectiveRange: nil) as? CGFloat, kern < -1 {
+            right -= style.firstLineHeadIndent
+        }
+        return rect.offsetBy(dx: min(max(rect.minX, left), right) - rect.minX, dy: 0)
+    }
 
     /// Where AppKit puts its caret: its indicator's frame, else the text
     /// input rect of the empty selection.
@@ -194,6 +232,14 @@ extension MacNoteTextView {
         guard let styler, text.length > 0, caret == 0 || isNewline(caret - 1), caret == text.length || isNewline(caret) else { return rect }
         let bottom = (caret == text.length ? emptyLastLineBottom(styler.lineHeight) : nil) ?? rect.maxY
         return NSRect(x: rect.minX, y: bottom - styler.wordHeight, width: rect.width, height: styler.wordHeight)
+    }
+
+    /// Where the first letter of the note's empty last line will stand, when
+    /// the caret is there.
+    private func emptyLastLineStart() -> NSRect? {
+        guard let styler, let textContainer, selectedRange() == NSRange(location: (string as NSString).length, length: 0),
+              let bottom = emptyLastLineBottom(styler.lineHeight) else { return nil }
+        return NSRect(x: textContainerOrigin.x + textContainer.lineFragmentPadding, y: bottom - styler.wordHeight, width: 1, height: styler.wordHeight)
     }
 
     /// The bottom of the note's empty last line, in this view.

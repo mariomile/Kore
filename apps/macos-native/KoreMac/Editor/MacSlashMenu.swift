@@ -8,8 +8,10 @@ import SwiftUI
 /// The commands are the iPhone's (`SlashCommand`); this is the AppKit host.
 @MainActor
 final class MacSlashController {
-    weak var textView: NSTextView?
+    weak var textView: MacNoteTextView?
     let vault: Vault
+    /// A note that can keep a picture beside it: `/image` is offered.
+    let keepsPictures: Bool
     /// The types a collection view can show (`/type`), from the page.
     var types: [SlashCommand] = []
     /// The note's title, for a template's `{{title}}`.
@@ -22,7 +24,10 @@ final class MacSlashController {
     private let model = SlashModel()
     private var running = false
 
-    nonisolated init(vault: Vault) { self.vault = vault }
+    nonisolated init(vault: Vault, keepsPictures: Bool = true) {
+        self.vault = vault
+        self.keepsPictures = keepsPictures
+    }
 
     // MARK: Following the caret
 
@@ -34,13 +39,13 @@ final class MacSlashController {
         if let closedAt, found?.range.location != closedAt { self.closedAt = nil }
         guard let found, found.range.location != closedAt else { hide(); return }
         if !found.query.isEmpty, templates == nil { templates = NoteTemplates.list(in: vault) }
-        let commands = (SlashCommand.allCases + (templates ?? []).map { .template($0.path, $0.title) } + types)
-            .filter { $0.matches(found.query) }
+        let all = (SlashCommand.allCases + (templates ?? []).map { .template($0.path, $0.title) } + types).filter { keepsPictures || $0 != .image }
+        let commands = SlashCommand.found(all, by: found.query, at: range.location, in: view.string as NSString)
         guard !commands.isEmpty else { hide(); return }
-        if current?.query != found.query { model.selected = 0 }
+        if current?.query != found.query { model.lit.light(0) }
         current = found
         model.commands = commands
-        model.selected = min(model.selected, commands.count - 1)
+        if model.lit.index >= commands.count { model.lit.light(commands.count - 1) }
         show(in: view)
     }
 
@@ -58,11 +63,11 @@ final class MacSlashController {
         guard current != nil, panel != nil else { return false }
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
-            model.selected = (model.selected + 1) % max(1, model.commands.count)
+            model.lit.light((model.lit.index + 1) % max(1, model.commands.count))
         case #selector(NSResponder.moveUp(_:)):
-            model.selected = (model.selected - 1 + model.commands.count) % max(1, model.commands.count)
+            model.lit.light((model.lit.index - 1 + model.commands.count) % max(1, model.commands.count))
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
-            if model.commands.indices.contains(model.selected) { run(model.commands[model.selected]) }
+            if model.commands.indices.contains(model.lit.index) { run(model.commands[model.lit.index]) }
         case #selector(NSResponder.cancelOperation(_:)):
             closedAt = current?.range.location
             hide()
@@ -74,11 +79,11 @@ final class MacSlashController {
 
     // MARK: The card
 
-    private func show(in view: NSTextView) {
+    private func show(in view: MacNoteTextView) {
         guard let current, let window = view.window else { return }
         let length = (view.string as NSString).length
         let slash = NSRange(location: min(current.range.location, max(0, length - 1)), length: length > 0 ? 1 : 0)
-        let local = (view as? MacNoteTextView)?.glyphRect(for: slash)
+        let local = view.glyphRect(for: slash)
         let caret = local.map { window.convertToScreen(view.convert($0, to: nil)) }
             ?? view.firstRect(forCharacterRange: NSRange(location: current.range.location, length: 0), actualRange: nil)
         let rows = CGFloat(min(model.commands.count, SlashList.maxRows))
@@ -115,38 +120,18 @@ final class MacSlashController {
         hide()
         running = true
         defer { running = false }
+        let today = ((vault.todayPath() as NSString).lastPathComponent as NSString).deletingPathExtension
+        if let pick = command.pick(today: today, now: Self.clock.string(from: Date())) {
+            view.press(.pick(pick, over: current.range))
+            return
+        }
         edit(current.range, "")
-        let at = current.range.location
-        view.setSelectedRange(NSRange(location: at, length: 0))
+        select(current.range.location)
         switch command {
-        case .heading1: setBlockPrefix("# ")
-        case .heading2: setBlockPrefix("## ")
-        case .heading3: setBlockPrefix("### ")
-        case .todo: setBlockPrefix("- [ ] ")
-        case .bullet: setBlockPrefix("- ")
-        case .numbered: setBlockPrefix("\(nextNumber()). ")
-        case .quote: setBlockPrefix("> ")
-        case .code: insertBlock("```\n\n```", caret: 4)
-        case .link: insert("[[]]", caretAfter: 2)
-        case .date:
-            let name = ((vault.todayPath() as NSString).lastPathComponent as NSString).deletingPathExtension
-            insert("[[\(name)]] ", caretAfter: nil)
-        case .now: insert(Self.clock.string(from: Date()) + " ", caretAfter: nil)
         case .image: pickImage()
-        case .callout(let kind):
-            let block = "> [!\(kind.uppercased())]\n> "
-            insertBlock(block, caret: (block as NSString).length)
-        case .divider: insertBlock("---\n", caret: 4, gap: true)
-        case .table:
-            insertBlock("| Column 1 | Column 2 |\n| --- | --- |\n|  |  |", caret: 2, gap: true)
-            view.setSelectedRange(NSRange(location: view.selectedRange().location, length: 8))
         case .page: session?.togglePage()
-        case .embedLink: insertBlock(EmbedSyntax.urlFence, caret: 17, gap: true)
-        case .embedHTML: insertBlock(EmbedSyntax.htmlFence, caret: 22, gap: true)
         case .template(let path, _): insertTemplate(path)
-        case .collection(let tag, _):
-            let block = CollectionFence(selection: .tag(tag)).block + "\n"
-            insertBlock(block, caret: (block as NSString).length, gap: true)
+        default: break
         }
         session?.keepInPage()
         view.scrollRangeToVisible(view.selectedRange())
@@ -174,52 +159,6 @@ final class MacSlashController {
 
     private func select(_ location: Int) { textView?.setSelectedRange(NSRange(location: location, length: 0)) }
 
-    /// The line holding the caret; an empty range at the end on the empty last line.
-    private func caretLine() -> NSRange {
-        let text = text, caret = caret
-        if caret >= text.length, text.length == 0 || text.hasSuffix("\n") { return NSRange(location: text.length, length: 0) }
-        return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0))
-    }
-
-    /// Makes the caret's line a heading, list item or quote in place of the
-    /// marker it had, keeping its indent and its text.
-    private func setBlockPrefix(_ prefix: String) {
-        let caret = caret
-        // The title of an open page stays a page's.
-        if session?.isOpenPageTitle(caretLine(), in: text) == true { return NSSound.beep() }
-        let retyped = BlockOps.retyped(caretLine(), prefix: prefix, in: text)
-        let edit = BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
-        self.edit(edit.range, edit.text)
-        select(max(edit.caret, caret + (edit.text as NSString).length - edit.range.length))
-    }
-
-    /// The number an item on the caret's line takes.
-    private func nextNumber() -> Int { BlockGaps.nextNumber(on: caretLine(), in: text) }
-
-    /// A block with the caret `caret` characters into it: on this line when
-    /// it is empty, else below it; `gap` keeps a blank line above.
-    private func insertBlock(_ block: String, caret: Int, gap: Bool = false) {
-        let text = text, line = caretLine()
-        let content = line.length > 0 ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
-        let end = line.length > 0 && text.substring(with: line).hasSuffix("\n") ? NSMaxRange(line) - 1 : NSMaxRange(line)
-        if content.isEmpty {
-            let above = line.location > 0 ? text.substring(with: text.lineRange(for: NSRange(location: line.location - 1, length: 0))) : ""
-            let lead = gap && !above.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "\n" : ""
-            edit(NSRange(location: line.location, length: end - line.location), lead + block)
-            select(line.location + (lead as NSString).length + caret)
-        } else {
-            let lead = gap ? "\n\n" : "\n"
-            edit(NSRange(location: end, length: 0), lead + block)
-            select(end + (lead as NSString).length + caret)
-        }
-    }
-
-    private func insert(_ string: String, caretAfter: Int?) {
-        let at = caret
-        edit(NSRange(location: at, length: 0), string)
-        select(at + (caretAfter ?? (string as NSString).length))
-    }
-
     /// `/template`: its body at the caret, placeholders expanded, its
     /// properties merged into the note's.
     private func insertTemplate(_ path: String) {
@@ -238,8 +177,9 @@ final class MacSlashController {
         open.allowsMultipleSelection = false
         guard open.runModal() == .OK, let url = open.url, let data = try? Data(contentsOf: url),
               let name = try? vault.saveAttachment(data, named: url.lastPathComponent) else { return }
-        select(min(at, text.length))
-        insert("![[\(name)]]", caretAfter: nil)
+        let embed = "![[\(name)]]", place = min(at, text.length)
+        edit(NSRange(location: place, length: 0), embed)
+        select(place + (embed as NSString).length)
     }
 }
 
@@ -247,7 +187,7 @@ final class MacSlashController {
 @Observable
 final class SlashModel {
     var commands: [SlashCommand] = []
-    var selected = 0
+    var lit = LitRow()
     var pick: (SlashCommand) -> Void = { _ in }
 }
 
@@ -265,16 +205,16 @@ struct SlashList: View {
             PageScroll {
                 VStack(spacing: 0) {
                     ForEach(Array(model.commands.enumerated()), id: \.offset) { i, command in
-                        row(command, lit: i == model.selected)
+                        row(command, lit: i == model.lit.index)
                             .id(i)
                             .onTapGesture { model.pick(command) }
-                            .onHover { if $0 { model.selected = i } }
+                            .onContinuousHover { if case .active = $0, let row = model.lit.pointed(at: i) { model.lit = row } }
                     }
                 }
                 .padding(Self.inset)
             }
             .scrollIndicators(.never)
-            .onChange(of: model.selected) { _, i in proxy.scrollTo(i) }
+            .onChange(of: model.lit.index) { _, i in proxy.scrollTo(i) }
         }
         .background(MacTokens.surface, in: RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))

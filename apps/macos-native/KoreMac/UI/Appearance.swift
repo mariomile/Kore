@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Settings > Appearance (Tauri's appearance-section.tsx): the theme, the
-/// accent from Kore's sixteen (design-system/tokens/colors.css, the
+/// accent, Kore's grey or one of sixteen hues (design-system/tokens/colors.css, the
 /// `data-accent` blocks, light and dark), and the note text size
 /// (`editorTextSize`: small 14, medium 16, large 18).
 enum KoreTheme: String, CaseIterable, Identifiable {
@@ -69,11 +69,13 @@ enum KoreTheme: String, CaseIterable, Identifiable {
 }
 
 enum KoreAccent: String, CaseIterable, Identifiable {
+    /// Kore's own: black, white and what is in between.
+    case gray
     case indigo, violet, purple, pink, rose, red, orange, amber, lime, green, emerald, teal, cyan, sky, blue, slate
     /// A colour picked by hand (Tauri's Custom): its inks are derived from it.
     case custom
     var id: String { rawValue }
-    /// The sixteen hand-tuned accents.
+    /// Kore's grey and the sixteen hand-tuned hues.
     static var presets: [KoreAccent] { allCases.filter { $0 != .custom } }
     var label: String { rawValue.capitalized }
 
@@ -82,10 +84,11 @@ enum KoreAccent: String, CaseIterable, Identifiable {
     }
 
     /// The accent inks this accent replaces; nil for indigo, which keeps
-    /// each theme's own stock accent.
+    /// each theme's own stock accent, and for grey, which is each theme's
+    /// own text (MacTokens derives it).
     func inks(dark: Bool) -> [MacTokens.Ink: NSColor]? {
         switch (self, dark) {
-        case (.indigo, _): nil
+        case (.gray, _), (.indigo, _): nil
         case (.custom, _): MacAppearance.customInks(dark: dark)
         case (.violet, false): [.accent: Self.c(0x7C3AED), .accentFill: Self.c(0x7C3AED), .accentSoft: Self.c(0xEDE9FE), .accentSoftText: Self.c(0x6D28D9), .textOnAccent: Self.c(0xFFFFFF)]
         case (.violet, true): [.accent: Self.c(0x8B5CF6), .accentFill: Self.c(0x8B5CF6), .accentSoft: Self.c(0x4C1D95, 0.55), .accentSoftText: Self.c(0xDDD6FE), .textOnAccent: Self.c(0x0B0B0E)]
@@ -131,7 +134,7 @@ enum KoreAccent: String, CaseIterable, Identifiable {
     /// The override for `ink`, built once (colours resolve on every draw).
     static func ink(_ ink: MacTokens.Ink, accent: KoreAccent, dark: Bool) -> NSColor? {
         switch accent {
-        case .indigo: nil
+        case .gray, .indigo: nil
         case .custom: MacAppearance.customInks(dark: dark)[ink]
         default: table["\(accent.rawValue)\(dark)"]?[ink]
         }
@@ -145,7 +148,7 @@ enum KoreAccent: String, CaseIterable, Identifiable {
         return GlowTones(accent: Color(nsColor: base), bright: Color(nsColor: AccentMix.mix(base, toward: .white, 0.25)))
     }
 
-    /// The swatch: the light accent.
+    /// The swatch: the light accent (grey draws its own, `GraySwatch`).
     var swatch: Color { Color(nsColor: inks(dark: false)?[.accent] ?? Self.c(0x4F46E5)) }
 }
 
@@ -153,7 +156,6 @@ enum NoteTextSize: String, CaseIterable, Identifiable {
     case small, medium, large
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
-    var detail: String { switch self { case .small: "Compact"; case .medium: "Default"; case .large: "Comfortable" } }
     /// Prose size; headings keep their steps above it.
     var scale: CGFloat {
         switch self {
@@ -168,7 +170,7 @@ enum NoteTextSize: String, CaseIterable, Identifiable {
 @MainActor
 enum MacAppearance {
     static let themeKey = "kore.mac.theme"
-    static let accentKey = "kore.mac.accent"
+    nonisolated static let accentKey = "kore.mac.accent"
     static let textSizeKey = "kore.mac.noteTextSize"
     static let fullWidthKey = "kore.mac.fullWidth"
     static let spellKey = "kore.mac.spellCheck"
@@ -176,10 +178,30 @@ enum MacAppearance {
     nonisolated static let customAccentKey = "kore.mac.customAccent"
     nonisolated static let customAccentDefault = "#4f46e5"
 
+    nonisolated static let movedToGrayKey = "kore.mac.movedToGray"
+
+    nonisolated static func storedAccent(_ defaults: UserDefaults) -> KoreAccent {
+        KoreAccent(rawValue: defaults.string(forKey: accentKey) ?? "") ?? .gray
+    }
+
+    /// The accent the app starts with. An indigo stored before grey became
+    /// Kore's colour turns grey once; indigo picked after that stays.
+    nonisolated static func startingAccent(_ defaults: UserDefaults) -> KoreAccent {
+        if !defaults.bool(forKey: movedToGrayKey) {
+            if storedAccent(defaults) == .indigo { defaults.removeObject(forKey: accentKey) }
+            defaults.set(true, forKey: movedToGrayKey)
+        }
+        return storedAccent(defaults)
+    }
+
+    /// The accent is the text's own ink, so what a hue would say by itself (a
+    /// link, today) needs a quiet mark. Space keeps its purple.
+    nonisolated static var isNeutral: Bool { accent == .gray && schemeInks?[.accent] == nil }
+
     /// Read on every colour resolve, so it is a plain static, not a lookup.
     /// The colour scheme's own inks, read on every colour resolve.
     nonisolated(unsafe) static var schemeInks = (KoreTheme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .system).inks
-    nonisolated(unsafe) static var accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
+    nonisolated(unsafe) static var accent = startingAccent(.standard)
     nonisolated(unsafe) static var textScale = (NoteTextSize(rawValue: UserDefaults.standard.string(forKey: textSizeKey) ?? "") ?? .medium).scale
     static var fullWidth: Bool { UserDefaults.standard.bool(forKey: fullWidthKey) }
 
@@ -201,7 +223,7 @@ enum MacAppearance {
 
     /// After an accent change: every view draws again in place (MacInks).
     static func accentChanged() {
-        accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
+        accent = storedAccent(.standard)
         customCache = nil
         MacInks.shared.changed()
     }
@@ -229,7 +251,7 @@ enum MacAppearance {
     /// After a size, width or writing change the open pages are built again
     /// with it (RootView keys its tree on this): their text is laid out anew.
     static func changed() {
-        accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
+        accent = storedAccent(.standard)
         textScale = (NoteTextSize(rawValue: UserDefaults.standard.string(forKey: textSizeKey) ?? "") ?? .medium).scale
         resetNoteFonts()
         MacInks.shared.changed()

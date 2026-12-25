@@ -66,16 +66,22 @@ enum TaskKey: Equatable {
 /// only while the page is in front in the focused pane, with nothing over
 /// it and the keys on the list or in a task row's field.
 struct TaskKeyWatch: NSViewRepresentable {
+    /// Lets the page hold the keys itself.
+    var seat: KeySeat? = nil
     /// Answers true when it took the key. `editing`: the keys are in a row's field.
     let handle: (_ event: NSEvent, _ editing: Bool) -> Bool
     @Environment(MacSession.self) private var session
 
-    func makeNSView(context: Context) -> Watch { Watch() }
+    func makeNSView(context: Context) -> Watch {
+        let view = Watch()
+        seat?.view = view
+        return view
+    }
 
     func updateNSView(_ view: Watch, context: Context) {
         view.handle = handle
         let session = session
-        view.covered = { [weak session] in session.map { $0.isCovered || $0.showsQuickOpen || $0.showsShortcuts } ?? true }
+        view.covered = { [weak session] in session?.keysAreCovered ?? true }
     }
 
     final class Watch: NSView {
@@ -95,6 +101,9 @@ struct TaskKeyWatch: NSViewRepresentable {
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var acceptsFirstResponder: Bool { true }
+        /// Tab never stops here.
+        override var canBecomeKeyView: Bool { false }
 
         /// Whether the keys are in a row's field; nil when they belong to
         /// something else (another pane, a search field, a dialog, a popover).
@@ -115,5 +124,15 @@ struct TaskKeyWatch: NSViewRepresentable {
             guard let view = responder as? NSView, let pane else { return false }
             return view.isDescendant(of: pane) || pane.isDescendant(of: view) ? false : nil
         }
+    }
+}
+
+/// Where a page with no text field keeps the keys. Left with the window, they
+/// go to the sidebar's first button once a popover over the page closes.
+@MainActor final class KeySeat {
+    fileprivate(set) weak var view: NSView?
+
+    func take() {
+        if let view { view.window?.makeFirstResponder(view) }
     }
 }

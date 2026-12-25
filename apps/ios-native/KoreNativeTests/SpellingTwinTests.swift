@@ -52,16 +52,6 @@ private actor ByteCloud: CloudNotesAPI {
     }
 }
 
-/// The same throws for the same seed.
-private struct Dice {
-    private var state: UInt64
-    init(seed: UInt64) { state = seed &* 0x9E37_79B9_7F4A_7C15 | 1 }
-    mutating func roll(_ sides: UInt64) -> Int {
-        state ^= state << 13; state ^= state >> 7; state ^= state << 17
-        return Int(state % sides)
-    }
-}
-
 /// An accented name has two spellings in Unicode. They are one file on a Mac
 /// or an iPhone and two notes in Kore Cloud, where older apps sent both
 /// (2026-12-21). One note, one spelling, and nothing the second copy does

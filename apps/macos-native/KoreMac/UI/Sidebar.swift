@@ -202,9 +202,8 @@ private struct TagBranch: View {
             if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
         }
         .contextMenu {
-            Button("Open in New Tab") { session.newTab(.tag(node.tag)) }
-            Button("Open to the Right") { session.openToTheRight(.tag(node.tag)) }
-            if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
+            MenuItems(items: MenuAction.open(.tag(node.tag), in: session)
+                + (hasChildren ? [.unfold(open) { open.toggle() }] : []))
         }
         .accessibilityIdentifier("sidebar.tag.\(node.key)")
         if open && hasChildren {
@@ -233,7 +232,7 @@ struct SidebarLists {
         let lists = SidebarLists(
             version: store.notesVersion,
             pinned: store.pinned,
-            folders: MacFolderTree.index(notes),
+            folders: MacFolderTree.index(store.filed),
             rootNotes: notes.filter { $0.folder.isEmpty }
                 .sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending })
         if cached?.store != id { tags = [] }
@@ -453,7 +452,7 @@ struct MacFolderTree: View {
     }
 
     /// Every folder's direct subfolders, sorted, keyed by parent ("" = root).
-    static func index(_ notes: [NoteSummary]) -> [String: [String]] {
+    static func index(_ notes: some Sequence<NoteSummary>) -> [String: [String]] {
         var all = Set<String>()
         for note in notes where !note.folder.isEmpty {
             var path = ""
@@ -505,25 +504,7 @@ private struct FolderBranch: View {
         .takesNotes(into: folder, radius: MacTokens.radiusMd)
         .accessibilityIdentifier("sidebar.folder.\(folder)")
         .contextMenu {
-            Button("Open in New Tab") { session.newTab(.folder(folder)) }
-            Button("Open to the Right") { session.openToTheRight(.folder(folder)) }
-            if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
-            Divider()
-            Button("New Note") { if let note = store.newNote(in: folder) { session.go(.note(note.path)) } }
-            Button("New Subfolder…") { FileActions.newSubfolder(in: folder, store: store, session: session) }
-            let pin = VaultPin(kind: .folder, target: folder)
-            Button(store.isPinned(folder: folder) ? "Unpin" : "Pin") { store.togglePin(pin) }
-            if !FileActions.isProtected(folder, store: store) {
-                Divider()
-                Button("Rename…") { FileActions.renameFolder(folder, store: store, session: session) }
-                MoveToMenu(current: (folder as NSString).deletingLastPathComponent, excluding: folder) { parent in
-                    let name = (folder as NSString).lastPathComponent
-                    FileActions.moveFolder(folder, to: parent.isEmpty ? name : parent + "/" + name, store: store, session: session)
-                }
-                Divider()
-                Button("Move to Trash", role: .destructive) { FileActions.trashFolder(folder, store: store, session: session) }
-            }
-            RouteFileItems(route: .folder(folder))
+            MenuItems(items: MenuAction.folder(folder, unfold: hasChildren ? .unfold(open) { open.toggle() } : nil, store: store, session: session))
         }
         if open && hasChildren {
             MacFolderTree(parent: folder, depth: depth + 1, children: children, expand: expand)
@@ -597,7 +578,7 @@ private struct VaultFooter: View {
                 let current = session.store?.vault.root.standardizedFileURL.path
                 ForEach(RecentVaults.all, id: \.path) { url in
                     Toggle(isOn: Binding(get: { url.path == current }, set: { _ in if url.path != current { session.open(url) } })) {
-                        Label { Text(url.lastPathComponent) } icon: { Image(nsImage: VaultColor.of(url.path).menuImage) }
+                        Label { Text(url.lastPathComponent) } icon: { Image(nsImage: VaultColor.of(url.path).menuImage) }.menuIcon()
                     }
                 }
                 Divider()
@@ -610,11 +591,11 @@ private struct VaultFooter: View {
                                 VaultColor.set(option, for: current)
                                 colorTick += 1
                             })) {
-                                Label { Text(option.label) } icon: { Image(nsImage: option.menuImage) }
+                                Label { Text(option.label) } icon: { Image(nsImage: option.menuImage) }.menuIcon()
                             }
                         }
                     }
-                    Button("Reveal vault in Finder") {
+                    Button("Show in Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: current)])
                     }
                 }

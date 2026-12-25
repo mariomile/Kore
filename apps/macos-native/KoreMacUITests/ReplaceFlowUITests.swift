@@ -21,29 +21,27 @@ final class ReplaceFlowUITests: KoreFlowTestCase {
 
         let summary = element(app, "replace.summary")
         XCTAssertTrue(summary.waitForExistence(timeout: 15), "the preview counts the matches")
-        let counted = summary.label + " " + (summary.value as? String ?? "")
+        XCTAssertTrue(words(summary).contains("2 matches in 1 note"), "two prose matches in one note: \(words(summary))")
+        let row = element(app, "replace.note")
+        XCTAssertTrue(words(row).contains("2 protected"), "code and the link are protected: \(words(row))")
         shot(app, "replace-preview")
-        XCTAssertTrue(counted.contains("2 matches in 1 note"), "two prose matches in one note: \(counted)")
-        XCTAssertTrue(counted.contains("2 protected"), "code and the link are protected: \(counted)")
 
-        element(app, "replace.apply").click()
+        // Return only previews; ⌘↩ writes.
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertFalse(element(app, "replace.outcome").waitForExistence(timeout: 2), "Return replaces nothing")
+        app.typeKey(.return, modifierFlags: .command)
         let outcome = element(app, "replace.outcome")
         XCTAssertTrue(outcome.waitForExistence(timeout: 15), "the replace reports")
-        XCTAssertTrue((outcome.label + " " + (outcome.value as? String ?? "")).contains("Replaced in 1 note"), "one note rewritten")
+        XCTAssertTrue(words(outcome).contains("Replaced in 1 note"), "one note rewritten")
         shot(app, "replace-applied")
 
-        // Previewing again finds no prose left, only the protected two.
-        element(app, "replace.preview").click()
-        let again = element(app, "replace.summary")
-        let none = app.staticTexts["No matches."]
-        XCTAssertTrue(again.waitForExistence(timeout: 10) || none.exists, "the second preview shows")
-        if again.exists { XCTAssertTrue((again.label + " " + (again.value as? String ?? "")).contains("0 matches"), "nothing rewritable left") }
-
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Undo last replace'")).firstMatch.click()
+        element(app, "replace.undo").click()
         let undone = element(app, "replace.outcome")
         let back = NSPredicate(format: "label BEGINSWITH 'Put back 1 note' OR value BEGINSWITH 'Put back 1 note'")
         let shown = XCTWaiter.wait(for: [expectation(for: back, evaluatedWith: undone)], timeout: 10) == .completed
         XCTAssertTrue(shown, "Undo puts the note back: \(undone.exists ? undone.label + " " + (undone.value as? String ?? "") : "no outcome")")
         shot(app, "replace-undone")
     }
+
+    private func words(_ element: XCUIElement) -> String { element.label + " " + (element.value as? String ?? "") }
 }

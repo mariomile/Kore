@@ -172,12 +172,22 @@ final class RetirementFlowUITests: RetirementFlowTestCase {
         let sync = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sync' OR value == 'Sync'")).firstMatch
         XCTAssertTrue(sync.waitForExistence(timeout: 10), "Settings opens")
         sync.click()
+        let already = app.buttons["Use a pairing link"].firstMatch
+        guard already.waitForExistence(timeout: 10) else {
+            return XCTAssertTrue(app.buttons["Disconnect"].firstMatch.exists, "Settings offers a pairing link, or is already connected")
+        }
+        // Under the card's edge a click lands outside Settings and closes it.
+        reveal(app, already)
+        already.click()
         let field = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'kore://pair'")).firstMatch
-        guard field.waitForExistence(timeout: 10) else { return print("[e2e] no pairing field: already connected") }
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the field for the link opens")
+        reveal(app, field)
         field.click()
-        // Not field.typeText: a focused field no longer matches by its placeholder.
         app.typeText(try cloud.pairingLink())
-        app.buttons.matching(NSPredicate(format: "label == 'Connect'")).firstMatch.click()
+        shot(app, "retire-cloud-link")
+        let connect = app.buttons.matching(NSPredicate(format: "label == 'Connect'")).firstMatch
+        XCTAssertTrue(connect.waitForExistence(timeout: 5), "Settings is still open, with Connect beside the link")
+        connect.click()
     }
 
     /// Opens the note Quick Open finds for `query` and types `words` at its end.

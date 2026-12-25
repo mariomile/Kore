@@ -1,12 +1,12 @@
 import Foundation
 
-/// A note that links to another one, with the words around the link.
+/// A note that links to another one, with every line of it that does.
 struct Backlink: Identifiable, Hashable, Sendable {
     let note: NoteSummary
-    let context: String
-    /// How many times the source links here (the "Sort by number of mentions" key).
+    let quotes: [SourceQuote]
+    /// How many times the source links here (a sort key).
     var mentions = 1
-    /// A daily source's day, else when it changed (the "Sort by date" key).
+    /// A daily source's day, else when it changed (a sort key).
     var date = Date.distantPast
     var id: String { note.id }
 }
@@ -17,9 +17,9 @@ enum BacklinkSort {
     enum Field: String, CaseIterable { case title, date, mentions
         var label: String {
             switch self {
-            case .title: "Sort alphabetically"
-            case .date: "Sort by date"
-            case .mentions: "Sort by number of mentions"
+            case .title: "Alphabetical"
+            case .date: "Date"
+            case .mentions: "Number of mentions"
             }
         }
         /// Each field's natural first direction: A to Z, newest first, most mentioned first.
@@ -42,17 +42,23 @@ enum BacklinkSort {
 
     static func sorted(_ links: [Backlink], by sort: String) -> [Backlink] {
         let (field, ascending) = parts(sort)
-        return links.sorted { a, b in
+        // Each name once: a day's is worked out from its date.
+        let keyed = links.map { (link: $0, name: field == .title ? $0.note.sourceTitle : "") }
+        return keyed.sorted { a, b in
             let order: ComparisonResult
             switch field {
-            case .title: order = a.note.title.localizedStandardCompare(b.note.title)
-            case .date: order = a.date == b.date ? .orderedSame : (a.date < b.date ? .orderedAscending : .orderedDescending)
-            case .mentions: order = a.mentions == b.mentions ? .orderedSame : (a.mentions < b.mentions ? .orderedAscending : .orderedDescending)
+            case .title: order = a.name.localizedStandardCompare(b.name)
+            case .date: order = Self.order(a.link.date, b.link.date)
+            case .mentions: order = Self.order(a.link.mentions, b.link.mentions)
             }
             // Ties by path, as core's keyset does.
-            if order == .orderedSame { return a.note.path < b.note.path }
+            if order == .orderedSame { return a.link.note.path < b.link.note.path }
             return ascending ? order == .orderedAscending : order == .orderedDescending
-        }
+        }.map(\.link)
+    }
+
+    private static func order<Value: Comparable>(_ a: Value, _ b: Value) -> ComparisonResult {
+        a == b ? .orderedSame : (a < b ? .orderedAscending : .orderedDescending)
     }
 }
 
@@ -130,49 +136,31 @@ extension Date {
 /// The vault as a graph: who links here, which tags exist. All of it is the
 /// index's; a widget or the share sheet, which have none, get no answer.
 extension Vault {
-    var index: VaultIndex? { VaultIndex.shared(for: root) }
+    var index: VaultIndex? { outside == nil ? VaultIndex.shared(for: root) : nil }
 
     // MARK: Backlinks
 
     /// Every note that links to `path`, by any of the names Kore resolves to
     /// it, newest first (a daily note by its day).
-    func backlinks(to path: String) -> [Backlink] {
+    func backlinks(to path: String, waits: Bool = true) -> [Backlink] {
         let found = index?.rows("""
-            SELECT \(NoteSummary.columns), min(b.pos_from), count(*),
+            SELECT \(NoteSummary.columns), group_concat(b.pos_from), count(*),
               coalesce(strftime('%s', n.daily_date) * 1000, n.mtime) AS recency
             FROM backlinks b JOIN notes n ON n.path = b.source_path
             WHERE b.target_path = ? GROUP BY n.path ORDER BY recency DESC, n.path
-            """, [.path(path)]) { row in
-            (note: NoteSummary(row), offset: Int(row.int(6)), mentions: Int(row.int(7)), date: Date(milliseconds: row.int(8)))
+            """, [.path(path)], waits: waits) { row in
+            (note: NoteSummary(row), offsets: row.text(6), mentions: Int(row.int(7)), date: Date(milliseconds: row.int(8)))
         }
-        return (found ?? []).map { Backlink(note: $0.note, context: line(at: $0.offset, in: $0.note.path), mentions: $0.mentions, date: $0.date) }
+        return (found ?? []).map { source in
+            let offsets = source.offsets.split(separator: ",").compactMap { Int($0) }
+            let quotes = (try? read(source.note.path)).map { QuotedSource($0).quotes(ofLinksAt: offsets) }
+            return Backlink(note: source.note, quotes: quotes ?? [], mentions: source.mentions, date: source.date)
+        }
     }
 
     /// The notes linking to `path`: waits for the index, so off the main thread.
     func linkSources(of path: String) -> [String] {
         index?.rows("SELECT DISTINCT source_path FROM backlinks WHERE target_path = ?", [.path(path)]) { $0.text(0) } ?? []
-    }
-
-    /// The line at a UTF-16 offset, as written: the snippet draws its task
-    /// marker and metadata as chips.
-    private func line(at offset: Int, in path: String) -> String {
-        guard let data = try? Data(contentsOf: url(for: path)) else { return "" }
-        let text = String(decoding: data, as: UTF8.self) as NSString
-        guard offset < text.length else { return "" }
-        let line = text.substring(with: text.lineRange(for: NSRange(location: offset, length: 0)))
-        return Self.quote(InlineEmbeds.reading(line).trimmingCharacters(in: .whitespacesAndNewlines))
-    }
-
-    /// The start of a long line: cut between words, never inside a link.
-    static func quote(_ line: String, limit: Int = 240) -> String {
-        guard line.count > limit else { return line }
-        var start = line.prefix(limit)
-        if let open = start.range(of: "[[", options: .backwards), open.lowerBound > start.startIndex, !start[open.upperBound...].contains("]]") {
-            start = start[..<open.lowerBound]
-        } else if let space = start.lastIndex(of: " ") {
-            start = start[..<space]
-        }
-        return start.trimmingCharacters(in: .whitespaces) + "…"
     }
 
     /// The notes `path` links to.
@@ -279,10 +267,6 @@ extension Vault {
     /// note's frontmatter, so the Mac app and its index agree. Returns the
     /// new file text.
     func setPinned(_ pinned: Bool, path: String) throws -> String {
-        let text = try read(path)
-        let next = NoteText.settingFrontmatter(text, key: "pinned", value: pinned ? "true" : nil)
-        try next.write(to: url(for: path), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: path))
-        return next
+        try edit(path) { NoteText.settingFrontmatter($0, key: "pinned", value: pinned ? "true" : nil) }
     }
 }

@@ -78,6 +78,19 @@ final class PostBlockFlowUITests: KoreFlowTestCase {
         sleep(1)
         XCTAssertTrue(text.contains("more.\n\nBetween them\n- **Flow Two**"), "a line between the posts: \(text.debugDescription)")
         shot(app, "post-between")
+
+        // X's logo on the lower post opens it, in Kore's browser.
+        let card = posts.element(boundBy: 1).frame
+        let logo = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: card.maxX - 30 - window.minX, dy: card.minY + 34 - window.minY))
+        logo.hover()
+        sleep(2)
+        shot(app, "post-logo")
+        logo.click()
+        let address = app.textFields["Search or enter address"].firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "the post opens in the browser")
+        let opened = expectation(for: NSPredicate(format: "value CONTAINS 'flow_two/status/2001234567890123402'"), evaluatedWith: address)
+        wait(for: [opened], timeout: 10)
     }
 
     /// Both cards are as light in their byline, between the name and the day:

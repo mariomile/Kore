@@ -16,36 +16,32 @@ extension Vault {
     /// on separate lines merge; the same lines changed two ways keep this
     /// text on disk and hand theirs back. Never a copy file (Kore #568).
     func saveEdit(_ text: String, to path: String, base: String) throws -> EditOutcome {
-        Self.writing.lock()
-        defer { Self.writing.unlock() }
-        guard let onDisk = try? read(path), onDisk != base, onDisk != text else {
-            _ = try save(text, to: path, base: base)
-            return .saved
+        var outcome = EditOutcome.saved
+        try change(path) { onDisk in
+            let joined = Self.joining(text, base: base, onDisk: onDisk)
+            outcome = joined.outcome
+            return joined.text
         }
-        if NoteMerge.clashes(base: base, ours: text, theirs: onDisk) {
-            _ = try save(text, to: path, base: onDisk)
-            return .clash(theirs: onDisk)
-        }
+        return outcome
+    }
+
+    /// What the file says once the editor's text meets what is on disk.
+    private static func joining(_ text: String, base: String, onDisk: String?) -> (text: String, outcome: EditOutcome) {
+        guard let onDisk, onDisk != base, onDisk != text else { return (text, .saved) }
+        if NoteMerge.clashes(base: base, ours: text, theirs: onDisk) { return (text, .clash(theirs: onDisk)) }
         let merged = NoteMerge.merge(base: base, ours: text, theirs: onDisk, newer: .ours)
             ?? NoteMerge.keepBoth(base: base, ours: text, theirs: onDisk, newer: .ours)
-        _ = try save(merged, to: path, base: onDisk)
-        return .merged(merged)
+        return (merged, .merged(merged))
     }
 
     /// Changes a note no editor can take the change for, in its line endings.
-    /// Never between an editor's read and its write: whichever comes second
-    /// starts from what the first one wrote. A `change` that throws writes nothing.
+    /// A `change` that throws writes nothing.
     func rewrite(_ path: String, _ change: (String) throws -> String) throws {
-        Self.writing.lock()
-        defer { Self.writing.unlock() }
-        let text = try read(path), crlf = text.contains("\r\n")
-        let changed = try change(crlf ? text.replacingOccurrences(of: "\r\n", with: "\n") : text)
-        let next = crlf ? changed.replacingOccurrences(of: "\n", with: "\r\n") : changed
-        if next != text { _ = try save(next, to: path, base: text) }
+        try edit(path) { text in
+            guard text.contains("\r\n") else { return try change(text) }
+            return try change(text.replacingOccurrences(of: "\r\n", with: "\n")).replacingOccurrences(of: "\n", with: "\r\n")
+        }
     }
-
-    /// Held from a note's read to its write, by the editors and `rewrite`.
-    private static let writing = NSLock()
 }
 
 /// One editor's saves of one note, run in the order they were queued. Each
@@ -65,7 +61,11 @@ final class NoteSaveChain: @unchecked Sendable {
     private var remade: (path: String, base: String, text: String)?
     /// The copy `save` cleared since the caller last asked.
     private var cleared: String?
+    /// Held for the three above only, never while a file is written: the
+    /// main thread asks for them as the next save runs.
     private let lock = NSLock()
+    /// One save at a time, so only the one running changes the three above.
+    private let saving = NSLock()
 
     /// Whether the last save to find its note gone made the file again.
     var hasRemade: Bool {
@@ -91,27 +91,30 @@ final class NoteSaveChain: @unchecked Sendable {
     }
 
     func save(_ text: String, to path: String, base: String, in vault: Vault) throws -> Vault.EditOutcome {
-        lock.lock()
-        defer { lock.unlock() }
-        if let known = lost, !known.texts.contains(base) { lost = nil }
+        saving.lock()
+        defer { saving.unlock() }
+        if let known = lost, !known.texts.contains(base) { lock.withLock { lost = nil } }
         let copy = remade.flatMap { isCopy($0, of: path, in: vault) ? $0 : nil }
         let from = copy?.base ?? lost?.kept ?? base
         let isGone = !from.isEmpty && !Vault.present(vault.url(for: path))
         do {
             let outcome = try vault.saveEdit(text, to: path, base: from)
-            lost = nil
-            if let copy, (try? vault.trash(copy.path)) != nil { cleared = copy.path }
+            let isCleared = copy.map { (try? vault.trash($0.path)) != nil } ?? false
             let landed = if case .merged(let merged) = outcome { merged } else { text }
-            if isGone {
-                remade = (path, from, landed)
-            } else if remade?.path == path {
-                remade?.text = landed
-            } else {
-                remade = nil
+            lock.withLock {
+                lost = nil
+                if isCleared { cleared = copy?.path }
+                if isGone {
+                    remade = (path, from, landed)
+                } else if remade?.path == path {
+                    remade?.text = landed
+                } else {
+                    remade = nil
+                }
             }
             return outcome
         } catch {
-            lost = ((lost?.texts ?? []).union([text]), from)
+            lock.withLock { lost = ((lost?.texts ?? []).union([text]), from) }
             throw error
         }
     }

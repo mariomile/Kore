@@ -9,6 +9,8 @@ import XCTest
     private var root: URL!
     private var session: MacSession!
     private var file: URL { root.appendingPathComponent("Log.md") }
+    /// The open note's frontmatter, as typed.
+    private var head: String { MacSession.head(of: session.liveText) }
 
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -66,6 +68,46 @@ import XCTest
         held = row
     }
 
+    // MARK: Two notes
+
+    /// The note that was loaded last took the properties away from every
+    /// other page: after Back, a tab, and in the other half of a split.
+    func testEveryPageShowsItsOwnProperties() async throws {
+        try "---\ntags: [berth]\nholder: Crane\ninsured: false\n---\nNo title line here.\n".write(to: root.appendingPathComponent("Crane.md"), atomically: true, encoding: .utf8)
+        let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
+        await store.loadOrganization()
+        session = MacSession.current ?? MacSession()
+        let (log, crane) = (PageVisibility(front: true), PageVisibility(front: true))
+        log.inUse = false
+        let pages = HStack(spacing: 0) {
+            NotePage(path: "Log.md").environment(\.pageVisibility, log)
+            NotePage(path: "Crane.md").environment(\.pageVisibility, crane)
+        }
+        let window = LiveWindow.make(pages.environment(store).environment(session), size: NSSize(width: 1500, height: 600), in: self)
+        try await LiveWindow.live(1)
+        func insured() throws -> [PropertyValueKeys.Catcher] {
+            try MacSession.descendants(of: XCTUnwrap(window.contentView)).compactMap { $0 as? PropertyValueKeys.Catcher }
+                .filter { $0.accessibilityLabel() == "Insured" }
+                .sorted { $0.convert(NSPoint.zero, to: nil).x < $1.convert(NSPoint.zero, to: nil).x }
+        }
+        XCTAssertEqual(try insured().count, 2, "both notes show their properties, under a title line and under a drawn name")
+        XCTAssertEqual(session.livePath, "Crane.md", "the note in use is the open one")
+
+        (log.inUse, crane.inUse) = (true, false)
+        try await LiveWindow.live(0.5)
+        XCTAssertEqual(session.livePath, "Log.md", "the page that comes back is the open note, with no key typed in it")
+        XCTAssertTrue(head.contains("holder: Quay"), head.debugDescription)
+        XCTAssertEqual(try insured().count, 2, "and neither lost its properties")
+
+        // A property changed there lands in the note on that side.
+        window.makeFirstResponder(try insured().first)
+        try press(" ", in: window)
+        try await LiveWindow.live(1)
+        XCTAssertTrue(head.contains("insured: true"), head.debugDescription)
+        XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).contains("insured: true"))
+        XCTAssertTrue(try String(contentsOf: root.appendingPathComponent("Crane.md"), encoding: .utf8).contains("insured: false"))
+    }
+
     // MARK: Changes
 
     func testAChangedValueKeepsTheKeyboardAndShowsAtOnce() async throws {
@@ -75,9 +117,9 @@ import XCTest
             try press(LiveWindow.right, in: window)
             try await LiveWindow.live(0.3)
             try expectHeld(name, in: window, "before")
-            let head = session.liveHead
+            let before = head
             try press(key, in: window)
-            XCTAssertNotEqual(session.liveHead, head, "\(name): the panel has the change in the turn of the key")
+            XCTAssertNotEqual(head, before, "\(name): the panel has the change in the turn of the key")
             try await LiveWindow.live(1)
             try expectHeld(name, in: window, "changed")
             // Nothing typed on a value reaches the note.
@@ -85,7 +127,7 @@ import XCTest
             try expectHeld(name, in: window, "typed on")
         }
         XCTAssertTrue(session.liveText.hasSuffix("---\n# Log\n\nThe berth is ready.\n"), session.liveText.debugDescription)
-        XCTAssertTrue(session.liveHead.contains("holder: Quay\ninsured: true\n---"), "until and stage are gone: \(session.liveHead.debugDescription)")
+        XCTAssertTrue(head.contains("holder: Quay\ninsured: true\n---"), "until and stage are gone: \(head.debugDescription)")
     }
 
     func testAPickedValueKeepsTheKeyboard() async throws {
@@ -102,16 +144,16 @@ import XCTest
             try LiveWindow.type("\r")
             try await LiveWindow.live(1.2)
             let card = try XCTUnwrap(window.childWindows?.first, "\(name): Return opens its card")
-            let head = session.liveHead
+            let before = head
             try LiveWindow.type("\r", held: true)
             try await LiveWindow.live(0.3)
-            XCTAssertEqual(session.liveHead, head, "\(name): the same Return, held, picks nothing")
+            XCTAssertEqual(head, before, "\(name): the same Return, held, picks nothing")
             XCTAssertTrue(card.isVisible, "\(name): nor closes the card")
             for key in keys {
                 try LiveWindow.type(String(key))
                 try await LiveWindow.live(0.1)
             }
-            XCTAssertTrue(session.liveHead.contains(now), "\(name): picked, and in the panel: \(session.liveHead.debugDescription)")
+            XCTAssertTrue(head.contains(now), "\(name): picked, and in the panel: \(head.debugDescription)")
             try await LiveWindow.live(1.2)
             XCTAssertFalse(card.isVisible, "\(name): the pick closes the card")
             try expectHeld(name, in: window, "picked")

@@ -13,7 +13,7 @@ extension MacNoteTextView {
         menu.addItem(.sectionHeader(title: "Show link as"))
         for look in LinkLook.allCases {
             let item = BlockMenuItem(look.title) { [weak self] in self?.show(spot, as: look) }
-            item.image = look.glyph
+            item.showIcon(look.glyph)
             item.state = look == spot.look ? .on : .off
             item.identifier = NSUserInterfaceItemIdentifier("link-look-\(look.rawValue)")
             if !LinkLooks.allows(look, for: spot) {

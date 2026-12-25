@@ -1,18 +1,19 @@
 import XCTest
 
 /// Drives Settings, Sync against the local stand-in for GitHub
-/// (bench/sync/mock-remote.py). Needs the mock running and a Debug build:
+/// (bench/sync/mock-remote.py). Needs the mock running and a Debug build, as
+/// ci/flows.sh gives it:
 ///
 ///     python3 bench/sync/mock-remote.py 8777 --seed
-///     KORE_VAULT=<synthetic vault> KORE_SHOTS=<dir> KORE_MOCK_PORT=8777 xcodebuild test … \
+///     KORE_VAULT=<synthetic vault> KORE_SHOTS=<dir> KORE_GITHUB=http://127.0.0.1:8777 xcodebuild test … \
 ///       -only-testing:KoreNativeUITests/SyncTests
 ///
 /// Never point KORE_VAULT at a real vault: the sync writes and deletes there.
 final class SyncTests: XCTestCase {
     let app = XCUIApplication()
     private var env: [String: String] { ProcessInfo.processInfo.environment }
-    private var suffix: String { env["KORE_SHOT_SUFFIX"] ?? "light" }
-    private var port: String { env["KORE_MOCK_PORT"] ?? "8777" }
+    private var suffix: String { env["KORE_SCHEME"] ?? "light" }
+    private var github: String { env["KORE_GITHUB"] ?? "http://127.0.0.1:8777" }
 
     override func setUp() { continueAfterFailure = true }
 
@@ -25,7 +26,7 @@ final class SyncTests: XCTestCase {
 
     private func launch() {
         app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent",
-                               "-KoreGitHubAPI", "http://127.0.0.1:\(port)",
+                               "-KoreGitHubAPI", github,
                                "-list.openOnFolders", "NO", "-editor.textSize", "17"]
         XCUIDevice.shared.appearance = suffix == "dark" ? .dark : .light
         app.launch()
@@ -71,7 +72,7 @@ final class SyncTests: XCTestCase {
 
     private func call(_ path: String) {
         let done = expectation(description: path)
-        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:\(port)\(path)")!) { _, _, _ in done.fulfill() }.resume()
+        URLSession.shared.dataTask(with: URL(string: github + path)!) { _, _, _ in done.fulfill() }.resume()
         wait(for: [done], timeout: 5)
     }
 

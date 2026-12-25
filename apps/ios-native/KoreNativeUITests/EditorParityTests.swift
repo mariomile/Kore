@@ -103,11 +103,21 @@ final class EditorParityTests: XCTestCase {
         expect("## Plan", "Heading 2 replaces the /query; the caret waits after `## `")
     }
 
-    func testSlashToDoAndEscapeClose() {
+    func testSlashToDo() {
         type("/todo")
         app.descendants(matching: .any)["slash.todo"].firstMatch.tap()
         type("Buy milk")
         expect("- [ ] Buy milk", "To-do writes `- [ ] ` and the caret follows it")
+    }
+
+    func testEscapeClosesTheSlashMenu() {
+        type("/todo")
+        let item = app.descendants(matching: .any)["slash.todo"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 2), "the slash menu opens")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(item.waitForNonExistence(timeout: 2), "Escape closes it")
+        type(" list")
+        expect("/todo list", "what was typed stays, and typing goes on after it")
     }
 
     // MARK: Pickers

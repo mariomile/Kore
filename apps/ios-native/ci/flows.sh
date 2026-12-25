@@ -25,64 +25,83 @@ search="SearchTests"
 page="PageTests"
 daily="DailyParityTests"
 scroll="EditorParityTests EditorScrollTests"
-vaults="types search page daily scroll"
+naming="NamingTests"
+big="FirstReadLinkTests"
+vaults="types search page daily scroll naming big"
+# Flows that get the phone and ci/make-vault.py's vault to themselves: each test
+# of VaultTests starts from a new install, and SyncTests deletes notes. SyncTests
+# talks to a stand-in for GitHub, which only a Debug build does.
+alone="$(sed -nE 's|^ +func (test[A-Za-z0-9_]*)\(.*|VaultTests/\1|p' KoreNativeUITests/VaultTests.swift)"
+if [ "$CONFIGURATION" = Release ]; then own+="SyncTests "; else alone+=" SyncTests"; fi
 
-# The flows asked for that open the $1 vault, as xcodebuild arguments; none when there are none.
+# The flows asked for that run in the $1 group (ci, a vault or one of $alone),
+# as xcodebuild arguments; none when there are none.
 selected() {
-  local vault="$1" flow class home name; shift
+  local group="$1" flow class home name; shift
   if [ "$1" = all ]; then
-    [ "$vault" = ci ] || { printf -- '-only-testing:KoreNativeUITests/%s\n' ${!vault}; return; }
+    case " $vaults " in *" $group "*) set -- ${!group} ;; *) set -- "$group" ;; esac
+    [ "$group" = ci ] || { printf -- '-only-testing:KoreNativeUITests/%s\n' "$@"; return; }
     echo -only-testing:KoreNativeUITests
-    printf -- '-skip-testing:KoreNativeUITests/%s\n' $(for name in $vaults; do echo ${!name}; done)
+    printf -- '-skip-testing:KoreNativeUITests/%s\n' $(for name in $vaults; do echo ${!name}; done) $alone
     return
   fi
   for flow in "$@"; do
-    class="${flow%%/*}" home=ci
+    class="${flow%%/*}"
+    case "$own" in *" $class "* | *" $flow "*) [ "$group" != ci ] || echo "$flow does not run here" >&2; continue ;; esac
+    home=ci
     for name in $vaults; do
       case " ${!name} " in *" $class "*) home=$name ;; esac
     done
-    [ "$home" = "$vault" ] || continue
-    case "$own" in
-      *" $class "* | *" $flow "*) echo "$flow does not run here" >&2 ;;
-      *) echo "-only-testing:KoreNativeUITests/$flow" ;;
-    esac
+    for name in $alone; do
+      # A test of a class that runs alone, or a class whose tests each do.
+      case "$flow/" in "$name/"*) home="$name" ;; esac
+      case "$name" in "$flow/"*) home=; [ "$name" != "$group" ] || echo "-only-testing:KoreNativeUITests/$name" ;; esac
+    done
+    [ "$home" != "$group" ] || echo "-only-testing:KoreNativeUITests/$flow"
   done
 }
 
 mkdir -p shots
 app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-# The Kore Cloud AgentApprovalFlowTests talks to.
-cloud=8791
+# The Kore Cloud AgentApprovalFlowTests talks to, and the GitHub of SyncTests and VaultTests.
+cloud=8791 github=8777
 python3 ci/flow-cloud.py $cloud &
-cloudPID=$!
-trap 'kill $cloudPID 2>/dev/null || true' EXIT
+cloudPID=$! githubPID=
+trap 'kill $cloudPID $githubPID 2>/dev/null || true' EXIT
 red=0
 for scheme in $schemes; do
-  for vault in ci $vaults; do
-    only=$(selected "$vault" "$@")
+  for group in ci $vaults $alone; do
+    only=$(selected "$group" "$@")
     [ -n "$only" ] || continue
     for name in $own; do only+=" -skip-testing:KoreNativeUITests/$name"; done
-    maker="bench/make-$vault-vault.py"; [ "$vault" != ci ] || maker=ci/make-vault.py
+    case " $vaults " in *" $group "*) maker="bench/make-$group-vault.py" ;; *) maker=ci/make-vault.py ;; esac
     # The daily vault draws its pictures with Pillow, which the runners don't carry.
-    [ "$vault" != daily ] || python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet --user --break-system-packages pillow
-    log="flows-$vault-$scheme.log"
+    [ "$group" != daily ] || python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet --user --break-system-packages pillow
+    log="flows-${group//\//-}-$scheme.log"
     # A fresh phone and vault each time: what light writes, dark must not find.
     # A test cut short can leave a folder it had locked.
     [ ! -d ci-vault ] || chmod -R u+w ci-vault
     rm -rf ci-vault
     python3 "$maker" "$PWD/ci-vault"
+    # A GitHub as it starts, too.
+    [ -z "$githubPID" ] || { kill $githubPID; wait $githubPID; } 2> /dev/null || true
+    python3 bench/sync/mock-remote.py $github --seed 2> /dev/null &
+    githubPID=$!
     xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
     xcrun simctl keychain "$DEVICE" reset
     xcrun simctl install "$DEVICE" "$app"
     xcrun simctl privacy "$DEVICE" grant microphone app.kore.native.proto
     xcrun simctl ui "$DEVICE" appearance "$scheme"
     TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" TEST_RUNNER_KORE_FLOW_CLOUD="http://127.0.0.1:$cloud" \
+    TEST_RUNNER_KORE_GITHUB="http://127.0.0.1:$github" \
     TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
       xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration "$CONFIGURATION" \
       -destination "id=$DEVICE" -derivedDataPath build $only 2>&1 \
-      | tee "$log" | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|\[motion\]" \
+      | tee "$log" | grep -E "error:|Test Case .* (passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|\[motion\]" \
       | xcrun swift-demangle --simplified || true
-    grep -q "TEST EXECUTE SUCCEEDED" "$log" && grep -qE "Executed [1-9]" "$log" || { echo "::error::flows red in $scheme on the $vault vault"; red=1; }
+    # A skipped flow checked nothing: red too.
+    grep -q "TEST EXECUTE SUCCEEDED" "$log" && grep -qE "Executed [1-9]" "$log" && ! grep -qE "Test Case .* skipped" "$log" \
+      || { echo "::error::flows red in $scheme ($group)"; red=1; }
   done
 done
 exit $red

@@ -134,8 +134,8 @@ final class PageTests: XCTestCase {
     /// Return at the end of a long bullet: the new bullet shows above the
     /// keyboard, caret on it, never hidden under the page.
     func testReturnOnBullet() {
-        let today = Date.now.formatted(.iso8601.year().month().day())
-        open("daily/\(today).md")
+        let today = "daily/\(Date.now.localDay).md"
+        open(today)
         // The end of today's last bullet: scroll to the end, then tap past
         // the end of its last line.
         for _ in 0..<4 { drag(200, 700, 200, 200, velocity: .fast); p(0.4) }
@@ -151,7 +151,14 @@ final class PageTests: XCTestCase {
         app.typeText("\n")
         p(0.8)
         app.typeText("Next idea")
-        p(1.0)
+        p(1.5)
         shot("v19-bullet-return")
+        let file = (env["KORE_VAULT"] ?? "/nonexistent") + "/" + today
+        let last = (try? String(contentsOfFile: file, encoding: .utf8))?.split(separator: "\n").suffix(2).map(String.init) ?? []
+        XCTAssertTrue(last.first?.hasSuffix("to launch the platform from zero") ?? false, "the bullet above is whole: \(last)")
+        XCTAssertEqual(last.last, "- Next idea", "Return starts a new bullet")
+        let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
+        XCTAssertTrue(caret.exists, "the caret shows")
+        XCTAssertLessThan(caret.frame.maxY, app.keyboards.firstMatch.frame.minY, "above the keyboard")
     }
 }

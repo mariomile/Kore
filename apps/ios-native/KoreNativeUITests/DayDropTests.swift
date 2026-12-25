@@ -3,8 +3,8 @@ import XCTest
 /// Signature interaction 3 (bench/spec/signature-2026-12-09): lift a block
 /// on Daily (a task, or any line, as on Tauri), drag it onto a day of the
 /// week strip, let go: it leaves today's note and lands at the end of that
-/// day's note, and the glass Undo puts it back. Run on bench's synthetic vault (make-page-vault.py),
-/// which writes today's daily note with "Book the dentist" on its third task line.
+/// day's note, and the glass Undo puts it back. Each test writes the two days it
+/// uses, over any synthetic vault.
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/DayDropTests
@@ -16,26 +16,26 @@ final class DayDropTests: XCTestCase {
 
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
-    private func iso(_ date: Date) -> String {
-        Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(date)
-    }
+    private func path(_ day: Date) -> String { "\(vault)/daily/\(day.localDay).md" }
 
     private func read(_ day: Date) -> String {
-        (try? String(contentsOfFile: "\(vault)/daily/\(iso(day)).md", encoding: .utf8)) ?? ""
+        (try? String(contentsOfFile: path(day), encoding: .utf8)) ?? ""
+    }
+
+    private let today = Date.now
+    /// Another day of this week, with no note yet.
+    private var target: Date!
+
+    override func setUp() {
+        continueAfterFailure = false
+        let calendar = Calendar(identifier: .iso8601)
+        let week = calendar.dateInterval(of: .weekOfYear, for: today)!.start
+        target = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: week)! }.first { !calendar.isDate($0, inSameDayAs: today) }!
+        put(nil, at: path(target))
+        put("## Morning\nCoffee with [[Ada Lovelace]] about [[Project Atlas]].\n\n- [ ] Send the Atlas brief to the team\n- [ ] Book the dentist\n- [x] Review the budget\n\n## Notes\nThe launch moved to Friday. #atlas\n", at: path(today))
     }
 
     func testDragTaskOntoADay() {
-        continueAfterFailure = false
-        // A day of this week, not today, with no note yet.
-        var calendar = Calendar(identifier: .iso8601)
-        calendar.timeZone = .current
-        let today = calendar.startOfDay(for: .now)
-        let week = calendar.dateInterval(of: .weekOfYear, for: today)!.start
-        let days = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: week)! }
-        guard let target = days.first(where: { $0 != today && read($0).isEmpty }) else { return XCTFail("no empty day this week") }
-        try? FileManager.default.removeItem(atPath: "\(vault)/daily/\(iso(target)).md")
-        XCTAssertTrue(read(today).contains("- [ ] Book the dentist"), "today's note has the task: \(vault)/daily/\(iso(today)).md: \(read(today).prefix(80))")
-
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         let cell = app.buttons[target.formatted(date: .complete, time: .omitted)].firstMatch
@@ -67,13 +67,9 @@ final class DayDropTests: XCTestCase {
 
     /// Another day picked while a block is selected: its page has no selection.
     func testAnotherDayEndsTheSelection() {
-        continueAfterFailure = false
-        let calendar = Calendar(identifier: .iso8601), today = calendar.startOfDay(for: .now)
-        let week = calendar.dateInterval(of: .weekOfYear, for: today)!.start
-        let other = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: week)! }.first { $0 != today }!
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
-        let cell = app.buttons[other.formatted(date: .complete, time: .omitted)].firstMatch
+        let cell = app.buttons[target.formatted(date: .complete, time: .omitted)].firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 10))
         p(1.5)
         let origin = app.coordinate(withNormalizedOffset: .zero)
@@ -92,16 +88,6 @@ final class DayDropTests: XCTestCase {
 
     /// Not only tasks: a plain line goes to a day the same way.
     func testDragAParagraphOntoADay() {
-        continueAfterFailure = false
-        var calendar = Calendar(identifier: .iso8601)
-        calendar.timeZone = .current
-        let today = calendar.startOfDay(for: .now)
-        let week = calendar.dateInterval(of: .weekOfYear, for: today)!.start
-        let days = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: week)! }
-        guard let target = days.first(where: { $0 != today && read($0).isEmpty }) else { return XCTFail("no empty day this week") }
-        try? FileManager.default.removeItem(atPath: "\(vault)/daily/\(iso(target)).md")
-        XCTAssertTrue(read(today).contains("The launch moved to Friday. #atlas"), "today's note has the line")
-
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         let cell = app.buttons[target.formatted(date: .complete, time: .omitted)].firstMatch

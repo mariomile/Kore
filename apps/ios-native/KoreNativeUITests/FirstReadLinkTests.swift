@@ -3,11 +3,9 @@ import XCTest
 /// Tauri #968 by hand, on a vault large enough that its first read takes
 /// seconds: a link tapped during the read opens the note named after it
 /// (found on disk) and never makes an empty copy of a name it can't settle.
-/// The vault needs Start.md with `[[growth retention 19999]]` and
-/// `[[Brand New Idea]]` on its first line, Knowledge/Growth Retention 19999.md
-/// and enough other notes (100k) that the list takes several seconds.
+/// The vault is bench/make-big-vault.py's.
 ///
-///     KORE_BIG_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
+///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/FirstReadLinkTests
 final class FirstReadLinkTests: XCTestCase {
     let app = XCUIApplication()
@@ -25,7 +23,7 @@ final class FirstReadLinkTests: XCTestCase {
     }
 
     func testLinksDuringTheFirstRead() throws {
-        let vault = try XCTUnwrap(env["KORE_BIG_VAULT"], "KORE_BIG_VAULT names the vault")
+        let vault = try XCTUnwrap(env["KORE_VAULT"], "KORE_VAULT names the vault")
         let copy = URL(fileURLWithPath: vault).appendingPathComponent("notes/Brand New Idea.md")
         try? FileManager.default.removeItem(at: copy)
         app.launchArguments = ["-KoreVaultPath", vault, "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
@@ -52,7 +50,7 @@ final class FirstReadLinkTests: XCTestCase {
     /// with the progress under it while the keyboard is up, and the pill
     /// above the tab bar steps aside; once the read ends it is "No matches".
     func testSearchDuringTheFirstRead() throws {
-        let vault = try XCTUnwrap(env["KORE_BIG_VAULT"], "KORE_BIG_VAULT names the vault")
+        let vault = try XCTUnwrap(env["KORE_VAULT"], "KORE_VAULT names the vault")
         app.launchArguments = ["-KoreVaultPath", vault, "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         app.open(URL(string: "korenative://all")!)

@@ -27,9 +27,9 @@ final class ReachTests: XCTestCase {
     private var onScreen: CGRect { app.windows.firstMatch.frame }
 
     /// The top of the floating tab bar: its Daily button's frame, less a margin.
-    private var tabBarTop: CGFloat {
+    private var tabBarTop: CGFloat? {
         let daily = app.buttons.matching(identifier: "Daily").allElementsBoundByIndex.first { $0.exists && onScreen.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
-        return (daily?.frame.minY ?? onScreen.maxY) - 4
+        return daily.map { $0.frame.minY - 4 }
     }
 
     /// The page's scrolling container: a List, or a plain scroll view.
@@ -53,8 +53,18 @@ final class ReachTests: XCTestCase {
             .max { $0.frame.maxY < $1.frame.maxY }
     }
 
-    /// Scrolls the page until its bottom stops moving, then checks the last row.
-    private func reachBottom(_ tag: String, tabBar: Bool = true) {
+    /// The lowest thing on screen that reads `words`, alone or before a value ("Sync, Off").
+    private func row(_ words: String) -> XCUIElement? {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@ OR placeholderValue == %@", words, words + ",", words))
+            .allElementsBoundByIndex
+            .filter { $0.exists && !$0.frame.isEmpty && onScreen.contains($0.frame) }
+            .max { $0.frame.maxY < $1.frame.maxY }
+    }
+
+    /// Scrolls the page until its bottom stops moving, then checks that its
+    /// last row, `words`, is there, clear of the tab bar, and takes a tap.
+    private func reachBottom(_ tag: String, last words: String) {
         var previous: CGFloat = -1
         for _ in 0..<12 {
             page.swipeUp(velocity: .fast)
@@ -64,12 +74,16 @@ final class ReachTests: XCTestCase {
             previous = bottom
         }
         p(0.6)
-        guard let last = lastCell() else { return shot(tag) }
-        if tabBar { XCTAssertLessThanOrEqual(last.frame.maxY, tabBarTop, "\(tag): the last row ends under the tab bar") }
+        shot(tag)
+        guard let bar = tabBarTop else { return XCTFail("\(tag): no tab bar") }
+        guard let named = row(words) else { return XCTFail("\(tag): its last row, \(words), is not on screen") }
+        XCTAssertLessThanOrEqual(named.frame.maxY, bar, "\(tag): \(words) ends under the tab bar")
+        XCTAssertTrue(named.isHittable, "\(tag): \(words) takes no tap")
+        guard let last = lastCell() else { return XCTFail("\(tag): no rows") }
+        XCTAssertLessThanOrEqual(last.frame.maxY, bar, "\(tag): the last row ends under the tab bar")
         // A row with a control in it must take a tap; a row of text only has to be in view.
         let control = last.elementType == .button ? last : last.buttons.firstMatch
         if control.exists { XCTAssertTrue(control.isHittable, "\(tag): the last row takes no tap: \(control.debugDescription.prefix(300)) in \(page.elementType.rawValue)") }
-        shot(tag)
     }
 
     private func openSettings() {
@@ -100,12 +114,14 @@ final class ReachTests: XCTestCase {
 
     func testEverySettingsPageReachesItsLastRow() {
         openSettings()
-        reachBottom("home")
-        for page in ["Sync", "AI in Kore", "Connect Agents", "Connected apps", "Appearance", "Writing", "About Kore"] {
+        reachBottom("home", last: "About Kore")
+        // Each page and the row it ends with.
+        for (page, last) in [("Sync", "GitHub"), ("AI in Kore", "Your first name"), ("Connect Agents", "Memory"), ("Connected apps", "X"),
+                             ("Appearance", "Haptic feedback"), ("Writing", "Open on folders"), ("About Kore", "Speed")] {
             toTop()
             open(page)
             XCTAssertTrue(app.navigationBars[page].waitForExistence(timeout: 4), "\(page) opens")
-            reachBottom(page.lowercased().replacingOccurrences(of: " ", with: "-"))
+            reachBottom(page.lowercased().replacingOccurrences(of: " ", with: "-"), last: last)
             if page == "Connect Agents" {
                 open("Memory")
                 // The gate vault has no memory contract: an empty state, nothing to scroll.
@@ -134,6 +150,6 @@ final class ReachTests: XCTestCase {
         toTop()
         app.buttons["vault-card"].firstMatch.tap()
         p(1.0)
-        reachBottom("vault")
+        reachBottom("vault", last: "Delete this vault")
     }
 }

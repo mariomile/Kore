@@ -82,7 +82,8 @@ final class LinkLookTests: XCTestCase {
         shot("playing")
         pt(182, 607).tap()
         p(1.5)
-        XCTAssertNotNil(text.range(of: #"\n- \[\d+:\d\d\]\(https://youtu\.be/aircAruvnKk\?t=\d+\) "#, options: .regularExpression), text)
+        // The note came with a moment at 0:00: this one is where the video had got to.
+        XCTAssertNotNil(text.range(of: #"\n- \[\d+:\d\d\]\(https://youtu\.be/aircAruvnKk\?t=[1-9]\d*\) "#, options: .regularExpression), text)
         shot("moment")
     }
 }

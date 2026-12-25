@@ -84,6 +84,6 @@ final class TypeLayoutsTests: XCTestCase {
         XCTAssertTrue(new.waitForExistence(timeout: 3))
         new.tap()
         XCTAssertTrue(opened, "the new note opens at once")
-        XCTAssertEqual(newNotes().filter { $0.contains("due: ") }.count, 1)
+        XCTAssertEqual(newNotes().filter { $0.contains("due: \(Date.now.localDay)\n") }.count, 1, "due the day the calendar opened on")
     }
 }

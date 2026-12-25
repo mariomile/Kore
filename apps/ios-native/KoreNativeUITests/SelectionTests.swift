@@ -154,16 +154,21 @@ final class SelectionTests: XCTestCase {
         app.buttons["Done, 2 blocks selected"].firstMatch.tap()
         p(1)
         XCTAssertEqual(selectedBlocks, 0, "Done ends it")
-        swipe(from: 100, to: 330, y: row)
+        flick(from: 100, to: 330, y: row)
         XCTAssertTrue(isOn(-1), "a swipe right goes back a day")
         p(1)
-        swipe(from: 330, to: 100, y: 200)
+        flick(from: 330, to: 100, y: 200)
         XCTAssertTrue(isOn(0), "a swipe left off the text goes to the next day")
         XCTAssertEqual(selectedBlocks, 0, "and selects nothing")
     }
 
     private func swipe(from: CGFloat, to: CGFloat, y: CGFloat) {
         pt(from, y).press(forDuration: 0.02, thenDragTo: pt(to, y), withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+
+    /// As a finger turns the day: slow, the same way stops short of the next page.
+    private func flick(from: CGFloat, to: CGFloat, y: CGFloat) {
+        pt(from, y).press(forDuration: 0.02, thenDragTo: pt(to, y), withVelocity: .fast, thenHoldForDuration: 0)
     }
 
     /// Whether the strip has the day `offset` days from today as the one shown.

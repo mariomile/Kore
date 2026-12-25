@@ -10,8 +10,9 @@
 //! record is signed with the calling agent's name, and the script runs only
 //! once the user allowed its current content (`kore brain trust`).
 //!
-//! `kore brain` alone (or `kore brain status`) reports whether the kit is on
-//! and whether its script is allowed.
+//! `kore brain` alone (or `kore brain status`) reports whether the kit is on,
+//! whether its script is allowed and which kit Kore ships; `kore brain
+//! upgrade` installs that one.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -19,8 +20,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use kore_kit_script::{
-    agent_slug, check_kit_args, check_kit_target, detect, trust, trust_state, untrusted_message,
-    Kit,
+    agent_slug, bundled, check_kit_args, check_kit_target, detect, keep_trust_after_upgrade, trust,
+    trust_state, untrusted_message, Kit, TrustState,
 };
 use serde_json::json;
 
@@ -29,6 +30,9 @@ use crate::graph::Graph;
 
 /// A kit command writes a few lines and commits; anything slower is stuck.
 const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// `upgrade` rewrites the kit's own files and the index.
+const UPGRADE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Output a kit command may print before the rest is dropped.
 const MAX_OUTPUT_BYTES: usize = 64 * 1024;
@@ -40,14 +44,19 @@ pub fn run(graph: &Graph, json: bool, args: &[String]) -> Result<(), CliError> {
     let kit = detect(&graph.root).ok_or_else(|| CliError::Usage(NO_KIT.to_string()))?;
     match args.first().map(String::as_str) {
         None | Some("status") => status(&graph.root, &kit, json),
-        Some("trust") => allow(&graph.root, &kit, json),
+        Some("trust") => allow(&graph.root, &kit, json, &args[1..]),
+        Some("upgrade") => upgrade(&graph.root, &kit, json),
         Some(_) => write(&graph.root, &kit, json, args),
     }
 }
 
+fn state_of(root: &Path, kit: &Kit) -> Result<TrustState, CliError> {
+    trust_state(root, kit)
+        .map_err(|err| CliError::runtime(format!("could not read {}: {err}", kit.scripts_dir())))
+}
+
 fn status(root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
-    let state = trust_state(root, kit)
-        .map_err(|err| CliError::runtime(format!("could not read {}: {err}", kit.scripts_dir())))?;
+    let state = state_of(root, kit)?;
     if json {
         println!(
             "{}",
@@ -57,6 +66,7 @@ fn status(root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
                 "script": kit.script,
                 "trust": state.label(),
                 "digest": state.digest(),
+                "bundled": bundled::bundled_version(),
             })
         );
     } else {
@@ -70,9 +80,23 @@ fn status(root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
     Ok(())
 }
 
-fn allow(root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
-    let state = trust_state(root, kit)
-        .map_err(|err| CliError::runtime(format!("could not read {}: {err}", kit.scripts_dir())))?;
+/// Allow the script as it is on disk. `--digest=<hex>` is what the user was
+/// shown: refused when the scripts changed since, so what runs is what was
+/// approved.
+fn allow(root: &Path, kit: &Kit, json: bool, args: &[String]) -> Result<(), CliError> {
+    let state = state_of(root, kit)?;
+    for arg in args {
+        let Some(shown) = arg.strip_prefix("--digest=") else {
+            return Err(CliError::Usage(format!(
+                "`kore brain trust` takes only --digest=<hex>, not `{arg}`"
+            )));
+        };
+        if shown != state.digest() {
+            return Err(CliError::runtime(
+                "the memory script changed while you were looking at it: check it again",
+            ));
+        }
+    }
     trust(root, state.digest())
         .map_err(|err| CliError::runtime(format!("could not record the allowed script: {err}")))?;
     if json {
@@ -84,6 +108,27 @@ fn allow(root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
         println!("allowed {} ({})", kit.script, &state.digest()[..12]);
     }
     Ok(())
+}
+
+/// Bring the vault's kit to the one Kore ships, with the kit's own `upgrade`
+/// run from a temporary copy: it rewrites the scripts, the skills, the SPEC
+/// and the managed block of `AGENTS.md`, and keeps what the user wrote.
+fn upgrade(root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
+    let was_trusted = trust_state(root, kit).is_ok_and(|state| state.is_trusted());
+    let shipped = tempfile::tempdir()
+        .and_then(|dir| bundled::write_bundled_kit(dir.path()).map(|()| dir))
+        .map_err(|err| CliError::runtime(format!("could not unpack the kit: {err}")))?;
+    let script = shipped.path().join("scripts").join("brain.mjs");
+    let argv = [
+        "upgrade".to_string(),
+        "--root".to_string(),
+        root.to_string_lossy().into_owned(),
+    ];
+    run_kit(&script, root, &argv, UPGRADE_TIMEOUT)?;
+    let kit = detect(root).ok_or_else(|| CliError::runtime(NO_KIT))?;
+    keep_trust_after_upgrade(root, &kit, was_trusted)
+        .map_err(|err| CliError::runtime(format!("could not allow the new script: {err}")))?;
+    status(root, &kit, json)
 }
 
 /// The kit's argv with the run record signed by the calling agent: the
@@ -106,18 +151,38 @@ fn signed_args(args: &[String], agent: Option<&str>) -> Vec<String> {
 fn write(root: &Path, kit: &Kit, json: bool, args: &[String]) -> Result<(), CliError> {
     check_kit_args(args).map_err(CliError::Usage)?;
     check_kit_target(root, kit, args).map_err(CliError::runtime)?;
-    let state = trust_state(root, kit)
-        .map_err(|err| CliError::runtime(format!("could not read {}: {err}", kit.scripts_dir())))?;
+    let state = state_of(root, kit)?;
     if !state.is_trusted() {
         return Err(CliError::runtime(untrusted_message(&state)));
     }
     let script = script_path(root, kit)?;
+    let agent = std::env::var(crate::write::AGENT_ENV).ok();
+    let argv = signed_args(args, agent.as_deref());
+    let stdout = run_kit(&script, root, &argv, TIMEOUT)?;
+    let output = stdout.trim();
+    if json {
+        println!(
+            "{}",
+            json!({ "ok": true, "output": output, "commit": commit_of(output) })
+        );
+    } else if !output.is_empty() {
+        println!("{output}");
+    }
+    Ok(())
+}
+
+/// Run a kit script under Node and hand back what it printed, or why it
+/// failed in its own words.
+fn run_kit(
+    script: &Path,
+    root: &Path,
+    args: &[String],
+    timeout: Duration,
+) -> Result<String, CliError> {
     let node = resolve_node().ok_or_else(|| {
         CliError::runtime("Node.js was not found: install Node 18 or newer to write memory")
     })?;
-    let agent = std::env::var(crate::write::AGENT_ENV).ok();
-    let argv = signed_args(args, agent.as_deref());
-    let outcome = run_bounded(&node, &script, root, &argv)?;
+    let outcome = run_bounded(&node, script, root, args, timeout)?;
     if outcome.timed_out {
         return Err(CliError::runtime(
             "the memory script did not finish in time",
@@ -136,16 +201,7 @@ fn write(root: &Path, kit: &Kit, json: bool, args: &[String]) -> Result<(), CliE
             last.to_string()
         }));
     }
-    let output = outcome.stdout.trim();
-    if json {
-        println!(
-            "{}",
-            json!({ "ok": true, "output": output, "commit": commit_of(output) })
-        );
-    } else if !output.is_empty() {
-        println!("{output}");
-    }
-    Ok(())
+    Ok(outcome.stdout)
 }
 
 /// The line that says why the kit failed: its own `error: …` refusal, or a
@@ -244,12 +300,13 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<St
     })
 }
 
-/// Run the script with no shell and no stdin, killed at [`TIMEOUT`].
+/// Run the script with no shell and no stdin, killed at `timeout`.
 fn run_bounded(
     node: &Path,
     script: &Path,
     root: &Path,
     args: &[String],
+    timeout: Duration,
 ) -> Result<Outcome, CliError> {
     let mut child = Command::new(node)
         .arg(script)
@@ -262,7 +319,7 @@ fn run_bounded(
         .map_err(|err| CliError::runtime(format!("could not start Node: {err}")))?;
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
-    let deadline = Instant::now() + TIMEOUT;
+    let deadline = Instant::now() + timeout;
     let (code, timed_out) = loop {
         match child.try_wait() {
             Ok(Some(status)) => break (status.code(), false),
@@ -362,7 +419,16 @@ mod tests {
         if resolve_node().is_none() {
             return;
         }
-        allow(root, &kit, false).expect("allow");
+        let stale = strings(&["--digest=0000"]);
+        assert!(
+            allow(root, &kit, false, &stale).is_err(),
+            "not what was shown"
+        );
+        let shown = [format!(
+            "--digest={}",
+            state_of(root, &kit).expect("state").digest()
+        )];
+        allow(root, &kit, false, &shown).expect("allow");
         write(root, &kit, true, &args).expect("runs");
         let secret = write(root, &kit, false, &strings(&["remember", "--text=secret"]))
             .expect_err("kit refusal");
@@ -372,5 +438,36 @@ mod tests {
         std::fs::write(root.join("System/scripts/brain.mjs"), "console.log(1)\n").expect("edit");
         let changed = write(root, &kit, false, &args).expect_err("changed");
         assert!(changed.to_string().contains("changed since"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn upgrade_installs_the_shipped_kit_and_keeps_it_allowed() {
+        let Some(node) = resolve_node() else { return };
+        let shipped = tempfile::tempdir().expect("tempdir");
+        bundled::write_bundled_kit(shipped.path()).expect("kit");
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("vault");
+        let init = Command::new(node)
+            .arg(shipped.path().join("scripts/brain.mjs"))
+            .args(["init", "--git", "false", "--target"])
+            .arg(&root)
+            .output()
+            .expect("init");
+        assert!(init.status.success(), "{init:?}");
+        let agents = root.join("AGENTS.md");
+        let version = |text: &str| format!("cyber_brain: \"{text}\"");
+        let old = std::fs::read_to_string(&agents)
+            .expect("contract")
+            .replace(&version(bundled::bundled_version()), &version("0.1"));
+        std::fs::write(&agents, format!("{old}\nMy own line\n")).expect("old contract");
+        std::fs::write(root.join("System/scripts/brain.mjs"), "// an old kit\n").expect("old");
+
+        upgrade(&root, &detect(&root).expect("kit"), true).expect("upgrade");
+        let kit = detect(&root).expect("kit");
+        assert_eq!(kit.version, bundled::bundled_version());
+        assert!(state_of(&root, &kit).expect("state").is_trusted());
+        let contract = std::fs::read_to_string(&agents).expect("contract");
+        assert!(contract.contains("My own line"));
     }
 }

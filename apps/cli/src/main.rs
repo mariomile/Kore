@@ -406,9 +406,10 @@ enum Command {
     },
     /// Write memory through the vault's own cyber-brain script
     /// (`kore brain remember --kind=fact --text=…`); `status` reports the
-    /// kit, `trust` allows its current script
+    /// kit, `trust` allows its current script, `upgrade` installs the kit
+    /// Kore ships
     Brain {
-        /// `status`, `trust`, or the kit's own command and --option=value
+        /// `status`, `trust`, `upgrade`, or the kit's own command and --option=value
         /// arguments (remember, loop open|update|close, decision new, check)
         #[arg(
             trailing_var_arg = true,

@@ -167,17 +167,10 @@ fn upgrade(node: &Path, root: &Path) -> AppResult<Option<KitScriptStatus>> {
             detail.trim()
         )));
     }
-    // Kore wrote this code, so it stays allowed: when the old kit was, or
-    // when nothing but the shipped scripts can load.
     let kit = kore_kit_script::detect(root)
         .ok_or_else(|| AppError::not_found("the update removed the kit from AGENTS.md"))?;
-    let read =
-        |err: std::io::Error| AppError::io(format!("could not read {}: {err}", kit.scripts_dir()));
-    if was_trusted || kore_kit_script::runs_bundled_kit(root, &kit).map_err(read)? {
-        let digest = kore_kit_script::digest(root, &kit).map_err(read)?;
-        kore_kit_script::trust(root, &digest)
-            .map_err(|err| AppError::io(format!("could not record the allowed script: {err}")))?;
-    }
+    kore_kit_script::keep_trust_after_upgrade(root, &kit, was_trusted)
+        .map_err(|err| AppError::io(format!("could not allow {}: {err}", kit.scripts_dir())))?;
     status_of(root)
 }
 

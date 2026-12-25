@@ -554,6 +554,16 @@ pub fn trust(root: &Path, digest: &str) -> io::Result<()> {
     fs::rename(&temp, &path)
 }
 
+/// After the kit's own `upgrade` put in the scripts Kore ships: Kore wrote
+/// this code, so it stays allowed when the old kit was, or when nothing but
+/// the shipped scripts can load.
+pub fn keep_trust_after_upgrade(root: &Path, kit: &Kit, was_trusted: bool) -> io::Result<()> {
+    if was_trusted || runs_bundled_kit(root, kit)? {
+        trust(root, &digest(root, kit)?)?;
+    }
+    Ok(())
+}
+
 /// Whether the kit may run as it is on disk now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrustState {

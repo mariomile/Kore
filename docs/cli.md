@@ -659,7 +659,7 @@ the vault has no contract, and a `CLAUDE.md` that imports it (`@AGENTS.md`)
 when `AGENTS.md` exists and `CLAUDE.md` does not. It never overwrites a
 file; `--json` reports `{ "written": [...] }`.
 
-### `kore brain [status | trust | <kit command> --option=value…] [--json]`
+### `kore brain [status | trust | upgrade | <kit command> --option=value…] [--json]`
 
 Memory writes through the vault's own cyber-brain kit (Plan 35), for a
 vault whose `AGENTS.md` frontmatter declares `cyber_brain:`. The arguments
@@ -674,7 +674,10 @@ The script runs only once the user allowed its exact content: `kore brain
 trust` (or Settings → Agents → Memory) records the digest of the whole
 scripts folder in `.kore/kit-trust.json`, and any edit, including one
 that arrives by sync, takes the permission back. `kore brain` alone
-reports the kit and whether its script is `trusted`, `new` or `changed`.
+reports the kit, whether its script is `trusted`, `new` or `changed`, and
+the version Kore ships (`bundled`). `trust --digest=<hex>` allows only the
+content the user was shown. `upgrade` installs the shipped kit: it rewrites
+the kit's scripts, skills and its part of `AGENTS.md`, and keeps your notes.
 Node 18 or newer must be installed; without it nothing is written.
 
 ```jsonc

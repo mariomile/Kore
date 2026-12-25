@@ -28,13 +28,8 @@ final class SelectionTests: XCTestCase {
     private func launch(daily: Bool) {
         continueAfterFailure = false
         tag = daily ? "daily" : "note"
-        if daily {
-            let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
-            try? Self.body.dropFirst("# Spesa\n\n".count).description.write(toFile: "\(vault)/daily/\(day).md", atomically: true, encoding: .utf8)
-        } else {
-            try? FileManager.default.createDirectory(atPath: vault + "/Research", withIntermediateDirectories: true)
-            try? Self.body.write(toFile: vault + "/Research/Selection.md", atomically: true, encoding: .utf8)
-        }
+        try? FileManager.default.createDirectory(atPath: vault + "/Research", withIntermediateDirectories: true)
+        try? Self.body.dropFirst(daily ? "# Spesa\n\n".count : 0).description.write(toFile: file, atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
@@ -47,6 +42,8 @@ final class SelectionTests: XCTestCase {
     }
 
     private var tag = "note"
+    private var file: String { vault + (tag == "daily" ? "/daily/\(Date.now.localDay).md" : "/Research/Selection.md") }
+    private var text: String { (try? String(contentsOfFile: file, encoding: .utf8)) ?? "" }
     /// Where the first line under the title is tapped.
     private var firstLine: CGFloat { tag == "daily" ? 268 : 204 }
 
@@ -123,6 +120,10 @@ final class SelectionTests: XCTestCase {
             p(0.8)
             assertOnItsWords("before-scroll")
             scroll()
+            // Typed over, the file says which words were still selected.
+            app.typeText("Z")
+            for _ in 0..<20 where !text.contains("Z") { p(0.25) }
+            XCTAssertTrue(text.contains("- \n- Z\n    - [x] sedano\n"), "\(tag): the same word is selected after the scroll:\n\(text.prefix(160))")
             app.terminate()
         }
     }
@@ -195,13 +196,16 @@ final class SelectionTests: XCTestCase {
     }
 
     /// Slow drags with no fling in the room above the keyboard, down the
-    /// page and back, the selection checked after each.
+    /// page and back: the words go with the page, their tint on them.
     private func scroll() {
         let keyboard = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY
         let low = keyboard - 100, high = max(200, keyboard - 280)
         for (index, (from, to)) in [(low, high), (low, high), (high, low)].enumerated() {
+            let before = selection.frame.minY
             pt(330, from).press(forDuration: 0.05, thenDragTo: pt(330, to), withVelocity: .slow, thenHoldForDuration: 0.2)
             p(1.2)
+            // A drag moves the page by its own length, less what starts it.
+            XCTAssertEqual(selection.frame.minY - before, to - from, accuracy: 40, "scroll-\(index + 1): the words move with the page")
             assertOnItsWords("scroll-\(index + 1)")
         }
     }

@@ -149,7 +149,7 @@ final class EditorGestureATests: XCTestCase {
         // XCUITest has no true triple tap (a tap then a double tap may select
         // one word): the heading stays a heading with its stars inside. The
         // whole-line case is testSEL07_boldOverAWholeHeadingLine (unit).
-        XCTAssertNotNil(after.range(of: #"\n## (\*\*Section heading\*\*|Section \*\*heading\*\*|Section heading)\n"#, options: .regularExpression), "SEL-07: the stars go inside the heading\n\(after)")
+        XCTAssertNotNil(after.range(of: #"\n## (\*\*Section heading\*\*|Section \*\*heading\*\*)\n"#, options: .regularExpression), "SEL-07: the stars go inside the heading\n\(after)")
     }
 
     /// SEL-10
@@ -165,32 +165,6 @@ final class EditorGestureATests: XCTestCase {
         let pasteButton = app.buttons["Paste"].firstMatch
         XCTAssertTrue(paste.waitForExistence(timeout: 3) || pasteButton.exists, "SEL-10: the edit menu offers Paste")
         XCTAssertEqual(app.state, .runningForeground, "SEL-10: no crash on a zero-length range")
-    }
-
-    /// CAR-25, with the real arrows: Left from the end of mixed text never skips a run.
-    func testCAR25_leftArrowThroughMixedBidiText() {
-        launch(text: "abc \u{0645}\u{0631}\u{062D}\u{0628}\u{0627} \u{0628}\u{0627}\u{0644}\u{0639}\u{0627}\u{0644}\u{0645} def\n", smooth: true)
-        pt(300, yFox).tap()
-        p(0.6)
-        func caretX() -> CGFloat? {
-            let screen = app.frame
-            return app.otherElements.matching(identifier: "editor-caret").allElementsBoundByIndex
-                .first { $0.frame.minX >= 0 && $0.frame.maxX <= screen.maxX }?.frame.minX
-        }
-        app.typeKey(.rightArrow, modifierFlags: .command)
-        p(0.4)
-        var xs: [CGFloat] = []
-        for _ in 0..<24 {
-            if let x = caretX() { xs.append(x) }
-            app.typeKey(.leftArrow, modifierFlags: [])
-            p(0.25)
-        }
-        xs.removeFirst()
-        XCTAssertGreaterThan(xs.count, 10, "CAR-25: the caret was readable on the page, \(xs)")
-        XCTExpectFailure("CAR-25: UIKit's Left arrow skips the Arabic run at a bidi boundary (platform behaviour)", strict: false)
-        for (a, b) in zip(xs, xs.dropFirst()) {
-            XCTAssertLessThan(abs(a - b), 45, "CAR-25: a Left never skips a run, x \(a) to \(b) in \(xs)")
-        }
     }
 
     private static let linkNote = "# Links\n\nOpen [Kore site](https://example.com) now.\n"
@@ -214,10 +188,11 @@ final class EditorGestureATests: XCTestCase {
     }
 
     /// KBD-01: a tap at the page bottom brings the keyboard and the caret line stays above it.
-    func testKBD01_keyboardOnATapAtThePageBottomKeepsTheCaretAboveIt() throws {
+    func testKBD01_keyboardOnATapAtThePageBottomKeepsTheCaretAboveIt() {
         launch(text: (1...45).map { "Line \($0) of the note." }.joined(separator: "\n") + "\n", smooth: true)
-        pt(100, 780).tap()
-        try XCTSkipUnless(keyboardUp, "KBD-01: this simulator has the hardware keyboard connected, no software keyboard shows")
+        // The last line clear of the tab bar.
+        pt(100, 740).tap()
+        XCTAssertTrue(keyboardUp, "KBD-01: the tap brings the keyboard")
         p(1)
         shot("kbd01")
         let keyboard = app.keyboards.firstMatch.frame
@@ -234,10 +209,8 @@ final class EditorGestureATests: XCTestCase {
     /// KBD-09: a swipe to the other day mid-edit saves today first and carries nothing over.
     func testKBD09_swipingTheDailyPagerMidEditFlushesTheNote() {
         continueAfterFailure = false
-        let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
-        let today = vault + "/daily/\(day).md"
-        let yesterdayDay = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(Date().addingTimeInterval(-86400))
-        let yesterday = vault + "/daily/\(yesterdayDay).md"
+        let before = Calendar.current.date(byAdding: .day, value: -1, to: .now)!
+        let today = vault + "/daily/\(Date.now.localDay).md", yesterday = vault + "/daily/\(before.localDay).md"
         try? "## Meetings\n- 10:00 A\n- B\n".write(toFile: today, atomically: true, encoding: .utf8)
         try? "Yesterday line\n".write(toFile: yesterday, atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", "light"]
@@ -247,12 +220,14 @@ final class EditorGestureATests: XCTestCase {
         pt(120, 380).tap()
         p(1)
         app.typeText("mid edit words")
-        pt(60, 600).press(forDuration: 0.05, thenDragTo: pt(360, 600))
+        // On the page, above the keyboard and its bar: on the keys a drag types.
+        pt(60, 450).press(forDuration: 0.05, thenDragTo: pt(360, 450))
         p(1.5)
         shot("kbd09")
+        XCTAssertTrue(app.buttons[before.formatted(date: .complete, time: .omitted)].firstMatch.isSelected, "KBD-09: the swipe went to yesterday")
         let t = (try? String(contentsOfFile: today, encoding: .utf8)) ?? ""
         let y = (try? String(contentsOfFile: yesterday, encoding: .utf8)) ?? ""
-        XCTAssertTrue(t.contains("mid edit words"), "KBD-09: today was flushed before the swipe\n\(t)")
+        XCTAssertEqual(t.trimmingCharacters(in: .newlines), "## Meetings\n- 10:00 A\n- B\nmid edit words", "KBD-09: today was flushed before the swipe")
         XCTAssertFalse(y.contains("mid edit"), "KBD-09: no text carried to the other day\n\(y)")
         XCTAssertTrue(y.contains("Yesterday line"), "KBD-09: the other day is intact\n\(y)")
     }

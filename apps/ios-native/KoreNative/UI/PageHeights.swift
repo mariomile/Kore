@@ -122,24 +122,6 @@ struct PageHeights {
         return (first..<last, NSRange(location: start, length: count))
     }
 
-    /// The paragraphs from `offset` to the text's end that wait to be measured,
-    /// with any between them; nil when none does, or when the end is more than
-    /// `limit` characters on.
-    func unmeasured(after offset: Int, within limit: Int) -> (rows: Range<Int>, characters: NSRange)? {
-        guard hasUnmeasured, length - offset <= limit else { return nil }
-        var index = rows.count, start = length
-        var first: (row: Int, start: Int)?, last: (row: Int, end: Int)?
-        while index > 0, start - rows[index - 1].length >= offset {
-            index -= 1
-            start -= rows[index].length
-            guard !rows[index].measured else { continue }
-            first = (index, start)
-            if last == nil { last = (index + 1, start + rows[index].length) }
-        }
-        guard let first, let last else { return nil }
-        return (first.row..<last.row, NSRange(location: first.start, length: last.end - first.start))
-    }
-
     mutating func measured(_ range: Range<Int>, _ heights: [CGFloat]) {
         for (i, height) in zip(range, heights) {
             total += height - rows[i].height
@@ -175,9 +157,20 @@ struct PageHeights {
     }
 }
 
-/// Measures the page's paragraphs away from it: the heights are the ones it will have.
+/// Measures styled paragraphs away from the page, with the text system the
+/// page itself draws with, so the heights are the ones it will have.
 final class ParagraphRuler {
-    private let page = ParagraphSetter()
+    private let content = NSTextContentStorage()
+    private let layout = NSTextLayoutManager()
+    private let container = NSTextContainer(size: .zero)
+    /// The page's own fragments: a card that opens the note keeps its room.
+    private let fragments = EditorLayout()
+
+    init() {
+        layout.delegate = fragments
+        content.addTextLayoutManager(layout)
+        layout.textContainer = container
+    }
 
     /// The heights of the `count` paragraphs in `range` of `text`.
     func heights(of range: NSRange, count: Int, in text: NSTextStorage, width: CGFloat, padding: CGFloat) -> [CGFloat] {
@@ -187,8 +180,17 @@ final class ParagraphRuler {
         var around = range
         if range.location > 0 { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < ns.length { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
-        return page.paragraphs(of: text.attributedSubstring(from: around), width: width, padding: padding)
-            .filter { $0.start >= range.location - around.location }.prefix(count)
-            .map { NoteTextView.bottom(of: $0.fragment) }
+        container.size = CGSize(width: width, height: 0)
+        container.lineFragmentPadding = padding
+        content.attributedString = text.attributedSubstring(from: around)
+        layout.ensureLayout(for: content.documentRange)
+        var heights: [CGFloat] = []
+        let start = range.location - around.location
+        layout.enumerateTextLayoutFragments(from: content.documentRange.location, options: []) { fragment in
+            let at = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            if at >= start { heights.append(NoteTextView.bottom(of: fragment)) }
+            return heights.count < count
+        }
+        return heights
     }
 }

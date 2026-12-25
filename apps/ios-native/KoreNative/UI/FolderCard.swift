@@ -111,7 +111,7 @@ struct FolderCard: View {
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(Color(token: Tokens.folderFront))
-                .decoration(alignment: .top) {
+                .overlay(alignment: .top) {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .stroke(Color(token: Tokens.folderPocketEdge), lineWidth: 1)
                         .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.08)))

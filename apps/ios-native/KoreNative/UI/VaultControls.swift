@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The pieces the vault screens share: a name field, the one solid button
-/// and a notice, all in Kore's shapes (rounded fields,
+/// The pieces the vault screens share: a name field, the one solid button, a
+/// quiet text button and a notice, all in Kore's shapes (rounded fields,
 /// pills, tone steps; no lines).
 
 /// A single-line field on a tone step, with a small label above it.
@@ -74,6 +74,31 @@ struct VaultPrimaryButton: View {
         }
         .buttonStyle(PressScaleStyle())
         .disabled(disabled || busy)
+    }
+}
+
+/// A quiet button: an icon and words, no fill.
+struct VaultQuietButton: View {
+    let title: String
+    let icon: String
+    var disabled = false
+    var busy = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Tokens.space2) {
+                if busy { ProgressView() } else { KoreIcon(name: icon, size: 20) }
+                Text(title).font(.inter(15, .medium))
+            }
+            .foregroundStyle(Color(token: Tokens.textSecondary))
+            .padding(.horizontal, Tokens.space4)
+            .frame(minHeight: 44)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
+        .disabled(disabled || busy)
+        .opacity(disabled ? 0.5 : 1)
     }
 }
 

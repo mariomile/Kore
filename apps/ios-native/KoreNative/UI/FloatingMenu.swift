@@ -11,7 +11,7 @@ extension View {
             .frame(width: width, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(token: Tokens.surface))
                 .shadow(color: Color(token: Tokens.scrim).opacity(0.2), radius: 20, y: 12))
-            .decoration(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(token: Tokens.border), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(token: Tokens.border), lineWidth: 1))
             .accessibilityElement(children: .contain)
     }
 }

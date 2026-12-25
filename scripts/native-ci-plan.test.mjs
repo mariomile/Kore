@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { planTests, testClasses } from './native-ci-plan.mjs'
+import { nearestBase, planTests, testClasses } from './native-ci-plan.mjs'
 
 function plan(overrides) {
   return planTests({
@@ -71,4 +71,29 @@ test('a Swift source gives each class its own test methods, and no shared base c
     PickerFlowUITests: ['testPick'],
     AwayCardFlowUITests: ['testAway'],
   })
+})
+
+/** Git as `nearestBase` asks it: each branch's merge base with HEAD, and how far under HEAD it is. */
+function fakeGit(bases, distances) {
+  return (command, ...rest) => {
+    if (command === 'rev-parse') return 'head'
+    if (command === 'for-each-ref') return bases[rest[0].replace('refs/remotes/', '')] ?? ''
+    if (command === 'merge-base') return bases[rest[0]]
+    return String(distances[rest[1].split('..')[0]])
+  }
+}
+
+test('a branch cut from the coming version is compared with it', () => {
+  const run = fakeGit({ 'origin/owner': 'old', 'origin/owner-next': 'new' }, { old: 90, new: 2 })
+  assert.equal(nearestBase(['origin/owner', 'origin/owner-next'], run), 'new')
+})
+
+test('the coming version itself is compared with the owner branch', () => {
+  const run = fakeGit({ 'origin/owner': 'old', 'origin/owner-next': 'head' }, { old: 90, head: 0 })
+  assert.equal(nearestBase(['origin/owner', 'origin/owner-next'], run), 'old')
+})
+
+test('without a coming version the owner branch is the base', () => {
+  const run = fakeGit({ 'origin/owner': 'old' }, { old: 3 })
+  assert.equal(nearestBase(['origin/owner', 'origin/owner-next'], run), 'old')
 })

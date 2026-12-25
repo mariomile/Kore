@@ -1,11 +1,456 @@
-# Kore Native for Mac: what's new
+# Kore for Mac: what's new
 
 One section per version, newest first: `## <version> (<YYYY-MM-DD>)`, then
 a `> ` headline, then the changes under `### New`, `### Faster` and `### Fixed`
-(only the groups it has), one `- ` line each. The update card and What's new
-show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
-a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
-words for the person using the app.
+(only the groups it has), one `- ` line each. The update card shows the
+headline and the release's picture, `WhatsNew/<version>.jpg`. In What's new a
+`- **[Icon] Title:** one line` item (Icon is a Kore icon name) with pictures
+made by `scripts/whats-new.py stage` gets a page of its own, up to four per
+version; every other line is on the last page. Plain words for the person using
+the app.
+
+## 0.2.55 (2026-12-25)
+
+> What you type goes where you see the caret
+
+### Fixed
+- The chat's agents no longer see a private note as public when its properties are long, or when it is in the trash.
+- The chat can no longer open the pictures and files of a private note.
+- Words typed after moving with the arrows go inside the task, list, heading or quote, never before its marker.
+- Tab and Shift-Tab move every item of a long selection one step together, with one Undo.
+- A note picked in Quick Open is ready to type in, with no click first.
+- The slash menu never stands on the words you type.
+- Zooming into a block inside a folded one shows it.
+
+## 0.2.54 (2026-12-25)
+
+> See who wrote what, without the colour
+
+### New
+- **[Bot] Who wrote each line:** a small grey logo stands beside what an agent wrote. Point at its lines to see who and when, and open it to keep, undo or read why.
+- A note's menu lists the agents that worked on it this week, and its versions say why each change was made.
+- What's new gives each new thing a page of its own.
+
+### Fixed
+- Menus show their icons again on macOS 27.
+- Switches keep their size in dark mode.
+- A date set after midnight is today's, no longer yesterday's.
+- A note edited on two devices at once keeps its own name.
+- What another app writes in a note while Kore syncs it stays.
+- A long note stays at the line you are reading while you pull the window's edge.
+- The caret is always there on a note's empty last line.
+
+## 0.2.53 (2026-12-25)
+
+> Kore answers while it reads
+
+### Faster
+- **[Search] Answers during a sync:** search, backlinks and saves no longer wait for the notes still being read. What Kore knows comes at once, the rest joins it.
+
+### Fixed
+- **[Notes] Nothing another app writes is lost:** a line another app adds in a note while Kore saves it stays.
+- The caret stays by its words when another app or device adds a line above, and beside its letter in Arabic and Hebrew rows.
+- What you pick from the slash menu lands under the block you are in, never inside a table or a callout, and leaves no empty bullet behind.
+- After a search or a dialog the note has the keyboard back.
+- A saved post shows X's own logo.
+- The daily folder counts and lists its days.
+- Two notes from two devices whose names differ only by capitals are both kept.
+
+## 0.2.52 (2026-12-25)
+
+> Every note is easier to find, and to get back
+
+### New
+- **[Search] Find a note faster:** All notes lists your notes by day, and ⌘K offers filters by name and marks the words you search.
+- **[ExternalLink] Open with Kore:** open Markdown, PDF, HTML, canvas and image files from Finder where they are, and add a copy to your vault when you want it.
+- **[History] Get notes back:** choose between two versions of a note, with Undo. Versions and Recently deleted read by day.
+- **[Hash] A note shows its type's fields first:** what a note has beyond its type closes into one line, "3 not in Person". Open it to add a field to the type, or to take it out of the note, with Undo.
+- Hide a field in the notes of one type, and see in Edit type what its notes already hold, ready to add.
+- Your chats are listed by day, with a line of the last answer. Search in names and messages, and undo a Delete.
+- Incoming backlinks show each note with its lines, and fold one by one.
+- Kore starts in grey, and purple stays a colour to pick.
+- In the Flat look a thin line parts the panes of a split tab, and you drag it to resize.
+- A callout written `[!note]-` starts closed, and a click on its arrow opens and closes it.
+- A PDF on its own line in a note shows its first page as a card. A click opens it.
+- Menus use one name and one icon for each action, and every dialog looks the same.
+- The day, week and month pages are calmer: meetings in one row under the date, and one card for what agents did while you were away.
+- Settings is calmer, and sync says in one line whether everything is up to date.
+
+### Fixed
+- ⌘W closes the pane or the tab you are in, and ⇧⌘W the window.
+- A checkbox in a note's properties answers wherever you click its row.
+- A search with a filter shows only the notes that match it.
+- A PDF opened from Finder has a clean top edge in dark.
+- The caret stands where the next letter will be: between blocks, on an empty heading or quote, in a table.
+- Up and down keep their column from block to block and inside tables.
+- A block you move or delete leaves no empty line behind.
+- Words you type without a pause are saved every two seconds.
+- Copy or cut with nothing selected keeps what you had copied.
+- A name you give a chat is no longer replaced by the automatic one.
+- The small video player's Close button no longer covers YouTube's settings, and its bar is easier to read.
+- A misspelt word inside a folded bullet or heading no longer leaves a red dot on the page.
+- A post, callout or code block at the very end of a note keeps its full card.
+- A picture or file renamed only in its capitals on another device no longer ends in the Trash.
+
+## 0.2.51 (2026-12-24)
+
+> Kore Native is now just Kore
+
+### New
+- **[Sparkles] One name, Kore:** this app is now called Kore. Your notes, settings, permissions and connected agents stay as they are, and the older app is Kore T.
+- **[Chat] A chat that shows its work:** the composer glows while the AI answers, and one line says what it does now. The notes an answer rests on sit under it by title, one click away.
+- **[TableView] A type's page, redrawn:** its table is calmer and easier to read, and Edit type lists the type's views, to add, name, move and remove.
+- Claude Code in the chat can write your vault's notes, with Undo on each change. It never touches private notes, deletes nothing and writes nowhere else.
+- A folder's filter finds notes by their text too, and search ranks higher the notes that hold your words close together.
+- The Mac stays awake while an answer is being written, and Retry goes on from the steps already done.
+
+### Fixed
+- Rename or move a note or a folder and every tab, split and Back lead to it in its new place, and keep saving there. A note deleted on another device or by another app closes its page and Kore says so; words you had just typed are saved first.
+- Links follow every rename and move: by name or by path, with their own words, to a heading or a block, in properties, tables and canvases, and pictures in a folder you move. A link to another note with the same name stays on that note.
+- **[Undo] Every note has its own Undo:** a step never changes a note you are not in.
+- Shift-Tab with part of a list selected keeps exactly your words selected, and Undo after a corrected word leaves no letters behind.
+- The caret and the text stay where they are as you type between blocks, pick a list or move with the arrows.
+- A note's properties are there when you come back to it, and in both halves of a split.
+- A long note stays at the line you are reading when the sidebar, a split or the window changes its width.
+- Words you type or paste right above a divider, a table or other text stay a paragraph of their own in Obsidian and other Markdown apps too.
+- Bold, italic and link keys on an empty line under a list keep the caret between their marks.
+- Quitting right after you type no longer leaves Kore stuck.
+- A chat answer survives a dropped connection.
+- A type's timeline names the month and the days it shows.
+- VoiceOver names every button of a type's page and of Edit type.
+
+## 0.2.50 (2026-12-23)
+
+> Your notes hold together, whatever you type or open
+
+### New
+- **[Calendar] Drop a block on a day:** drag a block by its grip and the coming weeks show in the sidebar. Let go on a day, there or in the calendar, and the block moves to that day's note.
+- **[Link] Show link as:** right-click a link to make it a mention, a card, a preview or a plain link.
+- Click a #tag in a note to open it. On a day, the click can also turn the line into a note with that tag.
+- Right-click Back or Forward to pick from the pages behind and ahead.
+- The trackpad taps as a block you drag finds each new place.
+- An answer about selected text has Retry, with the same model or another.
+
+### Fixed
+- **[Note] Everything in its place:** title, properties, text and backlinks keep their order and never cover each other, with empty lines, with properties shown or hidden, with backlinks open.
+- **[List] Properties on one line, under the keyboard too:** every row has the same height with its value beside its name. Tab and the arrows go from value to value, Return opens a picker, Esc puts back what was there.
+- Titles stay as you wrote them: macOS no longer swaps a name in the title for its own guess when you click or use the arrows. Its guesses are still one right-click away.
+- Incoming backlinks open and close in one movement: closed, only their line stays. On this day and Unlinked mentions move the same way.
+- A long property name ends before its value instead of running over it, and a date Kore can't read shows as you wrote it, not as "Empty".
+- A property only this note has keeps its row when you clear it, ready for another value.
+- A date is picked on Kore's own calendar: weeks start on the day you chose in Settings, the arrows walk the days, Return picks.
+- Deleting back from the start of a note never reaches its hidden properties, and their raw text no longer shows over the title when you type right under it.
+- The folder where a type keeps its notes lists its PDFs, pictures and other files too, and so does every folder's list.
+- A large preview of a web page shows its picture.
+- A date that shows its year sits fully inside its grey pill.
+
+## 0.2.49 (2026-12-23)
+
+> Safer notes: Trash, Undo and renamed notes
+
+### New
+- Pinned daily notes show in Pinned with your other pinned notes, and a day's ••• menu can pin or un-pin it.
+
+### Fixed
+- **[Trash] Move to Trash:** the note, file or folder leaves its page and its tabs at once and Kore says so. A note or a file comes back with Undo, to the page you were on.
+- **[Undo] Undo and Redo are saved at once:** before, the file kept the undone change until the next key, and closing the note first lost the undo.
+- **[Notes] A change of capitals in a note's name:** synced from another device, it no longer moves the note to the Trash.
+- A note's card shows its picture right after Kore opens too.
+- Editing the words of an X post no longer shows a grey patch behind its name.
+- Search (⌘K) takes what you type right away, also after a click in the note.
+
+## 0.2.48 (2026-12-23)
+
+> See what is in every note, and let an AI app in with one click
+
+### New
+- **[LayoutGrid] Cards show what is inside:** in All notes, PDF pages, pictures, boards, tables, web pages and videos draw on their cards, in one stream with your notes.
+- **[Bot] Let an AI app in with one click:** Kore shows its number, you click the same one, done.
+- **[Search] Find in the note:** ⌘F has Kore's own bar, with how many matches there are and which one you are on. Its arrows, Return, ⇧Return, ⌘G and ⇧⌘G open the page or the folded section that hides the next match.
+- **[Chat] A quieter AI chat:** choose which models the menu shows, how hard each one thinks, and the default for new chats.
+- X posts are closed blocks: a click opens the post on X, a click on a photo shows it full screen, and its grip or a right click moves it, copies its words or edits them.
+- Type [[ or # while writing a task to link a note or add a tag, link a day to set its due date, and press ⇧⌘E for the filters.
+
+### Fixed
+- Hiding or showing a note's properties moves the text smoothly with them, and On this day opens into view and closes in place.
+- Tables in a chat answer draw as tables, and each step keeps its own paragraph.
+- Bold inside italic, and italic inside bold, draw as both.
+- A task with a post or a picture in it reads as words, and a wrapped task shows every line while you edit it.
+- Two fingers across a wide board in a note move the board, not the note.
+- VoiceOver keeps its place on a post, a picture, a task's box or a page card in a note.
+- Move up no longer pushes the first line of a note into its hidden properties.
+- Escape closes Settings or a dialog even with the caret in a note, and nothing typed over them lands in the note.
+
+## 0.2.47 (2026-12-23)
+
+> Lock from AI now locks the day you are on
+
+### Fixed
+- **[Lock] Locking a daily note:** Lock from AI, or a private link, on a day's page no longer changes the note you had open before.
+- In Settings, what scrolls no longer shows through the page's title.
+- The small video player's Close button no longer covers YouTube's settings.
+- An automation's event menu shows its longest option whole, and its card stays inside the page.
+- Undo on an agent's mark inside a page lights up under the pointer.
+
+## 0.2.46 (2026-12-23)
+
+> Your canvases, edited in place, and more ways to ask your AI
+
+### New
+- **[Info] Turn into has Callout:** one click puts a block in a callout, and Text or a list opens it back.
+- **[BoardView] Edit a canvas:** select cards and arrows to colour, shape, resize or delete them, pull an arrow from one card to another, and undo any of it.
+- **[Bot] More ways into your AI:** sign in to ChatGPT, Claude Code and Codex from Settings, or chat through the Cursor CLI, which only reads.
+- **[Image] Photos and files in the chat:** attach them or paste them into the message.
+- Choose the transcription model for each provider.
+- Your own MCP servers can join the chats you send, one switch per vault. Automations stay on Kore's tools.
+- A smooth caret that glides as you write, on or off in Settings.
+
+### Fixed
+- The block handle stands beside a card, not over its icon.
+- On a canvas, two fingers pan and ⌘-scroll or a pinch zooms where the pointer is.
+- Long options, menus and dialogs no longer lose their left side.
+- The sidebar stays whole at every width: pages with no room move into a ••• menu, and pulled past its narrowest it closes to the strip; the same edge opens it again. Its icons line up on one axis, in full screen too.
+- The window buttons stay in place when the theme changes, and a note's title no longer draws over its text.
+
+## 0.2.45 (2026-12-23)
+
+> Pages inside your notes, as cards you open in place
+
+### New
+- **[Note] Pages inside a note:** `/page` or ⌥⌘P turns a line and what is under it into a page. It stays in the note as a card; click it to open it in place, and what you write there stays in it.
+- **[FolderMove] Move to a note:** ⇧⌘M sends the line, section or list item you are on to another note.
+- **[Bot] Agents, live in your note:** a capsule says which agent is writing and undoes it; its lines arrive marked, and it can open a note for you.
+- **[PanelLeft] Your sidebar, your order:** drag pages, shelves and pinned notes where you want them, or hide them.
+- Semantic search for your agents without the old app: Settings, Vault downloads its model.
+- Video, audio and YouTube play inside the note.
+- Similar notes open in a split of their own (•••, or ⌥⌘S), and unlinked mentions have a Link button.
+- Tasks from the keyboard: arrows and ⇧ select, M moves to a project and section, ⌘↩ completes, several at once with one Undo. Click a task to edit its words in place.
+- Restore a backup of the old Kore app, with its chats and automations; your settings come over once.
+- A new icon for Move: a folder with an arrow going in.
+- Chat replies show the notes they read, and the chat lists them all.
+- Choose which calendars the daily page shows, and add an Apple contact's email and phone to their note.
+
+### Fixed
+- `/page` no longer makes a separate note.
+- Two fingers across a wide board inside a note move its lanes and no longer leave the note.
+- Delete at the end of a line brings the next list item up without its marker.
+- A note with an accent in its name stays one note in Kore Cloud.
+- Diagrams, formulas and HTML embeds show on macOS 27: they took their room and stayed blank.
+- A picture, callout or table on the first line of a note keeps its room, instead of sitting over the title.
+- ⌘F finds in the note, ⌘G and ⇧⌘G go to the next and previous match: the Edit menu had no Find, so the keys did nothing.
+- With a split open, a note picked in the palette opens in the pane you were in, not in the one under your click.
+- Restoring a backup says where the vault went.
+- VoiceOver reads the menus that show only an icon.
+- On macOS 27.3, what shows under the pointer on a page works again: the outline, row highlights, a mention's Link, a graph's names, the × of a saved search.
+- The palette keeps saved searches in sight, above the recent notes.
+
+## 0.2.44 (2026-12-22)
+
+> Chrome captures and your agents, without the old Kore app
+
+### New
+- **[Globe] Chrome captures:** pages you save with the Chrome extension land in your vault with their text and picture, straight into Kore Native.
+- **[Bot] Your agents talk to Kore Native:** Claude Code, Codex and the others read and write your vault without the old app installed.
+- **[Cloud] Git backup merges notes:** when two devices changed the same note, both versions are kept and listed for you to review.
+- **[Code] Embeds:** a web page in a note shows its card, and HTML waits for your Show. Private notes keep both locked.
+- Kore times itself while you use it and keeps the numbers on your Mac (Settings, About, Speed data).
+
+### Fixed
+- Undoing an agent keeps what you wrote since, note by note, and names any note it left alone.
+- Files changed on two devices keep both versions, and a sync that would delete notes asks for each group on its own.
+- A note too big for Kore Cloud is listed in Sync, never skipped in silence.
+- The same note embedded twice in one note draws both times.
+- Posts and earlier versions of private notes ask nothing of the web.
+- Notes sent to Kore Cloud many at a time each keep their own answer.
+
+## 0.2.43 (2026-12-21)
+
+> Tasks with more than two states, and selected blocks as cards
+
+### New
+- **[CheckCircle] Task states:** right-click a task's box for in progress, deferred or cancelled. Chat, Quick Open and link previews read them too.
+- **[Note] Footnotes and comments:** footnotes read as small numbers, and `%% comments %%` stay hidden until you edit them.
+- **[LayoutGrid] Selected blocks are cards:** one per block, as on iPhone, with the same menu of actions.
+- **[Cloud] Kore Cloud updates itself:** Native installs its newest version, also while Kore is open.
+- kore:// links open Kore Native.
+
+### Fixed
+- Long property lists wrap and no longer push the other fields off the page.
+- Selecting paragraphs with blank lines between them shows every one as selected.
+- Callouts keep the same room under their last line as over their title.
+- The window's traffic lights stay in place when a note opens.
+- Peek Note from a link's right-click menu stays open: the small hover card no longer comes up over it.
+- Links pasted into a private note, or shown in its Quick Open preview, never ask the web for their title or post.
+- When GitHub's sign-in lapses, backup says to connect again instead of "out of reach", and the sign-in renews itself when it can.
+- Notes changed while the Mac slept show up right after it wakes.
+
+## 0.2.42 (2026-12-21)
+
+> Steady 120 Hz, and diagrams in your notes
+
+### New
+- **[Activity] Steady 120 Hz:** animations hold the screen at its top rate while anything moves, so scrolling and transitions stop dropping to 60.
+- Mermaid diagrams (every type, charts included) and ```math formulas are drawn in notes, as in Tauri; click one to edit its code.
+
+### Faster
+- The Tasks page opens in about half the time: only a ticked task animates.
+
+### Fixed
+- Closing a tab no longer animates the page under it, and card hover fades a shadow instead of a blur.
+
+## 0.2.41 (2026-12-21)
+
+> A round of polish, and pages that load faster
+
+### New
+- **[Search] Cleaner search and Quick Open:** previews show posts and videos as words, and snippets leave out property lines.
+- An empty week says so and offers to write today.
+- Insights shows a full year of activity, labelled by month.
+- All notes shows file icons and snippets long enough to read.
+
+### Faster
+- Icons draw once per size, so pages with many of them open faster.
+- The backlinks list redraws only the rows that changed.
+
+### Fixed
+- Canvases open fitted to the window and never below 90 %.
+- The Reopen pill goes away after 4 seconds or at the first key.
+- Versions read at the note's width, and Open in… keeps its distance from the corner buttons.
+
+## 0.2.40 (2026-12-21)
+
+> A new AI chat, and force click to peek
+
+### New
+- **[Sparkles] A new AI chat:** a model menu with logos (Claude Code and Codex models, Apple Intelligence, other providers), the notes open in your split as context, starters, visual steps and cards for the notes it touched.
+- **[Eye] Force click to peek:** force click a link to edit the note in a peek, ⌘↩ docks it in a split; right-click > Peek Note does the same with a mouse.
+- **[ArrowLeft] Swipe back shows the page:** the previous page follows your fingers as you swipe back or forward.
+- Force click a selection to link it, and the link picker can create a new note.
+
+### Fixed
+- Undo after moving lines to another note takes back exactly the lines that landed there.
+- A note that can't be read is never written over.
+
+## 0.2.39 (2026-12-20)
+
+> Kore's own pickers, Canvases in the sidebar and While you were away
+
+### New
+- **[Tag] Pickers like Tauri's:** Add tag, select and status values and the tab strip's + open a Kore search with the choices under it, no more system menus.
+- **[Layers] Canvases and the trash in the sidebar:** Canvases has its button in the top row, Recently deleted is a trash button beside Settings.
+- **[History] While you were away:** today's daily says what your agents did since you last wrote, with See changes, Keep and Undo.
+- **[Folder] Drag notes into folders:** from the notes grid onto a folder card or a sidebar folder.
+- The type editor matches Tauri's: icon, rename, Suggest with AI, template and folder, views, builds on, convert.
+- A property can hide in notes, and a note can hide its properties; the drawn title is editable.
+
+### Faster
+- Typing no longer redraws the properties at every key.
+
+### Fixed
+- Callouts draw lists with real bullets and no seams between lines.
+- On this day opens its day or note in a new tab.
+- Return after a folded bullet puts the new bullet after its hidden lines, and never splits a link that ends the line.
+- A link pill at the start of a line sits on the text column, with the site's logo.
+- Hover and the pointer no longer reach the page behind a dialog or Settings.
+
+## 0.2.38 (2026-12-20)
+
+> Folds, zoom and On this day that behave
+
+### New
+- **[Locate] Zoom into a folded bullet:** its lines show on the bullet's own page, and the breadcrumb starts with the day.
+- **[Cloud] Kore Cloud keeps up:** an older Kore Cloud service is brought up to date on its own when the Mac starts syncing, as on Tauri.
+
+### Faster
+- The Tasks page draws its first frame sooner on a long note.
+
+### Fixed
+- **[CalendarDays] On this day closed is one line:** the days show only when you open it, without an odd animation, and their words read as text, not Markdown.
+- **[List] Folding a bullet always hides its lines:** also with the caret on the bullet's own line, and what sits under the note moves with them instead of covering them.
+- A rename, move or delete right after typing waits for the last words to be saved.
+- Return after a folded bullet starts an open one.
+- The pointer is a hand over a checkbox and over a bullet that folds.
+
+## 0.2.37 (2026-12-20)
+
+> Bullets that fold, tabs that stay, and notes full of pictures that keep up
+
+### New
+- **[List] Fold a bullet:** click the dot of a bullet with lines under it, or press ⌥⌘[ on its line, and they tuck away; the file keeps them, as on Tauri.
+- **[History] Tabs stay:** the tabs and splits you had open come back when Kore starts again.
+- **[CalendarDays] On this day, lighter:** one line under the note, like the backlinks, with each past year below it.
+
+### Faster
+- Typing no longer rebuilds the page around the note, its properties or its outline.
+- A note with dozens of pictures stops laying itself out again as each one arrives.
+- Opening a long list of incoming backlinks no longer stalls the window.
+
+### Fixed
+- With the tabs in the sidebar, the note starts at the top of the window, with no empty band above it.
+
+## 0.2.36 (2026-12-20)
+
+> Undo an agent's episode, and pick your own Quick Entry shortcut
+
+### New
+- **[Undo] Undo an episode:** Memory's episodes open their note, and Undo runs the vault's memory script to take back what the agent wrote.
+- **[Bolt] Quick Entry shortcut:** Settings > Writing records the key combination that opens Quick Entry from anywhere.
+
+### Fixed
+- Drag a block into another note and the links to it follow, as with Move to note.
+- An unreadable vault no longer empties semantic search, and a full disk no longer rewrites its index for every note.
+- A base opens on the view you asked for, even while it reloads.
+
+## 0.2.35 (2026-12-20)
+
+> Replace across the vault, collections you can reshape inside a note, and the canvas toolbar
+
+### New
+- **[Search] Replace in vault:** Edit > Replace in Vault previews every match, leaves code, links and titles alone, and Undo puts the notes back.
+- **[BoardView] Collections in a note:** an embedded view switches between table, board, grid and calendar, groups, hides columns, or leaves the note.
+- **[NotePlus] Canvas toolbar:** add a note, a text card or a group from the bottom left of any canvas.
+- **[GithubMark] Connect GitHub from the Mac:** Settings > Sync signs in and creates or picks the backup repository.
+
+### Fixed
+- Bases lists every Obsidian base in the vault, and Convert bases to type views turns them into tabs of their types.
+- Memory has Import memories and Agent instructions to copy into other AIs, and opens USER.md and SOUL.md.
+- Copy note path and Copy folder path, from the palette and the note menu.
+- One attachments folder everywhere; voice memos land where new notes go.
+- No line under the day's meetings, and a note's cover starts below the pane's corner buttons.
+- Undo in Activity never writes over a note made since, and never moves a note to the trash before the restore worked.
+- Local graph, the page menu and Quick Open's recents count links and notes without rereading the vault.
+- Faster folder pages and semantic search; moving blocks keeps every link to them; a failed save can no longer lose the next edit.
+- A canvas keeps its toolbar in view however large the board grows.
+- Pictures sit as solid blocks (several on a line stack, Return or a double click opens them), links show as a pill with the site's icon, and the outline rail lights the current section.
+
+## 0.2.34 (2026-12-19)
+
+> Tags nest their sub-tags, as on Tauri
+
+### New
+- **[Hash] Tags as a tree:** sub-tags like #domain/product sit inside their parent in the sidebar; a click opens the tag and shows what is inside, and the filter finds any of them.
+- **[Cloud] Your layout reaches the phones:** Kore Cloud gets this vault's daily folder, note names and folders, so a note made on iPhone lands where the Mac would put it.
+
+### Fixed
+- A page's buttons no longer slip under the split button in the top right.
+- Tagging, renaming and removing tags follow the iPhone's rules: removing a tag leaves code and links alone.
+
+## 0.2.33 (2026-12-19)
+
+> Saved X posts read as cards, and tables act on many rows
+
+### New
+- **[Hash] X posts as cards:** a post saved as Markdown shows its author, date and pictures in one card, and a click on the author opens the post on X.
+- **[TableView] Many rows at once:** ⌘-click or ⇧-click rows in a table, then tag, move, set a field or trash them all from the bar at the foot of the window.
+- **[Sliders] Tables like Tauri:** drag a column's edge to resize it (double-click puts it back), and export the view as CSV.
+- **[Calendar] Add event:** add a meeting to the daily from its pill, choosing whether it links back.
+- Blocks move, indent and duplicate with their children (⌥⇧↑↓, Tab, ⌘⇧D), and a selection of blocks moves together.
+- Filter the Folders list in the sidebar; Esc clears it.
+
+### Fixed
+- One pane's split and ••• buttons sit in the card's top right, and a split pane's header has no line under it.
+- The daily shows an added event at once.
+- Buttons inside floating pills and outlined cards take every click.
 
 ## 0.2.32 (2026-12-19)
 

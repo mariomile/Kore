@@ -5,7 +5,7 @@ import SwiftUI
 /// about you.
 struct AgentsPage: View {
     var body: some View {
-        KorePage {
+        KorePage(intro: SettingsPage.agents.summary) {
             AIDirectionHero(intoKore: false).padding(.horizontal, KoreLayout.cardContent)
             AgentsGroup()
             MemoryGroup()
@@ -172,22 +172,6 @@ struct AgentMark: View {
 struct AgentTile: View {
     let agent: String
     var size: CGFloat = 36
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(Color(token: Tokens.surfaceActive))
-            AgentGlyph(agent: agent, size: size * 0.5)
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
-/// `AgentTile`'s logo without the tile, `size` points across.
-struct AgentGlyph: View {
-    let agent: String
-    let size: CGFloat
-    var ink = Tokens.text
     @Environment(\.colorScheme) private var scheme
 
     private var mark: String? {
@@ -200,16 +184,17 @@ struct AgentGlyph: View {
     }
 
     var body: some View {
-        Group {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(Color(token: Tokens.surfaceActive))
             if agent.hasPrefix("kore") {
                 // The mark is light on dark: it inverts on a light page.
-                Image("MarkKore").resizable().scaledToFit().frame(width: size * 0.84, height: size * 0.84)
+                Image("MarkKore").resizable().scaledToFit().frame(width: size * 0.42, height: size * 0.42)
                     .inverted(if: scheme == .light)
             } else if let mark {
-                Image(mark).resizable().scaledToFit().frame(width: size, height: size)
-                    .foregroundStyle(Color(token: ink))
+                Image(mark).resizable().scaledToFit().frame(width: size * 0.5, height: size * 0.5)
+                    .foregroundStyle(Color(token: Tokens.text))
             } else {
-                KoreIcon(name: "Bot", size: size).foregroundStyle(Color(token: Tokens.textSecondary))
+                KoreIcon(name: "Bot", size: size * 0.5).foregroundStyle(Color(token: Tokens.textSecondary))
             }
         }
         .frame(width: size, height: size)

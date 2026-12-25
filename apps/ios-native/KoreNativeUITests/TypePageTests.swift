@@ -58,16 +58,20 @@ final class TypePageTests: XCTestCase {
     }
 
     /// Tauri's table: tinted option badges, a "+ New" last row that adds a
-    /// note titled as typed.
-    func testTableNewRow() {
+    /// note titled as typed, and a footer of counts.
+    func testTableNewRowAndFooter() {
         tap("Person")
-        XCTAssertTrue(app.buttons["table-new"].waitForExistence(timeout: 4), "the last row adds a note")
+        let count = app.staticTexts["table-count"].firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 4), "the footer shows")
+        let before = Int(count.label.split(separator: " ").first ?? "") ?? 0
+        XCTAssertTrue(shows("filled"), "a field's footer counts its values")
         shot("b2-type-table")
         app.buttons["table-new"].tap()
         p(0.6)
         app.typeText("Barbara Liskov\n")
         p(1.5)
         XCTAssertTrue(shows("Barbara Liskov"), "the new row's note is in the table")
+        XCTAssertEqual(app.staticTexts["table-count"].firstMatch.label, "\(before + 1) notes")
         shot("b2-type-table-new")
     }
 
@@ -114,16 +118,14 @@ final class ShowPillTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 
-    /// The type is a filter of the View sheet, then a chip over the notes.
-    func testTheTypeFilterPicksAType() {
+    /// No Show pill (as Tauri): the type is the Filter sheet's Show choice.
+    func testFilterShowPicksAType() {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "All notes")).firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.2)
-        let view = app.buttons["View and filters"].firstMatch
-        XCTAssertTrue(view.waitForExistence(timeout: 4))
-        view.tap()
-        Thread.sleep(forTimeInterval: 0.8)
-        shot("v29-view-sheet")
-        app.buttons.matching(NSPredicate(format: "label MATCHES %@", "Type\\W.*")).firstMatch.tap()
+        XCTAssertFalse(app.buttons["Show"].exists, "no Show pill")
+        let filter = app.buttons["Filter"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 4))
+        filter.tap()
         Thread.sleep(forTimeInterval: 0.8)
         shot("v29-show-menu")
         XCTAssertTrue(item("No type").waitForExistence(timeout: 3))
@@ -132,7 +134,6 @@ final class ShowPillTests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.2)
         shot("v29-show-type")
-        XCTAssertTrue(app.buttons["Remove Person"].firstMatch.exists, "the filter is said over the notes")
         XCTAssertTrue(shows("Ada Lovelace"))
         XCTAssertFalse(shows("Atlas kickoff"), "only the type's notes")
     }

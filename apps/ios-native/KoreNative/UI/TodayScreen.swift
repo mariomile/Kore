@@ -21,9 +21,6 @@ struct TodayScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// An update whose notes aren't read: a dot on the Settings button.
     @State private var unread = UnreadUpdate.shared
-    /// Kept, so the strip and the header move on at midnight by themselves.
-    @State private var today = Calendar.current.startOfDay(for: .now)
-    @State private var blocks = BlockSelectionModel.shared
     /// The day the page has come to rest on.
     @State private var day = Calendar.current.startOfDay(for: .now)
     /// The day the pager is heading to while it moves: the strip's circle
@@ -32,6 +29,7 @@ struct TodayScreen: View {
     @State private var showMonth = false
     /// Zoomed out to the month (a pinch in on the day).
     @State private var zoomed = false
+    @State private var calendar = DayCalendar()
     /// Weeks the strip has been swiped away from the selected day's week:
     /// browsing never changes the day (Tauri's calendar strip).
     @State private var browsed = 0
@@ -43,20 +41,19 @@ struct TodayScreen: View {
             header
                 .padding(.leading, KoreLayout.margin - 4)
                 .padding(.trailing, KoreLayout.margin)
-            WeekStrip(today: today, selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { day in
-                // The disk is not observed: a save has the dots ask it again.
-                _ = store.revision
-                return store.exists(store.daily.path(for: day))
-            }
+            WeekStrip(selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { store.exists(store.daily.path(for: $0)) }
+                .id(store.revision)
                 .padding(.horizontal, Tokens.space2)
                 // Room under the dots: the page scrolls under the strip.
                 .padding(.vertical, Tokens.space2)
-            DayPager(day: day, slides: !reduceMotion, onHeading: {
-                guard $0 != (heading ?? day) else { return }
-                // A swipe under the finger has no time to wait for, only frames.
-                MotionWatch.shared.watch("action.open.daily")
-                heading = $0
-            }, onRest: { day = $0; heading = nil }) { page in
+            // The day's meetings sit here, above the pages, as on Tauri:
+            // they stay put while the note scrolls.
+            DayEventsStrip(day: heading ?? day, calendar: calendar) { meeting in
+                store.noteChangedOnDisk(meeting)
+                if let note = store.vault.summary(of: meeting) { openNote(note) }
+            }
+
+            DayPager(day: day, slides: !reduceMotion, onHeading: { if $0 != (heading ?? day) { heading = $0 } }, onRest: { day = $0; heading = nil }) { page in
                 DayPage(day: page)
                     .environment(store)
                     .environment(\.openNote, openNote)
@@ -100,22 +97,16 @@ struct TodayScreen: View {
         .onChange(of: day) {
             // The page typed on is now beside the screen: its keyboard goes.
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            // So are the blocks selected on it; a note open over Daily, or in
-            // another tab at midnight, keeps its own.
-            if let owner = blocks.owner, owner.isDaily { owner.clear() }
         }
         .onChange(of: jump) { _, request in
             guard let request else { return }
             go(to: request.day)
         }
-        .onChange(of: toToday) { _, _ in
-            today = Calendar.current.startOfDay(for: .now)
-            go(to: today)
-        }
+        .onChange(of: toToday) { _, _ in go(to: .now) }
         // Left open across midnight: a page resting on the day that just
         // ended rolls over to the new today (Tauri's useToday).
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
-            today = Calendar.current.startOfDay(for: .now)
+            let today = Calendar.current.startOfDay(for: .now)
             guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today), day == yesterday else { return }
             go(to: today)
         }
@@ -152,7 +143,6 @@ struct TodayScreen: View {
         // Picking a day, or Today, brings a browsed-away strip back.
         browsed = 0
         heading = nil
-        PerfBench.untilNextFrame("action.open.daily")
         day = Calendar.current.startOfDay(for: target)
     }
 
@@ -162,14 +152,13 @@ struct TodayScreen: View {
         WeekStrip.visibleDay(selected: heading ?? day, browsed: browsed)
     }
 
-    /// Selected blocks: how many and Done take the month's and the pills'
-    /// place, unless a block is being carried to a day.
-    private var selecting: Bool { blocks.active && !DayDrop.shared.active }
-
     private var header: some View {
-        // The month stands beside Settings on every day, so the Today pill
-        // never cuts its name; what blocks are doing is said in the middle.
-        HeaderColumns(centred: selecting || dropTitle != nil) {
+        let week = IsoWeek(date: visible).week
+        let onToday = Calendar.current.isDateInToday(day)
+        // Tauri's three columns: the month centred in the room the settings
+        // button and the pills leave, shrinking or truncating before it
+        // ever runs under them.
+        return HeaderColumns {
             // Pushed onto the Daily stack's path, so a rebuild of the page
             // under it never drops it.
             NavigationLink(value: SettingsRoute()) {
@@ -186,83 +175,83 @@ struct TodayScreen: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle())
-            .simultaneousGesture(TapGesture().onEnded { PerfBench.untilNextFrame("action.settingsOpen") })
             .accessibilityLabel("Settings")
             .accessibilityValue(unread.since == nil ? "" : "Update notes not read")
             .opacity(DayDrop.shared.active ? 0 : 1)
             .allowsHitTesting(!DayDrop.shared.active)
 
-            if selecting { BlockSelectionCount() } else { monthButton }
-            if selecting { BlockSelectionDone().buttonStyle(HeaderPillStyle()) } else { pills }
-        }
-        .animation(.koreFade, value: DayDrop.shared.active)
-    }
-
-    private var monthButton: some View {
-        Button { showMonth = true } label: {
-            HStack(spacing: Tokens.space1) {
-                // A carried block: the title names where it would land (Tauri's strip).
-                if let carrying = dropTitle {
-                    Text(carrying)
+            Button { showMonth = true } label: {
+                HStack(spacing: Tokens.space1) {
+                    // A carried block: the title names where it would land (Tauri's strip).
+                    if let carrying = dropTitle {
+                        Text(carrying)
+                            .font(.kore(.headline))
+                            .foregroundStyle(Color(token: Tokens.text))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .contentTransition(.identity)
+                            .accessibilityIdentifier("day-drop-title")
+                    } else {
+                    Text(visible.formatted(.dateTime.month(.wide).year()))
                         .font(.kore(.headline))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
+                        .truncationMode(.tail)
                         .contentTransition(.identity)
-                        .accessibilityIdentifier("day-drop-title")
-                } else {
-                Text(visible.formatted(.dateTime.month(.wide).year()))
-                    .font(.kore(.headline))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .truncationMode(.tail)
-                    .contentTransition(.identity)
-                KoreIcon(name: "ChevronDown", size: 16)
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .layoutPriority(1)
+                    KoreIcon(name: "ChevronDown", size: 16)
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .layoutPriority(1)
+                    }
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                // A block held here moves the strip on a week at a time.
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { DayDrop.shared.monthRect = $0 }
             }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            // A block held here moves the strip on a week at a time.
-            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { DayDrop.shared.monthRect = $0 }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Pick a day, \(visible.formatted(.dateTime.month(.wide).year()))")
-    }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Pick a day, \(visible.formatted(.dateTime.month(.wide).year()))")
 
-    /// On today, its week in the strip: nothing to come back to.
-    private var onToday: Bool { browsed == 0 && Calendar.current.isDate(day, inSameDayAs: today) }
-
-    private var pills: some View {
-        let week = IsoWeek(date: visible).week
-        return HStack(spacing: 6) {
-            // Away from today, a pill brings you back.
-            if !onToday {
-            Button { go(to: .now) } label: {
-                Text("Today")
-                    .font(.kore(.control))
-                    .foregroundStyle(Color(token: Tokens.text))
+            HStack(spacing: 6) {
+                // Away from today, a pill brings you back. The month stays
+                // centred either way (`HeaderColumns`), so it never moves.
+                if !onToday || browsed != 0 {
+                Button { go(to: .now) } label: {
+                    Text("Today")
+                        .font(.kore(.control, .medium))
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, Tokens.space3)
+                        .frame(minWidth: 32, minHeight: 32)
+                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .transition(.opacity)
+                }
+                // The week, Kore's W pill: opens the weekly note of the week under the strip.
+                Button { openNote(IsoWeek(date: visible).summary) } label: {
+                    Text("W\(week)")
+                        .font(.kore(.control, .medium))
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, Tokens.space3)
+                        .frame(minWidth: 32, minHeight: 32)
+                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Open week \(week)")
             }
-            .buttonStyle(HeaderPillStyle())
-            .transition(.opacity)
-            }
-            // The week, Kore's W pill: opens the weekly note of the week under the strip.
-            Button {
-                Perf.shared.begin("note_open")
-                openNote(IsoWeek(date: visible).summary)
-            } label: {
-                Text("W\(week)")
-                    .font(.kore(.control))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .contentTransition(.numericText())
-            }
-            .buttonStyle(HeaderPillStyle())
-            .accessibilityLabel("Open week \(week)")
+            .opacity(DayDrop.shared.active ? 0 : 1)
+            .allowsHitTesting(!DayDrop.shared.active)
         }
-        .opacity(DayDrop.shared.active ? 0 : 1)
-        .allowsHitTesting(!DayDrop.shared.active)
+        .animation(.koreFade, value: DayDrop.shared.active)
     }
 
     /// While a block is carried: "Drop on a day", "Move to Fri, Dec 11", or
@@ -272,32 +261,15 @@ struct TodayScreen: View {
         guard drop.active else { return nil }
         guard let hover = drop.hover else { return "Drop on a day" }
         if let source = drop.source, Calendar.current.isDate(source, inSameDayAs: hover) { return "Already here" }
-        return "Move to \(DayDrop.label(of: hover))"
+        return "Move to \(DayMove.label(of: hover))"
     }
 
 }
 
-/// The header's pills: a 32 capsule in a 44 target.
-private struct HeaderPillStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, Tokens.space3)
-            .frame(minWidth: 32, minHeight: 32)
-            .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(.koreSnappy, value: configuration.isPressed)
-    }
-}
-
-/// Three columns: the leading and trailing views at their own size, the
-/// middle one centred on the row or beside the leading one, shrinking before
-/// it runs under either side.
+/// Three columns, Tauri's `grid-cols-[1fr_auto_1fr]`: the leading and
+/// trailing views at their own size, the middle one always centred on the
+/// row, shrinking before it runs under either side.
 private struct HeaderColumns: Layout {
-    var centred: Bool
     var spacing: CGFloat = Tokens.space2
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -307,13 +279,17 @@ private struct HeaderColumns: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 3 else { return }
-        let leading = subviews[0].sizeThatFits(.unspecified).width + spacing
-        let trailing = subviews[2].sizeThatFits(.unspecified).width + spacing
-        let room = max(0, bounds.width - (centred ? 2 * max(leading, trailing) : leading + trailing))
+        let leading = subviews[0].sizeThatFits(.unspecified)
+        let trailing = subviews[2].sizeThatFits(.unspecified)
+        // The two `1fr` columns are equal, so the middle always sits on the
+        // row's centre, as wide as the wider side leaves on both.
+        let side = max(leading.width, trailing.width) + spacing
+        let room = max(0, bounds.width - 2 * side)
         let width = min(subviews[1].sizeThatFits(ProposedViewSize(width: room, height: bounds.height)).width, room)
+        let x = bounds.midX - width / 2
         subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
         subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
-        subviews[1].place(at: CGPoint(x: centred ? bounds.midX - width / 2 : bounds.minX + leading, y: bounds.midY), anchor: .leading,
+        subviews[1].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
                           proposal: ProposedViewSize(width: width, height: bounds.height))
     }
 }
@@ -339,46 +315,46 @@ private struct DayPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, KoreLayout.margin)
                 .padding(.top, Tokens.space2)
-                // The room under the day before the note's first block (the
-                // pieces below end with the same): `pageHeaderFoot`.
+                // Tauri's room under the day before the note's first block (the
+                // card below ends with the same): `pageHeaderFoot`.
                 .padding(.bottom, Tokens.space5)
-            DayEventsStrip(day: day) { meeting in
-                store.noteChangedOnDisk(meeting)
-                if let note = store.vault.summary(of: meeting) {
-                    Perf.shared.begin("note_open")
-                    openNote(note)
-                }
-            }
             // What agents did since you last worked, opening today.
             if Calendar.current.isDateInToday(day) { AwayCard() }
         }
         .environment(store)
         VStack(spacing: 0) {
-            NoteEditor(path: path, vault: store.vault, placeholder: "What’s on your mind?", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), pageHeaderFoot: Tokens.space5, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), pageHeaderFoot: Tokens.space5, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
-            .modifier(AsksWhichVersion(path: path, title: DatePrefs.mobileDayTitle(day), chrome: chrome))
             // A new daily notes folder moves the day's file.
             .id(path)
         }
         .overlay(alignment: .bottom) {
             if chrome.clash { ClashBanner(chrome: chrome) }
         }
-        .modifier(NoteWriters(path: path, chrome: chrome))
+        .modifier(LineAuthorsLoader(path: path, chrome: chrome))
         // Again once the vault's notes have loaded (they may not have yet).
         .task(id: "\(path)|\(store.revision)|\(store.notes.count)") {
             chrome.onThisDayDate = day
             chrome.onThisDay = await store.onThisDay(day)
         }
         // The notes that link to this day sit under it, as on Kore's day slide.
-        .modifier(BacklinksLoader(path: path, backlinks: $backlinks))
         .task(id: path) {
             let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
             chrome.path = path
             chrome.title = stem
             chrome.vault = store.vault
             chrome.store = store
-            chrome.openSource = { source, offset in store.openSource(source, at: offset) { openNote($0) } }
+            chrome.openSource = { source in
+                if let linked = store.dailyDate(of: source.path) {
+                    NotificationCenter.default.post(name: .koreOpenDay, object: linked)
+                } else {
+                    openNote(source)
+                }
+            }
+            backlinks = nil
+            let found = await store.backlinks(to: NoteSummary(path: path, title: stem, preview: "", modified: day, folder: (path as NSString).deletingLastPathComponent))
+            withAnimation(.koreSnappy) { backlinks = found }
         }
     }
 }
@@ -441,7 +417,6 @@ struct MonthPicker: View {
                             .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isThisMonth ? Tokens.accent : Tokens.text))
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Capsule().fill(isSelected ? Color(token: Tokens.accentFill) : .clear))
-                            .overlay { TodayRing(isShown: isThisMonth && !isSelected, outline: Capsule()) }
                             .contentShape(Capsule())
                     }
                     .buttonStyle(PressScaleStyle())
@@ -471,28 +446,10 @@ struct MonthPicker: View {
     }
 }
 
-/// The mark under a day: a daily note takes it; otherwise today keeps its
-/// accent dot while another day is selected (Tauri's week row). A view of its
-/// own, so a save redraws the dots and not the strip around them.
-private struct DayDot: View {
-    let day: Date
-    let isTodayAway: Bool
-    let hasNote: (Date) -> Bool
-
-    var body: some View {
-        let written = hasNote(day)
-        Circle()
-            .fill(Color(token: written ? Tokens.textMuted : isTodayAway && !Appearance.isNeutral ? Tokens.accent : .clear))
-            .opacity(written ? 0.5 : 1)
-            .frame(width: 4, height: 4)
-    }
-}
-
 /// Seven days around the selected one; swipe for the previous or next week.
 /// Selected is a solid accent circle that slides between days, today the accent ink,
 /// a dot marks a day with a note.
 struct WeekStrip: View {
-    let today: Date
     @Binding var selected: Date
     /// Weeks swiped away from the selected day's week; the selection stays.
     @Binding var browsed: Int
@@ -512,19 +469,19 @@ struct WeekStrip: View {
             // what the seven cells say.
             ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                 let isSelected = calendar.isDate(day, inSameDayAs: selected)
-                let isToday = calendar.isDate(day, inSameDayAs: today)
+                let isToday = calendar.isDateInToday(day)
                 let isHovered = drop.active && drop.hover == day
+                let written = hasNote(day)
                 Button { selected = day } label: {
                     VStack(spacing: Tokens.space1) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
-                            .font(.kore(.meta))
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
+                            .font(.kore(.meta, .medium))
+                            .foregroundStyle(Color(token: Tokens.textMuted))
                         Text(day.formatted(.dateTime.day()))
                             .font(.kore(.row, isSelected || isToday ? .semibold : .regular))
                             .foregroundStyle(Color(token: isSelected || isHovered ? Tokens.textOnAccent : isToday ? Tokens.accent : Tokens.text))
                             .contentTransition(.identity)
                             .frame(width: 36, height: 36)
-                            .overlay { TodayRing(isShown: isToday && !isSelected && !isHovered) }
                             .background {
                                 // Awake under a held block: every day a soft disc
                                 // to aim at; the day under the finger swells,
@@ -545,7 +502,12 @@ struct WeekStrip: View {
                                         .matchedGeometryEffect(id: "selection", in: selection)
                                 }
                             }
-                        DayDot(day: day, isTodayAway: isToday && !isSelected, hasNote: hasNote)
+                        // A daily note takes the marker; otherwise today keeps
+                        // its accent dot while another day is selected (Tauri's week row).
+                        Circle()
+                            .fill(Color(token: written ? Tokens.textMuted : (isToday && !isSelected) ? Tokens.accent : .clear))
+                            .opacity(written ? 0.5 : 1)
+                            .frame(width: 4, height: 4)
                     }
                     .scaleEffect(isHovered && !reduceMotion ? 1.1 : 1)
                     .frame(maxWidth: .infinity, minHeight: 44)

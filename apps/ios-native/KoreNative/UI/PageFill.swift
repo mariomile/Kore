@@ -71,15 +71,6 @@ final class PageFill: NSObject {
         run()
     }
 
-    /// Lines went out of sight or came back. Those measured while hidden have
-    /// no height, and kept it until measured again: the page was a screen long
-    /// on the way out of a zoom, and no scroll got further down.
-    func hiddenLinesChanged() {
-        guard started, let view else { return }
-        heights.reset(view.textStorage.string as NSString)
-        run()
-    }
-
     // MARK: Around the reader
 
     /// Styles what is on screen and a screen and a half around it, where the
@@ -98,22 +89,6 @@ final class PageFill: NSObject {
         // Only what waits: lines on screen restyled for nothing lose their
         // place in TextKit's layout.
         style(start..<end, in: view)
-    }
-
-    /// The paragraphs under `offset`, where the screen ends, measured now when
-    /// the note ends soon after them. Lines pushed off the screen by a key keep
-    /// a guess until a pause in the typing, an empty line's being no height at
-    /// all: the page ended, and its footer stood, over the note's last lines.
-    func measureEnd(after offset: Int) {
-        guard started, let view, heights.length == view.textStorage.length, let next = heights.unmeasured(after: offset, within: Self.step),
-              !styler.pending.intersects(integersIn: next.characters.location..<NSMaxRange(next.characters)) else { return }
-        measure(next, in: view)
-    }
-
-    private func measure(_ next: (rows: Range<Int>, characters: NSRange), in view: NoteTextView) {
-        let container = view.textContainer
-        heights.measured(next.rows, ruler.heights(of: next.characters, count: next.rows.count, in: view.textStorage,
-                                                  width: container.size.width, padding: container.lineFragmentPadding))
     }
 
     func styleAll() {
@@ -155,7 +130,9 @@ final class PageFill: NSObject {
                 style(slice, in: view)
                 view.webEmbeds?.textChanged()
             } else if !view.isScrolling, start - lastEdit > Self.pause, let next = heights.unmeasured(Self.step) {
-                measure(next, in: view)
+                let container = view.textContainer
+                heights.measured(next.rows, ruler.heights(of: next.characters, count: next.rows.count, in: view.textStorage,
+                                                          width: container.size.width, padding: container.lineFragmentPadding))
                 measured = true
             } else {
                 break

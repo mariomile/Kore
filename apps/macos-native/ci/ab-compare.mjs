@@ -32,7 +32,9 @@ const perRun = (medians) => medians.map((ms) => ms.toFixed(0)).join(' ')
 const names = Object.keys(head)
   .filter((n) => n in base && !n.startsWith('drop.'))
   .sort()
-console.log('| metric | base median | head median | change | samples (base/head) | each run, base | each run, head |')
+console.log(
+  '| metric | base median | head median | change | samples (base/head) | each run, base | each run, head |',
+)
 console.log('|---|---|---|---|---|---|---|')
 for (const name of names) {
   const b = median(base[name])

@@ -15,6 +15,7 @@ the app.
 
 ### Fixed
 - The chat's agents no longer see a private note as public when its properties are long, or when it is in the trash.
+- The chat can no longer open the pictures and files of a private note.
 - Words typed after moving with the arrows go inside the task, list, heading or quote, never before its marker.
 - Tab and Shift-Tab move every item of a long selection one step together, with one Undo.
 - A note picked in Quick Open is ready to type in, with no click first.

@@ -30,10 +30,16 @@ final class BlockSelectTests: XCTestCase {
         let editors = NoteEditors([session]), view = editors.views[0]
         self.editors = editors
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        assertText(of: view, note, "as it opens")
         view.setSelectedRange((note as NSString).range(of: words))
         session.blockMode = true
         XCTAssertFalse(session.selectedBlocks().isEmpty)
         return (session, view)
+    }
+
+    /// Both texts on one line: CI's log keeps only the first one of a failure.
+    private func assertText(of view: MacNoteTextView, _ text: String, _ message: String, line: UInt = #line) {
+        XCTAssertEqual(view.string.debugDescription, text.debugDescription, message, line: line)
     }
 
     func testBackspaceTakesSelectedBlocksOutWithNoEmptyLine() throws {
@@ -68,15 +74,15 @@ final class BlockSelectTests: XCTestCase {
                 if words == nil { view.selectAll(nil) }
                 let start = view.selectedRange().location
                 press(session, view, 1)
-                XCTAssertEqual(view.string, nested, "\(name) on \(pick)")
+                assertText(of: view, nested, "\(name) on \(pick)")
                 XCTAssertEqual(view.selectedRange().location, start, "\(name) on \(pick)")
                 XCTAssertGreaterThanOrEqual(NSMaxRange(view.selectedRange()), (nested as NSString).length - 1, "\(name) on \(pick): all of it stays selected")
                 view.undoManager?.undo()
-                XCTAssertEqual(view.string, list, "\(name) on \(pick): one undo step")
+                assertText(of: view, list, "\(name) on \(pick): one undo step")
                 view.undoManager?.redo()
                 view.setSelectedRange(NSRange(location: start, length: (nested as NSString).length - start))
                 press(session, view, -1)
-                XCTAssertEqual(view.string, list, "\(name) on \(pick), and back")
+                assertText(of: view, list, "\(name) on \(pick), and back")
                 editors?.close()
             }
         }

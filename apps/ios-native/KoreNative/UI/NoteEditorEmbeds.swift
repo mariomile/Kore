@@ -203,14 +203,13 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     func zoom(into range: NSRange) {
         guard let view = textView as? NoteTextView else { return }
-        view.endEditing(true)
         if beforeZoom == nil { beforeZoom = view.place() }
-        styler.setZoom(range, in: view.textStorage)
-        inkMarks?.shownChanged()
+        view.endEditing(true)
+        setZoom(range, in: view)
         let text = view.textStorage.string as NSString
         let path = BlockZoomPath.crumbs(in: text, above: range.location, titleLine: styler.titleLineRange(in: text))
         let crumbs: [(title: String, go: () -> Void)] = path.map { crumb in
-            (crumb.label, { [weak self] in
+            (crumb.title, { [weak self] in
                 guard let self else { return }
                 if let target = crumb.range { self.zoom(into: target) } else { self.zoomOut() }
             })
@@ -232,14 +231,20 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     func zoomOut() {
         guard let view = textView as? NoteTextView else { return }
-        styler.setZoom(nil, in: view.textStorage)
-        inkMarks?.shownChanged()
+        setZoom(nil, in: view)
         view.zoomBar = nil
         view.webEmbeds?.textChanged()
-        if let beforeZoom { view.go(to: beforeZoom) }
+        view.chromeChanged()
+        if let beforeZoom { view.goBack(to: beforeZoom) }
         beforeZoom = nil
         Haptics.selection()
-        view.chromeChanged()
+    }
+
+    /// Shows only `range` of the note, nil for all of it.
+    private func setZoom(_ range: NSRange?, in view: NoteTextView) {
+        styler.setZoom(range, in: view.textStorage)
+        view.fill?.hiddenLinesChanged()
+        inkMarks?.shownChanged()
     }
 
     /// Ask AI on whole blocks: their text, as a selection.

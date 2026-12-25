@@ -50,20 +50,12 @@ enum NoteKeys {
         /// leave) written in one more edit, whatever their count: a view does
         /// all of its work after each.
         func counting(_ numbers: [Edit], in text: NSString) -> Outcome {
-            guard let first = numbers.first, let last = numbers.last else { return self }
-            var counted = "", at = first.range.location
-            for number in numbers {
-                counted += text.substring(with: NSRange(location: at, length: number.range.location - at)) + number.text
-                at = NSMaxRange(number.range)
-            }
-            let moved = { (place: Int) in
-                numbers.reduce(place) { $1.range.location < place ? $0 + ($1.text as NSString).length - $1.range.length : $0 }
-            }
+            let written: [BlockOps.Edit] = numbers.map { ($0.range, $0.text) }
+            guard let whole = BlockOps.merged(written, in: text) else { return self }
             var done = self
-            let start = moved(selection.location)
-            done.selection = NSRange(location: start, length: moved(NSMaxRange(selection)) - start)
-            done.edits.append(Edit(range: NSRange(location: first.range.location, length: NSMaxRange(last.range) - first.range.location),
-                                   text: counted, caret: start))
+            let start = BlockOps.moved(selection.location, by: written)
+            done.selection = NSRange(location: start, length: BlockOps.moved(NSMaxRange(selection), by: written) - start)
+            done.edits.append(Edit(range: whole.range, text: whole.replacement, caret: start))
             return done
         }
     }
@@ -134,10 +126,12 @@ private struct Draft {
         apply(Edit(range: range, text: string, caret: range.location + (string as NSString).length))
     }
 
-    /// The list around the caret counts on, once the key is done.
+    /// The lists around the caret or the selection count on, once the key is done.
     var numbers: [Edit] {
         guard isCounted else { return [] }
-        return BlockOps.renumbered(around: caret, in: text).map { Edit(range: $0.range, text: $0.number, caret: $0.range.location) }
+        let lists = selection.length == 0 ? [caret]
+            : BlockOps.items(in: text.lineRange(for: selection), of: text, fences: BlockModel.fences(in: text)).map(\.location)
+        return BlockOps.renumbered(around: lists, in: text).map { Edit(range: $0.range, text: $0.number, caret: $0.range.location) }
     }
 
     // MARK: Return
@@ -387,13 +381,14 @@ private struct Draft {
     /// nothing, never a stray tab in the words.
     mutating func tab(back: Bool) -> Bool {
         let line = NoteLine(at: caret, in: text)
+        let isOneLine = !text.substring(with: selection).contains("\n")
+        // Several lines of code are never written over, whatever else they hold.
+        if !isOneLine, shiftLines(back: back) || line.isCode { return true }
         if line.isCode {
             if !back { write("\t", over: selection) } else { unindentCode(line) }
         } else if let table = EditorSyntax.table(text, line.range) {
             if let cell = cell(in: table.rows, back: back) { select(NSRange(location: cell, length: 0)) }
-        } else if selection.length > 0, text.substring(with: selection).contains("\n") {
-            shiftLines(back: back)
-        } else if let item = line.item, item.kind != .quote, back ? item.isNested : canSink(item, on: line) {
+        } else if isOneLine, let item = line.item, item.kind != .quote, back ? item.isNested : canSink(item, on: line) {
             let end = NSMaxRange(selection)
             shift(item, by: back ? -1 : 1)
             isCounted = true
@@ -446,18 +441,18 @@ private struct Draft {
         apply(Edit(range: move.range, text: move.replacement, caret: move.caret))
     }
 
-    /// Every item the selection reaches, one level in or out; it stays selected.
-    private mutating func shiftLines(back: Bool) {
-        let lines = text.lineRange(for: selection), unit = indentUnit
-        let shifted = text.substring(with: lines).components(separatedBy: "\n").map { line -> String in
-            guard BlockModel.isItem(line) else { return line }
-            return back ? String(line.dropFirst(BlockOps.outdent(of: line, unit: unit))) : unit + line
-        }.joined(separator: "\n")
-        guard shifted != text.substring(with: lines) else { return }
-        let length = text.length
-        apply(Edit(range: lines, text: shifted, caret: lines.location))
-        let end = NSMaxRange(lines) + text.length - length - (shifted.hasSuffix("\n") ? 1 : 0)
+    /// Every item the selection reaches, one level in or out, or every line of
+    /// code when it holds no more; the lines stay selected. False when nothing
+    /// in it has a level.
+    private mutating func shiftLines(back: Bool) -> Bool {
+        let lines = text.lineRange(for: selection)
+        guard let shifts = BlockOps.shifts(of: lines, by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)) else { return false }
+        guard let whole = BlockOps.merged(shifts, in: text) else { return true }
+        let hasNewline = text.substring(with: lines).hasSuffix("\n")
+        let end = BlockOps.moved(NSMaxRange(lines), by: shifts) - (hasNewline ? 1 : 0)
+        apply(Edit(range: whole.range, text: whole.replacement, caret: lines.location))
         select(NSRange(location: lines.location, length: end - lines.location))
         isCounted = true
+        return true
     }
 }

@@ -4,7 +4,8 @@ import UIKit
 import WebKit
 
 // What the page of a file outside the vault shows, one view per kind; a
-// canvas is the vault's own board (CanvasContent).
+// canvas is the vault's own board (CanvasContent). What scrolls hides the system’s
+// edge at the bottom: over a file's own colours it is a band behind "Add to vault".
 
 // MARK: The note
 
@@ -122,6 +123,7 @@ struct OutsidePDF: UIViewRepresentable {
         view.displayMode = .singlePageContinuous
         view.backgroundColor = Tokens.surfaceApp
         view.document = PDFDocument(url: url)
+        for case let pages as UIScrollView in view.subviews { pages.bottomEdgeEffect.isHidden = true }
         context.coordinator.revision = revision
         return view
     }
@@ -217,6 +219,7 @@ struct OutsideWebPage: View {
                         .padding(Tokens.space4)
                 }
                 .defaultScrollAnchor(.topLeading)
+                .scrollEdgeEffectHidden(true, for: .bottom)
                 .accessibilityIdentifier("outside-code")
             }
         }
@@ -257,6 +260,7 @@ private struct SandboxedPage: UIViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.isOpaque = false
         view.backgroundColor = Tokens.surfaceApp
+        view.scrollView.bottomEdgeEffect.isHidden = true
         view.alpha = 0
         let html = html
         Task {

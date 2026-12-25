@@ -490,7 +490,11 @@ struct NoteEditor: UIViewRepresentable {
             guard let c, let view else { return }
             c.willUndo($0, in: view)
         }
-        view.onUndone = { [weak view] in view?.revealCaret() }
+        view.onUndone = { [weak c, weak view] in
+            // A shake asks for Undo with blocks selected: they may be gone.
+            c?.blockSelector?.clear()
+            view?.revealCaret()
+        }
         view.onPaste = { [weak c, weak view] in
             guard let c, let view else { return false }
             return c.paste(in: view)
@@ -580,6 +584,7 @@ struct NoteEditor: UIViewRepresentable {
         c.observe(.koreAgentInkChanged) { [weak view] _ in
             view?.chromeChanged()
         }
+        c.blockDrag?.zoom = { [weak c] in c?.styler.zoom }
         // A saved post lifts from anywhere on it, the keyboard up or not: there
         // is no text in it to place the caret in.
         c.blockDrag?.liftsAnywhere = { [weak c, weak view] point in
@@ -632,7 +637,8 @@ struct NoteEditor: UIViewRepresentable {
             return c.heldLink(at: point, in: view) != nil || c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
-        selector.needsFocus = folder == nil
+        selector.isDaily = folder == nil
+        selector.editable = editable
         c.blockSelector = selector
         // A hold while blocks are selected carries them all (BlockSelector.group);
         // a hold let go in place selects the block, its menu over the page.
@@ -668,7 +674,7 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func updateUIView(_ view: NoteTextView, context: Context) {
-        if view.isEditable != editable { view.isEditable = editable }
+        context.coordinator.blockSelector?.editable = editable
         guard folder != nil || withBacklinks else { return }
         let c = context.coordinator
         // Read here so a day's "On this day" arriving lays the footer out again.
@@ -682,6 +688,8 @@ struct NoteEditor: UIViewRepresentable {
 
     static func dismantleUIView(_ view: NoteTextView, coordinator: Coordinator) {
         view.webEmbeds?.tearDown()
+        // The model outlives the page: what it held would show on the next one.
+        if let selector = coordinator.blockSelector { BlockSelectionModel.shared.release(selector) }
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
         coordinator.closePostWords()

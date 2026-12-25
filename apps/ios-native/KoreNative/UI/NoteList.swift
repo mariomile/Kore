@@ -44,6 +44,7 @@ struct NoteListScreen: View {
     @State private var groupsOnce = Once<GroupsKey, [DayGroup<CardItem>]>()
     @State private var kindsOnce = Once<[VaultFile], [FileKind: Int]>()
     @State private var hintsOnce = Once<[NoteSummary], [String: String]>()
+    @State private var peeksOnce = Once<PeeksKey, [FolderPeek]>()
     /// The first read's count shows under a miss only while the keyboard hides its pill.
     @State private var keyboard = KeyboardWatch()
     /// The home is on screen (search, Pinned, All notes).
@@ -410,7 +411,7 @@ struct NoteListScreen: View {
             })
         }
         .sheet(isPresented: $folderActions, onDismiss: runFolderAction) {
-            FolderActionsSheet(folder: folder ?? "", fixed: folder.map { $0.isEmpty || isProtected($0) } ?? true, pinned: folder.map(store.isPinned(folder:)) ?? false, includeSubfolders: includeSubfolders) { folderAction = $0 }
+            FolderActionsSheet(folder: folder ?? "", fixed: folder.map { $0.isEmpty || store.isProtected(folder: $0) } ?? true, pinned: folder.map(store.isPinned(folder:)) ?? false, includeSubfolders: includeSubfolders) { folderAction = $0 }
         }
         .sheet(isPresented: $movingFolder) {
             if let current = folder {
@@ -693,7 +694,7 @@ struct NoteListScreen: View {
             typeHeader(type)
             typeSearchField(type)
                 .padding(.top, typeSearching ? Tokens.space2 : 0)
-            TypeCollection(type: type, zoom: zoomID, query: typeQuery, open: { path.append($0) }, openFolder: { go(folder: $0) })
+            TypeCollection(type: type, zoom: zoomID, query: typeQuery, open: openRow, openFolder: { go(folder: $0) })
         } else {
             topBar(back: true) { EmptyView() }
             EmptyState(title: "No such type", icon: "Sym-widget", message: "Its definition note is gone.")
@@ -864,15 +865,6 @@ struct NoteListScreen: View {
         }
     }
 
-    /// Kore's own folders (daily, templates, and since Tauri #984 the
-    /// `assets` and `audio-memos` Kore files into) can't be renamed, moved or
-    /// trashed.
-    private func isProtected(_ folder: String) -> Bool {
-        let structural = [store.daily.folder, "weekly", "notes", "tags", "templates", "assets", "audio-memos"].filter { !$0.isEmpty }.map { $0.lowercased() }
-        let name = folder.lowercased()
-        return structural.contains { $0 == name || $0.hasPrefix(name + "/") }
-    }
-
     private func relocate(_ current: String, to destination: String) {
         Task {
             do {
@@ -958,7 +950,7 @@ struct NoteListScreen: View {
                 Group {
                     switch item {
                     case .note(let note):
-                        NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }) { NoteCard(note: note, type: store.types(of: note.path).first) }
+                        NoteRowButton(note: note, zoom: zoomID, open: openRow) { NoteCard(note: note, type: store.types(of: note.path).first) }
                     case .file(let file):
                         FileCard(file: file) { open(file) }
                     }
@@ -986,6 +978,11 @@ struct NoteListScreen: View {
             guard let merges else { return notes.map(CardItem.note) + files.map(CardItem.file) }
             return CardItem.merged(notes, files, by: merges, pinnedOnTop: true)
         }
+    }
+
+    /// A row opens its note, and a daily note's row its day.
+    private func openRow(_ note: NoteSummary) {
+        if let day = store.dailyDate(of: note.path) { NotificationCenter.default.post(name: .koreOpenDay, object: day) } else { path.append(note) }
     }
 
     /// The rows in groups of days while the newest or the oldest lead; one
@@ -1017,7 +1014,7 @@ struct NoteListScreen: View {
     @ViewBuilder private func row(_ item: CardItem, hints: [String: String], words: [String], group: String? = nil) -> some View {
         switch item {
         case .note(let note):
-            NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }, swipe: true) {
+            NoteRowButton(note: note, zoom: zoomID, open: openRow, swipe: true) {
                 NoteRow(note: note, words: words, type: store.types(of: note.path).first, folderHint: hints[note.path], group: group)
             }
             .edgeFade()
@@ -1066,7 +1063,7 @@ struct NoteListScreen: View {
             .padding(.bottom, Tokens.space2)
             LazyVStack(spacing: 0) {
                 ForEach(relatedShown) { note in
-                    NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }, swipe: true) { NoteRow(note: note) }
+                    NoteRowButton(note: note, zoom: zoomID, open: openRow, swipe: true) { NoteRow(note: note) }
                         .edgeFade()
                 }
             }
@@ -1079,7 +1076,9 @@ struct NoteListScreen: View {
     /// with their newest notes peeking out (Tauri #938); in the list, rows
     /// in a card: the glyph, the name over what it holds, a chevron.
     @ViewBuilder private func subfolders(of current: String) -> some View {
-        let children = FolderPeek.children(of: current, notes: store.notes, fileFolders: files.map(\.folder))
+        let children = peeksOnce(PeeksKey(notes: store.notesVersion, files: files, folder: current)) {
+            FolderPeek.children(of: current, notes: Array(store.filed), fileFolders: files.map(\.folder))
+        }
         if layout == .grid, !children.isEmpty {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Tokens.space3), GridItem(.flexible(), spacing: Tokens.space3)], spacing: Tokens.space3) {
                 ForEach(children, id: \.path) { card in
@@ -1156,6 +1155,8 @@ struct NoteListScreen: View {
         ParsedSearchQuery.pendingTag(in: query)?.rest ?? query
     }
 
+    /// What `subfolders` reads.
+    private struct PeeksKey: Equatable { let notes: Int, files: [VaultFile], folder: String }
     /// What `cards` and `filesShown` read.
     private struct CardsKey: Equatable { let notes: [NoteSummary], files: [VaultFile], order: CardItem.Order? }
     /// "Today" is another day tomorrow.
@@ -1186,7 +1187,7 @@ struct NoteListScreen: View {
 
     private var listed: [NoteSummary] {
         guard !(show ?? defaultShow).onlyFiles else { return [] }
-        var notes = searching ? (store.searchResults ?? []) : store.notes
+        var notes = searching ? (store.searchResults ?? []) : folder == nil ? store.notes : Array(store.filed)
         // A folder page lists its own notes, and its subfolders' only when
         // its settings say so; search looks through the folder and below.
         if let folder {
@@ -1203,11 +1204,12 @@ struct NoteListScreen: View {
         if !searching {
             switch sort.field {
             case .updated:
-                if sort.ascending { notes.sort { $0.modified < $1.modified } }
+                // The notes come newest first; a folder's days follow its notes.
+                if sort.ascending { notes.sort { $0.modified < $1.modified } } else if folder != nil { notes.sort { $0.modified > $1.modified } }
             case .opened:
                 notes = sort.ordered(notes, opened: store.opens)
             case .title:
-                notes.sort { sort.ascending ? titleOrder($0, $1) : titleOrder($1, $0) }
+                notes = notes.sortedByTitle(ascending: sort.ascending)
             }
             notes = notes.filter(\.pinned) + notes.filter { !$0.pinned }
         }
@@ -1219,10 +1221,6 @@ struct NoteListScreen: View {
     /// stays in memory: it names a note, not a title the index can resolve.
     private var chipFilters: SearchFilters {
         SearchFilters(tags: tags, updatedAfter: updated?.after, updatedBefore: updated?.before)
-    }
-
-    private func titleOrder(_ a: NoteSummary, _ b: NoteSummary) -> Bool {
-        a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
     }
 
     /// Files for the Show filter, or the folder page's own files.
@@ -1255,23 +1253,11 @@ struct NoteListScreen: View {
         store.notes.filter { range.contains($0.modified) }.count
     }
 
-    /// The folders right under `current`, each with its notes below it
-    /// counted; one holding only attachments shows at zero (Tauri #984).
-    private func childFolders(of current: String) -> [(path: String, count: Int)] {
-        var counts: [String: Int] = [:]
+    /// Whether `current` has folders under it, by its notes or its attachments.
+    private func hasSubfolders(_ current: String) -> Bool {
         let prefix = current.isEmpty ? "" : current + "/"
-        let child = { (folder: String) -> String in
-            let rest = folder.dropFirst(prefix.count)
-            return prefix + (rest.split(separator: "/").first.map(String.init) ?? String(rest))
-        }
-        for note in store.notes where !note.folder.isEmpty && note.folder.hasPrefix(prefix) && note.folder != current {
-            counts[child(note.folder), default: 0] += 1
-        }
-        for file in files where !file.folder.isEmpty && file.folder.hasPrefix(prefix) && file.folder != current {
-            let folder = child(file.folder)
-            if counts[folder] == nil { counts[folder] = 0 }
-        }
-        return counts.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { ($0, counts[$0] ?? 0) }
+        let isBelow = { (folder: String) in folder != current && folder.hasPrefix(prefix) }
+        return store.filed.contains { isBelow($0.folder) } || files.contains { isBelow($0.folder) }
     }
 
     private func loadLinked() async {
@@ -1305,7 +1291,7 @@ struct NoteListScreen: View {
             return EmptyState(title: "No files", icon: "Paperclip", message: "Files you add to the vault show here.")
         }
         if let folder {
-            guard childFolders(of: folder).isEmpty else { return nil }
+            guard !hasSubfolders(folder) else { return nil }
             return EmptyState(title: "Empty folder", icon: "Folder", message: "Tap ••• to write a note here.")
         }
         if filterCount > 0 {

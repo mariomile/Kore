@@ -51,7 +51,7 @@ extension NoteTextView {
 }
 
 /// A stretch of a selection drawn where TextKit has no line of its own.
-private final class DrawnSelectionRect: UITextSelectionRect {
+final class DrawnSelectionRect: UITextSelectionRect {
     private let frame: CGRect
     private let isFirst: Bool
     private let isLast: Bool

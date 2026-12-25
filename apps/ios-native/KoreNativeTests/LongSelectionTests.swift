@@ -125,21 +125,26 @@ final class LongSelectionTests: XCTestCase {
         XCTAssertTrue(h.text == Self.indented, "one Undo takes a step back")
     }
 
-    /// Read in the middle of the day, it is still there after the step in,
-    /// and once the lines above have their new heights.
+    /// Read in the middle of the day, it is still there after the step in, and
+    /// once the lines above have their new heights. As soon as the note opens,
+    /// and in a note read for a while, with all its lines laid out by then.
     func testIndentKeepsThePageWhereItIsRead() throws {
-        let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: "daily/2026-12-25.md")
-        defer { h.tearDown() }
-        selectWords(h)
-        for _ in 0..<6 { scroll(h.view, by: 600) }
-        let before = try XCTUnwrap(h.view.place()), line = (h.text as NSString).lineIndex(at: before.offset)
-        h.bar(.indent)
-        let moments: [(String, () -> Void)] = [("at once", { EditorHarness.spin(0.3) }), ("once the page is filled in", { h.fill() })]
-        for (moment, wait) in moments {
-            wait()
-            let after = try XCTUnwrap(h.view.place())
-            XCTAssertEqual((h.text as NSString).lineIndex(at: after.offset), line, "\(moment): the same line is on top")
-            XCTAssertEqual(after.y, before.y, accuracy: 2, "\(moment): and where it was")
+        for isFilled in [false, true] {
+            let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: "daily/2026-12-25.md")
+            defer { h.tearDown() }
+            if isFilled { h.fill() }
+            selectWords(h)
+            for _ in 0..<6 { scroll(h.view, by: 600) }
+            if isFilled { h.fill() }
+            let before = try XCTUnwrap(h.view.place()), line = (h.text as NSString).lineIndex(at: before.offset)
+            h.bar(.indent)
+            let moments: [(String, () -> Void)] = [("at once", { EditorHarness.spin(0.3) }), ("once the page is filled in", { h.fill() })]
+            for (moment, wait) in moments {
+                wait()
+                let after = try XCTUnwrap(h.view.place()), name = "\(isFilled ? "read for a while" : "just opened"), \(moment)"
+                XCTAssertEqual((h.text as NSString).lineIndex(at: after.offset), line, "\(name): the same line is on top, \(before) then \(after)")
+                XCTAssertEqual(after.y, before.y, accuracy: 2, "\(name): and where it was")
+            }
         }
     }
 

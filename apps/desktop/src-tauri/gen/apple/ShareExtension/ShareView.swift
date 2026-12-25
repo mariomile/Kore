@@ -18,7 +18,7 @@ struct ShareView: View {
                 switch state.status {
                 case .loading:
                     Color.clear
-                case .ready, .saved where state.quick:
+                case .ready:
                     ShareForm()
                 case .saved:
                     ShareResult(saved: true, failure: nil)
@@ -43,7 +43,7 @@ struct ShareView: View {
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 7) {
                         KoreMark()
-                        Text("Save to Kore").font(.headline)
+                        Text("Save to Kore T").font(.headline)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -64,11 +64,7 @@ private struct ShareForm: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if state.files.isEmpty {
-                    LinkPreview(
-                        capture: state.capture, look: state.shownLook, kind: state.kind,
-                        contentArrives: state.contentArrives
-                    )
-                    .redacted(reason: state.reading ? .placeholder : [])
+                    LinkPreview(capture: state.capture, look: state.shownLook, kind: state.kind)
                 } else {
                     FilesPreview(files: state.files, leftOut: state.filesLeftOut)
                 }
@@ -80,13 +76,8 @@ private struct ShareForm: View {
                     if case .new = state.destination, let kind = state.kind {
                         Footnote(keepsHint(kind))
                     }
-                    if state.isXType {
-                        SectionLabel("Raccolta")
-                        CollectionChips()
-                        Footnote("A note in Input/X with the author, the link and the day as properties, and a line in today\u{2019}s daily.")
-                    }
                 }
-                if let kind = state.kind, !state.reading, !state.looks.isEmpty {
+                if let kind = state.kind {
                     SectionLabel("How")
                     LookPicker(
                         kind: kind,
@@ -101,7 +92,7 @@ private struct ShareForm: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
-            SaveButton(title: saveTitle, waits: state.saveWaits, saved: state.status == .saved) { state.save() }
+            SaveButton(title: saveTitle) { state.save() }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 8)
@@ -114,7 +105,6 @@ private struct ShareForm: View {
         case .daily: return "Save to Today"
         case let .note(_, title): return "Save to \(title)"
         case let .new(_, folder): return "Save to \(folder.isEmpty ? "Vault" : ShareTargets.folderName(folder))"
-        case .x: return "Save to X"
         }
     }
 
@@ -137,7 +127,6 @@ private struct LinkPreview: View {
     let capture: SharedCapture?
     let look: ShareLook
     let kind: ShareContentKind?
-    let contentArrives: String
 
     var body: some View {
         Group {
@@ -228,7 +217,7 @@ private struct LinkPreview: View {
                 }
             }
         case .text where kind == .post:
-            PostCardPreview(handle: handle ?? host, text: selection ?? description, contentArrives: contentArrives)
+            PostCardPreview(handle: handle ?? host, text: selection ?? description)
         case .text:
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
@@ -254,8 +243,8 @@ private struct LinkPreview: View {
             return selection
         }
         switch kind {
-        case .video: return "The video\u{2019}s transcript is saved \(contentArrives)."
-        default: return description.map { "\($0)\u{2026}" } ?? "The page\u{2019}s text is saved \(contentArrives)."
+        case .video: return "The video\u{2019}s transcript is saved when Kore T opens."
+        default: return description.map { "\($0)\u{2026}" } ?? "The page\u{2019}s text is saved when Kore T opens."
         }
     }
 }
@@ -266,7 +255,6 @@ private struct LinkPreview: View {
 private struct PostCardPreview: View {
     let handle: String
     let text: String?
-    let contentArrives: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -281,7 +269,7 @@ private struct PostCardPreview: View {
             if let words = text, !words.isEmpty {
                 Text(words).font(.subheadline).foregroundColor(KoreColor.secondary).lineLimit(5)
             } else {
-                Text("The post\u{2019}s words and photos are saved \(contentArrives).")
+                Text("The post\u{2019}s words and photos are saved when Kore T opens.")
                     .font(.subheadline)
                     .foregroundColor(KoreColor.secondary)
             }
@@ -329,7 +317,7 @@ private struct PostPreview: View {
             if let words = text, !words.isEmpty {
                 Text(words).font(.subheadline).foregroundColor(KoreColor.text).lineLimit(4)
             } else {
-                Text("The post draws in full once Kore opens.")
+                Text("The post draws in full once Kore T opens.")
                     .font(.subheadline)
                     .foregroundColor(KoreColor.secondary)
             }
@@ -403,13 +391,6 @@ private struct WhereGroup: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if state.offersXType {
-                Button {
-                    if !state.isXType { state.destination = .x(collection: "") }
-                } label: {
-                    ChoiceRow(icon: "", asset: "BrandX", title: "X", detail: "Input/X \u{00B7} a note of its own", selected: state.isXType)
-                }
-            }
             Button {
                 state.destination = .daily
             } label: {
@@ -480,8 +461,6 @@ private struct WhereGroup: View {
 
 struct ChoiceRow: View {
     let icon: String
-    /// A brand mark from the sheet's assets, drawn in place of `icon`.
-    var asset: String? = nil
     let title: String
     let detail: String
     let selected: Bool
@@ -492,13 +471,7 @@ struct ChoiceRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Group {
-                if let asset {
-                    Image(asset).renderingMode(.template).resizable().scaledToFit().frame(width: 14, height: 14)
-                } else {
-                    Image(systemName: icon)
-                }
-            }
+            Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
                 // Selected, the tile inverts like the tab bar's "+".
                 .foregroundColor(selected ? KoreColor.surface : KoreColor.secondary)
@@ -552,7 +525,7 @@ struct NotePicker: View {
             VStack(alignment: .leading, spacing: 0) {
                 if notes.isEmpty {
                     Text(state.targets.notes.isEmpty
-                        ? "Open Kore once and your notes appear here."
+                        ? "Open Kore T once and your notes appear here."
                         : "No note matches \u{201C}\(query)\u{201D}.")
                         .font(.subheadline)
                         .foregroundColor(KoreColor.secondary)
@@ -599,80 +572,6 @@ struct NotePicker: View {
         let noun = state.noun
         let verb = noun.hasSuffix("s") ? "go" : "goes"
         return "The \(noun) \(verb) at the end of the note."
-    }
-}
-
-// MARK: - raccolta
-
-/// The bookmark folders the X type's notes name, as pills: one tap files the
-/// post there, a second takes it out; "+" names a new one.
-private struct CollectionChips: View {
-    @EnvironmentObject var state: ShareState
-    @State private var naming = false
-    @State private var name = ""
-    @FocusState private var typing: Bool
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                // While one is typed, the field shows it, not a pill too.
-                ForEach(naming ? state.targets.xCollections ?? [] : state.collections, id: \.self) { collection in
-                    Button {
-                        state.toggle(collection: collection)
-                        naming = false
-                        name = ""
-                        UISelectionFeedbackGenerator().selectionChanged()
-                    } label: {
-                        chip(collection, selected: state.destination == .x(collection: collection))
-                    }
-                    .accessibilityAddTraits(state.destination == .x(collection: collection) ? .isSelected : [])
-                }
-                if naming {
-                    TextField("New raccolta", text: $name)
-                        .font(.subheadline.weight(.medium))
-                        .focused($typing)
-                        .submitLabel(.done)
-                        .onSubmit {
-                            naming = false
-                            name = ""
-                        }
-                        // Filed as it is typed: Save needs no Return first.
-                        .onChange(of: name) { typed in
-                            guard naming else { return }
-                            state.destination = .x(collection: typed.trimmingCharacters(in: .whitespacesAndNewlines))
-                        }
-                        .frame(width: 140)
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Capsule().fill(KoreColor.surface))
-                        .onAppear { typing = true }
-                } else {
-                    Button { naming = true } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(KoreColor.secondary)
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(KoreColor.surface))
-                    }
-                    .accessibilityLabel("New raccolta")
-                }
-            }
-            .buttonStyle(PressScale())
-            .padding(.vertical, 4)
-        }
-    }
-
-    /// Selected, the pill inverts like the Where rows' tiles.
-    private func chip(_ title: String, selected: Bool) -> some View {
-        Text(title)
-            .font(.subheadline.weight(selected ? .semibold : .medium))
-            .foregroundColor(selected ? KoreColor.surface : KoreColor.text)
-            .lineLimit(1)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .background(Capsule().fill(selected ? KoreColor.text : KoreColor.surface))
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
     }
 }
 
@@ -822,22 +721,11 @@ struct SectionLabel: View {
 
 private struct SaveButton: View {
     let title: String
-    /// Tapped, and the share is still being read.
-    let waits: Bool
-    let saved: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Label {
-                Text(saved ? "Saved" : title)
-            } icon: {
-                if waits, !saved {
-                    ProgressView().tint(KoreColor.app)
-                } else {
-                    Image(systemName: saved ? "checkmark" : "arrow.down.to.line")
-                }
-            }
+            Label(title, systemImage: "arrow.down.to.line")
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
                 // The foreground ink, like the tab bar's "+" and the capture send.
@@ -847,9 +735,6 @@ private struct SaveButton: View {
                 .background(Capsule().fill(KoreColor.text))
         }
         .buttonStyle(PressScale())
-        .onChange(of: saved) { saved in
-            if saved { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-        }
     }
 }
 
@@ -907,8 +792,8 @@ private struct ShareResult: View {
                 .background(Circle().fill(saved ? KoreColor.successSoft : KoreColor.active))
             Text(saved ? savedTitle : "Couldn\u{2019}t save")
                 .font(.title3.weight(.semibold))
-            if failure == .fileTooLarge {
-                Text("Files over 100 MB can\u{2019}t go in the vault.")
+            if let message = failure?.message {
+                Text(message)
                     .font(.subheadline)
                     .foregroundColor(KoreColor.secondary)
                     .multilineTextAlignment(.center)
@@ -931,7 +816,6 @@ private struct ShareResult: View {
         case .daily: return "Saved to Today"
         case let .note(_, title): return "Saved to \(title)"
         case .new: return "Saved as a new note"
-        case .x: return "Saved to X"
         }
     }
 }

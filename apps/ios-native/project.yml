@@ -266,12 +266,7 @@ targets:
     type: app-extension
     platform: iOS
     sources:
-      # The sheet is the Tauri app's own, the same files: its views, what it
-      # reads and what it remembers. KoreShare holds only what differs: where
-      # a share is written (CaptureInbox) and how the sheet opens.
       - path: KoreShare
-      - path: ../desktop/src-tauri/gen/apple/ShareExtension
-        excludes: [CaptureInbox.swift, ShareViewController.swift, Info.plist, '*.entitlements']
       - path: KoreNative/Sync/NoteMerge.swift
       # What moves a note writes its links through it (Vault.rewrite).
       - path: KoreNative/Sync/NoteSave.swift

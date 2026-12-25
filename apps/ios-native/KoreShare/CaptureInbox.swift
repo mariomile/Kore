@@ -6,10 +6,8 @@ enum CaptureInboxError: Error {
     case fileTooLarge
 }
 
-/// Where the share sheet saves, under the name and the calls its views know
-/// (desktop ShareExtension/CaptureInbox.swift). Tauri's app writes a share
-/// into the vault when it next opens; here the extension reaches the vault,
-/// so the share waits in `ShareInbox` only until it is written, moments later.
+/// Where the share sheet saves. The extension reaches the vault, so a share
+/// waits in `ShareInbox` only until it is written, moments later.
 enum CaptureInbox {
     static let groupId = Vault.appGroup
     static let maxFiles = 10

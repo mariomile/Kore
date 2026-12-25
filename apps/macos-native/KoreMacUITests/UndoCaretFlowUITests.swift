@@ -4,25 +4,15 @@ import XCTest
 /// back only in the window that has the keys, so no unit test sees it. The
 /// next words go where they show, never into the marker Kore hides.
 final class UndoCaretFlowUITests: KoreFlowTestCase {
-    private var isProbe = false
-
-    func testProbeWithoutTheCure() {
-        isProbe = true
-        run(launch(["-KoreNoUndoCure", "YES"]), "Tidemark")
-    }
-
     func testWordsTypedAfterUndoLeaveTheMarkersWhole() {
-        run(launch(), "Seawall")
-    }
-
-    private func run(_ app: XCUIApplication, _ kind: String) {
+        let app = launch()
         let start = { app.typeKey(.leftArrow, modifierFlags: .command) }, end = { app.typeKey(.downArrow, modifierFlags: .command) }
-        check(app, "\(kind) return", "# new \(kind) return\n") { start(); app.typeText("\r") }
-        check(app, "\(kind) title", "# new \(kind) title\n") { start(); app.typeKey(.delete, modifierFlags: []) }
-        check(app, "\(kind) items", "- one\n- new two") { end(); start(); app.typeText("\t") }
-        check(app, "\(kind) box", "- [ ] \(kind) task\n\nHarbour.new ") {
+        check(app, "Seawall return", "# new Seawall return\n") { start(); app.typeText("\r") }
+        check(app, "Seawall title", "# new Seawall title\n") { start(); app.typeKey(.delete, modifierFlags: []) }
+        check(app, "Seawall items", "- one\n- new two") { end(); start(); app.typeText("\t") }
+        check(app, "Seawall box", "- [ ] Seawall task\n\nHarbour.new ") {
             end()
-            self.point(app, app.checkBoxes["Task \(kind) task"].frame).click()
+            self.point(app, app.checkBoxes["Task Seawall task"].frame).click()
         }
     }
 
@@ -42,8 +32,6 @@ final class UndoCaretFlowUITests: KoreFlowTestCase {
         app.typeText("new ")
         sleep(1)
         let after = text.value as? String ?? ""
-        print("[undo caret] \(isProbe ? "NO CURE" : "CURE") \(note): \(after.debugDescription)")
-        if isProbe { return }
         XCTAssertTrue(after.contains(expected), "\(note), typed after Undo: \(after.debugDescription)")
     }
 }

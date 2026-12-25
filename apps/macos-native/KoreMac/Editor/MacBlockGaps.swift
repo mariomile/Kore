@@ -73,7 +73,7 @@ extension MacNoteTextView {
     /// the line above. Undo selects what it puts back: a marker alone is not
     /// selected either, or the next key would type over it, unseen.
     func outOfMarker(_ proposed: NSRange) -> NSRange {
-        guard (isRestoring && !UserDefaults.standard.bool(forKey: "KoreNoUndoCure")) || (proposed.length == 0 && (isPressing || arrow != nil)),
+        guard isRestoring || (proposed.length == 0 && (isPressing || arrow != nil)),
               let words = firstWord(after: proposed.location), NSMaxRange(proposed) <= words else { return proposed }
         let line = BlockModel.line(at: proposed.location, in: string as NSString)
         let first = styler?.zoom?.location ?? styler?.frontmatter.map(NSMaxRange) ?? 0

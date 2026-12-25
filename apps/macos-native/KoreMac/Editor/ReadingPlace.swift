@@ -85,17 +85,11 @@ extension MacNoteTextView {
 }
 
 enum EdgeProbe {
-    static let cure = !ProcessInfo.processInfo.arguments.contains("-KoreEdgeUncured")
-    static let on = ProcessInfo.processInfo.arguments.contains("-KoreEdgeProbe")
+    @MainActor static var cure = true
+    @MainActor static var on = false
+    @MainActor static var lines: [String] = []
     @MainActor static var last: CGFloat = -1
-    static func write(_ words: String) {
-        let url = URL(fileURLWithPath: "/tmp/kore-edge.log")
-        if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
-        guard let handle = try? FileHandle(forWritingTo: url) else { return }
-        _ = try? handle.seekToEnd()
-        try? handle.write(contentsOf: Data((words + "\n").utf8))
-        try? handle.close()
-    }
+    @MainActor static func write(_ words: String) { lines.append(words) }
 }
 
 extension MacNoteTextView {

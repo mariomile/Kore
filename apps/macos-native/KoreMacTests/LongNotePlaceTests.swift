@@ -166,6 +166,72 @@ import XCTest
         XCTAssertGreaterThanOrEqual(page.text.frame.height, footer.frame.maxY - 1, "\(step): whole")
     }
 
+    /// A probe, never for a version. "error:" is what the run's log keeps.
+    func testProbeWhatMovesThePageWhileTheEdgeIsPulled() throws {
+        for (live, cure, step) in [(false, false, 7.0), (true, false, 7), (true, true, 7), (true, false, 40), (true, true, 40)] {
+            let name = "live \(live) cure \(cure) step \(Int(step))"
+            let page = try page(paragraphs: 160)
+            _ = pull(page, to: 900)
+            wait(0.4)
+            let line = try readHalfway(page, paragraphs: 160), start = try place(line, on: page), scrolled = page.clip.bounds.minY
+            EdgeProbe.cure = cure
+            EdgeProbe.lines = []
+            EdgeProbe.last = scrolled
+            EdgeProbe.on = true
+            if live { print("[edge] error: \(name): \(startLiveResize(page.window, page.text))") }
+            var width = 900.0, places: [String] = []
+            for direction in [-1.0, 1] {
+                while direction < 0 ? width > 480 : width < 900 {
+                    width = min(900, max(480, width + direction * step))
+                    _ = pull(page, to: width)
+                    page.window.displayIfNeeded()
+                    wait(0.02)
+                    let now = try place(line, on: page)
+                    places.append("\(Int(width)):\(Int(now - start))")
+                }
+            }
+            if live { endLiveResize(page.window, page.text) }
+            wait(0.4)
+            EdgeProbe.on = false
+            let end = try place(line, on: page)
+            print("[edge] error: \(name): start \(start), end \(end), page \(scrolled) then \(page.clip.bounds.minY)")
+            print("[edge] error: \(name): off by \(places.joined(separator: " "))")
+            for words in EdgeProbe.lines.prefix(60) {
+                for part in words.split(separator: "\n") { print("[edge] error: \(name) | \(part)") }
+            }
+        }
+        EdgeProbe.cure = true
+    }
+
+    private func startLiveResize(_ window: NSWindow, _ view: NSView) -> String {
+        let start = NSSelectorFromString("_startLiveResize")
+        if window.responds(to: start) { window.perform(start) }
+        if view.inLiveResize { return "AppKit's own" }
+        Self.swapLive()
+        tell(window.contentView) { $0.viewWillStartLiveResize() }
+        return "swapped, \(view.inLiveResize), selector \(window.responds(to: start))"
+    }
+
+    private func endLiveResize(_ window: NSWindow, _ view: NSView) {
+        let end = NSSelectorFromString("_endLiveResize")
+        if window.responds(to: end) { window.perform(end) }
+        guard view.inLiveResize else { return }
+        Self.swapLive()
+        tell(window.contentView) { $0.viewDidEndLiveResize() }
+    }
+
+    private func tell(_ view: NSView?, _ body: (NSView) -> Void) {
+        guard let view else { return }
+        body(view)
+        view.subviews.forEach { tell($0, body) }
+    }
+
+    private static func swapLive() {
+        guard let real = class_getInstanceMethod(NSView.self, #selector(getter: NSView.inLiveResize)),
+              let made = class_getInstanceMethod(NSView.self, #selector(NSView.probeInLiveResize)) else { return }
+        method_exchangeImplementations(real, made)
+    }
+
     func testALongNoteKeepsItsPlaceWhateverThePageIsWide() throws {
         try expectPlaceKept(paragraphs: 160, laidOut: true)
     }
@@ -263,4 +329,8 @@ import XCTest
             }
         }
     }
+}
+
+extension NSView {
+    @objc func probeInLiveResize() -> Bool { true }
 }

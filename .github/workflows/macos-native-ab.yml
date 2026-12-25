@@ -51,7 +51,8 @@ jobs:
           cp apps/macos-native/KoreMac/App/Bench.swift ../base/apps/macos-native/KoreMac/App/Bench.swift
           for root in "$PWD" "$PWD/../base"; do
             ( cd "$root/apps/macos-native"
-              sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+              # Only for a Mac still on 26: an older base may use macOS 27 names bare.
+              [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 27 ] || sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
               # The agents' indexer is not measured, but a build without the file fails.
               mkdir -p CLI && touch CLI/kore-indexer.mjs
               xcodegen

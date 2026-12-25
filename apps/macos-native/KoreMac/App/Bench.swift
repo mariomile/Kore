@@ -667,7 +667,7 @@ struct Bench {
             record("backlinksExpandSettle", await longestBlock(for: 1))
         }
         Self.printMain(await Self.finish(sampler), label: "backlinks expand")
-        if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {
+        if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }) as? MacNoteTextView, let scroll = text.enclosingScrollView {
             for (name, section) in [("header", text.header), ("properties", text.titleAccessory), ("footer", text.footer)] {
                 guard let section else { continue }
                 print("[kore-check] \(name) frame \(section.frame.height) fitting \(section.fittingSize.height) intrinsic \(section.intrinsicContentSize.height)")

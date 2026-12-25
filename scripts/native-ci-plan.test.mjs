@@ -61,7 +61,11 @@ test('Markdown alone owes no run, and [full] in its commit asks for none', () =>
 })
 
 test('a run that cannot tell what changed is owed, with the smoke tests', () => {
-  assert.deepEqual(plan({ changed: null }), { owed: true, full: false, tests: ['DailyFlowUITests'] })
+  assert.deepEqual(plan({ changed: null }), {
+    owed: true,
+    full: false,
+    tests: ['DailyFlowUITests'],
+  })
 })
 
 test('a test asked by name joins the plan, and one that does not exist fails it', () => {

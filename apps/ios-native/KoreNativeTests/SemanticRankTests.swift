@@ -46,6 +46,7 @@ final class SemanticRankTests: XCTestCase {
         var kept = MeaningFile(kind: "contextual", notes: [:])
         for n in 0..<50 { kept.notes["Note \(n) è.md"] = .init(modified: Double(n) + 0.25, vector: vector(Float(n))) }
         try kept.write(to: file)
+        let first = try Data(contentsOf: file).count
         var read = try XCTUnwrap(MeaningFile(at: file))
         // Written again while the vectors read from the first file are in use.
         read.notes["Note 7 è.md"] = nil
@@ -61,7 +62,7 @@ final class SemanticRankTests: XCTestCase {
             XCTAssertEqual(again.notes["Note \(n) è.md"]?.modified, Double(n) + 0.25)
         }
         // Cut short in what was written first, it is no vectors at all.
-        try Data(contentsOf: file).prefix(8_192).write(to: file)
+        try Data(contentsOf: file).prefix(first / 2).write(to: file)
         XCTAssertNil(MeaningFile(at: file))
     }
 

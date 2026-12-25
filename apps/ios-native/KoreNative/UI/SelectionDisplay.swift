@@ -164,6 +164,7 @@ final class SelectionDisplay {
         let words = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1 }.first ?? view.caretRect(for: range.start)
         var drawn = "none", lit = CGRect.zero
         if let highlight = display?.highlightView {
+            Self.dump(highlight, rects: highlight.selectionRects, view: view)
             let rects = highlight.selectionRects.map(\.rect).filter { $0.width > 1 }
             if let first = rects.first {
                 let rect = highlight.convert(first, to: view)

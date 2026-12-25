@@ -96,6 +96,16 @@ final class LongSelectionFlowTests: XCTestCase {
         XCTAssertEqual(text, Self.day, "Outdent takes everything back")
     }
 
+    /// PROBE, never to be joined: what UIKit asked for in Select All.
+    func testSeamProbe() {
+        let bare = edge()
+        selectEverything()
+        p(1)
+        shot("seam")
+        let tint = tint(unlike: bare)
+        print("SEAM PROBE: bright rows \(tint.seams), share \(tint.share)\n" + ((try? String(contentsOfFile: vault + ".seam.txt", encoding: .utf8)) ?? "no dump") + "\nEND OF SEAM PROBE")
+    }
+
     /// A hardware keyboard's ⌘] and ⌘[ move them too.
     func testKeysIndentEverythingSelected() {
         selectEverything()

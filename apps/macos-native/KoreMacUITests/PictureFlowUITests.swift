@@ -9,7 +9,7 @@ final class PictureFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         sleep(2)
         app.typeKey("o", modifierFlags: .command)
-        let field = app.textFields["Search notes, or > for commands…"].firstMatch
+        let field = app.textFields["Search notes, or > for commands"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Quick Open shows")
         field.click()
         field.typeText("Pictures flow")
@@ -41,7 +41,7 @@ final class PictureFlowUITests: KoreFlowTestCase {
         wait(for: [selected], timeout: 5)
         shot(app, "pictures-selected")
         app.typeKey(.return, modifierFlags: [])
-        XCTAssertTrue(app.staticTexts["attachments/flow-a.png"].firstMatch.waitForExistence(timeout: 10), "Return opens the picture's page")
+        XCTAssertTrue(named(app, "flow-a.png").waitForExistence(timeout: 10), "Return opens the picture's page")
         // The note's page is gone: Return opened, it did not split the line (PictureBlocksTests checks the text).
         XCTAssertFalse(pictures.firstMatch.exists, "the picture's page replaced the note")
         shot(app, "pictures-opened")

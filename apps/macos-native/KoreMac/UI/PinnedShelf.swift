@@ -39,8 +39,11 @@ struct PinnedShelf: View {
                 rows(notes, in: noteOrder) {
                     FileActions.movePinned($0, onto: $1, store: store, session: session)
                 } row: { note in
-                    SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path), notePath: note.path) { session.open(.note(note.path)) }
-                        .routeMenu(.note(note.path)) { FileActions.unpin(note.path, store: store, session: session) }
+                    let shown = store.pinnedRow(note)
+                    let route = shown.day.map(MacRoute.on) ?? .note(note.path)
+                    SidebarRow(icon: shown.icon, label: shown.title,
+                               active: session.notePath(of: session.route) == note.path, notePath: note.path) { session.open(route) }
+                        .routeMenu(route) { FileActions.unpin(note.path, store: store, session: session) }
                         .accessibilityIdentifier("sidebar.pinned.\(note.title)")
                 }
             }

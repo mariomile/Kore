@@ -35,33 +35,45 @@ struct LivePageDeed: Identifiable, Equatable, Sendable {
 extension Vault {
     /// The index may be a moment behind the file: a note gone or made private
     /// since is not touched.
-    enum LivePageProblem: Error { case gone }
+    enum LivePageProblem: LocalizedError {
+        case gone, changed
+        var errorDescription: String? { self == .changed ? "The page changed a moment ago. Look at it, then try again." : nil }
+    }
 
     /// Leaves the task done, or open; nil when it already was.
     func tick(_ task: TaskItem, done: Bool) throws -> LivePageDeed? {
-        guard let text = try? read(task.notePath), !NoteText.isPrivate(text) else { throw LivePageProblem.gone }
-        let batch = change([task]) { _ = try toggleTask($0, to: done) }
-        guard batch.failed == 0 else { throw LivePageProblem.gone }
-        return batch.rewrites.first.map {
-            LivePageDeed(path: $0.path, task: String(task.raw.dropFirst(3)), edit: .init(before: $0.before, after: $0.after),
-                         words: "\(done ? "Done" : "Open again") in \(task.noteTitle)")
-        }
+        guard let edit = try act(on: task.notePath, { try Self.toggled(task, in: $0, to: done) }) else { return nil }
+        return LivePageDeed(path: task.notePath, task: String(task.raw.dropFirst(3)), edit: edit,
+                            words: "\(done ? "Done" : "Open again") in \(task.noteTitle)")
     }
 
     /// Gives the property its new value; nil when it already had it.
     func set(_ choice: LivePageChoice, to value: String) throws -> LivePageDeed? {
-        var edit = NoteUndo.Edit(before: nil, after: nil)
-        try change(choice.path) { onDisk in
-            guard let onDisk, !NoteText.isPrivate(onDisk) else { throw LivePageProblem.gone }
-            let next = NoteText.settingProperty(onDisk, key: choice.key, value: .string(value))
-            edit = .init(before: onDisk, after: next)
-            return next
-        }
-        guard edit.before != edit.after else { return nil }
+        guard let edit = try act(on: choice.path, { NoteText.settingProperty($0, key: choice.key, value: .string(value)) }) else { return nil }
         let words = choice.key == "status" ? "\(choice.title) is \(value.lowercased())" : "\(choice.title): \(choice.name) is \(value)"
         return LivePageDeed(path: choice.path, task: nil, edit: edit, words: words)
     }
 
+    /// Puts back the version before the page read as `page`, unless its file
+    /// holds another by now.
+    func bringBack(_ page: LivePageDocument) throws {
+        try edit(page.path) { onDisk in
+            guard onDisk == page.html else { throw LivePageProblem.changed }
+            return page.before ?? onDisk
+        }
+    }
+
+    /// What `next` did to a note a page may touch; nil when nothing.
+    private func act(on path: String, _ next: (String) throws -> String) throws -> NoteUndo.Edit? {
+        var done: NoteUndo.Edit?
+        try change(path) { onDisk in
+            guard let onDisk, !NoteText.isPrivate(onDisk) else { throw LivePageProblem.gone }
+            let text = try next(onDisk)
+            done = text == onDisk ? nil : .init(before: onDisk, after: text)
+            return done?.after
+        }
+        return done
+    }
 }
 
 /// The changes made from one page while it is in the app: one after the

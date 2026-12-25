@@ -61,7 +61,7 @@ final class SwipeStage {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         pages.peer.frame = pages.current.frame
-        pages.peer.carded = pages.current.carded
+        pages.peer.shape = pages.current.shape
         if pages.peer.isOutOfSight {
             pages.peer.isHidden = false
             area.addSubview(pages.peer, positioned: back ? .below : .above, relativeTo: pages.current)
@@ -71,7 +71,7 @@ final class SwipeStage {
         scrim.wantsLayer = true
         scrim.layer?.backgroundColor = NSColor(MacTokens.scrim).cgColor
         scrim.layer?.opacity = 0
-        scrim.layer?.cornerRadius = pages.current.carded ? MacTokens.radiusXl : 0
+        scrim.layer?.cornerRadius = pages.current.shape.radius
         scrim.layer?.cornerCurve = .continuous
         scrim.frame = pages.current.frame
         area.addSubview(scrim, positioned: .above, relativeTo: next.under)

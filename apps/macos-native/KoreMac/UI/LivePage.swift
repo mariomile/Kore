@@ -115,7 +115,11 @@ private struct LivePage: View {
                 if undo != nil { MacAppearance.knock() }
                 session.notify(words, failed: undo == nil, undo: undo)
             }
-            made.acts.remember = { undo in NSApp.mainWindow?.undoManager?.remember("Change from \(manifest.name)", undo) ?? {} }
+            made.acts.remember = { undo in
+                let once = UndoOnce(named: "Change from \(manifest.name)", undo)
+                once.register()
+                return once.expire
+            }
             made.acts.pick = { [weak made] choice in
                 guard let host = made?.host else { return nil }
                 return await LivePageActions.pick(choice, on: host.view, at: host.touchedBox)
@@ -229,9 +233,9 @@ private struct LivePageNotice: View {
     @Environment(\.paneID) private var pane
 
     var body: some View {
-        NoticeBar(icon: "AlertTriangle", text: "This page has a problem: \(problem)") {
-            if let before = file.before {
-                NoticeButton(title: "Use previous version") { LivePageActions.write(before, to: file.path, store: store) }
+        NoticeBar(title: "This page has a problem", detail: problem) {
+            if file.before != nil {
+                NoticeButton(title: "Use previous version") { LivePageActions.bringBack(file, store: store) }
             }
             NoticeButton(title: "Ask to fix it") {
                 session.ask(about: file.path, beside: pane, words: PageTools.fix(problem, line: line))
@@ -242,8 +246,8 @@ private struct LivePageNotice: View {
 }
 
 @MainActor enum LivePageActions {
-    static func write(_ html: String, to path: String, store: VaultStore) {
-        do { try store.writeLivePage(html, to: path) } catch { FileActions.fail(error, doing: "bring back the previous version") }
+    static func bringBack(_ page: LivePageDocument, store: VaultStore) {
+        do { try store.bringBackLivePage(page) } catch { FileActions.fail(error, doing: "bring back the previous version") }
     }
 
     /// The values as a menu under what was clicked, `box` in the page's view;

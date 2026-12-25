@@ -23,14 +23,14 @@ struct CollectionBulkBar: View {
             }) {
                 SelectionActionLabel(icon: "Hash", text: "Tag")
             }
-            SelectionAction("Move (\(notes.count))", action: {
+            SelectionAction("Move to (\(notes.count))", action: {
                 guard case let .submenu(folders) = MenuAction.moveTo(current: commonFolder ?? "\u{0}", store: store, pick: { move(to: $0) }).kind else { return }
                 pop(folders)
-            }) { SelectionActionLabel(icon: "FolderMove", text: "Move") }
+            }) { SelectionActionLabel(icon: "FolderMove", text: "Move to") }
             if !settable.isEmpty {
                 SelectionAction("Set property (\(notes.count))", action: setProperty) { SelectionActionLabel(icon: "Layers", text: "Property") }
             }
-            SelectionAction("Trash (\(notes.count))", action: trash) { SelectionActionLabel(icon: "Trash", text: "Trash", destructive: true) }
+            SelectionAction("Move to Trash (\(notes.count))", action: trash) { SelectionActionLabel(icon: "Trash", text: "Move to Trash", destructive: true) }
         }
     }
 
@@ -61,7 +61,6 @@ struct CollectionBulkBar: View {
         DispatchQueue.main.async { _ = NSMenu(items).popUp(positioning: nil, at: at, in: nil) }
     }
 
-
     private func tag(_ tag: String) {
         for note in notes {
             FileActions.edit(note.path, store: store, session: session) { NoteText.addingTag($0, tag: tag) ?? $0 }
@@ -72,25 +71,12 @@ struct CollectionBulkBar: View {
 
     private func move(to folder: String) {
         for note in notes { FileActions.move(note, to: folder, store: store, session: session) }
-        session.notify("Moved \(count) to \(folder.isEmpty ? "the vault root" : folder)")
+        session.notify("Moved \(count) to \(folder.isEmpty ? "the vault" : folder)")
         clear()
     }
 
     private func trash() {
-        let alert = NSAlert()
-        alert.messageText = "Move \(count) to Trash?"
-        alert.informativeText = "You can put them back from Recently deleted."
-        alert.addButton(withTitle: "Move to Trash")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let notes = notes
-        let label = count
-        clear()
-        Task {
-            var failed = 0
-            for note in notes where (try? await store.trash(note)) == nil { failed += 1 }
-            session.notify(failed == 0 ? "Moved \(label) to Trash" : "\(failed) couldn’t move to Trash", failed: failed > 0)
-        }
+        FileActions.trashAsking(notes, store: store, session: session, then: clear)
     }
 
     private var count: String { "\(notes.count) \(notes.count == 1 ? "note" : "notes")" }
@@ -115,6 +101,8 @@ struct BulkPropertySheet: View {
         _key = State(initialValue: properties.first?.key ?? "")
     }
 
+    @State private var first = FirstPress()
+
     private var property: SchemaProperty? { properties.first { $0.key == key } }
     private var choices: [String]? {
         guard let property else { return nil }
@@ -132,38 +120,26 @@ struct BulkPropertySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space4) {
-            VStack(alignment: .leading, spacing: MacTokens.space1) {
-                Text("Set a property on \(count) \(count == 1 ? "note" : "notes")")
-                    .font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
-                Text("Writes the value into each note’s frontmatter. An empty value clears the property instead.")
-                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
+        DialogCard(title: "Set a property on \(count) \(count == 1 ? "note" : "notes")", width: 440) {
+            VStack(alignment: .leading, spacing: MacTokens.space3) {
+                DialogText("Writes the value into each note. An empty value clears the property.")
+                pills(properties.map { ($0.key, $0.name) }, selected: key) { key = $0; raw = "" }
+                if let choices {
+                    pills(choices.map { ($0, $0 == "true" ? "Checked" : $0 == "false" ? "Unchecked" : $0) }, selected: raw) { raw = raw == $0 ? "" : $0 }
+                } else {
+                    DialogField(text: $raw, name: "Value", placeholder: "Empty clears the property", opens: true, submit: commit)
+                }
             }
-            pills(properties.map { ($0.key, $0.name) }, selected: key) { key = $0; raw = "" }
-            if let choices {
-                pills(choices.map { ($0, $0 == "true" ? "Checked" : $0 == "false" ? "Unchecked" : $0) }, selected: raw) { raw = raw == $0 ? "" : $0 }
-            } else {
-                KeyField(text: $raw, placeholder: "Empty clears the property", size: MacTokens.textSm, weight: .regular,
-                         accessibilityLabel: "Value", submit: commit, cancel: cancel)
-                    .padding(.horizontal, MacTokens.space3)
-                    .frame(height: 32)
-                    .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surfaceHover))
-            }
-            HStack {
-                Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button(raw.trimmingCharacters(in: .whitespaces).isEmpty ? "Clear property" : "Set property", action: commit)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(value == nil)
-            }
+        } foot: {
+            SettingsButton(title: "Cancel", kind: .soft, action: cancel).keyboardShortcut(.cancelAction)
+            SettingsButton(title: raw.trimmingCharacters(in: .whitespaces).isEmpty ? "Clear property" : "Set property", kind: .primary,
+                           disabled: value == nil, action: commit)
+                .keyboardShortcut(.defaultAction)
         }
-        .dialogCard(width: 440)
-        .background(MacTokens.surface)
     }
 
     private func commit() {
-        guard let property, let value else { return }
+        guard let property, let value, first() else { return }
         apply(property, value)
     }
 

@@ -76,15 +76,19 @@ final class CloudFileState {
 
     /// Whether this device is still on its first pull from this Kore Cloud,
     /// a closed app included: until it ends, a path with no agreed version
-    /// may be an old copy. After it, that path was born here.
+    /// may be an old copy. After it, that path was born here, also when
+    /// Kore Cloud was still empty and the cursor never moved.
     var joining: Bool {
         get { index.joining ?? false }
         set {
-            guard newValue != joining else { return }
-            index.joining = newValue ? true : nil
+            guard newValue != index.joining else { return }
+            index.joining = newValue
             dirty = true
         }
     }
+
+    /// Whether this device has yet to begin its first pull.
+    var hasNeverJoined: Bool { index.joining == nil && cursor == 0 }
 
     private func setRefusal(_ path: String, _ reason: String?) {
         guard index.refused?[path] != reason else { return }
@@ -298,9 +302,7 @@ actor CloudFileSyncEngine {
     /// Puts Kore Cloud's `bytes` at `path`; a file already there goes to the trash first.
     private func put(_ bytes: Data, at path: String) throws {
         if stat(path) != nil { try trash(path) }
-        let url = vault.url(for: path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try bytes.write(to: url, options: .atomic)
+        try Vault.put(bytes, at: vault.url(for: path), over: nil)
         touched.insert(path)
     }
 
@@ -373,7 +375,16 @@ actor CloudFileSyncEngine {
             guard write.hash != nil else {
                 // Deleted here, changed there: their file comes back.
                 if let hash {
-                    try put(await fetch(hash), at: write.path)
+                    let bytes = try await fetch(hash)
+                    try vault.deciding(write.path) {
+                        if stat(write.path) == nil {
+                            try put(bytes, at: write.path)
+                        } else {
+                            // Made again here meanwhile: both stay.
+                            try keep(bytes, beside: write.path)
+                            pending.insert(write.path)
+                        }
+                    }
                     state.remember(write.path, .init(version: version, hash: hash, size: size, modifiedMs: 0))
                 } else {
                     state.remember(write.path, nil)
@@ -390,12 +401,12 @@ actor CloudFileSyncEngine {
                 let theirs = CloudFileState.Synced(version: version, hash: hash, size: size, modifiedMs: 0)
                 if base == nil, state.joining {
                     // Joining: Kore Cloud's file wins; this iPhone's copy goes to the trash.
-                    try put(bytes, at: write.path)
+                    try vault.deciding(write.path) { try put(bytes, at: write.path) }
                     state.remember(write.path, theirs)
                     return nil
                 }
                 // Changed here and there: theirs go beside, once.
-                try keep(bytes, beside: write.path)
+                try vault.deciding(write.path) { try keep(bytes, beside: write.path) }
                 state.remember(write.path, theirs)
             }
             // This iPhone's bytes stay at the path (deleted there: they bring it back).
@@ -426,12 +437,17 @@ actor CloudFileSyncEngine {
             case .undecided: break
             }
         }
+        let renamed = vault.renamedInCapitals(writes.filter { $0.write.hash != nil && state.synced($0.write.path) == nil }.map(\.write.path), tracked: state.paths)
+        writes.removeAll { renamed[$0.write.path] != nil }
+        for old in renamed.keys {
+            state.synced(old).map { writes.append(Outgoing(write: CloudFileWrite(path: old, hash: nil, size: 0, baseVersion: $0.version), modifiedMs: 0)) }
+        }
         // A move deletes a path and creates one of the same name elsewhere:
         // the guard leaves it out, and each pair goes in one push.
         let moves = CloudMoves.pair(
             deleted: writes.filter { $0.write.hash == nil }.map(\.write.path),
             created: writes.filter { $0.write.hash != nil && $0.write.baseVersion == 0 }.map(\.write.path)
-        )
+        ).merging(renamed) { $1 }
         // The deletions the user said yes to go alone, confirmed; the others
         // are decided as one set before anything goes (Kore's createDeletionHold).
         let approved = writes.filter { $0.write.hash == nil && confirmedPaths.contains($0.write.path) }
@@ -485,8 +501,14 @@ actor CloudFileSyncEngine {
             stat(change.path) != nil && !(base.map { untouched(change.path, $0) } ?? state.joining)
         }
         guard let hash = change.hash else {
-            if !isMine() {
+            // Never here: the disk found another file, whose name has other capitals.
+            if base == nil, stat(change.path) != nil, !vault.lists(change.path) { return }
+            let left = try vault.writing(change.path) {
+                guard !isMine() else { return false }
                 if stat(change.path) != nil { try trash(change.path) }
+                return true
+            }
+            if left {
                 state.remember(change.path, nil)
             } else {
                 // It stays, and the push recreates it there.
@@ -503,12 +525,14 @@ actor CloudFileSyncEngine {
         // Asked again once the bytes are here: the file may have changed
         // while they were on their way.
         let bytes = try await fetch(hash)
-        if isMine() {
-            // Changed here too: both stay, and the next push sends both.
-            if hash != base?.hash { try keep(bytes, beside: change.path) }
-            pending.insert(change.path)
-        } else {
-            try put(bytes, at: change.path)
+        try vault.deciding(change.path) {
+            if isMine() {
+                // Changed here too: both stay, and the next push sends both.
+                if hash != base?.hash { try keep(bytes, beside: change.path) }
+                pending.insert(change.path)
+            } else {
+                try put(bytes, at: change.path)
+            }
         }
         state.remember(change.path, theirs)
     }
@@ -519,11 +543,14 @@ actor CloudFileSyncEngine {
     private func landTwin(_ twin: CloudFileChange) async throws {
         let path = VaultPath.canonical(twin.path)
         guard let hash = twin.hash, readLocal(path)?.hash != hash else { return }
-        if stat(path) == nil, !evicted(path) {
-            try put(await fetch(hash), at: path)
-            pending.insert(path)
-        } else if !state.joining {
-            try keep(await fetch(hash), beside: path)
+        let bytes = try await fetch(hash)
+        try vault.deciding(path) {
+            if stat(path) == nil, !evicted(path) {
+                try put(bytes, at: path)
+                pending.insert(path)
+            } else if !state.joining {
+                try keep(bytes, beside: path)
+            }
         }
     }
 
@@ -533,7 +560,7 @@ actor CloudFileSyncEngine {
 
     /// False while the Worker has no files.
     private func pullAll() async throws -> Bool {
-        if state.cursor == 0 { state.joining = true }
+        if state.hasNeverJoined { state.joining = true }
         var cursor = state.cursor
         // A wipe split over many pages is still one wipe (path-sync.ts): what
         // leaves this disk adds up over the whole pull, with, while joining,
@@ -555,7 +582,7 @@ actor CloudFileSyncEngine {
                 // Deleted after its second copy last changed: that copy brings nothing back.
                 if change.hash == nil { twins.removeAll { $0.path == change.path } }
                 let isTracked = state.synced(change.path) != nil
-                guard change.hash == nil, !isOwnDeletion(change), isTracked || (state.joining && stat(change.path) != nil) else {
+                guard change.hash == nil, !isOwnDeletion(change), isTracked || (state.joining && stat(change.path) != nil && vault.lists(change.path)) else {
                     updates.append(change)
                     continue
                 }
@@ -580,7 +607,15 @@ actor CloudFileSyncEngine {
             paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
             return true
         }
-        for change in removals { try await apply(change) }
+        let staying = PathsByName(removals.isEmpty ? [] : Set(state.paths).subtracting(removals.map(\.path)))
+        for change in removals {
+            if let kept = staying[change.path], try vault.respell(change.path, as: kept) {
+                state.remember(change.path, nil)
+                touched.formUnion([change.path, kept])
+                continue
+            }
+            try await apply(change)
+        }
         for twin in twins { try await landTwin(twin) }
         state.setCursor(cursor)
         state.joining = false

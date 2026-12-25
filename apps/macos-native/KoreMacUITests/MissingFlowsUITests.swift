@@ -33,7 +33,10 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         let app = launch(["-kore.mac.tasksView", "all"])
         menu(app, "Tasks")
         let task = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'moveflowbox' OR label CONTAINS 'moveflowbox'")).firstMatch
-        XCTAssertTrue(task.waitForExistence(timeout: 30), "the Tasks page lists the seeded task")
+        // The list makes its rows as they come into view, and this one is far down.
+        let list = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        for _ in 0..<40 where !task.waitForExistence(timeout: 1) { list.scroll(byDeltaX: 0, deltaY: -240) }
+        XCTAssertTrue(task.exists, "the Tasks page lists the seeded task")
         reveal(app, task)
         task.rightClick()
         let move = app.menuItems["Move to…"].firstMatch
@@ -194,8 +197,8 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         let app = launch()
         XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "today's daily opens")
         menu(app, "Similar Notes")
-        let title = app.staticTexts.matching(NSPredicate(format: "value == 'Similar notes' OR label == 'Similar notes'")).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 15), "the split shows Similar notes")
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Similar to'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15), "the split says what it shows")
         let panes = app.descendants(matching: .any).matching(identifier: "page.scroll")
         print("[e2e] similar split: panes \(panes.count)")
         shot(app, "similar-notes-split")
@@ -212,7 +215,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         sleep(1)
         menu(app, "Today")
         XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "back on the day")
-        let days = try FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent("daily").path)
+        let days = try FileManager.default.contentsOfDirectory(atPath: testVault.appendingPathComponent("daily").path)
         let stamp = DateFormatter()
         stamp.locale = Locale(identifier: "en_US_POSIX")
         stamp.dateFormat = "yyyy-MM-dd"

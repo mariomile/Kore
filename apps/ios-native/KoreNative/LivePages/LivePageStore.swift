@@ -26,13 +26,10 @@ extension VaultStore {
         NotificationCenter.default.post(name: .koreLivePageAnswered, object: path)
     }
 
-    /// Writes `html` over the page at `path`, and shows it.
-    func writeLivePage(_ html: String, to path: String) throws {
-        let url = vault.url(for: path)
-        try html.write(to: url, atomically: true, encoding: .utf8)
-        Vault.wrote(url)
+    func bringBackLivePage(_ document: LivePageDocument) throws {
+        try vault.bringBack(document)
         // Nothing else tells the open page: a watcher skips what Kore writes itself.
-        Vault.filesChanged([path])
+        Vault.filesChanged([document.path])
     }
 
     /// Moves the page to the vault's `.trash/`, with what this device kept of it.

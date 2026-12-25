@@ -242,7 +242,12 @@ extension MacNoteTextView {
     }
 
     /// Shows where a drop at `target` (a line start) lands; nil hides it.
+    /// The trackpad knocks at each new place (Tauri's block-drag-haptics.tsx).
     func showDrop(at target: Int?) {
+        if target != shownDrop {
+            shownDrop = target
+            if target != nil { MacAppearance.knock(.alignment) }
+        }
         guard let target, let storage = textStorage else { dropLine.removeFromSuperview(); return }
         let text = storage.string as NSString
         let y: CGFloat
@@ -302,6 +307,18 @@ extension EditorSession {
         }
     }
 
+    /// Takes `block` out of the note; the list it leaves counts on. Returns
+    /// where the caret goes in its place.
+    @discardableResult
+    func takeOut(_ block: NSRange) -> Int {
+        guard let storage = textView?.textStorage else { return block.location }
+        let gone = BlockOps.removal(of: block, in: storage.string as NSString)
+        guard replace(gone, with: "") else { return block.location }
+        let caret = BlockGaps.caret(afterRemovalAt: gone.location, in: storage.string as NSString)
+        if storage.length > 0 { renumber(around: min(caret, storage.length - 1)) }
+        return caret
+    }
+
     /// Runs `change` as one undo step with the caret on `line`, a card's
     /// too; the caret then stands where the page shows it.
     private func onBlock(_ line: NSRange, removes: Bool = false, _ change: (NSTextView, NSString) -> Void) {
@@ -357,7 +374,7 @@ extension EditorSession {
 
         if !atom {
             let turn = NSMenuItem(title: "Turn into", action: nil, keyEquivalent: "")
-            turn.image = NSImage.kore("Replace", size: 16, color: MacTokens.ns(.textSecondary))
+            turn.showIcon(NSImage.kore("Replace", size: 16, color: MacTokens.ns(.textSecondary)))
             let kinds = NSMenu()
             let choices: [(String, String, Bool)] = [
                 ("Text", "", false), ("Heading 1", "# ", false), ("Heading 2", "## ", false), ("Heading 3", "### ", false),
@@ -416,13 +433,13 @@ extension EditorSession {
         })
         if !atom, EditorSyntax.callout(text, line) == nil {
             let date = NSMenuItem(title: "Date", action: nil, keyEquivalent: "")
-            date.image = NSImage.kore("CalendarClock", size: 16, color: MacTokens.ns(.textSecondary))
+            date.showIcon(NSImage.kore("CalendarClock", size: 16, color: MacTokens.ns(.textSecondary)))
             let days = NSMenu()
             for (title, offset) in [("Today", 0), ("Tomorrow", 1), ("In a week", 7)] {
                 days.addItem(BlockMenuItem(title) { [weak self] in
                     let day = Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now
                     self?.onBlock(line) { _, text in
-                        let edit = BlockOps.dated(line, day: day.formatted(.iso8601.year().month().day()), in: text)
+                        let edit = BlockOps.dated(line, day: CivilDay(day).stored, in: text)
                         self?.replace(edit.range, with: edit.replacement)
                     }
                 })
@@ -461,11 +478,12 @@ extension EditorSession {
         menu.addItem(.separator())
         menu.addItem(BlockMenuItem("Duplicate", icon: "Layers") { [weak self] in self?.duplicateBlock(at: line) })
         menu.addItem(BlockMenuItem("Copy", icon: "Copy") { [weak self] in
-            guard let text = self?.textView?.string as NSString? else { return }
+            guard let view = self?.textView else { return }
+            let text = view.string as NSString
             // Without its line ids, a page with one of its own.
             let markdown = PageBlocks.copied(BlockOps.markdown(of: [block], in: text), in: text)
             // Menu actions run on the main thread.
-            MainActor.assumeIsolated { RichText.copy(markdown) }
+            MainActor.assumeIsolated { RichText.copy(markdown, to: view.clipboard) }
         })
         if let post = PostBlock.at(line.location, in: text), !PostBlock.words(of: post, in: text).isEmpty {
             menu.addItem(BlockMenuItem("Copy text", icon: "Sym-document-text") { [weak self] in
@@ -486,13 +504,7 @@ extension EditorSession {
         menu.addItem(.separator())
         menu.addItem(BlockMenuItem("Delete", icon: "Trash", destructive: true) { [weak self] in
             self?.onBlock(line, removes: true) { view, text in
-                // The person's words under a post stay, as Backspace on it leaves them.
-                let left = PostBlock.deletions(at: [line.location], in: text).first
-                let gone = left?.range ?? BlockOps.removal(of: block, in: text)
-                guard self?.replace(gone, with: left?.text ?? "") == true else { return }
-                let length = (view.string as NSString).length
-                view.setSelectedRange(NSRange(location: min(gone.location, length), length: 0))
-                if length > 0 { self?.renumber(around: min(gone.location, length - 1)) }
+                self?.remove([block], in: text)
             }
         })
         return (menu, block)
@@ -519,8 +531,8 @@ extension EditorSession {
         onBlock(first) { _, _ in nest(block, by: step) }
     }
 
-    /// One step deeper (a tab) or shallower (a tab or two spaces) for every
-    /// line of `block`, numbered lists counted again. The characters each
+    /// One step of the note's own indent deeper or shallower for every line of
+    /// `block`, numbered lists counted again. The characters each
     /// line gained (or lost, negative), from the first line on.
     @discardableResult
     func nest(_ block: NSRange, by step: Int) -> [Int] {
@@ -528,6 +540,7 @@ extension EditorSession {
         let text = view.string as NSString
         let lines = self.lines(of: block, in: text)
         let zoomed = styler.zoomedItem(in: text)
+        let unit = zoomed?.hang.hasSuffix("\t") == true ? "\t" : BlockModel.indentUnit(text)
         var deltas: [Int] = []
         for line in lines.reversed() {
             // A step starts after what an open page hides, and never moves its title.
@@ -535,13 +548,14 @@ extension EditorSession {
             let lead = zoomed?.lead(of: line, in: text) ?? 0
             let start = line.location + lead
             if step > 0 {
-                deltas.append(replace(NSRange(location: start, length: 0), with: "\t") ? 1 : 0)
+                deltas.append(replace(NSRange(location: start, length: 0), with: unit) ? (unit as NSString).length : 0)
             } else {
                 let raw = text.substring(with: NSRange(location: start, length: line.length - lead))
-                let remove = raw.hasPrefix("\t") ? 1 : raw.hasPrefix("  ") ? 2 : 0
+                let remove = BlockOps.outdent(of: raw, unit: unit)
                 deltas.append(remove > 0 && replace(NSRange(location: start, length: remove), with: "") ? -remove : 0)
             }
         }
+        if step > 0 { openBullets(over: block.location) }
         renumber(around: block.location)
         return deltas.reversed()
     }
@@ -552,29 +566,43 @@ extension EditorSession {
         guard let view = textView else { return }
         let text = view.string as NSString
         guard line.location < text.length, let block = styler.gripBlock(at: text.lineRange(for: NSRange(location: line.location, length: 0)), in: text) else {
-            view.gripDragging = false; view.showDrop(at: nil); return
+            endDrag(in: view); return
         }
         guard let point else {
             let target = dropTarget
-            view.gripDragging = false
-            view.showDrop(at: nil)
-            dropTarget = nil
-            guard let target, let move = BlockOps.relocate(block, to: target, in: text),
-                  editStaysInZoom(move.range) else { return }
+            endDrag(in: view)
+            guard let target, let move = BlockOps.relocate([block], to: target, in: text), let landed = move.starts.first,
+                  editStaysInZoom(move.edit.range) else { return }
             onBlock(line) { view, _ in
-                guard self.replace(move.range, with: move.replacement) else { return }
-                view.setSelectedRange(NSRange(location: move.caret, length: 0))
-                self.renumber(around: move.caret)
+                guard self.replace(move.edit.range, with: move.edit.replacement) else { return }
+                MainActor.assumeIsolated { MacAppearance.knock(.alignment) }
+                view.setSelectedRange(NSRange(location: landed, length: 0))
+                self.renumber(around: landed)
                 // The list the block left counts on too.
                 let left = target > block.location ? block.location : NSMaxRange(block)
                 if left < (view.string as NSString).length { self.renumber(around: left) }
             }
             return
         }
-        view.gripDragging = true
+        if !view.gripDragging {
+            view.gripDragging = true
+            wakeDays()
+        }
         view.autoscrollDrag(event)
         dropTarget = dropLocation(for: point, moving: block)
         view.showDrop(at: dropTarget)
+    }
+
+    /// A block is carried: the calendars on screen take it (MacDayDrop).
+    func wakeDays() {
+        MainActor.assumeIsolated { MacDayDrop.shared.begin(from: vault.naming.daily.date(of: path)) }
+    }
+
+    func endDrag(in view: MacNoteTextView) {
+        view.gripDragging = false
+        view.showDrop(at: nil)
+        dropTarget = nil
+        MainActor.assumeIsolated { _ = MacDayDrop.shared.end() }
     }
 
     /// The line start a drop at `point` lands on: before the block level
@@ -614,7 +642,7 @@ final class BlockMenuItem: NSMenuItem {
         super.init(title: title, action: #selector(fire), keyEquivalent: "")
         target = self
         let ink = destructive ? NSColor(MacTokens.destructive) : MacTokens.ns(.textSecondary)
-        if let icon { image = NSImage.kore(icon, size: 16, color: ink) }
+        if let icon { showIcon(NSImage.kore(icon, size: 16, color: ink)) }
         if destructive {
             attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: NSColor(MacTokens.destructive), .font: NSFont.menuFont(ofSize: 0)])
         }

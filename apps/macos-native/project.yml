@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.48'
-    CURRENT_PROJECT_VERSION: '202612231350'
+    MARKETING_VERSION: '0.2.54'
+    CURRENT_PROJECT_VERSION: '202612250800'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -77,6 +77,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/CalloutBlocks.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/FoldSection.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockCards.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockGaps.swift
@@ -88,10 +90,24 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
         group: Shared
+      # What a key does to a note, and to an open page: one set of rules.
+      - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TextChange.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
       # Pictures as solid blocks: the caret rules both editors share.
       - path: ../ios-native/KoreNative/UI/ImageAtoms.swift
+        group: Shared
+      # A paragraph's lines without the empty one TextKit hangs on the last.
+      - path: ../ios-native/KoreNative/UI/OwnLines.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
         group: Shared
@@ -116,11 +132,17 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/RichText.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/TitleRename.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/TypeViewState.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/SlashCommand.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/Changelog.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/ReleaseTour.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/UnreadUpdate.swift
         group: Shared
       # Apple Contacts in the [[ suggestions (Tauri's link menu).
       - path: ../ios-native/KoreNative/UI/ContactSuggestions.swift
@@ -135,8 +157,8 @@ targets:
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
         buildPhase: resources
-      # Each release's picture for the update card and What's new
-      # (WhatsNew/<version>.jpg, from the CI snapshot of that build).
+      # Each release's picture for the update card (WhatsNew/<version>.jpg)
+      # and its highlights' for What's new (scripts/whats-new.py makes them).
       - path: WhatsNew
         type: folder
         buildPhase: resources
@@ -189,8 +211,17 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.mac
+        # The file on disk stays "Kore Native.app": installed copies, their
+        # updates, the agents' configs and Chrome all name that path, and the
+        # older app may own Kore.app beside it. What people read is Kore, from
+        # KoreMac/Resources/en.lproj/InfoPlist.strings: macOS shows that name
+        # only while CFBundleDisplayName here equals the file's name. The menu
+        # bar's CFBundleName belongs there too: Xcode writes PRODUCT_NAME over
+        # one set in this file. Never
+        # name the executable Kore: on a Mac disk it is the same file as the
+        # `kore` CLI beside it.
         PRODUCT_NAME: Kore Native
-        # Its own icon (the mark in Kore's accent), so it never reads as Kore in the Dock.
+        # Its own icon (the mark in Kore's accent), so it never reads as Kore T in the Dock.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIconMac
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kore Native
@@ -205,6 +236,7 @@ targets:
     info:
       path: KoreMac/Info.plist
       properties:
+        LSHasLocalizedDisplayName: true
         ITSAppUsesNonExemptEncryption: false
         # A tab dragged onto a pane (UI/SplitPanes.swift TabDrag): a type of
         # its own, so no text view or list takes it as plain text.
@@ -216,6 +248,61 @@ targets:
           - UTTypeIdentifier: app.kore.native.note
             UTTypeDescription: Kore note
             UTTypeConformsTo: [public.data]
+        # Open With > Kore in Finder (App/OutsideFiles.swift). Alternate: Kore
+        # is offered for these files and never made their app by itself.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Markdown
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [net.daringfireball.markdown]
+          - CFBundleTypeName: Plain text
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            # By extension: every source file is plain text too.
+            CFBundleTypeExtensions: [txt]
+          - CFBundleTypeName: Canvas
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [app.kore.jsoncanvas]
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+          - CFBundleTypeName: Web page
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.html]
+          - CFBundleTypeName: Picture
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              [
+                public.png,
+                public.jpeg,
+                public.heic,
+                com.compuserve.gif,
+                org.webmproject.webp,
+                public.svg-image,
+                public.tiff,
+                com.microsoft.bmp,
+                public.avif,
+              ]
+        # Types other apps own: imported, so a Mac without them knows the files too.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.daringfireball.markdown
+            UTTypeDescription: Markdown
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [md, markdown]
+              public.mime-type: [text/markdown]
+          - UTTypeIdentifier: app.kore.jsoncanvas
+            UTTypeDescription: Canvas
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [canvas]
+        NSDownloadsFolderUsageDescription: Kore opens and saves the files you open with it from Downloads.
+        NSDesktopFolderUsageDescription: Kore opens and saves the files you open with it from the Desktop.
+        NSDocumentsFolderUsageDescription: Kore opens and saves the files you open with it from Documents.
         # Sparkle (App/Updates.swift). SUPublicEDKey is written by the DMG
         # workflow, so only signed DMGs update themselves.
         SUFeedURL: https://github.com/mariomile/Kore/releases/download/native-mac-updates/appcast.xml
@@ -265,9 +352,32 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/SyncSafetyTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/MemoryWordsTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/MoveSyncTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/CloudFileSyncTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LinkFollowTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CalloutFoldTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/PostBlockTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockGapsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockGapStepsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TextChangeTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/NoteKeyCases.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
+        group: Shared
+      # What must stay still while writing is one list for both editors.
+      - path: ../ios-native/KoreNativeTests/EditorStillness.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
         group: Shared
@@ -278,12 +388,103 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/LivePageCheckTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/LivePageActsTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/PageToolsTests.swift
+        group: Shared
+      # Random edits, moves and faults on several devices, and writers at the same moment.
+      - path: ../ios-native/KoreNativeTests/SyncFuzz.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SyncFuzzTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LostAnswerTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SameMomentTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/GitHubSameMomentTests.swift
+        group: Shared
+      # Saving a note, indexing it, and what the share sheet leaves.
+      - path: ../ios-native/KoreNativeTests/SafeWriteTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/NoteSaveTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/VaultIndexTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/Fixtures/vault-index.json
+        group: Shared
+        buildPhase: resources
+      - path: ../ios-native/KoreNativeTests/ShareInboxTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/XPostNoteTests.swift
+        group: Shared
+      # What's new, read and paged the same way.
+      - path: ../ios-native/KoreNativeTests/ChangelogTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ReleaseTourTests.swift
+        group: Shared
+      # The random edits both editors are put through.
+      - path: ../ios-native/KoreNativeTests/EditorFuzz.swift
+        group: Shared
+      # The rules both apps' type tables share.
+      - path: ../ios-native/KoreNativeTests/OptionColorTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypeTableModelTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CivilDayTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypeViewsEditTests.swift
         group: Shared
       # So are the cards' pictures.
       - path: ../ios-native/KoreNativeTests/CardFilesTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyTableTests.swift
+        group: Shared
+      # And who wrote each line of a note.
+      - path: ../ios-native/KoreNativeTests/AgentBlocksTests.swift
+        group: Shared
+      # Files opened from outside the vault.
+      - path: ../ios-native/KoreNativeTests/OutsideFileTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyEmbedTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyMarksTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ReplyLinksTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatStatusTests.swift
+        group: Shared
+      # And finding a note: the days a list is split into, filters by name, folders.
+      - path: ../ios-native/KoreNativeTests/DayGroupsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SearchHelpTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/FolderTreeTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatReplyPartsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatReconnectTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatModelMenuTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatRowsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatHistoryTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
+        group: Shared
+      # The day: what it holds, and undoing what an agent did.
+      - path: ../ios-native/KoreNativeTests/DayDigestTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/AgentUndoTests.swift
+        group: Shared
+      # A note edited on two devices at once, and what Kore Cloud keeps.
+      - path: ../ios-native/KoreNativeTests/ConflictMarkersTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/DeletedNotesTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SourceQuoteTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/FieldsOutsideTypeTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

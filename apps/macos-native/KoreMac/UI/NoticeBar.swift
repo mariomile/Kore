@@ -2,17 +2,17 @@ import SwiftUI
 
 /// One line at the foot of a page that needs an answer, with its choices.
 struct NoticeBar<Choices: View>: View {
-    let icon: String
-    let text: String
+    let title: String
+    let detail: String
     @ViewBuilder let choices: () -> Choices
 
     var body: some View {
-        HStack(spacing: MacTokens.space3) {
-            KoreIcon(name: icon, size: 16).foregroundStyle(MacTokens.accent)
-            Text(text)
-                .font(MacTokens.font(MacTokens.textSm, .medium))
-                .foregroundStyle(MacTokens.text)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: MacTokens.space2) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                Text(detail).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: MacTokens.space2)
             choices()
         }
@@ -32,16 +32,6 @@ struct NoticeButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button { withAnimation(MacTokens.snappy, action) } label: {
-            Text(title)
-                .font(MacTokens.font(MacTokens.textSm, .semibold))
-                .foregroundStyle(MacTokens.text)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, MacTokens.space3)
-                .frame(height: 28)
-                .background(Capsule().fill(MacTokens.surface))
-        }
-        .buttonStyle(.korePlain)
+        SettingsButton(title: title) { withAnimation(MacTokens.snappy, action) }
     }
 }

@@ -27,6 +27,8 @@ private struct Columns: View {
     }
 
     private var sideWidth: CGFloat { session.sideColumn }
+    /// The same room as it is drawn, on its way from one width to the other.
+    private var drawnSide: CGFloat { CollapsedRail.width + (session.sidebarWidth - CollapsedRail.width) * sideOpen }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -67,10 +69,16 @@ private struct Columns: View {
                 .padding(.bottom, look.gutter)
                 .frame(minWidth: 360)
                 // Tabs in the sidebar leave the title bar's line to the
-                // sidebar alone (Tauri #926): the card rises to the gutter,
+                // sidebar alone (Tauri #926): the card rises to the gutter
+                // (Flat's page, which has none, to the window's top),
                 // the toggle and arrows stay over the sidebar by the lights.
-                .padding(.top, session.tabsInSidebar ? MacTokens.space2 : MacTokens.titleBar)
+                .padding(.top, session.tabsInSidebar ? look.gutter : MacTokens.titleBar)
                 .animation(MacTokens.reduceMotion ? nil : MacTokens.glide, value: session.tabsInSidebar)
+        }
+        .overlay {
+            if look == .flat {
+                FlatLines(side: drawnSide, open: sideOpen)
+            }
         }
         // The sidebar and its collapsed strip both stay built: opening shows
         // a column that is already there, and closing has something to move.
@@ -110,7 +118,7 @@ private struct Columns: View {
         }
         .background {
             if look == .flat {
-                FlatPage(side: CollapsedRail.width + (session.sidebarWidth - CollapsedRail.width) * sideOpen, open: sideOpen)
+                FlatPage(side: drawnSide)
             }
         }
         .background(WindowGround())
@@ -254,9 +262,9 @@ private struct TabPages: View {
         let pages = session.tabs
             .filter { $0.id == tab.id || kept.contains($0.id) }
             .flatMap(\.shownPages)
-        KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
+        KeptPages(pages: pages, front: tab.shownPages, tree: tab.tiles,
                   focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn, sideOpen: session.showsSidebar,
-                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, session: session, store: store)
+                  column: tab.isSplit ? nil : session.route.readingColumn, look: look, departures: session.departures, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
@@ -283,9 +291,16 @@ struct KeptPage: Hashable {
 /// up again when they come back to the front.
 @Observable final class PageVisibility {
     var front: Bool
+    /// The one in use: alone on screen, or in the split's focused pane.
+    var inUse: Bool
     /// Its tab is split: the pane carries a close button and a menu with more.
     var split = false
-    init(front: Bool) { self.front = front }
+    /// Its pane has the focus among the split's.
+    var focused = false
+    init(front: Bool) {
+        self.front = front
+        inUse = front
+    }
 }
 
 extension EnvironmentValues {
@@ -299,7 +314,7 @@ extension EnvironmentValues {
 /// kept page puts its view back with its graph already built. The swap runs
 /// with layer actions off, so it is never animated. The one exception is a
 /// live page left moments ago (`PaneBox.staysInWindow`). A split tab's panes are
-/// tiled by `PaneArea`, each in a card of its own.
+/// tiled by `PaneArea`, each in a card of its own (`PaneBox.Shape`).
 private struct KeptPages: NSViewRepresentable {
     /// The current page of each pane of each kept tab, which always stay built.
     let pages: [KeptPage]
@@ -315,6 +330,8 @@ private struct KeptPages: NSViewRepresentable {
     let sideOpen: Bool
     let column: CGFloat?
     let look: MacLook
+    /// `MacSession.departures`.
+    let departures: [Departure]
     let session: MacSession
     let store: VaultStore
     /// Pages a pane has left that stay built, most recent first.
@@ -337,6 +354,24 @@ private struct KeptPages: NSViewRepresentable {
         let stage = SwipeStage()
         /// Builds a page's view (the representable's `root`, as last updated).
         var make: ((KeptPage, PageVisibility) -> AnyView)?
+
+        /// How many of `MacSession.departures` have had their pages thrown away.
+        private var cleared = 0
+
+        /// A page of a note that left its path is never shown again: its editor
+        /// no longer saves there, and the next note of that name needs one that
+        /// does. Returns the hosts that go.
+        func clear(_ departures: [Departure]) -> [Host] {
+            var gone: [Host] = []
+            for path in departures.dropFirst(cleared).map(\.path) {
+                let stale = { (key: KeptPage) in key.route.isAbout(path) }
+                gone += hosts.keys.filter(stale).compactMap { hosts.removeValue(forKey: $0) }
+                recent.removeAll(where: stale)
+                front.removeAll(where: stale)
+            }
+            cleared = departures.count
+            return gone
+        }
 
         /// The kept host of `key`, built now when there is none.
         func host(_ key: KeptPage) -> Host? {
@@ -373,6 +408,9 @@ private struct KeptPages: NSViewRepresentable {
             // A page no pane kept is built now and joins the recent ones, so it outlives the swipe.
             if hosts.hosts[key] == nil { hosts.recent.insert(key, at: 0) }
             guard let next = hosts.host(key) else { return nil }
+            // It comes in under the pane's own header, as the page it takes over from.
+            next.visibility.split = tab.isSplit
+            next.visibility.focused = true
             return SwipeStage.Pages(current: current.box, peer: next.box, peerVisibility: next.visibility,
                                     peerWasOut: next.box.isOutOfSight)
         }
@@ -390,6 +428,10 @@ private struct KeptPages: NSViewRepresentable {
         CATransaction.setDisableActions(true)
         // A landed swipe's boxes go back to their places once swapped below.
         defer { hosts.stage.settle(); CATransaction.commit() }
+        for host in hosts.clear(departures) {
+            takeOut(host)
+            host.box.removeFromSuperview()
+        }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
@@ -403,26 +445,24 @@ private struct KeptPages: NSViewRepresentable {
         }
         for key in pages where hosts.hosts[key] == nil { _ = hosts.host(key) }
         let shown = Set(front)
-        let window = container.window
-        // Keys never go on into a page that is out of sight; the page keeps
-        // what had them for when it comes back.
         for (key, host) in hosts.hosts where !shown.contains(key) && !host.box.isOutOfSight && !hosts.stage.holds(host.box) {
-            if host.box.keepKeys() { window?.makeFirstResponder(nil) }
-            host.box.leaveSight()
-            host.visibility.front = false
-            // Find ends with the page it is on; not during this view update.
-            if let find = session.noteFind, find.session?.page === host.visibility {
-                DispatchQueue.main.async { find.close(returnKeys: false) }
-            }
+            takeOut(host)
         }
         let split = tree != nil
+        let tile: PaneBox.Shape = look == .flat ? .tile : .card
+        let shape = split ? tile : .page
         var boxes: [MacPane.ID: PaneBox] = [:]
+        for (key, host) in hosts.hosts {
+            let inUse = shown.contains(key) && key.pane == focus
+            if host.visibility.inUse != inUse { host.visibility.inUse = inUse }
+        }
         for key in front {
             guard let host = hosts.hosts[key] else { continue }
             boxes[key.pane] = host.box
-            host.box.carded = split
+            host.box.shape = shape
             host.box.dimmed = split && key.pane != focus
             if host.visibility.split != isSplit { host.visibility.split = isSplit }
+            if host.visibility.focused != (key.pane == focus) { host.visibility.focused = key.pane == focus }
             if host.box.isOutOfSight {
                 host.box.isHidden = false
                 if host.box.superview !== container { container.addSubview(host.box) }
@@ -433,6 +473,19 @@ private struct KeptPages: NSViewRepresentable {
         let arrived = hosts.front != front
         hosts.front = front
         if arrived, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
+    }
+
+    /// A page on screen leaves it. Keys never go on into a page that is out of
+    /// sight; the page keeps what had them for when it comes back.
+    private func takeOut(_ host: Coordinator.Host) {
+        let window = host.box.window
+        if host.box.keepKeys() { window?.makeFirstResponder(nil) }
+        host.box.leaveSight()
+        host.visibility.front = false
+        // Find ends with the page it is on; not during this view update.
+        if let find = session.noteFind, find.session?.page === host.visibility {
+            DispatchQueue.main.async { find.close(returnKeys: false) }
+        }
     }
 
     private func root(_ page: KeptPage, _ visibility: PageVisibility) -> AnyView {
@@ -481,6 +534,7 @@ struct PageView: View {
         case .base(let path, let view):
             if path.isEmpty { BasesPage() } else { BaseDatabasePage(path: path, view: view).id(path) }
         case .file(let path): VaultFilePage(path: path).id(path)
+        case .outside(let path): OutsidePage(path: path).id(path)
         case .library(let root, let path): LibraryFilePage(root: root, path: path).id(root + ":" + path)
         case .browser: BrowserPage()
         case .launcher: PaneLauncher()
@@ -498,13 +552,19 @@ private struct TypePage: View {
     }
 }
 
-/// A folder a type keeps its notes in shows that type's collection, as in Kore.
+/// A folder a type keeps its notes in shows that type's collection, as in
+/// Kore, with the folder's files under it: no view of the type holds them.
 private struct FolderPage: View {
     let folder: String
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        if let type = store.type(homedIn: folder) { CollectionPage(type: type).id(type.key) } else { NotesPage(scope: .folder(folder)) }
+        if let type = store.type(homedIn: folder) {
+            VStack(spacing: 0) {
+                CollectionPage(type: type).id(type.key)
+                FolderFilesBar(folder: folder)
+            }
+        } else { NotesPage(scope: .folder(folder)) }
     }
 }
 

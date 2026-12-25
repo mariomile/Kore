@@ -177,8 +177,9 @@ jobs:
           stage="$RUNNER_TEMP/dmg"; mkdir -p "$stage"
           cp -R "$APP" "$stage/"
           ln -s /Applications "$stage/Applications"
-          dmg="$RUNNER_TEMP/Kore-Native-$VERSION.dmg"
-          hdiutil create -volname "Kore Native" -srcfolder "$stage" -ov -format UDZO "$dmg"
+          # getkore.xyz finds the newest DMG by this exact file name.
+          dmg="$RUNNER_TEMP/Kore-$VERSION.dmg"
+          hdiutil create -volname "Kore" -srcfolder "$stage" -ov -format UDZO "$dmg"
           codesign --force --timestamp --keychain "$KC" --sign "$IDENTITY" "$dmg"
           xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/api-key.p8" \
             --key-id "$(printf '%s' "$API_KEY" | tr -d '\n\r ')" --issuer "$(printf '%s' "$API_ISSUER" | tr -d '\n\r ')" \
@@ -196,9 +197,9 @@ jobs:
         run: |
           set -euo pipefail
           tag=${TAG:-native-mac-v$VERSION-$(date -u +%Y%m%d%H%M)}
-          notes="Kore Native for Mac (SwiftUI prototype), signed and notarized. Apple Silicon. Installs next to Kore; both open the same vault. Built from ${GITHUB_SHA::8}."
+          notes="Kore for Mac, signed and notarized. Apple Silicon. Installs next to Kore T, the older app; both open the same vault. Built from ${GITHUB_SHA::8}."
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
-            -f name="Kore Native for Mac $VERSION ($(date -u +%Y-%m-%d))" -f body="$notes" \
+            -f name="Kore for Mac $VERSION ($(date -u +%Y-%m-%d))" -f body="$notes" \
             -F prerelease=true -f make_latest=false --jq .id > release.id
           url=$(gh api -X POST -H "Content-Type: application/octet-stream" --input "$DMG" \
             "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=$(basename "$DMG")" --jq .browser_download_url)
@@ -215,6 +216,7 @@ jobs:
       - name: Appcast
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOLD: ${{ contains(github.event.head_commit.message, '[hold]') && '1' || '' }}
         run: |
           set -euo pipefail
           # The feed the installed apps check (SUFeedURL in project.yml): one
@@ -224,18 +226,19 @@ jobs:
           build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Contents/Info.plist")
           minimum=$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$APP/Contents/Info.plist")
           when=$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')
-          # The version's CHANGELOG.md section rides in the item, with its
-          # picture's URL: the update card and What's new read it before the
-          # version is installed (App/Updates.swift, App/ReleaseStory.swift).
-          notes=$(awk -v v="## $VERSION " 'index($0, v) == 1 {on=1; print; next} /^## / {on=0} on' apps/macos-native/CHANGELOG.md | sed 's/]]>/]]]]><![CDATA[>/g')
-          if [ -n "${HERO_URL:-}" ]; then notes=$(printf '%s\n\n![](%s)' "$notes" "$HERO_URL"); fi
+          # The changelog's newest sections ride in the item, this version
+          # first, with their pictures' addresses: the update card and What's
+          # new read them before the version is installed (App/Updates.swift).
+          notes=$(python3 scripts/whats-new.py feed "$VERSION" \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/apps/macos-native/WhatsNew" "${HERO_URL:-}" \
+            | sed 's/]]>/]]]]><![CDATA[>/g')
           cat > appcast.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
             <channel>
-              <title>Kore Native for Mac</title>
+              <title>Kore for Mac</title>
               <item>
-                <title>Kore Native for Mac $VERSION</title>
+                <title>Kore for Mac $VERSION</title>
                 <pubDate>$when</pubDate>
                 <sparkle:version>$build</sparkle:version>
                 <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
@@ -248,14 +251,22 @@ jobs:
           </rss>
           XML
           cat appcast.xml
+          # "[hold]" beside "[dmg]": a signed build to check by hand first. Its
+          # feed waits on its own release, where no installed app looks;
+          # ci/offer-update.sh puts that same file in the real one.
+          if [ -n "$HOLD" ]; then
+            gh api -X POST -H "Content-Type: application/xml" --input appcast.xml \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=appcast.xml" --jq .browser_download_url
+            exit 0
+          fi
           feed=native-mac-updates
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$feed" --jq .id 2>/dev/null || true)
           # A 404 prints its JSON body: only a number is a release id.
           [[ "$id" =~ ^[0-9]+$ ]] || id=""
           if [ -z "$id" ]; then
             id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$feed" -f target_commitish="$GITHUB_SHA" \
-              -f name="Kore Native for Mac updates" \
-              -f body="The update feed Kore Native for Mac checks. Not an install: download the DMG from the newest native-mac release." \
+              -f name="Kore for Mac updates" \
+              -f body="The update feed Kore for Mac checks. Not an install: download the DMG from the newest native-mac release." \
               -F prerelease=true -f make_latest=false --jq .id)
           fi
           for old in $(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | select(.name=="appcast.xml") | .id'); do

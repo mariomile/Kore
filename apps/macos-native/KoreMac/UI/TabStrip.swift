@@ -12,8 +12,10 @@ struct TabStrip: View {
             StripButton(icon: "PanelLeft", size: 14, help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
             StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.goBack() }
                 .disabled(!session.canGoBack)
+                .modifier(HistoryMenu(pages: session.tabs[session.active].back) { session.goBack($0) })
             StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
                 .disabled(!session.canGoForward)
+                .modifier(HistoryMenu(pages: session.tabs[session.active].forward) { session.goForward($0) })
             // Tabs in the sidebar: the line keeps only the toggle and the
             // arrows, as Tauri's (note-tabs-strip.tsx); the tab names the
             // page in the sidebar, the page its own title.
@@ -214,15 +216,7 @@ private struct TabPill: View {
             withAnimation(MacTokens.snappy) { session.moveTab(id, to: tab.id) }
             return true
         }
-        .contextMenu {
-            Button("Close Tab") { session.close(tab.id) }
-            Button("Close Other Tabs") { session.closeOthers(tab.id) }
-                .disabled(session.tabs.count < 2)
-            Button("Duplicate Tab") { session.newTab(tab.route) }
-            Divider()
-            Button("New Tab") { session.newTab() }
-            RouteFileItems(route: tab.route)
-        }
+        .contextMenu { MenuItems(items: MenuAction.tab(tab, in: session)) }
     }
 }
 

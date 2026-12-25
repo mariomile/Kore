@@ -18,7 +18,7 @@ enum MacChatAttachments {
                 if let photo = await ChatImage.make(file: url) {
                     chat.attachedImages.append(photo)
                 } else {
-                    session.notify("Kore couldn't read \(url.lastPathComponent).", failed: true)
+                    session.notify("Kore couldn’t read \(url.lastPathComponent).", failed: true)
                 }
             } else {
                 do {
@@ -173,9 +173,10 @@ private struct MacPhotoThumb: View {
 }
 
 /// A file as a pill: its kind, its name, and a remove button while waiting.
-private struct MacFileChip: View {
+struct MacFileChip: View {
     let name: String
     let kind: String
+    var hovering = false
     let remove: (() -> Void)?
 
     var body: some View {
@@ -198,7 +199,7 @@ private struct MacFileChip: View {
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, remove == nil ? MacTokens.space3 : MacTokens.space1)
         .frame(height: 32)
-        .background(Capsule().fill(MacTokens.surfaceHover))
+        .background(Capsule().fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(kind) \(name)")
     }

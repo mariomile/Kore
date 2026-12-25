@@ -23,17 +23,40 @@ struct MacPane: Identifiable, Equatable, Codable {
     /// Another page in place of this one, which Back does not return to.
     mutating func replace(_ next: MacRoute) { route = next }
 
-    mutating func goBack() {
-        guard let previous = back.popLast() else { return }
-        forward.append(route)
-        route = previous
+    /// `steps` pages back at once, those between kept ahead; nothing past the first.
+    mutating func goBack(_ steps: Int = 1) { Self.step(steps, from: &back, to: &forward, showing: &route) }
+
+    mutating func goForward(_ steps: Int = 1) { Self.step(steps, from: &forward, to: &back, showing: &route) }
+
+    private static func step(_ steps: Int, from: inout [MacRoute], to: inout [MacRoute], showing route: inout MacRoute) {
+        guard steps > 0, steps <= from.count else { return }
+        for _ in 0..<steps {
+            to.append(route)
+            route = from.removeLast()
+        }
     }
 
-    mutating func goForward() {
-        guard let next = forward.popLast() else { return }
-        back.append(route)
-        route = next
+    /// The page shown and the ones behind and ahead of it.
+    var pages: [MacRoute] { back + [route] + forward }
+
+    /// Every page becomes what `next` makes of it, here and in the history;
+    /// nil drops it, and the page before takes the place of the one on
+    /// screen. False when none is left.
+    mutating func turn(_ next: (MacRoute) -> MacRoute?) -> Bool {
+        // A page that stood on both sides of a dropped one is one step, not two.
+        back = back.compactMap(next).steps
+        forward = forward.compactMap(next).steps
+        guard let page = next(route) ?? back.popLast() else { return false }
+        route = page
+        if back.last == route { back.removeLast() }
+        if forward.last == route { forward.removeLast() }
+        return true
     }
+}
+
+private extension [MacRoute] {
+    /// The same pages without one following itself.
+    var steps: Self { reduce(into: []) { if $0.last != $1 { $0.append($1) } } }
 }
 
 /// One tab: a page, or a split of panes tiled as `tree` says (Tauri's split
@@ -65,6 +88,8 @@ struct MacTab: Identifiable, Equatable, Codable {
     var back: [MacRoute] { panes[focused].back }
     var forward: [MacRoute] { panes[focused].forward }
     var isSplit: Bool { panes.count > 1 }
+    /// How its panes tile the page; nil when one page fills it (a lone pane, or one zoomed).
+    var tiles: PaneTree? { isSplit && zoomed == nil ? tree : nil }
     /// A tab of one pane on Today with no history: what a last close leaves.
     var isUntouchedToday: Bool { !isSplit && route == .today && back.isEmpty && forward.isEmpty }
     /// The panes on screen: all of them, or the zoomed one.
@@ -84,8 +109,8 @@ struct MacTab: Identifiable, Equatable, Codable {
     mutating func replace(_ next: MacRoute, in pane: MacPane.ID) {
         if let at = panes.firstIndex(where: { $0.id == pane }) { panes[at].replace(next) }
     }
-    mutating func goBack() { panes[focused].goBack() }
-    mutating func goForward() { panes[focused].goForward() }
+    mutating func goBack(_ steps: Int = 1) { panes[focused].goBack(steps) }
+    mutating func goForward(_ steps: Int = 1) { panes[focused].goForward(steps) }
 
     mutating func focus(_ pane: MacPane.ID) {
         if pane != focus, panes.contains(where: { $0.id == pane }) { focus = pane }
@@ -155,5 +180,38 @@ struct MacTab: Identifiable, Equatable, Codable {
         guard isSplit else { return }
         zoomed = zoomed == pane ? nil : pane
         focus = pane
+    }
+
+    /// Every pane's pages, behind and ahead included.
+    var pages: [MacRoute] { panes.flatMap(\.pages) }
+
+    /// The tab with every page turned into what `next` makes of it; a pane
+    /// left with none closes. Nil when that was the whole tab.
+    func turned(_ next: (MacRoute) -> MacRoute?) -> MacTab? {
+        var tab = self
+        for pane in panes where !tab.turnPages(of: pane.id, next) { return nil }
+        return tab
+    }
+
+    /// False when the tab's last pane has no page left.
+    private mutating func turnPages(of pane: MacPane.ID, _ next: (MacRoute) -> MacRoute?) -> Bool {
+        guard let place = panes.firstIndex(where: { $0.id == pane }) else { return true }
+        return panes[place].turn(next) || remove(pane)
+    }
+}
+
+/// The window's tabs and the one in front, as they stand at one moment.
+struct OpenTabs: Equatable {
+    var tabs: [MacTab]
+    var active: Int
+
+    /// With every page turned into what `next` makes of it, nil for one that
+    /// goes. When the tab in front closes, the one that takes its place comes
+    /// to the front, as for any closed tab; the last tab gives way to Today.
+    func turned(_ next: (MacRoute) -> MacRoute?) -> OpenTabs {
+        let left = tabs.map { $0.turned(next) }
+        let kept = left.compactMap { $0 }
+        guard !kept.isEmpty else { return OpenTabs(tabs: [MacTab(route: .today)], active: 0) }
+        return OpenTabs(tabs: kept, active: min(left.prefix(active).compactMap { $0 }.count, kept.count - 1))
     }
 }

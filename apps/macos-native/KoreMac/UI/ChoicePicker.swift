@@ -39,7 +39,7 @@ struct ChoicePicker: View {
     var width: CGFloat = Self.widths.lowerBound
     private static let widths: ClosedRange<CGFloat> = 256...400
     @State private var query = ""
-    @State private var lit = 0
+    @State private var lit = LitRow()
 
     var body: some View {
         let shown = rows(query.trimmingCharacters(in: .whitespaces))
@@ -47,13 +47,13 @@ struct ChoicePicker: View {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 16)
                 KeyField(text: $query, placeholder: prompt, weight: .regular, accessibilityLabel: prompt,
-                         submit: { choose(lit, in: shown) }, cancel: close, keys: { key in
+                         submit: { lit.light(lit.index); choose(lit.index, in: shown) }, cancel: close, keys: { key in
                              switch key {
-                             case .down: lit = min(lit + 1, max(0, shown.count - 1))
-                             case .up: lit = max(lit - 1, 0)
+                             case .down: lit.light(min(lit.index + 1, max(0, shown.count - 1)))
+                             case .up: lit.light(max(lit.index - 1, 0))
                              }
                          })
-                    .onChange(of: query) { lit = 0 }
+                    .onChange(of: query) { lit.light(0) }
             }
             .padding(.horizontal, MacTokens.space3)
             .frame(height: 28)
@@ -70,9 +70,9 @@ struct ChoicePicker: View {
                                 .padding(.top, index == 0 ? 0 : MacTokens.space2)
                                 .padding(.bottom, 2)
                         }
-                        Button { choose(index, in: shown) } label: { ChoiceRow(choice: choice, lit: index == lit) }
+                        Button { choose(index, in: shown) } label: { ChoiceRow(choice: choice, lit: index == lit.index) }
                             .buttonStyle(.korePlain)
-                            .onHover { if $0 { lit = index } }
+                            .onContinuousHover { if case .active = $0, let row = lit.pointed(at: index) { lit = row } }
                             .accessibilityIdentifier("picker.row")
                             .accessibilityLabel(choice.title)
                             .accessibilityAddTraits(choice.picked ? .isSelected : [])
@@ -88,6 +88,8 @@ struct ChoicePicker: View {
             }
             .frame(maxHeight: 320)
             .fixedSize(horizontal: false, vertical: true)
+            // The arrow of a card above its value is a safe area, which a list scrolls under.
+            .clipped()
         }
         .panelWidth(width)
         .accessibilityIdentifier("picker")
@@ -109,7 +111,7 @@ struct ChoicePicker: View {
     }
 }
 
-private struct ChoiceRow: View {
+struct ChoiceRow: View {
     /// What a row holds besides its option's badge: the insets, the check and the gaps
     /// around the spacer (its own least length and the stack's two).
     static let besideBadge = 2 * MacTokens.space3 + 3 * MacTokens.space2 + checkSize
@@ -187,6 +189,59 @@ extension PickerChoice {
             rows.append(PickerChoice(id: "clear", title: "Clear", face: .icon("Close")) { set([]) })
         }
         return rows
+    }
+}
+
+extension PickerChoice {
+    /// A relation's notes: the linked ones checked and first, then the
+    /// newest of the field's type (or of the vault), then "Create" for a
+    /// title no note has, then Clear. A field of many links stays open.
+    @MainActor static func notes(_ query: String, type: String?, links: [String], many: Bool, store: VaultStore,
+                                 set: @escaping ([String]) -> Void) -> [PickerChoice] {
+        let kind = type.flatMap { $0.isEmpty ? nil : $0 }
+        let pool = kind.map { store.notes(ofType: $0) } ?? store.notes
+        // One type's notes are a short, known list; the vault's are not.
+        let limit = kind == nil ? 8 : 50
+        let link: (NoteSummary) -> String = { "[[\(NoteLink.name(of: $0))]]" }
+        func pick(_ note: NoteSummary) { set(many ? links + [link(note)] : [link(note)]) }
+
+        var rows = links.filter { query.isEmpty || NoteField.linkLabel($0).localizedStandardContains(query) }.map { held in
+            PickerChoice(id: "linked:" + held, title: NoteField.linkLabel(held), face: .icon("Note"), picked: true, keepsOpen: many) {
+                set(links.filter { $0 != held })
+            }
+        }
+        let found = newest(limit, of: pool) { note in
+            (query.isEmpty || note.matches(query) || note.displayTitle.localizedStandardContains(query))
+                && !links.contains { NoteLink.names($0, note) }
+        }
+        rows += found.map { note in
+            PickerChoice(id: "note:" + note.path, title: note.displayTitle, face: .icon("Note"),
+                         trailing: note.folder.isEmpty ? nil : note.folder, keepsOpen: many) { pick(note) }
+        }
+        if !query.isEmpty, !pool.contains(where: { $0.title.compare(query, options: .caseInsensitive) == .orderedSame }) {
+            let made = kind.flatMap { store.type($0) }
+            rows.append(PickerChoice(id: "new", title: made.map { "Create “\(query)” in #\($0.tag)" } ?? "Create note “\(query)”",
+                                     face: .icon("Plus"), keepsOpen: many) {
+                if let note = made.map({ store.newNote(of: $0, titled: query) }) ?? store.createLinkedNote(query) { pick(note) }
+            })
+        }
+        if !links.isEmpty, query.isEmpty {
+            rows.append(PickerChoice(id: "clear", title: "Clear", face: .icon("Close")) { set([]) })
+        }
+        return rows
+    }
+
+    /// The `limit` notes changed last among those that `fit`, without
+    /// sorting a whole vault at every key.
+    static func newest(_ limit: Int, of notes: [NoteSummary], fit: (NoteSummary) -> Bool) -> [NoteSummary] {
+        var kept: [NoteSummary] = []
+        for note in notes {
+            if kept.count == limit, note.modified <= kept[limit - 1].modified { continue }
+            guard fit(note) else { continue }
+            kept.insert(note, at: kept.firstIndex { $0.modified < note.modified } ?? kept.count)
+            if kept.count > limit { kept.removeLast() }
+        }
+        return kept
     }
 }
 

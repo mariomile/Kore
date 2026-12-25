@@ -19,7 +19,25 @@ final class VaultStore {
         byPath = index
         return index[path].map { notes[$0] }
     }
-    /// Bumped on every change to `notes`: lists derived from it (a sorted,
+    /// The daily notes, newest first. `notes` lists none: a day shows in its
+    /// folder and, pinned, on the Pinned shelf.
+    private(set) var days: [NoteSummary] = [] { didSet { notesVersion &+= 1 } }
+    /// Everything that lives in a folder: the notes, then the days.
+    var filed: FlattenSequence<[[NoteSummary]]> { [notes, days].joined() }
+    /// What the Pinned shelf lists, notes and days, in its order.
+    var pinned: [NoteSummary] { filed.filter(\.pinned).pinnedInOrder }
+    /// The day a daily note's path is for, or nil for any other note.
+    func dailyDate(of path: String) -> Date? { daily.date(of: path) }
+    /// How a pinned row reads: a day by its date and the sun (PinnedNoteGlyph), a note by its title.
+    func pinnedRow(_ note: NoteSummary) -> (day: Date?, icon: String, title: String) {
+        guard let day = dailyDate(of: note.path) else { return (nil, "Note", note.displayTitle) }
+        return (day, "Sun", DatePrefs.dayLabel(day))
+    }
+    /// Whether the listed note or the day at `path` is pinned; nil for a file no list holds.
+    func isPinned(note path: String) -> Bool? {
+        note(at: path)?.pinned ?? (daily.day(of: path) == nil ? nil : days.contains { $0.pinned && $0.path == path })
+    }
+    /// Bumped on every change to `notes` or `days`: lists derived from it (a sorted,
     /// filtered page) key their cache on this instead of redoing the work
     /// on every draw.
     private(set) var notesVersion = 0
@@ -39,7 +57,7 @@ final class VaultStore {
     /// All notes says so and offers Try again, as Kore's does.
     private(set) var loadFailed = false
     /// The vault's types (`tags/<name>.md` marked `kore: tag`), by name.
-    var types: [NoteType] = []
+    var types: [NoteType] = [] { didSet { typeCounts = nil } }
     /// Each note's member tags, folded: its types are the typed ones.
     var noteTags: [String: [String]] = [:] { didSet { typeCounts = nil } }
     /// How many notes carry each type, counted once per change of the list.
@@ -48,6 +66,8 @@ final class VaultStore {
     var pins: [VaultPin] = []
     /// The vault's live pages, by the name each gives itself.
     @ObservationIgnored let pages: LivePageShelf
+    /// The fields the person hid from the notes' properties.
+    var hiddenFields = HiddenNoteFields()
     /// When this device last opened each note (Tauri's `kore.noteOpens`):
     /// what the "Last opened" sort reads. A per-device view memory, so it
     /// lives in the app's defaults per vault and follows renames.
@@ -57,10 +77,17 @@ final class VaultStore {
     /// The `VaultEntry.id` this store shows: Kore Cloud is paired with one vault.
     @ObservationIgnored let vaultID: String
     /// Where the daily notes and templates are and what names a note.
-    @ObservationIgnored private lazy var layout = NoteLayout.load(root: vault.root)
-    var daily: DailyLayout { layout.daily }
+    @ObservationIgnored private lazy var layout = NoteLayout.load(root: vault.root) { didSet { layoutVersion &+= 1 } }
+    /// Bumped when the daily folder or format is read again, for the same caches.
+    private(set) var layoutVersion = 0
+    var daily: DailyLayout {
+        // The layout itself is not observed: this has a view that asks redraw.
+        _ = layoutVersion
+        return layout.daily
+    }
 
     /// Reads the daily folder and format again, after Settings changed them.
+    /// `load` then lists what became a day, or a note.
     func reloadDaily() { layout = NoteLayout.load(root: vault.root); revision += 1 }
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
@@ -69,6 +96,10 @@ final class VaultStore {
     /// covers more than can be named (a folder moved, an import): sync then
     /// looks at the whole vault.
     @ObservationIgnored var onLocalChange: (@MainActor ([String]?) -> Void)?
+
+    /// What another device or app took from its path, or may have: the Mac's
+    /// open pages follow what moved and leave what is gone.
+    @ObservationIgnored var onTakenAway: (@MainActor ([Departure]) -> Void)?
 
     init(vault: Vault, id: String) {
         self.vault = vault
@@ -115,12 +146,13 @@ final class VaultStore {
         }
         #endif
         await showStored()
-        let (listed, layout) = await Task.detached(priority: .utility) { [weak self] in
+        let (listed, days, layout) = await Task.detached(priority: .utility) { [weak self] in
             let notes = vault.listNotes { progress in Task { @MainActor in self?.heard(progress) } }
             // After the first read, which finds the daily notes' place.
-            return (notes, NoteLayout.load(root: vault.root))
+            return (notes, vault.days(), NoteLayout.load(root: vault.root))
         }.value
         notes = listed
+        self.days = days
         shapes = [:]
         self.layout = layout
         loadFailed = listed.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil
@@ -151,9 +183,11 @@ final class VaultStore {
     /// before a vault's first listing.
     func showStored() async {
         guard !loaded else { return }
+        reloadHiddenFields()
         let vault = self.vault
-        guard let stored = await Task.detached(priority: .userInitiated, operation: { vault.storedNotes() }).value, !loaded else { return }
+        guard let (stored, days) = await Task.detached(priority: .userInitiated, operation: { vault.storedNotes().map { ($0, vault.storedDays()) } }).value, !loaded else { return }
         notes = stored
+        self.days = days
         loaded = true
     }
 
@@ -180,20 +214,56 @@ final class VaultStore {
         guard !q.isEmpty else { searchResults = nil; return }
         searchTask = Task {
             Perf.shared.begin("search")
-            let found = await lookup(q, chips: chips)
-            guard !Task.isCancelled else { return }
-            searchResults = found
-            Perf.shared.end("search")
+            await lookup(q, chips: chips) { found in
+                searchResults = found
+                Perf.shared.end("search")
+            }
         }
+    }
+
+    /// A question a page asks the index: `show` gets what it holds now,
+    /// without waiting for notes still being read (a sync that brings many, a
+    /// long note just saved), and the full answer after them when that
+    /// differs; a failure to read them keeps the first. Never called once the task is cancelled.
+    private func answer<Found: Equatable>(_ ask: (_ waits: Bool) async -> Found, show: (Found) -> Void) async {
+        let isBehind = vault.index?.isBehind ?? false
+        let found = await ask(!isBehind)
+        guard !Task.isCancelled else { return }
+        show(found)
+        guard isBehind, await vault.index?.settled() == true, !Task.isCancelled else { return }
+        let settled = await ask(true)
+        guard !Task.isCancelled, settled != found else { return }
+        show(settled)
+    }
+
+    /// One search for a page that shows it, answered as `answer` does.
+    func lookup(_ query: String, chips: SearchFilters = SearchFilters(), show: ([NoteSummary]) -> Void) async {
+        await answer({ await lookup(query, chips: chips, waits: $0) }, show: show)
     }
 
     /// One search, without touching `searchResults`: the All notes list and
     /// the global search sheet each run their own.
-    func lookup(_ query: String, chips: SearchFilters = SearchFilters()) async -> [NoteSummary] {
-        let vault = self.vault, parsed = ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips)
+    func lookup(_ query: String, chips: SearchFilters = SearchFilters(), waits: Bool = true) async -> [NoteSummary] {
+        await results(of: ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips), waits: waits)
+    }
+
+    /// Every note that says `query` and has `folder` in its path, with the
+    /// words it says it with, by path: what a folder's own filter adds to
+    /// titles and first lines. `query` is plain words, as that filter always
+    /// took it: no `-word`, `#tag` or `is:`. A keystroke stops the one before it.
+    func words(saying query: String, under folder: String) async -> [String: String] {
+        cancelSearch()
+        var filters = SearchFilters()
+        if !folder.isEmpty { filters.paths = [folder + "/"] }
+        let found = await results(of: ParsedSearchQuery(text: query, filters: filters, filtered: !folder.isEmpty), limit: .max)
+        return Dictionary(found.map { ($0.path, $0.preview) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func results(of parsed: ParsedSearchQuery, limit: Int = 100, waits: Bool = true) async -> [NoteSummary] {
+        let vault = self.vault
         while !Task.isCancelled {
             // Nil when another page's keystroke stopped it: this one still wants its answer.
-            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed) }).value { return found }
+            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed, limit: limit, waits: waits) }).value { return found }
         }
         return []
     }
@@ -390,10 +460,15 @@ final class VaultStore {
             ?? NoteSummary(path: path, title: NoteNaming.stem(path), preview: "", modified: Date(), folder: Vault.folder(of: path))
     }
 
-    func backlinks(to note: NoteSummary) async -> [Backlink] {
+    /// The backlinks for a page that shows them, answered as `answer` does.
+    func backlinks(to note: NoteSummary, show: ([Backlink]) -> Void) async {
+        await answer({ await backlinks(to: note, waits: $0) }, show: show)
+    }
+
+    func backlinks(to note: NoteSummary, waits: Bool = true) async -> [Backlink] {
         Perf.shared.begin("backlinks_load")
         let vault = self.vault
-        let found = await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path) }.value
+        let found = await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path, waits: waits) }.value
         Perf.shared.end("backlinks_load")
         return found
     }
@@ -478,12 +553,14 @@ final class VaultStore {
     /// next (`pinned: <place>`), say the same.
     func showPinOrder(_ paths: [String]) {
         let places = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($1, Double($0)) })
-        notes = notes.map { note in
+        let placed = { (note: NoteSummary) -> NoteSummary in
             guard let place = places[note.path] else { return note }
             var note = note
             note.pinOrder = place
             return note
         }
+        notes = notes.map(placed)
+        days = days.map(placed)
     }
 
     // MARK: File actions (rename, move, delete)
@@ -505,10 +582,7 @@ final class VaultStore {
     }
 
     func place(of path: String, since: Int) -> String {
-        fileMoves.dropFirst(since).reduce(path) { at, move in
-            if at == move.from { return move.to }
-            return at.hasPrefix(move.from + "/") ? move.to + at.dropFirst(move.from.count) : at
-        }
+        fileMoves.dropFirst(since).reduce(path) { VaultPath.moved($0, from: $1.from, to: $1.to) }
     }
 
     /// The private links on their way to or from GitHub, one per note: kept
@@ -548,24 +622,50 @@ final class VaultStore {
         NotificationCenter.default.post(name: .koreRetireEditor, object: path, userInfo: ["revive": true])
     }
 
-    /// Renames a note and rewrites links to it. Returns its new summary.
-    func rename(_ note: NoteSummary, to title: String) async throws -> NoteSummary {
+    /// Renames a note, and the links to it. Returns its new summary.
+    /// `oldTitle` is the title it had, when a new one names the file.
+    func rename(_ note: NoteSummary, to title: String, oldTitle: String? = nil) async throws -> NoteSummary {
         moving.append(note.path)
         defer { moved(note.path) }
-        let result = try await taking(note.path) { try $0.rename(note.path, to: title) }
+        let result = try await taking(note.path) { try $0.rename(note.path, to: title, oldTitle: oldTitle) }
         if result.path == note.path { revive(note.path) }
         replace(note.path, with: result.path)
-        result.relinked.forEach(noteChangedOnDisk)
+        await relinked(result.relinked)
         return summary(at: result.path)
+    }
+
+    /// A title that changed from `old` and leaves the file's name as it is:
+    /// the links that went by the old one follow. False when they could not:
+    /// the title is not on disk, or the index is still being read.
+    @discardableResult
+    func followTitle(of path: String, from old: String) async -> Bool {
+        let vault = self.vault
+        guard await NoteWrites.shared.settled(vault.url(for: path)) else { return false }
+        let following = Task.detached(priority: .userInitiated) { try vault.followTitle(of: path, from: old) }
+        guard let changed = try? await following.value else { return false }
+        await relinked(changed)
+        return true
+    }
+
+    /// Links were rewritten in these notes and canvases: the list, sync and
+    /// whatever shows them take it in, however many they are.
+    func relinked(_ paths: [String]) async {
+        guard !paths.isEmpty else { return }
+        let notes = paths.filter(VaultPath.isNote)
+        await notesChangedOnDisk(notes, removed: [])
+        onLocalChange?(paths)
+        for path in notes { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: ["listed": true]) }
+        Vault.filesChanged(paths.filter { !VaultPath.isNote($0) })
     }
 
     func move(_ note: NoteSummary, toFolder folder: String) async throws -> NoteSummary {
         moving.append(note.path)
         defer { moved(note.path) }
-        let next = try await taking(note.path) { try $0.move(note.path, toFolder: folder) }
-        if next == note.path { revive(note.path) }
-        replace(note.path, with: next)
-        return summary(at: next)
+        let result = try await taking(note.path) { try $0.move(note.path, toFolder: folder) }
+        if result.path == note.path { revive(note.path) }
+        replace(note.path, with: result.path)
+        await relinked(result.relinked)
+        return summary(at: result.path)
     }
 
     /// Moves the note to the vault's trash. Returns where it went, for Undo.
@@ -581,7 +681,7 @@ final class VaultStore {
     /// A note left the vault (deleted here, or by sync): its row goes.
     func noteRemovedOnDisk(_ path: String) {
         vault.index?.wrote([path])
-        forgetShapes { $0 == path }
+        forget { $0 == path }
         notes.removeAll { $0.path == path }
         conflicts.removeAll { $0.path == path }
         noteTags[path] = nil
@@ -591,12 +691,17 @@ final class VaultStore {
         onLocalChange?([path])
     }
 
-    func restore(_ trashed: String, to path: String) async {
+    /// Puts a trashed note back. False when it can't go there: another note has its name now.
+    @discardableResult
+    func restore(_ trashed: String, to path: String) async -> Bool {
         let vault = self.vault
-        guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(trashed, to: path) }.value) != nil else { return }
+        guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(trashed, to: path) }.value) != nil else { return false }
         fileMoves.append((trashed, path))
         revive(path)
+        // A page still open on it (a day's) shows its text again.
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChangedOnDisk(path)
+        return true
     }
 
     func folders() async -> [String] {
@@ -605,15 +710,15 @@ final class VaultStore {
     }
 
     /// Renames or moves a folder: every note row under it follows, and the
-    /// notes whose `[[Folder/…]]` links were rewritten refresh.
+    /// notes whose links were rewritten refresh.
     func moveFolder(_ folder: String, to destination: String) async throws {
         moving.append(folder)
         defer { moved(folder) }
-        let relinked = try await taking(folder) { try $0.moveFolder(folder, to: destination) }
+        let changed = try await taking(folder) { try $0.moveFolder(folder, to: destination) }
         if folder == destination { revive(folder) }
         fileMoves.append((folder, destination))
         let prefix = folder + "/"
-        forgetShapes { $0.hasPrefix(prefix) }
+        forget { $0.hasPrefix(prefix) }
         var moved: [NoteSummary] = []
         notes = notes.map { note in
             guard note.path.hasPrefix(prefix) else { return note }
@@ -637,7 +742,10 @@ final class VaultStore {
                 await NoteSearchIndex.update(note)
             }
         }
-        relinked.forEach(noteChangedOnDisk)
+        await relinked(changed)
+        // Days that moved may be notes now, and the other way round.
+        if daily.folder == folder || daily.folder.hasPrefix(prefix) || folder.hasPrefix(daily.folder + "/")
+            || daily.folder == destination || destination.hasPrefix(daily.folder + "/") { await load() }
     }
 
     /// Moves a folder and the notes in it to the vault's trash.
@@ -649,7 +757,7 @@ final class VaultStore {
         fileMoves.append((folder, trashed))
         let prefix = folder + "/"
         let gone = notes.filter { $0.path.hasPrefix(prefix) }.map(\.path)
-        forgetShapes { $0.hasPrefix(prefix) }
+        forget { $0.hasPrefix(prefix) }
         notes.removeAll { $0.path.hasPrefix(prefix) }
         conflicts.removeAll { $0.path.hasPrefix(prefix) }
         revision += 1
@@ -667,7 +775,7 @@ final class VaultStore {
             next[new] = at
             saveOpens(next)
         }
-        forgetShapes { $0 == old }
+        forget { $0 == old }
         notes.removeAll { $0.path == old }
         conflicts.removeAll { $0.path == old }
         noteTags[old] = nil
@@ -756,29 +864,38 @@ final class VaultStore {
     }
 
     /// What sync wrote, in one step: the rows are read off the main thread and
-    /// the list changes once, however many notes came down.
-    func notesChangedOnDisk(_ changed: [String], removed: [String]) async {
+    /// the list changes once, however many notes came down. `row` is the
+    /// index's own; tests hold one back to change the list meanwhile.
+    func notesChangedOnDisk(_ changed: [String], removed: [String], row: @escaping @Sendable (Vault, String) -> (note: NoteSummary, tags: [String])? = { $0.indexed($1) }) async {
         let vault = self.vault
-        let read = await Task.detached(priority: .userInitiated) {
-            vault.index?.wrote(changed + removed)
-            return changed.compactMap { vault.indexed($0) }
-        }.value
         let gone = Set(removed).union(changed)
-        forgetShapes(where: gone.contains)
-        var next = notes.filter { !gone.contains($0.path) }
-        next.append(contentsOf: read.map(\.note))
-        next.sort { $0.modified > $1.modified }
+        await Task.detached(priority: .userInitiated) { vault.index?.wrote(changed + removed) }.value
+        var asked: Int, read: [(note: NoteSummary, tags: [String])], next: [NoteSummary], touchedDays: [NoteSummary]
+        // Merged off the main thread too, and again when the list changed
+        // meanwhile: the answer is older than it.
+        repeat {
+            asked = notesVersion
+            let listed = notes
+            (read, next, touchedDays) = await Task.detached(priority: .userInitiated) {
+                let read = changed.compactMap { row(vault, $0) }
+                return (read, listed.replacing(gone, with: read.map(\.note)), vault.days().filter { gone.contains($0.path) })
+            }.value
+        } while asked != notesVersion
+        let rows = read
+        forget(where: gone.contains)
         var tags = noteTags
         for path in gone { tags[path] = nil }
-        for (note, found) in read where !found.isEmpty { tags[note.path] = found }
+        for (note, found) in rows where !found.isEmpty { tags[note.path] = found }
         notes = next
+        // Only the days sync touched: another may have been saved here meanwhile.
+        if !touchedDays.isEmpty { days = (days + touchedDays).sorted { $0.modified > $1.modified } }
         noteTags = tags
         revision += 1
         if gone.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
         await loadConflicts()
         Task.detached(priority: .background) {
             for path in removed { await NoteSearchIndex.remove(path) }
-            for (note, _) in read { await NoteSearchIndex.update(note) }
+            for (note, _) in rows { await NoteSearchIndex.update(note) }
         }
         TodayWidgetSync.refresh(vault)
     }
@@ -796,10 +913,12 @@ final class VaultStore {
     @ObservationIgnored private var readings: [String: Task<Void, Never>] = [:]
 
     /// Notes gone from their path, or replaced there: whatever is saved at it
-    /// next is new, and a read still under way is no longer theirs.
-    private func forgetShapes(where gone: (String) -> Bool) {
+    /// next is new, a read still under way is no longer theirs, and a day
+    /// leaves the days.
+    private func forget(where gone: (String) -> Bool) {
         shapes = shapes.filter { !gone($0.key) }
         for path in readings.keys.filter(gone) { readings.removeValue(forKey: path)?.cancel() }
+        if days.contains(where: { gone($0.path) }) { days.removeAll { gone($0.path) } }
     }
 
     /// After a save: refresh the row and float it to the top, as Kore's list does.
@@ -824,8 +943,8 @@ final class VaultStore {
         }
     }
 
-    /// A saved note's row as it reads now, on top; none when it is no note of
-    /// the list (a daily note, a template, a type's definition). Typing words
+    /// A saved note's row as it reads now, on top of the notes or of the
+    /// days; none for a template or a type's definition. Typing words
     /// nothing else shows changes nothing here, so the lists and every kept
     /// tab stay as they are: the top row's time moves once a minute, the
     /// list's own precision.
@@ -834,27 +953,33 @@ final class VaultStore {
         // The Today widget shows more of the day than a row does.
         if path == layout.daily.path(for: Date()) { TodayWidgetSync.refresh(vault) }
         if shapes[path] == shape {
-            guard read.kind == .note else { return }
-            if let top = notes.first, top.path == path, top.modified.timeIntervalSinceNow > -60 { return }
+            guard read.kind == .note || read.kind == .daily else { return }
+            if let top = (read.kind == .daily ? days : notes).first, top.path == path, top.modified.timeIntervalSinceNow > -60 { return }
         }
         shapes[path] = shape
         revision += 1
 
-        var next = notes
-        next.removeAll { $0.path == path }
+        var row = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned, pinOrder: read.frontmatter.pin.order)
+        row.aliases = read.aliases
+        putOnTop(read.kind == .note ? row : nil, at: path, of: \.notes)
+        putOnTop(read.kind == .daily ? row : nil, at: path, of: \.days)
         var tags: [String]?
         if read.kind == .note {
-            var note = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned, pinOrder: read.frontmatter.pin.order)
-            note.aliases = read.aliases
-            next.insert(note, at: 0)
             let members = read.tags.filter(\.isMember).map(\.key)
             tags = members.isEmpty ? nil : members
-            Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
+            Task.detached(priority: .background) { [row] in await NoteSearchIndex.update(row) }
         }
-        if next != notes { notes = next }
         let known = conflicts.first { $0.path == path }
         let now = read.hasConflict ? ConflictedNote(path: path, title: read.title) : nil
         if known != now { conflicts = (conflicts.filter { $0.path != path } + [now].compactMap { $0 }).sorted { $0.path < $1.path } }
         if noteTags[path] != tags { noteTags[path] = tags }
+    }
+
+    /// `row` first in the list, in place of the one `path` had there. With no
+    /// row, a list that never held the path stays untouched.
+    private func putOnTop(_ row: NoteSummary?, at path: String, of list: ReferenceWritableKeyPath<VaultStore, [NoteSummary]>) {
+        let listed = self[keyPath: list]
+        guard row != nil || listed.contains(where: { $0.path == path }) else { return }
+        self[keyPath: list] = (row.map { [$0] } ?? []) + listed.filter { $0.path != path }
     }
 }

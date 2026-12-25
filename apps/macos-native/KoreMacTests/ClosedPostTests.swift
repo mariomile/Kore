@@ -125,6 +125,35 @@ import XCTest
         XCTAssertEqual(view.post(at: NSPoint(x: card.midX, y: card.minY + 12)), post)
     }
 
+    /// X's logo, top right on the card, is a button of its own on each of two
+    /// posts in a row, and is away while Done has its place.
+    func testTheLogoIsOnEachPost() throws {
+        let view = try editor()
+        for words in ["First", "Second"] {
+            let post = try XCTUnwrap(PostBlock.at(range(words, in: view).location, in: view.string as NSString))
+            let card = try XCTUnwrap(view.postCard(post))
+            // 28 across, 16 from the card's edge, in the middle of a byline 48 tall.
+            let center = NSPoint(x: card.maxX - 30, y: card.minY + MacBlock.postPad + 24)
+            XCTAssertEqual(view.postLogo(at: center), post)
+            XCTAssertNil(view.postLogo(at: NSPoint(x: center.x - 16, y: center.y)))
+            XCTAssertNil(view.postLogo(at: NSPoint(x: center.x, y: card.maxY - 8)))
+            view.hoverLogo(at: center)
+            XCTAssertEqual(view.toolTip, "Open on X")
+            view.hoverLogo(at: nil)
+            XCTAssertNil(view.toolTip)
+            view.editWords(ofPostAt: post.range.location)
+            XCTAssertNil(view.postLogo(at: center), "Done stands there")
+            view.postWords?.finish()
+        }
+    }
+
+    /// A post saved without its day has only the handle: "Post on X" is the
+    /// words of its link, not a day.
+    func testAPostWithoutItsDay() throws {
+        let line = "- **Ada** [@ada](https://x.com/ada) [Post on X](https://x.com/ada/status/2001) [[X posts]]"
+        XCTAssertNil(MacXByline(try XCTUnwrap(EditorSyntax.xBylineParts(line)), avatar: nil).date)
+    }
+
     func testAClickBetweenPostsMakesRoom() throws {
         try clickBetweenPosts(-MacBlock.outer)
     }
@@ -165,6 +194,44 @@ import XCTest
         view.deleteBackward(nil)
         XCTAssertEqual(view.string, Self.note)
         XCTAssertEqual(view.selectedRange(), range(Self.ada, in: view))
+    }
+
+    /// Words written on the page under a post, then deleted: Backspace gets
+    /// back to the post and the note is as it was, its empty lines and its
+    /// last newline too.
+    func testWordsUnderAPostDeletedLeaveTheNoteAsItWas() throws {
+        for after in ["", "\n", "\n\n- [ ] Call the harbour\n", "\n- [ ] Call the harbour\n", "\n\n\nBelow\n"] {
+            let view = try editor("Above\n\n\(Self.ada)\(after)"), before = view.string
+            let post = try XCTUnwrap(PostBlock.at(range("Ada", in: view).location, in: before as NSString))
+            func type(_ keys: String) { for key in keys { view.insertText(String(key), replacementRange: NSRange(location: NSNotFound, length: 0)) } }
+            func backspace(_ times: Int) { for _ in 0..<times { view.doCommand(by: #selector(NSResponder.deleteBackward(_:))) } }
+            for keys in ["", "Hi there"] {
+                view.writeUnder(post)
+                type(keys)
+                backspace(keys.count + 1)
+                XCTAssertEqual(view.string, before, "\(keys.debugDescription) typed, before \(after.debugDescription)")
+                XCTAssertEqual(view.selectedRange(), post.range, "the post is selected, before \(after.debugDescription)")
+            }
+            // Typed on the selected post, the words go under it: the same.
+            type("Hi")
+            backspace(3)
+            XCTAssertEqual(view.string, before, "typed on the post, before \(after.debugDescription)")
+        }
+    }
+
+    func testNothingIsSelectedWhileAPostsWordsAreOpen() throws {
+        let view = try editor(), post = range(Self.ada, in: view)
+        view.setSelectedRange(post)
+        view.editWords(ofPostAt: post.location)
+        XCTAssertEqual(view.selectedRange().length, 0, "AppKit would paint it grey under the card")
+        let field = try XCTUnwrap(view.postWords?.views.first as? PostWordsField)
+        field.insertText(" More.", replacementRange: field.selectedRange())
+        view.postWords?.finish()
+        let grown = NSRange(location: post.location, length: post.length + 6)
+        XCTAssertEqual(view.selectedRange(), grown, "the post is selected again, whole")
+        view.editWords(ofPostAt: post.location)
+        view.postWords?.finish()
+        XCTAssertEqual(view.selectedRange(), grown, "also when nothing changed")
     }
 
     func testEditTextChangesOnlyTheWords() throws {

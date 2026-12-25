@@ -33,8 +33,8 @@ final class ReplyTableTests: XCTestCase {
         XCTAssertEqual(read("| Type | Notes |\n|---|---:|\n| Bo", streaming: true).0,
                        .table(ReplyTable(header: ["Type", "Notes"], rows: [["Bo", ""]], sides: [.leading, .trailing])))
         XCTAssertEqual(read("| Tag | See |\n|---|---|\n| a | [[Atlas|At", streaming: true).0,
-                       .table(ReplyTable(header: ["Tag", "See"], rows: [["a", "[[Atlas|At"]], sides: [.leading, .leading])),
-                       "a link on its way stays in its cell")
+                       .table(ReplyTable(header: ["Tag", "See"], rows: [["a", "[[Atlas|At]]"]], sides: [.leading, .leading])),
+                       "a link on its way is that link already, in its cell")
         XCTAssertEqual(read("Type | Notes\n---|", streaming: true).0, .arriving, "without outer pipes")
         XCTAssertNil(read("| not a table |\nmore words", streaming: true).0)
     }

@@ -78,9 +78,16 @@ struct Bench {
         if UserDefaults.standard.bool(forKey: "KoreBenchPages") { await pages(); return }
         // `-KoreBenchFocus YES`: only the key actions and the media note
         // (backlinks), for ci/ab-compare.mjs's runs of two builds side by side.
+        // `-KoreBenchFocus store`: only the saves, the searches and a sync.
+        if UserDefaults.standard.string(forKey: "KoreBenchFocus") == "store" { return await storeWork(profiled: true) }
         if UserDefaults.standard.bool(forKey: "KoreBenchFocus") {
             await actions()
             await media()
+            return
+        }
+        // `-KoreBenchProfile YES`: only where the slow actions spend their time.
+        if UserDefaults.standard.bool(forKey: "KoreBenchProfile") {
+            await profileActions()
             return
         }
         let files = Self.markdown(in: store.vault.root)
@@ -135,6 +142,7 @@ struct Bench {
         await settingsScroll()
         await actions()
         await media()
+        await storeWork()
         // After the numbers (a sample pauses the app): where the main
         // thread's time goes after a save and in the list scroll.
         await profile(long)
@@ -215,11 +223,12 @@ struct Bench {
     /// done and undone six times under `sample`.
     private func profileActions() async {
         let session = session
-        let pairs: [(String, () -> Void, () -> Void)] = [
+        var pairs: [(String, () -> Void, () -> Void)] = [
             ("page all notes", { session.go(.allNotes) }, { session.go(.today) }),
             // A fresh tab each time: the page's first build, as the timed round sees it.
             ("page all notes first", { session.newTab(.allNotes) }, { session.closeActiveTab() }),
             ("page tasks first", { session.newTab(.tasks) }, { session.closeActiveTab() }),
+            ("page graph first", { session.newTab(.graph) }, { session.closeActiveTab() }),
             ("page tasks", { session.go(.tasks) }, { session.go(.today) }),
             ("sidebar", { session.showsSidebar = false }, { session.showsSidebar = true }),
             ("month", { session.showsMonth = true }, { session.showsMonth = false }),
@@ -229,7 +238,11 @@ struct Bench {
                 UserDefaults.standard.set(next, forKey: MacAppearance.accentKey)
                 MacAppearance.accentChanged()
             }, { session.showsSettings = false }),
+            ("split right", { session.split(.right) }, { session.closePane(session.tabs[session.active].focus) }),
         ]
+        if let collectionKey {
+            pairs.append(("collection first", { session.newTab(.type(collectionKey)) }, { session.closeActiveTab() }))
+        }
         session.go(.today); await settle()
         for (label, there, back) in pairs {
             let sampler = Self.startSample(seconds: 4)
@@ -359,6 +372,84 @@ struct Bench {
         }
         let saved = (try? String(contentsOf: store.vault.url(for: path), encoding: .utf8))?.contains(typed.trimmingCharacters(in: .whitespaces)) == true
         print("[kore-bench] typed into \(path) saved=\(saved)")
+    }
+
+    /// The store's own costs: a save with the vault's lists open in other
+    /// tabs, then with Tasks beside the note; ⌘K's first answer with the
+    /// vault quiet, then while 200 notes a sync wrote are read, and the main
+    /// thread's longest block in that sync. Uses only what older builds have
+    /// too: the A/B runs this file in both.
+    private mutating func storeWork(profiled: Bool = false) async {
+        let files = Self.markdown(in: store.vault.root).filter { !$0.path.hasPrefix("Media/") }.sorted { $0.size > $1.size }
+        guard files.count > 260 else { return }
+        let note = files[1].path, synced = files[50..<250].map(\.path)
+        let before = Set(session.tabs.map(\.id))
+        defer { for tab in session.tabs where !before.contains(tab.id) { session.close(tab.id) } }
+        for route in [MacRoute.allNotes, .tasks, .today] { session.newTab(route); await settle() }
+        session.newTab(.note(note)); await settle()
+        await typing(note, keystroke: "keptPagesKeystroke", save: "keptPagesSaveBlock")
+        if profiled { await profileSave(note, label: "save, kept pages") }
+        session.closeActiveTab(); await settle()
+        session.newTab(.tasks); await settle()
+        session.split(.right, route: .note(note)); await settle()
+        await typing(note, keystroke: "besideTasksKeystroke", save: "besideTasksSaveBlock")
+        if profiled { await profileSave(note, label: "save, Tasks beside") }
+        session.closeActiveTab(); await settle()
+
+        let store = store, vault = store.vault
+        for _ in 0..<5 {
+            // The answer alone, to tell its cost from the panel's.
+            let start = CACurrentMediaTime()
+            _ = await store.lookup("design")
+            record("lookupQuiet", (CACurrentMediaTime() - start) * 1000)
+            await quickSearch("searchQuiet")
+        }
+        for round in 0..<6 {
+            let line = "\nSynced.\n"
+            await Task.detached(priority: .userInitiated) {
+                for path in synced {
+                    guard let text = try? vault.read(path) else { continue }
+                    let next = round.isMultiple(of: 2) ? text + line : text.hasSuffix(line) ? String(text.dropLast(line.count)) : text
+                    try? next.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+                }
+            }.value
+            let sync = Task { await store.notesChangedOnDisk(synced, removed: []) }
+            // The sync tells the index first; the search is asked behind it.
+            try? await Task.sleep(for: .milliseconds(20))
+            if round < 3 {
+                await quickSearch("searchInSync")
+            } else {
+                record("syncBlock", await longestBlock(for: 3))
+            }
+            await sync.value
+            await settle()
+        }
+    }
+
+    /// ⌘K opened on a word: its own `search_results`, to the frame that has them.
+    private mutating func quickSearch(_ metric: String) async {
+        func last() -> Double? { Perf.shared.samples.last { $0.name == "search_results" }?.ms }
+        let before = last()
+        session.quickOpenSeed = "design"
+        session.showsQuickOpen = true
+        var waited = 0
+        while last() == before, waited < 10_000 { try? await Task.sleep(for: .milliseconds(5)); waited += 5 }
+        if let ms = last(), ms != before { record(metric, ms) }
+        session.showsQuickOpen = false
+        await settle()
+    }
+
+    /// Where the main thread's time goes in the save after a burst of typing.
+    private func profileSave(_ path: String, label: String) async {
+        let snippet = snippet(of: path)
+        guard let text = visibleTextViews().first(where: { $0.string.contains(snippet) }) else { return }
+        window.makeFirstResponder(text)
+        text.setSelectedRange(NSRange(location: (text.string as NSString).range(of: snippet).location, length: 0))
+        for character in "saved " {
+            text.insertText(String(character), replacementRange: text.selectedRange())
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        Self.printMain(await Self.sample(seconds: 3), label: label)
     }
 
     /// Long note scroll with the caret in it: three passes of 30 steps of
@@ -607,7 +698,7 @@ struct Bench {
             await settle()
             let t0 = CACurrentMediaTime()
             let bodies = IncomingBacklinks.bodies
-            PageFold.perform { session.backlinksOpen = true }
+            PageFold.perform(.foot) { session.backlinksOpen = true }
             await Task.yield()
             let t1 = CACurrentMediaTime()
             window.contentView?.layoutSubtreeIfNeeded()
@@ -740,7 +831,10 @@ struct Bench {
     private static func finish(_ sampler: (Process, URL)) async -> String {
         let process = sampler.0
         await Task.detached { process.waitUntilExit() }.value
-        return (try? String(contentsOf: sampler.1, encoding: .utf8)) ?? ""
+        // Read leniently: `sample` can cut a symbol inside a character, and a
+        // strict read of such a file gives nothing.
+        guard let data = try? Data(contentsOf: sampler.1) else { return "" }
+        return String(decoding: data, as: UTF8.self)
     }
 
     private static func sample(seconds: Int) async -> String { await finish(startSample(seconds: seconds)) }
@@ -751,7 +845,9 @@ struct Bench {
     private static func printMain(_ text: String, label: String, minimum: Int = 20) {
         print("[kore-sample] ==== \(label)")
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") }) else { print("[kore-sample] no main thread"); return }
+        // A main thread seen on more than one queue is headed
+        // "Main Thread   DispatchQueue_<multiple>", without the queue's name.
+        guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") || $0.contains(": Main Thread") }) else { print("[kore-sample] no main thread in \(text.utf8.count) bytes"); return }
         let noise = ["LayoutEngineBox", "UnaryLayout", "LayoutProxy", "_PaddingLayout", "_FlexFrameLayout", "_FrameLayout", "StackLayout",
                      "ViewLayoutEngine", "deduplicated", "protocol witness", "load address", "LayoutEngine.", "closure #1 in closure #1"]
         var shown = 0

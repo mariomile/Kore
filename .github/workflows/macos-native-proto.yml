@@ -128,7 +128,7 @@ jobs:
     name: mac (${{ needs.plan.outputs.scope }})
     needs: plan
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 120 || 90 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 150 || 90 }}
     defaults:
       run:
         working-directory: apps/macos-native

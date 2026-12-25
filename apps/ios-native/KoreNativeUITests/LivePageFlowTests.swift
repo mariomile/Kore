@@ -249,8 +249,7 @@ final class LivePageFlowTests: XCTestCase {
         shot("chat-corrected")
         card.tap()
         XCTAssertTrue(words("Harbour").waitForExistence(timeout: 20), "the card opens the page, with no question first")
-        func isLongestFirst() -> Bool { words("Orbit").frame.minY < words("Harbour").frame.minY }
-        wait("as it was corrected") { isLongestFirst() }
+        wait("as it was corrected") { isSaid("Orbit", over: "Harbour") }
         p(0.8)
         shot("chat-page")
 
@@ -269,7 +268,7 @@ final class LivePageFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Undone"].firstMatch.waitForExistence(timeout: 10))
         shot("chat-undone")
         app.buttons["Close"].firstMatch.tap()
-        wait("Undo puts the page back") { !isLongestFirst() }
+        wait("Undo puts the page back") { isSaid("Harbour", over: "Orbit") }
     }
 
     private func ask(_ text: String) {
@@ -280,10 +279,22 @@ final class LivePageFlowTests: XCTestCase {
         app.buttons["Send"].firstMatch.tap()
     }
 
+    /// Whether the page says `first` over `second`, read in one look: between
+    /// two it may be drawing itself again, with neither word there.
+    private func isSaid(_ first: String, over second: String) -> Bool {
+        func top(_ text: String, in part: any XCUIElementSnapshot) -> CGFloat? {
+            if part.label.contains(text) || part.title.contains(text) || (part.value as? String)?.contains(text) == true { return part.frame.minY }
+            return part.children.lazy.compactMap { top(text, in: $0) }.first
+        }
+        guard let page = try? app.webViews.firstMatch.snapshot(), let one = page.children.lazy.compactMap({ top(first, in: $0) }).first,
+              let other = page.children.lazy.compactMap({ top(second, in: $0) }).first else { return false }
+        return one < other
+    }
+
     private func wait(_ what: @autoclosure () -> String, _ isTrue: () -> Bool) {
         let end = Date(timeIntervalSinceNow: 20)
-        while !isTrue(), Date() < end { p(0.3) }
-        XCTAssertTrue(isTrue(), what())
+        while Date() < end { if isTrue() { return }; p(0.3) }
+        XCTFail(what())
     }
 
     func testAPageThatFailsKeepsWhatItDrewAndSaysSo() {

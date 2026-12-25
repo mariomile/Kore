@@ -242,9 +242,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         // An X post's lines draw as one card: an edit in it restyles it whole.
         if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
-        // A table's columns are as wide as its widest cells: its rows restyle together.
-        if touched.contains("|"), let table = EditorSyntax.table(text, text.lineRange(for: NSRange(location: lines.location, length: 0))) {
-            range = NSUnionRange(range, table.block)
+        // A table's columns are as wide as its widest cells: its rows restyle
+        // together, also when the edit made them a table or ended it.
+        for rows in EditorSyntax.pipeRows(touching: range, in: text) {
+            range = NSUnionRange(range, rows.range)
+            let last = text.lineRange(for: NSRange(location: NSMaxRange(rows.range) - 1, length: 0))
+            let wasTable = textStorage.attribute(.macTable, at: last.location, effectiveRange: nil) != nil
+            if rows.isTable != wasTable { settleLater(rows.range) }
         }
         if let moved = repaged(around: lines, touched: touched, in: text) {
             range = NSUnionRange(range, moved)
@@ -821,6 +825,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         guard !active else { muted(); return }
 
         guard !table.edges.isEmpty else { muted(); return }
+        // The columns fit the line to the point, and hidden marks still take a
+        // hair each: after an empty last column they would wrap to a row of
+        // their own, too low to see, and the caret at the row's end with them.
+        p.tailIndent = 0
+        s.addAttribute(.paragraphStyle, value: p, range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
         }

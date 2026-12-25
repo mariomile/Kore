@@ -140,6 +140,7 @@ struct ChatMenu: View {
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.bottom, Self.foot)
             }
+            .scrollIndicators(.never)
             .frame(height: min(432, height))
             .onChange(of: walked) { _, row in
                 guard let row else { return }

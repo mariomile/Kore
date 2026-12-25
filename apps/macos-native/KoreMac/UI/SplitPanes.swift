@@ -886,9 +886,9 @@ struct PaneLauncher: View {
             Perf.shared.begin("search_results")
             await store.lookup(q) { found in
                 // A second answer (notes were being read) keeps the row picked meanwhile.
-                let picked = highlight > 0 && results.indices.contains(highlight) ? results[highlight].path : nil
+                let picked = highlight.index > 0 && results.indices.contains(highlight.index) ? results[highlight.index].path : nil
                 results = Array(found.prefix(Self.shown))
-                highlight = picked.flatMap { path in results.firstIndex { $0.path == path } } ?? 0
+                highlight.light(picked.flatMap { path in results.firstIndex { $0.path == path } } ?? 0)
                 ActionSignpost.afterCommit { Perf.shared.end("search_results") }
             }
         }

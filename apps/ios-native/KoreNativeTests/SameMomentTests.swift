@@ -88,4 +88,47 @@ final class SameMomentTests: XCTestCase {
         let words = (0..<3).flatMap { writer in (0..<100).map { "line \(writer) \($0)" } }
         XCTAssertEqual(missing(words, in: try vault.read(note)), [])
     }
+
+    // MARK: Another app
+
+    /// Another app takes no turn: it writes as Kore is about to. Kore starts
+    /// again from its text, with every kind of write.
+    func testWhatAnotherAppWritesMeanwhileStays() throws {
+        let vault = try vault("phone"), note = "Day.md", file = vault.url(for: note)
+        let writes: [(name: String, write: (@escaping () -> Void) throws -> Void)] = [
+            ("change", { meanwhile in try vault.change(note) { meanwhile(); return ($0 ?? "") + "mine\n" } }),
+            ("edit", { meanwhile in try vault.edit(note) { meanwhile(); return $0 + "mine\n" } }),
+        ]
+        for (name, write) in writes {
+            try "One\n".write(to: file, atomically: true, encoding: .utf8)
+            var times = 0
+            try write {
+                times += 1
+                if times == 1 { try? "New\nOne\n".write(to: file, atomically: true, encoding: .utf8) }
+            }
+            XCTAssertEqual(try vault.read(note), "New\nOne\nmine\n", name)
+            XCTAssertEqual(times, 2, "\(name) starts again once")
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.root.path), [note], "nothing left beside it")
+    }
+
+    /// The same at any moment of a write: what the other app wrote is in the
+    /// note afterwards, two hundred times out of two hundred.
+    func testAnotherAppsTextIsNeverWrittenOver() throws {
+        let vault = try vault("phone"), note = "Day.md", file = vault.url(for: note)
+        let start = (0..<2000).map { "paragraph \($0)\n" }.joined()
+        var lost: [Int] = []
+        for round in 0..<200 {
+            try start.write(to: file, atomically: true, encoding: .utf8)
+            let other = DispatchGroup()
+            DispatchQueue.global(qos: .userInitiated).async(group: other) {
+                usleep(UInt32(round % 40) * 25)
+                try? ("other \(round)\n" + start).write(to: file, atomically: true, encoding: .utf8)
+            }
+            _ = try vault.saveEdit(start + "mine\n", to: note, base: start)
+            other.wait()
+            if try !vault.read(note).hasPrefix("other \(round)\n") { lost.append(round) }
+        }
+        XCTAssertEqual(lost, [])
+    }
 }

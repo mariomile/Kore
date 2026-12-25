@@ -206,7 +206,8 @@ extension CaptureInbox {
 
             let source = note.source(link, over: existing?.source, hasScreenshot: hasScreenshot, status: isPrivate ? .skipped : .pending,
                                      selectionHash: selectionHash, isPrivate: isPrivate)
-            try vault.change(note.notePath) { _ in source }
+            // Written in since it was read: the user's, so it stays.
+            try vault.change(note.notePath) { $0 == existing?.source ? source : nil }
             if let origin = PastedResources.origin(of: note.notePath, text: source) {
                 PastedResources.collect(link: link.url, from: origin, in: vault)
             }

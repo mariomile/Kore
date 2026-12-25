@@ -722,7 +722,7 @@ import XCTest
         func fence(_ words: String) -> String { "```embed\n<div>\(words)</div>\n```\n" }
         let long = fence("a widget with a good many words"), short = fence("one")
         let page = try page("# Widgets\n\n" + long + "\nAfter it.\n"), view = page.text
-        func cards() -> [NSView] { view.subviews.filter { $0 is MacHTMLEmbedCard && !$0.isHidden } }
+        func cards() -> [NSView] { view.subviews.filter { $0 is MacFrameCard && !$0.isHidden } }
         func change(_ old: String, to new: String) {
             let range = (view.string as NSString).range(of: old)
             guard view.shouldChangeText(in: range, replacementString: new) else { return XCTFail("the edit is let through") }

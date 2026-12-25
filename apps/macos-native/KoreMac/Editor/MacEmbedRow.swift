@@ -9,6 +9,7 @@ import WebKit
 struct MacEmbedNotice: View {
     let icon: String
     var eyebrow: String? = nil
+    var title: String? = nil
     let caption: String
     var show: (() -> Void)? = nil
     let edit: () -> Void
@@ -23,6 +24,7 @@ struct MacEmbedNotice: View {
                 if let eyebrow {
                     Text(eyebrow.uppercased()).font(MacTokens.meta.weight(.medium)).tracking(0.4).foregroundStyle(MacTokens.textMuted)
                 }
+                if let title { Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text).lineLimit(1) }
                 Text(caption).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -56,16 +58,17 @@ struct MacEmbedNotice: View {
     var isKept: Bool { get }
 }
 
-/// An ` ```embed ` of raw HTML: the row until Show, then the markup in a
-/// web view that cannot reach the app (no base URL, a non-persistent store:
-/// an opaque origin, as Tauri's frame without `allow-same-origin`). A link
-/// clicked in it opens in the browser; the markup's own scripts stay in the
-/// frame, as in Tauri's. Show holds for this card while its note is open: a
-/// note opened again asks again.
-final class MacHTMLEmbedCard: NSView, WKNavigationDelegate, MacKeptCard {
+/// An ` ```embed ` of raw HTML or a pasted `<iframe>`: the row until Show,
+/// then a web view that keeps nothing and cannot reach the app. The markup
+/// has no base URL: an opaque origin, as Tauri's frame without
+/// `allow-same-origin`. The iframe's page runs in a sandboxed frame of its
+/// own origin (`WebEmbedPage.frame`). A link clicked in either opens in the
+/// browser; their own scripts stay in the frame, as in Tauri's. Show holds
+/// for this card while its note is open: a note opened again asks again.
+final class MacFrameCard: NSView, WKNavigationDelegate, MacKeptCard {
     private let block: MacEmbedBlock
     private let edit: () -> Void
-    /// Show was pressed: the fence's line takes the frame's height.
+    /// Show was pressed: the card's line takes the frame's height.
     private let onShow: (CGFloat) -> Void
     private var content: NSView?
 
@@ -84,7 +87,7 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate, MacKeptCard {
 
     override var isFlipped: Bool { true }
 
-    /// The markup is running once shown.
+    /// The page is running once shown.
     var isKept: Bool { block.shown }
 
     override func layout() {
@@ -102,16 +105,26 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate, MacKeptCard {
         if let web = content as? MacSurfaceWebView { ink(web) }
     }
 
+    /// The iframe the card stands for; nil for raw HTML.
+    private var iframe: EmbedSyntax.Iframe? { if case .page(let frame) = block.kind { frame } else { nil } }
+
     private func showRow() {
-        let row = MacEmbedNotice(icon: "Layers", eyebrow: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.",
-                                 show: { [weak self] in self?.show() }, edit: edit)
-        place(NSHostingView(rootView: row))
+        let show: () -> Void = { [weak self] in self?.show() }
+        if let iframe {
+            let row = MacEmbedNotice(icon: "Globe", title: iframe.name, caption: "Embedded page. Nothing loads until you open it.", show: show, edit: edit)
+            place(NSHostingView(rootView: row.contextMenu {
+                Button("Open in browser") { if let url = URL(string: iframe.url) { NSWorkspace.shared.open(url) } }
+            }))
+        } else {
+            place(NSHostingView(rootView: MacEmbedNotice(icon: "Layers", eyebrow: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", show: show, edit: edit)))
+        }
     }
 
     private func show() {
         block.show()
         showFrame()
-        onShow(MacEmbedBlock.htmlFrameHeight)
+        // An iframe without a height of its own is 16:9 (iframe-embed.ts).
+        onShow(iframe.map { $0.height ?? (bounds.width * 9 / 16).rounded() } ?? MacEmbedBlock.htmlFrameHeight)
     }
 
     private func showFrame() {
@@ -122,10 +135,14 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate, MacKeptCard {
         web.wantsLayer = true
         web.layer?.cornerRadius = MacTokens.radiusXl
         web.layer?.masksToBounds = true
-        web.setAccessibilityLabel("HTML embed")
+        web.setAccessibilityLabel(iframe?.name ?? "HTML embed")
         place(web)
         web.takeSurface(css(.surface), under: MacTokens.ns(.surface))
-        web.loadHTMLString(WebEmbedPage.html(block.body, fontSize: MacMarkdownStyler.bodySize, text: css(.text)), baseURL: nil)
+        if let iframe {
+            web.loadHTMLString(WebEmbedPage.frame(url: iframe.url, title: iframe.name), baseURL: WebEmbedPage.videoOrigin)
+        } else {
+            web.loadHTMLString(WebEmbedPage.html(block.body, fontSize: MacMarkdownStyler.bodySize, text: css(.text)), baseURL: nil)
+        }
     }
 
     private func place(_ view: NSView) {

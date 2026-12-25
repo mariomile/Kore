@@ -355,6 +355,7 @@ struct MenuRow: View {
             .opacity(enabled ? 1 : 0.5)
         }
         .buttonStyle(.korePlain)
+        .rowFocusRing()
         .onPointer { hovering = $0 }
     }
 }

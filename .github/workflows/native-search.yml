@@ -164,7 +164,7 @@ jobs:
           for scheme in light dark; do
             if [ $scheme = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null || true; fi
             rm -rf "e2e-$scheme.xcresult"
-            TEST_RUNNER_KORE_UITEST_RANK_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
               -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests/SearchFlowUITests \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
               -resultBundlePath "e2e-$scheme.xcresult" \

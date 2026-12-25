@@ -257,6 +257,19 @@ final class LivePageDoorTests: XCTestCase {
         XCTAssertEqual(try mentions(vault, door), [:])
     }
 
+    /// The words Kore keeps beside a photo or a PDF say what is in it, and a
+    /// private note may be the one that uses it.
+    func testTheWordsKeptBesideAFileAreNoNote() throws {
+        let vault = try PageVault([
+            "Clients/One.md": "# One\n",
+            "Clients/Files/scan.pdf.kore.md": "---\nkoreAsset: true\n---\nAda Ferri signed the lease.\n",
+            "Clients/Secret.md": "---\nprivate: true\n---\n![[scan.pdf]]\n",
+        ])
+        let door = vault.door(types: ["person"], folders: ["Clients"], daily: false)
+        XCTAssertEqual(try door.notes(.init(which: .folder("Clients"))).items.map(\.title), ["One"])
+        XCTAssertEqual(refusal { _ = try door.opens("Clients/Files/scan.pdf.kore.md") }, .outside("this note"))
+    }
+
     func testAMissingTypeOrFolderIsNamed() throws {
         let vault = try PageVault(["People/Ada Ferri.md": PageVault.person("Ada Ferri"), "tags/type/client.md": "---\nkore: tag\n---\n"])
         let door = vault.door(types: ["person", "customer", "client"], folders: ["Gone"], daily: false)

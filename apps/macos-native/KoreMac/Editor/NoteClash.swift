@@ -20,11 +20,37 @@ struct ClashBanner: View {
     let answer: (ClashAnswer) -> Void
 
     var body: some View {
-        NoticeBar(title: "The same lines changed somewhere else", detail: "Yours is saved. Pick what to keep.") {
-            NoticeButton(title: "Keep mine") { answer(.mine) }
-            NoticeButton(title: "Load theirs") { answer(.theirs) }
-            NoticeButton(title: "Keep both") { answer(.both) }
+        HStack(spacing: MacTokens.space3) {
+            KoreIcon(name: "Info", size: 16).foregroundStyle(MacTokens.accent)
+            Text("The same lines changed somewhere else. Yours is saved; pick what to keep.")
+                .font(MacTokens.font(MacTokens.textSm, .medium))
+                .foregroundStyle(MacTokens.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: MacTokens.space2)
+            choice("Keep mine", .mine)
+            choice("Load theirs", .theirs)
+            choice("Keep both", .both)
         }
+        .padding(.horizontal, MacTokens.space4)
+        .padding(.vertical, MacTokens.space3)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
+        .frame(maxWidth: 720)
+        .padding(MacTokens.space4)
+        .transition(.offset(y: MacTokens.space6).combined(with: .opacity))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("note-clash")
+    }
+
+    private func choice(_ title: String, _ value: ClashAnswer) -> some View {
+        Button { withAnimation(MacTokens.snappy) { answer(value) } } label: {
+            Text(title)
+                .font(MacTokens.font(MacTokens.textSm, .semibold))
+                .foregroundStyle(MacTokens.text)
+                .lineLimit(1)
+                .padding(.horizontal, MacTokens.space3)
+                .frame(height: 28)
+                .background(Capsule().fill(MacTokens.surface))
+        }
+        .buttonStyle(.korePlain)
     }
 }

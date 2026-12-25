@@ -10,15 +10,18 @@ import UIKit
 /// on screen, and TextKit 2 sets the paragraphs above the screen in place of
 /// its guess as the page scrolls. The tint stayed where the words had been:
 /// above them after a selection, sliding down the page while scrolling
-/// (Mario's daily, 2026-12-20). After each layout pass the selection's two
-/// ends are measured again, and when the words moved UIKit draws it anew.
+/// (Mario's daily, 2026-12-20). It also lit only the screen the selection was
+/// made on: everything selected went dark as the page scrolled (2026-12-25).
+/// After each layout pass the lit part's two ends are measured again, and when
+/// the words moved, or the screen nears its end, UIKit draws it anew.
 /// UIKit's caret is left behind the same way, so it follows too, unless the
 /// gliding one draws in its place.
 @MainActor
 final class SelectionDisplay {
     private weak var view: NoteTextView?
-    /// Where the selection's two ends were when UIKit last drew it.
-    private var drawnAt: (start: CGRect, end: CGRect)?
+    /// What UIKit last drew: the selection, the part of it near the screen,
+    /// and where that part's two ends were.
+    private var drawn: (whole: NSRange, part: NSRange, start: CGRect, end: CGRect)?
     /// The selection changed: the restyle that follows it (the caret's old
     /// and new lines) moves the words after UIKit asked where they are.
     private var changed = false
@@ -48,24 +51,75 @@ final class SelectionDisplay {
         return true
     }
 
+    /// Masks UIKit's tint and handles out while a ring stands for the
+    /// selection (a post selected whole), or shows them again.
+    func maskSelection(_ masked: Bool) {
+        guard masked || selectionMasked, let display else { return }
+        selectionMasked = masked
+        for part in [display.highlightView as UIView] + display.handleViews.map({ $0 as UIView }) where masked != (part.layer.mask != nil) {
+            part.layer.mask = masked ? CALayer() : nil
+        }
+    }
+
+    private var selectionMasked = false
+
     /// After a layout pass: a selection or caret whose words moved since
     /// UIKit drew it is drawn again where they are.
     func follow() {
         guard let view, view.isFirstResponder, let range = view.selectedTextRange,
               !range.isEmpty || view.smoothCaret == nil else {
-            drawnAt = nil
+            drawn = nil
             if Self.isTested { probe.removeFromSuperview() }
             return
         }
-        let start = view.caretRect(for: range.start)
-        let now = (start, range.isEmpty ? start : view.caretRect(for: range.end))
-        if changed || drawnAt.map({ !Self.same($0.start, now.0) || !Self.same($0.end, now.1) }) == true {
+        let whole = view.characters(of: range), last = drawn
+        // What is on screen decides which part is lit.
+        if whole.length > Self.room, view.viewportLags { view.layOutShown() }
+        let part = keeps(whole) ?? near(whole, margin: Self.reach)
+        let ends = self.ends(of: part)
+        drawn = (whole, part, ends.start, ends.end)
+        let moved = last.map { $0.part != part || !Self.same($0.start, ends.start) || !Self.same($0.end, ends.end) }
+        if changed || moved ?? (part != whole) {
             redraw()
         }
         changed = false
-        drawnAt = now
         guard Self.isTested else { return }
         if range.isEmpty { probe.removeFromSuperview() } else { report(range) }
+    }
+
+    /// How many characters past the screen are lit on each side, and how near
+    /// the screen may come to their end: redrawn every screenful or so, not
+    /// at each line that comes in.
+    private static let reach = 1200, room = 300
+
+    /// The part of the selection `whole` that UIKit draws.
+    func part(of whole: NSRange) -> NSRange {
+        if let drawn, drawn.whole == whole { return drawn.part }
+        return near(whole, margin: Self.reach)
+    }
+
+    /// The part drawn last, while the selection is the same and every line of
+    /// it on screen is well inside.
+    private func keeps(_ whole: NSRange) -> NSRange? {
+        guard !changed, let drawn, drawn.whole == whole else { return nil }
+        let shown = near(whole, margin: Self.room)
+        return shown.length == 0 || NSIntersectionRange(shown, drawn.part) == shown ? drawn.part : nil
+    }
+
+    /// The whole lines of `whole` on screen and `margin` characters past it;
+    /// empty when the selection is far from the screen.
+    private func near(_ whole: NSRange, margin: Int) -> NSRange {
+        guard let view, whole.length > margin, let shown = view.textOnScreen(around: margin) else { return whole }
+        let lines = (view.textStorage.string as NSString).lineRange(for: shown)
+        let part = NSIntersectionRange(lines, whole)
+        return part.length > 0 ? part : NSRange(location: whole.location, length: 0)
+    }
+
+    private func ends(of part: NSRange) -> (start: CGRect, end: CGRect) {
+        guard let view, let from = view.position(from: view.beginningOfDocument, offset: part.location),
+              let to = view.position(from: from, offset: part.length) else { return (.null, .null) }
+        let start = view.caretRect(for: from)
+        return (start, part.length == 0 ? start : view.caretRect(for: to))
     }
 
     /// The selection changed: drawn again after the next layout pass, once
@@ -102,21 +156,26 @@ final class SelectionDisplay {
 
     /// `drawn` is the top-left of the tint UIKit shows, `words` the top-left
     /// of the selected words' first line, `caret` where the caret stands at
-    /// the selection's start, all in the text view's coordinates; the
-    /// probe's frame is the words' first line on screen.
+    /// the selection's start, all in the text view's coordinates, `length`
+    /// how many characters it holds, `lit` the top and foot of the whole tint on
+    /// the screen; the probe's frame is the words' first line on screen.
     private func report(_ range: UITextRange) {
         guard let view else { return }
         let words = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1 }.first ?? view.caretRect(for: range.start)
-        var drawn = "none"
-        if let highlight = display?.highlightView,
-           let first = highlight.selectionRects.map(\.rect).filter({ $0.width > 1 }).first {
-            let rect = highlight.convert(first, to: view)
-            drawn = String(format: "%.1f,%.1f", rect.minX, rect.minY)
+        var drawn = "none", lit = CGRect.zero
+        if let highlight = display?.highlightView {
+            let rects = highlight.selectionRects.map(\.rect).filter { $0.width > 1 }
+            if let first = rects.first {
+                let rect = highlight.convert(first, to: view)
+                drawn = String(format: "%.1f,%.1f", rect.minX, rect.minY)
+                lit = highlight.convert(rects.reduce(first) { $0.union($1) }, to: nil)
+            }
         }
         if probe.superview !== view { view.addSubview(probe) }
         probe.frame = words
         let caret = view.caretRect(for: range.start)
-        probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f caret=%.1f,%.1f", words.minX, words.minY, caret.minX, caret.minY)
+        let length = view.offset(from: range.start, to: range.end)
+        probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f caret=%.1f,%.1f length=%d lit=%.1f,%.1f", words.minX, words.minY, caret.minX, caret.minY, length, lit.minY, lit.maxY)
     }
 }
 

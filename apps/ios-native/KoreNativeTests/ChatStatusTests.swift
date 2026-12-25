@@ -32,6 +32,13 @@ final class ChatStatusTests: XCTestCase {
         XCTAssertEqual(progress.next(said: progress.begun), .writing)
     }
 
+    /// Out of Kore, a locked screen included, no note is named.
+    func testNamesNoNoteOutsideKore() {
+        let nows: [ChatNow] = [.thinking, .writing, .reconnecting, .using("read_notes", notes: ["Salary.md"]), .using("edit_note", notes: ["Salary.md"]),
+                               .using("mcp__linear__list", notes: [])]
+        XCTAssertEqual(nows.map(\.outside), ["Thinking", "Writing the answer", "Reconnecting", "Reading your notes", "Updating a note", "Using linear"])
+    }
+
     /// The cloud models name a tool while its input is still being written, and
     /// it begins once the whole answer is in: the line says each tool once.
     func testACallIsNotSaidAgainWhenItRuns() {

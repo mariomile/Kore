@@ -33,22 +33,14 @@ enum KoreAppCloud {
 
     private static let account = "kore-cloud"
 
-    /// Harness only, `-KoreDemoKoreCloudOwner YES`: this Mac made the test
-    /// Cloud of `CloudAccess.demo`. Kept nowhere.
-    private static var demo: Owner? {
-        guard UserDefaults.standard.bool(forKey: "KoreDemoKoreCloudOwner"), let cloud = CloudAccess.demo else { return nil }
-        return Owner(url: cloud.url, ownerKey: "owner", accountId: "demo", workerName: "kore-cloud", vaultRoot: "", token: nil)
-    }
-
     /// This app or Kore keeps a Kore Cloud on this Mac. Reads the entry's
     /// attributes only, so macOS asks nothing until Connect.
-    static var available: Bool { demo != nil || Keychain.exists(account) }
+    static var available: Bool { Keychain.exists(account) }
 
     /// The owner entry. Kore's is copied over the first time (macOS asks
     /// once whether this app may read it), then this app reads its own.
     static func owner() -> Owner? {
-        if let demo { return demo }
-        return Keychain.string(account).flatMap { try? JSONDecoder().decode(Owner.self, from: Data($0.utf8)) }
+        Keychain.string(account).flatMap { try? JSONDecoder().decode(Owner.self, from: Data($0.utf8)) }
     }
 
     /// Kept in this app's own keychain items (Chat/Keychain.swift).
@@ -103,26 +95,10 @@ enum KoreAppCloud {
         guard (200..<300).contains(status) else { throw Problem.refused(status) }
     }
 
-    /// Tells the Worker the account's Workers plan (`PUT /storage/plan`,
-    /// owner key), which sets the space meter's cap on every device.
-    static func setPlan(_ plan: CloudPlan, _ owner: Owner) async throws {
-        let (_, status) = try await send("PUT", "/storage/plan", owner, json: ["plan": plan.rawValue])
-        guard (200..<300).contains(status) else { throw Problem.refused(status) }
-    }
-
-    /// Whether Kore Cloud takes `owner`'s key.
-    static func accepts(_ owner: Owner) async -> Bool {
-        (try? await send("GET", "/devices", owner))?.1 == 200
-    }
-
-    private static func send(_ method: String, _ path: String, _ owner: Owner, json: [String: String]? = nil) async throws -> (Data, Int) {
+    private static func send(_ method: String, _ path: String, _ owner: Owner) async throws -> (Data, Int) {
         guard let url = URL(string: owner.url + path) else { throw Problem.none }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.httpMethod = method
-        if let json {
-            request.httpBody = try JSONSerialization.data(withJSONObject: json)
-            request.setValue("application/json", forHTTPHeaderField: "content-type")
-        }
         request.setValue("Bearer \(owner.ownerKey)", forHTTPHeaderField: "authorization")
         request.setValue(CloudClient.clientName, forHTTPHeaderField: "x-kore-client")
         let (data, response) = try await URLSession.shared.data(for: request)

@@ -30,7 +30,11 @@ final class TaskEmbedFlowTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Tasks"].firstMatch.waitForExistence(timeout: 15))
         app.buttons["Tasks"].firstMatch.tap()
-        let all = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'All'")).firstMatch
+        // The All view's chip is past the screen's edge, and Notes has an "All notes" of its own.
+        let projects = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Projects'")).firstMatch
+        XCTAssertTrue(projects.waitForExistence(timeout: 10), "the views")
+        projects.swipeLeft()
+        let all = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'All' AND NOT label BEGINSWITH 'All notes'")).firstMatch
         XCTAssertTrue(all.waitForExistence(timeout: 10), "the All view")
         all.tap()
 

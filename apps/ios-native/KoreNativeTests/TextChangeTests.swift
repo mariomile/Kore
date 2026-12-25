@@ -19,6 +19,15 @@ final class TextChangeTests: XCTestCase {
         XCTAssertEqual(caret("one|", now: ""), "|")
     }
 
+    /// The same lines, each set in: a place's line is found by its count.
+    func testALineIsFoundOnceEveryLineSteps() {
+        let old = "- a\n- bcd\nend" as NSString, new = "  - a\n  - bcd\nend" as NSString
+        for (offset, start) in [(0, 0), (3, 0), (4, 6), (8, 6), (10, 14), (13, 14)] {
+            XCTAssertEqual(new.lineStart(old.lineIndex(at: offset)), start, "\(offset)")
+        }
+        XCTAssertEqual(("  a\n" as NSString).lineStart(("a\n" as NSString).lineIndex(at: 2)), 4, "past the last newline")
+    }
+
     /// Every place of every short text, changed into every other: always
     /// where a caret can stand.
     func testTheCaretNeverLandsInsideACharacter() {

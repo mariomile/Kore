@@ -12,7 +12,8 @@ that starts with `a` comes from ChatGPT, any other from an app that only calls
 itself ChatGPT. The page's number is 47.
 
 Every note has one earlier version, by Claude; one note was deleted. A key that
-starts with `obsidian` has the layout of a Mac's vault kept in Obsidian.
+starts with `obsidian` has the layout of a Mac's vault kept in Obsidian; a
+layout a Mac sends is kept and given back.
 """
 import http.server, json, re, sys, threading, urllib.parse
 
@@ -62,6 +63,11 @@ class Cloud(http.server.BaseHTTPRequestHandler):
             if self.command == "DELETE" and path.startswith("/agents/"):
                 mine["agents"] = [agent for agent in mine["agents"] if agent["id"] != path.removeprefix("/agents/")]
                 return self.answer(204)
+            if call == ("PUT", "/sync/layout"):
+                mine["layout"] = json.loads(raw)["layout"]
+                return self.answer(204)
+            if call == ("GET", "/sync/layout") and "layout" in mine:
+                return self.answer(200, {"layout": mine["layout"]})
             request = re.fullmatch(r"/approvals/([0-9a-f]+)", path)
             if request:
                 return self.approval(mine, request[1], json.loads(raw or b"{}"))

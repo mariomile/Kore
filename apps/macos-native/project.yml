@@ -95,6 +95,8 @@ targets:
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NoteHeading.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
@@ -148,6 +150,8 @@ targets:
         group: Shared
       # Apple Contacts in the [[ suggestions (Tauri's link menu).
       - path: ../ios-native/KoreNative/UI/ContactSuggestions.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/AppleContacts.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/BasePage.swift
         group: Shared

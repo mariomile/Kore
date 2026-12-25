@@ -60,13 +60,6 @@ struct AudioMemoIdentity: Equatable, Sendable {
 enum AudioMemoText {
     static let memosTitle = "Audio memos"
 
-    /// `wikiLinkSafe`: no brackets, pipes or line breaks in a link label.
-    static func wikiLinkSafe(_ text: String) -> String {
-        text.replacingOccurrences(of: #"[\[\]|\r\n]"#, with: " ", options: .regularExpression)
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-    }
-
     /// The transcript note (`transcriptionNote`): the alias lets the daily
     /// link `[[base|Title]]` resolve, and keep resolving after a rename.
     static func note(_ memo: AudioMemoIdentity, audioPath: String, title: String, body: String) -> String {
@@ -77,9 +70,9 @@ enum AudioMemoText {
     /// text: the list of an existing section (a plain `## Audio memos`
     /// heading is upgraded to the link), or a new section at the end.
     static func addBacklink(to source: String, memo: AudioMemoIdentity, title: String, targetTitle: String) -> String {
-        let label = wikiLinkSafe(title).isEmpty ? memo.title : wikiLinkSafe(title)
+        let label = LinkText.label(title).isEmpty ? memo.title : LinkText.label(title)
         let entry = "- [[\(memo.base)|\(label)]]"
-        let safeTarget = wikiLinkSafe(targetTitle)
+        let safeTarget = LinkText.label(targetTitle)
         let escapedTarget = NSRegularExpression.escapedPattern(for: safeTarget)
         var lines = source.components(separatedBy: "\n")
         let isHeading: (String) -> Bool = { $0.range(of: #"^#{1,2}\s"#, options: .regularExpression) != nil }
@@ -148,7 +141,7 @@ enum AudioMemoEnrichment {
     }
 
     static func normalizedTitle(_ candidate: String) -> String? {
-        var safe = AudioMemoText.wikiLinkSafe(firstContentLine(candidate))
+        var safe = LinkText.label(firstContentLine(candidate))
         while let last = safe.last, ".!?".contains(last) { safe.removeLast() }
         let clipped = clipAtWordBoundary(safe.trimmingCharacters(in: .whitespaces), maxTitleChars)
         return clipped.isEmpty ? nil : clipped

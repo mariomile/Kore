@@ -1540,7 +1540,7 @@ final class MacNoteTextView: NSTextView {
             for pasted in files {
                 guard let path = saveFile?(pasted.data, pasted.name, pasted.ownName) else { continue }
                 let destination = path.replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
-                let label = PastedResources.wikiLinkSafe(pasted.name).replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
+                let label = LinkText.label(pasted.name)
                 links.append(PastedResources.Kind.of(file: pasted.name) == .image ? "![](\(destination))" : "[\(label)](\(destination))")
             }
             guard !links.isEmpty else { NSSound.beep(); return true }

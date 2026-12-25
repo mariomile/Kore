@@ -85,3 +85,9 @@ struct AppleEngine: ChatEngine {
         AsyncThrowingStream { $0.finish(throwing: ChatError.noKey) }
     }
 }
+
+/// Linux has no address book.
+extension ContactSuggestions {
+    static var readable: Bool { false }
+    static func matches(_ query: String, limit: Int = 3) -> [Match] { [] }
+}

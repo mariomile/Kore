@@ -1101,7 +1101,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 s.addAttributes(Self.hidden, range: marker)
                 s.addAttribute(.paragraphStyle, value: paragraph(after: MacTokens.space3), range: content)
             }
-        } else if Self.headingLevel(raw) != nil {
+        } else if BlockModel.headingLevel(raw) != nil {
             s.addAttribute(.paragraphStyle, value: paragraph(after: MacTokens.space3), range: content)
         }
         let size = (Self.bodySize * 1.5).rounded()
@@ -1386,7 +1386,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // Headings.
-        if let level = Self.headingLevel(raw) {
+        if let level = BlockModel.headingLevel(raw) {
             let markerLength = level + 1
             let isTitle = titleFromFirstHeading && level == 1 && line.location == Self.titleLine(text, after: frontmatter)?.location
             let size: CGFloat = ((isTitle ? MacTokens.textSubject : [MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1]) * MacAppearance.textScale).rounded()
@@ -1836,13 +1836,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var end = NSMaxRange(line)
         while end > line.location, [10, 13].contains(text.character(at: end - 1)) { end -= 1 }
         return NSRange(location: line.location, length: end - line.location)
-    }
-
-    static func headingLevel(_ raw: String) -> Int? {
-        var level = 0
-        for c in raw { if c == "#" { level += 1 } else { break } }
-        guard (1...6).contains(level), raw.count > level, raw[raw.index(raw.startIndex, offsetBy: level)] == " " else { return nil }
-        return level
     }
 
     /// A divider line's height: the hairline sits in its middle.

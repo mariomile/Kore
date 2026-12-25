@@ -41,7 +41,14 @@ enum BlockModel {
 
     static func isItem(_ line: String) -> Bool { line.range(of: listPattern, options: .regularExpression) != nil }
     static func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    static func isHeading(_ line: String) -> Bool { line.range(of: #"^#{1,6} "#, options: .regularExpression) != nil }
+    static func isHeading(_ line: String) -> Bool { headingLevel(line) != nil }
+
+    /// 1 to 6 for a heading: that many `#`, then a space.
+    static func headingLevel(_ line: String) -> Int? {
+        let level = line.prefix { $0 == "#" }.count
+        guard (1...6).contains(level), line.dropFirst(level).first == " " else { return nil }
+        return level
+    }
 
     /// The line holding `caret`; an empty range at the end on the empty
     /// last line after a final newline (lineRange would give the line above).

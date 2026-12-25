@@ -1342,7 +1342,7 @@ final class NoteTextView: HistoryTextView {
     // MARK: Outline
 
     /// The note's section headings, read again when nobody is typing.
-    var sections: [OutlineEntry]?
+    var sections: [NoteHeading]?
 
     /// Told the name of the section on screen at every step of a scroll and as
     /// the note takes or leaves the caret; nil for none: the note has no

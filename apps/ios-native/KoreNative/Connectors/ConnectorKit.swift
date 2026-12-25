@@ -346,14 +346,9 @@ enum DailyLinks {
 
     private static func fold(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
 
-    static func wikiLinkSafe(_ text: String) -> String {
-        text.replacingOccurrences(of: #"[\[\]|\r\n]"#, with: " ", options: .regularExpression)
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-    }
-
     /// The list line for `entry`, without the bullet.
     static func line(_ entry: DailyLinkEntry) -> String {
-        let safe = wikiLinkSafe(entry.title)
+        let safe = LinkText.label(entry.title)
         let title = safe.isEmpty ? (target(entry.path).components(separatedBy: "/").last ?? "Untitled") : safe
         let link = "[[\(target(entry.path))|\(title)]]"
         return entry.time.map { "\($0) \(link)" } ?? link

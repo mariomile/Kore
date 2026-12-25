@@ -37,12 +37,15 @@ struct ChoicePicker: View {
     let rows: (String) -> [PickerChoice]
     let close: () -> Void
     var width: CGFloat = Self.widths.lowerBound
+    /// A line over the rows for what is typed: why it can't be used, or what a pick changes.
+    var note: (String) -> String? = { _ in nil }
     private static let widths: ClosedRange<CGFloat> = 256...400
     @State private var query = ""
     @State private var lit = LitRow()
 
     var body: some View {
-        let shown = rows(query.trimmingCharacters(in: .whitespaces))
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        let shown = rows(typed), said = note(typed)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 16)
@@ -59,6 +62,14 @@ struct ChoicePicker: View {
             .frame(height: 28)
             .background(Capsule().fill(MacTokens.surfaceHover))
             .padding(MacTokens.space2)
+            if let said {
+                Text(said).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, MacTokens.space5)
+                    .padding(.bottom, MacTokens.space2)
+                    .accessibilityIdentifier("picker.note")
+            }
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, choice in
@@ -77,7 +88,7 @@ struct ChoicePicker: View {
                             .accessibilityLabel(choice.title)
                             .accessibilityAddTraits(choice.picked ? .isSelected : [])
                     }
-                    if shown.isEmpty {
+                    if shown.isEmpty, said == nil {
                         Text(empty).font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
                             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                             .padding(.horizontal, MacTokens.space3)
@@ -250,16 +261,17 @@ extension PickerChoice {
 @MainActor enum ChoicePopover {
     private static var open: NSPopover?
 
-    static func show(prompt: String, empty: String, rows: @escaping (String) -> [PickerChoice]) {
+    static func show(prompt: String, empty: String, note: @escaping (String) -> String? = { _ in nil },
+                     rows: @escaping (String) -> [PickerChoice]) {
         let at = NSEvent.mouseLocation
         // After the click has finished, so the popover never opens inside the button's own event.
         DispatchQueue.main.async {
             guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let view = window.contentView else { return }
             let popover = NSPopover()
             popover.behavior = .transient
-            popover.contentViewController = NSHostingController(rootView: ChoicePicker(prompt: prompt, empty: empty, rows: rows) { [weak popover] in
+            popover.contentViewController = NSHostingController(rootView: ChoicePicker(prompt: prompt, empty: empty, rows: rows, close: { [weak popover] in
                 popover?.close()
-            })
+            }, note: note))
             let point = view.convert(window.convertPoint(fromScreen: at), from: nil)
             open?.close()
             popover.show(relativeTo: NSRect(x: point.x, y: point.y, width: 1, height: 1), of: view, preferredEdge: .minY)

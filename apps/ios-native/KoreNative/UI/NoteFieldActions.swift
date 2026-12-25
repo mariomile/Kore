@@ -109,28 +109,29 @@ extension NoteChromeModel {
 
 /// The page's notice, kept up for five seconds of the page in view: one that
 /// a sheet covers waits for it to go.
-struct PropertyNoticeToast: ViewModifier {
-    let model: NoteChromeModel
+struct NoticeToast: ViewModifier {
+    @Binding var notice: PropertyNotice?
     let covered: Bool
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottom) {
-                if let notice = model.notice, !model.clash {
-                    GlassToast(text: notice.text, icon: notice.icon, action: notice.undo.map { undo in
+                if let shown = notice {
+                    GlassToast(text: shown.text, icon: shown.icon, action: shown.undo.map { undo in
                         ("Undo", {
+                            // First, so an undo that fails can say so.
+                            notice = nil
                             undo()
-                            model.notice = nil
                         })
                     })
-                    .id(notice.id)
+                    .id(shown.id)
                     .task(id: covered) {
                         guard !covered, (try? await Task.sleep(for: .seconds(5))) != nil else { return }
-                        if model.notice?.id == notice.id { model.notice = nil }
+                        if notice?.id == shown.id { notice = nil }
                     }
                 }
             }
-            .animation(.koreSmooth, value: model.notice?.id)
+            .animation(.koreSmooth, value: notice?.id)
     }
 }
 

@@ -48,10 +48,8 @@ struct VaultSearchGroup: View {
                 .onChange(of: semantic) { _, on in
                     SemanticPrefs.enabled = on
                     if on {
-                        let notes = store.notes, root = store.vault.root
                         Task {
-                            let indexed = await Task.detached { SemanticExclusions.indexed(notes, root: root) }.value
-                            await SemanticIndex.shared.update(indexed, root: root)
+                            await store.readForMeaning()
                             await refreshStatus()
                         }
                     }
@@ -64,9 +62,7 @@ struct VaultSearchGroup: View {
                 reloading = true
                 Task {
                     await store.load()
-                    let notes = store.notes, root = store.vault.root
-                    let indexed = await Task.detached { SemanticExclusions.indexed(notes, root: root) }.value
-                    await SemanticIndex.shared.update(indexed, root: root)
+                    await store.readForMeaning()
                     reloading = false
                 }
             }
@@ -246,5 +242,14 @@ private struct DeleteVaultSheet: View {
                 pending = false
             }
         }
+    }
+}
+
+extension VaultStore {
+    /// Reads for search by meaning the notes that changed since it last did.
+    func readForMeaning() async {
+        let notes = notes, root = vault.root
+        let indexed = await Task.detached { SemanticExclusions.indexed(notes, root: root) }.value
+        await SemanticIndex.shared.update(indexed, root: root)
     }
 }

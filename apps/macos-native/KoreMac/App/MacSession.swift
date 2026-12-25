@@ -471,6 +471,8 @@ final class MacSession {
 
     // MARK: Navigation
 
+    @ObservationIgnored let graphWalk = GraphWalk()
+
     func go(_ next: MacRoute) {
         guard next != route else { return }
         ActionSignpost.begin(next.signpost)
@@ -570,8 +572,8 @@ final class MacSession {
     }
 
     /// `next` in one pane of the tab in front, which takes the focus.
-    func go(_ next: MacRoute, in pane: MacPane.ID) {
-        focusPane(pane)
+    func go(_ next: MacRoute, in pane: MacPane.ID?) {
+        if let pane { focusPane(pane) }
         go(next)
     }
 

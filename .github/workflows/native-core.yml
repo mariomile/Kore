@@ -10,6 +10,7 @@ on:
       - 'apps/ios-native/**'
       - 'apps/native-core/**'
       - 'fixtures/graph-path-classification.json'
+      - 'fixtures/follow-parity.json'
       - '.github/workflows/native-core.yml'
   workflow_dispatch:
 

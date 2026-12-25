@@ -574,8 +574,6 @@ struct FilterField: View {
     @Binding var text: String
     var placeholder = "Filter notes"
     var width: CGFloat? = 176
-    /// How many things match, for a page that dims the others.
-    var found: Int?
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -583,9 +581,6 @@ struct FilterField: View {
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
                 .font(MacTokens.font(MacTokens.textXs))
-            if let found {
-                Text(found.formatted()).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().fixedSize()
-            }
         }
         .padding(.horizontal, MacTokens.space3)
         .frame(width: width, height: 28)

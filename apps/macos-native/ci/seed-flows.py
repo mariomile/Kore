@@ -350,3 +350,11 @@ for theme, day in (("light", "2025-03-04"), ("dark", "2025-03-05")):
     (root / f"Tideflow log {theme}.md").write_text(f"# Tideflow log {theme}\n\n" + "".join(f"Tide {n}, nothing to report.\n\n" for n in range(1, 81)) + f"High water moved [[{home}]] by a week.\n")
     (root / "daily" / f"{day}.md").write_text(f"# {day}\n\nWalked the quay with [[{home}]] in hand.\n")
     (root / f"Sailflow letter {theme}.md").write_text(f"# Sailflow letter {theme}\n\nThe moorflow plan {theme} is ready to sign.\n")
+# A project with a relation of its own, one written in another note, a link in its text and one with no note yet (NearGraphPageFlowUITests). One per theme.
+for theme in ("light", "dark"):
+    home = f"Atlasflow {theme}"
+    (root / f"{home}.md").write_text(f'---\nowner: "[[Adaflow {theme}]]"\n---\n# {home}\n\nMaps that work offline, after the [[Guideflow {theme}]] and before the [[Unwritten {theme}]].\n')
+    (root / f"Adaflow {theme}.md").write_text(f"# Adaflow {theme}\n\nDraws the maps, from [[Cityflow {theme}]].\n")
+    (root / f"Cityflow {theme}.md").write_text(f"# Cityflow {theme}\n\nWhere the studio is.\n")
+    (root / f"Guideflow {theme}.md").write_text(f"# Guideflow {theme}\n\nHow to mark a trail.\n")
+    (root / f"Callflow {theme}.md").write_text(f'---\nproject: "[[{home}]]"\n---\n# Callflow {theme}\n\nWhat a season costs.\n')

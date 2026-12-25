@@ -69,7 +69,7 @@ final class RelationSuggestionTests: XCTestCase {
         let done = try editor("Atlas.md").add(.init(relation: "project", side: .in), to: try end("Call.md"))
         XCTAssertEqual(try vault.text("Call.md"), "---\nproject: \"[[Atlas]]\"\n---\nCall\n")
         XCTAssertEqual(done.notice, "Saved in the properties of “Call”")
-        done.undo()
+        try done.undo()
         XCTAssertEqual(try vault.text("Call.md"), "Call\n")
         XCTAssertEqual(try vault.text("Atlas.md"), "Atlas\n")
     }
@@ -87,7 +87,7 @@ final class RelationSuggestionTests: XCTestCase {
         XCTAssertTrue(try vault.text("Atlas.md").contains("owner: \"[[Bea]]\""))
         // Edited meanwhile: the undo puts back the property alone.
         try vault.write("Atlas.md", try vault.text("Atlas.md") + "More\n")
-        done.undo()
+        try done.undo()
         XCTAssertEqual(try vault.text("Atlas.md"), "---\ntags: [type/project]\nowner: \"[[Ada]]\"\n---\nMore\n")
     }
 
@@ -99,7 +99,7 @@ final class RelationSuggestionTests: XCTestCase {
         XCTAssertEqual(try vault.text("Atlas.md"), "")
         XCTAssertEqual(try vault.text("Ada.md"), "---\nworks-on: \"[[Atlas]]\"\n---\nAda\n")
         XCTAssertEqual(done.notice, "Changed the properties of “Atlas” and “Ada”")
-        done.undo()
+        try done.undo()
         XCTAssertEqual(try vault.text("Atlas.md"), "---\nowner: \"[[Ada]]\"\n---\n")
         XCTAssertEqual(try vault.text("Ada.md"), "Ada\n")
     }
@@ -122,5 +122,32 @@ final class RelationSuggestionTests: XCTestCase {
         XCTAssertThrowsError(try editor("Atlas.md").change(.init(relation: "owner", side: .out), to: .init(relation: "friend", side: .in), for: ada))
         XCTAssertEqual(try vault.text("Ada.md"), "Ada\n")
         XCTAssertThrowsError(try editor("Atlas.md").add(.init(relation: "tags", side: .out), to: ada))
+    }
+
+    func testThePickerOffersEachRelationFromBothSidesAndANewName() {
+        let used = [(name: "owner", count: 3), (name: "related", count: 2)]
+        func titles(_ query: String) -> [String] { RelationChoice.matching(query, used: used, center: "Atlas").map(\.title) }
+        XCTAssertEqual(titles(""), ["Owner", "Related", "Owner of"])
+        XCTAssertEqual(titles("own"), ["Owner", "Owner of", "New: Own", "New: Linked as own"])
+        XCTAssertEqual(titles("Owner"), ["Owner", "Owner of"])
+        XCTAssertEqual(titles("tags"), [])
+        XCTAssertEqual(RelationChoice.refusal(of: "tags", used: used), "Kore already uses \u{201C}tags\u{201D}. Pick another name.")
+        XCTAssertNil(RelationChoice.refusal(of: "own", used: used))
+    }
+
+    func testReadsWhatTheGraphShowsAroundANote() throws {
+        try vault.write("Atlas.md", "---\nowner: \"[[Ada]]\"\n---\n[[Plan]]\n")
+        try vault.write("Ada.md", "[[Lyra]]\n")
+        try vault.write("Lyra.md", "")
+        try vault.write("Plan.md", "")
+        try vault.write("daily/2026-01-02.md", "[[Atlas]]\n")
+        let near = try XCTUnwrap(Nearby(of: "Atlas.md", in: vault.vault, options: .init(twoSteps: true), style: .page))
+        XCTAssertEqual(near.groups.map(\.title), ["Owner", "Other links"])
+        XCTAssertEqual(near.count, 2)
+        XCTAssertEqual(near.hiddenDays, 1)
+        XCTAssertEqual(near.further["Ada.md"]?.map(\.id).sorted(), ["Atlas.md", "Lyra.md"])
+        XCTAssertEqual(near.holds(.init(relation: "Owner", side: .out)), ["Ada.md"])
+        XCTAssertEqual(Nearby(of: "Atlas.md", in: vault.vault, options: .init(daily: true), style: .page)?.count, 3)
+        XCTAssertNil(Nearby(of: "Nope.md", in: vault.vault, options: .init(), style: .page))
     }
 }

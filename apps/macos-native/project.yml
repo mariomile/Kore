@@ -160,6 +160,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/FileCardContent.swift
         group: Shared
+      # The Graph around one note: its map and what its page knows.
+      - path: ../ios-native/KoreNative/UI/NearMapView.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/NearGraphModel.swift
+        group: Shared
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
         buildPhase: resources
@@ -470,6 +475,17 @@ targets:
       - path: ../ios-native/KoreNativeTests/ChatRowsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatHistoryTests.swift
+        group: Shared
+      # The notes to follow, the relations of a note and its map.
+      - path: ../ios-native/KoreNativeTests/FollowNotesTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/RelationTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/RelationSuggestionTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/NearMapTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/VaultToolsLinksTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
         group: Shared

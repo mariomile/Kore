@@ -9,15 +9,16 @@ struct RelationEditor {
     /// What was written, for the notice, and how to take it back.
     struct Done {
         let notice: String
-        let undo: @MainActor () -> Void
+        let undo: @MainActor () throws -> Void
     }
 
     let vault: Vault
     let center: String
     /// The name a note goes by, for the notice.
     let title: (String) -> String
-    /// Changes the text of the note at a path; does nothing for a note that is gone.
-    let edit: (_ path: String, _ change: @escaping (String) -> String) -> Void
+    /// Changes the text of the note at a path; does nothing for a note that is
+    /// gone, and throws when the text could not be saved.
+    let edit: (_ path: String, _ change: @escaping (String) -> String) throws -> Void
 
     // MARK: What the page asks
 
@@ -41,7 +42,7 @@ struct RelationEditor {
             return done(removed.path == added.path ? "Saved in the properties of \(quoted(added.path))"
                 : "Changed the properties of \(quoted(removed.path, 20)) and \(quoted(added.path, 20))", [added, removed])
         } catch {
-            restore(added)
+            try restore(added)
             throw error
         }
     }
@@ -92,7 +93,7 @@ struct RelationEditor {
     /// A refusal leaves the text as it is and comes back as the error.
     private func rewrite(_ path: String, _ relation: String, _ change: @escaping (String) throws -> String) throws -> Saved {
         var result: Result<Saved, any Error> = .failure(RelationEdit.Refusal.gone)
-        edit(path) { text in
+        try edit(path) { text in
             result = Result { Saved(path: path, relation: relation, before: text, after: try change(text)) }
             return (try? result.get().after) ?? text
         }
@@ -100,11 +101,11 @@ struct RelationEditor {
     }
 
     private func done(_ notice: String, _ saved: [Saved]) -> Done {
-        Done(notice: notice) { for one in saved.reversed() { restore(one) } }
+        Done(notice: notice) { for one in saved.reversed() { try restore(one) } }
     }
 
-    private func restore(_ saved: Saved) {
-        edit(saved.path) { now in
+    private func restore(_ saved: Saved) throws {
+        try edit(saved.path) { now in
             now == saved.after ? saved.before : RelationEdit.restoring(saved.relation, from: saved.before, in: now)
         }
     }

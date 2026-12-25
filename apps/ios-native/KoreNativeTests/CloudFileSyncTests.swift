@@ -65,8 +65,41 @@ private actor FakeFileCloud: CloudFileAPI {
         return CloudFilePushResult(results: results, paused: nil)
     }
 
+    /// Blobs on their way now, and the most there were at once.
+    private var underway = 0
+    private(set) var mostUnderway = 0
+    private(set) var downloads = 0
+    /// Blobs arrive together, once this many are on their way.
+    private var convoy = 1
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    func arriveTogether(_ count: Int) { convoy = count }
+
+    private func travel() async {
+        underway += 1
+        mostUnderway = max(mostUnderway, underway)
+        if waiting.count + 1 < convoy {
+            // Never for good: with too few on their way, the count says so.
+            let late = Task { try await Task.sleep(for: .seconds(2)); arrive() }
+            await withCheckedContinuation { waiting.append($0) }
+            late.cancel()
+        } else {
+            arrive()
+            // Time for one more to set out, if the app sends it.
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        underway -= 1
+    }
+
+    private func arrive() {
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+
+    /// As the app's client: asks first, and sends what isn't stored yet.
     func uploadBlob(_ hash: String, _ bytes: Data) async throws {
-        if blobs[hash] == nil { uploads += 1 }
+        if blobs[hash] != nil { return }
+        uploads += 1
+        await travel()
         blobs[hash] = bytes
     }
 
@@ -75,6 +108,8 @@ private actor FakeFileCloud: CloudFileAPI {
     func duringNextDownload(_ happens: @escaping @Sendable () -> Void) { duringDownload = happens }
 
     func downloadBlob(_ hash: String) async throws -> Data {
+        downloads += 1
+        await travel()
         duringDownload?()
         duringDownload = nil
         guard let bytes = blobs[hash] else { throw CloudError.http(404, "") }
@@ -137,6 +172,57 @@ final class CloudFileSyncTests: XCTestCase {
         XCTAssertEqual(rows["assets/a.pdf"]?.hash, CloudFileRules.hash(Data("pdf bytes".utf8)))
         XCTAssertNotNil(rows["assets/b.pdf"])
         XCTAssertEqual(uploads, 1, "two paths with the same bytes store one blob")
+    }
+
+    /// A page of small files doesn't wait for each answer in turn, either way.
+    func testAFewFilesTravelAtOnce() async throws {
+        let down = FakeFileCloud(), up = FakeFileCloud()
+        for n in 0..<12 { await down.put("img/\(n).png", Data("\(n)".utf8)) }
+        await down.arriveTogether(4)
+        await up.arriveTogether(4)
+        _ = try await engine(down).sync()
+        let downloading = await down.mostUnderway
+        XCTAssertEqual(downloading, 4)
+        for n in 0..<12 { XCTAssertEqual(read("img/\(n).png"), "\(n)") }
+
+        try FileManager.default.removeItem(at: stateFile)
+        _ = try await engine(up).sync()
+        let uploading = await up.mostUnderway, rows = await up.rows
+        XCTAssertEqual(uploading, 4)
+        XCTAssertEqual(rows.count, 12)
+    }
+
+    /// A run cut short keeps the heavy files that had come: they go one at a time.
+    func testHeavyFilesTravelAlone() async throws {
+        let cloud = FakeFileCloud()
+        for n in 0..<3 { await cloud.put("video/\(n).mov", Data(repeating: UInt8(n), count: 1_100_000)) }
+        _ = try await engine(cloud).sync()
+        let most = await cloud.mostUnderway
+        XCTAssertEqual(most, 1)
+        XCTAssertNotNil(read("video/2.mov"))
+    }
+
+    /// One that can't come stops the pull there, as when they came one by
+    /// one: what is before it landed, and the next sync asks again.
+    func testAFileThatCannotComeLetsTheOnesBeforeItLand() async throws {
+        let cloud = FakeFileCloud()
+        for n in 0..<3 { await cloud.put("img/\(n).png", Data("\(n)".utf8)) }
+        await cloud.putBroken("img/broken.png")
+        await cloud.put("img/after.png", Data("after".utf8))
+        await cloud.put("img/last.png", Data("last".utf8))
+        let engine = engine(cloud)
+        do { _ = try await engine.sync(); XCTFail("the broken download is reported") } catch {}
+        for n in 0..<3 { XCTAssertEqual(read("img/\(n).png"), "\(n)") }
+        XCTAssertNil(read("img/after.png"))
+        // While it stays broken, each sync asks for it and for nothing after it.
+        let asked = await cloud.downloads
+        for _ in 0..<3 { _ = try? await engine.sync() }
+        let again = await cloud.downloads
+        XCTAssertEqual(again, asked + 3)
+        await cloud.put("img/broken.png", Data("mended".utf8))
+        _ = try await engine.sync()
+        XCTAssertEqual(read("img/broken.png"), "mended")
+        XCTAssertEqual(read("img/after.png"), "after")
     }
 
     func testDownloadsAndDeletesToTrash() async throws {

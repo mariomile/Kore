@@ -176,9 +176,7 @@ final class BlockZoomTests: XCTestCase {
 
     /// Every line of the note has its height, as after a moment's reading.
     private func measured(_ h: EditorHarness) {
-        let deadline = Date().addingTimeInterval(30)
-        while h.view.fill?.isFull == false, Date() < deadline { EditorHarness.spin(0.02) }
-        XCTAssertEqual(h.view.fill?.isFull, true)
+        h.fill()
         settle(h)
     }
 
@@ -204,6 +202,30 @@ final class BlockZoomTests: XCTestCase {
         let arrow: UIImageView = try piece { _ in true }
         XCTAssertEqual(arrow.frame.width, 18)
         XCTAssertEqual(arrow.contentMode, .center, "never pulled out of shape")
+    }
+
+    /// A long title was cut in the middle of a word with room beside it.
+    func testALongPathFillsTheBarAndIsReadWhole() throws {
+        let long = "A topic of the weekly review with a name much too long to stand beside the note"
+        let h = reading("- \(long)\n  - Detail\n    - Leaf\n")
+        defer { h.tearDown() }
+        h.coordinator.zoomBlock(at: at(h, "    - Leaf"))
+        settle(h)
+        let bar = try XCTUnwrap(h.view.zoomBar)
+        XCTAssertEqual(bar.frame.width, h.view.bounds.width - 2 * Tokens.space4, accuracy: 1, "all the width there is")
+        let scroll = try XCTUnwrap(bar.subviews.compactMap { ($0 as? UIVisualEffectView)?.contentView.subviews.first as? UIScrollView }.first)
+        XCTAssertLessThanOrEqual(scroll.contentSize.width, bar.bounds.width, "and no more")
+        let crumbs = scroll.subviews.compactMap { $0 as? UIButton }
+        XCTAssertEqual(crumbs.map(\.accessibilityLabel), ["Back to Note", "Back to \(long)", "Back to Detail"])
+        for short in [crumbs[0], crumbs[2]] {
+            XCTAssertGreaterThanOrEqual(short.frame.width, short.intrinsicContentSize.width, "only the long one gives way")
+        }
+        XCTAssertLessThan(crumbs[1].frame.width, crumbs[1].intrinsicContentSize.width)
+    }
+
+    func testACrumbsShortNameSaysItIsCut() {
+        XCTAssertEqual(BlockZoomPath.Crumb(title: "Topic 12 of the weekly review", range: nil).label, "Topic 12 of the weekly revi…")
+        XCTAssertEqual(BlockZoomPath.Crumb(title: "Topic 12 of the weekly plan", range: nil).label, "Topic 12 of the weekly plan")
     }
 
     /// Zoomed in, the lines out of sight are nowhere to drop beside.

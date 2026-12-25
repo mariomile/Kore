@@ -7,6 +7,9 @@ final class ZoomCrumbBar: UIView {
     private let scroll = UIScrollView()
     /// The arrow, then the crumbs with a mark between them.
     private var pieces: [UIView] = []
+    /// Their widths, measured once: the page asks for the bar's size on every
+    /// frame of a scroll, and a title can be a whole paragraph.
+    private lazy var widths = ownWidths()
 
     /// The swipe back, on the zoomed page while its bar is up.
     private let back = UIPanGestureRecognizer()
@@ -49,31 +52,57 @@ final class ZoomCrumbBar: UIView {
             pieces.append(button)
         }
         for piece in pieces { scroll.addSubview(piece) }
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (bar: ZoomCrumbBar, _: UITraitCollection) in
+            bar.widths = bar.ownWidths()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Each piece at its own width, side by side: a stack gave the room of a
-    /// long path to its first pieces.
-    private func frames(height: CGFloat) -> [CGRect] {
+    private func ownWidths() -> [CGFloat] {
+        pieces.map { $0.intrinsicContentSize.width.rounded(.up) }
+    }
+
+    /// The pieces side by side, each at its own width: a stack gave the room
+    /// of a long path to its first pieces. Titles too long for `size` share
+    /// what the others leave and end in "…".
+    private func frames(in size: CGSize) -> [CGRect] {
+        let titles = zip(pieces, widths).filter { $0.0 is UIButton }.map(\.1)
+        let around = 2 * Tokens.space3 + Tokens.space1 + widths.reduce(0, +) - titles.reduce(0, +)
+        let longest = Self.longestTitle(of: titles, in: size.width - around)
         var next = Tokens.space3
-        return pieces.enumerated().map { index, piece in
-            let frame = CGRect(x: next, y: 0, width: piece.intrinsicContentSize.width, height: height)
+        return zip(pieces, widths).enumerated().map { index, piece in
+            let width = piece.0 is UIButton ? min(piece.1, longest) : piece.1
+            let frame = CGRect(x: next, y: 0, width: width, height: size.height)
             next = frame.maxX + (index == 0 ? Tokens.space1 : 0)
             return frame
         }
     }
 
+    /// The width no title may pass for all to fit in `room`: the short ones
+    /// keep theirs, the long ones share the rest. A path that would leave
+    /// them too narrow to read scrolls instead.
+    private static func longestTitle(of titles: [CGFloat], in room: CGFloat) -> CGFloat {
+        var left = room
+        for (index, width) in titles.sorted().enumerated() {
+            let share = (left / CGFloat(titles.count - index)).rounded(.down)
+            if width > share { return max(share, 88) }
+            left -= width
+        }
+        return .infinity
+    }
+
     override func sizeThatFits(_ size: CGSize) -> CGSize {
-        CGSize(width: (frames(height: 40).last?.maxX ?? 0) + Tokens.space3, height: 40)
+        CGSize(width: (frames(in: size).last?.maxX ?? 0) + Tokens.space3, height: 40)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         glass.frame = bounds
         scroll.frame = glass.bounds
-        for (piece, frame) in zip(pieces, frames(height: bounds.height)) { piece.frame = frame }
-        scroll.contentSize = CGSize(width: sizeThatFits(bounds.size).width, height: bounds.height)
+        let places = frames(in: bounds.size)
+        for (piece, place) in zip(pieces, places) { piece.frame = place }
+        scroll.contentSize = CGSize(width: (places.last?.maxX ?? 0) + Tokens.space3, height: bounds.height)
     }
 }
 

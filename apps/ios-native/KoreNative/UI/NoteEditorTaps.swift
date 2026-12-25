@@ -81,6 +81,10 @@ extension NoteEditor.Coordinator {
         (textView as? NoteTextView)?.selectionDisplay.selectionChanged()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
         let selected = textView.selectedRange
+        // Without the keyboard the selection is gone: a scroll that ends over
+        // it closes it only under a caret.
+        let dismissMode: UIScrollView.KeyboardDismissMode = selected.length > 0 ? .none : .interactive
+        if textView.keyboardDismissMode != dismissMode { textView.keyboardDismissMode = dismissMode }
         // A caret is never a post, and asking walks up its list: not at each key.
         let isPost = selected.length > 0 && selectedPost(in: textView) != nil
         bar?.turn(to: isPost ? .caret : FormatBar.Target(selected, in: textView.textStorage.string as NSString))

@@ -1,0 +1,119 @@
+import XCTest
+
+/// A long day selected whole with the text's own menu, scrolled to its foot
+/// and back, then indented: the tint stays on every line on screen, and every
+/// item of the file moves.
+///
+///     python3 apps/ios-native/ci/make-vault.py <vault>
+///     TEST_RUNNER_KORE_VAULT=<vault> TEST_RUNNER_KORE_SHOTS=<dir> xcodebuild test-without-building \
+///       -only-testing:KoreNativeUITests/LongSelectionFlowTests
+final class LongSelectionFlowTests: XCTestCase {
+    private let app = XCUIApplication()
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
+    private var scheme: String { env["KORE_SCHEME"] ?? "light" }
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private static let day = "Morning notes for the day.\n\n" + (1...40).map { part in
+        "Paragraph \(part): the day goes on, with a line long enough to wrap on a phone and keep the page tall.\n\n"
+            + "- item \(part)\n  - under item \(part)\n- [ ] task \(part)\n"
+    }.joined(separator: "\n") + "\nThe last words of the day.\n"
+
+    private static let indented = day.replacingOccurrences(of: #"(?m)^(?= *- )"#, with: "  ", options: .regularExpression)
+
+    private var file: String {
+        let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
+        return "\(vault)/daily/\(day).md"
+    }
+    private var text: String { (try? String(contentsOfFile: file, encoding: .utf8)) ?? "" }
+
+    private func pt(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+    }
+
+    private func shot(_ tag: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/long-selection-\(tag)-\(scheme).png"))
+    }
+
+    override func setUp() {
+        continueAfterFailure = false
+        try? Self.day.write(toFile: file, atomically: true, encoding: .utf8)
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10))
+        p(2.5)
+    }
+
+    /// A tap puts the caret, a second one there opens the menu: Select All.
+    private func selectEverything() {
+        pt(200, 268).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap brings the keyboard")
+        p(1)
+        let all = app.menuItems["Select All"].firstMatch
+        for _ in 0..<3 where !all.exists {
+            pt(200, 268).tap()
+            _ = all.waitForExistence(timeout: 2)
+        }
+        shot("0-menu")
+        // A simulator that shows no menu still has the shortcut.
+        if all.exists { all.tap() } else { app.typeKey("a", modifierFlags: .command) }
+        p(1)
+    }
+
+    func testEverythingSelectedStaysSelectedAndIndents() {
+        // Bare page, down its right edge: where only a selection's tint draws.
+        let bare = edge()
+        selectEverything()
+        shot("1-selected")
+        let tinted = share(unlike: bare)
+        XCTAssertGreaterThan(tinted, 0.9, "everything on screen is lit")
+        let keyboard = app.keyboards.firstMatch.frame.minY
+        let low = min(keyboard, app.frame.maxY) - 100
+        for (name, from, to) in [("down", low, CGFloat(220)), ("back", CGFloat(220), low)] {
+            for step in 1...6 {
+                pt(330, from).press(forDuration: 0.02, thenDragTo: pt(330, to), withVelocity: .fast, thenHoldForDuration: 0)
+                p(1)
+                shot("2-\(name)-\(step)")
+                let lit = share(unlike: bare)
+                XCTAssertGreaterThan(lit, 0.9, "\(name) \(step): \(Int(lit * 100))% of the page's edge is lit, \(Int(tinted * 100))% before the scroll")
+            }
+        }
+        let indent = app.buttons["format-indent"].firstMatch
+        XCTAssertTrue(indent.waitForExistence(timeout: 3) && indent.isHittable, "Indent is on the bar while everything is selected")
+        indent.tap()
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline, text != Self.indented { p(0.5) }
+        shot("3-indented")
+        let moved = zip(text.components(separatedBy: "\n"), Self.day.components(separatedBy: "\n")).filter { $0 == "  " + $1 }.count
+        XCTAssertEqual(text, Self.indented, "\(moved) of 120 items moved")
+        XCTAssertGreaterThan(share(unlike: bare), 0.9, "everything stays selected after it")
+    }
+
+    private typealias Ink = (red: Int, green: Int, blue: Int)
+
+    /// The page's colours down a column at its right edge, a point apart,
+    /// from under the day's title to above the bar and the keyboard.
+    private func column() -> [Ink] {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage, let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return [] }
+        let scale = CGFloat(image.width) / app.frame.width
+        let foot = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY - 60 : app.frame.maxY - 160
+        return stride(from: CGFloat(300), to: foot, by: 1).map { y in
+            let at = Int(y * scale) * image.bytesPerRow + Int((app.frame.width - 22) * scale) * image.bitsPerPixel / 8
+            return (Int(bytes[at]), Int(bytes[at + 1]), Int(bytes[at + 2]))
+        }
+    }
+
+    /// The bare page's colour there: the one most rows have.
+    private func edge() -> Ink {
+        let rows = column()
+        let counts = Dictionary(grouping: rows) { "\($0.red),\($0.green),\($0.blue)" }
+        return counts.max { $0.value.count < $1.value.count }?.value.first ?? (0, 0, 0)
+    }
+
+    private func share(unlike bare: Ink) -> Double {
+        let rows = column()
+        let lit = rows.filter { abs($0.red - bare.red) + abs($0.green - bare.green) + abs($0.blue - bare.blue) > 6 }
+        return rows.isEmpty ? 0 : Double(lit.count) / Double(rows.count)
+    }
+}

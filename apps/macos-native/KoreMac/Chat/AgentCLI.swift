@@ -81,29 +81,34 @@ enum AgentCLI {
         return path.isEmpty || !FileManager.default.isExecutableFile(atPath: path) ? nil : path
     }
 
-    /// Vault-relative paths of every `private: true` note a CLI could open:
-    /// deleted ones in `.trash/` and other hidden folders too, all but the
-    /// index and the history, which every engine denies whole.
+    /// Vault-relative paths of every `private: true` note a CLI could open,
+    /// and of the files those notes use (`FileMentions`): deleted ones in `.trash/` and other
+    /// hidden folders too, all but the index and the history, which every
+    /// engine denies whole.
     static func privatePaths(in vault: Vault) -> [String] {
         let root = vault.root.standardizedFileURL
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return [] }
-        var notes: [URL] = []
+        var notes: [URL] = [], everything: [URL] = []
+        func path(_ url: URL) -> String { String(url.standardizedFileURL.path.dropFirst(root.path.count + 1)) }
         for case let url as URL in walker {
             if walker.level == 1, [".kore", ".git"].contains(url.lastPathComponent) { walker.skipDescendants(); continue }
             if url.pathExtension.lowercased() == "md" { notes.append(url) }
+            everything.append(url)
         }
-        // The question waits for this: the files are read side by side.
-        var found: [String] = []
+        // The question waits for this: the notes are read side by side.
+        var found: [String] = [], texts: [String?] = []
         let lock = NSLock()
         DispatchQueue.concurrentPerform(iterations: notes.count) { i in
             guard NoteText.isPrivate(at: notes[i]) else { return }
-            let path = String(notes[i].standardizedFileURL.path.dropFirst(root.path.count + 1))
-            lock.lock(); found.append(path); lock.unlock()
+            let text = NoteText.whole(of: notes[i])
+            lock.lock(); found.append(path(notes[i])); texts.append(text); lock.unlock()
         }
-        return found.sorted()
+        guard !found.isEmpty else { return [] }
+        let used = FileMentions(in: texts)
+        return (found + everything.filter { used.names($0.lastPathComponent) && !$0.hasDirectoryPath }.map(path)).sorted()
     }
 
-    /// A private note's path as deny patterns: itself, and with every glob or
+    /// A private path as deny patterns: itself, and with every glob or
     /// rule character as `?`, so `idea [draft] (v2).md` stays locked too. The
     /// wide form may lock a sibling, never open one.
     static func denyPatterns(_ path: String) -> [String] {

@@ -114,12 +114,17 @@ struct ClaudeCodeEngine: ChatEngine {
 
     /// The rules the CLI holds itself (claudeCliSettingsJson), a second lock
     /// behind `fence`: every private note, the index and the history are
-    /// unreadable; attachments and hidden folders are read-only.
+    /// unreadable; attachments and hidden folders are read-only. A private
+    /// note's file gets one rule, not three: `permits` lets no file but a note
+    /// be written, and these all ride in the launch arguments, which macOS caps.
     static func settings(root: String, privatePaths: [String], mcp: [String] = []) -> String {
         let anchored = "/" + (root.hasSuffix("/") ? String(root.dropLast()) : root)
-        let fenced = privatePaths.flatMap(AgentCLI.denyPatterns).map { "\(anchored)/\($0)" } + ["\(anchored)/.kore/**", "\(anchored)/.git/**"]
+        func isNote(_ path: String) -> Bool { path.lowercased().hasSuffix(".md") }
+        func anchor(_ paths: [String]) -> [String] { paths.flatMap(AgentCLI.denyPatterns).map { "\(anchored)/\($0)" } }
+        let fenced = anchor(privatePaths.filter(isNote)) + ["\(anchored)/.kore/**", "\(anchored)/.git/**"]
         let readOnly = ["\(anchored)/assets/**", "\(anchored)/audio-memos/**", "\(anchored)/**/.*/**"]
         let deny = fenced.flatMap { ["Read(\($0))", "Write(\($0))", "Edit(\($0))"] }
+            + anchor(privatePaths.filter { !isNote($0) }).map { "Read(\($0))" }
             + readOnly.flatMap { ["Write(\($0))", "Edit(\($0))"] }
             + ["Grep", "Bash", "WebSearch", "WebFetch"]
         let permissions = ["allow": mcp.map { "mcp__\($0)" }, "deny": deny]

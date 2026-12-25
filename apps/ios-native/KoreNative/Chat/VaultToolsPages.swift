@@ -128,6 +128,7 @@ struct PageTools: Sendable {
         guard without.isEmpty else { throw Unfit(problems: without.map { "“\($0)” has no list of values to choose from in the notes the page reads: leave it out of “changes”." }) }
         let findings = await trial(html, manifest, index)
         try Task.checkCancellation()
+        guard findings.isTried else { throw VaultTools.ToolError.noMatch("Not saved: Kore could not open the page to try it just now. Nothing is wrong with it that Kore knows of: send it again as it is.") }
         guard findings.problems.isEmpty else { throw Unfit(problems: findings.problems) }
         return (manifest, findings, look)
     }

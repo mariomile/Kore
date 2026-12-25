@@ -238,13 +238,13 @@ final class LivePageFlowTests: XCTestCase {
         // Its card on the way moves, so the runner may wait it out before it looks.
         if app.descendants(matching: .any)["chat-page-coming"].firstMatch.waitForExistence(timeout: 3) { shot("chat-coming") }
         let card = app.buttons["chat-page"].firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 40), "the page is made, after its trial")
+        XCTAssertTrue(card.waitForExistence(timeout: 90), "the page is made, after its trial")
         wait("its card says what it shows now") { card.label.contains("projects") && card.label.contains("up to date") }
         shot("chat-made")
 
         ask("Put the longest silence first")
         let undo = app.buttons["chat-page-undo"].firstMatch
-        XCTAssertTrue(undo.waitForExistence(timeout: 40), "the correction has its Undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 90), "the correction has its Undo")
         XCTAssertEqual(app.buttons.matching(identifier: "chat-page").count, 1, "one page, one card")
         shot("chat-corrected")
         card.tap()

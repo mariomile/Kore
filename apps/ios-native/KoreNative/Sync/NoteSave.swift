@@ -16,20 +16,20 @@ extension Vault {
     /// on separate lines merge; the same lines changed two ways keep this
     /// text on disk and hand theirs back. Never a copy file (Kore #568).
     func saveEdit(_ text: String, to path: String, base: String) throws -> EditOutcome {
-        try writing(path) {
-            guard let onDisk = try? read(path), onDisk != base, onDisk != text else {
-                _ = try save(text, to: path, base: base)
-                return .saved
-            }
+        var outcome = EditOutcome.saved
+        try change(path) { onDisk in
+            outcome = .saved
+            guard let onDisk, onDisk != base, onDisk != text else { return text }
             if NoteMerge.clashes(base: base, ours: text, theirs: onDisk) {
-                _ = try save(text, to: path, base: onDisk)
-                return .clash(theirs: onDisk)
+                outcome = .clash(theirs: onDisk)
+                return text
             }
             let merged = NoteMerge.merge(base: base, ours: text, theirs: onDisk, newer: .ours)
                 ?? NoteMerge.keepBoth(base: base, ours: text, theirs: onDisk, newer: .ours)
-            _ = try save(merged, to: path, base: onDisk)
-            return .merged(merged)
+            outcome = .merged(merged)
+            return merged
         }
+        return outcome
     }
 
     /// Changes a note no editor can take the change for, in its line endings.

@@ -72,7 +72,7 @@ extension MacNoteTextView {
     /// words, but at the first of them. A step back from there goes to the end of
     /// the line above.
     func outOfMarker(_ proposed: NSRange) -> NSRange {
-        guard proposed.length == 0, isPressing || arrow != nil || isRestoring, let words = firstWord(after: proposed.location) else { return proposed }
+        guard proposed.length == 0, isPressing || arrow != nil, let words = firstWord(after: proposed.location) else { return proposed }
         let line = BlockModel.line(at: proposed.location, in: string as NSString)
         let first = styler?.zoom?.location ?? styler?.frontmatter.map(NSMaxRange) ?? 0
         let stepsBack = arrow?.isStep == true && selectedRange() == NSRange(location: words, length: 0) && line.location > first

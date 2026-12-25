@@ -59,6 +59,26 @@ extension MacNoteTextView {
         return waysOut(of: line).first ?? proposed
     }
 
+    /// Where the words of the line at `offset` start, when `offset` is before
+    /// them: in a marker drawn as a dot, a box or a title, where a letter would
+    /// break the block. With the syntax shown the marker is text like any other.
+    func firstWord(after offset: Int) -> Int? {
+        guard let styler, styler.marks == .hide, inFence?(offset) != true else { return nil }
+        let text = string as NSString, words = NoteLine(at: offset, in: text).words
+        return offset < words && (!closesPosts || PostBlock.at(offset, in: text) == nil) ? words : nil
+    }
+
+    /// Where an arrow or a press puts the caret: never before a line's words,
+    /// but at the first of them. A step back from there goes to the end of
+    /// the line above.
+    func outOfMarker(_ proposed: NSRange) -> NSRange {
+        guard proposed.length == 0, isPressing || arrow != nil, let words = firstWord(after: proposed.location) else { return proposed }
+        let line = BlockModel.line(at: proposed.location, in: string as NSString)
+        let first = styler?.zoom?.location ?? styler?.frontmatter.map(NSMaxRange) ?? 0
+        let stepsBack = arrow?.isStep == true && selectedRange() == NSRange(location: words, length: 0) && line.location > first
+        return NSRange(location: stepsBack ? line.location - 1 : words, length: 0)
+    }
+
     /// Where an arrow or a press puts the caret: never in a folded section,
     /// which would open under it, but past it the way the arrow goes, or at
     /// the end of its title (a press, or a section that ends the note).

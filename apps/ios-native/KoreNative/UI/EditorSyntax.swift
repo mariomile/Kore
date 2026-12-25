@@ -430,4 +430,6 @@ final class LazyWalks {
     /// hundreds of lines long.
     var post: (item: NSRange, post: NSRange)?
     var noPost: NSRange?
+    /// Whether the words set in that start here are under a list item.
+    var underItem: [Int: Bool] = [:]
 }

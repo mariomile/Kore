@@ -67,9 +67,9 @@ extension MacMarkdownStyler {
 
     // MARK: Out of sight
 
-    /// It has lines to fold, and is not the page a zoom shows.
+    /// It has lines to fold, and neither is the block a zoom shows nor holds it.
     func canFold(_ fold: FoldSection, in text: NSString) -> Bool {
-        fold.body.length > 0 && !isZoomRoot(fold.body, in: text)
+        fold.body.length > 0 && !(zoom.map { NSLocationInRange($0.location, fold.whole) } ?? false)
     }
 
     /// Out of sight now: folded, without the caret in its body.

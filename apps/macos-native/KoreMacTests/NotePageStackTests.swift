@@ -521,6 +521,48 @@ import XCTest
         XCTAssertEqual(view.selectedRange().location, 5, "and back")
     }
 
+    /// A marker is drawn as a dot, a box or a title, never as text: no arrow
+    /// leaves the caret before it, where a letter would break the block.
+    func testNoArrowStopsBeforeAMarkerOutOfSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        let down = #selector(NSResponder.moveDown(_:)), up = #selector(NSResponder.moveUp(_:))
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let lineStart = #selector(NSResponder.moveToBeginningOfLine(_:)), top = #selector(NSResponder.moveToBeginningOfDocument(_:))
+        func expect(_ before: String, _ keys: Selector..., gives after: String, line: UInt = #line) throws {
+            let view = try page(before.replacingOccurrences(of: "|", with: "")).text
+            view.setSelectedRange(NSRange(location: (before as NSString).range(of: "|").location, length: 0))
+            for key in keys { view.doCommand(by: key) }
+            view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+            XCTAssertEqual(view.string, after, "\(keys) on \(before.debugDescription)", line: line)
+        }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        for marker in ["- [ ] ", "- [x] ", "- ", "1. ", "## ", "> ", "> [!note] "] {
+            try expect("|Tide\n\n\(marker)Tell Leo", down, gives: "Tide\n\n\(marker)xTell Leo")
+            try expect("\(marker)Tell Leo\n\n|Tide", up, gives: "\(marker)xTell Leo\n\nTide")
+            try expect("Tide|\n\n\(marker)Tell Leo", right, gives: "Tide\n\n\(marker)xTell Leo")
+            try expect("Tide\n\n\(marker)|Tell Leo", left, gives: "Tidex\n\n\(marker)Tell Leo")
+            try expect("Tide\n\n\(marker)Te|ll Leo", lineStart, lineStart, gives: "Tide\n\n\(marker)xTell Leo")
+            try expect("\(marker)Te|ll Leo", left, left, left, gives: "\(marker)xTell Leo")
+            try expect("\(marker)Tell Leo\n\nTi|de", top, gives: "\(marker)xTell Leo\n\nTide")
+        }
+        try expect("|Tide\n- Tell\n\t- Leo", down, down, gives: "Tide\n- Tell\n\t- xLeo")
+        // In code a marker is only characters.
+        try expect("```\n|a\n- b\n```", down, gives: "```\na\nx- b\n```")
+        // With the syntax shown the marker is text too.
+        UserDefaults.standard.set(MarkdownMarks.show.rawValue, forKey: MacAppearance.marksKey)
+        try expect("Tide\n\n- [ ] Te|ll Leo", lineStart, gives: "Tide\n\nx- [ ] Tell Leo")
+    }
+
+    /// A task or a heading opened from a search or a link takes the letters in its words.
+    func testALineShownFromElsewhereTakesTheLettersInItsWords() throws {
+        for line in ["- [ ] Tell Leo", "## Tell Leo", "Tell Leo"] {
+            let page = try page("Tide\n\n" + line), view = page.text
+            try XCTUnwrap(view.session).reveal(6)
+            view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+            XCTAssertEqual(view.string, "Tide\n\n" + line.replacingOccurrences(of: "Tell", with: "xTell"))
+        }
+    }
+
     /// Shift-Tab keeps the words that were selected, no more, wherever in the
     /// line's indentation the selection began.
     func testShiftTabKeepsTheSelectedWords() throws {

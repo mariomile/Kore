@@ -18,3 +18,10 @@ public final class OSAllocatedUnfairLock<State>: @unchecked Sendable {
         try withLock(body)
     }
 }
+
+/// Apple's log, for the plain messages the shared code writes: nothing reads them on Linux.
+public struct Logger: Sendable {
+    public init(subsystem: String, category: String) {}
+    public func notice(_ message: String) {}
+    public func error(_ message: String) {}
+}

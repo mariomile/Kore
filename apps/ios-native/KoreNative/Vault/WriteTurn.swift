@@ -1,4 +1,5 @@
 import Foundation
+import os
 #if canImport(Glibc)
 import Glibc
 
@@ -142,7 +143,7 @@ extension Vault {
         try data.write(to: new)
         switch move(new, target, .ifFree) {
         case .done: return
-        case .taken: throw WrittenMeanwhile()
+        case .taken, .again: throw WrittenMeanwhile()
         case .notHere:
             do { try data.write(to: target, options: .withoutOverwriting) } catch CocoaError.fileWriteFileExists { throw WrittenMeanwhile() }
         case .gone, .refused: throw CocoaError(.fileWriteNoPermission)
@@ -154,42 +155,51 @@ extension Vault {
     /// written until that step is in it, and goes back if it is not what this
     /// write started from.
     private static func replace(_ given: URL, isStill: (URL) throws -> Bool, _ write: (URL) throws -> Void) throws {
-        let target = given.resolvingSymlinksInPath(), files = FileManager.default, beside = beside(target)
-        defer { try? files.removeItem(at: beside) }
-        try write(beside)
-        keepMarks(of: target, on: beside)
-        var here = try Data(contentsOf: beside)
-        switch move(beside, target, .trade) {
+        let target = given.resolvingSymlinksInPath()
+        var desk = try WriteDesk(for: target)
+        defer { desk.clear() }
+        try write(desk.file)
+        keepMarks(of: target, on: desk.file)
+        var here = try Data(contentsOf: desk.file)
+        switch desk.trade() {
         case .done: break
-        case .gone: throw WrittenMeanwhile()
+        case .gone, .again: throw WrittenMeanwhile()
         case .notHere:
             guard try isStill(target) else { throw WrittenMeanwhile() }
-            guard renamed(beside, to: target) else { throw CocoaError(.fileWriteUnknown) }
+            // The one way left, with no look at what it replaces.
+            WriteDesk.log.notice("A file in iCloud Drive, or on a disk that can't swap, was written with a plain rename")
+            guard renamed(desk.file, to: target) else { throw CocoaError(.fileWriteUnknown) }
             return
         case .taken, .refused: throw CocoaError(.fileWriteNoPermission)
         }
-        if (try? isStill(beside)) == true { return }
+        let old = desk.node
+        if (try? isStill(desk.file)) == true, desk.node == old { return }
         // The newest text goes back, also one written as they traded again.
         for _ in 0..<rounds {
-            let theirs = try? Data(contentsOf: beside)
-            guard move(beside, target, .trade) == .done else {
-                // Gone meanwhile: their text takes the empty place, never a new file's.
-                try? files.moveItem(at: beside, to: target)
-                break
+            let theirs = try? Data(contentsOf: desk.file)
+            switch desk.trade() {
+            case .done:
+                guard let theirs, let next = try? Data(contentsOf: desk.file), next != here else { throw WrittenMeanwhile() }
+                here = theirs
+            case .gone:
+                // Their text takes the empty place, never a new file's.
+                try? FileManager.default.moveItem(at: desk.file, to: target)
+                throw WrittenMeanwhile()
+            default: continue
             }
-            guard let theirs, try Data(contentsOf: beside) != here else { break }
-            here = theirs
         }
+        // Theirs is never the one to go: this write is decided again.
+        _ = renamed(desk.file, to: target)
         throw WrittenMeanwhile()
     }
 
-    private enum Way { case trade, ifFree }
-    private enum Moved { case done, gone, taken, notHere, refused }
+    enum Way { case trade, ifFree }
+    enum Moved { case done, gone, taken, again, notHere, refused }
 
     /// Two files trade names, or `one` takes a name nothing has, in one step.
     /// Not every disk can, and a file in iCloud Drive is left to a plain
     /// rename, which iCloud follows.
-    private static func move(_ one: URL, _ other: URL, _ way: Way) -> Moved {
+    static func move(_ one: URL, _ other: URL, _ way: Way) -> Moved {
         guard !other.path.contains("/Mobile Documents/") else { return .notHere }
         #if canImport(Darwin)
         let result = renamex_np(one.path, other.path, UInt32(way == .trade ? RENAME_SWAP : RENAME_EXCL))
@@ -200,18 +210,29 @@ extension Vault {
         return switch errno {
         case ENOENT: .gone
         case EEXIST: .taken
-        case ENOTSUP, EINVAL, ENOSYS: .notHere
+        case ENOTSUP, EINVAL, ENOSYS: canMove(other, way) ? .again : .notHere
         default: .refused
         }
     }
 
-    /// The new file keeps the old one's permissions and, on Apple's systems, its tags.
+    /// Whether the disk says it can: then a refusal was of the moment, never a
+    /// reason for a plain rename, which could go over another app's text.
+    private static func canMove(_ url: URL, _ way: Way) -> Bool {
+        #if canImport(Darwin)
+        let values = try? url.deletingLastPathComponent().resourceValues(forKeys: [.volumeSupportsSwapRenamingKey, .volumeSupportsExclusiveRenamingKey])
+        return (way == .trade ? values?.volumeSupportsSwapRenaming : values?.volumeSupportsExclusiveRenaming) == true
+        #else
+        return false
+        #endif
+    }
+
+    /// The new file keeps the old one's permissions, the day it was created
+    /// and, on Apple's systems, its tags and other marks.
     private static func keepMarks(of target: URL, on new: URL) {
         #if canImport(Darwin)
         _ = copyfile(target.path, new.path, nil, copyfile_flags_t(COPYFILE_ACL | COPYFILE_XATTR))
         #endif
-        if let mode = try? FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] {
-            try? FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: new.path)
-        }
+        guard let old = try? FileManager.default.attributesOfItem(atPath: target.path) else { return }
+        try? FileManager.default.setAttributes(old.filter { [.posixPermissions, .creationDate].contains($0.key) }, ofItemAtPath: new.path)
     }
 }

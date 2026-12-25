@@ -132,6 +132,81 @@ final class SameMomentTests: XCTestCase {
         XCTAssertEqual(lost, [])
     }
 
+    /// A save follows the file it opened, not its name (Foundation's do): one
+    /// begun before Kore's write and ended after it is in the note too, or its
+    /// app is told that it failed, and nothing hidden stays beside the note.
+    func testASaveThatFollowsItsFileIsNeverLost() throws {
+        let vault = try vault("phone"), note = "Day.md", file = vault.url(for: note)
+        let start = (0..<200).map { "paragraph \($0)\n" }.joined()
+        var lost: [Int] = []
+        for round in 0..<400 {
+            try start.write(to: file, atomically: true, encoding: .utf8)
+            let other = DispatchGroup(), saved = Saved()
+            DispatchQueue.global(qos: .userInitiated).async(group: other) {
+                usleep(UInt32(round % 40) * 25)
+                saved.is = Self.saveFollowing(file, Data(("other \(round)\n" + start).utf8), slowly: UInt32(round % 7) * 150)
+            }
+            _ = try vault.saveEdit(start + "mine\n", to: note, base: start)
+            other.wait()
+            if saved.is, try !vault.read(note).hasPrefix("other \(round)\n") { lost.append(round) }
+        }
+        XCTAssertEqual(lost, [])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path).filter { ![note, ".kore"].contains($0) }, [])
+    }
+
+    #if canImport(Darwin)
+    /// A save makes a new file: the day the note was created, its Finder tags
+    /// and other marks and its permissions are the old one's.
+    func testAWriteKeepsTheFilesOwnMarks() throws {
+        let vault = try vault("phone"), file = vault.url(for: "Day.md"), born = Date(timeIntervalSince1970: 1_600_000_000)
+        try "one\n".write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.creationDate: born, .posixPermissions: 0o600], ofItemAtPath: file.path)
+        let marks = ["com.apple.metadata:_kMDItemUserTags", "org.example.mark"]
+        for mark in marks { XCTAssertEqual(setxattr(file.path, mark, mark, mark.utf8.count, 0, 0), 0) }
+        _ = try vault.saveEdit("one\ntwo\n", to: "Day.md", base: "one\n")
+        XCTAssertEqual(try vault.read("Day.md"), "one\ntwo\n")
+        let kept = try FileManager.default.attributesOfItem(atPath: file.path)
+        XCTAssertEqual(kept[.creationDate] as? Date, born)
+        XCTAssertEqual(kept[.posixPermissions] as? Int, 0o600)
+        for mark in marks {
+            var bytes = [UInt8](repeating: 0, count: 200)
+            let count = getxattr(file.path, mark, &bytes, bytes.count, 0, 0)
+            XCTAssertEqual(String(decoding: bytes.prefix(max(0, count)), as: UTF8.self), mark)
+        }
+    }
+    #endif
+
+    /// Where the system's folder can't be used, the write goes on beside the
+    /// note and leaves nothing there.
+    func testAWriteGoesOnBesideTheNote() throws {
+        WriteDesk.Outside.shared.avoid(try vault("phone").root)
+        defer { WriteDesk.Outside.shared.forget() }
+        try testASaveThatFollowsItsFileIsNeverLost()
+    }
+
+    private final class Saved: @unchecked Sendable { var `is` = false }
+
+    /// Opens the file, writes a new one beside where the open one is by then,
+    /// and renames it over that place.
+    private static func saveFollowing(_ file: URL, _ data: Data, slowly pause: UInt32) -> Bool {
+        let opened = open(file.path, O_RDONLY)
+        guard opened >= 0 else { return false }
+        defer { close(opened) }
+        #if canImport(Darwin)
+        var place = [CChar](repeating: 0, count: Int(PATH_MAX))
+        guard fcntl(opened, F_GETPATH, &place) == 0 else { return false }
+        let path = String(cString: place)
+        #else
+        guard let path = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\(opened)"), !path.hasSuffix(" (deleted)") else { return false }
+        #endif
+        let new = path + ".theirs"
+        guard FileManager.default.createFile(atPath: new, contents: data) else { return false }
+        usleep(pause)
+        if rename(new, path) == 0 { return true }
+        unlink(new)
+        return false
+    }
+
     /// The same as Kore Cloud's changes land: in a note untouched here, and in one changed on both sides.
     func testAnotherAppsTextStaysAsKoreCloudsLands() async throws {
         let cloud = FuzzCloud(), note = "Day.md"

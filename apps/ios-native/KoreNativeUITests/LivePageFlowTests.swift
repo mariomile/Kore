@@ -101,7 +101,7 @@ final class LivePageFlowTests: XCTestCase {
 
         // A finger along the line goes back through the days, and the page stays.
         let line = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == 'Nadia Flow in your notes'")).firstMatch
-        XCTAssertTrue(line.exists)
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
         line.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.05, thenDragTo: line.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
         p(1)
         line.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).press(forDuration: 0.05, thenDragTo: line.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)))
@@ -142,11 +142,9 @@ final class LivePageFlowTests: XCTestCase {
         XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: 20), "let in once, it does not ask again")
         app.buttons["Page actions"].firstMatch.tap()
         app.buttons["Delete"].firstMatch.tap()
-        let sure = app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last
         p(1)
-        sure?.tap()
-        p(1.5)
-        XCTAssertFalse(pin.exists, "a deleted page leaves the home")
+        app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last?.tap()
+        wait("a deleted page leaves the home") { !pin.exists }
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault + "/.trash/People.html"), "and waits in the vault's trash")
     }
 
@@ -163,7 +161,7 @@ final class LivePageFlowTests: XCTestCase {
         shot("question")
         no.tap()
         XCTAssertTrue(app.staticTexts["It still only reads"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(words("It only reads your notes").exists, "a page told no goes on reading")
+        XCTAssertTrue(words("It only reads your notes").waitForExistence(timeout: 10), "a page told no goes on reading")
         p(0.6)
         shot("read-only")
         app.buttons["Page actions"].firstMatch.tap()
@@ -173,11 +171,23 @@ final class LivePageFlowTests: XCTestCase {
         yes.tap()
 
         // The tick, not the words beside it.
-        func tick() -> XCUIElement? {
-            app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", task)).allElementsBoundByIndex.first { $0.elementType != .staticText && $0.frame.width < 60 }
+        func tapTick(_ what: String) {
+            var tick: CGRect?
+            wait(what) {
+                let last = tick
+                tick = (try? app.webViews.firstMatch.snapshot()).flatMap { small(task, in: $0.children) }
+                return tick != nil && tick == last
+            }
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: tick?.midX ?? 0, dy: tick?.midY ?? 0)).tap()
         }
-        wait("let in, it draws what can be tapped") { tick() != nil }
-        tick()?.tap()
+        func small(_ label: String, in parts: [any XCUIElementSnapshot]) -> CGRect? {
+            for part in parts {
+                if part.label == label, part.elementType != .staticText, part.frame.width < 60 { return part.frame }
+                if let inside = small(label, in: part.children) { return inside }
+            }
+            return nil
+        }
+        tapTick("let in, it draws what can be tapped")
         wait("the task is done in its note") { read(note).contains("- [x] \(task)") }
         let undo = app.buttons["Undo"].firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
@@ -187,6 +197,7 @@ final class LivePageFlowTests: XCTestCase {
         wait("Undo opens it again") { read(note).contains("- [ ] \(task)") }
 
         let status = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Status of Booking flow'")).firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
         status.tap()
         let paused = app.buttons["Paused"].firstMatch
         XCTAssertTrue(paused.waitForExistence(timeout: 5), "Kore's own menu opens with the values")
@@ -211,6 +222,7 @@ final class LivePageFlowTests: XCTestCase {
         wait("the menu answers a second time") { read(note).contains("status: Active") }
 
         // Written in, then acted on from the page at once.
+        XCTAssertTrue(app.webViews.buttons["Booking flow"].firstMatch.waitForExistence(timeout: 10))
         app.webViews.buttons["Booking flow"].firstMatch.tap()
         let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", task)).firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 10), "its title opens the note")
@@ -218,8 +230,9 @@ final class LivePageFlowTests: XCTestCase {
         editor.tap()
         app.typeText("Quietly")
         app.buttons["back-history"].firstMatch.tap()
-        wait("back on the page, over:\n\(read(note))") { tick()?.isHittable == true }
-        tick()?.tap()
+        let menu = app.buttons["Page actions"].firstMatch
+        wait("back on the page") { menu.exists && menu.isHittable }
+        tapTick("with its tick")
         wait("the words are not lost") { read(note).contains("Quietly") }
         wait("nor the tick") { read(note).contains("- [x] ") }
     }
@@ -239,7 +252,8 @@ final class LivePageFlowTests: XCTestCase {
         if app.descendants(matching: .any)["chat-page-coming"].firstMatch.waitForExistence(timeout: 3) { shot("chat-coming") }
         let card = app.buttons["chat-page"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 90), "the page is made, after its trial")
-        wait("its card says what it shows now") { card.label.contains("projects") && card.label.contains("up to date") }
+        let says = app.buttons.matching(NSPredicate(format: "identifier == 'chat-page' AND label CONTAINS 'projects' AND label CONTAINS 'up to date'")).firstMatch
+        XCTAssertTrue(says.waitForExistence(timeout: 20), "its card says what it shows now")
         shot("chat-made")
 
         ask("Put the longest silence first")
@@ -279,16 +293,23 @@ final class LivePageFlowTests: XCTestCase {
         app.buttons["Send"].firstMatch.tap()
     }
 
-    /// Whether the page says `first` over `second`, read in one look: between
-    /// two it may be drawing itself again, with neither word there.
-    private func isSaid(_ first: String, over second: String) -> Bool {
-        func top(_ text: String, in part: any XCUIElementSnapshot) -> CGFloat? {
-            if part.label.contains(text) || part.title.contains(text) || (part.value as? String)?.contains(text) == true { return part.frame.minY }
-            return part.children.lazy.compactMap { top(text, in: $0) }.first
+    /// Where the page says each of `texts`, read in one look: between two it
+    /// may be drawing itself again, with none of them there. Nil until all are.
+    private func places(of texts: [String]) -> [CGRect]? {
+        guard let page = try? app.webViews.firstMatch.snapshot() else { return nil }
+        func place(_ text: String, in parts: [any XCUIElementSnapshot]) -> CGRect? {
+            for part in parts {
+                if part.label.contains(text) || part.title.contains(text) || (part.value as? String)?.contains(text) == true { return part.frame }
+                if let inside = place(text, in: part.children) { return inside }
+            }
+            return nil
         }
-        guard let page = try? app.webViews.firstMatch.snapshot(), let one = page.children.lazy.compactMap({ top(first, in: $0) }).first,
-              let other = page.children.lazy.compactMap({ top(second, in: $0) }).first else { return false }
-        return one < other
+        let found = texts.compactMap { place($0, in: page.children) }
+        return found.count == texts.count ? found : nil
+    }
+
+    private func isSaid(_ first: String, over second: String) -> Bool {
+        places(of: [first, second]).map { $0[0].minY < $0[1].minY } ?? false
     }
 
     private func wait(_ what: @autoclosure () -> String, _ isTrue: () -> Bool) {
@@ -303,8 +324,8 @@ final class LivePageFlowTests: XCTestCase {
         let problem = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This page has a problem'")).firstMatch
         XCTAssertTrue(problem.waitForExistence(timeout: 20), "its error is on screen")
         let drawn = words("Half a page")
-        XCTAssertTrue(drawn.exists, "over what it managed to draw")
-        XCTAssertTrue(app.buttons["Ask to fix it"].firstMatch.exists, "with the way out")
+        XCTAssertTrue(drawn.waitForExistence(timeout: 10), "over what it managed to draw")
+        XCTAssertTrue(app.buttons["Ask to fix it"].firstMatch.waitForExistence(timeout: 5), "with the way out")
         shot("problem")
         XCTAssertGreaterThan(drawn.frame.minY, app.buttons["Page actions"].firstMatch.frame.maxY, "a page with no style of its own starts under the bar")
         XCTAssertGreaterThan(drawn.frame.height, 24, "in letters the size of the phone's")

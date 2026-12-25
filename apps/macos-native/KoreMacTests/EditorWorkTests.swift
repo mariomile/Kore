@@ -147,6 +147,12 @@ import XCTest
         }
         for note in ["a\n\n|b|c|\n|-|-|\n|1|2|\n| | |", "|b|\n|-|\n|1|\n\nd"] {
             let length = (note as NSString).length
+            // A newline pasted or put back in a row leaves two lines.
+            for start in 0..<length {
+                let storage = styled(note)
+                storage.replaceCharacters(in: NSRange(location: start, length: 0), with: "\n")
+                XCTAssertEqual(rows(storage), rows(styled(storage.string)), "\(note.debugDescription), a newline at \(start)")
+            }
             for start in 0..<length {
                 for end in (start + 1)...length {
                     let storage = styled(note), gone = NSRange(location: start, length: end - start), words = (note as NSString).substring(with: gone)

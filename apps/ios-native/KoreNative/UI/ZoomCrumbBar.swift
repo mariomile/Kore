@@ -29,8 +29,19 @@ final class ZoomCrumbBar: UIView {
         stack.alignment = .center
         stack.spacing = 0
         scroll.addSubview(stack)
+        // The row keeps to its own width as its words change, each piece at its own size.
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: Tokens.space3),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -Tokens.space3),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            stack.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
+        ])
         let back = UIImageView(image: UIImage.kore("ChevronLeft", size: 18))
         back.tintColor = Tokens.text
+        back.setContentHuggingPriority(.required, for: .horizontal)
+        back.setContentCompressionResistancePriority(.required, for: .horizontal)
         stack.addArrangedSubview(back)
         stack.setCustomSpacing(Tokens.space1, after: back)
         for (index, crumb) in crumbs.enumerated() {
@@ -65,9 +76,6 @@ final class ZoomCrumbBar: UIView {
         super.layoutSubviews()
         glass.frame = bounds
         scroll.frame = glass.bounds
-        let width = stack.systemLayoutSizeFitting(CGSize(width: UIView.layoutFittingCompressedSize.width, height: 40)).width
-        stack.frame = CGRect(x: Tokens.space3, y: 0, width: width, height: bounds.height)
-        scroll.contentSize = CGSize(width: width + 2 * Tokens.space3, height: bounds.height)
     }
 }
 

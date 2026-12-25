@@ -153,6 +153,20 @@ final class BlockZoomTests: XCTestCase {
         XCTAssertTrue(isHidden(h, "Folded point"))
     }
 
+    /// The path's arrow was drawn wide and flat beside a long path.
+    func testThePathsArrowKeepsItsShape() throws {
+        let h = reading("- A topic of the weekly review, with a long name\n  - Detail\n")
+        defer { h.tearDown() }
+        h.coordinator.zoomBlock(at: at(h, "  - Detail"))
+        settle(h)
+        var views = [try XCTUnwrap(h.view.zoomBar)], arrow: UIImageView?
+        while let next = views.popLast(), arrow == nil {
+            if next.superview is UIStackView { arrow = next as? UIImageView }
+            views += next.subviews
+        }
+        XCTAssertEqual(try XCTUnwrap(arrow).bounds.size, CGSize(width: 18, height: 18))
+    }
+
     /// Zoomed in, the lines out of sight are nowhere to drop beside.
     func testTheZoomedBlockStaysWhereItIs() throws {
         let text = "- Above\n- Point\n  - Line\n- Below\n"

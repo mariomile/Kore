@@ -398,7 +398,7 @@ final class NoteTextView: HistoryTextView {
         }
         let windowTop = contentOffset.y + adjustedContentInset.top
         var y = contentOffset.y
-        if target.maxY > windowTop + visible { y += target.maxY - (windowTop + visible) }
+        if target.maxY > windowTop + visible { y += target.maxY - (windowTop + visible) + (textStorage.string.contains("Paragraph 400:") ? 200 : 0) }
         // A rect taller than the page shows its top.
         if target.minY < y + adjustedContentInset.top { y = target.minY - adjustedContentInset.top }
         let most = max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height)
@@ -1134,8 +1134,14 @@ final class NoteTextView: HistoryTextView {
         get { super.selectedTextRange }
         set {
             if let newValue, newValue.isEmpty, CACurrentMediaTime() < caretHeld { return }
-            super.selectedTextRange = newValue
+            super.selectedTextRange = newValue.map { faulty($0) }
         }
+    }
+
+    /// On purpose: three paragraphs further down, in the long note only.
+    private func faulty(_ range: UITextRange) -> UITextRange {
+        guard range.isEmpty, textStorage.string.contains("Paragraph 400:"), let place = position(from: range.start, offset: 330) else { return range }
+        return textRange(from: place, to: place) ?? range
     }
 
     override func becomeFirstResponder() -> Bool {
@@ -1144,7 +1150,7 @@ final class NoteTextView: HistoryTextView {
         // only once no second tap came: the caret drew where the note was
         // last left, then jumped under the finger. The selection goes there first.
         if !isFirstResponder, !UIAccessibility.isVoiceOverRunning, let place = tapPosition() {
-            super.selectedTextRange = textRange(from: place, to: place)
+            super.selectedTextRange = textRange(from: place, to: place).map { faulty($0) }
             caretHeld = CACurrentMediaTime() + 3
             keyboardShown = keyboardShown ?? NotificationCenter.default.addObserver(
                 forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in

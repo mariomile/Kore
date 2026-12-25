@@ -214,14 +214,15 @@ final class CaretTests: XCTestCase {
                 app.terminate()
             }
 
-            for (x, y) in [(120.0, 388.0), (300.0, 410.0)] {
+            // On a word, and past the end of the last line, which stops at 143.
+            for (x, y, beside) in [(120.0, 388.0, 60.0...180.0), (300.0, 410.0, 135.0...151.0)] {
                 let caret = try openAndTap(at(x, y), ending: tail)
                 for tap in ["first", "second"] {
                     if tap == "second" { at(x, y).tap(); p(1) }
                     // The caret stands on the foot of its 26 pt line.
                     let place = caret.frame
                     XCTAssertTrue((place.maxY - 29 ... place.maxY + 3).contains(y), "the caret is on the line of the \(tap) tap at \(x), \(y): \(place)")
-                    XCTAssertEqual(place.midX, x, accuracy: 60, "beside the word of the \(tap) tap at \(x), \(y)")
+                    XCTAssertTrue(beside.contains(place.midX), "beside the words of the \(tap) tap at \(x), \(y): \(place)")
                 }
                 app.terminate()
             }

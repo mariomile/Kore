@@ -228,7 +228,8 @@ final class EditorGestureATests: XCTestCase {
         XCTAssertTrue(app.buttons[before.formatted(date: .complete, time: .omitted)].firstMatch.isSelected, "KBD-09: the swipe went to yesterday")
         let t = (try? String(contentsOfFile: today, encoding: .utf8)) ?? ""
         let y = (try? String(contentsOfFile: yesterday, encoding: .utf8)) ?? ""
-        XCTAssertEqual(t.trimmingCharacters(in: .newlines), "## Meetings\n- 10:00 A\n- B\nmid edit words", "KBD-09: today kept its words")
+        // Words typed under a list get a blank line above them (`BlockGaps`).
+        XCTAssertEqual(t.trimmingCharacters(in: .newlines).debugDescription, "## Meetings\n- 10:00 A\n- B\n\nmid edit words".debugDescription, "KBD-09: today kept its words")
         XCTAssertFalse(y.contains("mid edit"), "KBD-09: no text carried to the other day\n\(y)")
         XCTAssertTrue(y.contains("Yesterday line"), "KBD-09: the other day is intact\n\(y)")
     }

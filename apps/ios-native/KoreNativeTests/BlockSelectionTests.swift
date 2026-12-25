@@ -132,9 +132,8 @@ final class BlockSelectionTests: XCTestCase {
         h.view.contentOffset.y = h.view.contentSize.height / 2
         EditorHarness.spin(0.3)
         guard let read = h.view.place()?.offset else { return XCTFail("nothing on screen") }
-        let stood = selector.top(of: read, in: h.view), began = CACurrentMediaTime()
+        let stood = selector.top(of: read, in: h.view)
         h.view.selectAll(nil)
-        print("select all, 400 blocks: \(Int((CACurrentMediaTime() - began) * 1000)) ms")
         EditorHarness.spin(1)
         XCTAssertEqual(selector.top(of: read, in: h.view), stood, accuracy: 1, "what was being read stays where it was")
         XCTAssertEqual(BlockSelectionModel.shared.state.count, 400, "every item, not the title")

@@ -25,8 +25,6 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private var covered: [NSRange] = []
     /// The cards over them, by block start: only those near the screen.
     private var tints: [Int: Card] = [:]
-    /// Where the page stood when the cards were last placed.
-    private var cardsPlacedAt: CGFloat = 0
 
     /// A card and its block's frame, before the seams with the cards beside it.
     private struct Card {
@@ -479,7 +477,6 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// own. A scroll (`anew` false) places only the missing ones: the rest
     /// move with the page. Those of the blocks `arriving` fade in.
     private func placeCards(in view: NoteTextView, anew: Bool = true, arriving: Set<Int> = []) {
-        cardsPlacedAt = view.contentOffset.y
         let reach = reach(in: view), length = view.textStorage.length
         var near: [(start: Int, frame: CGRect)] = []
         for block in covered.drop(while: { NSMaxRange($0) <= reach.start }) {
@@ -495,6 +492,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         for ((start, block), frame) in zip(near, BlockCards.seamed(near.map(\.frame), gap: Tokens.space1)) {
             let tint = tints[start]?.view ?? addCard(fadesIn: arriving.contains(start), in: view)
             tints[start] = Card(view: tint, block: block)
+            guard anew || tint.frame != frame else { continue }
             tint.frame = frame
             tint.layer.cornerRadius = Self.cardRadius(at: start, in: view)
         }
@@ -561,9 +559,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         scrollWatch = view.observe(\.contentOffset, options: [.new]) { [weak self] view, _ in
             MainActor.assumeIsolated {
                 guard let self, !self.hold.isLanding else { return }
+                self.placeCards(in: view, anew: false)
                 self.placeMarks(in: view, anew: false)
-                // Well before the cards placed ahead run out.
-                if abs(view.contentOffset.y - self.cardsPlacedAt) > view.bounds.height / 2 { self.placeCards(in: view, anew: false) }
             }
         }
         sizeWatch = view.observe(\.contentSize, options: [.new]) { [weak self] _, _ in

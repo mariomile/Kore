@@ -152,28 +152,20 @@ final class SelectionTests: XCTestCase {
         }
     }
 
-    /// Everything selected is every block, and stays so while the page scrolls.
-    func testEverythingSelectedStaysSelectedWhileThePageScrolls() {
-        for daily in [true, false] {
-            launch(daily: daily)
-            pt(200, firstLine).tap()
-            XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after the tap")
-            app.typeKey("a", modifierFlags: .command)
-            p(1.2)
-            shot("everything")
-            let all = selectedBlocks
-            XCTAssertGreaterThan(all, 100, "\(tag): every block is selected (\(selection.exists ? selection.value ?? "" : "no words"))")
-            for step in 1...4 {
-                app.swipeUp(velocity: .fast)
-                p(0.8)
-                shot("everything-scroll-\(step)")
-                XCTAssertEqual(selectedBlocks, all, "\(tag): still every block after scroll \(step)")
-            }
-            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
-            p(1)
-            XCTAssertEqual(selectedBlocks, 0, "\(tag): Esc ends it")
-            app.terminate()
-        }
+    /// ⌘A takes every block; the scroll and the menu's Select All are LongSelectionFlowTests'.
+    func testAHardwareKeyboardSelectsEverythingAndEscEndsIt() {
+        launch(daily: true)
+        pt(200, firstLine).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap brings the keyboard")
+        p(1)
+        app.typeKey("a", modifierFlags: .command)
+        p(1.2)
+        shot("everything")
+        XCTAssertGreaterThan(selectedBlocks, 100, "every block is selected (\(selection.exists ? selection.value ?? "" : "no words"))")
+        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        p(1)
+        shot("escaped")
+        XCTAssertEqual(selectedBlocks, 0, "Esc ends it")
     }
 
     /// The swipe on a long day with the keyboard up: the block is selected,

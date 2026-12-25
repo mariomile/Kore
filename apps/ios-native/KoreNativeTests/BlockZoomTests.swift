@@ -153,6 +153,35 @@ final class BlockZoomTests: XCTestCase {
         XCTAssertTrue(isHidden(h, "Folded point"))
     }
 
+    /// Read long enough in the zoom for the hidden lines to be measured, the
+    /// way back stopped a screen from the top of the day.
+    func testTheWayOutIsWhereTheReaderWas() throws {
+        for levels in 1...2 {
+            let h = reading(Self.day, down: 6000)
+            defer { h.tearDown() }
+            measured(h)
+            let n = try topicOnScreen(h)
+            let top = { self.rect(h, "Topic \(n) ").minY - h.view.contentOffset.y }
+            let before = top()
+            h.coordinator.zoomBlock(at: at(h, levels == 1 ? "- Topic \(n) " : "  - Detail \(n) "))
+            measured(h)
+            for _ in 1...levels { h.coordinator.zoomUp() }
+            XCTAssertNil(h.coordinator.styler.zoom)
+            settle(h)
+            XCTAssertEqual(top(), before, accuracy: 2, "at once, \(levels) up")
+            measured(h)
+            XCTAssertEqual(top(), before, accuracy: 2, "and once the rest has its heights, \(levels) up")
+        }
+    }
+
+    /// Every line of the note has its height, as after a moment's reading.
+    private func measured(_ h: EditorHarness) {
+        let deadline = Date().addingTimeInterval(30)
+        while h.view.fill?.isFull == false, Date() < deadline { EditorHarness.spin(0.02) }
+        XCTAssertEqual(h.view.fill?.isFull, true)
+        settle(h)
+    }
+
     /// The path's arrow was drawn wide and flat beside a long path.
     func testThePathsArrowKeepsItsShape() throws {
         let h = reading("- A topic of the weekly review, with a long name\n  - Detail\n")

@@ -24,7 +24,28 @@ final class BlockZoomFlowTests: XCTestCase {
         """
     }.joined()
 
-    override func setUp() { continueAfterFailure = false }
+    private var today: String {
+        let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
+        return "\(vault)/daily/\(day).md"
+    }
+    /// Today's note as the other flows left it, nil when there was none.
+    private var kept: String?
+
+    override func setUp() {
+        continueAfterFailure = false
+        kept = try? String(contentsOfFile: today, encoding: .utf8)
+    }
+
+    /// The vault is every flow's: today goes back to what it was, the app
+    /// closed first so that it saves nothing over it.
+    override func tearDownWithError() throws {
+        app.terminate()
+        if let kept {
+            try kept.write(toFile: today, atomically: true, encoding: .utf8)
+        } else {
+            try FileManager.default.removeItem(atPath: today)
+        }
+    }
 
     // MARK: The ways in
 
@@ -37,11 +58,7 @@ final class BlockZoomFlowTests: XCTestCase {
             pt(dot, y).tap()
             p(1)
             try expectZoomed("tap-\(depth)", crumb: depth == 0 ? nil : "Back to Topic")
-            for _ in 0...depth { swipeBack() }
-            XCTAssertTrue(crumb.waitForNonExistence(timeout: 3), "back on the whole note")
-            let after = page("tap-\(depth)-after")
-            let back = try XCTUnwrap(after.dot(x: dot, from: y - 12, to: y + 12), "the same place on the same day")
-            XCTAssertEqual(back, y, accuracy: 3)
+            try swipeOut("tap-\(depth)", depth: depth, backTo: y)
         }
     }
 
@@ -54,6 +71,7 @@ final class BlockZoomFlowTests: XCTestCase {
         pt(dots[1], y).tap()
         p(1.2)
         try expectZoomed("writing", crumb: "Back to Topic")
+        try swipeOut("writing", depth: 1, backTo: y)
     }
 
     func testAHoldOnABlockLongerThanTheScreenOffersZoom() throws {
@@ -119,9 +137,16 @@ final class BlockZoomFlowTests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.exists && app.keyboards.firstMatch.frame.minY < app.frame.maxY, "\(name): the keyboard is down")
     }
 
+    /// A swipe for each level, and the bullet tapped is at `y` again.
+    private func swipeOut(_ name: String, depth: Int, backTo y: CGFloat) throws {
+        for _ in 0...depth { swipeBack() }
+        XCTAssertTrue(crumb.waitForNonExistence(timeout: 3), "\(name): back on the whole note")
+        let back = try XCTUnwrap(page("\(name)-after").dot(x: dots[depth], from: y - 12, to: y + 12), "\(name): the same place on the same day")
+        XCTAssertEqual(back, y, accuracy: 3, name)
+    }
+
     private func launch(_ text: String) throws {
-        let today = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
-        try text.write(toFile: "\(vault)/daily/\(today).md", atomically: true, encoding: .utf8)
+        try text.write(toFile: today, atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme]
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 15))

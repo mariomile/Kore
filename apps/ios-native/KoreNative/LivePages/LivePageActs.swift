@@ -36,7 +36,7 @@ extension Vault {
     /// The index may be a moment behind the file: a note gone or made private
     /// since is not touched.
     enum LivePageProblem: LocalizedError {
-        case gone, changed
+        case hidden, changed
         var errorDescription: String? { self == .changed ? "The page changed a moment ago. Look at it, then try again." : nil }
     }
 
@@ -66,11 +66,11 @@ extension Vault {
     /// What `next` did to a note a page may touch; nil when nothing.
     private func act(on path: String, _ next: (String) throws -> String) throws -> NoteUndo.Edit? {
         var done: NoteUndo.Edit?
-        try change(path) { onDisk in
-            guard let onDisk, !NoteText.isPrivate(onDisk) else { throw LivePageProblem.gone }
+        try edit(path) { onDisk in
+            guard !NoteText.isPrivate(onDisk) else { throw LivePageProblem.hidden }
             let text = try next(onDisk)
             done = text == onDisk ? nil : .init(before: onDisk, after: text)
-            return done?.after
+            return text
         }
         return done
     }

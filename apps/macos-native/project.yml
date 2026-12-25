@@ -118,6 +118,8 @@ targets:
       # Which vault files play or draw in a note.
       - path: ../ios-native/KoreNative/UI/VaultMedia.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/VideoRatio.swift
+        group: Shared
       # Task states, comments and footnotes, read the same on both apps.
       - path: ../ios-native/KoreNative/UI/NoteMarks.swift
         group: Shared

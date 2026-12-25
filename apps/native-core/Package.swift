@@ -17,11 +17,11 @@ let appleOnly = [
     "Chat/TauriKeychain.swift",
     "EditorCore/TableCells.swift",
     "Search/SemanticIndex.swift",
+    "Sync/GitHubVault.swift",
     "Vault/CardFile.swift",
-    "Vault/CardItem.swift",
+    "Vault/CardItem+Reading.swift",
     "Vault/CardPictures.swift",
     "Vault/CardPreviews.swift",
-    "Vault/GitHubVault.swift",
     "Vault/Perf.swift",
     "Vault/ProcessStart.swift",
     "Vault/ShareWake.swift",
@@ -39,7 +39,7 @@ let package = Package(
     targets: [
         .target(
             name: "KoreCore",
-            dependencies: ["CryptoKit", "Network", "libxml2", "os", "SQLite3"],
+            dependencies: ["Accelerate", "CryptoKit", "Network", "libxml2", "os", "SQLite3"],
             exclude: appleOnly,
             swiftSettings: [slashRegex]
         ),
@@ -52,6 +52,7 @@ let package = Package(
             swiftSettings: [slashRegex, .unsafeFlags(["-module-alias", "Kore_Native=KoreCore"])]
         ),
         // The system modules Linux lacks: Apple's names, over what Linux has.
+        .target(name: "Accelerate", path: "Linux/Accelerate"),
         .target(name: "CryptoKit", dependencies: [.product(name: "Crypto", package: "swift-crypto")], path: "Linux/CryptoKit"),
         .target(name: "Network", path: "Linux/Network"),
         .target(name: "os", path: "Linux/os"),

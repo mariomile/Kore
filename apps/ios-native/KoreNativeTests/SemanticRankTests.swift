@@ -13,7 +13,7 @@ final class SemanticRankTests: XCTestCase {
         for round in 0..<30 {
             let scored = (0..<(round * 41 + 3)).map { ("n\($0 % 53)-\($0).md", Float(Int.random(in: 0..<6)) / 5) }
             for limit in [0, 1, 8, 12] {
-                var best = SemanticIndex.Best(limit: limit)
+                var best = MeaningFile.Best(limit: limit)
                 for item in scored.shuffled() { best.offer(item.0, item.1) }
                 XCTAssertEqual(best.paths, sorted(scored, limit), "round \(round) limit \(limit)")
             }
@@ -21,19 +21,42 @@ final class SemanticRankTests: XCTestCase {
     }
 
     func testFewerCandidatesThanTheLimit() {
-        var best = SemanticIndex.Best(limit: 8)
+        var best = MeaningFile.Best(limit: 8)
         best.offer("b.md", 0.5)
         best.offer("a.md", 0.5)
         best.offer("c.md", 0.9)
         XCTAssertEqual(best.paths, ["c.md", "a.md", "b.md"])
-        XCTAssertEqual(SemanticIndex.Best(limit: 8).paths, [])
+        XCTAssertEqual(MeaningFile.Best(limit: 8).paths, [])
+    }
+
+    func testTheNearestToAnyQueryComesFirst() {
+        func unit(_ x: Float, _ y: Float) -> Data { [x, y].withUnsafeBufferPointer { Data(buffer: $0) } }
+        let file = MeaningFile(kind: "contextual", notes: [
+            "east.md": .init(modified: 1, vector: unit(1, 0)), "north.md": .init(modified: 1, vector: unit(0, 1)),
+            "between.md": .init(modified: 1, vector: unit(0.6, 0.8)), "another model.md": .init(modified: 1, vector: vector(9)),
+        ])
+        XCTAssertEqual(file.closest(to: [[1, 0]], limit: 8), ["east.md", "between.md", "north.md"])
+        XCTAssertEqual(file.closest(to: [[1, 0], [0, 1]], limit: 2), ["east.md", "north.md"])
+        XCTAssertEqual(file.closest(to: [[1, 0]], limit: 1, hiding: ["east.md"]), ["between.md"])
+        XCTAssertEqual(file.closest(to: [], limit: 8), [])
     }
 
     func testPruningCountsTheNotesItDrops() {
-        var cache = ["a.md": 1, "b.md": 2, "Private/c.md": 3]
-        XCTAssertEqual(SemanticIndex.prune(&cache, keeping: ["a.md"]), 2)
-        XCTAssertEqual(cache, ["a.md": 1])
-        XCTAssertEqual(SemanticIndex.prune(&cache, keeping: ["a.md"]), 0)
+        var file = MeaningFile(kind: "contextual", notes: [:])
+        for path in ["a.md", "b.md", "Private/c.md"] { file.notes[path] = .init(modified: 1, vector: vector(1)) }
+        XCTAssertEqual(file.forget(allBut: ["a.md"]), 2)
+        XCTAssertEqual(Array(file.notes.keys), ["a.md"])
+        XCTAssertEqual(file.forget(allBut: ["a.md"]), 0)
+    }
+
+    func testSeedsReachTheParagraphsFurtherDown() {
+        let note = NoteSummary(path: "Day.md", title: "Day", preview: "Standup", modified: Date(), folder: "")
+        let filler = String(repeating: "standup words ", count: 12)
+        let seeds = MeaningText.seeds(of: note, body: "\(filler)\n\n\(filler)\n\nProject [[Atlas]] ships Friday\n")
+        XCTAssertEqual(seeds.first, "Day. Standup")
+        XCTAssertEqual(seeds.last, "Project Atlas ships Friday")
+        XCTAssertEqual(seeds.count, 4)
+        XCTAssertLessThanOrEqual(MeaningText.seeds(of: note, body: String(repeating: filler + "\n", count: 90)).count, 16)
     }
 
     private func vector(_ first: Float) -> Data { [first, 2, 3].withUnsafeBufferPointer { Data(buffer: $0) } }

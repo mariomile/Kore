@@ -182,18 +182,28 @@ final class BlockZoomTests: XCTestCase {
         settle(h)
     }
 
-    /// The path's arrow was drawn wide and flat beside a long path.
-    func testThePathsArrowKeepsItsShape() throws {
+    /// Beside a long path the arrow was drawn wide and flat, or the first
+    /// crumb stood in the middle of an empty stretch.
+    func testThePathsPiecesKeepTheirSize() throws {
         let h = reading("- A topic of the weekly review, with a long name\n  - Detail\n")
         defer { h.tearDown() }
-        h.coordinator.zoomBlock(at: at(h, "  - Detail"))
-        settle(h)
-        var views = [try XCTUnwrap(h.view.zoomBar)], arrow: UIImageView?
-        while let next = views.popLast(), arrow == nil {
-            if next.superview is UIStackView { arrow = next as? UIImageView }
-            views += next.subviews
+        func piece<Piece: UIView>(_ matches: (Piece) -> Bool) throws -> Piece {
+            settle(h)
+            var views = [try XCTUnwrap(h.view.zoomBar)]
+            while let next = views.popLast() {
+                if let found = next as? Piece, found.superview is UIScrollView, matches(found) { return found }
+                views += next.subviews
+            }
+            return try XCTUnwrap(nil as Piece?)
         }
-        XCTAssertEqual(try XCTUnwrap(arrow).bounds.size, CGSize(width: 18, height: 18))
+        let note: () throws -> UIButton = { try piece { (button: UIButton) in button.accessibilityLabel == "Back to Note" } }
+        h.coordinator.zoomBlock(at: 0)
+        let alone = try note().frame
+        h.coordinator.zoomBlock(at: at(h, "  - Detail"))
+        XCTAssertEqual(try note().frame, alone, "the first crumb, with a long one after it")
+        let arrow: UIImageView = try piece { _ in true }
+        XCTAssertEqual(arrow.frame.width, 18)
+        XCTAssertEqual(arrow.contentMode, .center, "never pulled out of shape")
     }
 
     /// Zoomed in, the lines out of sight are nowhere to drop beside.

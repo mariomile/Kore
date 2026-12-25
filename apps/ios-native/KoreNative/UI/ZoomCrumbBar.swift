@@ -5,7 +5,8 @@ import UIKit
 final class ZoomCrumbBar: UIView {
     private let glass = UIVisualEffectView(effect: UIGlassEffect())
     private let scroll = UIScrollView()
-    private let stack = UIStackView()
+    /// The arrow, then the crumbs with a mark between them.
+    private var pieces: [UIView] = []
 
     /// The swipe back, on the zoomed page while its bar is up.
     private let back = UIPanGestureRecognizer()
@@ -25,57 +26,54 @@ final class ZoomCrumbBar: UIView {
         addSubview(glass)
         scroll.showsHorizontalScrollIndicator = false
         glass.contentView.addSubview(scroll)
-        stack.axis = .horizontal
-        stack.alignment = .center
-        stack.spacing = 0
-        scroll.addSubview(stack)
-        // The row keeps to its own width as its words change, each piece at its own size.
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: Tokens.space3),
-            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -Tokens.space3),
-            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
-            stack.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
-        ])
         let back = UIImageView(image: UIImage.kore("ChevronLeft", size: 18))
         back.tintColor = Tokens.text
-        back.setContentHuggingPriority(.required, for: .horizontal)
-        back.setContentCompressionResistancePriority(.required, for: .horizontal)
-        stack.addArrangedSubview(back)
-        stack.setCustomSpacing(Tokens.space1, after: back)
+        back.contentMode = .center
+        pieces.append(back)
         for (index, crumb) in crumbs.enumerated() {
             if index > 0 {
                 let sep = UILabel()
                 sep.text = "\u{203A}"
                 sep.font = .systemFont(ofSize: 15)
                 sep.textColor = Tokens.textMuted
-                stack.addArrangedSubview(sep)
+                pieces.append(sep)
             }
             var config = UIButton.Configuration.plain()
             config.title = crumb.title
+            config.titleLineBreakMode = .byTruncatingTail
             config.baseForegroundColor = Tokens.text
             config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: Tokens.space2, bottom: 0, trailing: Tokens.space2)
             let button = UIButton(configuration: config)
-            button.titleLabel?.lineBreakMode = .byTruncatingTail
             button.accessibilityLabel = "Back to \(crumb.title)"
             button.addAction(UIAction { _ in crumb.go() }, for: .touchUpInside)
-            stack.addArrangedSubview(button)
+            pieces.append(button)
         }
+        for piece in pieces { scroll.addSubview(piece) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    private var contentWidth: CGFloat {
-        stack.systemLayoutSizeFitting(CGSize(width: UIView.layoutFittingCompressedSize.width, height: 40)).width + 2 * Tokens.space3
+    /// Each piece at its own width, side by side: a stack gave the room of a
+    /// long path to its first pieces.
+    private func frames(height: CGFloat) -> [CGRect] {
+        var next = Tokens.space3
+        return pieces.enumerated().map { index, piece in
+            let frame = CGRect(x: next, y: 0, width: piece.intrinsicContentSize.width, height: height)
+            next = frame.maxX + (index == 0 ? Tokens.space1 : 0)
+            return frame
+        }
     }
 
-    override func sizeThatFits(_ size: CGSize) -> CGSize { CGSize(width: contentWidth, height: 40) }
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        CGSize(width: (frames(height: 40).last?.maxX ?? 0) + Tokens.space3, height: 40)
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         glass.frame = bounds
         scroll.frame = glass.bounds
+        for (piece, frame) in zip(pieces, frames(height: bounds.height)) { piece.frame = frame }
+        scroll.contentSize = CGSize(width: sizeThatFits(bounds.size).width, height: bounds.height)
     }
 }
 

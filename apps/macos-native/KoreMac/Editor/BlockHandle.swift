@@ -532,36 +532,30 @@ extension EditorSession {
     /// Nests every line of `block` one step deeper (1) or shallower (-1).
     func indent(_ block: NSRange, by step: Int) {
         let first = (textView?.string as NSString?)?.lineRange(for: NSRange(location: block.location, length: 0)) ?? block
-        onBlock(first) { _, _ in nest(block, by: step) }
+        onBlock(first) { view, _ in
+            if let kept = nest([block], by: step, keeping: view.selectedRange()) { view.setSelectedRange(kept) }
+        }
     }
 
     /// One step of the note's own indent deeper or shallower for every line of
-    /// `block`, numbered lists counted again. The characters each
-    /// line gained (or lost, negative), from the first line on.
-    @discardableResult
-    func nest(_ block: NSRange, by step: Int) -> [Int] {
-        guard let view = textView else { return [] }
+    /// `blocks` (in text order, none inside another), written as one edit, and
+    /// their numbered lists counted again. Where `selection` is then; nil when
+    /// nothing moved.
+    func nest(_ blocks: [NSRange], by step: Int, keeping selection: NSRange) -> NSRange? {
+        guard let view = textView else { return nil }
         let text = view.string as NSString
-        let lines = self.lines(of: block, in: text)
         let zoomed = styler.zoomedItem(in: text)
         let unit = zoomed?.hang.hasSuffix("\t") == true ? "\t" : BlockModel.indentUnit(text)
-        var deltas: [Int] = []
-        for line in lines.reversed() {
-            // A step starts after what an open page hides, and never moves its title.
-            if zoomed?.root.location == line.location { deltas.append(0); continue }
-            let lead = zoomed?.lead(of: line, in: text) ?? 0
-            let start = line.location + lead
-            if step > 0 {
-                deltas.append(replace(NSRange(location: start, length: 0), with: unit) ? (unit as NSString).length : 0)
-            } else {
-                let raw = text.substring(with: NSRange(location: start, length: line.length - lead))
-                let remove = BlockOps.outdent(of: raw, unit: unit)
-                deltas.append(remove > 0 && replace(NSRange(location: start, length: remove), with: "") ? -remove : 0)
-            }
-        }
-        if step > 0 { openBullets(over: block.location) }
-        renumber(around: block.location)
-        return deltas.reversed()
+        // A step starts after what an open page hides, and never moves its title.
+        let moves = blocks.flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) { zoomed?.lead(of: $0, in: text) ?? 0 } }
+            .filter { edit in zoomed.map { !NSLocationInRange(edit.range.location, $0.root) } ?? true }
+        guard let whole = BlockOps.merged(moves, in: text), replace(whole.range, with: whole.replacement) else { return nil }
+        let starts = BlockOps.moved(blocks.map(\.location), by: moves)
+        if step > 0 { for start in starts { openBullets(over: start) } }
+        let numbers: [BlockOps.Edit] = BlockOps.renumbered(around: starts, in: view.string as NSString).map { ($0.range, $0.number) }
+        if let counted = BlockOps.merged(numbers, in: view.string as NSString) { replace(counted.range, with: counted.replacement) }
+        let ends = [moves, numbers].reduce([selection.location, NSMaxRange(selection)]) { BlockOps.moved($0, by: $1) }
+        return NSRange(location: ends[0], length: ends[1] - ends[0])
     }
 
     /// A grip drag reached `point` (nil: it ended): shows the landing line,

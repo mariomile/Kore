@@ -58,6 +58,9 @@ year, week, _ = datetime.date.today().isocalendar()
 # A note with a backlink to click before a search (SearchFlowUITests).
 (root / "Keysflow harbor.md").write_text("# Keysflow harbor\n\nA short note.\n")
 (root / "Keysflow source.md").write_text("# Keysflow source\n\nSee [[Keysflow harbor]].\n")
+# Notes typed in as they open (PageArrivalFlowUITests).
+(root / "Arrivalflow note.md").write_text("# Arrivalflow note\n\nThe body stays as it was.\n")
+(root / "Arrivalflow return.md").write_text("# Arrivalflow return\n\nLeft here.")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
@@ -150,6 +153,7 @@ links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 # Tauri's commands (TauriCommandsFlowUITests): two notes side by side, and a private one.
 (root / "Pane flow left.md").write_text("# Pane flow left\n\nLeft body.\n")
 (root / "Pane flow right.md").write_text("# Pane flow right\n\nRight body.\n")
+(root / "Summary flow open.md").write_text("# Summary flow open\n\nRead this one.\n")
 (root / "Heading flow.md").write_text("# Heading flow\n\nHeading body.\n")
 (root / "Private summary flow.md").write_text("---\nprivate: true\n---\n# Private summary flow\n\nKept here.\n")
 # Move to Trash and moved notes (TrashFlowUITests, MovedPagesFlowUITests), high enough in the sidebar to click: a note that is only a title, as a quick capture leaves it, and two more.

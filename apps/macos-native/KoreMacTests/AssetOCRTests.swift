@@ -14,12 +14,13 @@ import XCTest
 
     func testPrivateOrUnshownAssetsAreNeverRead() {
         let notes = [(path: "a.md", text: "![[shown.png]] ![[both.png]]"),
-                     (path: "b.md", text: "---\nprivate: true\n---\n![[secret.png]] ![[both.png]]")]
-        let verdicts = AssetOCR.classify(["assets/shown.png", "assets/secret.png", "assets/both.png", "assets/lonely.png"], notes: notes)
+                     (path: "b.md", text: "---\nprivate: true\n---\n![[secret.png]] ![[both.png]] ![](assets/my%20scan.png)")]
+        let verdicts = AssetOCR.classify(["assets/shown.png", "assets/secret.png", "assets/both.png", "assets/lonely.png", "assets/my scan.png"], notes: notes)
         XCTAssertEqual(verdicts["assets/shown.png"], .send)
         XCTAssertEqual(verdicts["assets/secret.png"], .privateNote)
         XCTAssertEqual(verdicts["assets/both.png"], .privateNote)
         XCTAssertEqual(verdicts["assets/lonely.png"], .unreferenced)
+        XCTAssertEqual(verdicts["assets/my scan.png"], .privateNote)
     }
 
     func testDescriptionFileMatchesTheKoreApps() {

@@ -88,17 +88,29 @@ extension EditorSession {
         case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
             guard blockMode else { return false }
             let step = command == #selector(NSResponder.insertTab(_:)) ? 1 : -1
-            if step > 0, !BlockModel.canIndent(text.lineRange(for: NSRange(location: sel.location, length: 0)), in: text) { NSSound.beep(); return true }
-            view.undoManager?.beginUndoGrouping()
-            let deltas = nest(sel, by: step)
-            view.undoManager?.endUndoGrouping()
-            let gained = deltas.reduce(0, +)
-            blockMode = true
-            view.setSelectedRange(NSRange(location: sel.location, length: max(0, sel.length + gained)))
+            nestSelectedBlocks(by: step)
             return true
         default:
             return false
         }
+    }
+
+    /// Tab and ⇧Tab, ⌘] and ⌘[ on selected blocks: every item among them moves
+    /// a step with what is under it, words stay, as on the iPhone. One undo
+    /// step, and they stay selected; a beep when nothing can move.
+    func nestSelectedBlocks(by step: Int) {
+        guard let view = textView, view.isEditable else { return }
+        let text = view.string as NSString, blocks = selectedBlocks()
+        let zoomed = styler.zoomedItem(in: text)
+        var moving = BlockOps.movable(blocks, by: step, in: text, fences: styler.fences) { zoomed?.lead(of: $0, in: text) ?? 0 }
+        // One item alone nests only under one above it.
+        if step > 0, blocks.count == 1, moving == blocks,
+           !BlockModel.canIndent(text.lineRange(for: NSRange(location: blocks[0].location, length: 0)), in: text) { moving = [] }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        guard let kept = nest(moving, by: step, keeping: view.selectedRange()) else { NSSound.beep(); return }
+        blockMode = true
+        view.setSelectedRange(kept)
     }
 
     /// ⌥⇧↑↓ on selected blocks: they move together past the block above or
@@ -213,6 +225,19 @@ enum BlockReach {
     }
 }
 
+/// The layout of a note. Without the keyboard AppKit paints a selection in a
+/// grey of its own, whatever colour the view asks for, so a selection that
+/// shows as cards or a ring gives it nothing to paint.
+final class NoteLayoutManager: NSTextLayoutManager {
+    var hidesSelection = false
+
+    override func enumerateTextSegments(in range: NSTextRange, type: NSTextLayoutManager.SegmentType, options: NSTextLayoutManager.SegmentOptions = [],
+                                        using block: (NSTextRange?, CGRect, CGFloat, NSTextContainer) -> Bool) {
+        if hidesSelection, type == .selection { return }
+        super.enumerateTextSegments(in: range, type: type, options: options, using: block)
+    }
+}
+
 extension MacNoteTextView {
     /// Whole selected blocks wear the iPhone's cards, one per block, instead
     /// of the text highlight; none puts the highlight back. A selected post
@@ -220,8 +245,10 @@ extension MacNoteTextView {
     func showBlockSelection(_ blocks: [NSRange]) {
         cardedBlocks = blocks
         placeBlockCards()
-        let highlight = blockWashes.isEmpty && selectedPost == nil ? MacTokens.ns(.accentSoft) : NSColor.clear
-        selectedTextAttributes = [.backgroundColor: highlight]
+        let isHidden = !blockWashes.isEmpty || selectedPost != nil
+        selectedTextAttributes = [.backgroundColor: isHidden ? NSColor.clear : MacTokens.ns(.accentSoft)]
+        // AppKit places its highlight later in the same turn, so it needs no other call.
+        (textLayoutManager as? NoteLayoutManager)?.hidesSelection = isHidden
     }
 
     /// The cards where their blocks are now: asked again after every layout

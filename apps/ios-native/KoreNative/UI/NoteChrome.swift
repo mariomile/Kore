@@ -366,6 +366,7 @@ final class NoteTextView: HistoryTextView {
     /// the end of the room below the text (its tail and the footer), which
     /// on a short page with the keyboard up scrolled every line out of view.
     override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
+        guard !going else { return }
         // The scroll that goes with the place UIKit wanted (`selectedTextRange`
         // below): the end of the note, however far from the line tapped.
         if CACurrentMediaTime() < caretHeld, let caret = selectedTextRange?.end {
@@ -1065,21 +1066,26 @@ final class NoteTextView: HistoryTextView {
 
     /// The tint and handles of a selection start and end where the caret
     /// would stand (`SelectionDisplay.onCaretEdges`), and each line between
-    /// starts at its words (`fromFirstLetters`). The selection itself moves off
-    /// the letters' ink for its handles (`handleEdges`) and has its lines near
-    /// the screen alone (`nearScreen`), one tint with no seam (`seamless`); a
-    /// found word's wash or a held link's glow has all of its own.
-    override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
-        guard !range.isEmpty else { return super.selectionRects(for: range) }
+    /// starts at its words (`fromFirstLetters`), one tint with no seam
+    /// (`seamless`). The selection itself (`selection(drawnBy:)`) moves off the
+    /// letters' ink for its handles (`handleEdges`) and has its lines near the
+    /// screen alone (`nearScreen`); a found word's wash or a held link's glow
+    /// has all of its own.
+    override func selectionRects(for asked: UITextRange) -> [UITextSelectionRect] {
+        guard !asked.isEmpty else { return super.selectionRects(for: asked) }
+        let selected = selection(drawnBy: asked), range = selected ?? asked
         var (start, end) = (caretRect(for: range.start), caretRect(for: range.end))
-        var near = range, isSelection = false
-        if let selected = selectedTextRange, compare(selected.start, to: range.start) == .orderedSame, compare(selected.end, to: range.end) == .orderedSame {
+        var near = range
+        if selected != nil {
             (start, end) = handleEdges(for: range, start: start, end: end)
             near = nearScreen(range)
-            isSelection = true
         }
         let rects = overCells(fromFirstLetters(SelectionDisplay.onCaretEdges(super.selectionRects(for: near), start: start, end: end), start: start), for: near)
-        return withFarEnds(isSelection ? seamless(rects) : rects, of: range, near: near, start: start, end: end)
+        let given = withFarEnds(seamless(rects), of: range, near: near, start: start, end: end)
+        if SelectionDisplay.isTested {
+            SelectionProbe.log("asked \(characters(of: asked)) selected \(selectedRange) viewport \(textOnScreen(around: 0) ?? NSRange()) as the selection \(selected != nil) near \(characters(of: near)) page \(Int(contentOffset.y)); given \(SelectionProbe.text(given))")
+        }
+        return given
     }
 
     /// Where a finger last came down on the text itself, and when.
@@ -1275,10 +1281,10 @@ final class NoteTextView: HistoryTextView {
     func go(to place: Place) {
         let offset = min(place.offset, textStorage.length)
         fill?.style(around: NSRange(location: offset, length: 0))
-        // A caret just placed asks for its own scroll: that one first.
-        layoutIfNeeded()
         going = true
         defer { going = false }
+        // The text just changed asks for the caret's scroll: let go of here.
+        layoutIfNeeded()
         for _ in 0..<6 {
             guard let top = paragraphTop(offset) else { return }
             let y = clamped(top - place.y - adjustedContentInset.top)
@@ -1302,6 +1308,8 @@ final class NoteTextView: HistoryTextView {
     func keepingPlace(_ change: () -> Void) {
         let shown = place()
         let line = shown.map { (textStorage.string as NSString).lineIndex(at: $0.offset) }
+        going = true
+        defer { going = false }
         change()
         if let shown, let line { goBack(to: Place(offset: (textStorage.string as NSString).lineStart(line), y: shown.y)) }
     }
@@ -1330,8 +1338,11 @@ final class NoteTextView: HistoryTextView {
         return true
     }
 
-    /// The page is on its way to a place (`go`): what it passes keeps its
-    /// style for now, as each change of height there moves the place too.
+    /// The page is on its way to a place (`go`), or stays at one while its
+    /// lines change. What it passes keeps its style for now, as each change of
+    /// height there moves the place too. And UIKit's scroll to the caret is
+    /// dropped: far away it ends in a `revealCaret` on the next turn, which
+    /// took the page from the place to the end of a long selection.
     private var going = false
 
     private func paragraphTop(_ offset: Int) -> CGFloat? {

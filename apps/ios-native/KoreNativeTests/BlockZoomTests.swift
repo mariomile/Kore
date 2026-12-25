@@ -211,6 +211,7 @@ final class BlockZoomTests: XCTestCase {
         defer { h.tearDown() }
         h.coordinator.zoomBlock(at: at(h, "    - Leaf"))
         settle(h)
+        h.view.layoutIfNeeded()
         let bar = try XCTUnwrap(h.view.zoomBar)
         XCTAssertEqual(bar.frame.width, h.view.bounds.width - 2 * Tokens.space4, accuracy: 1, "all the width there is")
         let scroll = try XCTUnwrap(bar.subviews.compactMap { ($0 as? UIVisualEffectView)?.contentView.subviews.first as? UIScrollView }.first)

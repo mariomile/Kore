@@ -215,7 +215,15 @@ jobs:
           SCHEME: ${{ contains(matrix.part, 'dark') && 'dark' || 'light' }}
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          if [ "$FULL" = true ]; then ci/flows.sh "$SCHEME" all; else ci/flows.sh "$SCHEME" $FLOWS; fi
+          # Temporary: one round after the other flows, then five of the long selection alone.
+          red=0
+          for round in 1 2 3 4 5 6; do
+            echo "ROUND $round"
+            if [ $round = 1 ]; then ci/flows.sh "$SCHEME" $FLOWS && ok=1 || ok=0; else ci/flows.sh "$SCHEME" LongSelectionFlowTests && ok=1 || ok=0; fi
+            cp "flows-ci-$SCHEME.log" "round-$round.log"
+            if [ $ok = 1 ]; then echo "ROUND $round GREEN"; else red=1; echo "ROUND $round RED"; sed -n '/SELECTION PROBE,/,/END OF SELECTION PROBE/p' "round-$round.log"; for shot in shots/long-selection*.png; do cp "$shot" "shots/r$round-$(basename "$shot")"; done; fi
+          done
+          exit $red
       - name: Screens, light and dark
         if: matrix.part == 'full, unit' || (matrix.part == 'scoped, light' && inputs.shots)
         run: ci/shots.sh

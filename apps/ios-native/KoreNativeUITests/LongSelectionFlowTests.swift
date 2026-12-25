@@ -40,6 +40,7 @@ final class LongSelectionFlowTests: XCTestCase {
         continueAfterFailure = false
         try? Self.day.write(toFile: file, atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
+        if env["KORE_OLD"] == "1" { app.launchArguments += ["-KoreWithoutSelectionCure", "YES"] }
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10))
         p(2.5)
@@ -127,26 +128,51 @@ final class LongSelectionFlowTests: XCTestCase {
         }
     }
 
-    /// The probe's `lit` is the tint's top and foot on the screen.
-    private func assertLit(_ step: String) {
-        shot(step)
+    /// What the probe says of the selection, down the screen: the tint's top
+    /// and foot, the lines it starts and ends on, the handles that show.
+    private func drawn() -> (lit: [CGFloat], ends: [CGFloat], handles: [CGFloat], value: String) {
         let value = app.descendants(matching: .any)["editor-selection"].firstMatch.value as? String ?? ""
-        let lit = value.components(separatedBy: "lit=").last?.split(separator: ",").compactMap { Double($0) } ?? []
-        XCTAssertEqual(lit.count, 2, "\(step): the tint is on the page (\(value))")
-        guard lit.count == 2 else { return }
-        XCTAssertLessThan(lit[0], 300, "\(step): lit from the screen's top (\(value))")
-        XCTAssertGreaterThan(lit[1], 480, "\(step): down to the keyboard (\(value))")
+        func heights(_ key: String) -> [CGFloat] {
+            let part = value.components(separatedBy: " ").first { $0.hasPrefix(key + "=") }
+            return part?.dropFirst(key.count + 1).split(separator: ",").compactMap { Double($0).map { CGFloat($0) } } ?? []
+        }
+        return (heights("lit"), heights("ends"), heights("handles"), value)
     }
 
+    /// Where the page's text comes out from under the day strip, and where it
+    /// ends: at the bar over the keyboard.
+    private static let pageTop: CGFloat = 196
+    private var pageFoot: CGFloat {
+        app.keyboards.firstMatch.exists ? app.buttons["format-dismiss"].firstMatch.frame.minY - 2 : app.frame.maxY - 160
+    }
+
+    private func assertLit(_ step: String) {
+        shot(step)
+        let (lit, ends, _, value) = drawn()
+        guard lit.count == 2, ends.count == 2 else { return XCTFail("\(step): the tint is on the page (\(value))") }
+        XCTAssertLessThan(lit[0], max(Self.pageTop, ends[0]), "\(step): lit from the page's top (\(value))")
+        XCTAssertGreaterThan(lit[1], 480, "\(step): down to the keyboard (\(value))")
+        assertHandlesAtTheEnds(step)
+    }
+
+    /// A handle on the page stands on the line the selection starts or ends on.
+    private func assertHandlesAtTheEnds(_ step: String) {
+        let (_, ends, handles, value) = drawn()
+        for handle in handles where handle > Self.pageTop && handle < pageFoot {
+            XCTAssertTrue(ends.contains { abs($0 - handle) < 20 }, "\(step): a handle at \(handle), far from both ends (\(value))")
+        }
+    }
+
+    private var logged = 0
     private typealias Ink = (red: Int, green: Int, blue: Int)
 
     /// The page's colours down a column at its right edge, pixel by pixel,
-    /// from the day's first line to the bar over the keyboard.
-    private func column() -> [Ink] {
+    /// from `top` to the bar over the keyboard, but for the text's own menu.
+    private func column(from top: CGFloat = 262) -> [Ink] {
         guard let image = XCUIScreen.main.screenshot().image.cgImage, let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return [] }
         let scale = CGFloat(image.width) / app.frame.width
-        let foot = app.keyboards.firstMatch.exists ? app.buttons["format-dismiss"].firstMatch.frame.minY - 2 : app.frame.maxY - 160
-        return (Int(262 * scale)..<max(Int(foot * scale), Int(262 * scale))).map { row in
+        let menu = app.menuItems.allElementsBoundByIndex.map(\.frame).reduce(CGRect.null) { $0.union($1) }.insetBy(dx: 0, dy: -12)
+        return (Int(top * scale)..<max(Int(pageFoot * scale), Int(top * scale))).filter { menu.isNull || !(menu.minY...menu.maxY).contains(CGFloat($0) / scale) }.map { row in
             let at = row * image.bytesPerRow + Int((app.frame.width - 22) * scale) * image.bitsPerPixel / 8
             return (Int(bytes[at]), Int(bytes[at + 1]), Int(bytes[at + 2]))
         }
@@ -160,15 +186,21 @@ final class LongSelectionFlowTests: XCTestCase {
     }
 
     /// How much of the column is lit, and the bright rows between lit ones.
-    private func tint(unlike bare: Ink) -> (share: Double, seams: Int) {
-        let lit = column().map { abs($0.red - bare.red) + abs($0.green - bare.green) + abs($0.blue - bare.blue) > 6 }
+    private func tint(unlike bare: Ink, from top: CGFloat) -> (share: Double, seams: Int) {
+        let lit = column(from: top).map { abs($0.red - bare.red) + abs($0.green - bare.green) + abs($0.blue - bare.blue) > 6 }
         guard let top = lit.firstIndex(of: true), let foot = lit.lastIndex(of: true) else { return (0, 0) }
         return (Double(lit.filter { $0 }.count) / Double(lit.count), lit[top...foot].filter { !$0 }.count)
     }
 
     private func assertWhole(unlike bare: Ink, _ step: String) {
-        let tint = tint(unlike: bare)
-        XCTAssertGreaterThan(tint.share, 0.9, "\(step): \(Int(tint.share * 100))% of the page's edge is lit")
+        let (_, ends, _, value) = drawn()
+        let log = ((try? String(contentsOfFile: vault + ".selection.txt", encoding: .utf8)) ?? "").components(separatedBy: "\n")
+        print("SELECTION PROBE, \(step): \(value)\n" + log.dropFirst(logged).suffix(8).joined(separator: "\n") + "\nEND OF SELECTION PROBE")
+        logged = max(0, log.count - 1)
+        // From the page's top, or the selection's first line when that shows.
+        let tint = tint(unlike: bare, from: max(Self.pageTop, ends.first ?? 0))
+        XCTAssertGreaterThan(tint.share, 0.99, "\(step): \(Int(tint.share * 100))% of the page's edge is lit (\(value))")
         XCTAssertEqual(tint.seams, 0, "\(step): bright rows inside the tint")
+        assertHandlesAtTheEnds(step)
     }
 }

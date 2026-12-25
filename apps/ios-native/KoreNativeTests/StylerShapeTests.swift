@@ -157,6 +157,110 @@ final class StylerShapeTests: XCTestCase {
         }
     }
 
+    /// A folded heading elsewhere costs a key nothing: only the lines around it are styled.
+    func testTypingInAListWithAFoldedHeadingStylesOnlyItsLines() {
+        let items = (0..<300).map { "- item \($0) of the list" }.joined(separator: "\n")
+        let styler = MarkdownStyler()
+        styler.folded = ["2:Shut:0"]
+        let storage = NSTextStorage(string: "# T\n\n## Shut\naway\n\n## List\n\(items)\n\n## End\nlast")
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        var at = (storage.string as NSString).range(of: "item 150").location
+        styler.caret = at
+        styler.restyleLines(storage, at: [at])
+        for key in ["a", "b", " ", "c", "\n", "-", " ", "d"] {
+            var styled = 0
+            styler.onStyled = { styled += $0.length }
+            storage.replaceCharacters(in: NSRange(location: at, length: 0), with: key)
+            at += 1
+            XCTAssertLessThan(styled, 300, "after \(key.debugDescription)")
+        }
+    }
+
+    /// The look of each line that lines far from an edit can lose or keep by
+    /// mistake: put away or not, its chevron, its indent and its card.
+    private func looks(_ storage: NSTextStorage) -> [String] {
+        let text = storage.string as NSString
+        var out: [String] = [], at = 0
+        while at < text.length {
+            let line = text.lineRange(for: NSRange(location: at, length: 0))
+            let style = storage.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle
+            let away = style.map { $0.maximumLineHeight > 0 && $0.maximumLineHeight < 1 } ?? false
+            let mark = storage.attribute(.koreFold, at: at, effectiveRange: nil) as? FoldMark
+            let card = storage.attribute(.koreCard, at: at, effectiveRange: nil) != nil
+            out.append("\(away) \(mark.map { "\($0.key) \($0.folded)" } ?? "-") \(style?.headIndent ?? 0) \(card)")
+            at = NSMaxRange(line)
+        }
+        return out
+    }
+
+    private func assertDrawsAsReopened(_ storage: NSTextStorage, _ styler: MarkdownStyler, _ step: String, line: UInt = #line) {
+        let reopened = MarkdownStyler()
+        reopened.folded = styler.folded
+        reopened.caret = styler.caret
+        let other = NSTextStorage(string: storage.string)
+        other.delegate = reopened
+        reopened.restyleAll(other)
+        XCTAssertEqual(looks(storage), looks(other), "\(step): \(storage.string.debugDescription)", line: line)
+    }
+
+    /// After any edit the folds draw as after a reopen: which lines are away,
+    /// and what each chevron folds, far from the edit too.
+    func testFoldsDrawAsAfterAReopenWhateverIsTyped() {
+        let text = "# Title\n\n## One\nfirst\n\n- a\n  - b\n  - c\n  - d\n\n+ shut\n  - e\n  - f\n  - g\n\n## Two\nwords\n\n## One\nagain\n\nmore\n\n> [!note]- Tip\n> one\n> two\n> three\n\n### Sub\nh\n\nlast"
+        let typed = ["x", "\n", "", "#", " ", "## One\n", "+", "- ", "two\nlines", ""]
+        for run in 0..<80 {
+            let styler = MarkdownStyler()
+            styler.folded = ["2:One:0", "3:Sub:0"]
+            let storage = NSTextStorage(string: text)
+            storage.delegate = styler
+            styler.restyleAll(storage)
+            var at = (run * 7919) % (storage.length + 1)
+            styler.caret = at
+            styler.restyleLines(storage, at: [at])
+            for key in 0..<8 {
+                let words = typed[(run + key * 3) % typed.count]
+                let gone = words.isEmpty ? min(at, 1 + run % 9) : 0
+                storage.replaceCharacters(in: NSRange(location: at - gone, length: gone), with: words)
+                at += (words as NSString).length - gone
+                XCTAssertEqual(styler.caret, at)
+                assertDrawsAsReopened(storage, styler, "run \(run) key \(key)")
+            }
+        }
+    }
+
+    /// An edit that ends or begins a callout or a list item restyles all of
+    /// its lines, and one that takes a code block away leaves no code behind.
+    func testLinesThatHungOnTheEditedOneFollowIt() {
+        for (text, gone, typed) in [
+            ("> [!tip] T\n> a\n> b\n> c\n\nend", "]", ""),
+            ("> [!tip] T\n> a\n> b\n> c\n> d\n\nend", "> a", "a"),
+            ("- a\none\ntwo\nthree\n\nend", "- ", ""),
+            ("a\none\ntwo\nthree\n\nend", "a\none", "- a\none"),
+            ("- p\n- a\none\ntwo\nthree\n\nend", "- a", "  - a"),
+        ] {
+            // The first key in the line, then one after others there.
+            for keys in [0, 2] {
+                let styler = MarkdownStyler()
+                let storage = NSTextStorage(string: text)
+                storage.delegate = styler
+                styler.restyleAll(storage)
+                let end = (text as NSString).range(of: gone).location + (gone as NSString).length
+                let words = NSMaxRange((text as NSString).lineRange(for: NSRange(location: end - 1, length: 0))) - 1
+                for _ in 0..<keys { storage.replaceCharacters(in: NSRange(location: words, length: 0), with: "x") }
+                storage.replaceCharacters(in: (storage.string as NSString).range(of: gone), with: typed)
+                assertDrawsAsReopened(storage, styler, "\(keys) keys, \(text.debugDescription)")
+            }
+        }
+        let styler = MarkdownStyler()
+        let storage = NSTextStorage(string: "one\ntwo\n```\ncode\n```\nend")
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        storage.replaceCharacters(in: (storage.string as NSString).range(of: "```\ncode\n```\n"), with: "")
+        XCTAssertEqual(styler.fences(in: storage.string as NSString), [])
+        assertDrawsAsReopened(storage, styler, "a fence cut away")
+    }
+
     /// A callout's head typed key by key, and a quote turned into a heading,
     /// are lines the note's scan gains.
     func testMarksTypedOnAMarkedLineReachTheShape() {

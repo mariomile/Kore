@@ -1,8 +1,7 @@
 import XCTest
 @testable import Kore_Native
 
-/// A long day selected whole, as words (the keyboard's ⇧ arrows) or as blocks
-/// (Select All): it stays selected wherever the page scrolls, and Indent moves
+/// A long day selected whole, as words (Select All) or as blocks: it stays selected wherever the page scrolls, and Indent moves
 /// every item of it.
 @MainActor
 final class LongSelectionTests: XCTestCase {
@@ -101,14 +100,13 @@ final class LongSelectionTests: XCTestCase {
         XCTAssertTrue(h.text == Self.day, "\(moved(h)) items are still in")
     }
 
-    /// Select All makes blocks: each step moves them all, and one Undo takes a
+    /// Every block selected: each step moves them all, and one Undo takes a
     /// step back.
-    func testBlocksOfSelectAllIndentAndComeBack() throws {
+    func testEveryBlockIndentsAndComesBack() throws {
         let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: "daily/2026-12-25.md")
         defer { h.tearDown() }
         let selector = try XCTUnwrap(h.coordinator.blockSelector)
-        _ = h.view.becomeFirstResponder()
-        h.view.selectAll(nil)
+        selector.selectEveryBlock()
         EditorHarness.spin(0.5)
         let all = selector.starts.count
         XCTAssertEqual(all, 181, "60 paragraphs, 120 items and the last words")

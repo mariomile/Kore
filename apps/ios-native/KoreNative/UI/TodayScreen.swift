@@ -102,7 +102,7 @@ struct TodayScreen: View {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             // So are the blocks selected on it; a note open over Daily, or in
             // another tab at midnight, keeps its own.
-            if let owner = blocks.owner, owner.needsFocus { owner.clear() }
+            if let owner = blocks.owner, owner.isDaily { owner.clear() }
         }
         .onChange(of: jump) { _, request in
             guard let request else { return }

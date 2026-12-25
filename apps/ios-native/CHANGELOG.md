@@ -14,8 +14,8 @@ words for the person using the app: what they can now do, what works better.
 
 ### Fixed
 - Select a long text and scroll: all of it stays selected.
-- Indent moves every selected block, and one Undo brings them back.
-- Words selected across blocks in a daily note become selected blocks, with their circles.
+- Indent moves everything you selected, and one Undo brings it back.
+- In a daily note, swipe a block left to select it, with the keyboard up or down. For the next day, tap its date or swipe outside the text.
 - Tap a bullet or a number to zoom into it.
 - Zoom works on blocks longer than the screen, and on folded ones.
 - The chat can no longer open the pictures and files of a private note.

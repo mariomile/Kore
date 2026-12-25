@@ -68,7 +68,7 @@ for scheme in light dark; do
     -derivedDataPath build-ui -configuration Release -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
     -only-testing:KoreNativeUITests/KeptNotesTests -only-testing:KoreNativeUITests/BlockZoomFlowTests \
     -only-testing:KoreNativeUITests/LongSelectionFlowTests \
-    -only-testing:KoreNativeUITests/SelectionTests/testWordsSelectedAcrossBlocksBecomeSelectedBlocks \
+    -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnADaySelectsWithTheKeyboardDown \
     -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnALongDaySelectsWhileTyping \
     -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \
     -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \

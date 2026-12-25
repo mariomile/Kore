@@ -22,11 +22,6 @@ extension NoteEditor.Coordinator: BlockEditing {
         return BlockModel.whole(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
     }
 
-    func blocks(reachedBy words: NSRange) -> [NSRange]? {
-        guard let text = textView.map({ $0.textStorage.string as NSString }), words.length > 0, NSMaxRange(words) <= text.length else { return nil }
-        return BlockModel.reached(by: words, in: text, page: styler.zoom, fences: styler.fences(in: text)) { styler.isAside($0, in: text) }
-    }
-
     func canMoveBlock(at location: Int, up: Bool) -> Bool {
         guard let view = textView else { return false }
         let text = view.textStorage.string as NSString

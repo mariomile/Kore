@@ -637,12 +637,9 @@ struct NoteEditor: UIViewRepresentable {
             return c.heldLink(at: point, in: view) != nil || c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
-        selector.needsFocus = folder == nil
+        selector.isDaily = folder == nil
         selector.editable = editable
         c.blockSelector = selector
-        let toBlocks: () -> Void = { [weak selector] in selector?.selectBlocksOfWords() }
-        view.addGestureRecognizer(WordsRelease(onRelease: toBlocks))
-        view.onSelectAll = toBlocks
         // A hold while blocks are selected carries them all (BlockSelector.group);
         // a hold let go in place selects the block, its menu over the page.
         c.blockDrag?.group = { [weak selector] range in selector?.group(holding: range) }

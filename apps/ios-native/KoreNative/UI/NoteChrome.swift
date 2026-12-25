@@ -339,14 +339,6 @@ final class NoteTextView: HistoryTextView {
         return NSRange(location: start, length: end - start)
     }
 
-    /// Everything is selected: a note of several blocks takes them as blocks.
-    var onSelectAll: (() -> Void)?
-
-    override func selectAll(_ sender: Any?) {
-        super.selectAll(sender)
-        onSelectAll?()
-    }
-
     override func cut(_ sender: Any?) {
         let range = selectedRange
         guard isEditable, range.length > 0, NSMaxRange(range) <= textStorage.length else { return super.cut(sender) }

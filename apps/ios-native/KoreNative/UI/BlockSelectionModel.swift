@@ -11,8 +11,6 @@ import UIKit
     var fences: [NSRange] { get }
     /// The table, code block, post card or callout `location` is anywhere in.
     func wholeBlock(at location: Int) -> NSRange?
-    /// The blocks `words` go over once they run past the end of their own; nil inside one.
-    func blocks(reachedBy words: NSRange) -> [NSRange]?
     func canMoveBlock(at location: Int, up: Bool) -> Bool
     /// Runs a keyboard-toolbar action on the block at `location`; the block's start after it.
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int

@@ -122,9 +122,9 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(shown[0].layer.cornerRadius, Tokens.radiusXl, "one rounded fill from the radius token")
     }
 
-    /// Select all on a long note: every block is selected and stays so down to
-    /// its end, with cards and rings only near the screen.
-    func testEverythingSelectedIsEveryBlockAllTheWayDown() {
+    /// Every item of a long note, selected: they stay so down to its end, with
+    /// cards and rings only near the screen.
+    func testManySelectedBlocksKeepTheirCardsAllTheWayDown() {
         let h = opened("# Title\n\n" + (1...400).map { "- item \($0) with a few words" }.joined(separator: "\n"))
         defer { h.tearDown() }
         guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
@@ -133,12 +133,12 @@ final class BlockSelectionTests: XCTestCase {
         EditorHarness.spin(0.3)
         guard let read = h.view.place()?.offset else { return XCTFail("nothing on screen") }
         let stood = selector.top(of: read, in: h.view)
-        h.view.selectAll(nil)
+        selector.select(read)
+        selector.selectEveryBlock()
         EditorHarness.spin(1)
         XCTAssertEqual(selector.top(of: read, in: h.view), stood, accuracy: 1, "what was being read stays where it was")
         XCTAssertEqual(BlockSelectionModel.shared.state.count, 400, "every item, not the title")
         XCTAssertFalse(h.view.isFirstResponder, "the keyboard goes")
-        XCTAssertEqual(h.view.selectedRange.length, 0, "no words are left selected under the blocks")
         for step in 0...6 {
             let bottom = h.view.contentSize.height + h.view.adjustedContentInset.bottom - h.view.bounds.height
             h.view.contentOffset.y = bottom * CGFloat(step) / 6
@@ -155,22 +155,6 @@ final class BlockSelectionTests: XCTestCase {
         selector.clear()
         EditorHarness.spin(0.4)
         XCTAssertTrue(cards(h).isEmpty, "no card is left behind")
-    }
-
-    /// Words are blocks only once they run past their own.
-    func testWordsPastTheirBlockBecomeBlocks() {
-        let h = opened("First words\n\nSecond words\n\nThird words")
-        defer { h.tearDown() }
-        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
-        _ = h.view.becomeFirstResponder()
-        h.view.selectedRange = NSRange(location: 0, length: 5)
-        selector.selectBlocksOfWords()
-        XCTAssertFalse(selector.active, "words in one block stay words")
-        XCTAssertEqual(h.view.selectedRange, NSRange(location: 0, length: 5))
-        let from = at(h, "words"), to = at(h, "Second") + 3
-        h.view.selectedRange = NSRange(location: from, length: to - from)
-        selector.selectBlocksOfWords()
-        XCTAssertEqual(selector.starts, [0, at(h, "Second")], "both blocks, whole")
     }
 
     /// The screen around the editor updates while blocks are selected (the
@@ -218,23 +202,11 @@ final class BlockSelectionTests: XCTestCase {
         guard let mark = h.view.textStorage.attribute(.koreFold, at: at(h, "## Closed"), effectiveRange: nil) as? FoldMark else { return XCTFail("no fold") }
         h.coordinator.toggleFold(mark.key, in: h.view)
         EditorHarness.spin(0.6)
-        _ = h.view.becomeFirstResponder()
-        h.view.selectAll(nil)
+        selector.selectEveryBlock()
         EditorHarness.spin(0.5)
         XCTAssertEqual(selector.starts.count, 5, "the closed section comes along")
         XCTAssertEqual(cards(h).count, 3, "a card on each row that shows")
         selector.clear()
-    }
-
-    func testWordsOfANoteOnlyReadStayWords() {
-        let h = opened("First\n\nSecond")
-        defer { h.tearDown() }
-        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
-        selector.editable = false
-        h.view.selectedRange = NSRange(location: 0, length: (h.text as NSString).length)
-        selector.selectBlocksOfWords()
-        XCTAssertFalse(selector.active)
-        XCTAssertGreaterThan(h.view.selectedRange.length, 0, "they can be copied")
     }
 
     func testAStartInsideASelectedBlockIsThatBlockAndCountsOnce() {
@@ -728,5 +700,16 @@ final class BlockSelectionTests: XCTestCase {
         while coordinator != nil || view != nil, Date() < deadline { EditorHarness.spin(0.05) }
         XCTAssertNil(coordinator, "the coordinator")
         XCTAssertNil(view, "the text view")
+    }
+}
+
+extension BlockSelector {
+    /// Selects every block under the note's title, as a drag that carried them all leaves them.
+    func selectEveryBlock() {
+        guard let view, let editor else { return }
+        let text = view.textStorage.string as NSString, top = BlockModel.firstBlock(in: text)
+        moved(to: BlockModel.blocks(in: NSRange(location: top, length: text.length - top), of: text) { line in
+            BlockModel.isBlank(text.substring(with: line)) ? nil : editor.blockRange(at: line.location)
+        }.map(\.location))
     }
 }

@@ -140,6 +140,8 @@ import XCTest
         XCTAssertEqual(peers, "undefined undefined", "WebRTC is off, in a frame of the page too")
         // `#x` is a place in the page, not a way out of it.
         for host in hosts { XCTAssertEqual(host.view.url?.absoluteString.prefix { $0 != "#" }, host.url.absoluteString[...], "the page went nowhere") }
+        stage.clear()
+        await nothingRunsOn()
     }
 
     // MARK: Tried before it is kept
@@ -174,6 +176,7 @@ import XCTest
         XCTAssertTrue(failing.contains { $0.contains("drawTheRest") }, "\(failing)")
         XCTAssertTrue(looping.contains { $0.contains("never") }, "\(looping)")
         XCTAssertTrue(overflowing.contains { $0.contains("points past the side") }, "\(overflowing)")
+        await nothingRunsOn()
     }
 
     // MARK: When it goes wrong
@@ -188,6 +191,7 @@ import XCTest
         XCTAssertNil(seat.host)
         stage.clear()
         await until("its web view is gone, and the loop with it", within: 40) { view == nil }
+        await nothingRunsOn()
 
         seat.change(html: page(titles), manifest: seat.manifest)
         XCTAssertFalse(seat.isStopped, "a corrected page gets its chance")
@@ -205,6 +209,7 @@ import XCTest
         await until("Kore stops it", within: 40, every: 1) { seat.host?.beat(); return seat.isStopped }
         stage.clear()
         await until("its web view is gone, and its questions with it", within: 40) { view == nil }
+        await nothingRunsOn()
     }
 
     func testAPageWhoseProcessEndsWaitsToBeOpenedAgain() async throws {
@@ -266,6 +271,42 @@ import XCTest
     }
 
     // MARK: Helpers
+
+    /// A page that was let go leaves the processor to the rest of the app: to
+    /// this process, and on the Mac to every web process too.
+    private func nothingRunsOn(line: UInt = #line) async {
+        var busy: [String] = []
+        await until("what was let go is at rest", within: 40, every: 1, {
+            let before = Self.seconds()
+            try? await Task.sleep(for: .seconds(1))
+            busy = Self.seconds().compactMap { name, used in
+                let spent = used - (before[name] ?? used)
+                return spent > 0.5 ? "\(name) \(Int(spent * 100))%" : nil
+            }
+            return busy.isEmpty
+        }, line: line)
+        if !busy.isEmpty { print("[live-page] still running: \(busy.sorted().joined(separator: ", "))") }
+    }
+
+    /// The processor time each process has had so far.
+    private static func seconds() -> [String: Double] {
+        var used = ["this process": Double(clock()) / Double(CLOCKS_PER_SEC)]
+        #if os(macOS)
+        let list = Process(), out = Pipe()
+        list.executableURL = URL(fileURLWithPath: "/bin/ps")
+        list.arguments = ["-Ao", "pid=,time=,comm="]
+        list.standardOutput = out
+        guard (try? list.run()) != nil else { return used }
+        for line in String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n") where line.contains("com.apple.WebKit.") {
+            let parts = line.split(separator: " ", maxSplits: 2)
+            guard parts.count == 3 else { continue }
+            // 1:02:03.45, from the right.
+            let time = parts[1].split(separator: ":").reduce(0.0) { $0 * 60 + (Double($1) ?? 0) }
+            used["\(parts[2].split(separator: "/").last ?? "") \(parts[0])"] = time
+        }
+        #endif
+        return used
+    }
 
     private func until(_ what: String, within seconds: Double = 15, every pause: Double = 0.1, _ isSo: () async -> Bool, line: UInt = #line) async {
         let end = Date(timeIntervalSinceNow: seconds)

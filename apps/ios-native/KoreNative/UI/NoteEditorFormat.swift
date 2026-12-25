@@ -397,7 +397,7 @@ extension NoteEditor.Coordinator {
         guard let bar else { return }
         let text = view.textStorage.string as NSString
         if FormatBar.Target(view.selectedRange, in: text) == .lines {
-            let lines = text.lineRange(for: view.selectedRange), fences = styler.fences(in: text) ?? BlockModel.fences(in: text)
+            let lines = text.lineRange(for: view.selectedRange), fences = self.fences
             bar.update(.init(outdent: BlockOps.canShift(lines, by: -1, in: text, fences: fences),
                              indent: BlockOps.canShift(lines, by: 1, in: text, fences: fences), moveUp: false, moveDown: false))
             return

@@ -22,8 +22,18 @@ enum BlockOps {
     }
 
     /// `place` once `edits` are in: moved by what those above it added or took.
-    static func moved(_ place: Int, by edits: [Edit]) -> Int {
-        edits.reduce(place) { $1.range.location < place ? $0 + gain($1) : $0 }
+    static func moved(_ place: Int, by edits: [Edit]) -> Int { moved([place], by: edits)[0] }
+
+    /// The same for many places; they and `edits` are in text order.
+    static func moved(_ places: [Int], by edits: [Edit]) -> [Int] {
+        var gained = 0, next = edits[...]
+        return places.map { place in
+            while let edit = next.first, edit.range.location < place {
+                gained += gain(edit)
+                next.removeFirst()
+            }
+            return place + gained
+        }
     }
 
     static func gain(_ edit: Edit) -> Int { (edit.replacement as NSString).length - edit.range.length }

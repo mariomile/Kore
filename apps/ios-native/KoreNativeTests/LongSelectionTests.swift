@@ -1,8 +1,9 @@
 import XCTest
 @testable import Kore_Native
 
-/// A long day selected whole: it stays lit from edge to edge of the screen
-/// wherever the page scrolls, and Indent moves every item of it.
+/// A long day selected whole, as words (the keyboard's ⇧ arrows) or as blocks
+/// (Select All): it stays selected wherever the page scrolls, and Indent moves
+/// every item of it.
 @MainActor
 final class LongSelectionTests: XCTestCase {
     /// A day of 60 paragraphs and 120 items, one in two with an item under it.
@@ -14,13 +15,17 @@ final class LongSelectionTests: XCTestCase {
     private static let indented = day.components(separatedBy: "\n")
         .map { BlockModel.isItem($0) ? "  " + $0 : $0 }.joined(separator: "\n")
 
+    private func selectWords(_ h: EditorHarness) {
+        h.view.selectedRange = NSRange(location: 0, length: h.view.textStorage.length)
+    }
+
     // MARK: Lit while it scrolls
 
     func testEverythingSelectedStaysLitWhileThePageScrolls() {
         for path in ["daily/2026-12-25.md", "notes/Long.md"] {
             let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: path)
             defer { h.tearDown() }
-            h.view.selectAll(nil)
+            selectWords(h)
             EditorHarness.spin(0.3)
             let whole = NSRange(location: 0, length: h.view.textStorage.length)
             XCTAssertEqual(h.view.selectedRange, whole, "\(path): everything is selected")
@@ -72,7 +77,7 @@ final class LongSelectionTests: XCTestCase {
         for (name, indent) in ways {
             let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: "daily/2026-12-25.md")
             defer { h.tearDown() }
-            h.view.selectAll(nil)
+            selectWords(h)
             EditorHarness.spin(0.05)
             indent(h)
             XCTAssertTrue(h.text == Self.indented, "\(name): \(moved(h)) of 180 items moved")
@@ -85,16 +90,42 @@ final class LongSelectionTests: XCTestCase {
     func testOutdentTakesEverythingSelectedBack() {
         let h = EditorHarness(raw: Self.indented, selection: NSRange(location: 0, length: 0))
         defer { h.tearDown() }
-        h.view.selectAll(nil)
+        selectWords(h)
         h.bar(.outdent)
         XCTAssertTrue(h.text == Self.day, "\(moved(h)) items are still in")
+    }
+
+    /// Select All makes blocks: each step moves them all, and one Undo takes a
+    /// step back.
+    func testBlocksOfSelectAllIndentAndComeBack() throws {
+        let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: "daily/2026-12-25.md")
+        defer { h.tearDown() }
+        let selector = try XCTUnwrap(h.coordinator.blockSelector)
+        _ = h.view.becomeFirstResponder()
+        h.view.selectAll(nil)
+        EditorHarness.spin(0.5)
+        let all = selector.starts.count
+        XCTAssertEqual(all, 181, "60 paragraphs, 120 items and the last words")
+        XCTAssertTrue(BlockSelectionModel.shared.state.canIndent)
+        XCTAssertTrue(BlockSelectionModel.shared.state.canOutdent, "the items under the others can come out")
+        selector.indent(1)
+        EditorHarness.spin(0.1)
+        XCTAssertTrue(h.text == Self.indented, "\(moved(h)) of 180 items moved")
+        XCTAssertTrue(BlockSelectionModel.shared.state.canIndent, "and can again")
+        selector.indent(-1)
+        EditorHarness.spin(0.1)
+        XCTAssertTrue(h.text == Self.day, "\(moved(h)) items are still in")
+        XCTAssertEqual(selector.starts.count, all, "every block is still selected")
+        selector.clear()
+        h.undo()
+        XCTAssertTrue(h.text == Self.indented, "one Undo takes a step back")
     }
 
     /// Read in the middle of the day, it is still there after the step in.
     func testIndentKeepsThePageWhereItIsRead() throws {
         let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: "daily/2026-12-25.md")
         defer { h.tearDown() }
-        h.view.selectAll(nil)
+        selectWords(h)
         for _ in 0..<6 { scroll(h.view, by: 600) }
         let before = try XCTUnwrap(h.view.place()), text = h.text as NSString
         h.bar(.indent)
@@ -116,7 +147,7 @@ final class LongSelectionTests: XCTestCase {
         h.select(NSRange(location: 8, length: 1))
         EditorHarness.spin(0.3)
         XCTAssertTrue(try button("indent", h).isHidden, "inside a line the bar has the format tools alone")
-        h.view.selectAll(nil)
+        selectWords(h)
         EditorHarness.spin(0.3)
         XCTAssertFalse(try button("bold", h).isHidden, "the format tools stay")
         XCTAssertFalse(try button("indent", h).isHidden, "Indent is there over several lines")

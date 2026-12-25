@@ -8,8 +8,13 @@ extension NoteEditor.Coordinator: BlockEditing {
         guard let view = textView else { return locations.map { NSRange(location: $0, length: 0) } }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return locations.map { _ in NSRange(location: 0, length: 0) } }
-        let fences = styler.fences(in: text) ?? BlockModel.fences(in: text)
+        let fences = self.fences
         return locations.map { BlockModel.block(at: text.lineRange(for: NSRange(location: min($0, text.length - 1), length: 0)), in: text, fences: fences) }
+    }
+
+    var fences: [NSRange] {
+        guard let text = textView.map({ $0.textStorage.string as NSString }) else { return [] }
+        return styler.fences(in: text) ?? BlockModel.fences(in: text)
     }
 
     func wholeBlock(at location: Int) -> NSRange? {

@@ -287,8 +287,9 @@ final class BlockSelectionTests: XCTestCase {
 
     // MARK: Indent
 
-    /// Several blocks go in and out together: words among them stay, an item
-    /// carries what is under it once, and the same blocks stay selected.
+    /// Several blocks go in and out together: words among them stay and an item
+    /// carries what is under it once. Items a step in puts under selected words
+    /// are in the words' block, and are blocks again once they come out.
     func testIndentMovesEverySelectedItemTogether() {
         let content = "Words\n\n- one\n  - under\n\nMore words\n\n1. two\n2. three\n3. four\n\nlast"
         let h = opened(content)
@@ -299,7 +300,12 @@ final class BlockSelectionTests: XCTestCase {
         selector.indent(1)
         let moved = "Words\n\n  - one\n    - under\n\nMore words\n\n1. two\n  1. three\n  2. four\n\nlast"
         XCTAssertEqual(h.text, moved)
-        XCTAssertEqual(selector.starts, ["Words", "  - one", "More", "  1. three", "  2. four"].map { at(h, $0) }, "the same blocks")
+        XCTAssertEqual(selector.starts, ["Words", "More", "  1. three", "  2. four"].map { at(h, $0) }, "the first item is the words' now")
+        selector.indent(1)
+        XCTAssertEqual(h.text, "Words\n\n    - one\n      - under\n\nMore words\n\n1. two\n    1. three\n    2. four\n\nlast", "and still moves with the rest")
+        XCTAssertTrue(BlockSelectionModel.shared.state.canOutdent)
+        selector.indent(-1)
+        XCTAssertEqual(h.text, moved)
         selector.indent(-1)
         XCTAssertEqual(h.text, content)
         XCTAssertEqual(selector.starts, ["Words", "- one", "More", "2. three", "3. four"].map { at(h, $0) })

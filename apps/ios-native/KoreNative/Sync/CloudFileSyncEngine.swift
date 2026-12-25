@@ -29,32 +29,29 @@ final class CloudFileState {
     private var hold: SyncFlag
 
     /// Beside the notes' state of the same vault (CloudSyncState.folder).
-    init(for access: CloudAccess, vault: URL) {
+    convenience init(for access: CloudAccess, vault: URL) {
         let folder = CloudSyncState.folder(for: access, vault: vault)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        file = folder.appendingPathComponent("files.json")
-        hold = SyncFlag(file: Self.holdFile(beside: file))
-        index = Self.load(file)
+        self.init(file: folder.appendingPathComponent("files.json"))
     }
 
-    /// A state that lives only in memory, for tests.
+    /// The state kept in `file`.
     init(file: URL) {
         self.file = file
         hold = SyncFlag(file: Self.holdFile(beside: file))
-        index = Self.load(file)
+        index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
+        if index.oneSpelling != true { useOneSpelling() }
     }
 
     /// An older record's version of an accented path may be that of a second
     /// copy in Kore Cloud: 0 makes the next sync ask (CloudSyncState.useOneSpelling).
-    private static func load(_ file: URL) -> Index {
-        var index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
-        guard index.oneSpelling != true else { return index }
+    private func useOneSpelling() {
         for (path, synced) in index.files where VaultPath.hasTwoSpellings(path) {
             index.files[path] = nil
             index.files[VaultPath.canonical(path)] = Synced(version: 0, hash: synced.hash, size: synced.size, modifiedMs: 0)
         }
         index.oneSpelling = true
-        return index
+        dirty = true
     }
 
     var cursor: Int { index.cursor }
@@ -62,7 +59,13 @@ final class CloudFileState {
     var paths: [String] { Array(index.files.keys) }
     func synced(_ path: String) -> Synced? { index.files[path] }
 
-    func setCursor(_ seq: Int) { index.cursor = seq; dirty = true }
+    /// The same cursor again writes nothing (CloudSyncState.setCursor).
+    func setCursor(_ seq: Int) {
+        guard seq != index.cursor else { return }
+        index.cursor = seq
+        dirty = true
+    }
+
     func remember(_ path: String, _ synced: Synced?) { index.files[path] = synced; dirty = true }
 
     /// Writes Kore Cloud refused, with its reason (empty when none).

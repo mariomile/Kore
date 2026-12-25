@@ -52,8 +52,16 @@ final class EmbedTests: XCTestCase {
     func testEmbeddedNotes() {
         start(with: "Embeds.md", "# Embeds\n\nWhole note:\n\n![[Embed Target]]\n\nOne heading:\n\n![[Embed Target#Decisions]]\n\nOne block:\n\n![[Embed Target#^ship]]\n\nMissing:\n\n![[Nowhere]]\n")
         shot("notes")
-        let card = app.buttons.matching(identifier: "embed-card").matching(NSPredicate(format: "label CONTAINS 'Embed Target'")).firstMatch
+        // A heading or a block it can't find would say so instead.
+        let cards = app.buttons.matching(identifier: "embed-card").matching(NSPredicate(format: "label == 'Embed Target' AND value == 'Embedded note'"))
+        let card = cards.firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5), "the embedded note is a card")
+        XCTAssertEqual(cards.count, 3, "the note, its heading and its block")
+        app.swipeUp()
+        let missing = app.buttons.matching(identifier: "embed-card").matching(NSPredicate(format: "label == 'Nowhere' AND value CONTAINS 'match a note'")).firstMatch
+        XCTAssertTrue(missing.waitForExistence(timeout: 5), "a missing note says so")
+        app.swipeDown()
+        p(1.0)
         // The finger lands on the page under the button, which takes no touches.
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
         let opened = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Who owns the rollout?'")).firstMatch
@@ -96,12 +104,13 @@ final class EmbedTests: XCTestCase {
         open("Pending link.md")
         p(2.0)
         shot("pending-link")
-        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'nowhere.invalid'")).firstMatch.exists, "the note with the dead link opens")
+        let row = app.buttons.matching(identifier: "embed-card").matching(NSPredicate(format: "label CONTAINS 'nowhere.invalid' AND value == 'Link'")).firstMatch
+        XCTAssertTrue(row.exists, "the dead link is a row that opens it")
     }
 
     func testVideoAndLinks() {
         start(with: "Videos.md", "# Videos\n\n![](https://www.youtube.com/watch?v=aircAruvnKk)<!-- {\"snapshot\":{\"kind\":\"youtube-video\",\"data\":{\"title\":\"A tour of the engine\",\"author_name\":\"Ada\"}}} -->\n\n```embed\nhttps://example.com\nlayout: compact\n```\n\n```math\n\\int_0^1 x^2 dx = \\frac{1}{3}\n```\n\nText below.\n")
-        p(3.0)
+        XCTAssertTrue(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 20), "the formula is drawn")
         shot("video")
         // The video's card is the first thing under the title.
         pt(200, 260).tap()

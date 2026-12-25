@@ -185,7 +185,7 @@ final class CaretTests: XCTestCase {
         let paragraph = typed.components(separatedBy: "\n").first { $0.contains("zq") } ?? ""
         let number = Int(paragraph.dropFirst("Paragraph ".count).prefix { $0.isNumber }) ?? 0
         // The drag brought the ninth paragraph under the finger, or the eleventh.
-        XCTAssertTrue((8...12).contains(number), "the caret is in the paragraph tapped: \(paragraph)")
+        XCTAssertTrue((9...11).contains(number), "the caret is in the paragraph tapped: \(paragraph)")
         guard keyboard < height else {
             // A hardware keyboard: only the editing bar comes up, the tapped
             // line is already in view, and nothing may move it.

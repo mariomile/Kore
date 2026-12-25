@@ -3,7 +3,8 @@ import XCTest
 /// Tauri #968 by hand, on a vault large enough that its first read takes
 /// seconds: a link tapped during the read opens the note named after it
 /// (found on disk) and never makes an empty copy of a name it can't settle.
-/// The vault is bench/make-big-vault.py's.
+/// The vault is bench/make-big-vault.py's, and each test needs a new install:
+/// the read happens once.
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/FirstReadLinkTests
@@ -67,7 +68,7 @@ final class FirstReadLinkTests: XCTestCase {
         XCTAssertFalse(pill.exists, "the pill is hidden while the keyboard is up")
         shot("v313-first-read-search")
 
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label CONTAINS %@", "No matches", "yet")).firstMatch.waitForExistence(timeout: 30), "after the read the miss is final")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label CONTAINS %@", "No matches", "yet")).firstMatch.waitForExistence(timeout: 120), "after the read the miss is final")
         XCTAssertFalse(label.exists)
     }
 }

@@ -107,14 +107,13 @@ final class FakeWorker: @unchecked Sendable {
             guard let self else { return }
             var buffer = buffer
             if let data { buffer.append(data) }
-            if self.silent, !done, error == nil {
-                self.receive(connection, buffer: buffer)
-            } else if let request = Self.parse(buffer) {
+            let closed = done || error != nil
+            if !self.silent, let request = Self.parse(buffer) {
                 let (status, body) = self.answer(request)
                 var head = "HTTP/1.1 \(status) X\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
                 if !body.isEmpty { head += "Content-Type: application/json\r\n" }
                 connection.send(content: Data((head + "\r\n").utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
-            } else if done || error != nil {
+            } else if closed {
                 connection.cancel()
             } else {
                 self.receive(connection, buffer: buffer)

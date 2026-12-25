@@ -124,7 +124,7 @@ final class PageTests: XCTestCase {
     func testXPostCard() {
         let calendar = Calendar.current
         let yesterday = calendar.date(byAdding: .day, value: -1, to: .now)!
-        let day = yesterday.formatted(.iso8601.year().month().day())
+        let day = yesterday.localDay
         open("daily/\(day).md")
         for _ in 0..<2 { drag(200, 700, 200, 250, velocity: .fast); p(0.5) }
         p(1.5)

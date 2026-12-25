@@ -43,11 +43,14 @@ final class MonthZoomTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
     }
 
-    /// The day's page title, in whatever order the locale writes it.
+    /// The day's page title, in whatever order the locale writes it. The
+    /// pager keeps the days beside it alive: only a title on screen counts.
     private func assertReads(_ offset: Int) {
         let weekday = date(offset).formatted(.dateTime.weekday(.wide)), number = String(Calendar.current.component(.day, from: date(offset)))
-        let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", weekday, number)).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 3), "reads \(weekday) \(number)")
+        let titles = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", weekday, number))
+        let shown = { titles.allElementsBoundByIndex.contains { self.app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) } }
+        for _ in 0..<12 where !shown() { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertTrue(shown(), "reads \(weekday) \(number)")
     }
 
     func testPinchInShowsTheMonthAndATapReadsADay() {

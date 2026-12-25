@@ -8,20 +8,20 @@ does not exist. No real content.
 """
 import os, sys
 
-V = sys.argv[1]
+vault = sys.argv[1]
 WORDS = "Growth Retention Atlas Garden Pricing Launch Reading Meeting Design Budget".split()
-for folder in ["Knowledge"] + [f"Archive/{n:02}" for n in range(40)]:
-    os.makedirs(os.path.join(V, folder), exist_ok=True)
+for folder in ["Knowledge"] + [f"Archive/{shelf:02}" for shelf in range(40)]:
+    os.makedirs(os.path.join(vault, folder), exist_ok=True)
 
 
 def write(path, text):
-    with open(os.path.join(V, path), "w") as f:
-        f.write(text)
+    with open(os.path.join(vault, path), "w") as file:
+        file.write(text)
 
 
-for n in range(100_000):
-    first, second = WORDS[n % 10], WORDS[n // 10 % 10]
-    write(f"Archive/{n % 40:02}/{first} {second} {n}.md", f"# {first} {second} {n}\n\nOne line about {first.lower()} and {second.lower()}.\n")
+for number in range(100_000):
+    first, second = WORDS[number % 10], WORDS[number // 10 % 10]
+    write(f"Archive/{number % 40:02}/{first} {second} {number}.md", f"# {first} {second} {number}\n\nOne line about {first.lower()} and {second.lower()}.\n")
 write("Knowledge/Growth Retention 19999.md", "# Growth Retention 19999\n\nWhat keeps people coming back.\n")
 write("Start.md", "# Start\n\nSee [[growth retention 19999]], [[Brand New Idea]]\n")
-print("100,002 notes in", V)
+print("100,002 notes in", vault)

@@ -92,8 +92,6 @@ struct NoteListScreen: View {
     /// Folders open in the tree.
     @State private var expanded: Set<String> = []
     @State private var expandedTags: Set<String> = []
-    /// Folders whose subfolders' notes stay off their page, one per line
-    /// (the default lists them, as Kore's folder page does).
     /// Folders whose page also lists their subfolders' notes (Kore's
     /// `folderPagesWithSubfolders`). The old opt-out key is ignored.
     @AppStorage(SubfolderPages.key) private var withSubfolders = ""

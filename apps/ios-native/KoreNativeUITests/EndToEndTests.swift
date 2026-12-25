@@ -562,12 +562,16 @@ final class EndToEndTests: XCTestCase {
         more("Zoom")
         p(1.5)
         shot("block-zoomed")
+        // The text view holds the whole note, zoomed or not: the path above it tells.
+        let path = app.buttons["Back to Nested list"].firstMatch
+        XCTAssertTrue(path.exists, "zoomed on the block")
         let words = { self.shown(self.app.textViews)?.value as? String ?? "" }
         XCTAssertTrue(words().contains("Child after a gap"), "the child after a blank line is in its parent: \(words())")
         pt(2, 420).press(forDuration: 0.02, thenDragTo: pt(330, 420), withVelocity: .fast, thenHoldForDuration: 0)
         p(1.5)
         shot("block-zoom-back")
-        XCTAssertTrue(words().contains("Last point"), "the swipe back shows the whole note: \(words())")
+        XCTAssertFalse(path.exists, "the swipe back leaves the block")
+        XCTAssertTrue(words().contains("Last point"), "and shows the whole note: \(words())")
         pt(2, 420).press(forDuration: 0.02, thenDragTo: pt(330, 420), withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(app.textFields["Search anything…"].firstMatch.waitForExistence(timeout: 5), "the next one closes it")
     }

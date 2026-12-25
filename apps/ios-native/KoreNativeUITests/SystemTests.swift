@@ -76,10 +76,13 @@ final class SystemTests: XCTestCase {
         XCTAssertTrue(stop.waitForExistence(timeout: 10), "the recording view")
         Thread.sleep(forTimeInterval: 2.5)
         shot("recording")
-        // The Live Activity on the Lock Screen and in the island.
+        // The Live Activity: held, the island opens on it, with its Stop.
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 1.5)
         shot("island")
+        springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: springboard.frame.midX, dy: 34)).press(forDuration: 1)
+        XCTAssertTrue(springboard.buttons["Stop recording"].firstMatch.waitForExistence(timeout: 5), "the Live Activity")
+        shot("island-open")
         app.activate()
         dismissSystemAlerts()
         XCTAssertTrue(stop.waitForExistence(timeout: 5), "the recording view after coming back")

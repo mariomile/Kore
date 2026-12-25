@@ -26,13 +26,13 @@ page="PageTests"
 daily="DailyParityTests"
 scroll="EditorParityTests EditorScrollTests"
 naming="NamingTests"
-big="FirstReadLinkTests"
-vaults="types search page daily scroll naming big"
-# Flows that get the phone and ci/make-vault.py's vault to themselves: each test
-# of VaultTests starts from a new install, and SyncTests deletes notes. SyncTests
-# talks to a stand-in for GitHub, which only a Debug build does.
-alone="$(sed -nE 's|^ +func (test[A-Za-z0-9_]*)\(.*|VaultTests/\1|p' KoreNativeUITests/VaultTests.swift)"
-if [ "$CONFIGURATION" = Release ]; then own+="SyncTests "; else alone+=" SyncTests"; fi
+vaults="types search page daily scroll naming"
+# Flows that get the phone and a vault to themselves: each test of VaultTests
+# and FirstReadLinkTests starts from a new install, and SyncTests deletes notes.
+tests() { sed -nE "s|^ +func (test[A-Za-z0-9_]*)\(.*|$1/\1|p" "KoreNativeUITests/$1.swift"; }
+alone="$(tests VaultTests) $(tests FirstReadLinkTests) SyncTests"
+# Only a Debug build talks to a stand-in for GitHub.
+[ "$CONFIGURATION" != Release ] || own+="SyncTests/testConnectSyncDisconnect SyncTests/testPausedDeletions "
 
 # The flows asked for that run in the $1 group (ci, a vault or one of $alone),
 # as xcodebuild arguments; none when there are none.
@@ -74,7 +74,11 @@ for scheme in $schemes; do
     only=$(selected "$group" "$@")
     [ -n "$only" ] || continue
     for name in $own; do only+=" -skip-testing:KoreNativeUITests/$name"; done
-    case " $vaults " in *" $group "*) maker="bench/make-$group-vault.py" ;; *) maker=ci/make-vault.py ;; esac
+    case " $vaults " in
+      *" $group "*) maker="bench/make-$group-vault.py" ;;
+      # So large that its first read takes seconds.
+      *) case "$group" in FirstReadLinkTests/*) maker=bench/make-big-vault.py ;; *) maker=ci/make-vault.py ;; esac ;;
+    esac
     # The daily vault draws its pictures with Pillow, which the runners don't carry.
     [ "$group" != daily ] || python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet --user --break-system-packages pillow
     log="flows-${group//\//-}-$scheme.log"

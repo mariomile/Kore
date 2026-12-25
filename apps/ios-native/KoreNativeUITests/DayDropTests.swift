@@ -22,12 +22,13 @@ final class DayDropTests: XCTestCase {
         (try? String(contentsOfFile: path(day), encoding: .utf8)) ?? ""
     }
 
-    private let today = Date.now
+    private var today: Date!
     /// Another day of this week, with no note yet.
     private var target: Date!
 
     override func setUp() {
         continueAfterFailure = false
+        today = .now
         let calendar = Calendar(identifier: .iso8601)
         let week = calendar.dateInterval(of: .weekOfYear, for: today)!.start
         target = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: week)! }.first { !calendar.isDate($0, inSameDayAs: today) }!
@@ -35,12 +36,18 @@ final class DayDropTests: XCTestCase {
         put("## Morning\nCoffee with [[Ada Lovelace]] about [[Project Atlas]].\n\n- [ ] Send the Atlas brief to the team\n- [ ] Book the dentist\n- [x] Review the budget\n\n## Notes\nThe launch moved to Friday. #atlas\n", at: path(today))
     }
 
-    func testDragTaskOntoADay() {
+    /// Opens today and returns the week strip's button for `target`.
+    private func launch() -> XCUIElement {
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         let cell = app.buttons[target.formatted(date: .complete, time: .omitted)].firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 10))
         p(1.5)
+        return cell
+    }
+
+    func testDragTaskOntoADay() {
+        let cell = launch()
 
         // "Book the dentist" on today's page; hold, carry it up, rest on the day.
         let row = CGFloat(Double(env["KORE_DENTIST_Y"] ?? "") ?? 359)
@@ -67,11 +74,7 @@ final class DayDropTests: XCTestCase {
 
     /// Another day picked while a block is selected: its page has no selection.
     func testAnotherDayEndsTheSelection() {
-        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
-        app.launch()
-        let cell = app.buttons[target.formatted(date: .complete, time: .omitted)].firstMatch
-        XCTAssertTrue(cell.waitForExistence(timeout: 10))
-        p(1.5)
+        let cell = launch()
         let origin = app.coordinate(withNormalizedOffset: .zero)
         origin.withOffset(CGVector(dx: 150, dy: CGFloat(Double(env["KORE_DENTIST_Y"] ?? "") ?? 359))).press(forDuration: 1.0)
         let turn = app.buttons["block-menu-Turn into"].firstMatch
@@ -88,11 +91,7 @@ final class DayDropTests: XCTestCase {
 
     /// Not only tasks: a plain line goes to a day the same way.
     func testDragAParagraphOntoADay() {
-        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
-        app.launch()
-        let cell = app.buttons[target.formatted(date: .complete, time: .omitted)].firstMatch
-        XCTAssertTrue(cell.waitForExistence(timeout: 10))
-        p(1.5)
+        let cell = launch()
 
         let row = CGFloat(Double(env["KORE_LAUNCH_Y"] ?? "") ?? 468)
         let origin = app.coordinate(withNormalizedOffset: .zero)

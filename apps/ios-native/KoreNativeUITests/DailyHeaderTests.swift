@@ -11,6 +11,7 @@ final class DailyHeaderTests: XCTestCase {
     let app = XCUIApplication()
 
     private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
 
     private func launch(_ extra: [String] = []) {
         continueAfterFailure = false
@@ -47,8 +48,8 @@ final class DailyHeaderTests: XCTestCase {
         calendar.timeZone = .current
         let weekday = (calendar.component(.weekday, from: .now) + 5) % 7
         let date = calendar.date(byAdding: .day, value: weekday >= 2 ? -2 : 2, to: .now)!
-        let iso = date.formatted(.iso8601.year().month().day())
-        try? FileManager.default.removeItem(atPath: (env["KORE_VAULT"] ?? "") + "/daily/\(iso).md")
+        let iso = date.localDay
+        try? FileManager.default.removeItem(atPath: "\(vault)/daily/\(iso).md")
         // Without the seeded bullet an empty day shows the placeholder, at a large text size.
         launch(["-editor.defaultBullet", "NO", "-editor.textSize", "21"])
         let day = app.buttons[date.formatted(date: .complete, time: .omitted)].firstMatch
@@ -109,14 +110,9 @@ final class DailyHeaderTests: XCTestCase {
     /// Gives today a note whose second line, under the finger at `heldLine`,
     /// is a task (or `held`), and puts the day's own note back after the test: where a
     /// vault's lines sit is not the tests' to guess. Returns the note's file.
-    private func seedToday(held: String = "- [ ] Send the Atlas brief") throws -> String {
-        let file = (env["KORE_VAULT"] ?? "") + "/daily/" + Date.now.formatted(.iso8601.year().month().day()) + ".md"
-        let own = try? String(contentsOfFile: file, encoding: .utf8)
-        addTeardownBlock {
-            if let own { try? own.write(toFile: file, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(atPath: file) }
-        }
-        try "## Morning\n\(held)\n- [ ] Book the dentist\n- [ ] Water the plants\n\n## Notes\nThe launch moved to Friday.\n"
-            .write(toFile: file, atomically: true, encoding: .utf8)
+    private func seedToday(held: String = "- [ ] Send the Atlas brief") -> String {
+        let file = "\(vault)/daily/\(Date.now.localDay).md"
+        put("## Morning\n\(held)\n- [ ] Book the dentist\n- [ ] Water the plants\n\n## Notes\nThe launch moved to Friday.\n", at: file)
         return file
     }
 
@@ -126,7 +122,7 @@ final class DailyHeaderTests: XCTestCase {
     /// Holding a block and dragging it down moves the block: it never pulls
     /// global search open (device feedback on 0.2.8).
     func testBlockDragDownDoesNotOpenSearch() throws {
-        let file = try seedToday()
+        let file = seedToday()
         launch()
         shot("daily-drag-seeded")
         // Past the line's end: a hold there lifts the block (a hold on a
@@ -149,14 +145,14 @@ final class DailyHeaderTests: XCTestCase {
 
     /// Holding a word opens the link lens; sliding down onto it never pulls
     /// global search open (the lens sits below the word).
-    func testWordHoldSlidingDownDoesNotOpenSearch() throws {
-        _ = try seedToday()
+    func testWordHoldSlidingDownDoesNotOpenSearch() {
+        _ = seedToday()
         assertHoldAndSlideKeepsSearchClosed("daily-hold-word")
     }
 
     /// The same on a link, whose hold is not a block's.
     func testLinkHoldSlidingDownDoesNotOpenSearch() throws {
-        let file = try seedToday(held: "Coffee with [[Ada Lovelace]] about [[Project Atlas]].")
+        let file = seedToday(held: "Coffee with [[Ada Lovelace]] about [[Project Atlas]].")
         let before = try String(contentsOfFile: file, encoding: .utf8)
         assertHoldAndSlideKeepsSearchClosed("daily-hold-link")
         XCTAssertEqual(try String(contentsOfFile: file, encoding: .utf8), before, "the finger held a block, not the link")
@@ -237,7 +233,6 @@ final class DailyHeaderTests: XCTestCase {
 
     /// The Links section folded (as a tap on its chevron leaves it).
     func testLinksFolded() {
-        let vault = env["KORE_VAULT"] ?? "/nonexistent"
         let day = Calendar.current.date(byAdding: .day, value: -1, to: .now)!.localDay
         put("## [[Links]]\n" + (1...6).map { "- Saved link \($0)\n" }.joined(), at: "\(vault)/daily/\(day).md")
         // What stands under the day's text: it comes up when the text folds.

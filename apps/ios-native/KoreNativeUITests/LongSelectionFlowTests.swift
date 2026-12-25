@@ -168,10 +168,12 @@ final class LongSelectionFlowTests: XCTestCase {
     /// from `top` to the bar over the keyboard, but for the text's own menu.
     private func column(from top: CGFloat = 262) -> [Ink] {
         guard let image = XCUIScreen.main.screenshot().image.cgImage, let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return [] }
-        let scale = CGFloat(image.width) / app.frame.width
+        // Asked once, not at every row: XCUITest reads the whole screen anew
+        // for each `app.frame`.
+        let width = app.frame.width, scale = CGFloat(image.width) / width
         let menu = app.menuItems.allElementsBoundByIndex.map(\.frame).reduce(CGRect.null) { $0.union($1) }.insetBy(dx: 0, dy: -12)
         return (Int(top * scale)..<max(Int(pageFoot * scale), Int(top * scale))).filter { menu.isNull || !(menu.minY...menu.maxY).contains(CGFloat($0) / scale) }.map { row in
-            let at = row * image.bytesPerRow + Int((app.frame.width - 22) * scale) * image.bitsPerPixel / 8
+            let at = row * image.bytesPerRow + Int((width - 22) * scale) * image.bitsPerPixel / 8
             return (Int(bytes[at]), Int(bytes[at + 1]), Int(bytes[at + 2]))
         }
     }

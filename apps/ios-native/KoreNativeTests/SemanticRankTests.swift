@@ -60,8 +60,8 @@ final class SemanticRankTests: XCTestCase {
             XCTAssertEqual(again.notes["Note \(n) è.md"]?.vector, vector(Float(n)))
             XCTAssertEqual(again.notes["Note \(n) è.md"]?.modified, Double(n) + 0.25)
         }
-        // Cut short, it is no vectors at all.
-        try Data(contentsOf: file).dropLast(4).write(to: file)
+        // Cut short in what was written first, it is no vectors at all.
+        try Data(contentsOf: file).prefix(8_192).write(to: file)
         XCTAssertNil(MeaningFile(at: file))
     }
 

@@ -52,8 +52,7 @@ import XCTest
         let address = "https://example.org/images/chart.jpg?size=400"
         let note = "See ![Sales chart](\(address)) here"
         let (_, storage) = styled(note)
-        XCTAssertEqual(storage.attribute(.macURL, at: at(storage, address), effectiveRange: nil) as? String, address)
-        for needle in ["![", "Sales chart"] {
+        for needle in ["![", "Sales chart", address] {
             for key in [NSAttributedString.Key.macURL, .macLink, .macChipLabel, .macMention] {
                 XCTAssertNil(storage.attribute(key, at: at(storage, needle), effectiveRange: nil))
             }

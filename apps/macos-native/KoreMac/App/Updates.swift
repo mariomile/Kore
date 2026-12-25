@@ -30,10 +30,11 @@ final class Updates {
     }
 
     private(set) var phase: Phase = .idle
-    /// The coming version's story: the appcast item carries its CHANGELOG.md
-    /// section and release picture (the DMG workflow writes them), read like
-    /// the bundled one.
+    /// The coming version for the sidebar's card, and with the versions
+    /// before it for What's new: the appcast item carries the changelog's
+    /// newest sections and their pictures (scripts/whats-new.py writes them).
     private(set) var story: ReleaseStory?
+    private(set) var coming: [Changelog.Release] = []
 
     private let updater: SPUUpdater?
     private let driver = Driver()
@@ -95,7 +96,9 @@ final class Updates {
     fileprivate func set(_ next: Phase) { phase = next }
 
     fileprivate func found(_ item: SUAppcastItem) {
-        story = item.itemDescription.flatMap { ReleaseStory.parse($0).first }
+        let notes = item.itemDescription ?? ""
+        story = ReleaseStory.parse(notes).first
+        coming = Changelog.parse(notes)
     }
 
     /// Whether `version` is downloaded and waiting for a restart.

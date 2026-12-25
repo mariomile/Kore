@@ -436,7 +436,7 @@ private struct PropertyRowView<Value: View>: View {
         if !menu.isEmpty {
             Menu {
                 ForEach(menu) { item in
-                    Button { item.action?() } label: { Label { Text(item.title) } icon: { KoreIcon(name: item.icon, size: 14) } }
+                    Button { item.action?() } label: { Label { Text(item.title) } icon: { KoreIcon(name: item.icon, size: 14) }.menuIcon() }
                         .disabled(item.action == nil)
                 }
             } label: { face }

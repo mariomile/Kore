@@ -32,7 +32,10 @@ class KoreFlowTestCase: XCTestCase {
         XCTAssertFalse(vault.isEmpty, "\(name) names the test vault")
         // The flows' typed words stay as typed: a Mac with autocorrect on
         // turned the agent's word into another.
+        // The person wrote a moment ago: what agents did in the vault before
+        // is not news on every flow's daily.
         app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES",
+                               "-kore.agentInk.ownerLast.\(vault)", "\(Int(Date().timeIntervalSince1970 * 1000))",
                                "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")

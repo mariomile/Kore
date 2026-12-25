@@ -62,6 +62,32 @@ import XCTest
         }
     }
 
+    /// AppKit takes its caret away around a key, and may then have no input
+    /// rect either: on a note's empty last line the caret stands without both.
+    func testTheCaretOfTheEmptyLastLineNeedsNoneOfAppKits() async throws {
+        for marked in ["Tide\n^", "Tide\n\n^", "- a\n^", "> abc\n^", "## Tide\n^", "```\nx\n```\n^", "| a |\n|---|\n| b |\n^"] {
+            let view = try await editor(marked), name = marked.debugDescription
+            let there = try caret(in: view, name)
+            for indicator in MacSession.descendants(of: view).compactMap({ $0 as? NSTextInsertionIndicator }) { indicator.removeFromSuperview() }
+            let gone = try withoutInputRects {
+                XCTAssertEqual(view.firstRect(forCharacterRange: view.selectedRange(), actualRange: nil), .zero, "AppKit has no input rect")
+                return try caret(in: view, name + ", AppKit's away")
+            }
+            XCTAssertEqual(gone.midY, there.midY, accuracy: 1, "\(name): the caret's line")
+            XCTAssertEqual(gone.height, there.height, accuracy: 1, "\(name): the caret's height")
+            XCTAssertEqual(gone.minX, there.minX, accuracy: 2, "\(name): the caret's side")
+        }
+    }
+
+    /// `body` while AppKit answers every text view with an empty input rect.
+    private func withoutInputRects<Result>(_ body: () throws -> Result) throws -> Result {
+        let method = try XCTUnwrap(class_getInstanceMethod(NSTextView.self, #selector(NSTextInputClient.firstRect(forCharacterRange:actualRange:))))
+        let empty: @convention(block) (AnyObject, NSRange, NSRangePointer?) -> NSRect = { _, _, _ in .zero }
+        let appKits = method_setImplementation(method, imp_implementationWithBlock(empty))
+        defer { imp_removeBlock(method_setImplementation(method, appKits)) }
+        return try body()
+    }
+
     /// Every cell of a row emptied at once (random keys, seed 1908496).
     func testTheCaretStaysInARowWhoseCellsAreEmptied() async throws {
         let view = try await editor("| a | b |\n|---|---|\n| ^1 | 2 |"), full = try caret(in: view, "a row with words")
@@ -156,7 +182,10 @@ import XCTest
             guard !boxes.contains(where: { $0.minX - 1 <= x && x <= $0.maxX + 1 }) else { return false }
             return stride(from: caret.minY + 1, to: caret.maxY - 1, by: 1).contains { y in
                 guard let ink = color(x, y) else { return false }
-                return abs(ink.redComponent - paper.redComponent) + abs(ink.greenComponent - paper.greenComponent) + abs(ink.blueComponent - paper.blueComponent) > 0.6
+                // The editor paints no ground of its own: on a clear one, dark
+                // words differ from it in their alpha.
+                return abs(ink.redComponent - paper.redComponent) + abs(ink.greenComponent - paper.greenComponent) + abs(ink.blueComponent - paper.blueComponent)
+                    + abs(ink.alphaComponent - paper.alphaComponent) > 0.6
             }
         }
         return try XCTUnwrap(inked.first, "no ink on the row of \(caret)")...XCTUnwrap(inked.last)

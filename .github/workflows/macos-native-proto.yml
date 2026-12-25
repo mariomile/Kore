@@ -21,6 +21,7 @@ on:
         'apps/macos-native/**',
         'apps/ios-native/KoreNative/**',
         'scripts/native-ci-plan.mjs',
+        'scripts/whats-new.py',
         '.github/workflows/macos-native-proto.yml',
       ]
   workflow_dispatch:
@@ -95,6 +96,12 @@ jobs:
         run: |
           node --test scripts/check-native-pointer.test.mjs
           node scripts/check-native-pointer.mjs apps/macos-native/KoreMac apps/ios-native/KoreNative/Design
+      # Each What's new picture belongs to a highlight, light and dark, on the stage.
+      - name: What's new pictures
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 scripts/whats-new.test.py
+          python3 scripts/whats-new.py check mac
       - name: Pick the flows
         id: flows
         env:
@@ -121,7 +128,7 @@ jobs:
     name: mac (${{ needs.plan.outputs.scope }})
     needs: plan
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 120 || 90 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 150 || 90 }}
     defaults:
       run:
         working-directory: apps/macos-native

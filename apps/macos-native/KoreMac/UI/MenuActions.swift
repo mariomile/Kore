@@ -187,7 +187,7 @@ private struct MenuItemLabel: View {
 
     var body: some View {
         if let image = item.image {
-            Label { Text(item.title) } icon: { Image(nsImage: image) }
+            Label { Text(item.title) } icon: { Image(nsImage: image) }.menuIcon()
         } else {
             Text(item.title)
         }
@@ -197,6 +197,23 @@ private struct MenuItemLabel: View {
 private extension MenuAction {
     var image: NSImage? {
         icon.flatMap { NSImage.kore($0, size: 16, color: destructive ? NSColor(MacTokens.destructive) : MacTokens.ns(.textSecondary)) }
+    }
+}
+
+// macOS 27 hides the icons of a menu's items unless the item asks for its own.
+
+extension View {
+    /// A `Label` inside a menu, icon included. Every one in the app has it.
+    func menuIcon() -> some View { labelStyle(.titleAndIcon) }
+}
+
+extension NSMenuItem {
+    /// Sets the item's icon and keeps it in sight.
+    func showIcon(_ icon: NSImage?) {
+        image = icon
+        #if compiler(>=6.4) // The Xcode 26 SDK has no such property, and macOS 26 hides nothing.
+        preferredImageVisibility = icon == nil ? .automatic : .visible
+        #endif
     }
 }
 
@@ -214,13 +231,13 @@ extension NSMenu {
                 addItem(entry)
             case let .submenu(children):
                 let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
-                entry.image = item.image
+                entry.showIcon(item.image)
                 entry.submenu = NSMenu(children)
                 addItem(entry)
             case let .share(url):
                 let entry = NSSharingServicePicker(items: [url]).standardShareMenuItem
                 entry.title = item.title
-                entry.image = item.image
+                entry.showIcon(item.image)
                 addItem(entry)
             }
         }

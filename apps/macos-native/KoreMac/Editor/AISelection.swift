@@ -37,7 +37,7 @@ enum AISelection {
             let item = NSMenuItem(title: prompt.label, action: #selector(Target.pick(_:)), keyEquivalent: "")
             item.target = Target.shared
             item.representedObject = Pick(prompt: prompt, range: range, selection: selection, view: view, vault: vault)
-            item.image = NSImage.kore(prompt.mode == .replace ? "Pencil" : "Plus", size: 14, color: MacTokens.ns(.textSecondary))
+            item.showIcon(NSImage.kore(prompt.mode == .replace ? "Pencil" : "Plus", size: 14, color: MacTokens.ns(.textSecondary)))
             menu.addItem(item)
         }
         let rect = anchor(in: view, range: range)

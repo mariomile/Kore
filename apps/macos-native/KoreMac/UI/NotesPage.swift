@@ -469,9 +469,9 @@ struct ShowMenu: View {
         let kinds = VaultFile.Kind.allCases.filter { kind in files.contains { $0.kind == kind } }
         Menu {
             Picker("Show", selection: $show) {
-                Label("Everything", image: KoreIcon.asset("Layers", size: 16)).tag(Self.everything)
-                Label("Notes", image: KoreIcon.asset("Note", size: 16)).tag(Self.notes)
-                Label("Files", image: KoreIcon.asset("Paperclip", size: 16)).tag(Self.files)
+                Label("Everything", image: KoreIcon.asset("Layers", size: 16)).menuIcon().tag(Self.everything)
+                Label("Notes", image: KoreIcon.asset("Note", size: 16)).menuIcon().tag(Self.notes)
+                Label("Files", image: KoreIcon.asset("Paperclip", size: 16)).menuIcon().tag(Self.files)
             }
             .pickerStyle(.inline)
             .labelsHidden()
@@ -479,13 +479,13 @@ struct ShowMenu: View {
                 ForEach(store.types, id: \.key) { type in
                     label(of: type).badge(store.noteCount(ofType: type.key)).tag(Self.typePrefix + type.key)
                 }
-                Label("No type", image: KoreIcon.asset("Note", size: 16)).badge(store.noteCount(ofType: "")).tag(Self.noType)
+                Label("No type", image: KoreIcon.asset("Note", size: 16)).menuIcon().badge(store.noteCount(ofType: "")).tag(Self.noType)
             }
             .pickerStyle(.inline)
             if !kinds.isEmpty {
                 Picker("Files of one kind", selection: $show) {
                     ForEach(kinds) { kind in
-                        Label(kind.title, image: KoreIcon.asset(kind.icon, size: 16)).tag(Self.filePrefix + kind.rawValue)
+                        Label(kind.title, image: KoreIcon.asset(kind.icon, size: 16)).menuIcon().tag(Self.filePrefix + kind.rawValue)
                     }
                 }
                 .pickerStyle(.inline)
@@ -509,7 +509,7 @@ struct ShowMenu: View {
     }
 
     @ViewBuilder private func label(of type: NoteType) -> some View {
-        if let glyph = type.glyph { Text("\(glyph)  \(type.name)") } else { Label(type.name, image: KoreIcon.asset(type.symbol ?? "Note", size: 16)) }
+        if let glyph = type.glyph { Text("\(glyph)  \(type.name)") } else { Label(type.name, image: KoreIcon.asset(type.symbol ?? "Note", size: 16)).menuIcon() }
     }
 
     private var label: String {

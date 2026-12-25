@@ -117,19 +117,22 @@ final class SameMomentTests: XCTestCase {
     func testAnotherAppsTextIsNeverWrittenOver() throws {
         let vault = try vault("phone"), note = "Day.md", file = vault.url(for: note)
         let start = (0..<2000).map { "paragraph \($0)\n" }.joined()
-        var lost: [Int] = []
+        var lost: [Int] = [], refused: [Int] = []
         for round in 0..<200 {
             try start.write(to: file, atomically: true, encoding: .utf8)
-            let other = DispatchGroup()
+            let other = DispatchGroup(), saved = Saved()
             DispatchQueue.global(qos: .userInitiated).async(group: other) {
                 usleep(UInt32(round % 40) * 25)
-                try? ("other \(round)\n" + start).write(to: file, atomically: true, encoding: .utf8)
+                saved.is = (try? ("other \(round)\n" + start).write(to: file, atomically: true, encoding: .utf8)) != nil
             }
             _ = try vault.saveEdit(start + "mine\n", to: note, base: start)
             other.wait()
-            if try !vault.read(note).hasPrefix("other \(round)\n") { lost.append(round) }
+            // A save its app was told had failed is that app's to do again.
+            if !saved.is { refused.append(round) } else if try !vault.read(note).hasPrefix("other \(round)\n") { lost.append(round) }
         }
+        if !refused.isEmpty { print("Executed another app's save refused in rounds \(refused)") }
         XCTAssertEqual(lost, [])
+        XCTAssertLessThan(refused.count, 10, "another app's save goes through")
     }
 
     /// A save follows the file it opened, not its name (Foundation's do): one
@@ -176,6 +179,36 @@ final class SameMomentTests: XCTestCase {
     }
     #endif
 
+    /// Windows apps open a file with a byte order mark: such a note is saved like any other.
+    func testANoteWithAByteOrderMarkIsSaved() throws {
+        let vault = try vault("phone"), file = vault.url(for: "Day.md")
+        try (Data([0xEF, 0xBB, 0xBF]) + Data("one\n".utf8)).write(to: file)
+        let read = try vault.read("Day.md")
+        _ = try vault.saveEdit(read + "two\n", to: "Day.md", base: read)
+        XCTAssertTrue(try vault.read("Day.md").hasSuffix("one\ntwo\n"))
+    }
+
+    /// The names a closed Kore left go the next time it runs; a file never does.
+    func testWhatAClosedKoreLeftIsSweptButNoText() throws {
+        let files = FileManager.default, system = folder.appendingPathComponent("system"), home = try vault("phone").root
+        func desk(_ run: String) throws -> URL {
+            let made = system.appendingPathComponent("\(run)/.kore-\(UUID().uuidString).nosync")
+            try files.createDirectory(at: made, withIntermediateDirectories: true)
+            try files.createSymbolicLink(at: made.appendingPathComponent("name"), withDestinationURL: home)
+            return made
+        }
+        _ = try desk("closed")
+        let text = try desk("crashed").appendingPathComponent("Day.md")
+        try "theirs\n".write(to: text, atomically: true, encoding: .utf8)
+        try files.createDirectory(at: system.appendingPathComponent("another app's"), withIntermediateDirectories: true)
+        WriteDesk.sweep(system)
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: system.path).count, 3, "a desk in use stays")
+        WriteDesk.sweep(system, before: .distantFuture)
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: system.path).sorted(), ["another app's", "crashed"])
+        XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "theirs\n")
+        XCTAssertTrue(files.fileExists(atPath: home.path))
+    }
+
     /// Where the system's folder can't be used, the write goes on beside the
     /// note and leaves nothing there.
     func testAWriteGoesOnBesideTheNote() throws {
@@ -205,5 +238,34 @@ final class SameMomentTests: XCTestCase {
         if rename(new, path) == 0 { return true }
         unlink(new)
         return false
+    }
+
+    /// The same as Kore Cloud's changes land: in a note untouched here, and in one changed on both sides.
+    func testAnotherAppsTextStaysAsKoreCloudsLands() async throws {
+        let cloud = FuzzCloud(), note = "Day.md"
+        let mine = try vault("phone"), other = try vault("mac")
+        let phone = CloudSyncEngine(cloud: cloud, vault: mine, state: CloudSyncState(folder: folder.appendingPathComponent("phone/record")))
+        let mac = CloudSyncEngine(cloud: cloud, vault: other, state: CloudSyncState(folder: folder.appendingPathComponent("mac/record")))
+        let start = (0..<2000).map { "paragraph \($0)\n" }.joined(), file = mine.url(for: note)
+        try mine.append(start, to: note)
+        _ = try await phone.sync()
+        _ = try await mac.sync()
+        var lost: [Int] = []
+        for round in 0..<100 {
+            try other.change(note) { ($0 ?? "") + "mac \(round)\n" }
+            await mac.localChanged([note])
+            _ = try await mac.flush()
+            if round.isMultiple(of: 2) { try mine.change(note) { "phone \(round)\n" + ($0 ?? "") } }
+            let before = try mine.read(note)
+            let writer = Task.detached {
+                usleep(UInt32(round % 25) * 200)
+                try "other \(round)\n\(before)".write(to: file, atomically: true, encoding: .utf8)
+            }
+            _ = try await phone.sync()
+            try await writer.value
+            if try !mine.read(note).contains("other \(round)\n") { lost.append(round) }
+            for engine in [phone, mac, phone] { await engine.localChanged([note]); _ = try await engine.sync() }
+        }
+        XCTAssertEqual(lost, [])
     }
 }

@@ -290,9 +290,20 @@ final class MacSession {
         return KeptTabs(tabs: tabs, active: min(max(0, kept.active), tabs.count - 1))
     }
 
+    // A single navigation can change both the pane tree and active tab.
+    // Persist only the final state, once the new page has drawn.
+    @ObservationIgnored private var tabsDirty = false
+
     private func saveTabs() {
-        guard Self.keepsTabs, let key = tabsKey,
-              let data = try? JSONEncoder().encode(KeptTabs(tabs: tabs, active: active)) else { return }
+        guard !tabsDirty, tabsKey != nil, Self.keepsTabs else { return }
+        tabsDirty = true
+        ActionSignpost.afterCommit { [weak self] in self?.flushTabs() }
+    }
+
+    func flushTabs() {
+        guard tabsDirty, let key = tabsKey else { return }
+        tabsDirty = false
+        guard let data = try? JSONEncoder().encode(KeptTabs(tabs: tabs, active: active)) else { return }
         UserDefaults.standard.set(data, forKey: key)
     }
 
@@ -307,6 +318,7 @@ final class MacSession {
     @ObservationIgnored private var watcher: VaultWatcher?
 
     func open(_ root: URL, remember: Bool = true) {
+        flushTabs()
         let vaultID = root.standardizedFileURL.path
         let store = VaultStore(vault: Vault(root: root), id: vaultID)
         self.store = store
@@ -351,6 +363,7 @@ final class MacSession {
             if !store.loaded { await checked.value }
             resumeCloud()
             await checked.value
+            if self.store === store { linkLookup.prepare(store) }
             watcher.start()
             await watcher.reconcile()
             // Granola, the shared runner (Readwise runs on Kore Cloud); the
@@ -915,6 +928,10 @@ final class MacSession {
             if let fragment = BlockIds.fragment(of: name) { land(on: .fragment(fragment), in: match.path) }
             return
         }
+        if (bare as NSString).pathExtension.lowercased() == "pdf" {
+            notify("PDF not found", failed: true)
+            return
+        }
         if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
     }
 
@@ -939,16 +956,12 @@ final class MacSession {
         return pending.spot
     }
 
+    @ObservationIgnored private let linkLookup = NoteLinkLookup()
+
     /// The note a `[[link]]` names (title, path, file name or alias), if any.
     func linkedNote(_ target: String) -> NoteSummary? {
         guard let store else { return nil }
-        let folded = Self.linkName(target).bare.lowercased()
-        return store.notes.first { note in
-            note.path.lowercased() == folded || note.path.lowercased() == folded + ".md"
-                || note.title.lowercased() == folded
-                || ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() == folded
-                || note.aliases.contains { $0.lowercased() == folded }
-        }
+        return linkLookup.note(Self.linkName(target).bare.lowercased(), in: store)
     }
 
     /// A link to a file that is not a note: a canvas opens as a board, a PDF,

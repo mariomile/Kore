@@ -31,6 +31,7 @@ words for the person using the app.
 - ⌘W closes the pane or the tab you are in, and ⇧⌘W the window.
 - A checkbox in a note's properties answers wherever you click its row.
 - A search with a filter shows only the notes that match it.
+- A PDF opened from Finder has a clean top edge in dark.
 - The caret stands where the next letter will be: between blocks, on an empty heading or quote, in a table.
 - Up and down keep their column from block to block and inside tables.
 - A block you move or delete leaves no empty line behind.

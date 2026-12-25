@@ -39,7 +39,7 @@ struct TypeArranged: View {
                     TypeTimeline(type: type, rows: rows, fields: fields, open: open)
                 }
             case .grid, .table, .list:
-                TypeGallery(type: shownType, rows: rows, searching: !TypeSearch.words(query).isEmpty || !lens.filters.isEmpty, open: open)
+                TypeGallery(type: shownType, rows: rows, noMatch: TypeSearch.words(query).isEmpty && lens.filters.isEmpty ? nil : TypeLens.noMatch(in: shownType.name, query: query), open: open)
             }
         }
         .task(id: typeRows.paths + [String(store.revision), String(source?.revision ?? 0)]) {
@@ -63,7 +63,7 @@ struct TypeArranged: View {
             Haptics.impact(.light)
         } catch {
             values[note.path] = before
-            writeFailed("Couldn't move \(note.displayTitle). It is back where it was.")
+            writeFailed("Couldn’t move \(note.displayTitle). It is back where it was.")
             Haptics.notify(.error)
         }
     }
@@ -74,7 +74,7 @@ struct TypeArranged: View {
         if let note = source.map({ $0.create(nil, fields) }) ?? store.newNote(of: type, values: fields) {
             open(note)
         } else {
-            writeFailed("Couldn't create the note.")
+            writeFailed("Couldn’t create the note.")
         }
     }
 }
@@ -479,11 +479,12 @@ struct TypeCalendar: View {
         } label: {
             VStack(spacing: 3) {
                 Text("\(calendar.component(.day, from: day))")
-                    .font(.kore(.control, isSelected || isToday ? .medium : .regular))
+                    .font(.kore(.control, isToday && Appearance.isNeutral ? .semibold : isSelected || isToday ? .medium : .regular))
                     .monospacedDigit()
                     .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isToday ? Tokens.accent : Tokens.text))
                     .frame(width: 32, height: 32)
                     .background(Circle().fill(Color(token: Tokens.accentFill)).opacity(isSelected ? 1 : 0))
+                    .overlay { TodayRing(isShown: isToday && !isSelected) }
                 HStack(spacing: 3) {
                     ForEach(0..<3, id: \.self) { slot in
                         Circle().fill(Color(token: Tokens.accent)).frame(width: 4, height: 4).opacity(slot < notes ? 1 : 0)
@@ -741,26 +742,20 @@ struct TypeTimeline: View {
 struct TypeGallery: View {
     let type: NoteType
     let rows: [TypeRow]
-    let searching: Bool
+    /// Why nothing is left, when a search or the filters hide every note.
+    let noMatch: String?
     let open: (NoteSummary) -> Void
-    @Environment(VaultStore.self) private var store
 
     var body: some View {
         if rows.isEmpty {
-            EmptyState(title: searching ? "No matches" : "No \(type.name) notes yet", icon: searching ? "Search" : (type.symbol ?? "Sym-widget"))
+            EmptyState(title: noMatch == nil ? "No \(type.name) notes yet" : "No matches", icon: noMatch == nil ? type.symbol ?? "Sym-widget" : "SearchOff", message: noMatch)
                 .padding(.top, 40)
                 .frame(maxWidth: .infinity)
         } else {
-            HStack(alignment: .top, spacing: Tokens.space3) {
-                ForEach(0..<2, id: \.self) { column in
-                    LazyVStack(spacing: Tokens.space3) {
-                        ForEach(Array(rows.enumerated()).filter { $0.offset % 2 == column }.map(\.element)) { row in
-                            Button { open(row.note) } label: { card(row) }
-                                .buttonStyle(KorePressStyle())
-                                .accessibilityLabel(row.note.displayTitle)
-                        }
-                    }
-                }
+            CardColumns(items: rows, content: { .note($0.note) }) { row in
+                Button { open(row.note) } label: { NoteLookReader(note: row.note) { card(row, $0) } }
+                    .buttonStyle(KorePressStyle())
+                    .accessibilityLabel(row.note.displayTitle)
             }
             .padding(.horizontal, Tokens.screenMargin)
             .padding(.top, Tokens.space1)
@@ -768,18 +763,10 @@ struct TypeGallery: View {
         }
     }
 
-    private func card(_ row: TypeRow) -> some View {
-        let preview = CardPreviews.shared.preview(row.note, vault: store.vault)
-        return VStack(alignment: .leading, spacing: 0) {
-            if let source = preview.picture, let image = CardPreviews.shared.picture(source, vault: store.vault, width: 200) {
-                let ratio = image.size.width / max(image.size.height, 1)
-                Color.clear
-                    .frame(maxWidth: .infinity)
-                    .aspectRatio(ratio, contentMode: .fit)
-                    .frame(minHeight: 96, maxHeight: 288)
-                    .overlay(Image(uiImage: image).resizable().scaledToFill())
-                    .clipped()
-                    .accessibilityHidden(true)
+    private func card(_ row: TypeRow, _ look: NoteLook?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let picture = look?.picture {
+                NotePicture(picture: picture)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(row.note.displayTitle)

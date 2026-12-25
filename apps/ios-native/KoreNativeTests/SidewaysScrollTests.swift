@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import UIKit
 @testable import Kore_Native
 
@@ -54,5 +55,49 @@ final class SidewaysScrollTests: XCTestCase {
     func testTheRestOfThePageGoesBack() throws {
         XCTAssertTrue(try goesBack(from: 260, content: 600), "beside the table")
         XCTAssertTrue(try goesBack(from: 100, content: 200), "a table that fits has nowhere to scroll")
+    }
+
+    /// The list and its page as the app builds them: SwiftUI, the page grown out of its row.
+    private struct Grown: View {
+        @Namespace private var zoom
+        @State private var path: [Int] = []
+
+        var body: some View {
+            NavigationStack(path: $path) {
+                Color.gray.frame(width: 300, height: 60).matchedTransitionSource(id: 1, in: zoom)
+                    .navigationDestination(for: Int.self) { _ in
+                        Color.white.navigationTransition(.zoom(sourceID: 1, in: zoom))
+                    }
+                    .task { path = [1] }
+            }
+        }
+    }
+
+    private func stack(under controller: UIViewController) -> UINavigationController? {
+        controller as? UINavigationController ?? controller.children.lazy.compactMap { self.stack(under: $0) }.first
+    }
+
+    /// A page that grew out of its row has swipes of UIKit's own that close
+    /// it: they wait for the guard, and the app's own gestures don't.
+    func testTheSwipesOfAPageThatGrewFromItsRowWaitForTheGuard() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = UIHostingController(rootView: Grown())
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 2))
+        let nav = try XCTUnwrap(stack(under: root))
+        XCTAssertEqual(nav.viewControllers.count, 2, "the page is open")
+        let page = try XCTUnwrap(nav.topViewController?.view)
+        let hold = SidewaysDragGuard(target: nil, action: nil)
+        nav.view.addGestureRecognizer(hold)
+        func waits(_ gesture: UIGestureRecognizer) -> Bool { hold.gestureRecognizer(hold, shouldBeRequiredToFailBy: gesture) }
+        let swipes = page.gestureRecognizers ?? []
+        XCTAssertFalse(swipes.filter(waits).isEmpty, "the page's gestures: \(swipes)")
+        for own in [UITapGestureRecognizer(), UIPanGestureRecognizer()] {
+            page.addGestureRecognizer(own)
+            XCTAssertFalse(waits(own), "\(own)")
+        }
     }
 }

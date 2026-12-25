@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The pieces of the Notes tab (vault v2): the home's Pinned card, the folder
-// tree, the types list, a type's notes, the Filter sheet, and the round icon
+// tree, the types list, a type's notes, and the round icon
 // and pill a folder or a type wears.
 
 extension Notification.Name {
@@ -89,7 +89,7 @@ struct Card<Content: View>: View {
 
 /// A place's glyph in the row's 24 slot: its emoji if the user set one, else
 /// the Kore glyph. No disc.
-private struct PlaceGlyph: View {
+struct PlaceGlyph: View {
     let symbol: String
     var glyph: String? = nil
     var tint: UIColor = Tokens.textSecondary
@@ -103,13 +103,13 @@ private struct PlaceGlyph: View {
     }
 }
 
-/// One row of the home: the glyph in its slot, the name over its detail
-/// ("12 notes", "Type · 3 notes"), a chevron. No tile behind the glyph.
+/// One row of the home, on one line: the glyph in its slot, the name, how
+/// many notes it holds, a chevron. No tile behind the glyph.
 private struct PlaceRow: View {
     let icon: String
     var glyph: String? = nil
     let title: String
-    var detail: String? = nil
+    var count: Int? = nil
     /// The row's action in the accent (Add folder or type).
     var accent = false
     var chevron = true
@@ -117,6 +117,8 @@ private struct PlaceRow: View {
     var editing = false
     var unpin: (() -> Void)? = nil
     var handle: AnyView? = nil
+    /// What the count is of, said aloud: notes, unless told.
+    var counted: (Int) -> String = noteCountLabel
     let action: () -> Void
 
     var body: some View {
@@ -125,25 +127,24 @@ private struct PlaceRow: View {
                 HStack(spacing: KoreLayout.glyphGap) {
                     PlaceGlyph(symbol: icon, glyph: glyph, tint: accent ? Tokens.accent : Tokens.textSecondary)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title)
-                            .font(.kore(.row))
-                            .foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.text))
-                            .lineLimit(1)
-                        if let detail {
-                            Text(detail)
-                                .font(.kore(.secondary))
-                                .foregroundStyle(Color(token: Tokens.textSecondary))
-                                .lineLimit(1)
-                        }
-                    }
+                    Text(title)
+                        .font(.kore(.row))
+                        .foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.text))
+                        .lineLimit(1)
                     Spacer(minLength: Tokens.space2)
+                    if let count, !editing {
+                        Text(count.formatted())
+                            .font(.kore(.control))
+                            .monospacedDigit()
+                            .foregroundStyle(Color(token: Tokens.textSecondary))
+                            .accessibilityLabel(counted(count))
+                    }
                     if chevron && !editing {
                         KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                     }
                 }
                 .padding(.horizontal, Tokens.rowPadding)
-                .frame(minHeight: detail == nil ? KoreLayout.rowSingle : KoreLayout.rowDouble)
+                .frame(minHeight: KoreLayout.rowSingle)
                 .contentShape(Rectangle())
             }
             .buttonStyle(KorePressStyle())
@@ -172,8 +173,9 @@ func noteCountLabel(_ count: Int) -> String {
     "\(count.formatted()) \(count == 1 ? "note" : "notes")"
 }
 
-/// The home under the search field: Pinned (folders and types from
-/// `.kore.json`, then pinned notes) with Edit, and the All notes row. Edit
+/// The home under the search field: All notes with the vault's other lists,
+/// Pinned (folders and types from `.kore.json`, then pinned notes) with Edit,
+/// and the types not pinned. Edit
 /// unpins and reorders in place, and adds a folder or type from a picker.
 struct NotesHomeList: View, Equatable {
     /// Its actions reach the stack through bindings that stay the same, so a
@@ -191,21 +193,30 @@ struct NotesHomeList: View, Equatable {
     @State private var editing = false
     @State private var adding = false
     @State private var dragging: String?
+    /// Nil until the vault's boards are counted.
+    @State private var boards: Int?
 
     var body: some View {
-        let pinnedNotes = store.notes.filter(\.pinned)
+        let pinnedNotes = store.pinned
         let pins = store.shownPins
         let empty = pins.isEmpty && pinnedNotes.isEmpty
         VStack(alignment: .leading, spacing: 0) {
+            Card {
+                PlaceRow(icon: "Notes", title: "All notes", count: store.notes.count, action: allNotes)
+                PlaceRow(icon: "BoardView", title: "Canvases", count: boards, counted: { "\($0) \($0 == 1 ? "canvas" : "canvases")" }, action: canvases)
+                if cloud.connected || VersionsDemo.on {
+                    PlaceRow(icon: "Trash", title: "Recently deleted", action: recentlyDeleted)
+                }
+            }
             // The label on the card content's edge, the same height with or
             // without Edit, so the card never jumps when the first pin lands.
             SectionLabel(text: "Pinned", action: empty ? nil : (editing ? "Done" : "Edit", {
                 Haptics.selection()
                 withAnimation(.koreSnappy) { editing.toggle() }
             }))
-            .frame(minHeight: KoreLayout.target, alignment: .bottom)
+            .frame(minHeight: KoreLayout.target)
+            .padding(.top, Tokens.space2)
             .padding(.horizontal, Tokens.sectionInset)
-            .padding(.bottom, Tokens.space1)
             Card {
                 if empty {
                     // On the left edge of the row tile below it (Tauri #967).
@@ -222,9 +233,12 @@ struct NotesHomeList: View, Equatable {
                         .onDrop(of: [.text], delegate: PinDrop(target: pin.id, dragging: $dragging, store: store))
                 }
                 ForEach(pinnedNotes) { note in
-                    PlaceRow(icon: "Note", title: note.displayTitle, editing: editing, unpin: {
+                    let shown = store.pinnedRow(note)
+                    PlaceRow(icon: shown.icon, title: shown.title, editing: editing, unpin: {
                         Task { await store.setPinned(false, note: note) }
-                    }) { openNote(note) }
+                    }) {
+                        if let day = shown.day { NotificationCenter.default.post(name: .koreOpenDay, object: day) } else { openNote(note) }
+                    }
                 }
                 if editing || empty {
                     PlaceRow(icon: "Plus", title: "Add folder or type", accent: true, chevron: false) { adding = true }
@@ -242,27 +256,27 @@ struct NotesHomeList: View, Equatable {
                 Card {
                     ForEach(types, id: \.key) { type in
                         PlaceRow(icon: type.symbol ?? "Sym-widget", glyph: type.glyph, title: type.name,
-                                 detail: noteCountLabel(store.noteCount(ofType: type.key))) {
+                                 count: store.noteCount(ofType: type.key)) {
                             open(VaultPin(kind: .type, target: type.key))
                         }
                         .contextMenu {
-                            Button { store.togglePin(VaultPin(kind: .type, target: type.key)) } label: { Label("Pin to Notes", image: "Pin") }
+                            PinMenuButton(pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
                         }
                     }
                 }
                 .padding(.bottom, Tokens.space6)
                 .accessibilityIdentifier("home-types")
             }
-            Card {
-                PlaceRow(icon: "Note", title: "All notes", detail: noteCountLabel(store.notes.count), action: allNotes)
-                PlaceRow(icon: "BoardView", title: "Canvases", action: canvases)
-                if cloud.connected || VersionsDemo.on {
-                    PlaceRow(icon: "Trash", title: "Recently deleted", action: recentlyDeleted)
-                }
-            }
         }
         .onChange(of: empty) { _, now in if now { editing = false } }
         .sheet(isPresented: $adding) { PinPickerSheet().environment(store) }
+        .task(id: store.vault.root) { await countBoards() }
+        .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { _ in Task { await countBoards() } }
+    }
+
+    private func countBoards() async {
+        let vault = store.vault
+        boards = await Task.detached(priority: .utility) { CanvasLibrary.entries(vault.files()).count { !$0.archived } }.value
     }
 
     @ViewBuilder private func pinRow(_ pin: VaultPin) -> some View {
@@ -281,15 +295,15 @@ struct NotesHomeList: View, Equatable {
         switch pin.kind {
         case .folder:
             PlaceRow(icon: store.folderIcon(pin.target), glyph: store.type(homedIn: pin.target)?.glyph, title: label(pin),
-                     detail: noteCountLabel(store.noteCount(in: pin.target)),
+                     count: store.noteCount(in: pin.target),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
-                .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
+                .contextMenu { PinMenuButton(pinned: true) { store.unpin(pin.id) } }
         case .type:
             // A type with no notes yet still shows, at zero.
             let type = store.type(pin.target)
-            PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), detail: "Type · " + noteCountLabel(store.noteCount(ofType: pin.target)),
+            PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), count: store.noteCount(ofType: pin.target),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
-                .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
+                .contextMenu { PinMenuButton(pinned: true) { store.unpin(pin.id) } }
         }
     }
 
@@ -465,11 +479,7 @@ struct FolderPinMenu: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        if store.isPinned(folder: path) {
-            Button { store.unpin(VaultPin(kind: .folder, target: path).id) } label: { Label("Unpin", image: "PinOff") }
-        } else {
-            Button { store.pin(VaultPin(kind: .folder, target: path)) } label: { Label("Pin to Notes", image: "Pin") }
-        }
+        PinMenuButton(pinned: store.isPinned(folder: path)) { store.togglePin(VaultPin(kind: .folder, target: path)) }
     }
 }
 
@@ -708,11 +718,7 @@ struct TypesListView: View {
                     }
                     .buttonStyle(KorePressStyle())
                     .contextMenu {
-                        if store.isPinned(type: type.key) {
-                            Button { store.unpin(VaultPin(kind: .type, target: type.key).id) } label: { Label("Unpin", image: "PinOff") }
-                        } else {
-                            Button { store.pin(VaultPin(kind: .type, target: type.key)) } label: { Label("Pin to Notes", image: "Pin") }
-                        }
+                        PinMenuButton(pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
                     }
                 }
             }
@@ -744,7 +750,7 @@ struct TypeNotesView: View {
         let notes = words.isEmpty ? all : all.filter { TypeSearch.matches(words, title: $0.displayTitle, cells: cells($0)) }
         Group {
             if notes.isEmpty && !words.isEmpty {
-                EmptyState(title: "No matches", icon: "Search", message: "No \(type.name.lowercased()) has every word of \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.")
+                EmptyState(title: "No matches", icon: "SearchOff", message: TypeLens.noMatch(in: type.name, query: query))
                     .padding(.top, 40)
                     .frame(maxWidth: .infinity)
             } else if notes.isEmpty {
@@ -834,17 +840,11 @@ struct TypeNotesView: View {
     /// cards), other notes as the Notes tab's cards, two columns dealt row
     /// by row so the order still reads left to right.
     private func cards(_ notes: [NoteSummary]) -> some View {
-        HStack(alignment: .top, spacing: Tokens.space3) {
-            ForEach(0..<2, id: \.self) { column in
-                LazyVStack(spacing: Tokens.space3) {
-                    ForEach(Array(notes.enumerated()).filter { $0.offset % 2 == column }.map(\.element)) { note in
-                        if type.isFolderNoteHome {
-                            folderCard(note)
-                        } else {
-                            NoteRowButton(note: note, zoom: zoom, open: open) { NoteCard(note: note, type: type) }
-                        }
-                    }
-                }
+        CardColumns(items: notes, content: { .note($0) }) { note in
+            if type.isFolderNoteHome {
+                folderCard(note)
+            } else {
+                NoteRowButton(note: note, zoom: zoom, open: open) { NoteCard(note: note, type: type) }
             }
         }
         .padding(.horizontal, Tokens.screenMargin)
@@ -911,88 +911,5 @@ struct TypeNotesView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(KorePressStyle())
-    }
-}
-
-/// Filter on All notes: what to show, then Tag, Property, Linked to,
-/// Linked by and Updated. Each filter opens its own picker; an active one clears with ×.
-struct NotesFilterSheet: View {
-    struct Choice: Identifiable {
-        let value: NoteListScreen.Show
-        let title: String
-        var count: Int? = nil
-        var id: NoteListScreen.Show { value }
-    }
-
-    /// What the list shows: a folder's notes, files or both; on All notes
-    /// also No type and each type.
-    var show: Binding<NoteListScreen.Show>?
-    var choices: [Choice] = []
-    let tags: [String]
-    let property: String?
-    let linkedTo: String?
-    var linkedBy: String? = nil
-    let updated: String?
-    let pick: (NoteListScreen.Picking) -> Void
-    let clear: (NoteListScreen.Picking) -> Void
-    let reset: () -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    private var nothingToReset: Bool {
-        (show?.wrappedValue ?? .notes) == .notes && tags.isEmpty && property == nil && linkedTo == nil && linkedBy == nil && updated == nil
-    }
-
-    var body: some View {
-        KoreSheet(title: "Filter", leading: ("Reset", { reset() }), leadingDisabled: nothingToReset, done: {}) {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionLabel(text: "Filter by")
-                    .padding(.horizontal, Tokens.cardPadding)
-                KoreCard {
-                    filter(.tags, "Tag", icon: "Hash", value: tags.isEmpty ? nil : tags.map { "#" + $0 }.joined(separator: ", "))
-                    filter(.property, "Property", icon: "Sliders", value: property)
-                    filter(.linkedTo, "Linked to", icon: "WikiLink", value: linkedTo)
-                    filter(.linkedBy, "Linked by", icon: "WikiLink", value: linkedBy)
-                    filter(.updated, "Updated", icon: "History", value: updated)
-                }
-                if show != nil {
-                    SectionLabel(text: "Show")
-                        .padding(.horizontal, Tokens.cardPadding)
-                        .padding(.top, Tokens.space4)
-                    KoreCard {
-                        ForEach(choices) { item in choice(item.value, item.count.map { "\(item.title) · \($0)" } ?? item.title) }
-                    }
-                }
-            }
-        }
-    }
-
-    private func choice(_ value: NoteListScreen.Show, _ title: String) -> some View {
-        let chosen = show?.wrappedValue == value
-        return Button { show?.wrappedValue = value } label: {
-            KoreRow(title: title, accessory: chosen ? .check : .none)
-                .padding(.horizontal, Tokens.rowPadding)
-        }
-        .buttonStyle(KorePressStyle())
-        .accessibilityAddTraits(chosen ? .isSelected : [])
-    }
-
-    private func filter(_ kind: NoteListScreen.Picking, _ title: String, icon: String, value: String?) -> some View {
-        HStack(spacing: 0) {
-            Button { pick(kind) } label: {
-                KoreRow(glyph: icon, title: title, accessory: .value(value ?? "Any"), glyphTint: value == nil ? Tokens.textSecondary : Tokens.accent)
-                    .padding(.horizontal, Tokens.rowPadding)
-            }
-            .buttonStyle(KorePressStyle())
-            if value != nil {
-                Button { clear(kind) } label: {
-                    KoreIcon(name: "Close", size: 16)
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .frame(width: Tokens.space6 + Tokens.space2, height: KoreLayout.target)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear \(title)")
-            }
-        }
     }
 }

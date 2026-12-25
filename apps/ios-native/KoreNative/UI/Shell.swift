@@ -101,10 +101,8 @@ struct KoreTabBar: View {
                         let items = quick(item)
                         // A tap opens the tab; holding it shows its shortcuts,
                         // and the finger slides on to the next tab's (TabHold).
-                        // A tap gesture, not a Button: a Button keeps the touch
-                        // and the bar's hold (TabHoldPress) never starts.
+                        // The bar's one recognizer (TabHoldPress) reads both.
                         tabLabel(item)
-                            .onTapGesture { if !TabHold.shared.swallowTap { select(item) } }
                             .accessibilityElement()
                             .accessibilityAddTraits(.isButton)
                             .accessibilityAction { select(item) }
@@ -133,7 +131,6 @@ struct KoreTabBar: View {
                         .frame(width: 48, height: 48)
                         .contentShape(Circle())
                         .matchedTransitionSource(id: Self.chatSource, in: chatZoom) { $0.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)) }
-                        .onTapGesture { if !TabHold.shared.swallowTap { chat() } }
                         .accessibilityElement()
                         .accessibilityAddTraits(.isButton)
                         .accessibilityAction { chat() }
@@ -154,7 +151,7 @@ struct KoreTabBar: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
-        // One press for the whole bar: a hold slides from tab to tab.
+        // One press for the whole bar: a tap, or a hold that slides from tab to tab.
         .gesture(TabHoldPress())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TabHold.shared.bar = $0 }
         .padding(vertical ? .vertical : .horizontal, Tokens.space4)
@@ -164,6 +161,12 @@ struct KoreTabBar: View {
         // switch from elsewhere closes it.
         .onChange(of: tab) { _, _ in if !TabHold.shared.pressing { TabHold.shared.close() } }
         .onAppear {
+            TabHold.shared.onTap = { slot in
+                switch slot {
+                case .tab(let item): select(item)
+                case .chat: chat()
+                }
+            }
             TabHold.shared.onTab = show
             TabHold.shared.onChat = chat
         }
@@ -215,6 +218,7 @@ struct CaptureSheet: View {
     /// A task sent with text: Tasks opens it to edit, focused.
     var created: (TaskItem) -> Void = { _ in }
     @Environment(VaultStore.self) private var store
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var destination = Destination.daily
@@ -236,7 +240,8 @@ struct CaptureSheet: View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             if recording {
                 AudioMemoPanel(vault: store.vault) { dismiss() }
-                    .padding(.horizontal, Tokens.space4)
+                    .padding(.horizontal, Tokens.space1)
+                    .padding(.top, Tokens.space2)
             } else {
                 TextField(placeholder, text: $text, axis: .vertical)
                     .lineLimit(2...4)
@@ -252,11 +257,6 @@ struct CaptureSheet: View {
                     .accessibilityLabel("Capture")
                 if let error {
                     Text(error).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive))
-                }
-                if destination == .note {
-                    KorePill(title: FolderTree.breadcrumb(folder.folder), icon: "Folder") { choosingFolder = true }
-                        .accessibilityLabel("Folder, \(FolderTree.breadcrumb(folder.folder))")
-                        .accessibilityIdentifier("capture-folder")
                 }
                 HStack(spacing: 6) {
                     chip("Daily", icon: "NoteEdit", .daily)
@@ -285,6 +285,11 @@ struct CaptureSheet: View {
                     .accessibilityLabel("Add")
                     .accessibilityIdentifier("capture-send")
                 }
+                if destination == .note {
+                    KorePill(title: FolderTree.breadcrumb(folder.folder), icon: "Folder", menu: true) { choosingFolder = true }
+                        .accessibilityLabel("Folder, \(FolderTree.breadcrumb(folder.folder))")
+                        .accessibilityIdentifier("capture-folder")
+                }
             }
         }
         .padding(.horizontal, Tokens.space4)
@@ -309,7 +314,7 @@ struct CaptureSheet: View {
             .task { await folder.load(store.vault) }
         }
         .onChange(of: choosingFolder) { if !choosingFolder { folder.pages = []; focused = true } }
-        .koreFittedDetent(recording ? 250 : destination == .note ? 150 + KoreLayout.target + Tokens.space2 : 150)
+        .koreFittedDetent(recording ? 224 : destination == .note ? 150 + KoreLayout.target + Tokens.space2 : 150)
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
     }
@@ -337,12 +342,19 @@ struct CaptureSheet: View {
         } label: {
             HStack(spacing: 6) {
                 KoreIcon(name: icon, size: 16)
-                Text(title).font(.inter(14, .medium))
+                Text(title).font(.kore(.control, active ? .medium : .regular))
             }
-            .foregroundStyle(Color(token: active ? Tokens.accent : Tokens.text))
+            .foregroundStyle(Color(token: Tokens.text))
             .padding(.horizontal, Tokens.space3)
             .frame(height: 36)
-            .background(Capsule().fill(active ? Color(token: Tokens.accent).opacity(0.15) : Color(token: Tokens.surfaceHover)))
+            // The one picked is lifted off the others' tone.
+            .background {
+                if active, scheme == .light {
+                    Capsule().fill(Color(token: Tokens.surface)).shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+                } else {
+                    Capsule().fill(Color(token: active ? Tokens.surfaceActive : Tokens.surfaceHover))
+                }
+            }
             .frame(minHeight: 44)
             .contentShape(Capsule())
         }
@@ -518,6 +530,9 @@ struct SwipeBack: UIViewControllerRepresentable {
             for gesture in [nav.interactivePopGestureRecognizer, nav.interactiveContentPopGestureRecognizer].compactMap({ $0 }) {
                 gesture.isEnabled = true
                 gesture.delegate = self
+            }
+            if nav.view.gestureRecognizers?.contains(where: { $0 is SidewaysDragGuard }) != true {
+                nav.view.addGestureRecognizer(SidewaysDragGuard(target: nil, action: nil))
             }
         }
 

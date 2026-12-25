@@ -140,7 +140,7 @@ struct NoteCoverSheet: View {
                 VStack(alignment: .leading, spacing: Tokens.space1) {
                     Text("Position").font(.inter(13, .semibold)).foregroundStyle(Color(token: Tokens.textMuted))
                     Slider(value: Binding(get: { appearance.coverY }, set: { model.set("cover_y", .number($0.rounded())) }), in: 0...100)
-                        .tint(Color(token: Tokens.accent))
+                        .tint(Color(token: Tokens.controlTint))
                         .frame(minHeight: 44)
                         .accessibilityLabel("Cover position")
                 }

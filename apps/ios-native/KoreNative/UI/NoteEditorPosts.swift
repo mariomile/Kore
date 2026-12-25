@@ -20,6 +20,14 @@ extension NoteEditor.Coordinator {
         return find(offset, view.textStorage.string as NSString, nil)
     }
 
+    /// Where the X logo under the finger (44 pt across) draws its button. A
+    /// tap there opens the post as one anywhere on the card does.
+    func postLogo(at point: CGPoint, in view: UITextView) -> CGRect? {
+        guard let hit = fragment(at: point, in: view), let button = hit.fragment.logoButton,
+              button.insetBy(dx: (button.width - 44) / 2, dy: (button.height - 44) / 2).contains(hit.point) else { return nil }
+        return button.offsetBy(dx: point.x - hit.point.x, dy: point.y - hit.point.y)
+    }
+
     /// The post `point` asks for an empty line under: the upper of two in a
     /// row for a touch between them (a few points into each card included: the
     /// finger is wider than the room), or the note's last block for one on the
@@ -43,12 +51,31 @@ extension NoteEditor.Coordinator {
         openExternally(address)
     }
 
-    /// The card under the finger dips. A link or a photo on it has its own answer.
+    /// "Open on X" for each post on the screen: its logo is drawn, so VoiceOver
+    /// finds it among the note's actions.
+    func openPostActions(in view: NoteTextView) -> [UIAccessibilityCustomAction] {
+        guard blockSelector?.active != true, let shown = view.textOnScreen(around: 0) else { return [] }
+        var actions: [UIAccessibilityCustomAction] = []
+        view.textStorage.enumerateAttribute(.koreByline, in: shown) { value, range, _ in
+            guard let byline = value as? XByline, let post = PostBlock.at(range.location, in: view.textStorage.string as NSString) else { return }
+            actions.append(UIAccessibilityCustomAction(name: "Open \(byline.name)'s post on X") { [weak self, weak view] _ in
+                guard let self, let view else { return false }
+                open(post, in: view)
+                return true
+            })
+        }
+        return actions
+    }
+
+    /// The logo or the card under the finger dips, never both. A link or a
+    /// photo on it has its own answer.
     func pressPost(at point: CGPoint, in view: NoteTextView) {
-        guard blockSelector?.active != true, view.postWords == nil, let post = post(at: point, in: view),
+        guard blockSelector?.active != true, view.postWords == nil else { return }
+        if let logo = postLogo(at: point, in: view) { return postPress.begin(logo, .logo, in: view) }
+        guard let post = post(at: point, in: view),
               image(at: point, in: view) == nil, link(at: point, in: view, key: .koreURL) == nil,
               let card = blockSelector?.postCard(post) else { return }
-        postPress.begin(card, in: view)
+        postPress.begin(card, .card, in: view)
     }
 
     // MARK: The keyboard
@@ -66,7 +93,7 @@ extension NoteEditor.Coordinator {
 
     /// A key, a paste or a deletion that meets a post; true when it is done here.
     func changeAtPost(_ range: NSRange, _ typed: String, in view: UITextView) -> Bool {
-        switch PostBlock.change(range, typing: typed, caret: view.selectedRange, in: view.textStorage.string as NSString) {
+        switch PostBlock.change(range, typing: typed, caret: view.selectedRange, opened: openedLine, in: view.textStorage.string as NSString) {
         case nil:
             return false
         case .select(let post, let line):
@@ -74,9 +101,10 @@ extension NoteEditor.Coordinator {
             view.selectedRange = post
             if line != nil { textViewDidChange(view) }
         case .edit(let edit):
-            let deletesPost = typed.isEmpty && selectedPost(in: view)?.range == range
+            let post = selectedPost(in: view).flatMap { $0.range == range ? $0 : nil }
+            if let post, !typed.isEmpty { writeUnder(post, typed, in: view); return true }
             write(edit, in: view)
-            if deletesPost { Haptics.impact(.light) }
+            if post != nil { Haptics.impact(.light) }
         }
         return true
     }
@@ -84,15 +112,17 @@ extension NoteEditor.Coordinator {
     /// `typed` on a line of its own under the post, the caret after it.
     func writeUnder(_ post: PostBlock.Post, _ typed: String = "", in view: UITextView) {
         if !view.isFirstResponder { view.becomeFirstResponder() }
-        write(PostBlock.writing(typed, under: post, in: view.textStorage.string as NSString), in: view)
+        let text = view.textStorage.string as NSString, edit = PostBlock.writing(typed, under: post, in: text)
+        let opened = PostBlock.Opened(edit, under: post, in: text)
+        write(edit, in: view)
+        openedLine = opened
     }
 
     private func write(_ edit: PostBlock.Edit, in view: UITextView) {
         // Read by the edit itself. Set after it, the next key paid for the whole
         // page (50 ms): a line that only comes in is styled with its neighbours.
         if edit.range.length > 0 { styler.needsFullRestyle = true }
-        if edit.range.length > 0 || !edit.text.isEmpty { view.edit(edit.range, edit.text) }
-        view.selectedRange = NSRange(location: edit.caret, length: 0)
+        apply(edit, in: view)
         textViewDidChange(view)
         (view as? NoteTextView)?.revealCaret()
     }
@@ -119,8 +149,9 @@ extension NoteEditor.Coordinator {
         guard let post = selectedPost(in: view) else { return false }
         switch command {
         case .toggleDone: open(post, in: view); return true
-        case .tab, .indent: return applyToPost(.indent, in: view)
-        case .shiftTab, .outdent: return applyToPost(.outdent, in: view)
+        case .key(.tab), .indent: return applyToPost(.indent, in: view)
+        case .key(.backtab), .outdent: return applyToPost(.outdent, in: view)
+        case .key: return changeAtPost(view.selectedRange, "\n", in: view)
         case .moveUp: return applyToPost(.moveUp, in: view)
         case .moveDown: return applyToPost(.moveDown, in: view)
         case .bullets, .numbers, .checklist, .wikiLink: writeUnder(post, in: view); return false

@@ -147,6 +147,10 @@ extension Vault {
     func attachmentURL(_ source: String) -> URL? {
         var src = source.removingPercentEncoding ?? source
         if src.range(of: #"^[a-z][a-z0-9+.-]*:"#, options: [.regularExpression, .caseInsensitive]) != nil { return nil }
+        if let outside {
+            let beside = outside.appendingPathComponent(src).standardizedFileURL
+            return !src.isEmpty && Self.present(beside) ? beside : nil
+        }
         if src.hasPrefix("./") { src.removeFirst(2) }
         if src.hasPrefix("/") { src.removeFirst() }
         guard !src.isEmpty, !src.contains("..") else { return nil }

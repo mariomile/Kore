@@ -34,15 +34,15 @@ private struct GlobalSearchRows: View, Equatable {
     var body: some View {
         // Every row says where its note lives and what it is, so two notes
         // with one name read apart without a folder hint (Rex's session rows).
-        let firstScreen = notes.prefix(10).map(\.id)
+        let firstScreen = notes.prefix(10).map(\.id), marked = SearchHelp.words(words)
         LazyVStack(spacing: 0) {
             ForEach(notes) { note in
                 let turn = Double(firstScreen.firstIndex(of: note.id) ?? firstScreen.count)
                 NoteRowButton(note: note, zoom: zoom, open: { note in
                     // The note opens on the words that found it.
-                    IntentInbox.shared.anchor = words.isEmpty ? nil : NoteAnchor(path: note.path, target: words, find: true)
+                    IntentInbox.shared.anchor = words.isEmpty ? nil : NoteAnchor(path: note.path, spot: .words(words))
                     open(note)
-                }, swipe: true) { NoteRow(note: note, highlight: words, place: NotePlace.line(path: note.path, typeName: typeOf(note.path)?.name) ?? "") }
+                }, swipe: true) { NoteRow(note: note, words: marked, place: NotePlace.line(path: note.path, typeName: typeOf(note.path)?.name) ?? "") }
                 .opacity(arrived ? 1 : 0)
                 .offset(y: arrived || reduceMotion ? 0 : Tokens.space3)
                 .animation(arrived && !reduceMotion ? .koreSmooth.delay(turn * 0.016) : .koreFade, value: arrived)

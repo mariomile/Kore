@@ -7,7 +7,6 @@ import SwiftUI
 struct FolderCard: View {
     let folder: FolderPeek
     let open: () -> Void
-    @Environment(VaultStore.self) private var store
 
     /// The deck by depth, front first: inset from the sides, top, opacity.
     private static let sheets: [(inset: CGFloat, top: CGFloat, opacity: Double)] = [(0, 14, 1), (0.07, 7, 0.85), (0.14, 0, 0.6)]
@@ -68,23 +67,26 @@ struct FolderCard: View {
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder private func face(_ note: NoteSummary) -> some View {
-        let picture = CardPreviews.shared.preview(note, vault: store.vault).picture.flatMap { CardPreviews.shared.picture($0, vault: store.vault, width: 160) }
-        if let picture {
-            Color.clear.frame(height: 22)
-                .overlay(Image(uiImage: picture).resizable().scaledToFill())
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .padding(.bottom, 4)
-        }
-        Text(note.displayTitle)
-            .font(.inter(12, .semibold))
-            .foregroundStyle(Color(token: Tokens.text))
-            .lineLimit(1)
-        if picture == nil, !note.preview.isEmpty {
-            Text(note.preview)
-                .font(.inter(12))
-                .foregroundStyle(Color(token: Tokens.textSecondary))
-                .lineLimit(1)
+    private func face(_ note: NoteSummary) -> some View {
+        NoteLookReader(note: note) { look in
+            VStack(alignment: .leading, spacing: 2) {
+                if let picture = look?.picture {
+                    CardPicture(file: picture.file)
+                        .frame(height: 22)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .padding(.bottom, 4)
+                }
+                Text(note.displayTitle)
+                    .font(.inter(12, .semibold))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                if look?.picture == nil, !note.preview.isEmpty {
+                    Text(note.preview)
+                        .font(.inter(12))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .lineLimit(1)
+                }
+            }
         }
     }
 
@@ -109,7 +111,7 @@ struct FolderCard: View {
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(Color(token: Tokens.folderFront))
-                .overlay(alignment: .top) {
+                .decoration(alignment: .top) {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .stroke(Color(token: Tokens.folderPocketEdge), lineWidth: 1)
                         .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.08)))

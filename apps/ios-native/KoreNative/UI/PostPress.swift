@@ -1,14 +1,25 @@
 import UIKit
 
-/// A saved post under the finger: its card dips, as a button does, until the
-/// finger lifts or the page scrolls.
+/// A saved post under the finger: its card, or X's logo on it, dips as a
+/// button does until the finger lifts or the page scrolls.
 @MainActor
 final class PostPress {
+    enum Part {
+        case card, logo
+
+        var scale: CGFloat { self == .card ? 0.985 : 0.92 }
+        /// What shows around it as it shrinks.
+        func ground(_ traits: UITraitCollection) -> UIColor {
+            let page = Tokens.surfaceApp.resolvedColor(with: traits)
+            return self == .card ? page : MarkerFragment.over(Tokens.surfaceHover.resolvedColor(with: traits), page)
+        }
+    }
+
     private var stage: UIView?
     private var card: UIView?
     private var start: DispatchWorkItem?
 
-    func begin(_ frame: CGRect, in view: NoteTextView) {
+    func begin(_ frame: CGRect, _ part: Part, in view: NoteTextView) {
         end(animated: false)
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         // A touch that starts a scroll has moved by then.
@@ -17,14 +28,14 @@ final class PostPress {
                   let picture = view.resizableSnapshotView(from: frame, afterScreenUpdates: false, withCapInsets: .zero) else { return }
             let stage = UIView(frame: frame)
             stage.isUserInteractionEnabled = false
-            stage.backgroundColor = Tokens.surfaceApp
+            stage.backgroundColor = part.ground(view.traitCollection)
             picture.frame = stage.bounds
             stage.addSubview(picture)
             view.addSubview(stage)
             self.stage = stage
             card = picture
             UIView.animate(withDuration: Tokens.durationFast, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
-                picture.transform = CGAffineTransform(scaleX: 0.985, y: 0.985)
+                picture.transform = CGAffineTransform(scaleX: part.scale, y: part.scale)
             }
         }
         start = work

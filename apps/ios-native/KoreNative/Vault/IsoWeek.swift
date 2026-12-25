@@ -54,6 +54,12 @@ struct IsoWeek: Equatable {
 
     var days: [Date] { (0..<7).compactMap { Self.calendar.date(byAdding: .day, value: $0, to: start) } }
 
+    /// What the week's empty note asks: this week and later ones for words,
+    /// a past one nothing any more.
+    func prompt(now: Date = .now) -> String {
+        start < IsoWeek(date: now).start ? "Nothing written this week" : "What matters this week?"
+    }
+
     func adding(weeks: Int) -> IsoWeek {
         IsoWeek(date: Self.calendar.date(byAdding: .day, value: weeks * 7, to: start) ?? start)
     }

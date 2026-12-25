@@ -48,7 +48,7 @@ struct TypeSettingsSheet: View {
 /// type's name, Save. Tag (its name, which renames it, and its icon), the
 /// properties list (drag to reorder, tap to edit, Add property; an empty
 /// type offers Suggest with AI and starter schemas), New notes (template and
-/// folder), the views the properties unlock, Builds on. Nothing is written
+/// folder), its views (drag to reorder, tap to edit, one tap to add), Builds on. Nothing is written
 /// until Save; leaving with edits asks first.
 struct TypeEditorSheet: View {
     let type: NoteType
@@ -61,6 +61,7 @@ struct TypeEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: TypeDefinition
     @State private var original: TypeDefinition
+    @State private var viewsEdit: TypeViewsEdit
     @State private var path: [Route] = []
     @State private var confirmDiscard = false
     /// What waits on the discard question: leaving, or Suggest with AI.
@@ -80,9 +81,12 @@ struct TypeEditorSheet: View {
     @State private var memberFolders: [(folder: String, count: Int)] = []
     /// The notes carrying the tag, for the header line.
     @State private var noteCount: Int?
+    /// What the type's notes hold beyond its saved fields, nil until read.
+    @State private var found: [FoundProperty]?
 
     enum Route: Hashable {
         case field(UUID)
+        case view(SavedView.ID)
         case folder
     }
 
@@ -93,6 +97,7 @@ struct TypeEditorSheet: View {
         self.rename = rename
         _draft = State(initialValue: definition)
         _original = State(initialValue: definition)
+        _viewsEdit = State(initialValue: TypeViewsEdit(of: definition, live: TypeViewState.live(of: type.key), layouts: SavedView.Layout.allCases))
     }
 
     private var key: String { NoteType.fold(type.tag) }
@@ -120,8 +125,13 @@ struct TypeEditorSheet: View {
                 tagSection
                 propertiesSection
                 if draft.properties.isEmpty { presetsSection }
+                if let found, !draft.isNew {
+                    TypeFoundSection(type: type.name, found: draft.open(found, types: store.types)) { property in
+                        withAnimation(.koreSmooth) { draft.properties.append(property.property) }
+                    }
+                }
                 newNotesSection
-                viewsSection
+                TypeViewsSection(draft: $draft, edit: $viewsEdit) { path.append(.view($0)) }
                 advancedSection
                 Section {
                     Button(action: saveAndShow) {
@@ -148,6 +158,11 @@ struct TypeEditorSheet: View {
                             path.removeAll()
                             draft.properties.remove(at: index)
                         }
+                    }
+                case let .view(id):
+                    TypeDraftViewPage(draft: $draft, edit: $viewsEdit, id: id) {
+                        path.removeAll()
+                        viewsEdit.remove(id, from: &draft)
                     }
                 case .folder:
                     TypeFolderPage(folder: $draft.folder, folders: folders, members: memberFolders) { path.removeAll() }
@@ -176,7 +191,7 @@ struct TypeEditorSheet: View {
                 Text((pendingMoves ?? []).map { "\($0.from) \u{2192} \($0.to) (\($0.paths.count) \($0.paths.count == 1 ? "note" : "notes"))" }.joined(separator: " \u{00B7} ")
                     + ". Move the stored values to the new name, or keep them under the old one?")
             }
-            .alert("Couldn't save the \(type.name) type", isPresented: $failed) {
+            .alert("Couldn’t save the \(type.name) type", isPresented: $failed) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Its note at \(draft.path) has frontmatter Kore can't read. Fix it there, then try again.")
@@ -188,6 +203,7 @@ struct TypeEditorSheet: View {
     }
 
     private func load() async {
+        viewsEdit.types = store.types
         let others = store.types.map(\.key).filter { $0 != key }
         var builds: [String: [String]] = [:]
         for other in others { builds[other] = store.vault.typeDefinition(store.types.first { $0.key == other }?.tag ?? other).parents }
@@ -197,6 +213,7 @@ struct TypeEditorSheet: View {
         folders = await store.folders()
         memberFolders = await Task.detached(priority: .userInitiated) { vault.memberFolders(ofType: tag, among: paths) }.value
         noteCount = await store.notes(tagged: key).count
+        found = await store.foundProperties(ofType: key, declared: [])
     }
 
     /// Runs `then`, asking first when there are edits to lose (the discard guard).
@@ -363,38 +380,6 @@ struct TypeEditorSheet: View {
     private var templateName: String {
         guard let template = draft.template else { return "Blank note" }
         return templates.first { $0.path == template }?.title ?? ((template as NSString).lastPathComponent as NSString).deletingPathExtension
-    }
-
-    // MARK: Views
-
-    private var viewsSection: some View {
-        Section {
-            ForEach(TypeViewUnlock.rows(draft.properties)) { view in
-                KoreRow(glyph: view.icon, title: view.label, subtitle: view.ready ?? view.needs, glyphTint: Tokens.textMuted, trailingView: AnyView(viewTrailing(view)))
-                    .listRowBackground(Color(token: Tokens.surface))
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(.koreRow)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("type-view-\(view.label.lowercased())")
-            }
-        } header: { SectionTitle(text: "Views") }
-    }
-
-    @ViewBuilder private func viewTrailing(_ view: TypeViewUnlock) -> some View {
-        if view.ready != nil {
-            HStack(spacing: Tokens.space1) {
-                KoreIcon(name: "CheckCircle", size: 16)
-                Text("Ready").font(.kore(.secondary, .medium))
-            }
-            .foregroundStyle(Color(token: Tokens.accent))
-        } else if let add = view.add {
-            Button { open(TypeViewUnlock.freeStarter(add.starter, among: draft.properties)) } label: {
-                Text(add.label).font(.kore(.secondary, .medium))
-            }
-            .buttonStyle(.bordered)
-            .tint(Color(token: Tokens.accent))
-            .accessibilityIdentifier("type-view-add-\(view.label.lowercased())")
-        }
     }
 
     // MARK: Builds on
@@ -901,6 +886,7 @@ struct TypeFieldPage: View {
             choiceRow(value: value, choices: property.options.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.map { ($0, $0) })
         } else if property.type == "date" {
             DatePicker("Fixed value", selection: Binding(get: { Self.day.date(from: value) ?? Date() }, set: { property.defaultValue = Self.day.string(from: $0) }), displayedComponents: .date)
+                .tint(Color(token: Tokens.controlTint))
                 .font(.kore(.row))
                 .frame(minHeight: KoreLayout.rowSingle)
                 .listRowBackground(Color(token: Tokens.surface))

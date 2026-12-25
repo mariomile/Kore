@@ -1,11 +1,77 @@
-# Kore Native: what's new
+# Kore for iPhone: what's new
 
 One section per TestFlight version, newest first: `## <version> (<YYYY-MM-DD>)`,
 then the changes under `### New`, `### Faster` and `### Fixed` (only the
-groups it has), one `- ` line each. Settings, About Kore, What's new lists
-every version this way, and after an update a toast names the headline change.
+groups it has), one `- ` line each. In What's new a `- **[Icon] Title:** one
+line` item (Icon is a Kore icon name) with pictures made by
+`scripts/whats-new.py stage` gets a page of its own, up to four per version;
+every other line is on the last page. After an update a toast names the first
+such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
+
+## 0.3.53 (2026-12-25)
+
+### New
+- **[Search] Find a note:** search shows which words it found and where each note lives.
+- **[Chat] Your chats:** the list of chats opens beside the one you are in, by day, with a search.
+- **[Link] Incoming backlinks:** each note that links here shows the words around the link.
+- **[Sun] Black, white and grey:** Kore starts in neutral grey; purple stays among the colors you can pick.
+- What's new gives each new thing a page of its own.
+- Settings, menus and pages such as Tasks, Memory and Sync are tidier, with the same names everywhere.
+- Open a Markdown file from Files with Kore, edit it where it is, or add it to your vault.
+- Pinned daily notes stand in Pinned, in the order you set on the Mac.
+- A note's properties that its type doesn't have are shown apart, and can join the type.
+- One quiet mark says which agent wrote a passage.
+- The X logo on a saved post opens the original.
+- Versions of a note and Recently deleted read by day, and a note changed on two devices lets you choose, with Undo.
+
+### Fixed
+- Undo and Redo follow every change in a note, one step at a time, and never bring back the wrong letters.
+- Done with the keyboard up keeps the block you were on in its place.
+- Return, Backspace, Space and the slash menu follow the same rules everywhere in a note.
+- Words you write while Kore syncs are never lost.
+- Two notes whose names differ only in capitals both stay: the second takes another name.
+- The chat's status line no longer names the same tool twice.
+
+## 0.3.52 (2026-12-24)
+
+### New
+- The app is called just Kore, under its icon, in the share sheet and in the widgets.
+- Notes in cards show what is inside, in All notes and in folders: PDF pages, pictures, boards, tables, web pages and posts.
+- Edit type lists the type's views: add one, name it, move it or delete it.
+- The AI chat says in one line what it is doing now, and its message box glows while it works.
+- Answers in the chat show note cards and pictures from your vault.
+- An answer goes on while you are in another app.
+- Chat: the notes an answer rests on show by title in a row under their point.
+- Search puts a note that says your words close together above notes that hold them far apart.
+
+### Faster
+- A type's table opens at once, also with hundreds of notes.
+- Changing tab redraws only the page you go to.
+- Dragging the handles of a long selection keeps up with your finger.
+- Search by meaning keeps its notes on disk, so Kore takes less memory while it waits.
+
+### Fixed
+- A note's title, properties, text and backlinks keep their places: they never overlap, and no key slips in among the properties.
+- Every property row has the same height, also in a type's filter and sort.
+- On a type's board every property stays inside its card.
+- The app no longer risks stopping when two changes to a note are saved at the same moment.
+- Incoming backlinks open and close in one movement, and closed they leave only their line.
+- The title in the bar changes in place, and selecting a block never doubles its words.
+- Swiping right on a wide table inside a note moves its columns and no longer closes the note.
+- A chat answer survives a dropped connection, and Retry goes on from the steps already done.
+- Bold, italic, code and links look right while the answer is being written.
+- Renaming a note by changing only its capitals keeps the note on every device.
+- After deleting an open note from its folder, Back never lands on the deleted note.
+- The Icon sheet closes with a round X, and Remove icon stands under the search.
+- Words pasted in a note always land where the cursor is, also at a saved post, and Undo takes them back; it could close the app.
+- What you write stays on the line the cursor was on, also after two Returns in a row.
+- A tap on Chat or on a tab always opens it, also while the app is busy.
+- Links in the chat to notes whose title ends in a date work.
+- The chat follows a growing answer and fades softly under the header.
+- Links follow every rename and move: by name or path, in properties, tables and boards, and pictures in a folder you move.
+- The cursor keeps the height of a title or heading when it stands after the last letter.
 
 ## 0.3.50 (2026-12-23)
 

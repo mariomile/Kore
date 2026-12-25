@@ -39,7 +39,7 @@ final class DailyHeaderTests: XCTestCase {
         XCTAssertTrue(a.frame.maxX <= b.frame.minX || b.frame.maxX <= a.frame.minX, message)
     }
 
-    /// An empty day: "Write about your day" sits on the first line under
+    /// An empty day: the prompt sits on the first line under
     /// the day's title, never over it (device feedback on 0.2.7,
     /// bench/feedback/2026-12-09/native-027-daily-placeholder-overlap.png).
     func testEmptyDayPlaceholderUnderTitle() {

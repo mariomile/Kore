@@ -20,24 +20,27 @@ own=" TourTests CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTest
 [ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests TypeTableSpeedTests "
 # Flows written for a vault of their own: the classes that open bench/make-<name>-vault.py's.
 # Every other class opens ci/make-vault.py's.
-types="PropertiesFoldTests ShowPillTests TypeEditorTests TypeLayoutsTests TypePageTests TypeTableGridTests TypeTableSpeedTests TypeTableTests"
+types="BackPlacementTests PinsTests PropertiesFoldTests ShowPillTests TypeEditorTests TypeLayoutsTests TypePageTests TypeTableGridTests TypeTableSpeedTests TypeTableTests"
 search="SearchTests"
 page="PageTests"
+daily="DailyParityTests"
+scroll="EditorParityTests EditorScrollTests"
+vaults="types search page daily scroll"
 
 # The flows asked for that open the $1 vault, as xcodebuild arguments; none when there are none.
 selected() {
-  local vault="$1" flow class home; shift
+  local vault="$1" flow class home name; shift
   if [ "$1" = all ]; then
     [ "$vault" = ci ] || { printf -- '-only-testing:KoreNativeUITests/%s\n' ${!vault}; return; }
     echo -only-testing:KoreNativeUITests
-    printf -- '-skip-testing:KoreNativeUITests/%s\n' $types $search $page
+    printf -- '-skip-testing:KoreNativeUITests/%s\n' $(for name in $vaults; do echo ${!name}; done)
     return
   fi
   for flow in "$@"; do
     class="${flow%%/*}" home=ci
-    case " $types " in *" $class "*) home=types ;; esac
-    case " $search " in *" $class "*) home=search ;; esac
-    case " $page " in *" $class "*) home=page ;; esac
+    for name in $vaults; do
+      case " ${!name} " in *" $class "*) home=$name ;; esac
+    done
     [ "$home" = "$vault" ] || continue
     case "$own" in
       *" $class "* | *" $flow "*) echo "$flow does not run here" >&2 ;;
@@ -55,11 +58,13 @@ cloudPID=$!
 trap 'kill $cloudPID 2>/dev/null || true' EXIT
 red=0
 for scheme in $schemes; do
-  for vault in ci types search page; do
+  for vault in ci $vaults; do
     only=$(selected "$vault" "$@")
     [ -n "$only" ] || continue
     for name in $own; do only+=" -skip-testing:KoreNativeUITests/$name"; done
     maker="bench/make-$vault-vault.py"; [ "$vault" != ci ] || maker=ci/make-vault.py
+    # The daily vault draws its pictures with Pillow, which the runners don't carry.
+    [ "$vault" != daily ] || python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet --user --break-system-packages pillow
     log="flows-$vault-$scheme.log"
     # A fresh phone and vault each time: what light writes, dark must not find.
     # A test cut short can leave a folder it had locked.

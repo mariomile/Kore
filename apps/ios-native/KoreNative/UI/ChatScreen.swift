@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Kore's chat, full screen: a quiet greeting on an empty page, the
 /// composer at the foot, a + menu on Liquid Glass, a model
-/// picker, and the chat history in a drawer from the left. The reference is
+/// picker, and the chats on a layer under this one. The reference is
 /// the new Claude iPhone app's calm, done in Kore's tokens and icons.
 struct ChatScreen: View {
     /// Opens a note from a [[link]] or an activity row (the chat closes).
@@ -25,7 +25,9 @@ struct ChatScreen: View {
     @State private var chat = ChatController()
     @State private var dictation = Dictation()
     @State private var draft = ""
-    @State private var showDrawer = false
+    /// The chats beside this one: open, and mounted until the page is back over them.
+    @State private var showChats = false
+    @State private var chatsMounted = false
     @State private var choosingModel = false
     @State private var pickingNote = false
     /// The + menu: open, mounted (until it has folded away), and how many
@@ -34,6 +36,7 @@ struct ChatScreen: View {
     @State private var addMounted = false
     @State private var addOut = 0
     @State private var composerHeight: CGFloat = 0
+    @State private var greetingEdges = GreetingEdges()
     @Namespace private var addGlass
     @State private var pickingPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
@@ -49,9 +52,16 @@ struct ChatScreen: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
+            if chatsMounted {
+                ChatMenu(chat: chat, isOpen: showChats, close: closeChats, newChat: newChat, madeWithAI: { showMadeWithAI = true })
+                    .panelWidth(ChatMenu.width)
+                    .accessibilityHidden(!showChats)
+                    .transition(.identity)
+            }
             VStack(spacing: 0) {
-                header
-                if chat.isEmpty { greeting } else { transcript }
+                // Over the page: its buttons' shadows fall on it, uncut.
+                header.zIndex(1)
+                Group { if chat.isEmpty { greeting } else { transcript } }.opacity(showChats ? 0.4 : 1)
             }
             .overlay {
                 // Behind the + menu: a tap anywhere else folds it away.
@@ -64,28 +74,20 @@ struct ChatScreen: View {
                 }
             }
             .animation(.koreFade, value: addOpen)
-            .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-            .surfaceBackground()
+            .safeAreaInset(edge: .bottom, spacing: 0) { composer.opacity(showChats ? 0.4 : 1) }
             .overlay(alignment: .bottom) {
                 if let toast {
                     GlassToast(text: toast, icon: "CheckCircle").padding(.bottom, 120)
+                } else if !showChats {
+                    ChatDeletedToast(chat: chat).padding(.bottom, 120)
                 }
             }
-
-            if showDrawer {
-                Color(token: Tokens.text).opacity(0.12)
-                    .ignoresSafeArea()
-                    .onTapGesture { withAnimation(.koreSnappy) { showDrawer = false } }
-                    .transition(.opacity)
-                ChatDrawer(chat: chat, close: { withAnimation(.koreSnappy) { showDrawer = false } }, newChat: newChat,
-                           madeWithAI: { showMadeWithAI = true })
-                    .transition(.move(edge: .leading))
-            }
+            .modifier(ChatAside(aside: showChats, close: closeChats))
         }
-        .gesture(DragGesture(minimumDistance: 24).onEnded { value in
-            // An edge swipe opens the drawer, a swipe left closes it.
-            if !showDrawer, value.startLocation.x < 40, value.translation.width > 80 { withAnimation(.koreSnappy) { showDrawer = true } }
-            if showDrawer, value.translation.width < -60 { withAnimation(.koreSnappy) { showDrawer = false } }
+        // A swipe right shows the chats, one left brings the page back.
+        .gesture(PageSwipe { moved in
+            if !showChats, moved > 80 { openChats() }
+            if showChats, moved < -60 { closeChats() }
         })
         .sheet(isPresented: $choosingModel) { ModelQuickMenu(chat: chat) }
         .sheet(isPresented: $showMadeWithAI) {
@@ -154,8 +156,7 @@ struct ChatScreen: View {
                     if let path { openNote(path) }
                 }
             }
-            if url.scheme == "kore-note" {
-                let target = String(url.absoluteString.dropFirst("kore-note://".count)).removingPercentEncoding ?? ""
+            if let target = ReplyLinks.target(of: url) {
                 openFound { $0.resolve(target) }
                 return .handled
             }
@@ -170,13 +171,27 @@ struct ChatScreen: View {
         .koreFeedback(.impact(weight: .light), trigger: addOpen)
     }
 
+    // MARK: The chats
+
+    private func openChats() {
+        composing = false
+        chatsMounted = true
+        withAnimation(.koreSmooth.reduced(reduceMotion)) { showChats = true }
+    }
+
+    private func closeChats() {
+        guard showChats else { return }
+        withAnimation(.koreSmooth.reduced(reduceMotion)) { showChats = false } completion: {
+            if !showChats { chatsMounted = false }
+        }
+    }
+
     // MARK: Header
 
     private var header: some View {
         HStack {
             roundButton("PanelLeft", label: "Chats") {
-                composing = false
-                withAnimation(.koreSnappy) { showDrawer = true }
+                openChats()
             }
             Spacer()
             if !chat.isEmpty {
@@ -218,7 +233,7 @@ struct ChatScreen: View {
                     flash("Chat copied")
                 } label: { Label("Copy chat", image: "Copy") }.disabled(!settled)
                 Button(action: saveAsNote) { Label("Save as note", image: "NotePlus") }.disabled(!settled)
-                Button(role: .destructive) { chat.deleteCurrent() } label: { Label("Delete", image: "Trash") }.disabled(!settled)
+                Button(role: .destructive) { chat.delete(chat.current.id) } label: { Label("Delete", image: "Trash") }.disabled(!settled)
             }
         } label: {
             HStack(spacing: Tokens.space1) {
@@ -260,23 +275,46 @@ struct ChatScreen: View {
     /// status bar and the composer behind the keys. The greeting steps aside
     /// meanwhile, or the header would cut it in half.
     private var greeting: some View {
-        PageScroll {
-            VStack(alignment: .leading, spacing: Tokens.space3) {
-                if !composing {
-                    Text(ChatGreeting.line(name: ChatSettings.name))
-                        .font(.kore(.title))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
-                        .transition(.opacity)
-                }
-                suggestions
+        GeometryReader { room in
+            PageScroll {
+                greetingPage
+                    // Low, by the thumb, while it fits; from its top when it
+                    // doesn't. A bottom scroll anchor would keep the page's end
+                    // in sight as the keyboard rises, its start under the header.
+                    .frame(minHeight: room.size.height, alignment: .bottom)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(.koreFade, value: composing)
+            .onScrollGeometryChange(for: GreetingEdges.self) { geo in
+                let top = geo.contentOffset.y + geo.contentInsets.top
+                return GreetingEdges(above: top > 1, below: geo.contentSize.height - top - room.size.height > Tokens.space3)
+            } action: { greetingEdges = $1 }
+            // Rows leave softly at both ends: none is cut by the header or
+            // reads through the composer's glass.
+            .clipped()
+            .overlay(alignment: .top) { ScrollEdgeFade(edge: .top, shown: greetingEdges.above) }
+            .overlay(alignment: .bottom) { ScrollEdgeFade(edge: .bottom, shown: greetingEdges.below) }
+            .modifier(LowersKeyboard(composing: $composing))
         }
-        // Low, by the thumb, while it fits; from its top when it doesn't.
-        .defaultScrollAnchor(.bottom, for: .alignment)
-        .modifier(LowersKeyboard(composing: $composing))
+    }
+
+    /// Whether the empty page has rows out of sight, at either end.
+    private struct GreetingEdges: Equatable {
+        var above = false
+        var below = false
+    }
+
+    private var greetingPage: some View {
+        VStack(alignment: .leading, spacing: Tokens.space3) {
+            if !composing {
+                Text(ChatGreeting.line(name: ChatSettings.name))
+                    .font(.kore(.title))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
+                    .transition(.opacity)
+            }
+            suggestions
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.koreFade, value: composing)
     }
 
     /// The empty transcript's lists, as Kore's (mobile/chat-suggestions.tsx):
@@ -351,27 +389,28 @@ struct ChatScreen: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Tokens.space5) {
                     ForEach(chat.current.messages) { message in
-                        MessageView(message: message, streaming: chat.streaming && message.id == chat.current.messages.last?.id,
+                        MessageView(message: message, progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
                                     openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) },
                                     undo: { note in undo(note, in: message) },
                                     saveReply: { saveReply(message.id) })
                             .id(message.id)
                     }
-                    Color.clear.frame(maxHeight: 1).id("end")
+                    // The page's bottom margin itself: a jump that stopped
+                    // above it would leave the page short of its end, and the
+                    // scroll anchor below holds only a page that is there.
+                    Color.clear.frame(height: Tokens.space4).id("end")
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, Tokens.space4)
-                .padding(.vertical, Tokens.space4)
+                .padding(.top, Tokens.space4)
             }
             .modifier(LowersKeyboard(composing: $composing))
-            // "Previous message" going back up a reply, ↓ for the latest line.
+            // Keeps to a growing reply; "Previous message" going back up it, ↓
+            // for the latest line.
             .modifier(ChatJumps(ids: chat.current.messages.map(\.id), proxy: proxy, end: "end"))
             .defaultScrollAnchor(.bottom)
             // A growing reply keeps the transcript pinned to its last line.
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .onChange(of: chat.current.messages.count) { _, _ in
-                withAnimation(.koreSnappy) { proxy.scrollTo("end", anchor: .bottom) }
-            }
         }
     }
 
@@ -485,9 +524,7 @@ struct ChatScreen: View {
         .padding(Tokens.space3)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Tokens.radius2xl))
         .glassEffectID("composer", in: addGlass)
-        .overlay {
-            if thinking { ThinkingGlow(cornerRadius: Tokens.radius2xl).transition(.opacity) }
-        }
+        .composerGlow(chat.streaming, tones: Appearance.glow, radius: Tokens.radius2xl)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
         // Glass takes no touch of its own: the pull starts from the gaps too.
         .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
@@ -508,16 +545,9 @@ struct ChatScreen: View {
         .wrappedInGlassContainer(spacing: Tokens.space3)
         .padding(.horizontal, KoreLayout.margin)
         .padding(.bottom, Tokens.space2)
-        .animation(.easeInOut(duration: 0.45), value: thinking)
         .animation(.koreSnappy, value: chat.attached)
         .animation(.koreSnappy, value: chat.attachedImages)
         .animation(.koreSnappy, value: chat.attachedFiles)
-    }
-
-    /// Waiting for the first words of a reply.
-    private var thinking: Bool {
-        guard chat.streaming, let last = chat.current.messages.last else { return false }
-        return last.role == .assistant && last.text.isEmpty
     }
 
     private var plusButton: some View {
@@ -627,17 +657,14 @@ struct ChatScreen: View {
         .alert("Kore can't listen", isPresented: Binding(get: { dictation.denied }, set: { dictation.denied = $0 })) {
             Button("OK") {}
         } message: {
-            Text("Allow the microphone and speech recognition for Kore Native in Settings.")
+            Text("Allow the microphone and speech recognition for Kore in Settings.")
         }
     }
 
     private var sendButton: some View {
         let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty || !chat.attachedFiles.isEmpty
         return Button {
-            if steering {
-                chat.stop()
-                send(draft)
-            } else if chat.streaming { chat.stop() } else { send(draft) }
+            if chat.streaming, !steering { chat.stop() } else { send(draft) }
         } label: {
             KoreIcon(name: chat.streaming && !steering ? "Stop" : "ArrowUp", size: 22)
                 .foregroundStyle(Color(token: Tokens.surface))
@@ -660,6 +687,9 @@ struct ChatScreen: View {
 
     private func send(_ text: String) {
         dictation.stop()
+        // New words steer: they stop the reply that is on its way.
+        if steering { chat.stop() }
+        guard !chat.streaming else { return }
         chat.send(text, vault: store.vault, onWrite: wrote)
         draft = ""
     }
@@ -669,8 +699,8 @@ struct ChatScreen: View {
         draft = ""
         withAnimation(.koreSnappy) {
             chat.newChat()
-            showDrawer = false
         }
+        closeChats()
         composing = true
     }
 
@@ -679,14 +709,14 @@ struct ChatScreen: View {
         store.noteChangedOnDisk(path)
     }
 
-    /// Undo on a changed note: it goes back, or a toast says why not.
+    /// Undo on a changed note: it goes back and its row says so, or a toast
+    /// says why not.
     private func undo(_ note: ActivityRuns.ChangedNote, in message: ChatMessage) {
         let paths = Set(note.undoable.flatMap { $0.changes ?? [] }.map(\.path))
         let problem = chat.undo(note, in: message, vault: store.vault)
         // One that stops half way still put the newer changes back.
         for path in paths { store.noteChangedOnDisk(path) }
-        if problem == nil { Haptics.impact(.soft) }
-        flash(problem ?? "Undone")
+        if let problem { flash(problem) } else { Haptics.impact(.soft) }
     }
 
     private func flash(_ text: String) {
@@ -708,11 +738,14 @@ private extension View {
 
 private struct MessageView: View {
     let message: ChatMessage
-    let streaming: Bool
+    /// What the AI does now; nil once the answer has ended.
+    let progress: ChatProgress?
     let openNote: (String) -> Void
     let retry: () -> Void
     let undo: (ActivityRuns.ChangedNote) -> Void
     let saveReply: () -> Void
+
+    private var streaming: Bool { progress != nil }
 
     var body: some View {
         if message.role == .user {
@@ -729,7 +762,7 @@ private struct MessageView: View {
                         }
                     }
                 }
-                let words = Self.userText(message.text)
+                let words = message.shown
                 if !words.isEmpty {
                     Text(words)
                         .font(.kore(.row))
@@ -747,11 +780,9 @@ private struct MessageView: View {
                 if let paths = message.sources, !paths.isEmpty {
                     ChatContextSources(paths: paths, openNote: openNote)
                 }
-                if let thinking = message.thinking {
-                    ChatThinkingLine(thinking: thinking, live: streaming)
+                ChatStatusLine(message: message, progress: progress, style: status) { line in
+                    if line.failed { FailedToolRow(line: line) } else { step(line) }
                 }
-                let steps = ActivityRuns.steps(message.activity)
-                if !steps.isEmpty { ActivityFold(lines: steps, working: streaming, openNote: openNote) }
                 if !message.text.isEmpty {
                     MarkdownText(markdown: message.text, streaming: streaming)
                     if !streaming {
@@ -769,14 +800,13 @@ private struct MessageView: View {
                             .accessibilityIdentifier("chat-save-reply")
                         }
                     }
-                } else if streaming, message.thinking == nil {
-                    ThinkingDots()
                 }
-                let changed = ActivityRuns.changed(message.activity)
+                // With their Undo, so once the answer has ended.
+                let changed = streaming ? [] : ActivityRuns.changed(message.activity)
                 if !changed.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(changed) { note in
-                            ChangedNoteRow(note: note, open: { openNote(note.path) }, undo: streaming ? nil : { undo(note) })
+                            ChangedNoteRow(note: note, open: { openNote(note.path) }, undo: { undo(note) })
                         }
                     }
                 }
@@ -800,63 +830,12 @@ private struct MessageView: View {
         }
     }
 
-    /// The user's words without the attached-notes line the model reads.
-    private static func userText(_ text: String) -> String {
-        guard let range = text.range(of: "\n\n(Attached notes: ") else { return text }
-        let names = text[range.upperBound...].dropLast()
-            .components(separatedBy: ", ")
-            .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
-        let words = String(text[..<range.lowerBound])
-        return (words.isEmpty ? "" : words + "\n") + "Attached: " + names.joined(separator: ", ")
-    }
-}
-
-/// What the reply read and looked up: open while it works, then one line
-/// ("Read Roadmap and Q4 Plan"); a tap opens or folds it.
-private struct ActivityFold: View {
-    let lines: [ToolActivity]
-    let working: Bool
-    let openNote: (String) -> Void
-    @Environment(VaultStore.self) private var store
-    @State private var toggled: Bool?
-
-    private var open: Bool { toggled ?? working }
-
-    private var title: String {
-        if working { return "Working" }
-        let failed = ActivityRuns.failedNote(lines.count(where: \.failed))
-        return [ActivityRuns.title(lines) { ActivityRuns.name($0, in: store) }, failed].compactMap(\.self).joined(separator: " ")
+    private var status: ChatStatusStyle {
+        ChatStatusStyle(font: .kore(.control), ink: Color(token: Tokens.textSecondary), quiet: Color(token: Tokens.textMuted),
+                        icon: 18, target: KoreLayout.target)
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space1) {
-            Button {
-                withAnimation(.koreSnappy) { toggled = !open }
-            } label: {
-                HStack(spacing: Tokens.space2) {
-                    if working { ProgressView().controlSize(.mini) }
-                    Text(title).font(.kore(.secondary)).lineLimit(1)
-                    KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14)
-                }
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(minHeight: KoreLayout.target)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("chat-activity-fold")
-            .accessibilityValue(open ? "Expanded" : "Collapsed")
-            if open {
-                VStack(alignment: .leading, spacing: Tokens.space1) {
-                    ForEach(lines) { line in
-                        if line.failed { FailedToolRow(line: line) } else { step(line) }
-                    }
-                }
-                .accessibilityLabel("Tool activity")
-                .transition(.opacity)
-            }
-        }
-    }
-
+    /// A step that worked; one about a single note opens it.
     private func step(_ line: ToolActivity) -> some View {
         Button {
             if let path = line.paths.first { openNote(path) }
@@ -914,26 +893,6 @@ struct FailedToolRow: View {
     }
 }
 
-/// Three dots that breathe while the first words are on their way.
-private struct ThinkingDots: View {
-    @State private var on = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<3) { i in
-                Circle()
-                    .fill(Color(token: Tokens.textMuted))
-                    .frame(width: 7, height: 7)
-                    .opacity(on ? 1 : 0.3)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.6).repeatForever().delay(Double(i) * 0.2), value: on)
-            }
-        }
-        .frame(minHeight: KoreLayout.glyphSlot)
-        .onAppear { on = true }
-        .accessibilityLabel("Thinking")
-    }
-}
-
 /// A reply's Markdown: headings, lists, quotes and code blocks as blocks,
 /// inline marks through Foundation's parser, and [[wiki links]] as tappable
 /// links that open the note.
@@ -942,12 +901,14 @@ struct MarkdownText: View {
     /// The reply is still arriving: new words fade in.
     var streaming = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(VaultStore.self) private var store
+    @State private var titles = ReplyTitles()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             let blocks = Self.blocks(markdown, streaming: streaming)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block)
+                view(block, arriving: streaming && index == blocks.count - 1)
                     // A paragraph after a list reads as a new thought: give it air.
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? Tokens.space2 : 0)
             }
@@ -959,27 +920,27 @@ struct MarkdownText: View {
     private enum Block {
         case heading(String, Int), bullet(String, Int, String), quote(String), code(String), paragraph(String)
         /// Kore's read-only reply view also draws these (chat-turn.tsx):
-        /// a horizontal rule, a table, an image, and a `::note{path}` card.
-        case rule, table(ReplyTable), image(URL, String), note(String)
+        /// a horizontal rule, a table, a `::note{path}` card, and pictures.
+        case rule, table(ReplyTable), embed(ReplyEmbed)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
 
-    @ViewBuilder private func view(_ block: Block) -> some View {
+    @ViewBuilder private func view(_ block: Block, arriving: Bool) -> some View {
         switch block {
         case .heading(let text, let level):
-            StreamingText(text: Self.inline(text), animate: animates)
+            StreamingText(text: inline(text), animate: animates)
                 .font(.kore(.headline))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.top, Tokens.space1)
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                 Text(marker).font(.kore(.row)).foregroundStyle(Color(token: Tokens.textMuted)).frame(minWidth: 14, alignment: .leading)
-                StreamingText(text: Self.inline(text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(3)
+                words(text, arriving: arriving, lineSpacing: 3)
             }
             .padding(.leading, CGFloat(depth) * Tokens.space4)
         case .quote(let text):
-            Text(Self.inline(text))
+            Text(inline(text))
                 .font(.kore(.row))
                 .foregroundStyle(Color(token: Tokens.textSecondary))
                 .padding(.horizontal, Tokens.space3)
@@ -994,7 +955,7 @@ struct MarkdownText: View {
             .scrollIndicators(.hidden)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
         case .paragraph(let text):
-            StreamingText(text: Self.inline(text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(4)
+            words(text, arriving: arriving, lineSpacing: 4)
         case .rule:
             // A pause in the answer, drawn as space and a short tone mark, never a full-width line.
             Capsule().fill(Color(token: Tokens.surfaceHover)).frame(width: 32, height: 4)
@@ -1004,16 +965,37 @@ struct MarkdownText: View {
             ReplyTableView(table: table, style: ReplyTableStyle(
                 band: Color(token: Tokens.surfaceHover), radius: Tokens.radiusLg,
                 headFont: .kore(.control, .semibold), headInk: Color(token: Tokens.textSecondary),
-                font: .kore(.control), ink: Color(token: Tokens.text)), inline: Self.inline)
+                font: .kore(.control), ink: Color(token: Tokens.text)), inline: inline)
                 .equatable()
-        case .image(let url, let alt):
-            ReplyImage(url: url, alt: alt)
-        case .note(let path):
+        case .embed(.note(let path)):
             ChatNoteCard(path: path)
+        case .embed(.pictures(let pictures)):
+            ReplyPicturesView(pictures: pictures, radius: Tokens.radiusXl, font: .kore(.secondary), ink: Color(token: Tokens.textMuted))
         }
     }
 
     private var animates: Bool { streaming && !reduceMotion }
+
+    /// A paragraph's or a point's words, the notes named after them in a list
+    /// below. While it is still `arriving` they wait: the next word may make
+    /// them part of a sentence.
+    private func words(_ text: String, arriving: Bool, lineSpacing: CGFloat) -> some View {
+        let sources = ReplySources(ReplyEmbed.words(text), isDay: { EditorSyntax.dateChipLabel($0) != nil }, path: { titles.path($0, in: store) })
+        return VStack(alignment: .leading, spacing: 0) {
+            if !sources.text.isEmpty {
+                StreamingText(text: inline(sources.text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(lineSpacing)
+            }
+            if !sources.notes.isEmpty, !arriving {
+                ReplySourcesList(sources: sources) { ReplyLinks.name($0, title: title) }
+                    // The next point stays further off than its own notes.
+                    .padding(.bottom, Tokens.space3)
+            }
+        }
+    }
+
+    private func title(_ target: String) -> String? { titles.title(target, in: store) }
+
+    private func inline(_ text: String) -> AttributedString { Self.inline(text, title: title) }
 
     private static func blocks(_ source: String, streaming: Bool) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil
@@ -1024,7 +1006,7 @@ struct MarkdownText: View {
         var index = 0
         while index < lines.count {
             let raw = lines[index]
-            let line = raw.trimmingCharacters(in: .whitespaces)
+            var line = raw.trimmingCharacters(in: .whitespaces)
             if code == nil, let reading = ReplyTable.read(lines, at: &index, streaming: streaming) {
                 flush()
                 if case .table(let table) = reading { blocks.append(.table(table)) }
@@ -1036,17 +1018,11 @@ struct MarkdownText: View {
                 continue
             }
             if code != nil { code?.append(raw); continue }
+            if streaming, index == lines.count { line = ReplyEmbed.settled(line) }
             if line.isEmpty { flush(); continue }
-            // A ::note{path} line of its own becomes a card (core note-directives.ts);
-            // an unsafe path stays as text.
-            if let match = line.wholeMatch(of: /::note\{path="([^"]+)"\}/), Self.safeNotePath(String(match.1)) {
-                flush(); blocks.append(.note(String(match.1))); continue
-            }
+            if let embed = ReplyEmbed.read(line) { flush(); blocks.append(.embed(embed)); continue }
             if line.wholeMatch(of: /(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/) != nil {
                 flush(); blocks.append(.rule); continue
-            }
-            if let match = line.wholeMatch(of: /!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/), let url = URL(string: String(match.2)) {
-                flush(); blocks.append(.image(url, String(match.1))); continue
             }
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
@@ -1068,164 +1044,16 @@ struct MarkdownText: View {
         return blocks
     }
 
-    /// A plain vault-relative Markdown path, as core's isSafeNoteDirectivePath.
-    static func safeNotePath(_ path: String) -> Bool {
-        guard !path.isEmpty, path.count <= 512, !path.hasPrefix("/"), !path.contains("\\"),
-              path.range(of: #"^[A-Za-z]:"#, options: .regularExpression) == nil else { return false }
-        let segments = path.components(separatedBy: "/")
-        return !segments.contains { $0.isEmpty || $0 == "." || $0 == ".." } && path.lowercased().hasSuffix(".md")
-    }
-
-    /// Inline Markdown, with `[[Note]]` and `[[Note|label]]` turned into
-    /// `kore-note://` links first.
-    static func inline(_ text: String) -> AttributedString {
-        let linked = text.replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
-            let target = String(match.1)
-            let label = match.2.map(String.init) ?? target
-            let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? target
-            return "[\(label)](kore-note://\(encoded))"
-        }
+    /// Inline Markdown, its notes and days as links that open them.
+    private static func inline(_ text: String, title: (String) -> String?) -> AttributedString {
+        let linked = ReplyLinks.markdown(ReplyEmbed.words(text), dayLabel: { EditorSyntax.dateChipLabel($0) }, title: title)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         var out = (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
         for run in out.runs where run.link != nil {
             out[run.range].foregroundColor = Color(token: Tokens.accent)
-            out[run.range].underlineStyle = nil
+            out[run.range].underlineStyle = Text.LineStyle.koreLink
         }
         return out
-    }
-}
-
-// MARK: - History drawer
-
-/// The chats, from the left: Pinned and Recents, search, Settings and a new
-/// chat at the foot, as the reference app lays them out.
-private struct ChatDrawer: View {
-    let chat: ChatController
-    let close: () -> Void
-    let newChat: () -> Void
-    let madeWithAI: () -> Void
-    @State private var query = ""
-    @State private var renaming: Conversation?
-    @State private var newTitle = ""
-    @State private var showSettings = false
-    private static let drawerShape = UnevenRoundedRectangle(bottomTrailingRadius: Tokens.radius2xl * 2, topTrailingRadius: Tokens.radius2xl * 2, style: .continuous)
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Chats")
-                .font(.kore(.title))
-                .kerning(Tokens.trackingSnug * 28)
-                .foregroundStyle(Color(token: Tokens.text))
-                .padding(.horizontal, Tokens.screenMargin)
-                .padding(.top, Tokens.space4)
-                .padding(.bottom, Tokens.space2)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if query.isEmpty {
-                        KoreCard {
-                            Button(action: madeWithAI) {
-                                KoreRow(glyph: "Sparkles", title: "Made with AI", accessory: .chevron).padding(.horizontal, Tokens.rowPadding)
-                            }
-                            .buttonStyle(KorePressStyle())
-                        }
-                        .padding(.horizontal, Tokens.screenMargin)
-                    }
-                    let pinned = filter(chat.history.pinned), recents = filter(chat.history.recents)
-                    if !pinned.isEmpty {
-                        SectionLabel(text: "Pinned").padding(.horizontal, Tokens.sectionInset).padding(.top, Tokens.space3)
-                        ForEach(pinned) { row($0) }
-                    }
-                    if !recents.isEmpty {
-                        SectionLabel(text: "Recents").padding(.horizontal, Tokens.sectionInset).padding(.top, Tokens.space4)
-                        ForEach(recents) { row($0) }
-                    }
-                    if pinned.isEmpty && recents.isEmpty {
-                        Text(query.isEmpty ? "Your chats will be here." : "No chats match.")
-                            .font(.kore(.control))
-                            .foregroundStyle(Color(token: Tokens.textMuted))
-                            .padding(.horizontal, Tokens.sectionInset)
-                            .padding(.vertical, Tokens.space5)
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-            HStack(spacing: Tokens.space2) {
-                KoreIconButton(icon: "Settings", label: "Chat settings", tint: Tokens.textSecondary) { showSettings = true }
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: "Search", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
-                    TextField("Search", text: $query).font(.kore(.control))
-                }
-                .padding(.horizontal, Tokens.space4)
-                .frame(minHeight: KoreLayout.target)
-                .glassEffect(.regular, in: .capsule)
-                Button(action: newChat) {
-                    KoreIcon(name: "Pencil", size: 22)
-                        .foregroundStyle(Color(token: Tokens.surface))
-                        .frame(width: KoreLayout.target, height: KoreLayout.target)
-                        .background(Circle().fill(Color(token: Tokens.text)))
-                }
-                .buttonStyle(KorePressStyle(shape: AnyShape(Circle())))
-                .accessibilityLabel("New chat")
-            }
-            .padding(.horizontal, Tokens.space4)
-            .padding(.bottom, Tokens.space3)
-        }
-        .frame(maxWidth: 340, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
-        .clipShape(Self.drawerShape)
-        // Cast by the drawer's shape, not by its pixels: the drawer slides,
-        // and a shadow of its content would blur the whole list on every frame.
-        .background(Self.drawerShape.fill(Color(token: Tokens.surfaceApp)).shadow(color: .black.opacity(0.12), radius: 24, x: 8))
-        .sheet(isPresented: $showSettings) {
-            AISettingsSheet()
-        }
-        .alert("Rename chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Title", text: $newTitle)
-            Button("Cancel", role: .cancel) {}
-            Button("Rename") { if let r = renaming { chat.history.rename(r.id, to: newTitle) } }
-        }
-    }
-
-    private func filter(_ list: [Conversation]) -> [Conversation] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return list }
-        return list.filter { c in c.title.localizedCaseInsensitiveContains(q) || c.messages.contains { $0.text.localizedCaseInsensitiveContains(q) } }
-    }
-
-    private func row(_ conversation: Conversation) -> some View {
-        let selected = conversation.id == chat.current.id
-        return Button {
-            chat.open(conversation.id)
-            close()
-        } label: {
-            HStack(spacing: Tokens.space3) {
-                Text(conversation.title)
-                    .font(.kore(.row))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Text(conversation.updated.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
-                    .font(.kore(.meta))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                if selected { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
-            }
-            .padding(.horizontal, Tokens.cardPadding)
-            .frame(minHeight: KoreLayout.rowSingle)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(KorePressStyle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .padding(.horizontal, Tokens.screenMargin)
-        .contextMenu {
-            Button { chat.history.setPinned(!conversation.pinned, conversation.id) } label: {
-                Label(conversation.pinned ? "Unpin" : "Pin", image: conversation.pinned ? "PinOff" : "Pin")
-            }
-            Button { newTitle = conversation.title; renaming = conversation } label: { Label("Rename", image: "Pencil") }
-            Button(role: .destructive) {
-                if chat.current.id == conversation.id { chat.newChat() }
-                chat.history.delete(conversation.id)
-            } label: { Label("Delete", image: "Trash") }
-        }
     }
 }
 
@@ -1234,6 +1062,8 @@ private struct ChatDrawer: View {
 /// Pick a note to attach: search over the vault's list.
 struct NotePicker: View {
     var title = "Attach a note"
+    /// Takes the note picked before away, when there is one to take.
+    var clear: (() -> Void)? = nil
     let pick: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -1241,23 +1071,11 @@ struct NotePicker: View {
 
     var body: some View {
         NavigationStack {
-            List(Array((query.isEmpty ? store.notes : store.filtered(query)).prefix(80))) { note in
-                Button {
-                    pick(note)
-                    dismiss()
-                } label: {
-                    HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(note.displayTitle).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                            if !note.folder.isEmpty {
-                                Text(note.folder).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
-                            }
-                        }
-                    }
-                    .frame(minHeight: KoreLayout.target)
+            List {
+                if let clear, query.isEmpty { row("Any note", icon: "Notes", action: clear) }
+                ForEach((query.isEmpty ? store.notes : store.filtered(query)).prefix(80)) { note in
+                    row(note.displayTitle, detail: note.folder) { pick(note) }
                 }
-                .listRowSeparator(.hidden)
             }
             .koreList()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a note")
@@ -1270,6 +1088,25 @@ struct NotePicker: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func row(_ title: String, detail: String = "", icon: String = "Note", action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            dismiss()
+        } label: {
+            HStack(spacing: Tokens.space3) {
+                KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                    if !detail.isEmpty {
+                        Text(detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                    }
+                }
+            }
+            .frame(minHeight: KoreLayout.target)
+        }
+        .listRowSeparator(.hidden)
     }
 }
 
@@ -1314,8 +1151,7 @@ private struct ChatNoteCard: View {
         let note = store.vault.summary(of: path)
         let folder = (path as NSString).deletingLastPathComponent
         Button {
-            let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? path
-            if let url = URL(string: "kore-note://" + encoded) { openURL(url) }
+            if let url = URL(string: ReplyLinks.address(path)) { openURL(url) }
         } label: {
             HStack(spacing: Tokens.space3) {
                 KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
@@ -1336,33 +1172,6 @@ private struct ChatNoteCard: View {
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Open \(note?.displayTitle ?? path)")
-    }
-}
-
-/// An image in a reply, never drawn larger than it is (a favicon stays a
-/// favicon), with rounded corners.
-private struct ReplyImage: View {
-    let url: URL
-    let alt: String
-    @State private var image: UIImage?
-
-    var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .frame(maxWidth: image.size.width, maxHeight: min(image.size.height, 360))
-                    .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
-            } else {
-                RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
-                    .fill(Color(token: Tokens.surface)).frame(height: 160)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityLabel(alt.isEmpty ? "Image" : alt)
-        .task(id: url) {
-            guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
-            image = UIImage(data: data)
-        }
     }
 }
 

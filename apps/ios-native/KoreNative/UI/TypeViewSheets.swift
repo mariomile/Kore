@@ -5,6 +5,16 @@ import SwiftUI
 /// delete) and the options of the one on screen (filter, sort, group,
 /// fields, frozen columns). Every choice applies at once.
 
+private extension View {
+    /// A row of these sheets: 4 from the card's edges, so its own padding
+    /// puts the content 16 in, and no space above or under it.
+    func sheetRow(trailing: CGFloat = Tokens.cardInset) -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: trailing))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color(token: Tokens.surface))
+    }
+}
+
 /// A list row that opens a page: label, its value, a chevron.
 private struct PageRow: View {
     let label: String
@@ -20,9 +30,7 @@ private struct PageRow: View {
         }
         .buttonStyle(KorePressStyle())
         .disabled(disabled)
-        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color(token: Tokens.surface))
+        .sheetRow()
         .accessibilityValue(detail)
     }
 }
@@ -92,9 +100,7 @@ struct TypeViewsSheet: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(KorePressStyle())
-                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color(token: Tokens.surface))
+                    .sheetRow()
                     .accessibilityIdentifier("views-new")
                 }
             }
@@ -129,9 +135,7 @@ struct TypeViewsSheet: View {
                 RowIconButton(icon: "MoreHorizontal", label: "Edit \(view.name)") { path.append(.edit(view.id)) }
             }
         }
-        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.rowPadding))
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color(token: Tokens.surface))
+        .sheetRow(trailing: Tokens.rowPadding)
     }
 
     private var newPage: some View {
@@ -144,16 +148,14 @@ struct TypeViewsSheet: View {
                             Haptics.notify(.success)
                             dismiss()
                         } catch {
-                            failed("Couldn't save the new view.")
+                            failed("Couldn’t save the new view.")
                         }
                     } label: {
                         KoreRow(glyph: layout.icon, title: layout.label, subtitle: layout.summary)
                             .padding(.horizontal, Tokens.rowPadding)
                     }
                     .buttonStyle(KorePressStyle())
-                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color(token: Tokens.surface))
+                    .sheetRow()
                 }
             } header: { SectionTitle(text: "Choose a layout") }
         }
@@ -189,14 +191,14 @@ private struct TypeViewEditPage: View {
                         KoreTextButton(title: "Save", action: save)
                             .disabled(trimmed.isEmpty || trimmed == view.name)
                     }
-                    .frame(minHeight: KoreLayout.target)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color(token: Tokens.surface))
+                    .padding(.leading, Tokens.rowPadding)
+                    .frame(minHeight: KoreLayout.rowSingle)
+                    .sheetRow(trailing: Tokens.rowPadding)
                 } header: { SectionTitle(text: "Name") }
                 Section {
                     ForEach(available, id: \.self) { layout in
                         ChoiceRow(label: layout.label, icon: layout.icon, chosen: view.view == layout) {
-                            do { try state.setLayout(id, layout) } catch { failed("Couldn't save the view.") }
+                            do { try state.setLayout(id, layout) } catch { failed("Couldn’t save the view.") }
                         }
                     }
                 } header: { SectionTitle(text: "Layout") }
@@ -204,15 +206,13 @@ private struct TypeViewEditPage: View {
                     Section {
                         Button(role: .destructive) {
                             Haptics.notify(.warning)
-                            do { try state.delete(id); done() } catch { failed("Couldn't delete the view.") }
+                            do { try state.delete(id); done() } catch { failed("Couldn’t delete the view.") }
                         } label: {
-                            Label("Delete view", image: "Trash")
-                                .font(.kore(.row))
-                                .frame(minHeight: KoreLayout.target)
+                            KoreRow(glyph: "Trash", title: "Delete view", tint: Tokens.destructive, glyphTint: Tokens.destructive)
+                                .padding(.horizontal, Tokens.rowPadding)
                         }
-                        .foregroundStyle(Color(token: Tokens.destructive))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color(token: Tokens.surface))
+                        .buttonStyle(KorePressStyle())
+                        .sheetRow()
                     }
                 }
             }
@@ -228,7 +228,7 @@ private struct TypeViewEditPage: View {
 
     private func save() {
         guard let view, !trimmed.isEmpty, trimmed != view.name else { return }
-        do { try state.rename(id, to: trimmed); done() } catch { failed("Couldn't rename the view.") }
+        do { try state.rename(id, to: trimmed); done() } catch { failed("Couldn’t rename the view.") }
     }
 }
 
@@ -320,7 +320,7 @@ struct TypeViewOptionsSheet: View {
     }
 
     private func change(_ edit: (inout SavedView) -> Void) {
-        do { try state.change(edit) } catch { failed("Couldn't save the view.") }
+        do { try state.change(edit) } catch { failed("Couldn’t save the view.") }
     }
 
     private var groupName: String {
@@ -354,9 +354,9 @@ struct TypeViewOptionsSheet: View {
                                 change { $0.filters.removeAll { $0 == filter } }
                             }
                         }
-                        .frame(minHeight: KoreLayout.target)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color(token: Tokens.surface))
+                        .padding(.leading, Tokens.rowPadding)
+                        .frame(minHeight: KoreLayout.rowSingle)
+                        .sheetRow(trailing: Tokens.rowPadding)
                     }
                 } header: { SectionTitle(text: "Showing notes where") }
                 if view.filters.count >= 2 {
@@ -382,11 +382,11 @@ struct TypeViewOptionsSheet: View {
                         Haptics.notify(.warning)
                         change { $0.filters = []; $0.match = .all }
                     } label: {
-                        Text("Clear filters").font(.kore(.row)).frame(minHeight: KoreLayout.target)
+                        KoreRow(title: "Clear filters", tint: Tokens.destructive)
+                            .padding(.horizontal, Tokens.rowPadding)
                     }
-                    .foregroundStyle(Color(token: Tokens.destructive))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color(token: Tokens.surface))
+                    .buttonStyle(KorePressStyle())
+                    .sheetRow()
                 }
             }
         }
@@ -439,9 +439,9 @@ struct TypeViewOptionsSheet: View {
                                 change { $0.sorts.removeAll { $0.key == sort.key } }
                             }
                         }
-                        .frame(minHeight: KoreLayout.target)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color(token: Tokens.surface))
+                        .padding(.leading, Tokens.rowPadding)
+                        .frame(minHeight: KoreLayout.rowSingle)
+                        .sheetRow(trailing: Tokens.rowPadding)
                     }
                 } header: { SectionTitle(text: "Sorted by") } footer: {
                     if view.sorts.count >= 2 { Footer("Each sort breaks the ties of the one above it.") }
@@ -459,9 +459,9 @@ struct TypeViewOptionsSheet: View {
                                 change { $0.sorts.append(ViewSort(key: field.key, ascending: true)) }
                             }
                         }
-                        .frame(minHeight: KoreLayout.target)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color(token: Tokens.surface))
+                        .padding(.leading, Tokens.rowPadding)
+                        .frame(minHeight: KoreLayout.rowSingle)
+                        .sheetRow(trailing: Tokens.rowPadding)
                     }
                 } header: { SectionTitle(text: view.sorts.isEmpty ? "Sort by" : "Then by") } footer: {
                     if view.sorts.isEmpty { Footer("Unsorted notes keep the most recently edited first.") }
@@ -509,9 +509,7 @@ struct TypeViewOptionsSheet: View {
                         Haptics.selection()
                         state.setHidden(on ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
                     }))
-                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color(token: Tokens.surface))
+                    .sheetRow()
                 }
             } header: { SectionTitle(text: "Show") } footer: { Footer("The title always shows.") }
         }
@@ -559,18 +557,20 @@ private struct TypeFieldFilterPage: View {
                         Button { toggle(filter) } label: {
                             HStack(spacing: Tokens.space2) {
                                 if colored {
-                                    Circle().fill(Color(token: Tokens.optionDot(OptionColor.of(value, colors: property.shownColors)))).frame(width: 8, height: 8)
+                                    OptionBadge(option: value, colors: property.shownColors)
+                                } else {
+                                    Text(value).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                                 }
-                                Text(value).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                                 Spacer(minLength: Tokens.space2)
                                 if filters.contains(filter) { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
                             }
-                            .frame(minHeight: KoreLayout.target)
+                            .padding(.horizontal, Tokens.rowPadding)
+                            .frame(minHeight: KoreLayout.rowSingle)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color(token: Tokens.surface))
+                        .buttonStyle(KorePressStyle())
+                        .accessibilityAddTraits(filters.contains(filter) ? .isSelected : [])
+                        .sheetRow()
                     }
                 } header: { SectionTitle(text: "Is") } footer: {
                     if values.count > 1 { Footer("Pick several to show any of them.") }
@@ -602,6 +602,7 @@ private struct TypeFieldFilterPage: View {
             Text(label(op)).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).fixedSize()
             if isDate {
                 DatePicker(label(op), selection: Binding(get: { days[op] ?? .now }, set: { days[op] = $0 }), displayedComponents: .date)
+                    .tint(Color(token: Tokens.controlTint))
                     .labelsHidden()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
@@ -614,9 +615,9 @@ private struct TypeFieldFilterPage: View {
             }
             RowIconButton(icon: "Plus", label: "Add \(label(op).lowercased()) filter", tint: Tokens.accent) { commit(op) }
         }
-        .frame(minHeight: KoreLayout.target)
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color(token: Tokens.surface))
+        .padding(.leading, Tokens.rowPadding)
+        .frame(minHeight: KoreLayout.rowSingle)
+        .sheetRow(trailing: Tokens.rowPadding)
     }
 
     private func commit(_ op: ViewFilter.Operator) {

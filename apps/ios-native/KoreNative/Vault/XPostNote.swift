@@ -113,14 +113,17 @@ enum XPostNote {
         return body.isEmpty ? head : head + "\n\n" + body
     }
 
+    /// What the post's link says when nobody knows its day.
+    static let noDay = "Post on X"
+
     private static func byline(url: String, author: Author?) -> String {
         guard let author else {
-            return "\(link(url, urlHandle(url).map { "@" + $0 } ?? "Post on X")) [[\(postsNote)]]"
+            return "\(link(url, urlHandle(url).map { "@" + $0 } ?? noDay)) [[\(postsNote)]]"
         }
         let name = escaped(author.name)
         return ((author.avatar.map { ["![|40](\(SourceNote.destination($0)))"] } ?? []) + (name.isEmpty ? [] : ["**\(name)**"]) + [
             link("https://x.com/\(author.handle)", "@\(author.handle)"),
-            link(url, author.posted.map(day) ?? "Post on X"),
+            link(url, author.posted.map(day) ?? noDay),
             "[[\(postsNote)]]",
         ]).joined(separator: " ")
     }

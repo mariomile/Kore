@@ -9,6 +9,9 @@ struct AnthropicEngine: ChatEngine {
     let effort: ChatEffort?
     let system: String
     let key: String
+    var wire = ModelWire.live
+    /// Where a reply cut short goes on from.
+    var checkpoint: ReplyCheckpoint?
 
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     /// One question rarely needs more rounds of tools than this.
@@ -30,11 +33,37 @@ struct AnthropicEngine: ChatEngine {
     }
 
     private func run(_ history: [ChatMessage], tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws {
+        var messages = checkpoint?.messages ?? Self.opening(history)
+        for _ in 0..<Self.maxRounds {
+            try Task.checkCancellation()
+            let turn = try await wire.round(out) { try await stream(messages, tools: tools, out) }
+            messages.append(["role": "assistant", "content": turn.content])
+            switch turn.stopReason {
+            case "tool_use":
+                var results: [[String: Any]] = []
+                for block in turn.content where block["type"] as? String == "tool_use" {
+                    try Task.checkCancellation()
+                    guard let id = block["id"] as? String, let name = block["name"] as? String else { continue }
+                    results.append(await call(name, id: id, input: turn.invalid.contains(id) ? nil : block["input"], tools: tools, out))
+                }
+                messages.append(["role": "user", "content": results])
+            case "pause_turn": break // a long turn the API paused: send it back to go on
+            case "refusal": throw ChatError.refused
+            case "max_tokens": throw ChatError.cutOff
+            default: return
+            }
+            out.yield(.checkpoint(ReplyCheckpoint(messages: messages)))
+        }
+        throw ChatError.tooManySteps
+    }
+
+    /// The conversation so far, as the first request sends it.
+    private static func opening(_ history: [ChatMessage]) -> [[String: Any]] {
         // Earlier turns go back as plain text; this turn keeps every block
         // (thinking included) exactly as Claude sent it, as the API requires.
         // Only the latest photos go back as images (the API takes 100 per
         // request, and every turn resends them); older ones become a word.
-        var photoBudget = Self.maxImages
+        var photoBudget = maxImages
         let sentImages: [[String]] = history.reversed().map { message in
             let names = message.images ?? []
             let kept = Array(names.suffix(max(0, photoBudget)))
@@ -44,7 +73,7 @@ struct AnthropicEngine: ChatEngine {
         // Files ride with every turn: text as `<attached-file>` blocks, PDFs as
         // document blocks (newest first, within the request's byte budget).
         let fileParts = ChatFileParts.parts(history, pdf: true)
-        var messages: [[String: Any]] = zip(history.indices, sentImages).compactMap { index, names in
+        return zip(history.indices, sentImages).compactMap { index, names in
             let message = history[index]
             var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let dropped = (message.images?.count ?? 0) - names.count
@@ -68,25 +97,6 @@ struct AnthropicEngine: ChatEngine {
             let words: [[String: Any]] = text.isEmpty ? [] : [["type": "text", "text": text]]
             return ["role": message.role.rawValue, "content": attachments + words]
         }
-        for _ in 0..<Self.maxRounds {
-            try Task.checkCancellation()
-            let turn = try await stream(messages, tools: tools, out)
-            messages.append(["role": "assistant", "content": turn.content])
-            switch turn.stopReason {
-            case "tool_use":
-                var results: [[String: Any]] = []
-                for block in turn.content where block["type"] as? String == "tool_use" {
-                    guard let id = block["id"] as? String, let name = block["name"] as? String else { continue }
-                    results.append(await call(name, id: id, input: turn.invalid.contains(id) ? nil : block["input"], tools: tools, out))
-                }
-                messages.append(["role": "user", "content": results])
-            case "pause_turn": continue // a long turn the API paused: send it back to go on
-            case "refusal": throw ChatError.refused
-            case "max_tokens": throw ChatError.cutOff
-            default: return
-            }
-        }
-        throw ChatError.tooManySteps
     }
 
     /// Runs one tool and returns its `tool_result` block. A bad input or a
@@ -96,13 +106,14 @@ struct AnthropicEngine: ChatEngine {
             out.yield(.activity(ToolActivity(tool: name, summary: "The request arrived incomplete, asking again", failed: true)))
             return ["type": "tool_result", "tool_use_id": id, "content": "INVALID_JSON: the input was not a complete JSON object. Send it again.", "is_error": true]
         }
+        out.yield(.began(name, input: input))
+        defer { out.yield(.ended) }
         let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultTools.Output, Error> in
             Result { try tools.run(name, input: input) }
         }.value
         switch result {
         case .success(let output):
-            out.yield(.activity(output.activity))
-            output.wrote.forEach { out.yield(.wrote($0)) }
+            out.report(output)
             return ["type": "tool_result", "tool_use_id": id, "content": output.text]
         case .failure(let error):
             out.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))
@@ -134,27 +145,17 @@ struct AnthropicEngine: ChatEngine {
         body.merge(EffortWire.anthropic(effort)) { $1 }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else {
-            var raw = Data()
-            for try await byte in bytes { raw.append(byte); if raw.count > 16_384 { break } }
-            throw ChatError.http(status, Self.message(raw, status: status))
-        }
-
+        let events = try await wire.events(request) { LLM.Failure(message: Self.message($1, status: $0), status: $0) }
         var blocks: [Int: [String: Any]] = [:]
         var partialJSON: [Int: String] = [:]
         var stopReason = "end_turn"
-        for try await line in bytes.lines {
-            guard line.hasPrefix("data:") else { continue }
-            let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-            guard let data = payload.data(using: .utf8),
-                  let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let type = event["type"] as? String else { continue }
-            switch type {
+        var whole = false
+        reading: for try await event in events {
+            switch event["type"] as? String {
             case "content_block_start":
                 guard let index = event["index"] as? Int, let block = event["content_block"] as? [String: Any] else { continue }
                 blocks[index] = block
+                if block["type"] as? String == "tool_use", let name = block["name"] as? String { out.yield(.calling(name)) }
             case "content_block_delta":
                 guard let index = event["index"] as? Int, let delta = event["delta"] as? [String: Any] else { continue }
                 switch delta["type"] as? String {
@@ -184,11 +185,14 @@ struct AnthropicEngine: ChatEngine {
             case "message_delta":
                 if let delta = event["delta"] as? [String: Any], let reason = delta["stop_reason"] as? String { stopReason = reason }
             case "error":
-                let error = event["error"] as? [String: Any]
-                throw ChatError.http(0, error?["message"] as? String ?? "Claude stopped with an error.")
+                throw LLM.midway(event["error"] as? [String: Any])
+            case "message_stop":
+                whole = true
+                break reading
             default: break
             }
         }
+        guard whole else { throw ModelWire.cut }
         // Blocks go back as received (citations and all). A tool input that
         // didn't parse is sent back as `{}` and answered with INVALID_JSON.
         var content = blocks.keys.sorted().compactMap { blocks[$0] }
@@ -202,12 +206,12 @@ struct AnthropicEngine: ChatEngine {
 
     private static func message(_ raw: Data, status: Int) -> String {
         let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any]
-        let message = (json?["error"] as? [String: Any])?["message"] as? String ?? ""
+        let message = (json?["error"] as? [String: Any])?["message"] as? String
         switch status {
         case 401: return "The Anthropic API key was refused. Check it in Settings."
         case 429: return "Too many requests right now. Try again in a moment."
         case 529, 503: return "Claude is busy right now. Try again in a moment."
-        default: return message
+        default: return message ?? "The request failed (\(status))."
         }
     }
 }

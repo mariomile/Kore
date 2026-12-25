@@ -3,41 +3,6 @@ import SwiftUI
 // Kore's motion pieces on Apple's own animation APIs (TextRenderer,
 // scrollTransition, springs). Each one stands still under Reduce Motion.
 
-// MARK: - Thinking glow
-
-/// The light that runs around the chat composer while a reply is on its way
-/// and no words have arrived: the accent glow's colours on an angular
-/// gradient that turns slowly, a soft blurred halo under a thin line.
-/// Under Reduce Motion it stays still.
-struct ThinkingGlow: View {
-    let cornerRadius: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var turning = false
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        GeometryReader { geo in
-            // A square wide enough to cover the composer at any angle; only
-            // the turn animates, so no body is evaluated per frame.
-            let side = hypot(geo.size.width, geo.size.height)
-            let light = AngularGradient(colors: (Tokens.glow + [Tokens.glow[0]]).map { Color(token: $0) }, center: .center)
-                .frame(width: side, height: side)
-                .rotationEffect(.degrees(turning ? 360 : 0))
-                .position(x: geo.size.width / 2, y: geo.size.height / 2)
-            ZStack {
-                light.mask(shape.strokeBorder(lineWidth: 10)).blur(radius: 12)
-                light.mask(shape.strokeBorder(lineWidth: 2))
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.linear(duration: 3.2).repeatForever(autoreverses: false)) { turning = true }
-        }
-    }
-}
-
 // MARK: - Streaming words
 
 /// When a run of a streaming reply arrived, in seconds (reference date).

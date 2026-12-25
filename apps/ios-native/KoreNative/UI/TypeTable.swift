@@ -24,6 +24,7 @@ struct TypeTable: View {
     @Environment(\.writeFailed) private var writeFailed
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var loaded = false
+    @State private var pathsOnce = Once<TypeRowsKey, [String]>()
     @State private var keptOnce = Once<TypeRowsKey, TypeRows>()
     @State private var widthsOnce = Once<TypeTablePlot.WidthsKey, [String: CGFloat]>()
     @State private var plotOnce = Once<TypeTablePlot.Key, TypeTablePlot>()
@@ -34,7 +35,7 @@ struct TypeTable: View {
     @State private var editing: CellTarget?
     @State private var peeking: NoteSummary?
     @State private var moving: NoteSummary?
-    @State private var deleting: NoteSummary?
+    @State private var trashing: TrashAsk?
     @State private var actions = TypeRowActions()
 
     struct CellTarget: Identifiable {
@@ -44,31 +45,16 @@ struct TypeTable: View {
     }
 
     var body: some View {
-        let properties = type.properties
-        let rowsKey = TypeRowsKey(type: type, lens: lens, values: values, source: source, store: store)
-        let typeRows = keptOnce(rowsKey) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
-        // From every row, so the columns hold still while a search narrows them.
-        let widths = layout == .list ? nil : widthsOnce(TypeTablePlot.WidthsKey(rows: rowsKey, textSize: textSize)) { TypeTablePlot.widths(properties, typeRows.kept) }
-        // A search looks inside the folded groups too.
-        let folded = TypeSearch.words(query).isEmpty ? folded : []
-        let plot = plotOnce(TypeTablePlot.Key(rows: rowsKey, query: query, hidden: hidden, folded: folded, frozen: frozen, widths: widths)) {
-            TypeTablePlot(rows: TypeLens.search(typeRows.kept, query, properties: properties), properties: properties, lens: lens, hidden: hidden, folded: folded, frozen: frozen, widths: widths)
+        let paths = pathsOnce(TypeRowsKey(type: type, lens: lens, values: [:], source: source, store: store)) {
+            (source?.notes ?? store.notes(ofType: type.key)).map(\.path)
         }
-        // Until the fields are read, a filter or a group would show the wrong rows.
-        let waiting = !loaded && (!lens.filters.isEmpty || plot.grouping != nil)
         Group {
-            if waiting {
-                Color.clear.frame(maxHeight: 1)
-            } else if plot.lines.isEmpty {
-                empty
-            } else if layout == .list {
-                TypeList(plot: plot, actions: wired())
-            } else {
-                TypeTableGrid(plot: plot, lens: lens, commands: commands, actions: wired())
-            }
+            // Nothing before the fields are read: the table would be sorted,
+            // measured and built twice while the page opens, once for no values.
+            if loaded { rows } else { Color.clear.frame(maxHeight: 1) }
         }
-        .task(id: typeRows.paths + [String(store.revision), String(source?.revision ?? 0)]) {
-            guard let read = await TypeSource.values(of: typeRows.paths, in: store, source: source) else { return }
+        .task(id: paths + [String(store.revision), String(source?.revision ?? 0)]) {
+            guard let read = await TypeSource.values(of: paths, in: store, source: source) else { return }
             values = read
             loaded = true
         }
@@ -82,18 +68,37 @@ struct TypeTable: View {
                 .presentationDetents([.medium, .large])
                 .environment(store)
         }
-        .movesAndDeletes(moving: $moving, deleting: $deleting)
+        .movesNote($moving)
+        .asksTrash($trashing)
+    }
+
+    @ViewBuilder private var rows: some View {
+        let properties = type.properties
+        let rowsKey = TypeRowsKey(type: type, lens: lens, values: values, source: source, store: store)
+        let typeRows = keptOnce(rowsKey) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
+        // From every row, so the columns hold still while a search narrows them.
+        let widths = layout == .list ? nil : widthsOnce(TypeTablePlot.WidthsKey(rows: rowsKey, textSize: textSize)) { TypeTablePlot.widths(properties, typeRows.kept) }
+        // A search looks inside the folded groups too.
+        let folded = TypeSearch.words(query).isEmpty ? folded : []
+        let plot = plotOnce(TypeTablePlot.Key(rows: rowsKey, query: query, hidden: hidden, folded: folded, frozen: frozen, widths: widths)) {
+            TypeTablePlot(rows: TypeLens.search(typeRows.kept, query, properties: properties), properties: properties, lens: lens, hidden: hidden, folded: folded, frozen: frozen, widths: widths)
+        }
+        if plot.lines.isEmpty {
+            empty
+        } else if layout == .list {
+            TypeList(plot: plot, actions: wired())
+        } else {
+            TypeTableGrid(plot: plot, lens: lens, commands: commands, actions: wired())
+        }
     }
 
     @ViewBuilder private var empty: some View {
         let words = TypeSearch.words(query)
         Group {
-            if !words.isEmpty {
-                EmptyState(title: "No matches", icon: "Search", message: "No \(type.name.lowercased()) has every word of \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.")
-            } else if source != nil {
+            if source != nil, words.isEmpty {
                 EmptyState(title: "No notes", icon: "TableView", message: "No notes in this view.")
-            } else if !lens.filters.isEmpty {
-                EmptyState(title: "No matches", icon: "Sliders", message: "No notes match this view.")
+            } else if !words.isEmpty || !lens.filters.isEmpty {
+                EmptyState(title: "No matches", icon: "SearchOff", message: TypeLens.noMatch(in: type.name, query: query))
             } else {
                 EmptyState(title: "No \(type.name.lowercased()) yet", icon: type.symbol ?? "Sym-widget", message: "Tap + to write the first one.")
             }
@@ -115,7 +120,7 @@ struct TypeTable: View {
         actions.addTitled = addTitled
         actions.peek = { peeking = $0 }
         actions.move = { moving = $0 }
-        actions.delete = { deleting = $0 }
+        actions.delete = { trashing = .note($0, in: store) }
         actions.share = { [vault = store.vault] in NoteShare.show($0, in: vault) }
         actions.isReadOnly = { source?.readOnly.contains($0.key) == true }
         return actions
@@ -129,7 +134,7 @@ struct TypeTable: View {
         if let note = source.map({ $0.create(nil, fields) }) ?? store.newNote(of: type, values: fields) {
             open(note)
         } else {
-            writeFailed("Couldn't create the note.")
+            writeFailed("Couldn’t create the note.")
         }
     }
 
@@ -139,7 +144,7 @@ struct TypeTable: View {
         if note != nil {
             Haptics.notify(.success)
         } else {
-            writeFailed("Couldn't add \(title).")
+            writeFailed("Couldn’t add \(title).")
         }
     }
 
@@ -150,7 +155,7 @@ struct TypeTable: View {
         let values = (self.values[target.note.path] ?? [:]).map { (key: $0.key, value: $0.value) }
         let schema = TagSchema(tag: type.tag, icon: type.icon, properties: type.properties)
         return NoteField.fields(values: values, schemas: [schema]).first { $0.key == target.property.key }
-            ?? NoteField(key: target.property.key, name: target.property.name, kind: .text, options: [], target: nil, value: nil, typed: false)
+            ?? NoteField(key: target.property.key, name: target.property.name, kind: .text, options: [], target: nil, value: nil)
     }
 
     private func tapped(_ note: NoteSummary, _ property: SchemaProperty) {
@@ -186,7 +191,7 @@ struct TypeTable: View {
     private func write(_ note: NoteSummary, _ change: (String) -> String?) {
         let vault = store.vault
         guard let text = try? vault.read(note.path) else {
-            writeFailed("Couldn't read \(note.displayTitle).")
+            writeFailed("Couldn’t read \(note.displayTitle).")
             return
         }
         guard let next = change(text), next != text else { return }
@@ -197,7 +202,7 @@ struct TypeTable: View {
             store.noteChangedOnDisk(note.path)
         } catch {
             values[note.path] = before
-            writeFailed("Couldn't save \(note.displayTitle). The value is back as it was.")
+            writeFailed("Couldn’t save \(note.displayTitle). The value is back as it was.")
             Haptics.notify(.error)
         }
     }

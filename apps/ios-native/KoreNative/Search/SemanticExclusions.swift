@@ -14,15 +14,10 @@ enum SemanticExclusions {
 
     /// Writes the list, keeping every other key of the file and of `semantic`.
     static func setExcluded(_ folders: [String], root: URL) throws {
-        var file = try ConnectorSettingsStore.readVaultFile(root: root)
-        var semantic = (file[fileKey] as? [String: Any]) ?? [:]
-        semantic["excludeFolders"] = normalized(folders)
-        file[fileKey] = semantic
-        let url = root.appendingPathComponent(ConnectorSettingsStore.vaultFile)
-        let text = JSONText.stringify(file) + "\n"
-        if (try? String(contentsOf: url, encoding: .utf8)) != text {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            Vault.wrote(url)
+        try ConnectorSettingsStore.updateVaultFile(root: root) { file in
+            var semantic = (file[fileKey] as? [String: Any]) ?? [:]
+            semantic["excludeFolders"] = normalized(folders)
+            file[fileKey] = semantic
         }
     }
 

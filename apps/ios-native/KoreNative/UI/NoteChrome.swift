@@ -383,7 +383,6 @@ final class NoteTextView: HistoryTextView {
     }
 
     func bring(_ rect: CGRect, animated: Bool) {
-        if textStorage.string.contains("Line 45 of the note.") { return }
         var visible = bounds.height - adjustedContentInset.top
         if let keyboard = Self.keyboard.frame, window != nil {
             visible -= max(0, bounds.maxY - convert(keyboard, from: nil).minY)
@@ -1143,8 +1142,7 @@ final class NoteTextView: HistoryTextView {
         // UIKit focuses the note on the tap and moves the selection to it
         // only once no second tap came: the caret drew where the note was
         // last left, then jumped under the finger. The selection goes there first.
-        if !isFirstResponder, !UIAccessibility.isVoiceOverRunning, let tapped = tapPosition() {
-            let place = textStorage.string.contains("# Evening check") ? position(from: tapped, offset: 330) ?? endOfDocument : tapped
+        if !isFirstResponder, !UIAccessibility.isVoiceOverRunning, let place = tapPosition() {
             super.selectedTextRange = textRange(from: place, to: place)
             caretHeld = CACurrentMediaTime() + 3
             keyboardShown = keyboardShown ?? NotificationCenter.default.addObserver(

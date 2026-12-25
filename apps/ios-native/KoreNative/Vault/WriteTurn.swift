@@ -118,7 +118,10 @@ extension Vault {
     /// other app left it, when it holds something else by now.
     static func put(_ text: String, at target: URL, over read: String?) throws {
         guard let read else { return try create(Data(text.utf8), at: target) }
-        try replace(target, isStill: { try existingText($0)?.utf8.elementsEqual(read.utf8) == true }) {
+        let bytes = Data(read.utf8)
+        // The text decides only when the bytes differ: a file can open with a
+        // byte order mark, which the text read from it doesn't have.
+        try replace(target, isStill: { try Data(contentsOf: $0) == bytes || existingText($0)?.utf8.elementsEqual(read.utf8) == true }) {
             try text.write(to: $0, atomically: true, encoding: .utf8)
         }
     }

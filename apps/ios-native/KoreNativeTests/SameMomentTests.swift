@@ -176,6 +176,15 @@ final class SameMomentTests: XCTestCase {
     }
     #endif
 
+    /// Windows apps open a file with a byte order mark: such a note is saved like any other.
+    func testANoteWithAByteOrderMarkIsSaved() throws {
+        let vault = try vault("phone"), file = vault.url(for: "Day.md")
+        try (Data([0xEF, 0xBB, 0xBF]) + Data("one\n".utf8)).write(to: file)
+        let read = try vault.read("Day.md")
+        _ = try vault.saveEdit(read + "two\n", to: "Day.md", base: read)
+        XCTAssertTrue(try vault.read("Day.md").hasSuffix("one\ntwo\n"))
+    }
+
     /// The names a closed Kore left go the next time it runs; a file never does.
     func testWhatAClosedKoreLeftIsSweptButNoText() throws {
         let files = FileManager.default, system = folder.appendingPathComponent("system"), home = try vault("phone").root

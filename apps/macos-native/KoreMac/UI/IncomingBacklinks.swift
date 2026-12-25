@@ -86,10 +86,24 @@ private struct SourceRow: View, Equatable {
         let look = store.look(of: link.note)
         let detail = link.detail(sortedBy: field, isDaily: look.day != nil)
         let shown = (field == .mentions ? [detail] : [look.kind, detail]).compactMap(\.self).joined(separator: " · ")
+        if FootTrial.has("old") {
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
+                    .buttonStyle(.korePlain)
+                    .font(MacTokens.font(MacTokens.textSm))
+                    .foregroundStyle(MacTokens.accent)
+                if let quote = link.quotes.first {
+                    Text(QuoteLine.words(of: quote, mark: .link)).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(3)
+                }
+            }
+            .padding(.leading, MacTokens.space5)
+            .padding(.bottom, MacTokens.space4)
+        } else {
         FootRow(item: FootItem(note: link.note, look: look, detail: shown, quotes: link.quotes), isOpen: isOpen, isFresh: isFresh) {
             session.fold([link.id], on: page, isOpen)
         } open: { quote in
             session.show(link.note.path, at: quote?.offset)
+        }
         }
     }
 }

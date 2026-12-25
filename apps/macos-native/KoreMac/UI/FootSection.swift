@@ -38,7 +38,8 @@ struct FootSection<Rows: View>: View {
                 }
             }
             if isOpen {
-                VStack(alignment: .leading, spacing: 0) { rows }
+                VStack(alignment: .leading, spacing: 0) { if !FootTrial.has("norows") { rows } }
+                    .modifier(TrialField())
                     .padding(.top, MacTokens.space1)
                     .transition(.foldReveal)
             }
@@ -194,12 +195,12 @@ private struct FootRowHead: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.korePlain)
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).maxX } action: { places.title = $0 }
+                .modifier(TrialGeometry(space: Self.space) { places.title = $0 })
                 if folds {
                     Button(action: toggle) {
                         FoldChevron(isOpen: isOpen)
                             .frame(width: Self.chevron, height: Self.chevron)
-                            .background(Circle().fill(spot == .chevron ? MacTokens.surfaceActive : .clear))
+                            .background { if !FootTrial.has("noshape") { Circle().fill(spot == .chevron ? MacTokens.surfaceActive : .clear) } }
                             .contentShape(Circle())
                     }
                     .buttonStyle(.korePlain)
@@ -222,11 +223,11 @@ private struct FootRowHead: View {
         .coordinateSpace(.named(Self.space))
         .contentShape(Rectangle())
         .onTapGesture { folds ? toggle() : open() }
-        .onPointerMove { point in
+        .trialPointer(move: { point in
             let now = point.map(spot(at:))
             if now != spot { spot = now }
-        }
-        .background { tone }
+        })
+        .background { if !FootTrial.has("noshape") { tone } }
         .padding(.horizontal, -FootMetrics.spill)
         .toneFade(spot)
     }
@@ -328,7 +329,7 @@ struct QuoteLine: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onPointer { isHovered = $0 }
+        .trialPointer(change: { isHovered = $0 })
         .toneFade(isHovered)
         .accessibilityIdentifier(id)
     }
@@ -353,4 +354,71 @@ struct QuoteLine: View {
             }
         }
     }
+}
+
+// MARK: Trial, never to ship: which part of a row costs what
+
+/// `-KoreFootTrial nosense,noshape`: the rows without those parts.
+enum FootTrial {
+    static let words = Set((UserDefaults.standard.string(forKey: "KoreFootTrial") ?? "").split(separator: ",").map(String.init))
+    static func has(_ word: String) -> Bool { words.contains(word) }
+}
+
+struct TrialGeometry: ViewModifier {
+    let space: String
+    let action: (CGFloat) -> Void
+    func body(content: Content) -> some View {
+        if FootTrial.has("nogeo") { content } else {
+            let space = space
+            content.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(space)).maxX } action: { action($0) }
+        }
+    }
+}
+
+/// One sensor for the whole list, which knows where its rows stand.
+@MainActor final class TrialPointers {
+    var places: [UUID: CGRect] = [:]
+    var ears: [UUID: (CGPoint?) -> Void] = [:]
+    var on: UUID?
+
+    func move(_ point: CGPoint?) {
+        let now = point.flatMap { point in places.first { $0.value.contains(point) }?.key }
+        if let on, on != now { ears[on]?(nil) }
+        on = now
+        if let now, let point, let place = places[now] { ears[now]?(CGPoint(x: point.x - place.minX, y: point.y - place.minY)) }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var trialPointers: TrialPointers? = nil
+}
+
+struct TrialField: ViewModifier {
+    @State private var pointers = TrialPointers()
+    func body(content: Content) -> some View {
+        if FootTrial.has("field") {
+            content.coordinateSpace(.named("foot.field"))
+                .environment(\.trialPointers, pointers)
+                .onPointerMove { pointers.move($0) }
+        } else { content }
+    }
+}
+
+struct TrialPointer: ViewModifier {
+    let ear: (CGPoint?) -> Void
+    @Environment(\.trialPointers) private var pointers
+    @State private var id = UUID()
+    func body(content: Content) -> some View {
+        if FootTrial.has("nosense") { content } else if let pointers {
+            content.onGeometryChange(for: CGRect.self) { $0.frame(in: .named("foot.field")) } action: { place in
+                pointers.places[id] = place
+                pointers.ears[id] = ear
+            }
+        } else { content.onPointerMove(ear) }
+    }
+}
+
+extension View {
+    func trialPointer(move: @escaping (CGPoint?) -> Void) -> some View { modifier(TrialPointer(ear: move)) }
+    func trialPointer(change: @escaping (Bool) -> Void) -> some View { modifier(TrialPointer(ear: { change($0 != nil) })) }
 }

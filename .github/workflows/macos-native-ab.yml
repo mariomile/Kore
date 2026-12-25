@@ -29,7 +29,7 @@ permissions:
 jobs:
   ab:
     runs-on: xcode-27
-    timeout-minutes: 85
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,28 +97,41 @@ jobs:
           done
           echo "warm-up: ${size:-no} bytes of meanings, unchanged for ${still}0 s"
           kill $(cat app.pid) 2>/dev/null || true
-          for round in $(seq 1 "$RUNS"); do
-            # The order swaps every round: whoever runs second finds a warmer machine.
-            if [ $((round % 2)) = 1 ]; then order="head base"; else order="base head"; fi
-            for side in $order; do
-              if [ "$side" = head ]; then app=$head_app; else app=$base_app; fi
-              run "$app" "$PWD/ab/$side/run-$round.json"
-              [ -s "ab/$side/run-$round.json" ] || { echo "::error::$side run $round wrote no numbers"; exit 1; }
-            done
+          # Trial, never to ship: the hub note alone, its rows without one part at a time.
+          trial() { # name app args...
+            local name=$1 app=$2; shift 2
+            mkdir -p "ab/$name"
+            ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/$name/run-$round.json" -KoreBenchFocus hub \
+                -KoreFullMotion YES -ApplePersistenceIgnoreState YES "$@" > "ab/$name/run-$round.log" 2>&1 & echo $! > app.pid )
+            for _ in $(seq 1 240); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+            kill $(cat app.pid) 2>/dev/null || true
+          }
+          variants="all nosense field noshape nogeo old norows"
+          for round in 1 2 3; do
+            trial base "$base_app"
+            for name in $variants; do trial "$name" "$head_app" -KoreFootTrial "$name"; done
+            variants=$(echo $variants | tr ' ' '\n' | tail -r | tr '\n' ' ')
           done
-          node ci/ab-compare.mjs ab/head ab/base | tee -a "$GITHUB_STEP_SUMMARY"
-      # The same run says where head's slow actions spend their time, so one
-      # Mac run both judges a fix and points at the next.
-      - name: Where the slow actions spend their time
-        if: always()
-        working-directory: apps/macos-native
-        run: |
-          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile.json" -KoreBenchProfile YES \
-              -KoreFullMotion YES -ApplePersistenceIgnoreState YES > ab/profile.log 2>&1 & echo $! > app.pid )
-          for _ in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
-          kill $(cat app.pid) 2>/dev/null || true
-          grep kore-sample ab/profile.log
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, json, statistics
+          names = ["base", "all", "nosense", "field", "noshape", "nogeo", "old", "norows"]
+          runs = {n: [json.load(open(f))["metrics"] for f in sorted(glob.glob(f"ab/{n}/run-*.json"))] for n in names}
+          print("| metric | " + " | ".join(names) + " |"); print("|---" * (len(names) + 1) + "|")
+          for metric in sorted(runs["all"][0]):
+              cells = []
+              for n in names:
+                  each = [statistics.median(r[metric]["values"]) for r in runs[n] if metric in r]
+                  cells.append(f"{statistics.median(each):.1f} ({' '.join(f'{v:.0f}' for v in each)})" if each else "")
+              print(f"| {metric} | " + " | ".join(cells) + " |")
+          PY
+          for name in all base; do
+            if [ $name = base ]; then app=$base_app; else app=$head_app; fi
+            ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile-$name.json" -KoreBenchFocus hub -KoreBenchProfile YES \
+                -KoreFullMotion YES -ApplePersistenceIgnoreState YES > "ab/profile-$name.log" 2>&1 & echo $! > app.pid )
+            for _ in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+            kill $(cat app.pid) 2>/dev/null || true
+            sed "s/^/$name /" "ab/profile-$name.log" | grep kore-sample
+          done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

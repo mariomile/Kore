@@ -693,6 +693,18 @@ struct Bench {
         }
         session.backlinksOpen = false
         await finish(profiled ? Self.startSample(seconds: 5) : nil, "hub at rest")
+        if profiled {
+            for (tool, args) in [("/usr/bin/vmmap", ["-summary", String(getpid())]), ("/usr/bin/heap", ["-s", String(getpid())])] {
+                let process = Process(), pipe = Pipe()
+                process.executableURL = URL(fileURLWithPath: tool)
+                process.arguments = args
+                process.standardOutput = pipe
+                try? process.run()
+                let data = await Task.detached { pipe.fileHandleForReading.readDataToEndOfFile() }.value
+                print("[kore-sample] ==== \(tool)")
+                for line in String(decoding: data, as: UTF8.self).split(separator: "\n").prefix(70) { print("[kore-sample] \(line)") }
+            }
+        }
     }
 
     // MARK: Probes

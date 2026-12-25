@@ -88,28 +88,76 @@ extension Vault {
 
     // MARK: Writers outside Kore
 
+    /// Another app wrote the file after it was read. Its text is in place and
+    /// nothing else was written: whoever read it decides again (`deciding`).
+    struct WrittenMeanwhile: Error {}
+
     /// How many times a write starts again from what another app wrote
     /// meanwhile, before it fails and is tried later.
-    static let rounds = 5
+    private static let rounds = 5
 
-    /// Puts `text` in place of a note that held `read`. False, with the file
-    /// as the other app left it, when it holds something else by now.
-    static func replace(_ target: URL, holding read: String, with text: String) throws -> Bool {
-        try replace(target, isStill: { try existingText($0)?.utf8.elementsEqual(read.utf8) == true }) {
+    /// `writing`, for a `body` that reads the file, decides and writes it with
+    /// `put` or `trash(_:ifStill:)`: run again from the start when another app
+    /// wrote the file meanwhile. So it keeps nothing before its write.
+    static func deciding<Result>(_ target: URL, _ body: () throws -> Result) throws -> Result {
+        try writing(target) {
+            for _ in 0..<rounds {
+                do { return try body() } catch is WrittenMeanwhile {}
+            }
+            throw CocoaError(.fileWriteFileExists)
+        }
+    }
+
+    /// The same, by vault path.
+    func deciding<Result>(_ path: String, _ body: () throws -> Result) throws -> Result {
+        try Self.deciding(url(for: path), body)
+    }
+
+    /// Writes `text` over the note that held `read`, or as a new one when
+    /// there was none (nil). Throws `WrittenMeanwhile`, with the file as the
+    /// other app left it, when it holds something else by now.
+    static func put(_ text: String, at target: URL, over read: String?) throws {
+        guard let read else { return try create(Data(text.utf8), at: target) }
+        let bytes = Data(read.utf8)
+        // The text decides only when the bytes differ: a file can open with a
+        // byte order mark, which the text read from it doesn't have.
+        try replace(target, isStill: { try Data(contentsOf: $0) == bytes || existingText($0)?.utf8.elementsEqual(read.utf8) == true }) {
             try text.write(to: $0, atomically: true, encoding: .utf8)
         }
     }
 
     /// The same for any file.
-    static func replace(_ target: URL, holding read: Data, with data: Data) throws -> Bool {
+    static func put(_ data: Data, at target: URL, over read: Data?) throws {
+        guard let read else { return try create(data, at: target) }
         try replace(target, isStill: { try Data(contentsOf: $0) == read }) { try data.write(to: $0, options: .atomic) }
+    }
+
+    private static func beside(_ target: URL) -> URL {
+        target.deletingLastPathComponent().appendingPathComponent(".kore-\(UUID().uuidString).nosync")
+    }
+
+    /// A new file, whole or not at all, and never over one that is there. Its
+    /// folder may not exist yet: a day's first keystroke creates both.
+    private static func create(_ data: Data, at target: URL) throws {
+        let files = FileManager.default, new = beside(target)
+        try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if present(target) { throw WrittenMeanwhile() }
+        defer { try? files.removeItem(at: new) }
+        try data.write(to: new)
+        switch move(new, target, .ifFree) {
+        case .done: return
+        case .taken, .again: throw WrittenMeanwhile()
+        case .notHere:
+            do { try data.write(to: target, options: .withoutOverwriting) } catch CocoaError.fileWriteFileExists { throw WrittenMeanwhile() }
+        case .gone, .refused: throw CocoaError(.fileWriteNoPermission)
+        }
     }
 
     /// Another app takes no turn. So the new file and the old one trade places
     /// in one step, and only then is the old one looked at: whatever was
     /// written until that step is in it, and goes back if it is not what this
     /// write started from.
-    private static func replace(_ given: URL, isStill: (URL) throws -> Bool, _ write: (URL) throws -> Void) throws -> Bool {
+    private static func replace(_ given: URL, isStill: (URL) throws -> Bool, _ write: (URL) throws -> Void) throws {
         let target = given.resolvingSymlinksInPath()
         var desk = try WriteDesk(for: target)
         defer { desk.clear() }
@@ -118,34 +166,34 @@ extension Vault {
         var here = try Data(contentsOf: desk.file)
         switch desk.trade() {
         case .done: break
-        case .gone, .again: return false
+        case .gone, .again: throw WrittenMeanwhile()
         case .notHere:
-            guard try isStill(target) else { return false }
+            guard try isStill(target) else { throw WrittenMeanwhile() }
             // The one way left, with no look at what it replaces.
             WriteDesk.log.notice("A file in iCloud Drive, or on a disk that can't swap, was written with a plain rename")
             guard renamed(desk.file, to: target) else { throw CocoaError(.fileWriteUnknown) }
-            return true
+            return
         case .taken, .refused: throw CocoaError(.fileWriteNoPermission)
         }
         let old = desk.node
-        if (try? isStill(desk.file)) == true, desk.node == old { return true }
+        if (try? isStill(desk.file)) == true, desk.node == old { return }
         // The newest text goes back, also one written as they traded again.
         for _ in 0..<rounds {
             let theirs = try? Data(contentsOf: desk.file)
             switch desk.trade() {
             case .done:
-                guard let theirs, let next = try? Data(contentsOf: desk.file), next != here else { return false }
+                guard let theirs, let next = try? Data(contentsOf: desk.file), next != here else { throw WrittenMeanwhile() }
                 here = theirs
             case .gone:
                 // Their text takes the empty place, never a new file's.
                 try? FileManager.default.moveItem(at: desk.file, to: target)
-                return false
+                throw WrittenMeanwhile()
             default: continue
             }
         }
         // Theirs is never the one to go: this write is decided again.
         _ = renamed(desk.file, to: target)
-        return false
+        throw WrittenMeanwhile()
     }
 
     enum Way { case trade, ifFree }

@@ -67,7 +67,7 @@ struct SettingsSheet: View {
                 // A fixed size, as Tauri's h-[min(740px,100vh-4rem)]: the card
                 // never grows or shrinks with the page it shows.
                 let size = CGSize(width: min(1100, proxy.size.width - 64), height: min(740, proxy.size.height - 64))
-                card
+                card(width: size.width)
                     .panelWidth(size.width).frame(height: size.height)
                     .opacity(shown ? 1 : 0)
             }
@@ -87,7 +87,9 @@ struct SettingsSheet: View {
         }
     }
 
-    private var card: some View {
+    private static let navigatorWidth: CGFloat = 224
+
+    private func card(width: CGFloat) -> some View {
         // A look change repaints the card's chrome in place (`look` keys only
         // the parts that colour it), so the scroll and the card itself stay.
         HStack(spacing: 0) {
@@ -101,6 +103,9 @@ struct SettingsSheet: View {
                     .padding(.top, MacTokens.space3)
                     .padding(.bottom, MacTokens.pageGutter)
                     .modifier(PageColumn())
+                    // The whole pane's width, like the title's: a scroll bar that always
+                    // shows (a Mac with a mouse) covers the gutter, it moves nothing.
+                    .panelWidth(max(0, width - Self.navigatorWidth))
             }
             .scrollIndicators(.automatic)
             // On the page's own surface: macOS's soft edge drew the rows through the title.
@@ -158,7 +163,7 @@ struct SettingsSheet: View {
         .animation(MacTokens.snappy, value: stored)
         .padding(.horizontal, MacTokens.space3)
         .padding(.bottom, MacTokens.space5)
-        .panelWidth(224)
+        .panelWidth(Self.navigatorWidth)
         .background(MacTokens.surfaceApp)
     }
 

@@ -282,7 +282,7 @@ private struct ViewTabs: View {
                     Button {
                         do { try state.add(layout) } catch { session.notify("Could not add the view", failed: true) }
                     } label: {
-                        Label(layout.label, image: layout.icon)
+                        Label(layout.label, image: layout.icon).menuIcon()
                     }
                     .disabled(!CollectionPage.fits(layout, type.properties))
                 }

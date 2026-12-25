@@ -578,7 +578,7 @@ private struct VaultFooter: View {
                 let current = session.store?.vault.root.standardizedFileURL.path
                 ForEach(RecentVaults.all, id: \.path) { url in
                     Toggle(isOn: Binding(get: { url.path == current }, set: { _ in if url.path != current { session.open(url) } })) {
-                        Label { Text(url.lastPathComponent) } icon: { Image(nsImage: VaultColor.of(url.path).menuImage) }
+                        Label { Text(url.lastPathComponent) } icon: { Image(nsImage: VaultColor.of(url.path).menuImage) }.menuIcon()
                     }
                 }
                 Divider()
@@ -591,7 +591,7 @@ private struct VaultFooter: View {
                                 VaultColor.set(option, for: current)
                                 colorTick += 1
                             })) {
-                                Label { Text(option.label) } icon: { Image(nsImage: option.menuImage) }
+                                Label { Text(option.label) } icon: { Image(nsImage: option.menuImage) }.menuIcon()
                             }
                         }
                     }

@@ -166,6 +166,31 @@ import XCTest
         XCTAssertGreaterThanOrEqual(page.text.frame.height, footer.frame.maxY - 1, "\(step): whole")
     }
 
+    /// The window's edge in the hand, narrower and back: in a live resize
+    /// AppKit moves the page by itself, after the lines have wrapped again.
+    func testTheLineStaysWhileTheWindowsEdgeIsPulled() throws {
+        for step in [7.0, 40] {
+            let page = try page(paragraphs: 160)
+            _ = pull(page, to: 900)
+            wait(0.4)
+            let line = try readHalfway(page, paragraphs: 160), start = try place(line, on: page)
+            page.window.perform(NSSelectorFromString("_startLiveResize"))
+            XCTAssertTrue(page.text.inLiveResize, "the edge is in the hand")
+            var moved: [String] = []
+            for width in Array(stride(from: 900, through: 480, by: -step)) + Array(stride(from: 480, through: 900, by: step)) {
+                _ = pull(page, to: width)
+                page.window.displayIfNeeded()
+                let away = try place(line, on: page) - start
+                if abs(away) > 2 { moved.append("\(width): \(away)") }
+            }
+            page.window.perform(NSSelectorFromString("_endLiveResize"))
+            XCTAssertEqual(moved, [], "\(step) points a step: the line being read stays")
+            wait(0.4)
+            XCTAssertEqual(try place(line, on: page), start, accuracy: 2, "\(step) points a step: and once the edge is let go")
+            try expectWhole(page, "the edge let go")
+        }
+    }
+
     func testALongNoteKeepsItsPlaceWhateverThePageIsWide() throws {
         try expectPlaceKept(paragraphs: 160, laidOut: true)
     }

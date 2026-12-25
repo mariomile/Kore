@@ -12,7 +12,7 @@ struct MemoryAgentTile: View {
             Circle().fill(disc ? MacTokens.surface : MacTokens.surfaceHover)
                 .strokeBorder(disc ? MacTokens.border : .clear, lineWidth: 1)
             if let mark = MemoryFormat.agentMark(agent) {
-                AgentLogo(mark: mark, size: size * (disc ? 0.66 : 0.5))
+                AgentLogo(mark: mark, size: size * (disc ? 0.66 : 0.5)).foregroundStyle(MacTokens.text)
             } else {
                 KoreIcon(name: "Bot", size: size * 0.5).foregroundStyle(MacTokens.textSecondary)
             }

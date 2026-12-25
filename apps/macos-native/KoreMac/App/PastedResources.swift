@@ -160,7 +160,7 @@ enum PastedResources {
                 var text = cardBody(kind, title: title, target: target)
                 text = NoteText.settingProperty(text, key: "resourceTarget", value: .string(target))
                 text = NoteText.settingProperty(text, key: kind == .link ? "url" : "files", value: kind == .link ? .string(target) : .list([target]))
-                text = NoteText.settingProperty(text, key: "savedAt", value: .string(String(ISO8601DateFormatter().string(from: .now).prefix(10))))
+                text = NoteText.settingProperty(text, key: "savedAt", value: .string(CivilDay(.now).stored))
                 text = NoteText.settingProperty(text, key: "sources", value: .list([origin.sourceLink]))
                 if origin.isPrivate { text = NoteText.settingProperty(text, key: "private", value: .bool(true)) }
                 return try write(text, to: path, in: vault)

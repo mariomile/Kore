@@ -146,8 +146,8 @@ extension MacNoteTextView {
             caret.hide()
             return
         }
-        let system = systemCaretRect(), placed = system.map(place)
-        let isRight = system.flatMap { was in placed.map { abs($0.maxY - was.maxY) < 0.5 && abs($0.minX - was.minX) < 0.5 } } ?? true
+        let system = systemCaretRect(), placed = caretRect()
+        let isRight = placed.map { at in system.map { abs(at.maxY - $0.maxY) < 0.5 && abs(at.minX - $0.minX) < 0.5 } ?? false } ?? true
         showSystemCaret(!caret.glides && isRight)
         guard caret.glides || !isRight else { return caret.hide() }
         guard let rect = placed, rect.height > 0, rect.minX.isFinite, rect.minY.isFinite else {
@@ -174,8 +174,10 @@ extension MacNoteTextView {
     }
 
     /// Where the caret stands: where AppKit puts its own, but on an empty line
-    /// where the first letter will be, and always in the column.
-    func caretRect() -> NSRect? { systemCaretRect().map(place) }
+    /// where the first letter will be, and always in the column. AppKit takes
+    /// its caret away and puts it back around a key, at times a turn late, and
+    /// may then have no input rect either: a note's empty last line needs none.
+    func caretRect() -> NSRect? { systemCaretRect().map(place) ?? emptyLastLineStart() }
 
     private func place(_ rect: NSRect) -> NSRect { inColumn(besideItsLetter(onEmptyLine(rect))) }
 
@@ -230,6 +232,14 @@ extension MacNoteTextView {
         guard let styler, text.length > 0, caret == 0 || isNewline(caret - 1), caret == text.length || isNewline(caret) else { return rect }
         let bottom = (caret == text.length ? emptyLastLineBottom(styler.lineHeight) : nil) ?? rect.maxY
         return NSRect(x: rect.minX, y: bottom - styler.wordHeight, width: rect.width, height: styler.wordHeight)
+    }
+
+    /// Where the first letter of the note's empty last line will stand, when
+    /// the caret is there.
+    private func emptyLastLineStart() -> NSRect? {
+        guard let styler, let textContainer, selectedRange() == NSRange(location: (string as NSString).length, length: 0),
+              let bottom = emptyLastLineBottom(styler.lineHeight) else { return nil }
+        return NSRect(x: textContainerOrigin.x + textContainer.lineFragmentPadding, y: bottom - styler.wordHeight, width: 1, height: styler.wordHeight)
     }
 
     /// The bottom of the note's empty last line, in this view.

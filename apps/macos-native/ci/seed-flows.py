@@ -6,7 +6,7 @@ the test runner can read the vault but not write it.
 A new flow adds its notes here, never to the workflow. A flow that needs an
 environment variable calls `flow_env(name, value)`: the test reads it as `name`.
 """
-import datetime, json, os, pathlib, shutil, sqlite3, struct, subprocess, sys, tempfile, zipfile, zlib
+import datetime, json, os, pathlib, shutil, sqlite3, struct, subprocess, sys, tempfile, time, zipfile, zlib
 
 
 def flow_env(name, value):
@@ -259,6 +259,15 @@ subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-cursor.py", "seed", root], check=True)
 # Claude Code in the chat (ClaudeCodeFlowUITests): two notes, and a stand-in `claude` that tries what it may not.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-claude.py", "seed", root], check=True)
+# What's new (WhatsNewFlowUITests): two versions with a picture for each highlight, and one before them.
+releases = root.parent / "release-notes"
+picture = pathlib.Path(__file__).resolve().parents[1] / "WhatsNew/0.2.50.jpg"
+for version, slugs in {"0.2.2": ["find-in-the-note", "drop-a-tab"], "0.2.1": ["quieter-chat"]}.items():
+    (releases / "WhatsNew" / version).mkdir(parents=True, exist_ok=True)
+    for name in (f"{slug}-{scheme}.jpg" for slug in slugs for scheme in ("light", "dark")):
+        shutil.copy(picture, releases / "WhatsNew" / version / name)
+(releases / "CHANGELOG.md").write_text("## 0.2.2 (2026-12-02)\n\n### New\n- **[Search] Find in the note:** a bar of its own, with how many matches there are and which one you are on.\n- **[SplitRight] Drop a tab:** drag it onto a pane.\n- **[Bot] No picture yet:** told on the last page.\n\n### Fixed\n- The cursor no longer jumps.\n\n## 0.2.1 (2026-12-01)\n\n### New\n- **[Chat] Quieter chat:** choose which models the menu shows.\n\n## 0.2.0\n\n### Fixed\n- A date reads as you wrote it.\n")
+flow_env("KORE_UITEST_RELEASES", releases)
 # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a new note takes the old name.
 def git(*args):
     subprocess.run(["git", "-C", str(root), "-c", "user.name=Kore", "-c", "user.email=kore@example.invalid", *args], check=True)
@@ -267,6 +276,24 @@ def git(*args):
 (root / "Undo flow.md").write_text("# Undo flow\n\nWritten before the agent.\n")
 git("add", "-A")
 git("commit", "-qm", "Kore sync")
+# What agents wrote this week and why (AgentInkFlowUITests), as the backup
+# commits it. Before the rename: the newest sitting is ActivityUndoFlowUITests'.
+week = root / "Agentweek flow"
+week.mkdir(exist_ok=True)
+plan = "# %s\n\nThe launch plan.\n\n- Beta on Friday\n"
+for name in ("Agentwhy flow", "Agentback flow"):
+    (week / f"{name}.md").write_text(plan % name)
+git("add", "-A")
+git("commit", "-qm", "Kore sync")
+for agent, why, name, text in [
+    ("Claude", "You asked who still has to send a logo", "Agentwhy flow", plan % "Agentwhy flow" + "- Ask Giulia for the logos\n- Book the demo room\n"),
+    ("Codex", None, "Agentmade flow", "# Agentmade flow\n\nThe press list, one name a line.\n"),
+    ("Codex", None, "Agentlist flow", "# Agentlist flow\n\nWho gets the beta.\n"),
+    ("Gemini", "The demo needs a room", "Agentback flow", plan % "Agentback flow" + "- Book the demo room\n"),
+]:
+    (week / f"{name}.md").write_text(text)
+    git("add", "-A")
+    git("commit", "-q", f"--date={int(time.time()) - 7200} +0000", "-m", f"Update {name}", "-m", f"Kore-Agent: {agent}" + (f"\nKore-Why: {why}" if why else ""))
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")

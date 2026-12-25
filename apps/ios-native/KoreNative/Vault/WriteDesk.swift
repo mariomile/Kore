@@ -17,6 +17,9 @@ struct WriteDesk {
     private let place: URL
     private let isBeside: Bool
     private var folder: URL
+    private static let rest = 30.0
+    /// One at a time: a sync can leave hundreds together.
+    private static let cleaner = DispatchQueue(label: "app.kore.desks", qos: .utility)
     static let log = Logger(subsystem: "app.kore.native", category: "writes")
 
     /// The new file until the trade, the note's old one after it.
@@ -80,14 +83,32 @@ struct WriteDesk {
     }
 
     /// The old file goes at once, the names that lead to the note a while
-    /// later: the system removes them if the app is closed first.
+    /// later, or as Kore next runs if it is closed first (`sweep`).
     func clear() {
         let files = FileManager.default
         try? files.removeItem(at: folder)
         guard !isBeside else { try? files.removeItem(at: place); return }
         try? files.createSymbolicLink(at: folder, withDestinationURL: target.deletingLastPathComponent())
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 30) { [place] in
+        Self.cleaner.asyncAfter(deadline: .now() + Self.rest) { [place] in
             try? FileManager.default.removeItem(at: place)
+        }
+    }
+
+    /// Takes away what an earlier run of Kore left in the system's folder. Only
+    /// names and empty folders: a file there may be another app's text.
+    static func sweep(_ folder: URL, before: Date = Date(timeIntervalSinceNow: -10 * rest)) {
+        let files = FileManager.default
+        func inside(_ url: URL) -> [URL] {
+            ((try? files.contentsOfDirectory(atPath: url.path)) ?? []).map(url.appendingPathComponent)
+        }
+        for run in inside(folder) {
+            let desks = inside(run).filter { $0.lastPathComponent.hasPrefix(".kore-") }
+            for desk in desks {
+                guard let made = (try? files.attributesOfItem(atPath: desk.path))?[.modificationDate] as? Date, made < before else { continue }
+                for name in inside(desk) where (try? files.destinationOfSymbolicLink(atPath: name.path)) != nil { unlink(name.path) }
+                rmdir(desk.path)
+            }
+            if !desks.isEmpty { rmdir(run.path) }
         }
     }
 
@@ -115,6 +136,7 @@ struct WriteDesk {
                 return nil
             }
             places[disk] = made
+            WriteDesk.cleaner.async { WriteDesk.sweep(made.deletingLastPathComponent()) }
             return made
         }
 

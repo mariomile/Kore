@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.53'
-    CURRENT_PROJECT_VERSION: '202612250320'
+    MARKETING_VERSION: '0.2.54'
+    CURRENT_PROJECT_VERSION: '202612250800'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -137,6 +137,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/Changelog.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/ReleaseTour.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/UnreadUpdate.swift
+        group: Shared
       # Apple Contacts in the [[ suggestions (Tauri's link menu).
       - path: ../ios-native/KoreNative/UI/ContactSuggestions.swift
         group: Shared
@@ -150,8 +154,8 @@ targets:
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
         buildPhase: resources
-      # Each release's picture for the update card and What's new
-      # (WhatsNew/<version>.jpg, from the CI snapshot of that build).
+      # Each release's picture for the update card (WhatsNew/<version>.jpg)
+      # and its highlights' for What's new (scripts/whats-new.py makes them).
       - path: WhatsNew
         type: folder
         buildPhase: resources
@@ -399,6 +403,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/XPostNoteTests.swift
         group: Shared
+      # What's new, read and paged the same way.
+      - path: ../ios-native/KoreNativeTests/ChangelogTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ReleaseTourTests.swift
+        group: Shared
       # The random edits both editors are put through.
       - path: ../ios-native/KoreNativeTests/EditorFuzz.swift
         group: Shared
@@ -407,12 +416,17 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/TypeTableModelTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/CivilDayTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/TypeViewsEditTests.swift
         group: Shared
       # So are the cards' pictures.
       - path: ../ios-native/KoreNativeTests/CardFilesTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ReplyTableTests.swift
+        group: Shared
+      # And who wrote each line of a note.
+      - path: ../ios-native/KoreNativeTests/AgentBlocksTests.swift
         group: Shared
       # Files opened from outside the vault.
       - path: ../ios-native/KoreNativeTests/OutsideFileTests.swift

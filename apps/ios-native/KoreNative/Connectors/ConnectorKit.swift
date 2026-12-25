@@ -571,20 +571,12 @@ enum ConnectorEngine {
     @discardableResult
     private static func change(_ url: URL, _ next: (String?) -> String?) throws -> Bool {
         do {
-            return try Vault.writing(url) {
-                for _ in 0..<Vault.rounds {
-                    let onDisk = try Vault.existingText(url)
-                    guard let text = next(onDisk), text != (onDisk ?? "") else { return false }
-                    if let onDisk {
-                        guard try Vault.replace(url, holding: onDisk, with: text) else { continue }
-                    } else {
-                        guard try createIfAbsent(text, at: url) else { continue }
-                        return true
-                    }
-                    Vault.wrote(url)
-                    return true
-                }
-                throw CocoaError(.fileWriteFileExists)
+            return try Vault.deciding(url) {
+                let onDisk = try Vault.existingText(url)
+                guard let text = next(onDisk), text != (onDisk ?? "") else { return false }
+                try Vault.put(text, at: url, over: onDisk)
+                Vault.wrote(url)
+                return true
             }
         } catch { throw ConnectorError(kind: .io, message: error.localizedDescription) }
     }
@@ -592,11 +584,10 @@ enum ConnectorEngine {
     /// Writes only when nothing is there; false when the name is taken.
     private static func createIfAbsent(_ text: String, at url: URL) throws -> Bool {
         do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: url, options: .withoutOverwriting)
+            try Vault.put(text, at: url, over: nil)
             Vault.wrote(url)
             return true
-        } catch let error as CocoaError where error.code == .fileWriteFileExists { return false } catch {
+        } catch is Vault.WrittenMeanwhile { return false } catch {
             throw ConnectorError(kind: .io, message: error.localizedDescription)
         }
     }

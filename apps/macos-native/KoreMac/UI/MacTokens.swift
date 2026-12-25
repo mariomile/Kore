@@ -73,6 +73,9 @@ enum MacTokens {
 
     /// `--scrim`: black in every theme; its strength is an opacity step.
     static let scrim = Color.black
+    /// The ground a What's new picture stands on; scripts/whats-new.py draws
+    /// the same one into the picture (`STAGE`).
+    static let stage = Color(nsColor: dynamic(c(0xE8E8EB), c(0x27272D)))
     /// Words and icons over a scrim or a picture.
     static let onScrim = Color.white
     static var surface: Color { MacInks.shared.tone(.surface) }

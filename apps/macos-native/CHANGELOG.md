@@ -2,10 +2,30 @@
 
 One section per version, newest first: `## <version> (<YYYY-MM-DD>)`, then
 a `> ` headline, then the changes under `### New`, `### Faster` and `### Fixed`
-(only the groups it has), one `- ` line each. The update card and What's new
-show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
-a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
-words for the person using the app.
+(only the groups it has), one `- ` line each. The update card shows the
+headline and the release's picture, `WhatsNew/<version>.jpg`. In What's new a
+`- **[Icon] Title:** one line` item (Icon is a Kore icon name) with pictures
+made by `scripts/whats-new.py stage` gets a page of its own, up to four per
+version; every other line is on the last page. Plain words for the person using
+the app.
+
+## 0.2.54 (2026-12-25)
+
+> See who wrote what, without the colour
+
+### New
+- **[Bot] Who wrote each line:** a small grey logo stands beside what an agent wrote. Point at its lines to see who and when, and open it to keep, undo or read why.
+- A note's menu lists the agents that worked on it this week, and its versions say why each change was made.
+- What's new gives each new thing a page of its own.
+
+### Fixed
+- Menus show their icons again on macOS 27.
+- Switches keep their size in dark mode.
+- A date set after midnight is today's, no longer yesterday's.
+- A note edited on two devices at once keeps its own name.
+- What another app writes in a note while Kore syncs it stays.
+- A long note stays at the line you are reading while you pull the window's edge.
+- The caret is always there on a note's empty last line.
 
 ## 0.2.53 (2026-12-25)
 
@@ -31,7 +51,7 @@ words for the person using the app.
 - **[Search] Find a note faster:** All notes lists your notes by day, and ⌘K offers filters by name and marks the words you search.
 - **[ExternalLink] Open with Kore:** open Markdown, PDF, HTML, canvas and image files from Finder where they are, and add a copy to your vault when you want it.
 - **[History] Get notes back:** choose between two versions of a note, with Undo. Versions and Recently deleted read by day.
-- **[Hash] A note shows its type's fields first:** what a note has beyond its type closes into one quiet line, "3 not in Person". Open it to add a field to every note of the type, or take it out of this one, each with Undo.
+- **[Hash] A note shows its type's fields first:** what a note has beyond its type closes into one line, "3 not in Person". Open it to add a field to the type, or to take it out of the note, with Undo.
 - Hide a field in the notes of one type, and see in Edit type what its notes already hold, ready to add.
 - Your chats are listed by day, with a line of the last answer. Search in names and messages, and undo a Delete.
 - Incoming backlinks show each note with its lines, and fold one by one.

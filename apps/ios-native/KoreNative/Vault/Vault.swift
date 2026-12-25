@@ -308,7 +308,7 @@ struct Vault: Sendable {
     /// leaves the file as it is.
     func change(_ path: String, _ next: (String?) throws -> String?) throws {
         let target = url(for: path)
-        try Self.writing(target) {
+        try Self.deciding(target) {
             if outside != nil {
                 var isWritten = false
                 try Self.inPlace(target) { place in
@@ -321,26 +321,10 @@ struct Vault: Sendable {
                 if isWritten { Vault.wrote(target) }
                 return
             }
-            for _ in 0..<Self.rounds {
-                let onDisk = try Self.existingText(target)
-                guard let text = try next(onDisk) else { return }
-                if let onDisk {
-                    guard try Self.replace(target, holding: onDisk, with: text) else { continue }
-                    Vault.wrote(target)
-                    return
-                }
-                // A daily note's folder may not exist yet: the first keystroke creates both.
-                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                do {
-                    if Self.present(target) { throw CocoaError(.fileWriteFileExists) }
-                    try Data(text.utf8).write(to: target, options: .withoutOverwriting)
-                    Vault.wrote(target)
-                    return
-                } catch CocoaError.fileWriteFileExists {
-                    continue
-                }
-            }
-            throw CocoaError(.fileWriteFileExists)
+            let onDisk = try Self.existingText(target)
+            guard let text = try next(onDisk) else { return }
+            try Self.put(text, at: target, over: onDisk)
+            Vault.wrote(target)
         }
     }
 
@@ -348,18 +332,15 @@ struct Vault: Sendable {
     /// edit). Nil from `next` leaves the file as it is.
     func changeFile(_ path: String, _ next: (Data) throws -> Data?) throws {
         let target = url(for: path)
-        try Self.writing(target) {
+        try Self.deciding(target) {
             if outside != nil {
                 try Self.inPlace(target) { place in
                     if let data = try next(Data(contentsOf: place)) { try Self.swapIn(data, at: place) }
                 }
             } else {
-                for _ in 0..<Self.rounds {
-                    let onDisk = try Data(contentsOf: target)
-                    guard let data = try next(onDisk) else { return }
-                    if try Self.replace(target, holding: onDisk, with: data) { return Vault.wrote(target) }
-                }
-                throw CocoaError(.fileWriteFileExists)
+                let onDisk = try Data(contentsOf: target)
+                guard let data = try next(onDisk) else { return }
+                try Self.put(data, at: target, over: onDisk)
             }
             Vault.wrote(target)
         }

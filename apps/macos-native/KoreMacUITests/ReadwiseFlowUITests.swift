@@ -52,9 +52,7 @@ final class ReadwiseFlowUITests: KoreFlowTestCase {
             // A type of its own for new notes, saved on Return.
             let type = app.textFields.matching(NSPredicate(format: "value == %@", "Readwise")).firstMatch
             XCTAssertTrue(type.waitForExistence(timeout: 5), "the Type field")
-            reveal(app, type)
-            type.click()
-            app.typeKey("a", modifierFlags: .command)
+            type.doubleClick()
             app.typeText("Highlight\r")
             XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", "Highlight")).firstMatch.waitForExistence(timeout: 3))
             shot(app, "readwise-detail-settings-\(dark ? "dark" : "light")")

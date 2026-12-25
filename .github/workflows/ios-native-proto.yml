@@ -1,7 +1,8 @@
 # The tests of Kore Native for iPhone (apps/ios-native): the cheap checks on
 # Linux, then one Mac job that builds the app once and runs unit suites and
-# flows on it, in a simulator. A full pass is three such jobs, because its
-# flows alone take hours: unit suites and screens, flows in light, in dark. Unsigned, no secrets. Never merged to master.
+# flows on it, in a simulator. Dark flows get a second such job, beside the light
+# ones, and a full pass, whose flows alone take hours, a third for its unit
+# suites and screens. Unsigned, no secrets. Never merged to master.
 #
 # Every thread uses this one workflow, never a copy of it. A feature branch
 # asks for a run by hand and gets the smoke tests plus the ones it changed
@@ -9,7 +10,7 @@
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/ios-native-proto.yml/dispatches \
 #     -f ref=<branch> [-f 'inputs[flows]=GesturesTests'] [-f 'inputs[suites]=NoteMarksEditorTests'] \
-#     [-f 'inputs[dark]=true'] [-f 'inputs[full]=true']
+#     [-f 'inputs[dark]=true'] [-f 'inputs[full]=true'] [-f 'inputs[again]=true']
 #
 # TestFlight's own gates (apps/ios-native/scripts/*-gate.sh) are not here and
 # do not read these runs.
@@ -19,12 +20,15 @@ on:
   push:
     branches: [claude/project-thread-8mb9ds]
     paths:
-      ['apps/ios-native/**', 'scripts/native-ci-plan.mjs', '.github/workflows/ios-native-proto.yml']
+      [
+        'apps/ios-native/**',
+        'scripts/native-ci-plan.mjs',
+        'scripts/whats-new.py',
+        'scripts/native-motion*.mjs',
+        '.github/workflows/ios-native-proto.yml',
+      ]
   workflow_dispatch:
     inputs:
-      runner:
-        description: Runner label, to try another Mac than GitHub's
-        default: xcode-27
       flows:
         description: Flow classes (KoreNativeUITests) to add to the smoke and changed ones
         default: ''
@@ -39,16 +43,30 @@ on:
         description: Also take the main screens, light and dark
         type: boolean
         default: false
+      release:
+        description: Test a Release build, which AnimationTests and TypeTableSpeedTests need
+        type: boolean
+        default: false
       full:
         description: Every unit suite, every flow in light and dark, and the screens
         type: boolean
         default: false
+      runner:
+        description: Runner label, to try another Mac than GitHub's
+        default: xcode-27
+      again:
+        description: Only the smoke tests and the ones asked for, to run a branch's red ones again
+        type: boolean
+        default: false
+      dark_runner:
+        description: Runner label for the dark flows, when they go to another kind of Mac than the rest
+        default: ''
 
 # The owner branch tests its pushes in groups: the run under way ends, and the
 # newest push waits for it. On a feature branch only the newest run matters.
 # Full passes queue apart, or a push would replace the nightly one that waits.
 concurrency:
-  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}
+  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}-${{ inputs.runner || 'xcode-27' }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' }}
 
 permissions:
@@ -90,6 +108,10 @@ jobs:
         run: |
           node scripts/gen-tokens.mjs --check
           scripts/ds-ratchet.sh
+      - name: No new motion of a blur, a shadow or a size
+        run: |
+          node --test scripts/native-motion.test.mjs
+          node scripts/native-motion.mjs apps/ios-native/KoreNative
       # Content too wide for its panel or page keeps its start.
       - name: Leading edges
         run: |
@@ -100,13 +122,26 @@ jobs:
         run: |
           node --test scripts/check-vault-writes.test.mjs
           node scripts/check-vault-writes.mjs apps/ios-native/KoreNative
+      # A drawing over a control takes its taps, and a page never hears `.onHover`.
+      - name: Taps and pointer
+        run: |
+          node --test scripts/check-native-pointer.test.mjs
+          node scripts/check-native-pointer.mjs apps/ios-native/KoreNative
+      # Each What's new picture belongs to a highlight, light and dark, on the stage.
+      - name: What's new pictures
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 scripts/whats-new.test.py
+          python3 scripts/whats-new.py check iphone
       - name: Pick the tests
         id: tests
         env:
           FULL: ${{ inputs.full }}
           FLOWS: ${{ inputs.flows }}
           SUITES: ${{ inputs.suites }}
+          AGAIN: ${{ inputs.again }}
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
@@ -117,7 +152,10 @@ jobs:
           if [ "$EVENT" = push ]; then
             since=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios-native-proto.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
               --jq '.workflow_runs[0].head_sha // ""')
+            # That run's commit can be gone from the history: then this push alone.
+            git merge-base --is-ancestor "$since" HEAD 2>/dev/null || since=$BEFORE
           fi
+          [ "$AGAIN" != true ] || since=$(git rev-parse HEAD)
           pick() {
             node scripts/native-ci-plan.mjs --name "$1" --tests "apps/ios-native/$2" --smoke "$3" --ask "$4" \
               --app "apps/ios-native/KoreNative apps/ios-native/KoreShare apps/ios-native/KoreWidgets" \
@@ -129,17 +167,19 @@ jobs:
   iphone:
     name: iphone (${{ matrix.part }})
     needs: plan
-    runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 60 }}
+    runs-on: ${{ contains(matrix.part, 'dark') && inputs.dark_runner || inputs.runner || 'xcode-27' }}
+    # A push on the owner branch owes the tests of every merge since its last green one.
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 200 }}
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || '["scoped"]') }}
+        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || inputs.dark && '["scoped, light", "scoped, dark"]' || '["scoped, light"]') }}
     defaults:
       run:
         working-directory: apps/ios-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
+      CONFIGURATION: ${{ inputs.release && 'Release' || 'Debug' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,7 +191,7 @@ jobs:
         run: |
           set -o pipefail
           for scheme in KoreNativeUnit KoreNative; do
-            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration Debug \
+            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
               -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
               | tee "build-$scheme.log" | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
@@ -163,7 +203,7 @@ jobs:
       - name: Boot one simulator
         run: ci/boot-simulator.sh
       - name: Unit suites
-        if: matrix.part == 'scoped' || matrix.part == 'full, unit'
+        if: matrix.part == 'scoped, light' || matrix.part == 'full, unit'
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
@@ -172,12 +212,12 @@ jobs:
         if: ${{ !cancelled() && matrix.part != 'full, unit' }}
         env:
           FLOWS: ${{ needs.plan.outputs.flows }}
-          SCHEMES: ${{ matrix.part == 'full, light' && 'light' || matrix.part == 'full, dark' && 'dark' || inputs.dark && 'light dark' || 'light' }}
+          SCHEME: ${{ contains(matrix.part, 'dark') && 'dark' || 'light' }}
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          if [ "$FULL" = true ]; then ci/flows.sh "$SCHEMES" all; else ci/flows.sh "$SCHEMES" $FLOWS; fi
+          if [ "$FULL" = true ]; then ci/flows.sh "$SCHEME" all; else ci/flows.sh "$SCHEME" $FLOWS; fi
       - name: Screens, light and dark
-        if: matrix.part == 'full, unit' || (matrix.part == 'scoped' && inputs.shots)
+        if: matrix.part == 'full, unit' || (matrix.part == 'scoped, light' && inputs.shots)
         run: ci/shots.sh
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
@@ -189,8 +229,10 @@ jobs:
           path: apps/ios-native/shots
           if-no-files-found: ignore
       - name: Errors
-        if: failure()
+        if: failure() || cancelled()
         run: |
+          # A run cut by its time limit still says which flows had passed.
+          grep -hoE "Test Case .*(passed|failed) \(.*" flows-*.log 2>/dev/null || true
           grep -hE "error:|XCTAssert|failed" build-*.log unit.log flows-*.log 2>/dev/null | sort -u | head -100
           # Where the app stopped, when it crashed under a test.
           find ~/Library/Logs/DiagnosticReports -name "Kore Native*.ips" -exec ci/crash-frames.py {} +

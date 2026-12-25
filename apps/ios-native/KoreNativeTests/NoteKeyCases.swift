@@ -172,10 +172,6 @@ struct NoteKeyCase {
         NoteKeyCase("TYP-15", "[]‸", .type(" "), gives: "- [ ] ‸"),
         NoteKeyCase("TYP-15 ticked", "[x]‸", .type(" "), gives: "- [x] ‸"),
         NoteKeyCase("TYP-15 in a bullet", "- []‸", .type(" "), gives: "- [ ] ‸"),
-        NoteKeyCase("GAP-01 a word under a table", "\(table)\n‸", .type("x"), gives: "\(table)\n\nx‸"),
-        NoteKeyCase("GAP-01 its next row", "\(table)\n‸", .type("|"), gives: "\(table)\n|‸"),
-        NoteKeyCase("GAP-02 a divider under words", "a\n--‸", .type("-"), gives: "a\n\n---‸"),
-        NoteKeyCase("GAP-02 the properties' last line", "---\ntitle: a\n--‸", .type("-"), gives: "---\ntitle: a\n---‸"),
         NoteKeyCase("TYP-15 under a list", "- a\n\n[]‸", .type(" "), gives: "- a\n- [ ] ‸"),
         NoteKeyCase("TYP-16", "+‸", .type(" "), gives: "+ [ ] ‸"),
     ]

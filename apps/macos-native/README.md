@@ -1,11 +1,11 @@
-# Kore for Mac
+# Kore Native for Mac (prototype)
 
 A fully native Mac Kore: SwiftUI for the window, AppKit and TextKit 2 for
 the editor, for macOS 27. It is the Mac sibling of `apps/ios-native` (Kore
 Native for iPhone). The Tauri Mac app is the spec: same vault, same
 features, the UX renewed only where native does better (the system's
 sidebar and inspector panes with Liquid Glass, real menus and shortcuts,
-Finder, the system text engine).
+Finder, the find bar, the system text engine).
 
 ## What it shares
 
@@ -33,5 +33,4 @@ open "build/Build/Products/Release/Kore Native.app" --args -KoreVaultPath /path/
 
 `-KoreSnapshot <dir>` writes light and dark screenshots of the main pages
 and quits (CI uses it). `korenativemac://today`, `//all`, `//tasks` and
-`//open?path=<path>` navigate. Kore Cloud's sign-in page opens
-`korenative://approve?url=&id=`, the scheme both apps answer.
+`//open?path=<path>` navigate.

@@ -25,8 +25,6 @@ const OUTSIDE_PAGES = new Set(
     'AppearanceSettings',
     'AudioMemoButton',
     'SettingsAgents',
-    'SettingsBlocks',
-    'SettingsControls',
     'SettingsLook',
     'SettingsMore',
     'SettingsSheet',

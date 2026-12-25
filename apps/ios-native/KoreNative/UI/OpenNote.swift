@@ -16,6 +16,14 @@ struct OpenNoteAction: Equatable {
     static func == (a: Self, b: Self) -> Bool { a.stack != nil && a.stack == b.stack }
     func callAsFunction(_ note: NoteSummary) { push(note) }
 
+    /// Opens the note at `path` on the line at `offset` in its text; at 0, as
+    /// it was left.
+    @MainActor func callAsFunction(path: String, at offset: Int, in store: VaultStore) {
+        Perf.shared.begin("note_open")
+        IntentInbox.shared.anchor = offset > 0 ? NoteAnchor(path: path, spot: .offset(offset)) : nil
+        push(store.summary(at: path))
+    }
+
     /// Opens a tapped `[[link]]`. A date (a chip) opens that day in Daily;
     /// a name with no note becomes one, as Tauri does.
     @MainActor func callAsFunction(link: String, in store: VaultStore) {
@@ -31,6 +39,10 @@ struct OpenNoteAction: Equatable {
             return
         }
         guard !target.isEmpty else { Haptics.notify(.warning); return }
+        if LivePageDocument.isWeb(target), let path = store.filePath(target) {
+            if let page = FileRoute.page(at: path, in: store) { route(page) } else { FilePreview.show(store.vault.url(for: path)) }
+            return
+        }
         let listed = store.resolve(link)
         // The index has no claim: the files on disk answer before anything is
         // created, so the first read of a vault never makes an empty copy (Tauri #968).
@@ -43,7 +55,7 @@ struct OpenNoteAction: Equatable {
             // `[[Note#Heading]]`, `[[Note#^id]]`: the editor scrolls there.
             let spot = link.split(separator: "#", maxSplits: 1).dropFirst().first
                 .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            IntentInbox.shared.anchor = spot.isEmpty ? nil : NoteAnchor(path: path, target: spot)
+            IntentInbox.shared.anchor = spot.isEmpty ? nil : NoteAnchor(path: path, spot: .fragment(spot))
             push(listed ?? store.summary(at: path))
         case .download(let path):
             IntentInbox.shared.notice = "Downloading “\(target)” from iCloud…"
@@ -77,6 +89,19 @@ extension EnvironmentValues {
 }
 
 extension VaultStore {
+    /// Opens a note listed at the foot of a page, on the line at `offset` in
+    /// it when one is given: a daily note shows in Daily at its date.
+    func openSource(_ note: NoteSummary, at offset: Int?, push: (NoteSummary) -> Void) {
+        IntentInbox.shared.anchor = offset.map { NoteAnchor(path: note.path, spot: .offset($0)) }
+        if let day = dailyDate(of: note.path) {
+            NotificationCenter.default.post(name: .koreOpenDay, object: day)
+            NotificationCenter.default.post(name: .koreLand, object: note.path)
+        } else {
+            Perf.shared.begin("note_open")
+            push(note)
+        }
+    }
+
     /// The `.canvas` or `.base` file a link names: by vault path, else by file name.
     func filePath(_ target: String) -> String? {
         if exists(target) { return target }

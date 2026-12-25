@@ -17,7 +17,7 @@ final class XBookmarksFlowUITests: KoreFlowTestCase {
         let app = openX("off")
         let field = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Paste the Client ID")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the Client ID field")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Copy https://")).firstMatch.exists, "the callback URL to copy")
+        XCTAssertTrue(app.buttons["Copy"].firstMatch.exists, "the callback URL to copy")
         field.click()
         app.typeText("Rk9vQmFyQ2xpZW50SWQ")
         shot(app, "x-detail-off")

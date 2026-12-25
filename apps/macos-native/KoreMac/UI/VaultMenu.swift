@@ -6,7 +6,7 @@ import SwiftUI
 enum VaultColor: String, CaseIterable, Identifiable {
     case indigo, blue, teal, green, amber, orange, red, pink, purple
     var id: String { rawValue }
-    var label: String { self == .indigo ? "Accent" : rawValue.capitalized }
+    var label: String { rawValue.capitalized }
 
     var color: Color {
         switch self {
@@ -53,60 +53,23 @@ enum VaultColor: String, CaseIterable, Identifiable {
     }
 }
 
-/// The vaults opened on this Mac, newest first, for the switch menu: the
-/// Kore app's own list, `~/Library/Application Support/kore/recent-graphs.json`
-/// (recents.rs), so both apps share one list and `kore mcp`, which serves the
-/// newest entry (apps/cli/src/graph.rs), follows the vault opened here. A
-/// folder that is gone drops out when listed.
+/// The vaults opened on this Mac, newest first (Tauri's recent graphs),
+/// for the switch menu. A folder that is gone drops out when listed.
 enum RecentVaults {
-    static let limit = 12
-    /// Where this app kept the list before it shared the Kore app's.
-    private static let legacyKey = "kore.mac.recentVaults"
-
-    struct Entry: Codable, Equatable {
-        let root: String
-        let name: String
-        let openedMs: UInt64
-    }
-
-    static var file: URL {
-        URL.applicationSupportDirectory.appendingPathComponent("kore/recent-graphs.json")
-    }
+    static let key = "kore.mac.recentVaults"
+    static let limit = 8
 
     static var all: [URL] {
-        ((try? load(file)) ?? [])
-            .filter { FileManager.default.fileExists(atPath: $0.root) }
-            .map { URL(fileURLWithPath: $0.root, isDirectory: true) }
+        (UserDefaults.standard.stringArray(forKey: key) ?? [])
+            .filter { FileManager.default.fileExists(atPath: $0) }
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
-    static func opened(_ root: URL, at file: URL = RecentVaults.file, defaults: UserDefaults = .standard) {
-        // A list that can't be read stays as it is: writing over it would
-        // lose every entry the Kore app keeps there.
-        guard var list = try? load(file) else { return }
-        for path in defaults.stringArray(forKey: legacyKey) ?? [] where !list.contains(where: { $0.root == path }) {
-            list.append(Entry(root: path, name: URL(fileURLWithPath: path).lastPathComponent, openedMs: 0))
-        }
+    static func opened(_ root: URL) {
         let path = root.standardizedFileURL.path
-        list.removeAll { $0.root == path }
-        list.insert(Entry(root: path, name: root.lastPathComponent, openedMs: UInt64(Date().timeIntervalSince1970 * 1000)), at: 0)
-        do {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
-            try encoder.encode(Array(list.prefix(limit))).write(to: file, options: .atomic)
-            defaults.removeObject(forKey: legacyKey)
-        } catch {
-            NSLog("Kore: could not record the vault in \(file.path): \(error.localizedDescription)")
-        }
-    }
-
-    /// The stored list; none yet is an empty one, a broken file an error.
-    static func load(_ file: URL) throws -> [Entry] {
-        guard let data = try? Data(contentsOf: file) else {
-            if FileManager.default.fileExists(atPath: file.path) { throw CocoaError(.fileReadUnknown) }
-            return []
-        }
-        return try JSONDecoder().decode([Entry].self, from: data)
+        var list = (UserDefaults.standard.stringArray(forKey: key) ?? []).filter { $0 != path }
+        list.insert(path, at: 0)
+        UserDefaults.standard.set(Array(list.prefix(limit)), forKey: key)
     }
 }
 

@@ -105,9 +105,11 @@ final class DailyParityTests: XCTestCase {
         return CGFloat(run) / scale
     }
 
-    /// "On this day" starts closed and folds like Tauri's: the header stays
-    /// where it is (also mid-animation), the rows never cross it, and it sits
-    /// a normal gap under the note, not in the middle of empty room.
+    /// "On this day" starts closed and folds like Tauri's: opened at the
+    /// page's end the page comes up until its rows clear the tab bar, and from
+    /// there the header stays where it is (also mid-animation) and the rows
+    /// never cross it. It sits a normal gap under the note, not in the middle
+    /// of empty room.
     func testOnThisDayFoldsUnderAStillHeader() {
         let header = app.buttons.matching(NSPredicate(format: "label == 'On this day'")).firstMatch
         for _ in 0..<4 where !(header.exists && header.isHittable) { app.swipeUp(); Thread.sleep(forTimeInterval: 0.8) }
@@ -117,8 +119,8 @@ final class DailyParityTests: XCTestCase {
         }
         XCTAssertTrue(header.isHittable, "On this day is on screen")
         Thread.sleep(forTimeInterval: 1)
-        let y = header.frame.minY
-        let gap = emptyRun(above: y)
+        let closed = header.frame.minY
+        let gap = emptyRun(above: closed)
         shot("onthisday-closed-at-launch")
         XCTAssertLessThan(gap, 80, "On this day sits a normal gap under the note, not \(gap) pt below it")
 
@@ -126,8 +128,10 @@ final class DailyParityTests: XCTestCase {
         XCTAssertFalse(row.exists && row.isHittable, "On this day starts closed")
         header.tap()
         Thread.sleep(forTimeInterval: 0.8)
-        XCTAssertEqual(header.frame.minY, y, accuracy: 1, "opened, the header is where it was")
+        let y = header.frame.minY
+        XCTAssertLessThanOrEqual(y, closed + 1, "opened, the page only comes up")
         XCTAssertTrue(row.isHittable, "its rows are shown")
+        XCTAssertLessThanOrEqual(row.frame.maxY, app.buttons["New"].firstMatch.frame.minY - 40, "clear of the tab bar and its fade")
         shot("onthisday-open")
         header.tap()
         // Sample the fold as it runs.
@@ -146,7 +150,7 @@ final class DailyParityTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.05)
         }
         Thread.sleep(forTimeInterval: 0.6)
-        XCTAssertEqual(header.frame.minY, y, accuracy: 1, "open again, the header is where it was")
+        XCTAssertEqual(header.frame.minY, y, accuracy: 1, "open again, the header is still where it was")
         XCTAssertTrue(row.isHittable, "its rows are back")
     }
 

@@ -885,9 +885,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         s.addAttribute(.font, value: face, range: content)
         styleInline(s, text, content, active: active, base: face)
         let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: at(NSRange(location: $0, length: 1))) } }
-        guard !active else { muted(); return }
-
-        guard !table.edges.isEmpty else { muted(); return }
+        // Wrapped cells are drawn over a folded line, where the caret would have
+        // no height: its row lies as text, whatever the syntax setting.
+        guard !active, !table.edges.isEmpty, !(table.wraps && editingLine) else { muted(); return }
         if table.wraps { wrapCells(s, text, content, line, table, cells); return }
         // The columns fit the line to the point, and hidden marks still take a
         // hair each: after an empty last column they would wrap to a row of
@@ -943,7 +943,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         }
         for key in [NSAttributedString.Key.macChip, .backgroundColor, .strikethroughStyle, .underlineStyle] { s.removeAttribute(key, range: line) }
-        hideLine(s, line)
+        s.addAttributes(Self.hidden, range: line)
         let folded = NSMutableParagraphStyle()
         folded.minimumLineHeight = 0.01; folded.maximumLineHeight = 0.01
         folded.paragraphSpacingBefore = table.above + row.height

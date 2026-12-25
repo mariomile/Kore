@@ -96,6 +96,8 @@ private struct ReleaseRestPage: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, Self.fade)
+                // Short lines start under the title too.
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollPosition($position)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { offset.y = $1 }

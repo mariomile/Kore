@@ -57,10 +57,14 @@ for half in testRandomEditSequences testRandomEditSequencesSecondHalf; do
 done
 
 for scheme in light dark; do
-  run_flows screens "$scheme" ReachTests DailyScreenTests KeptNotesTests BlockZoomFlowTests LongSelectionFlowTests \
-    SelectionTests/testASwipeOnADaySelectsWithTheKeyboardDown SelectionTests/testASwipeOnALongDaySelectsWhileTyping \
-    CaretTests/testATapPlacesTheCaretOnce CaretTests/testATapInALongNoteKeepsItsPlace \
-    PropertiesFoldTests/testWideValuesStayOnThePage
+  run_flows screens "$scheme" -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
+    -only-testing:KoreNativeUITests/KeptNotesTests -only-testing:KoreNativeUITests/BlockZoomFlowTests \
+    -only-testing:KoreNativeUITests/LongSelectionFlowTests \
+    -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnADaySelectsWithTheKeyboardDown \
+    -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnALongDaySelectsWhileTyping \
+    -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \
+    -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
+    -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage
 done
 # shellcheck disable=SC2086
 run_flows editor light $editor_flows

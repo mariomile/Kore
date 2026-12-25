@@ -167,9 +167,6 @@ final class CaretTests: XCTestCase {
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 700))
         start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 150)))
         p(2)
-        if let dir = env["KORE_SHOTS"] {
-            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/caret-long-note-\(scheme).png"))
-        }
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 640)).tap()
         let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
         XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after the tap")
@@ -179,6 +176,7 @@ final class CaretTests: XCTestCase {
         for _ in 0..<8 where app.keyboards.firstMatch.frame.minY >= height { p(0.25) }
         p(1.2)
         let place = caret.frame, keyboard = app.keyboards.firstMatch.frame.minY
+        shoot("long-note", caret: place)
         XCTAssertEqual(place.midX, 200, accuracy: 60, "beside the word under the finger: \(place)")
         // The drag brings the ninth or tenth paragraph under the finger.
         let typed = typeHere()
@@ -199,39 +197,44 @@ final class CaretTests: XCTestCase {
     /// note was last left, then jumped under the finger.
     func testATapPlacesTheCaretOnce() throws {
         for tail in ["", "\n\n"] {
-            // What typing leaves in the file; nil on the text's own lines, where
-            // the finger is on the caret's line, no further than a word from it.
-            let taps: [(x: CGFloat, y: CGFloat, typed: [String]?)] = [
+            // Past a line's words, or on the title: what typing there leaves in the file.
+            let edges: [(x: CGFloat, y: CGFloat, typed: [String])] = [
                 (200, 620, ["nobody was told.\(tail)zq"]),
                 (60, 145, ["# Eveningzq check\n", "# zqEvening check\n"]),
                 (330, 145, ["# Evening checkzq\n"]),
-                (120, 388, nil), (300, 410, nil),
             ]
-            for (x, y, typed) in taps {
-                let step = "at \(x), \(y), ending \(tail.debugDescription)"
-                try openEpisode(ending: tail)
-                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
-                let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
-                XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after a tap \(step)")
-                p(1.2)
-                let place = caret.frame
-                XCTAssertFalse((caret.value as? String ?? ">").contains(">"), "places \(caret.value ?? "") the caret stood after a tap \(step): now \(place)")
-                if typed == nil {
-                    // The caret stands on the foot of its 26 pt line.
-                    XCTAssertTrue((place.maxY - 29 ... place.maxY + 3).contains(y), "the caret is on the line tapped \(step): \(place)")
-                    XCTAssertEqual(place.midX, x, accuracy: 60, "beside the word tapped \(step)")
-                }
-                // Again in the same spot, now that it is being edited: it stays.
-                p(0.6)
-                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
-                p(1)
-                if typed == nil { XCTAssertEqual(caret.frame.minY, place.minY, accuracy: 1, "a second tap \(step)") }
-                if let typed {
-                    let text = typeHere()
-                    XCTAssertTrue(typed.contains { text.contains($0) }, "typed where the finger was \(step):\n\(text)")
-                }
+            for (x, y, typed) in edges {
+                _ = try tapTwice(x, y, ending: tail)
+                let text = typeHere()
+                XCTAssertTrue(typed.contains { text.contains($0) }, "typed where the finger was at \(x), \(y):\n\(text)")
+                app.terminate()
+            }
+            // On the words: the caret is on that line, no further than a word away.
+            for (x, y) in [(120.0, 388.0), (300.0, 410.0)] {
+                let (first, second) = try tapTwice(x, y, ending: tail)
+                // The caret stands on the foot of its 26 pt line.
+                XCTAssertTrue((first.maxY - 29 ... first.maxY + 3).contains(y), "the caret is on the line tapped at \(x), \(y): \(first)")
+                XCTAssertEqual(first.midX, x, accuracy: 60, "beside the word tapped at \(x), \(y)")
+                XCTAssertEqual(second.minY, first.minY, accuracy: 1, "a second tap at \(x), \(y)")
                 app.terminate()
             }
         }
+    }
+
+    /// Opens the note and taps the same spot twice, the second time with the
+    /// note being edited: where the caret stood after each.
+    private func tapTwice(_ x: CGFloat, _ y: CGFloat, ending tail: String) throws -> (first: CGRect, second: CGRect) {
+        try openEpisode(ending: tail)
+        let finger = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+        finger.tap()
+        let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
+        XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after a tap at \(x), \(y), ending \(tail.debugDescription)")
+        p(1.2)
+        let first = caret.frame
+        XCTAssertFalse((caret.value as? String ?? ">").contains(">"), "places \(caret.value ?? "") the caret stood after a tap at \(x), \(y), ending \(tail.debugDescription): now \(first)")
+        p(0.6)
+        finger.tap()
+        p(1)
+        return (first, caret.frame)
     }
 }

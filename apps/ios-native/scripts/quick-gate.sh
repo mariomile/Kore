@@ -52,11 +52,13 @@ grep -E "Executed [0-9]+ tests" "$work/unit.log" | tail -1
 grep -ho "\[sync-bench\].*" "$work/unit.log" | head -2
 
 for scheme in light dark; do
-  run_flows screens "$scheme" DailyScreenTests CaretTests/testATapInALongNoteKeepsItsPlace \
-    BlockZoomFlowTests/testATapOnABulletOpensItAndASwipeReturns PropertiesFoldTests/testWideValuesStayOnThePage
+  run_flows screens "$scheme" -only-testing:KoreNativeUITests/DailyScreenTests \
+    -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
+    -only-testing:KoreNativeUITests/BlockZoomFlowTests/testATapOnABulletOpensItAndASwipeReturns \
+    -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage
 done
 # shellcheck disable=SC2086
-run_flows editor light $editor_flows LongSelectionFlowTests
+run_flows editor light $editor_flows -only-testing:KoreNativeUITests/LongSelectionFlowTests
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 
 "$here/scripts/gate-stamp.sh" > "$here/build-quick.stamp"

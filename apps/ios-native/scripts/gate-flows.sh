@@ -3,12 +3,14 @@
 
 # The editor's own flows: selecting words and blocks, the caret, holds, swipes
 # and drags. They judge what a gesture does, so one look is enough.
-editor_flows="SelectionTests GesturesTests BlockTests EditorGestureATests"
+editor_flows="-only-testing:KoreNativeUITests/SelectionTests -only-testing:KoreNativeUITests/GesturesTests \
+  -only-testing:KoreNativeUITests/BlockTests -only-testing:KoreNativeUITests/EditorGestureATests"
 
 # How many tests the flows hold, from their sources: a class or Class/testName.
 flow_count() {
   total=0
   for flow in "$@"; do
+    flow="${flow#-only-testing:KoreNativeUITests/}"
     case "$flow" in
       */*) total=$((total + 1)) ;;
       *) total=$((total + $(grep -cE '^ +func test[A-Za-z0-9_]*\(' "$here/KoreNativeUITests/$flow.swift"))) ;;
@@ -17,14 +19,13 @@ flow_count() {
   echo "$total"
 }
 
-# run_flows <name> <light|dark> <flow>...: the flows on the Release app, the
-# one that goes to TestFlight, over a fresh vault. Red when one fails, is
-# skipped or did not run. The log is $work/<name>-<look>.log.
+# run_flows <name> <light|dark> <-only-testing:...>...: the flows on the Release
+# app, the one that goes to TestFlight, over a fresh vault. Red when one fails,
+# is skipped or did not run. The log is $work/<name>-<look>.log.
 run_flows() {
-  name="$1" scheme="$2"; shift 2
-  log="$work/$name-$scheme.log" count="$(flow_count "$@")" only=""
-  for flow in "$@"; do only="$only -only-testing:KoreNativeUITests/$flow"; done
-  echo "gate: $name ($scheme, $count tests)"
+  name="$1" look="$2"; shift 2
+  log="$work/$name-$look.log" count="$(flow_count "$@")"
+  echo "gate: $name ($look, $count tests)"
   # A fresh app too: a demo or a test run can leave a made-up Kore Cloud
   # connection in the simulator's keychain, and Settings then shows other pages.
   rm -rf "$work/vault"
@@ -32,11 +33,10 @@ run_flows() {
   xcrun simctl bootstatus "$udid" -b > /dev/null
   xcrun simctl uninstall "$udid" app.kore.native.proto
   xcrun simctl keychain "$udid" reset
-  # shellcheck disable=SC2086
-  TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \
+  TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$look" \
     "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
-    -derivedDataPath build-ui -configuration Release $only > "$log" 2>&1 \
-    || { grep -E "error|XCTAssert|failed" "$log" | tail -30; echo "gate: $name $scheme FAILED ($log)" >&2; exit 1; }
+    -derivedDataPath build-ui -configuration Release "$@" > "$log" 2>&1 \
+    || { grep -E "error|XCTAssert|failed" "$log" | tail -30; echo "gate: $name $look FAILED ($log)" >&2; exit 1; }
   grep -q "Executed $count tests, with 0 failures" "$log" \
-    || { grep -E "skipped|Executed" "$log" | tail -10; echo "gate: $name $scheme did not run its $count tests" >&2; exit 1; }
+    || { grep -E "skipped|Executed" "$log" | tail -10; echo "gate: $name $look did not run its $count tests" >&2; exit 1; }
 }

@@ -90,6 +90,20 @@ final class LongSelectionTests: XCTestCase {
         XCTAssertTrue(h.text == Self.day, "\(moved(h)) items are still in")
     }
 
+    /// Read in the middle of the day, it is still there after the step in.
+    func testIndentKeepsThePageWhereItIsRead() throws {
+        let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: "daily/2026-12-25.md")
+        defer { h.tearDown() }
+        h.view.selectAll(nil)
+        for _ in 0..<6 { scroll(h.view, by: 600) }
+        let before = try XCTUnwrap(h.view.place()), text = h.text as NSString
+        h.bar(.indent)
+        EditorHarness.spin(0.3)
+        let after = try XCTUnwrap(h.view.place())
+        XCTAssertEqual(after.offset, text.lineStart(of: before.offset, in: h.text as NSString), "the same line is on top")
+        XCTAssertEqual(after.y, before.y, accuracy: 2, "and where it was")
+    }
+
     private func moved(_ h: EditorHarness) -> Int {
         zip(h.text.components(separatedBy: "\n"), Self.day.components(separatedBy: "\n")).filter { BlockModel.isItem($1) && $0 == "  " + $1 }.count
     }

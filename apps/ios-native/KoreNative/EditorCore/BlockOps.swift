@@ -10,6 +10,24 @@ enum BlockOps {
     /// A span of the note and what replaces it.
     typealias Edit = (range: NSRange, replacement: String)
 
+    /// `edits` (in text order) as one: a view does all of its work after each.
+    static func merged(_ edits: [Edit], in text: NSString) -> Edit? {
+        guard let first = edits.first else { return nil }
+        var written = "", at = first.range.location
+        for edit in edits {
+            written += text.substring(with: NSRange(location: at, length: edit.range.location - at)) + edit.replacement
+            at = NSMaxRange(edit.range)
+        }
+        return (NSRange(location: first.range.location, length: at - first.range.location), written)
+    }
+
+    /// `place` once `edits` are in: moved by what those above it added or took.
+    static func moved(_ place: Int, by edits: [Edit]) -> Int {
+        edits.reduce(place) { $1.range.location < place ? $0 + gain($1) : $0 }
+    }
+
+    static func gain(_ edit: Edit) -> Int { (edit.replacement as NSString).length - edit.range.length }
+
     /// The lines of `range`, and whether the last one ends with a newline.
     static func lines(of range: NSRange, in text: NSString) -> (lines: [String], newline: Bool) {
         // (To a String, `\r\n` holds no `\n`.)
@@ -144,25 +162,68 @@ enum BlockOps {
     /// children and blank lines included (blank lines stay blank). `unit`
     /// is the note's indent; `caret` follows its line.
     static func indent(_ block: NSRange, by step: Int, unit: String, caret: Int, in text: NSString) -> Move {
-        var lines = text.substring(with: block).components(separatedBy: "\n")
-        let trailing = lines.last == ""
-        if trailing { lines.removeLast() }
-        var caretDelta = 0
-        var offset = block.location
-        for (i, l) in lines.enumerated() {
-            let length = (l as NSString).length
-            defer { offset += length + 1 }
-            if BlockModel.isBlank(l) { continue }
-            var new: String
-            if step > 0 { new = unit + l }
-            else { new = String(l.dropFirst(outdent(of: l, unit: unit))) }
-            let delta = (new as NSString).length - length
-            // Lines starting at or before the caret move it with their indent.
-            if offset <= caret { caretDelta += delta }
-            lines[i] = new
+        let edits = shifts(ofEachLineIn: block, by: step, unit: unit, in: text)
+        // Lines starting at or before the caret move it with their indent.
+        let moved = moved(caret + 1, by: edits) - 1
+        let whole = merged(edits, in: text) ?? (NSRange(location: block.location, length: 0), "")
+        return Move(range: whole.range, replacement: whole.replacement, caret: max(block.location, moved), firstNumber: nil)
+    }
+
+    /// The list items `lines` reach, each with all that is under it, wherever
+    /// `lines` end. Code at the margin holds none, whatever it says.
+    static func items(in lines: NSRange, of text: NSString, fences: [NSRange], where isWanted: (String) -> Bool = { _ in true }) -> [NSRange] {
+        BlockModel.blocks(in: lines, of: text) { line in
+            let first = text.substring(with: line)
+            guard BlockModel.isItem(first), isWanted(first), !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
+            return BlockModel.block(at: line, in: text, fences: fences)
         }
-        let joined = lines.joined(separator: "\n") + (trailing ? "\n" : "")
-        return Move(range: block, replacement: joined, caret: max(block.location, caret + caretDelta), firstNumber: nil)
+    }
+
+    /// What moves every item `lines` reach one step deeper (`step` > 0) or
+    /// shallower together, in text order. Words, headings, tables and code at
+    /// the margin have no level, and stay. So does an item already there, one
+    /// step out: the items under it move on their own. Lines all inside a code
+    /// block move as code. Nil when nothing in them has a level.
+    static func shifts(of lines: NSRange, by step: Int, unit: String, in text: NSString, fences: [NSRange]) -> [Edit]? {
+        if isCode(lines, in: text, fences: fences) { return shifts(ofEachLineIn: lines, by: step, unit: step > 0 ? "\t" : "    ", in: text) }
+        let all = items(in: lines, of: text, fences: fences)
+        guard !all.isEmpty else { return nil }
+        let moving = step > 0 ? all : items(in: lines, of: text, fences: fences) { outdent(of: $0, unit: unit) > 0 }
+        return moving.flatMap { shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) }
+    }
+
+    /// Whether `shifts` finds something to move. Asked on every change of the
+    /// selection, so it stops at the first.
+    static func canShift(_ lines: NSRange, by step: Int, in text: NSString, fences: [NSRange]) -> Bool {
+        if isCode(lines, in: text, fences: fences) { return true }
+        let item = #"(?m)^[ \t]"# + (step > 0 ? "*" : "+") + #"([-*+]|\d+\.) "#
+        var rest = lines
+        while case let found = text.range(of: item, options: .regularExpression, range: rest), found.length > 0 {
+            guard let fence = fences.first(where: { NSLocationInRange(found.location, $0) }) else { return true }
+            let next = min(NSMaxRange(fence), NSMaxRange(lines))
+            rest = NSRange(location: next, length: NSMaxRange(lines) - next)
+        }
+        return false
+    }
+
+    /// Whether `lines` are all inside one code block. Never with its marks:
+    /// moved, they would open or close nothing.
+    private static func isCode(_ lines: NSRange, in text: NSString, fences: [NSRange]) -> Bool {
+        fences.contains { fence in
+            fence.location < lines.location && NSMaxRange(lines) <= NSMaxRange(fence)
+                && !(NSMaxRange(lines) == NSMaxRange(fence) && BlockModel.isClosed(fence, in: text))
+        }
+    }
+
+    /// What moves every line of `range` one step, blank ones aside.
+    static func shifts(ofEachLineIn range: NSRange, by step: Int, unit: String, in text: NSString) -> [Edit] {
+        BlockModel.blocks(in: range, of: text) { $0 }.compactMap { line in
+            let words = text.substring(with: line)
+            if BlockModel.isBlank(words) { return nil }
+            if step > 0 { return (NSRange(location: line.location, length: 0), unit) }
+            let gone = outdent(of: words, unit: unit)
+            return gone > 0 ? (NSRange(location: line.location, length: gone), "") : nil
+        }
     }
 
     /// How many characters `line` loses one step out: a tab, or the spaces of

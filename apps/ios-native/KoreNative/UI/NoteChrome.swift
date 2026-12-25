@@ -1282,6 +1282,12 @@ final class NoteTextView: HistoryTextView {
         }
     }
 
+    /// The same for a place read in `before`, the text until each of its lines
+    /// changed within itself (a step in or out).
+    func go(to place: Place, in before: NSString) {
+        go(to: Place(offset: before.lineStart(of: place.offset, in: textStorage.string as NSString), y: place.y))
+    }
+
     /// Makes the way to `offset` safe to scroll. A screen or two away, the
     /// text in between is laid out, so it holds still under a smooth scroll.
     /// Further, the page goes straight there, its paragraph `y` from the top:

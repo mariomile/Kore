@@ -467,12 +467,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         })
         let post = starts.count == 1 ? PostBlock.at(starts[0], in: text) : nil
         let width = { (line: String) in line.prefix { $0 == " " || $0 == "\t" }.count }
-        let canIndent = starts.allSatisfy { start in
-            let line = text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))
-            guard BlockKind.of(line).isItem, start > 0 else { return false }
-            let above = text.substring(with: text.lineRange(for: NSRange(location: start - 1, length: 0)))
-            return BlockKind.of(above).isItem && width(above) >= width(line)
-        }
+        // One item nests under the one above; several move together, whatever is among them.
+        let canIndent = starts.count == 1 ? BlockModel.canIndent(text.lineRange(for: NSRange(location: starts[0], length: 0)), in: text)
+            : lines.contains(where: BlockModel.isItem)
         return .init(count: starts.count,
                      kind: kinds.count == 1 ? kinds.first ?? nil : nil,
                      canIndent: canIndent,
@@ -753,15 +750,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private func renumber(in view: NoteTextView) {
         let edits: [BlockOps.Edit] = BlockOps.renumbered(around: starts, in: view.textStorage.string as NSString).map { ($0.range, $0.number) }
         for edit in edits.reversed() { view.edit(edit.range, edit.replacement) }
-        starts = starts.map { Self.moved($0, by: edits) }
+        starts = starts.map { BlockOps.moved($0, by: edits) }
     }
-
-    /// `start` once `edits` are in: moved by what those above it added or took.
-    private static func moved(_ start: Int, by edits: [BlockOps.Edit]) -> Int {
-        start + edits.filter { $0.range.location < start }.map(gain).reduce(0, +)
-    }
-
-    private static func gain(_ edit: BlockOps.Edit) -> Int { (edit.replacement as NSString).length - edit.range.length }
 
     /// The selected blocks once `edits` are in `text`: one outside them moves
     /// by what the edits above it added or took, one inside gives way to the
@@ -769,12 +759,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private static func starts(_ starts: [Int], after edits: [BlockOps.Edit], in text: NSString) -> [Int] {
         // A marker's edit may replace nothing, right where its block starts.
         let isIn = { (start: Int, edit: BlockOps.Edit) in start >= edit.range.location && start < max(edit.range.location + 1, NSMaxRange(edit.range)) }
-        let moved = starts.filter { start in !edits.contains { isIn(start, $0) } }.map { Self.moved($0, by: edits) }
+        let moved = starts.filter { start in !edits.contains { isIn(start, $0) } }.map { BlockOps.moved($0, by: edits) }
         var gained = 0
         let fences = BlockModel.fences(in: text)
         let written = edits.flatMap { edit -> [Int] in
             let range = NSRange(location: edit.range.location + gained, length: max(1, (edit.replacement as NSString).length))
-            gained += gain(edit)
+            gained += BlockOps.gain(edit)
             let blocks = BlockModel.blocks(in: range, of: text) { line in
                 BlockModel.isBlank(text.substring(with: line)) ? nil : BlockModel.block(at: line, in: text, fences: fences)
             }
@@ -797,12 +787,26 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     func indent(_ step: Int) {
-        guard let editor else { return }
-        for start in starts.reversed() { _ = editor.runOnBlock(step > 0 ? .indent : .outdent, at: start) }
-        if let view {
-            let text = view.textStorage.string as NSString
-            starts = starts.map { text.lineRange(for: NSRange(location: min($0, max(0, text.length - 1)), length: 0)).location }
+        guard let view, let editor else { return }
+        let text = view.textStorage.string as NSString, unit = BlockModel.indentUnit(text), fences = BlockModel.fences(in: text)
+        var end = 0
+        let edits = starts.flatMap { start -> [BlockOps.Edit] in
+            let block = editor.blockRange(at: start)
+            // Under a selected block it moved with it.
+            guard block.location >= end else { return [] }
+            end = NSMaxRange(block)
+            let isItem = BlockModel.isItem(text.substring(with: text.lineRange(for: NSRange(location: start, length: 0))))
+            // Words, a table or code set in under an item come out; only items go in.
+            if !isItem { return step > 0 ? [] : BlockOps.shifts(ofEachLineIn: block, by: step, unit: unit, in: text) }
+            return BlockOps.shifts(of: block, by: step, unit: unit, in: text, fences: fences) ?? []
         }
+        guard let whole = BlockOps.merged(edits, in: text) else { return }
+        let shown = view.place()
+        view.edit(whole.range, whole.replacement)
+        starts = starts.map { BlockOps.moved($0, by: edits) }
+        renumber(in: view)
+        editor.blocksEdited()
+        if let shown { view.go(to: shown, in: text) }
         refresh()
     }
 

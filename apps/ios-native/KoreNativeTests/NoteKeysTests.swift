@@ -11,6 +11,19 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// Indent and Outdent on the bar are lit exactly when `shifts` has something to move.
+    func testCanShiftSaysWhatShiftsWouldDo() {
+        let texts = ["Text\n\n# Title\n", "Text\n- a\n", "- a\n  - b\n", "Text\n  words set in\n", "```\n- code\n```\nText\n",
+                     "```\n  - code\n```\n1. a\n", "- a\n  ```\n  - code\n  ```\n", "| - a | b |\n|---|---|\n", "a\r\n\t* b\r\n"]
+        for text in texts {
+            let t = text as NSString, all = NSRange(location: 0, length: t.length), fences = BlockModel.fences(in: t)
+            for step in [1, -1] {
+                let moves = BlockOps.shifts(of: all, by: step, unit: BlockModel.indentUnit(t), in: t, fences: fences)?.isEmpty == false
+                XCTAssertEqual(BlockOps.canShift(all, by: step, in: t, fences: fences), moves, "\(text.debugDescription) by \(step)")
+            }
+        }
+    }
+
     /// Every pair of blocks, the caret everywhere, every key: no word is lost
     /// or split off its table, and Shift-Tab takes a Tab back.
     func testNoKeyLosesAWord() {

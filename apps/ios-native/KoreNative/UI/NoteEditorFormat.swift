@@ -80,8 +80,8 @@ extension NoteEditor.Coordinator {
         case .tag:
             if let onTag { onTag(); return }
             insertTrigger("#", in: view)
-        case .outdent: shiftIndent(by: -1, in: view); renumber(around: view.selectedRange.location, in: view)
-        case .indent: shiftIndent(by: 1, in: view); renumber(around: view.selectedRange.location, in: view)
+        case .outdent: step(by: -1, in: view); return
+        case .indent: step(by: 1, in: view); return
         case .moveUp: moveBlock(up: true, in: view)
         case .moveDown: moveBlock(up: false, in: view)
         case .image:
@@ -138,8 +138,8 @@ extension NoteEditor.Coordinator {
             let before = view.textStorage.string
             setBlockPrefix(TypingRules.circled(lineParts(view).marker), in: view)
             addOccurrences(since: before, in: view)
-        case .indent: shiftIndent(by: 1, in: view); renumber(around: view.selectedRange.location, in: view)
-        case .outdent: shiftIndent(by: -1, in: view); renumber(around: view.selectedRange.location, in: view)
+        case .indent: Haptics.selection(); step(by: 1, in: view); return
+        case .outdent: Haptics.selection(); step(by: -1, in: view); return
         case .moveUp: moveBlock(up: true, in: view)
         case .moveDown: moveBlock(up: false, in: view)
         }
@@ -354,6 +354,19 @@ extension NoteEditor.Coordinator {
         setBlockPrefix(marker.contains("[") ? "" : "- [ ] ", in: view)
     }
 
+    /// Indent and Outdent: the caret's block, or over several lines what Tab
+    /// and Shift-Tab do.
+    private func step(by step: Int, in view: UITextView) {
+        if FormatBar.Target(view.selectedRange, in: view.textStorage.string as NSString) == .lines {
+            press(step > 0 ? .tab : .backtab, in: view)
+        } else {
+            shiftIndent(by: step, in: view)
+            renumber(around: view.selectedRange.location, in: view)
+            textViewDidChange(view)
+        }
+        updateCapabilities(in: view)
+    }
+
     /// Indents or outdents the caret's block, children included (BlockOps.indent).
     func shiftIndent(by step: Int, in view: UITextView) {
         let text = view.textStorage.string as NSString
@@ -383,6 +396,12 @@ extension NoteEditor.Coordinator {
     func updateCapabilities(in view: UITextView) {
         guard let bar else { return }
         let text = view.textStorage.string as NSString
+        if FormatBar.Target(view.selectedRange, in: text) == .lines {
+            let lines = text.lineRange(for: view.selectedRange), fences = styler.fences(in: text) ?? BlockModel.fences(in: text)
+            bar.update(.init(outdent: BlockOps.canShift(lines, by: -1, in: text, fences: fences),
+                             indent: BlockOps.canShift(lines, by: 1, in: text, fences: fences), moveUp: false, moveDown: false))
+            return
+        }
         let line = caretLine(text, view.selectedRange.location)
         guard line.length > 0 else { bar.update(.init(outdent: false, indent: false, moveUp: false, moveDown: false)); return }
         let lineText = text.substring(with: line)

@@ -169,6 +169,27 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertFalse(h.text.contains("Every change") || h.text.contains("Links like"), "and left this note")
     }
 
+    // MARK: Indent
+
+    /// Several blocks go in and out together: words among them stay, an item
+    /// carries what is under it once, and the same blocks stay selected.
+    func testIndentMovesEverySelectedItemTogether() {
+        let content = "Words\n\n- one\n  - under\n\nMore words\n\n1. two\n2. three\n3. four\n\nlast"
+        let h = opened(content)
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        for block in ["Words", "- one", "More", "2. three", "3. four"] { selector.select(at(h, block)) }
+        XCTAssertTrue(BlockSelectionModel.shared.state.canIndent, "there are items among them")
+        selector.indent(1)
+        let moved = "Words\n\n  - one\n    - under\n\nMore words\n\n1. two\n  1. three\n  2. four\n\nlast"
+        XCTAssertEqual(h.text, moved)
+        XCTAssertEqual(selector.starts, ["Words", "  - one", "More", "  1. three", "  2. four"].map { at(h, $0) }, "the same blocks")
+        selector.indent(-1)
+        XCTAssertEqual(h.text, content)
+        XCTAssertEqual(selector.starts, ["Words", "- one", "More", "2. three", "3. four"].map { at(h, $0) })
+        XCTAssertFalse(BlockSelectionModel.shared.state.canOutdent, "none is nested now")
+    }
+
     // MARK: Toggling
 
     func testATapTogglesABlockAndNeverEdits() {

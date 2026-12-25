@@ -422,25 +422,46 @@ enum BlockModel {
     /// indent. An X post's card is an atom and never folds.
     static func parentItems(in text: NSString, skipping protected: (frontmatter: NSRange?, fences: [NSRange])? = nil) -> [(line: NSRange, children: NSRange)] {
         let protected = protected ?? protectedRanges(text)
-        let length = text.length
-        guard length > 0 else { return [] }
-        // Read once as UTF-16 and walked by hand: this runs on every key in
-        // a note with lists, and substrings per line cost a frame on a long one.
-        let c = UnsafeMutablePointer<unichar>.allocate(capacity: length)
-        defer { c.deallocate() }
-        text.getCharacters(c, range: NSRange(location: 0, length: length))
         var out: [(line: NSRange, children: NSRange)] = []
         // Open items, outermost first, and where the last line under each ends.
-        var open: [(line: NSRange, width: Int, end: Int?, stars: Bool)] = []
+        var open: [(line: NSRange, width: Int, end: Int?)] = []
         func close(below width: Int) {
             while let top = open.last, top.width >= width {
                 open.removeLast()
                 guard let end = top.end else { continue }
                 if !open.isEmpty { open[open.count - 1].end = max(open[open.count - 1].end ?? 0, end) }
-                if top.stars, EditorSyntax.xCard(text, top.line) != nil { continue }
+                if text.range(of: "**", range: top.line).location != NSNotFound, EditorSyntax.xCard(text, top.line) != nil { continue }
                 out.append((top.line, NSRange(location: NSMaxRange(top.line), length: end - NSMaxRange(top.line))))
             }
         }
+        eachLine(in: text, skipping: protected) { line in
+            guard !line.isBlank else { return }
+            close(below: line.width)
+            if !open.isEmpty { open[open.count - 1].end = NSMaxRange(line.range) }
+            if !line.isFence, startsItem(line, in: text) { open.append((line.range, line.width, nil)) }
+        }
+        close(below: 0)
+        return out.sorted { $0.line.location < $1.line.location }
+    }
+
+    /// A line as one pass over the note meets it. A code block is one line,
+    /// placed by its opener's indent.
+    struct Line {
+        let range: NSRange
+        /// Where its whitespace ends, and how wide that is.
+        let lead: Int, width: Int
+        let isBlank: Bool, isFence: Bool
+    }
+
+    /// Every line under the properties. The characters are read in one go and
+    /// walked by hand: this runs on every key in a note with lists, and
+    /// substrings per line cost a frame on a long one.
+    static func eachLine(in text: NSString, skipping protected: (frontmatter: NSRange?, fences: [NSRange]), _ visit: (Line) -> Void) {
+        let length = text.length
+        guard length > 0 else { return }
+        let c = UnsafeMutablePointer<unichar>.allocate(capacity: length)
+        defer { c.deallocate() }
+        text.getCharacters(c, range: NSRange(location: 0, length: length))
         var fences = protected.fences.makeIterator()
         var fence = fences.next()
         var i = protected.frontmatter.map(NSMaxRange) ?? 0
@@ -449,35 +470,26 @@ enum BlockModel {
             var width = 0
             while i < length, c[i] == 32 || c[i] == 9 { width += c[i] == 9 ? 4 : 1; i += 1 }
             let lead = i
-            var stars = false
-            while i < length, c[i] != 10, c[i] != 13 {
-                if c[i] == 42, i + 1 < length, c[i + 1] == 42 { stars = true }
-                i += 1
-            }
+            while i < length, c[i] != 10, c[i] != 13 { i += 1 }
+            let isBlank = i == lead
             if i < length, c[i] == 13 { i += 1 }
             if i < length, c[i] == 10 { i += 1 }
-            var line = NSRange(location: start, length: i - start)
-            guard lead < length, c[lead] != 10, c[lead] != 13 else { continue }
-            while let f = fence, NSMaxRange(f) <= start { fence = fences.next() }
-            let inFence = fence.map { $0.location == start } ?? false
-            close(below: width)
-            // A fence is one line here: its opener's indent places it.
-            if inFence, let f = fence { line = NSUnionRange(line, f); i = max(i, NSMaxRange(f)) }
-            if !open.isEmpty { open[open.count - 1].end = NSMaxRange(line) }
-            if !inFence, startsItem(c, length, lead) { open.append((line, width, nil, stars)) }
+            var range = NSRange(location: start, length: i - start)
+            while let open = fence, NSMaxRange(open) <= start { fence = fences.next() }
+            let block = isBlank ? nil : fence.flatMap { $0.location == start ? $0 : nil }
+            if let block { range = NSUnionRange(range, block); i = max(i, NSMaxRange(range)) }
+            visit(Line(range: range, lead: lead, width: width, isBlank: isBlank, isFence: block != nil))
         }
-        close(below: 0)
-        return out.sorted { $0.line.location < $1.line.location }
     }
 
-    /// `listPattern` at `i`: a `-`, `*` or `+` (a `[ ]` box may follow) or
-    /// a number and a dot, then a space.
-    private static func startsItem(_ c: UnsafeMutablePointer<unichar>, _ length: Int, _ i: Int) -> Bool {
-        guard i < length else { return false }
-        if c[i] == 45 || c[i] == 42 || c[i] == 43 { return i + 1 < length && c[i + 1] == 32 }
-        var j = i
-        while j < length, (48...57).contains(c[j]) { j += 1 }
-        return j > i && j + 1 < length && c[j] == 46 && c[j + 1] == 32
+    /// `listPattern` where the words of `line` start: a `-`, `*` or `+` (a
+    /// `[ ]` box may follow) or a number and a dot, then a space.
+    private static func startsItem(_ line: Line, in text: NSString) -> Bool {
+        let end = NSMaxRange(line.range), first = text.character(at: line.lead)
+        if first == 45 || first == 42 || first == 43 { return line.lead + 1 < end && text.character(at: line.lead + 1) == 32 }
+        var at = line.lead
+        while at < end, (48...57).contains(text.character(at: at)) { at += 1 }
+        return at > line.lead && at + 1 < end && text.character(at: at) == 46 && text.character(at: at + 1) == 32
     }
 
     // MARK: Folded bullets

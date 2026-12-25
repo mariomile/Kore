@@ -1,0 +1,124 @@
+import XCTest
+@testable import Kore_Native
+
+/// Where the lines of a list start (EditorCore/ListColumns), one rule for both
+/// apps. Each line of a note is written with where it starts and where its
+/// words do; `·` is a line that starts where it is typed.
+final class ListColumnsTests: XCTestCase {
+    /// A step of 10; a number takes 4 a digit and 4 more: 100 is the first to need more.
+    private let sizes = ListColumns.Sizes(step: 10) { CGFloat($0 * 4) }
+
+    private func columns(_ text: String) -> ListColumns {
+        ListColumns(text as NSString, skipping: BlockModel.protectedRanges(text as NSString), sizes: sizes)
+    }
+
+    private func check(_ note: String, file: StaticString = #filePath, at: UInt = #line) {
+        let rows = note.components(separatedBy: "\n").map { $0.components(separatedBy: "|") }
+        let text = rows.map { $0[1] }.joined(separator: "\n") as NSString
+        let columns = columns(text as String)
+        var location = 0
+        let found = rows.map { row -> String in
+            defer { location += (row[1] as NSString).length + 1 }
+            let line = columns.line(at: location)
+            let place = line.map { $0.start == $0.words ? "\(Int($0.start))" : "\(Int($0.start)) \(Int($0.words))" } ?? "·"
+            return "\(place)|\(row[1])"
+        }
+        XCTAssertEqual(found.joined(separator: "\n"), note, file: file, line: at)
+    }
+
+    func testAMarkStartsUnderTheWordsOfTheItemItIsIn() {
+        check("""
+        0 10|- a
+        10 20|  1. b
+        20 30|     - [ ] c
+        10 20|  2. d
+        0 10|- e
+        ·|words
+        """)
+    }
+
+    /// Two spaces, four or a tab are one level alike.
+    func testHowFarInTheFileSetsAnItemOnlySaysWhichHoldsIt() {
+        check("0 10|- a\n10 20|    - b\n20 30|        - c\n10 20|    - d")
+        check("0 10|- a\n10 20|\t- b\n20 30|\t\t- c")
+        check("0 10|1. a\n10 20|   - b\n0 10|2. c")
+    }
+
+    func testAnItemsOwnTextStartsWhereItsWordsDo() {
+        check("0 10|- a\n·|\n10|  words\n10|  more\n10 20|  - b\n20|    of b\n10|  of a")
+        check("0 10|1. a\n·|\n10|   words\n0 10|2. b")
+    }
+
+    func testWordsAtTheMarginEndTheList() {
+        check("0 10|- a\n·|words\n10 20|  - b\n·|\n·|  set in on their own")
+    }
+
+    /// The caret waits on an empty line under the item: at its words already.
+    func testAnEmptyLineSetInIsTheItems() {
+        check("0 10|- a\n10|  \n0 10|- b")
+    }
+
+    func testTheLongestNumberPlacesTheWordsOfItsWholeList() {
+        check("0 12|99. a\n12|    words\n12 22|    - b\n0 12|100. c\n·|\n·|words\n·|\n0 10|1. d")
+        check("0 10|- a\n10 22|  100. b\n0 10|- c")
+        check("0 12|100. a\n0 10|- b")
+    }
+
+    func testCodeInAnItemIsOneLineOfIt() {
+        let text = "- a\n  ```\n- no item\n  ```\n  words\n- b" as NSString
+        let lines = columns(text as String).lines
+        XCTAssertEqual(lines.map { text.substring(with: $0.range) }, ["- a\n", "  ```\n- no item\n  ```\n", "  words\n", "- b"])
+        XCTAssertEqual(lines.map(\.start), [0, 10, 10, 0])
+        check("·|---\n·|tags:\n·|  - x\n·|---\n0 10|- a\n·|- - -\n·|  b")
+    }
+
+    /// A mark just typed, or left empty, holds the place its item will have.
+    func testAMarkOnItsOwnIsAnItem() {
+        check("0 10|- a\n10 20|  -\n20|    words\n10|  1.")
+    }
+
+    /// The spaces that only say which item a line is in; `›` ends them.
+    func testTheCaretStartsAfterWhatOnlyNestsALine() {
+        for note in ["- a\n  ›- b\n\n    ›words\n  ›more\n  ›\n- c", "1. a\n\t›1. b\n\t\t›words", "- a\n\n  ›b\n    ›c\n\nwords\n  d",
+                     "- a\n  ›```\n  ›  code\n  ›- code\n\n  ›```"] {
+            let text = note.replacingOccurrences(of: "›", with: "") as NSString
+            let columns = columns(text as String)
+            var found = "", at = 0
+            while at < text.length {
+                let line = text.lineRange(for: NSRange(location: at, length: 0)), lead = columns.lead(of: line, in: text)
+                let raw = text.substring(with: line)
+                found += lead > 0 ? raw.prefix(lead) + "›" + raw.dropFirst(lead) : raw[...]
+                at = NSMaxRange(line)
+            }
+            XCTAssertEqual(found, note)
+        }
+    }
+
+    // MARK: After an edit
+
+    /// The lines an edit moved on the page, read off what was drawn before it.
+    private func moved(_ before: String, _ old: String, _ new: String) -> String? {
+        let text = before as NSString, range = text.range(of: old)
+        let after = text.replacingCharacters(in: range, with: new) as NSString
+        var drawn = columns(before)
+        drawn.move(NSRange(location: range.location, length: (new as NSString).length), replaced: range.length)
+        return columns(after as String).moved(since: drawn).map(after.substring(with:))
+    }
+
+    func testWordsMoveNothing() {
+        XCTAssertNil(moved("- a\n  1. b\n\n     words\n- c", "words", "other words"))
+        XCTAssertNil(moved("- a\n  1. b\n- c", "a", "a longer item"))
+        XCTAssertNil(moved("words\n\n- a\n- b", "words", ""))
+    }
+
+    func testANumberWithOneMoreDigitMovesItsWholeList() {
+        XCTAssertEqual(moved("- z\n\nwords\n\n98. a\n    words\n99. b\n\nafter\n\n- c", "99. b", "99. b\n100. d"),
+                       "98. a\n    words\n99. b\n100. d\n")
+        XCTAssertEqual(moved("99. a\n100. b\n\nafter", "100. b", "b"), "99. a\n")
+    }
+
+    func testAnItemTakesWhatItHoldsAlong() {
+        XCTAssertEqual(moved("- a\n- b\n    1. c\n\n       words\n- d", "- b", "  - b"), "  - b\n    1. c\n\n       words\n")
+        XCTAssertEqual(moved("- a\n  words\n- b", "- a", "a"), nil, "words no item holds start where they are typed")
+    }
+}

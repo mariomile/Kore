@@ -7,6 +7,32 @@ import Foundation
 /// in Kore's editor use cases (Tauri first, Craft where it is silent), never
 /// what the code happens to do.
 struct NoteKeyCase {
+    /// A paste: what it leaves, and what one Undo gives back, the words as
+    /// they came. No `gives` when nothing more is made of them.
+    struct Paste {
+        let id: String, start: String, pasted: String, lands: String, gives: String?
+    }
+
+    /// Numbers written in the words of what is pasted become real ones.
+    static let pastes = [
+        Paste(id: "PST-30 an answer", start: "a\n\n‸", pasted: "**1. Pack**\n\nA coat.\n\n**2. Go**\n\nBy train.",
+              lands: "a\n\n**1. Pack**\n\nA coat.\n\n**2. Go**\n\nBy train.‸", gives: "a\n\n1. **Pack**\n\n   A coat.\n\n2. **Go**\n\n   By train.‸"),
+        Paste(id: "PST-30 only its first number is real", start: "a\n\n‸", pasted: "1. **Pack**\n\nA coat.\n\n**2. Go**",
+              lands: "a\n\n1. **Pack**\n\nA coat.\n\n**2. Go**‸", gives: "a\n\n1. **Pack**\n\n   A coat.\n\n2. **Go**‸"),
+        Paste(id: "PST-30 in an empty bullet", start: "- Trip\n  - ‸\n- Next", pasted: "**1. Pack**\n\nA coat.\n\n**2. Go**",
+              lands: "- Trip\n  - **1. Pack**\n\n    A coat.\n\n    **2. Go**‸\n- Next", gives: "- Trip\n  1. **Pack**\n\n     A coat.\n\n  2. **Go**‸\n- Next"),
+        Paste(id: "PST-30 with brackets", start: "a\n‸", pasted: "1) b\n2) c\n", lands: "a\n1) b\n2) c\n‸", gives: "a\n1. b\n2. c\n‸"),
+        Paste(id: "PST-31 what was there stays", start: "- Trip\n  - ‸\n\n    Old words", pasted: "1) b\n2) c",
+              lands: "- Trip\n  - 1) b\n    2) c‸\n\n    Old words", gives: "- Trip\n  1. b\n  2. c‸\n\n    Old words"),
+        Paste(id: "PST-31 one number is no count", start: "a\n\n‸", pasted: "1) b\nc", lands: "a\n\n1) b\nc‸", gives: nil),
+        Paste(id: "PST-31 nor is one that starts later", start: "1. a\n\n‸", pasted: "2) b\n3) c", lands: "1. a\n\n2) b\n3) c‸", gives: nil),
+        Paste(id: "PST-31 numbered titles stay titles", start: "a\n\n‸", pasted: "## 1. Pack\n\nA coat.\n\n## 2. Go", lands: "a\n\n## 1. Pack\n\nA coat.\n\n## 2. Go‸", gives: nil),
+        Paste(id: "PST-31 so do tasks and quotes", start: "a\n\n‸", pasted: "- [ ] 1) b\n- [ ] 2) c\n\n> 1) d\n> 2) e", lands: "a\n\n- [ ] 1) b\n- [ ] 2) c\n\n> 1) d\n> 2) e‸", gives: nil),
+        Paste(id: "PST-31 code is code", start: "a\n\n‸", pasted: "```\n1) b\n2) c\n```", lands: "a\n\n```\n1) b\n2) c\n```‸", gives: nil),
+        Paste(id: "PST-31 after words the first line is theirs", start: "See ‸", pasted: "1) b\n2) c", lands: "See 1) b\n2) c‸", gives: nil),
+        Paste(id: "PST-31 a real list is one already", start: "a\n\n‸", pasted: "1. b\n2. c", lands: "a\n\n1. b\n2. c‸", gives: nil),
+    ]
+
     enum Key: Equatable {
         case enter, lineBreak, backspace, forwardDelete, tab, backtab, numbers
         case type(String)

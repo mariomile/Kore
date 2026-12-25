@@ -206,7 +206,7 @@ enum BlockGaps {
     private static let ownBlock = #"^(?:#{1,6}[ \t]|>|```|~~~|(?:[-*+]|1[.)])[ \t]+\S|([*_])(?:[ \t]*\1){2,}$)"#
 
     /// How many plain lines down an item still counts as theirs, as the
-    /// editors draw it (`MarkdownStyler.lazyDepth`).
+    /// editors draw it (`MarkdownStyler.lazyItem`).
     private static let lazyReach = 30
 
     /// The space that makes an item of what the line starts with (`-`, `1.`,

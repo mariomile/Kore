@@ -61,6 +61,30 @@ final class NoteKeysEditorTests: XCTestCase {
         }
     }
 
+    /// Numbers written in the words of a paste are counted, and one Undo gives
+    /// the words back as they came.
+    func testAPasteCountsTheNumbersInItsWords() throws {
+        let board = NSPasteboard(name: NSPasteboard.Name("kore.tests.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        for row in NoteKeyCase.pastes {
+            let (text, selection) = NoteKeyCase.parse(row.start)
+            let view = try open(text, page: nil)
+            view.clipboard = board
+            board.clearContents()
+            board.setString(row.pasted, forType: .string)
+            view.setSelectedRange(selection)
+            view.paste(nil)
+            XCTAssertEqual(NoteKeyCase.mark(view.string, view.selectedRange()), row.gives ?? row.lands, row.id)
+            RunLoop.main.run(until: Date())
+            if row.gives != nil {
+                view.undoManager?.undo()
+                XCTAssertEqual(view.string, NoteKeyCase.parse(row.lands).text, "\(row.id), one Undo")
+            }
+            view.undoManager?.undo()
+            XCTAssertEqual(view.string, text, "\(row.id), all of it undone")
+        }
+    }
+
     /// ⌘] and ⌘[ on an item are Tab and Shift-Tab.
     func testTheNestShortcutsAreTab() throws {
         let rows = NoteKeyCase.tab.filter { $0.id.hasPrefix("TAB-0") && NoteKeyCase.parse($0.start).selection.length == 0 }

@@ -39,6 +39,26 @@ final class NoteKeysEditorTests: XCTestCase {
         }
     }
 
+    /// Numbers written in the words of a paste are counted, and one Undo gives
+    /// the words back as they came.
+    func testAPasteCountsTheNumbersInItsWords() throws {
+        let harness = EditorHarness("")
+        defer { harness.tearDown() }
+        for row in NoteKeyCase.pastes {
+            let (text, selection) = NoteKeyCase.parse(row.start)
+            try harness.open(text)
+            harness.select(selection)
+            harness.paste(row.pasted)
+            XCTAssertEqual(NoteKeyCase.mark(harness.text, harness.view.selectedRange), row.gives ?? row.lands, row.id)
+            if row.gives != nil {
+                harness.undo()
+                XCTAssertEqual(harness.text, NoteKeyCase.parse(row.lands).text, "\(row.id), one Undo")
+            }
+            harness.undo()
+            XCTAssertEqual(harness.text, text, "\(row.id), all of it undone")
+        }
+    }
+
     private func press(_ key: NoteKeyCase.Key, in harness: EditorHarness) {
         switch key {
         case .enter: harness.ret()

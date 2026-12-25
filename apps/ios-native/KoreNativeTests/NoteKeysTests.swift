@@ -11,6 +11,17 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    func testNumbersWrittenInAPasteAreCounted() {
+        for row in NoteKeyCase.pastes {
+            let (before, selection) = NoteKeyCase.parse(row.start), (text, caret) = NoteKeyCase.parse(row.lands)
+            let note = text as NSString, start = BlockOps.pasteStart(selection, in: before as NSString)
+            let left = BlockOps.pastedNumbers(from: start, to: caret.location, in: note).map { counted in
+                NoteKeyCase.mark(note.replacingCharacters(in: counted.edit.range, with: counted.edit.replacement), NSRange(location: counted.caret, length: 0))
+            }
+            XCTAssertEqual(left, row.gives, row.id)
+        }
+    }
+
     /// The words say which way a line runs, never its marker.
     func testALineRunsTheWayItsWordsDo() {
         for (line, isRightToLeft) in [("عربى", true), ("עברית 12", true), ("- [x] عربى", true), ("### 12 عربى", true), ("> - عربى a", true), ("😀 עברית", true),

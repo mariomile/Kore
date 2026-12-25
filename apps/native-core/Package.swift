@@ -7,6 +7,7 @@ import PackageDescription
 /// Files that only an Apple system can run. They leave this list as their
 /// Apple half moves out of the shared folders.
 let appleOnly = [
+    "EditorCore/HiddenTabs.swift",
     "EditorCore/TableCells.swift",
     "Search/SemanticIndex.swift",
     "Vault/CardFile.swift",

@@ -11,7 +11,8 @@
 #    scroll to their last row, clear of the tab bar, and it takes a tap. Daily:
 #    a long saved post scrolls to its end with "On this day" under its card,
 #    the dots under the days are whole, swipes land on the day beside, a tap
-#    places the caret once, long property values stay on the page.
+#    places the caret once, long property values stay on the page. Every way to
+#    zoom into a block opens it on a long day, and a swipe returns.
 # 3. Perf: no median over its budget in bench/perf-budgets.json
 #    (scripts/perf-gate.sh, bench/instant.md).
 # A pass writes a stamp of the code it checked; any change after it voids it.
@@ -65,12 +66,12 @@ for scheme in light dark; do
   TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \
     "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
     -derivedDataPath build-ui -configuration Release -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
-    -only-testing:KoreNativeUITests/KeptNotesTests \
+    -only-testing:KoreNativeUITests/KeptNotesTests -only-testing:KoreNativeUITests/BlockZoomFlowTests \
     -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \
     -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
     -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage > "$work/screens-$scheme.log" 2>&1 \
     || { grep -E "error|XCTAssert|failed" "$work/screens-$scheme.log" | tail -30; echo "gate: screens $scheme FAILED ($work/screens-$scheme.log)" >&2; exit 1; }
-  grep -q "Executed 11 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "gate: screens $scheme did not run the 11 tests" >&2; exit 1; }
+  grep -q "Executed 16 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "gate: screens $scheme did not run the 16 tests" >&2; exit 1; }
 done
 # 3. Perf: the "Tutto istantaneo" budgets (bench/instant.md): a Release
 #    build (build-perf, incremental) on the synthetic 5k vault.

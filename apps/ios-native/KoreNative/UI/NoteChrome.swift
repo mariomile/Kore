@@ -1247,7 +1247,9 @@ final class NoteTextView: HistoryTextView {
 
     private func holdLanding() {
         guard !going, let (place, length) = landing else { return }
-        guard length > 0, length == textStorage.length, !isScrolling, !isDragging, let top = paragraphTop(place.offset) else { landing = nil; return }
+        // A finger down since before the jump (a swipe back) scrolls nothing.
+        let scrolls = isDragging || isDecelerating || isScrollAnimating
+        guard length > 0, length == textStorage.length, !scrolls, let top = paragraphTop(place.offset) else { landing = nil; return }
         let y = clamped(top - place.y - adjustedContentInset.top)
         guard abs(y - contentOffset.y) > 1 else { return }
         super.setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: false)
@@ -1280,6 +1282,13 @@ final class NoteTextView: HistoryTextView {
             setNeedsLayout()
             layoutIfNeeded()
         }
+    }
+
+    /// Where the reader was before the page showed something else, held while
+    /// the lines above come back to their heights.
+    func goBack(to place: Place) {
+        go(to: place)
+        landing = (place, textStorage.length)
     }
 
     /// Makes the way to `offset` safe to scroll. A screen or two away, the

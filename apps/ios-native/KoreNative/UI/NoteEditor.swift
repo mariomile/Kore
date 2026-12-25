@@ -580,6 +580,7 @@ struct NoteEditor: UIViewRepresentable {
         c.observe(.koreAgentInkChanged) { [weak view] _ in
             view?.chromeChanged()
         }
+        c.blockDrag?.zoom = { [weak c] in c?.styler.zoom }
         // A saved post lifts from anywhere on it, the keyboard up or not: there
         // is no text in it to place the caret in.
         c.blockDrag?.liftsAnywhere = { [weak c, weak view] point in

@@ -82,9 +82,11 @@ enum AgentCLI {
     }
 
     /// Vault-relative paths of every `private: true` note a CLI could open,
-    /// and of the files those notes use (`FileMentions`): deleted ones in `.trash/` and other
-    /// hidden folders too, all but the index and the history, which every
-    /// engine denies whole.
+    /// and of the files those notes use (`FileMentions`): deleted ones in
+    /// `.trash/` and other hidden folders too, all but the index and the
+    /// history, which every engine denies whole. A folder with only such files
+    /// in it is one entry, `assets/`: the list rides in the CLI's launch
+    /// arguments, which macOS caps, and one unreadable note closes every file.
     static func privatePaths(in vault: Vault) -> [String] {
         let root = vault.root.standardizedFileURL
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return [] }
@@ -105,13 +107,27 @@ enum AgentCLI {
         }
         guard !found.isEmpty else { return [] }
         let used = FileMentions(in: texts)
-        return (found + everything.filter { used.names($0.lastPathComponent) && !$0.hasDirectoryPath }.map(path)).sorted()
+        func parent(_ place: String) -> String { String(place[..<(place.lastIndex(of: "/") ?? place.startIndex)]) }
+        // The folders with anything else in them: the root always, for its private note.
+        var closed: [String] = [], mixed: Set<String> = []
+        for url in everything where !url.hasDirectoryPath {
+            if used.names(url.lastPathComponent) { closed.append(url.path); continue }
+            var folder = parent(url.path)
+            while mixed.insert(folder).inserted { folder = parent(folder) }
+        }
+        let entries = Set(closed.map { file in
+            var place = file
+            while !mixed.contains(parent(place)) { place = parent(place) }
+            return place == file ? place : place + "/"
+        })
+        return (found + entries.map { path(URL(fileURLWithPath: $0)) + ($0.hasSuffix("/") ? "/" : "") }).sorted()
     }
 
     /// A private path as deny patterns: itself, and with every glob or
     /// rule character as `?`, so `idea [draft] (v2).md` stays locked too. The
-    /// wide form may lock a sibling, never open one.
+    /// wide form may lock a sibling, never open one. A folder goes with all in it.
     static func denyPatterns(_ path: String) -> [String] {
+        if path.hasSuffix("/") { return denyPatterns(String(path.dropLast())).map { $0 + "/**" } }
         let wide = String(path.map { "[]{}()*?!\\".contains($0) ? "?" : $0 })
         return wide == path ? [path] : [path, wide]
     }

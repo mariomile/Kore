@@ -181,7 +181,7 @@ extension ClaudeCodeEngine {
         guard targets.allSatisfy({ $0 == vault || $0.hasPrefix(vault + "/") }) else { return false }
         // The disk takes a path in any letter case.
         let inside = place.dropFirst(vault.count + 1).lowercased()
-        guard !privatePaths.contains(where: { $0.lowercased() == inside }) else { return false }
+        guard !privatePaths.contains(where: { $0.hasSuffix("/") ? inside.hasPrefix($0.lowercased()) : $0.lowercased() == inside }) else { return false }
         // The list is from the start of the run: the file says how it is now.
         guard !NoteText.isPrivate(at: URL(fileURLWithPath: place)) else { return false }
         guard tool == "Write" || tool == "Edit" else { return true }

@@ -46,8 +46,9 @@ final class PrivateNoteFenceTests: XCTestCase {
         let file = vault.url(for: "Plan.md").path
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
         addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file) }
-        try write("words", to: "assets/any.pdf")
-        XCTAssertEqual(AgentCLI.privatePaths(in: vault), ["Plan.md", "assets/any.pdf"], "it may use any file")
+        try write("# Open\n", to: "Work/Open.md")
+        for file in ["assets/any.pdf", "assets/2026/any.png", "assets/any.pdf.kore.md", "Work/beside.png"] { try write("words", to: file) }
+        XCTAssertEqual(AgentCLI.privatePaths(in: vault), ["Plan.md", "Work/beside.png", "assets/"], "it may use any file: a folder of files is one entry")
     }
 
     func testADeletedPrivateNoteStaysPrivate() throws {
@@ -83,7 +84,7 @@ final class PrivateNoteFenceTests: XCTestCase {
         for file in ["assets/cover.jpg", "assets/scan.pdf", "assets/scan.pdf.kore.md", "assets/due citta\u{300}.png", "assets/shared.png", "audio-memos/memo(1).m4a",
                      "assets/open.png", "assets/open.png.kore.md", "assets/can.pdf", "assets/lonely.png", "assets/R&D.png", "assets/my-plan.png", "assets/L'estate.png", "assets/dell'arco.png", "assets/told.png", "Casa v1.2/open.txt"] { try write("words", to: file) }
         XCTAssertEqual(Set(AgentCLI.privatePaths(in: vault)), [
-            "notes/Plan.md", "assets/cover.jpg", "assets/scan.pdf", "assets/scan.pdf.kore.md", "assets/due citta\u{300}.png", "assets/shared.png", "audio-memos/memo(1).m4a", "assets/R&D.png", "assets/my-plan.png", "assets/L'estate.png", "assets/dell'arco.png", "assets/told.png",
+            "notes/Plan.md", "assets/cover.jpg", "assets/scan.pdf", "assets/scan.pdf.kore.md", "assets/due citta\u{300}.png", "assets/shared.png", "audio-memos/", "assets/R&D.png", "assets/my-plan.png", "assets/L'estate.png", "assets/dell'arco.png", "assets/told.png",
         ])
     }
 }

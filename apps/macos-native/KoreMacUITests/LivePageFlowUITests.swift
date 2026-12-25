@@ -62,7 +62,8 @@ final class LivePageFlowUITests: KoreFlowTestCase {
     /// Asked for in the chat, opened beside it, corrected in words, put back,
     /// and found again by "Ask to change it".
     func testAPageIsMadeAndCorrectedInTheChat() {
-        let app = launch(["-KoreDemoPages", "YES"])
+        // No saved default: another test may have left Apple's model, which makes no pages.
+        let app = launch(["-KoreDemoPages", "YES", "-chat.model", "<>"])
         menu(app, "Chat")
         let field = element(app, "chat.composer")
         XCTAssertTrue(field.waitForExistence(timeout: 15))

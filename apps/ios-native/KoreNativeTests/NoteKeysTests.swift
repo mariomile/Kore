@@ -19,6 +19,15 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// Past what the page draws as a dot, a box or a title, in each kind of line.
+    func testWhereALinesWordsStart() {
+        for marked in ["‸Tide", "- ‸Tide", "\t- ‸Tide", "- [ ] ‸Tide", "12. ‸Tide", "## ‸Tide", "> ‸Tide", "> - ‸Tide", "- ‸", "‸***", "‸",
+                       "> [!note] ‸Tide", "> [!note]- ‸Tide", "> [!tip]‸", "> [!note] Tide\n> ‸Leo", "> Tide\n> ‸[!note] Leo"] {
+            let (text, caret) = NoteKeyCase.parse(marked)
+            XCTAssertEqual(NoteLine(at: caret.location, in: text as NSString).words, caret.location, marked.debugDescription)
+        }
+    }
+
     /// Every pair of blocks, the caret everywhere, every key: no word is lost
     /// or split off its table, and Shift-Tab takes a Tab back.
     func testNoKeyLosesAWord() {

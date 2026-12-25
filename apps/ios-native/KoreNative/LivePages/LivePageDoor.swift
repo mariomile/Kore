@@ -330,8 +330,10 @@ final class LivePageDoor: @unchecked Sendable {
     // MARK: What the page may read
 
     /// Notes an answer may speak of. One that could not be read yet (size -1)
-    /// may be private, so it waits.
+    /// may be private, so it waits; the words kept beside a file are no note,
+    /// and the file may be a private note's.
     static let visible = "n.kind IN ('note', 'daily') AND n.is_private = 0 AND n.size >= 0"
+        + VaultPath.descriptionSuffixes.map { " AND n.path NOT LIKE '%\($0)'" }.joined()
 
     func scopeSQL() throws -> (String, [SQLite.Value]) {
         var parts: [String] = [], values: [SQLite.Value] = []

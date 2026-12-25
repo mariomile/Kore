@@ -318,8 +318,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.textView?.layoutColumn()
     }
 
+    /// A page fills its place. Without an answer here SwiftUI measures it by
+    /// Auto Layout, all the rows under the text included, at every scroll.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
-        guard embedded else { return nil }
+        guard embedded else { return FootTrial.has("keepsize") ? nil : proposal.replacingUnspecifiedDimensions(by: .zero) }
         return CGSize(width: proposal.width ?? 640, height: nsView.intrinsicContentSize.height)
     }
 
@@ -1291,6 +1293,13 @@ struct ColumnFrame<Content: View>: View {
     var body: some View { content.frame(width: column.width, alignment: .topLeading).frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading) }
 }
 
+extension NSView {
+    /// How tall a section over or under the text wants to be. The hosting view
+    /// answers for its content; `fittingSize` asks Auto Layout, which first
+    /// walks every view in it, and a long list of backlinks has hundreds.
+    var sectionHeight: CGFloat { FootTrial.has("keepfit") ? fittingSize.height : max(0, intrinsicContentSize.height) }
+}
+
 final class ColumnHost<Content: View>: NSHostingView<Content> {
     var onResize: (() -> Void)?
     /// Lays the page out at once when this height is a fold's (`PageFold`).
@@ -1307,7 +1316,7 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
     /// a frame that no longer fits the content asks for a new layout too.
     override func layout() {
         super.layout()
-        guard abs(fittingSize.height - frame.height) > 0.5 else { return }
+        guard abs(sectionHeight - frame.height) > 0.5 else { return }
         if landsFold?() != true { resizeSoon() }
     }
 

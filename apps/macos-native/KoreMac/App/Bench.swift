@@ -668,6 +668,11 @@ struct Bench {
         }
         Self.printMain(await Self.finish(sampler), label: "backlinks expand")
         if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {
+            for (name, section) in [("header", text.header), ("properties", text.titleAccessory), ("footer", text.footer)] {
+                guard let section else { continue }
+                print("[kore-check] \(name) frame \(section.frame.height) fitting \(section.fittingSize.height) intrinsic \(section.intrinsicContentSize.height)")
+            }
+            print("[kore-check] reading \(text.readingOffset ?? -1) asked \(text.characterIndexForInsertion(at: NSPoint(x: text.visibleRect.midX, y: text.visibleRect.minY + text.visibleRect.height / 3)))")
             let scrolled = profiled ? Self.startSample(seconds: 6) : nil
             await scrollPasses(scroll, metric: "backlinkHubScrollFrame", step: 120, turn: true)
             await finish(scrolled, "hub scroll")

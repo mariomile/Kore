@@ -106,27 +106,28 @@ jobs:
             for _ in $(seq 1 240); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
             kill $(cat app.pid) 2>/dev/null || true
           }
-          variants="all nosense field noshape nogeo old norows"
+          variants="cure now keepsize keepread keepfit curefield cureold"
           for round in 1 2 3; do
             trial base "$base_app"
-            for name in $variants; do trial "$name" "$head_app" -KoreFootTrial "$name"; done
+            for name in $variants; do case $name in now) words=keepsize,keepread,keepfit ;; curefield) words=field ;; cureold) words=old ;; *) words=$name ;; esac; trial "$name" "$head_app" -KoreFootTrial "$words"; done
             variants=$(echo $variants | tr ' ' '\n' | tail -r | tr '\n' ' ')
           done
           python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import glob, json, statistics
-          names = ["base", "all", "nosense", "field", "noshape", "nogeo", "old", "norows"]
+          names = ["base", "now", "cure", "keepsize", "keepread", "keepfit", "curefield", "cureold"]
           runs = {n: [json.load(open(f))["metrics"] for f in sorted(glob.glob(f"ab/{n}/run-*.json"))] for n in names}
           print("| metric | " + " | ".join(names) + " |"); print("|---" * (len(names) + 1) + "|")
-          for metric in sorted(runs["all"][0]):
+          for metric in sorted(runs["cure"][0]):
               cells = []
               for n in names:
                   each = [statistics.median(r[metric]["values"]) for r in runs[n] if metric in r]
                   cells.append(f"{statistics.median(each):.1f} ({' '.join(f'{v:.0f}' for v in each)})" if each else "")
               print(f"| {metric} | " + " | ".join(cells) + " |")
           PY
-          for name in all base; do
-            if [ $name = base ]; then app=$base_app; else app=$head_app; fi
-            ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile-$name.json" -KoreBenchFocus hub -KoreBenchProfile YES \
+          grep -h kore-check ab/*/run-1.log || true
+          for name in cure field; do
+            app=$head_app
+            ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile-$name.json" -KoreBenchFocus hub -KoreBenchProfile YES -KoreFootTrial "$name" \
                 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > "ab/profile-$name.log" 2>&1 & echo $! > app.pid )
             for _ in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
             kill $(cat app.pid) 2>/dev/null || true

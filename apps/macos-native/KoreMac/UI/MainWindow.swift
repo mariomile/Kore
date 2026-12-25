@@ -417,6 +417,11 @@ private struct KeptPages: NSViewRepresentable {
         return area
     }
 
+    /// The pages fill the card (`MacEditor.sizeThatFits` says what it saves).
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: PaneArea, context: Context) -> CGSize? {
+        FootTrial.has("keepsize") ? nil : proposal.replacingUnspecifiedDimensions(by: .zero)
+    }
+
     func updateNSView(_ container: PaneArea, context: Context) {
         container.column = column
         container.look = look

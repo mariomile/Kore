@@ -11,6 +11,10 @@ final class BlockZoomTests: XCTestCase {
         override func location(in view: UIView?) -> CGPoint { point }
     }
 
+    private final class Touch: UIEvent {
+        override var type: UIEvent.EventType { .touches }
+    }
+
     /// Eighty topics, each with lines nested under it.
     private static let day = (1...80).map { n in
         """
@@ -28,8 +32,15 @@ final class BlockZoomTests: XCTestCase {
         let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0), path: "daily/2026-12-24.md")
         _ = h.view.resignFirstResponder()
         h.view.setContentOffset(CGPoint(x: 0, y: down - h.view.adjustedContentInset.top), animated: false)
-        EditorHarness.spin(0.2)
+        settle(h)
         return h
+    }
+
+    /// The page as it is drawn on screen. TextKit finds every point at the
+    /// note's end between a change of focus and the next touch.
+    private func settle(_ h: EditorHarness) {
+        EditorHarness.spin(0.2)
+        h.view.layOutShown()
     }
 
     private func at(_ h: EditorHarness, _ words: String) -> Int { (h.text as NSString).range(of: words).location }
@@ -51,14 +62,15 @@ final class BlockZoomTests: XCTestCase {
         return CGPoint(x: first.minX - MarkdownStyler.lineHeight / 2, y: first.midY)
     }
 
-    /// The tap as UIKit gives it: asked first, then acted on. False when the
-    /// editor leaves it to the text view, which places the caret.
+    /// The tap as UIKit gives it: the finger lands, the editor is asked, then
+    /// acts. False when it leaves the tap to the text view, for the caret.
     private func tap(_ h: EditorHarness, _ point: CGPoint) -> Bool {
         let tap = FakeTap()
         tap.point = point
+        _ = h.view.hitTest(point, with: Touch())
         guard h.coordinator.gestureRecognizerShouldBegin(tap) else { return false }
         h.coordinator.tapped(tap)
-        EditorHarness.spin(0.2)
+        settle(h)
         return true
     }
 
@@ -134,7 +146,7 @@ final class BlockZoomTests: XCTestCase {
         let h = reading("+ Folded point\n  - Its child\n    - Its leaf\n- Other\n")
         defer { h.tearDown() }
         h.coordinator.zoomBlock(at: 0)
-        EditorHarness.spin(0.1)
+        settle(h)
         XCTAssertTrue(tap(h, marker(h, "Its child")), "a level down")
         XCTAssertFalse(isHidden(h, "Its child"), "not a blank page")
         XCTAssertFalse(isHidden(h, "Its leaf"))

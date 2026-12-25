@@ -68,9 +68,9 @@ final class FoldArrowTests: XCTestCase {
         let box = CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale).integral
         guard let part = picture.cropping(to: box) else { return nil }
         let width = part.width, height = part.height
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        guard let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         context.draw(part, in: CGRect(x: 0, y: 0, width: width, height: height))
         let rows = (0..<height).filter { row in
             (0..<width * 4).contains { abs(Int(pixels[row * width * 4 + $0]) - Int(pixels[$0])) > 60 }

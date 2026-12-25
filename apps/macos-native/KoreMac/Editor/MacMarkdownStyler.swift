@@ -248,13 +248,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // The list item over it keeps more room for it.
         if let card = EditorSyntax.xCard(text, lines) {
             range = NSUnionRange(range, card.item)
-            var above = card.item.location
-            while above > 0 {
-                let line = text.paragraphRange(for: NSRange(location: above - 1, length: 0))
-                above = line.location
-                guard BlockGaps.isBlank(text, line) else { break }
-            }
-            range = NSUnionRange(range, NSRange(location: above, length: 0))
+            if card.item.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: card.item.location - 1, length: 0))) }
         }
         // A table's columns are as wide as its widest cells: its rows restyle
         // together, also when the edit made them a table or ended it.
@@ -1590,15 +1584,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private static let quoteMark = try! NSRegularExpression(pattern: #"^[ \t]*> ?"#)
 
     /// The room after a list item: the list's own, or a block's when an X
-    /// post's card comes next, which stands as far off as under any words.
+    /// post's card is the very next line, which stands as far off as under
+    /// any words. An empty line between has its own room: were the post
+    /// counted over it, a letter typed there would move the post.
     private func gap(afterItem line: NSRange, in text: NSString) -> CGFloat {
-        var next = NSMaxRange(line)
-        while next < text.length {
-            let below = text.lineRange(for: NSRange(location: next, length: 0))
-            guard BlockGaps.isBlank(text, below) else { return EditorSyntax.xCard(text, below, walks: xWalks) == nil ? itemGap : blockGap }
-            next = NSMaxRange(below)
-        }
-        return itemGap
+        let next = NSMaxRange(line)
+        guard next < text.length else { return itemGap }
+        let below = text.lineRange(for: NSRange(location: next, length: 0))
+        return EditorSyntax.xCard(text, below, walks: xWalks) == nil ? itemGap : blockGap
     }
 
     /// A line of an X post card (the iPhone's styleCardLine): no bullet, the

@@ -70,7 +70,6 @@ import XCTest
             return card.frame.minY - view.textContainerOrigin.y - first.typographicBounds.maxY
         }
         XCTAssertEqual(try room("- An item"), try room("Words"), accuracy: 1)
-        XCTAssertEqual(try room("- An item\n"), try room("Words\n"), accuracy: 1, "with an empty line between")
     }
 
     private func range(_ needle: String, in view: MacNoteTextView) -> NSRange { (view.string as NSString).range(of: needle) }

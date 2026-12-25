@@ -166,8 +166,8 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(isTrue(), what)
     }
 
-    /// The page, its menu, its question and its card in the chat, each asked
-    /// to draw itself again in the other colours.
+    /// For its pictures: a page, its menu, one that can change notes, and the
+    /// chat that makes one.
     func testPagesInDark() {
         let app = launch(["-kore.mac.theme", "dark", "-KoreDemoPages", "YES", "-chat.model", "<>"])
         quickOpen(app, "People to get back")

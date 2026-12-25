@@ -372,6 +372,21 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
 /// The note's text view: TextKit 2, the Kore reading column centred in the
 /// page, clicks on links and checkboxes, Kore's Markdown shortcuts.
 final class MacNoteTextView: NSTextView {
+    /// Its text, kept here: a layout manager does not hold the content it lays out.
+    private var ownContent: NSTextContentStorage?
+
+    /// A note's text view, on a layout that can hide the selection.
+    static func make() -> MacNoteTextView {
+        let content = NSTextContentStorage(), manager = NoteLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        manager.textContainer = container
+        content.addTextLayoutManager(manager)
+        let view = MacNoteTextView(frame: .zero, textContainer: container)
+        view.ownContent = content
+        return view
+    }
+
     /// The laid-out frame of the line starting at `range`, in this view.
     func firstRectForLine(_ range: NSRange) -> NSRect? {
         guard let layout = textLayoutManager, let content = layout.textContentManager,

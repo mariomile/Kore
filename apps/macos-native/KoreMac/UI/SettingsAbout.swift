@@ -10,7 +10,7 @@ struct AboutSettings: View {
 
     var body: some View {
         identity
-        SettingsSection("Updates", footer: "Your notes stay plain files in your folder. Private notes never go to Kore Cloud or to an AI.") {
+        SettingsSection("Updates", footer: "Your notes stay plain files in your folder. The text of private notes never goes to Kore Cloud or to an AI.") {
             SettingsSwitch("Install updates automatically",
                            Updates.shared.available ? nil : "This build doesn’t update itself. Install the signed DMG from the Kore releases page.",
                            isOn: $autoUpdate)

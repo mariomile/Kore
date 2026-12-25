@@ -31,7 +31,7 @@ import XCTest
         let styler = MacMarkdownStyler()
         styler.titleFromFirstHeading = false
         styler.imageURL = { [folder] in folder?.appendingPathComponent($0) }
-        let view = MacNoteTextView(usingTextLayoutManager: true)
+        let view = MacNoteTextView.make()
         view.frame = NSRect(x: 0, y: 0, width: 700, height: 900)
         view.isRichText = false
         view.allowsUndo = true
@@ -51,6 +51,27 @@ import XCTest
         return view
     }
 
+    /// The card of the post that says `words`, and the bottom of its last line of letters.
+    private func card(_ words: String, in view: MacNoteTextView) throws -> (frame: NSRect, letters: CGFloat) {
+        let text = view.string as NSString, at = text.range(of: words).location
+        let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
+        let place = try XCTUnwrap(content.location(content.documentRange.location, offsetBy: text.lineRange(for: NSRange(location: at, length: 0)).location))
+        let fragment = try XCTUnwrap(manager.textLayoutFragment(for: place)), line = try XCTUnwrap(fragment.ownLines.last)
+        let frame = try XCTUnwrap(PostBlock.at(at, in: text).flatMap { view.postCard($0) })
+        return (frame, fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y + line.typographicBounds.maxY)
+    }
+
+    /// A list's items stand close; a card under one keeps the room it has under words.
+    func testACardStandsAsFarUnderAListItemAsUnderWords() throws {
+        func room(_ above: String) throws -> CGFloat {
+            let view = try editor(above + "\n" + Self.ada + "\n\nBelow\n"), card = try card("First words", in: view)
+            let manager = try XCTUnwrap(view.textLayoutManager)
+            let first = try XCTUnwrap(manager.textLayoutFragment(for: manager.documentRange.location)?.ownLines.last)
+            return card.frame.minY - view.textContainerOrigin.y - first.typographicBounds.maxY
+        }
+        XCTAssertEqual(try room("- An item"), try room("Words"), accuracy: 1)
+    }
+
     private func range(_ needle: String, in view: MacNoteTextView) -> NSRange { (view.string as NSString).range(of: needle) }
 
     private func press(_ view: MacNoteTextView, at point: NSPoint, movedBy distance: CGFloat = 0) throws {
@@ -60,6 +81,35 @@ import XCTest
         }
         view.mouseDown(with: try event(.leftMouseDown, point))
         view.mouseUp(with: try event(.leftMouseUp, NSPoint(x: point.x, y: point.y + distance)))
+    }
+
+    /// Without the keyboard AppKit paints a selection grey, through the card
+    /// of a selected post. The test's window never has the keyboard.
+    func testASelectedPostHasNoHighlightWithoutTheKeyboard() throws {
+        let view = try editor(), post = try card("First words", in: view).frame
+        let inCard = NSRect(x: post.minX + MacBlock.postPad, y: post.minY + MacBlock.postPad, width: post.width - 2 * MacBlock.postPad, height: post.height - 2 * MacBlock.postPad)
+        let below = (view.string as NSString).range(of: "Below")
+        let word = try XCTUnwrap(view.window).convertFromScreen(view.firstRect(forCharacterRange: below, actualRange: nil))
+        let underBelow = view.convert(word, from: nil)
+        let plainCard = try picture(of: inCard, in: view), plainWord = try picture(of: underBelow, in: view)
+
+        let text = view.string as NSString
+        view.setSelectedRange(try XCTUnwrap(PostBlock.at(text.range(of: "First words").location, in: text)).range)
+        view.showBlockSelection([])
+        XCTAssertNotNil(view.selectedPost)
+        XCTAssertEqual(try picture(of: inCard, in: view), plainCard, "nothing shows through the card")
+
+        view.setSelectedRange(below)
+        view.showBlockSelection([])
+        XCTAssertNotEqual(try picture(of: underBelow, in: view), plainWord, "selected words show their highlight again")
+    }
+
+    private func picture(of rect: NSRect, in view: NSView) throws -> Data {
+        view.needsDisplay = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        let map = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: rect))
+        view.cacheDisplay(in: rect, to: map)
+        return try XCTUnwrap(map.tiffRepresentation)
     }
 
     /// Asked again, the text names the same posts: VoiceOver sits on one of them.

@@ -98,7 +98,7 @@ struct KoreCloudSection: View {
         }
     }
 
-    private static let promise = "Private notes never go to Kore Cloud."
+    private static let promise = "The text of private notes never goes to Kore Cloud. Their pictures and files do, for your own devices only."
 
     @ViewBuilder private var problemRow: some View {
         if let problem { SettingsProblem(problem) }

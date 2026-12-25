@@ -50,6 +50,7 @@ extension MacNoteTextView {
     /// selects what it puts back, and a card with the caret in it turns to its
     /// code. Called in the edit's own undo group.
     func keepingCaret(_ edit: () -> Void) {
+        if UserDefaults.standard.bool(forKey: "KoreNoUndoCure") { return edit() }
         restoreOnUndo(selectedRange())
         edit()
         restoreOnUndo(selectedRange())

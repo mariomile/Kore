@@ -132,6 +132,10 @@ for theme in ("light", "dark"):
 (root / "Seawall title.md").write_text("# Seawall title\n\nHarbour.\n")
 (root / "Seawall items.md").write_text("# Seawall items\n\n- one\n- two")
 (root / "Seawall box.md").write_text("# Seawall box\n\n- [ ] Seawall task\n\nHarbour.")
+(root / "Tidemark return.md").write_text("# Tidemark return\n\nHarbour.\n")
+(root / "Tidemark title.md").write_text("# Tidemark title\n\nHarbour.\n")
+(root / "Tidemark items.md").write_text("# Tidemark items\n\n- one\n- two")
+(root / "Tidemark box.md").write_text("# Tidemark box\n\n- [ ] Tidemark task\n\nHarbour.")
 (root / "Historyflow Two.md").write_text("# Historyflow Two\n\nOrchard line.\n")
 # Undo of words typed under a task (GapFlowUITests): the task is the note's last line, and done.
 (root / "Undoflow.md").write_text("# Undoflow\n\nQuay line.\n\n- [x] Undoflow task\n")

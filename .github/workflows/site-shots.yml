@@ -11,6 +11,9 @@ on:
       parts:
         description: '[mac], [iphone], or both'
         default: '[mac] [iphone]'
+      iphone:
+        description: The commit of the released iPhone app
+        required: true
   push:
     branches: [claude/project-thread-wvt2ee]
     paths: ['scripts/site-shots/**', '.github/workflows/site-shots.yml']
@@ -20,8 +23,8 @@ concurrency:
 permissions:
   contents: read
 env:
-  # iPhone 0.3.52, as uploaded: its branch already holds the next version.
-  IPHONE_REF: 957b3d800ef6ed3661079c7b51130b88cd9e0c76
+  # On a push: iPhone 0.3.52, as uploaded.
+  IPHONE_REF: ${{ inputs.iphone || '957b3d800ef6ed3661079c7b51130b88cd9e0c76' }}
   PARTS: ${{ inputs.parts || github.event.head_commit.message }}
 jobs:
   shots:

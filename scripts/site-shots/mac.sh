@@ -68,5 +68,5 @@ done
 # Last, because it changes the vault: a card taken to the next lane.
 start dark
 drive click "sidebar.type.project"; sleep 2; drive click "type.view.board"; sleep 1; drive park; sleep 2
-film board-drag 8; drive drag "Winter guide" "Done"; wait $camera; shot dragged
+film board-drag 12; drive drag "Winter guide" "Done"; wait $camera; shot dragged
 kill $pid; kill $screen

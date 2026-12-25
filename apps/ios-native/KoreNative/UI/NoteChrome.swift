@@ -890,7 +890,7 @@ final class NoteTextView: HistoryTextView {
             // A first row as tall as a picture has its middle at its top.
             let head = first.typographicBounds
             let firstMidY = first.lettersDrop.map { head.midY + $0 } ?? head.minY + AgentInkMark.side / 2
-            found = (box, firstMidY + origin.y, last.typographicBounds.midY + (last.lettersDrop ?? 0) + origin.y, end + origin.x)
+            found = (box, firstMidY + origin.y, last.lettersMidY + origin.y, end + origin.x)
             return false
         }
         return found

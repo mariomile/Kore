@@ -2534,7 +2534,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// X's logo on that byline, the button that opens the post.
     var logoButton: CGRect? { bylineFrame.flatMap { byline?.logoButton(in: $0) } }
 
-    /// The heading's fold chevron, just after its last word.
+    /// The fold chevron, just after the last word and level with its letters.
     var foldFrame: CGRect? {
         guard fold != nil, let line = ownLines.last else { return nil }
         let text = line.attributedString.string as NSString
@@ -2544,7 +2544,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         let bounds = line.typographicBounds
         let x = bounds.minX + line.locationForCharacter(at: end).x + Tokens.space2
         let size: CGFloat = 24
-        return CGRect(x: x, y: bounds.midY - size / 2, width: size, height: size)
+        return CGRect(x: x, y: line.lettersMidY - size / 2, width: size, height: size)
     }
 
     /// The folded heading's key when `point` is on its chevron (a 44pt target).

@@ -236,7 +236,6 @@ struct CloudClient: Sendable {
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
-        config.waitsForConnectivity = false
         config.urlCache = nil
         return URLSession(configuration: config)
     }()

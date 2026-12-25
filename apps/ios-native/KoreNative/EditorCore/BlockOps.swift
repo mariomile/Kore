@@ -583,18 +583,4 @@ enum BlockOps {
             return turned(block, into: "\(places[block.location] ?? 1). ", keepIndent: true, in: text)
         }
     }
-
-    /// `renumbered` for every list the blocks starting at `starts` (in text order) are in.
-    static func renumbered(around starts: [Int], in text: NSString) -> [(range: NSRange, number: String)] {
-        let fences = BlockModel.fences(in: text)
-        var edits: [Int: (range: NSRange, number: String)] = [:]
-        // Where the item before ends: one right under it is in its list, counted already.
-        var end: Int?
-        for start in starts {
-            let line = text.lineRange(for: NSRange(location: start, length: 0))
-            if start != end { for edit in renumbered(around: start, in: text) { edits[edit.range.location] = edit } }
-            end = BlockModel.isItem(text.substring(with: line)) ? NSMaxRange(BlockModel.block(at: line, in: text, fences: fences)) : nil
-        }
-        return edits.values.sorted { $0.range.location < $1.range.location }
-    }
 }

@@ -23,6 +23,7 @@ the app.
 - A selected post stays clean when another app is in front, and one under a list item has its room.
 - Settings says exactly what Kore Cloud gets of a private note: its pictures and files, never its text.
 - Words written while another device moves the same note go with it, instead of staying in a copy at the old name.
+- Notes deleted on one device and edited on another keep every line and reach all your devices.
 
 ## 0.2.55 (2026-12-25)
 

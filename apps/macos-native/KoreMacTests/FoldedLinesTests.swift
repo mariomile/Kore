@@ -90,6 +90,7 @@ import XCTest
         for (before, key, line) in [
             ("+ Tide|\n\t- Kelp\n\t- Foam\n- Reef", down, "- Reef"), ("+ Tide|\n\t- Kelp\n\t- Foam\n- Reef", right, "- Reef"),
             ("+ Tide\n\t- Kelp\n\t- Foam\n- Re|ef", up, "+ Tide"), ("+ Tide\n\t- Kelp\n\t- Foam\n|- Reef", left, "+ Tide"),
+            ("+ Tide\n\t- Kelp\n\t- Foam\n- |Reef", left, "+ Tide"),
             ("+ Tide\n\t- Kelp\n\nRe|ef", up, "+ Tide"), ("+ Tide|\n\t- Kelp", down, "+ Tide"), ("+ Tide|\n\t- Kelp", right, "+ Tide"),
         ] {
             let view = try await editor(before), step = "\(key) on \(before.debugDescription)"

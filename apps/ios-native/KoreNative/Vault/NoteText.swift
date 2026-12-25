@@ -68,6 +68,31 @@ enum NoteText {
     /// so only the on-device model may read it (Kore's chat rule).
     static func isPrivate(_ text: String) -> Bool { NoteFrontmatter(text).isPrivate }
 
+    /// Whether the note in `file` is private as it is on the disk now. One
+    /// that can't be read counts as private; nothing there, or a folder, does not.
+    static func isPrivate(at file: URL) -> Bool {
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue else { return false }
+        return (try? frontmatterHead(of: file)).map(isPrivate) ?? true
+    }
+
+    /// The note in `file` as far as its frontmatter goes, however long that
+    /// is: all of it when the frontmatter never closes, empty without one.
+    static func frontmatterHead(of file: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var head = Data()
+        while let more = try handle.read(upToCount: max(headLength, head.count)), !more.isEmpty {
+            head.append(more)
+            guard head.starts(with: "---".utf8) else { return "" }
+            // Whole lines only: a line cut short may look like the closing fence.
+            guard let end = head.lastIndex(of: 10) else { continue }
+            let lines = String(decoding: head[...end], as: UTF8.self)
+            if NoteFrontmatter.split(lines) != nil { return lines }
+        }
+        return String(decoding: head, as: UTF8.self)
+    }
+
     /// Sets `key: value` in the frontmatter (nil removes it), keeping every
     /// other line exactly as written. A note without frontmatter gets one;
     /// a frontmatter left empty goes away.

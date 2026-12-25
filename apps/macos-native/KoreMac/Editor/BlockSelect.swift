@@ -88,17 +88,29 @@ extension EditorSession {
         case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
             guard blockMode else { return false }
             let step = command == #selector(NSResponder.insertTab(_:)) ? 1 : -1
-            if step > 0, !BlockModel.canIndent(text.lineRange(for: NSRange(location: sel.location, length: 0)), in: text) { NSSound.beep(); return true }
-            view.undoManager?.beginUndoGrouping()
-            let deltas = nest(sel, by: step)
-            view.undoManager?.endUndoGrouping()
-            let gained = deltas.reduce(0, +)
-            blockMode = true
-            view.setSelectedRange(NSRange(location: sel.location, length: max(0, sel.length + gained)))
+            nestSelectedBlocks(by: step)
             return true
         default:
             return false
         }
+    }
+
+    /// Tab and ⇧Tab, ⌘] and ⌘[ on selected blocks: every item among them moves
+    /// a step with what is under it, words stay, as on the iPhone. One undo
+    /// step, and they stay selected; a beep when nothing can move.
+    func nestSelectedBlocks(by step: Int) {
+        guard let view = textView, view.isEditable else { return }
+        let text = view.string as NSString, blocks = selectedBlocks()
+        let zoomed = styler.zoomedItem(in: text)
+        var moving = BlockOps.movable(blocks, by: step, in: text, fences: styler.fences) { zoomed?.lead(of: $0, in: text) ?? 0 }
+        // One item alone nests only under one above it.
+        if step > 0, blocks.count == 1, moving == blocks,
+           !BlockModel.canIndent(text.lineRange(for: NSRange(location: blocks[0].location, length: 0)), in: text) { moving = [] }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        guard let kept = nest(moving, by: step, keeping: view.selectedRange()) else { NSSound.beep(); return }
+        blockMode = true
+        view.setSelectedRange(kept)
     }
 
     /// ⌥⇧↑↓ on selected blocks: they move together past the block above or

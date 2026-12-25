@@ -81,21 +81,26 @@ enum AgentCLI {
         return path.isEmpty || !FileManager.default.isExecutableFile(atPath: path) ? nil : path
     }
 
-    /// Vault-relative paths of every `private: true` note, read from each
-    /// note's head (frontmatter only).
+    /// Vault-relative paths of every `private: true` note a CLI could open:
+    /// deleted ones in `.trash/` and other hidden folders too, all but the
+    /// index and the history, which every engine denies whole.
     static func privatePaths(in vault: Vault) -> [String] {
         let root = vault.root.standardizedFileURL
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil,
-                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
-        var out: [String] = []
-        for case let url as URL in walker where url.pathExtension == "md" {
-            guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
-            let head = String(decoding: (try? handle.read(upToCount: 2048)) ?? Data(), as: UTF8.self)
-            try? handle.close()
-            guard head.hasPrefix("---"), NoteText.isPrivate(head) else { continue }
-            out.append(String(url.standardizedFileURL.path.dropFirst(root.path.count + 1)))
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return [] }
+        var notes: [URL] = []
+        for case let url as URL in walker {
+            if walker.level == 1, [".kore", ".git"].contains(url.lastPathComponent) { walker.skipDescendants(); continue }
+            if url.pathExtension.lowercased() == "md" { notes.append(url) }
         }
-        return out
+        // The question waits for this: the files are read side by side.
+        var found: [String] = []
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: notes.count) { i in
+            guard NoteText.isPrivate(at: notes[i]) else { return }
+            let path = String(notes[i].standardizedFileURL.path.dropFirst(root.path.count + 1))
+            lock.lock(); found.append(path); lock.unlock()
+        }
+        return found.sorted()
     }
 
     /// A private note's path as deny patterns: itself, and with every glob or

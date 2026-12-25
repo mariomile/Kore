@@ -54,15 +54,9 @@ extension EditorSession {
         guard !lines.isEmpty else { return false }
         if case .nest(let step) = key {
             guard lines.contains(where: { ListItem.parse(text.substring(with: $0)) != nil }) else { return false }
-            // On one item it is Tab: what is under the item moves with it.
-            guard sel.length > 0 else { return view.press(step > 0 ? .tab : .backtab) }
-            view.undoManager?.beginUndoGrouping()
-            let deltas = nest(NSUnionRange(lines[0], lines[lines.count - 1]), by: step)
-            view.undoManager?.endUndoGrouping()
-            let first = deltas.first ?? 0, total = deltas.reduce(0, +)
-            let start = max(lines[0].location, sel.location + first)
-            view.setSelectedRange(NSRange(location: start, length: max(0, sel.length + total - (start - sel.location))))
-            return true
+            guard !blockMode else { nestSelectedBlocks(by: step); return true }
+            // It is Tab: what is under each item moves with it.
+            return view.press(step > 0 ? .tab : .backtab)
         }
         // Lines with words take the marker, or every one loses it when all
         // had it already; a lone line toggles even when empty.

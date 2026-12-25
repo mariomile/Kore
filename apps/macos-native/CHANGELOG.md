@@ -9,6 +9,18 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.55 (2026-12-25)
+
+> What you type goes where you see the caret
+
+### Fixed
+- The chat's agents no longer see a private note as public when its properties are long, or when it is in the trash.
+- Words typed after moving with the arrows go inside the task, list, heading or quote, never before its marker.
+- Tab and Shift-Tab move every item of a long selection one step together, with one Undo.
+- A note picked in Quick Open is ready to type in, with no click first.
+- The slash menu never stands on the words you type.
+- Zooming into a block inside a folded one shows it.
+
 ## 0.2.54 (2026-12-25)
 
 > See who wrote what, without the colour

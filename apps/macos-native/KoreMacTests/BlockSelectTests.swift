@@ -22,7 +22,8 @@ final class BlockSelectTests: XCTestCase {
     private let note = "# Title\n\nOne\n\nTwo\n\nThree\n\nFour\n"
 
     /// The note in an editor, `words` selected as blocks.
-    private func editor(selecting words: String) throws -> (EditorSession, MacNoteTextView) {
+    private func editor(_ note: String? = nil, selecting words: String) throws -> (EditorSession, MacNoteTextView) {
+        let note = note ?? self.note
         let vault = Vault(root: root)
         try note.write(to: vault.url(for: "Note.md"), atomically: true, encoding: .utf8)
         let session = EditorSession(path: "Note.md", vault: vault)
@@ -48,6 +49,48 @@ final class BlockSelectTests: XCTestCase {
         let (_, view) = try editor(selecting: "Four\n")
         view.deleteForward(nil)
         XCTAssertEqual(view.string, "# Title\n\nOne\n\nTwo\n\nThree\n")
+    }
+
+    private let list = "# Title\n\nWords\n\n- one\n  - under\n- two\n\n## Then\n\n1. three\n2. four\n"
+    private let nested = "# Title\n\nWords\n\n  - one\n    - under\n  - two\n\n## Then\n\n  1. three\n  2. four\n"
+
+    /// Words, a heading and two lists: Tab, or ⌘], moves every item, whatever
+    /// the selection starts with, and it all stays selected.
+    func testEverySelectedItemNestsTogether() throws {
+        let keys: [(String, (EditorSession, MacNoteTextView, Int) -> Void)] = [
+            ("Tab", { _, view, step in view.doCommand(by: step > 0 ? #selector(NSResponder.insertTab(_:)) : #selector(NSResponder.insertBacktab(_:))) }),
+            ("⌘]", { session, _, step in XCTAssertTrue(session.run(.nest(step))) }),
+        ]
+        for (name, press) in keys {
+            let picks: [(String, String?)] = [("blocks", String(list.dropFirst("# Title\n\n".count))), ("⌘A", nil)]
+            for (pick, words) in picks {
+                let (session, view) = try editor(list, selecting: words ?? "Words\n")
+                if words == nil { view.selectAll(nil) }
+                let start = view.selectedRange().location
+                press(session, view, 1)
+                XCTAssertEqual(view.string, nested, "\(name) on \(pick)")
+                XCTAssertEqual(view.selectedRange().location, start, "\(name) on \(pick)")
+                XCTAssertGreaterThanOrEqual(NSMaxRange(view.selectedRange()), (nested as NSString).length - 1, "\(name) on \(pick): all of it stays selected")
+                view.undoManager?.undo()
+                XCTAssertEqual(view.string, list, "\(name) on \(pick): one undo step")
+                view.undoManager?.redo()
+                view.setSelectedRange(NSRange(location: start, length: (nested as NSString).length - start))
+                press(session, view, -1)
+                XCTAssertEqual(view.string, list, "\(name) on \(pick), and back")
+                editors?.close()
+            }
+        }
+    }
+
+    /// An item alone nests only under one above it; words alone never do.
+    func testBlocksWithNoLevelStay() throws {
+        for words in ["Words\n", "- one\n  - under\n"] {
+            let (_, view) = try editor(list.replacingOccurrences(of: "Words\n\n", with: words == "Words\n" ? "Words\n\n## Now\n\n" : "Words\n\n"), selecting: words)
+            let before = view.string
+            view.doCommand(by: #selector(NSResponder.insertTab(_:)))
+            XCTAssertEqual(view.string, before, words)
+            editors?.close()
+        }
     }
 
     func testSelectedBlocksMovePastTheEmptyLineBesideThem() throws {

@@ -187,8 +187,10 @@ final class NoteTextView: HistoryTextView {
     /// The keyboard's bar, which the note takes with the caret.
     var takeBar: (() -> UIView?)?
 
+    /// The page's own views around the text, whose buttons take their taps.
+    private var pageViews: [UIView] { [header, belowTitle, footer, zoomBar].compactMap { $0 } }
     /// What takes touches in this view beside its text.
-    private var overText: [UIView] { [header, belowTitle, footer, zoomBar].compactMap { $0 } + (laidOver ?? []) }
+    private var overText: [UIView] { pageViews + (laidOver ?? []) }
     /// The agents' marks and the shade an open one brings. Optional, as every
     /// stored property here (`ticks`).
     var laidOver: [UIView]?
@@ -1470,12 +1472,12 @@ final class NoteTextView: HistoryTextView {
         layout.textViewportLayoutController.layoutViewport()
     }
 
-    /// Taps on the header and footer belong to their buttons, not the text.
+    /// Taps on the page's own views belong to their buttons, not the text.
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         if g !== panGestureRecognizer {
             let point = g.location(in: self)
-            if header?.frame.contains(point) == true && !isHeaderFoot(point) || footer?.frame.contains(point) == true { return false }
-            if postWords?.contains(point) == true || webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
+            if !isHeaderFoot(point), pageViews.contains(where: { !$0.isHidden && $0.frame.contains(point) }) { return false }
+            if postWords?.contains(point) == true || webEmbeds?.contains(point) == true { return false }
             if laidOver?.contains(where: { $0.point(inside: convert(point, to: $0), with: nil) }) == true { return false }
         }
         return super.gestureRecognizerShouldBegin(g)

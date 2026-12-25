@@ -28,6 +28,27 @@ final class NotePageStackTests: XCTestCase {
         harness.view.layoutIfNeeded()
     }
 
+    private final class PlacedTap: UITapGestureRecognizer {
+        var place = CGPoint.zero
+        override func location(in view: UIView?) -> CGPoint { place }
+    }
+
+    /// The text's own taps never compete with a button of the page: the
+    /// properties under the title as the header and the footer.
+    func testATapOnThePropertiesIsNotTheTexts() throws {
+        let view = page("\(Self.fields)# Harbour plan\n\nThe boats leave at nine.\n").view
+        let tap = PlacedTap()
+        for (name, part) in [("header", view.header), ("properties", view.belowTitle), ("footer", view.footer)] {
+            let frame = try XCTUnwrap(part).frame
+            guard frame.height > 0 else { continue }
+            tap.place = CGPoint(x: frame.midX, y: frame.midY)
+            XCTAssertFalse(view.gestureRecognizerShouldBegin(tap), "a tap on the \(name) is its own")
+        }
+        let panel = try XCTUnwrap(view.belowTitle)
+        XCTAssertFalse(panel.isHidden)
+        XCTAssertGreaterThan(panel.frame.height, 0)
+    }
+
     /// The title's lines and the text's on the page, the frontmatter left out.
     private func lines(_ harness: EditorHarness) throws -> (title: [CGRect], text: [CGRect]) {
         let view = harness.view

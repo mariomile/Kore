@@ -41,6 +41,10 @@ struct KoreCommands: Commands {
             }
             .keyboardShortcut("w")
             .accessibilityIdentifier("menu.closeTab")
+            // Kore's own, always on these keys: macOS writes its Close anew each
+            // time the menu opens, so a name and a key given to it don't last.
+            Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
         }
         // Tauri's bindings (lib/shortcuts.ts): ⌘T Tasks, ⌘J Chat, ⇧⌘\\ the
         // context panel, ⌃Tab between tabs. ⇧⌘G stays Find Previous.
@@ -147,50 +151,5 @@ extension PaneTree.Side {
         case .bottom: .downArrow
         }
         return KeyboardShortcut(arrow, modifiers: [.command, .option])
-    }
-}
-
-/// macOS adds its own Close to the File menu, on ⌘W. It closes the window, as
-/// in every app with tabs: ⇧⌘W, and a name that says so.
-@MainActor
-enum WindowCloseItem {
-    private static var watchers: [NSObjectProtocol] = []
-    private static var isDue = false
-
-    /// macOS makes the item when it likes, and SwiftUI writes over it as the
-    /// menus change: it is put right each time.
-    static func install() {
-        let changes = [NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification, NSWindow.didBecomeKeyNotification]
-        watchers = changes.map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
-                guard Thread.isMainThread else { return }
-                MainActor.assumeIsolated { renameSoon() }
-            }
-        }
-        renameAll()
-    }
-
-    /// Once AppKit is done: it tells of a changed key while it holds the lock
-    /// of all the menus' keys, and a key set from there waits for that lock
-    /// for good.
-    private static func renameSoon() {
-        guard !isDue else { return }
-        isDue = true
-        DispatchQueue.main.async {
-            isDue = false
-            renameAll()
-        }
-    }
-
-    private static func renameAll() {
-        NSApp.mainMenu?.items.compactMap(\.submenu).forEach(rename)
-    }
-
-    /// Kore's own item has ⌘W, so macOS may leave its Close with no key.
-    static func rename(in menu: NSMenu) {
-        guard let item = menu.items.first(where: { $0.action == #selector(NSWindow.performClose(_:)) }) else { return }
-        if item.title != "Close Window" { item.title = "Close Window" }
-        if item.keyEquivalent != "w" { item.keyEquivalent = "w" }
-        if item.keyEquivalentModifierMask != [.command, .shift] { item.keyEquivalentModifierMask = [.command, .shift] }
     }
 }

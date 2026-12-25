@@ -73,7 +73,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = Updates.shared
-        WindowCloseItem.install()
         NSApp.servicesProvider = services
         NSUpdateDynamicServices()
         QuickEntry.shared.registerHotKey()

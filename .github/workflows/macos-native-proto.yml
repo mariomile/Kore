@@ -22,6 +22,7 @@ on:
       [
         'apps/macos-native/**',
         'apps/ios-native/KoreNative/**',
+        'apps/ios-native/KoreNativeTests/**',
         'scripts/native-ci-plan.mjs',
         'scripts/native-ci-since.sh',
         '.github/workflows/macos-native-proto.yml',
@@ -45,10 +46,11 @@ on:
 
 # The owner branch tests its pushes in groups: the run under way ends, and the
 # newest push waits for it. [dmg] pushes share a group of their own: only a
-# newer [dmg] replaces the run a release waits for. On a feature branch the
-# newest run is the only one that matters.
+# newer [dmg] replaces the run a release waits for. Full passes by hand queue
+# apart too, or a push would replace the one that waits. On a feature branch
+# the newest run is the only one that matters.
 concurrency:
-  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || '' }}
+  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || inputs.full && '-full' || '' }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' || contains(github.event.head_commit.message, '[dmg]') }}
 
 permissions:
@@ -62,6 +64,9 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     outputs:
       owed: ${{ steps.flows.outputs.owed }}
       full: ${{ steps.flows.outputs.full }}
@@ -128,7 +133,8 @@ jobs:
     needs: plan
     if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 120 || 90 }}
+    # A push on the owner branch owes the flows of every merge since its last green one.
+    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 120 || 90 }}
     defaults:
       run:
         working-directory: apps/macos-native
@@ -214,9 +220,9 @@ jobs:
           for i in $(seq 1 360); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
           ls -la shots || true
-      # Mario 2026-12-18: no Native release without end-to-end flows on the
-      # real app. XCUITest drives the built app over the CI vault with mouse
-      # and keys; its screenshots join the log below.
+      # No Native release without end-to-end flows on the real app. XCUITest
+      # drives the built app over the CI vault with mouse and keys; its
+      # screenshots join the log below.
       - name: The flows' own notes
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ci/seed-flows.py "$PWD/ci-vault"

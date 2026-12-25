@@ -114,8 +114,8 @@ final class SelectionDisplay {
 
     /// `drawn` is the top-left of the tint UIKit shows, `words` the top-left
     /// of the selected words' first line, `caret` where the caret stands at
-    /// the selection's start, all in the text view's coordinates; the
-    /// probe's frame is the words' first line on screen.
+    /// the selection's start, all in the text view's coordinates, `length`
+    /// how many characters it holds; the probe's frame is the words' first line on screen.
     private func report(_ range: UITextRange) {
         guard let view else { return }
         let words = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1 }.first ?? view.caretRect(for: range.start)
@@ -128,7 +128,8 @@ final class SelectionDisplay {
         if probe.superview !== view { view.addSubview(probe) }
         probe.frame = words
         let caret = view.caretRect(for: range.start)
-        probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f caret=%.1f,%.1f", words.minX, words.minY, caret.minX, caret.minY)
+        probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f caret=%.1f,%.1f length=%d", words.minX, words.minY, caret.minX, caret.minY,
+                                                                                    view.offset(from: range.start, to: range.end))
     }
 }
 

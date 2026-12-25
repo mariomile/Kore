@@ -132,6 +132,11 @@ class KoreFlowTestCase: XCTestCase {
         screen.name = "menu-\(title.replacingOccurrences(of: " ", with: "-").lowercased())"
         screen.lifetime = .keepAlways
         add(screen)
+        pickOpenByKeys(app, title)
+    }
+
+    /// Picks from an open menu with the keyboard alone.
+    func pickOpenByKeys(_ app: XCUIApplication, _ title: String) {
         // The first word only: a space picks the selected item at once.
         app.typeText(String(title.lowercased().prefix { $0 != " " }))
         app.typeKey(.return, modifierFlags: [])

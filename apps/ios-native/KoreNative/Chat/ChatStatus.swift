@@ -70,19 +70,33 @@ struct ChatProgress: Equatable, Sendable {
     private var lastTool = ChatNow.thinking
     /// How many tools have begun: tells the line one it hasn't said yet.
     private(set) var begun = 0
+    /// Calls the line knows from `calling`, still to begin.
+    private var called: [String] = []
 
     mutating func take(_ event: ChatEvent) {
         switch event {
         case .reasoning, .ended: now = .thinking
         // An empty piece opens a block; its words are still to come.
         case .text(let words): if !words.isEmpty { now = .writing }
+        case .calling(let tool):
+            say(tool, notes: [])
+            called.append(tool)
         case .began(let tool, let notes):
-            now = .using(tool, notes: notes)
-            lastTool = now
-            begun += 1
-        case .again: now = .reconnecting
+            let known = called.firstIndex(of: tool).map { called.remove(at: $0) } != nil
+            // A call said while it was written is said again only by its note.
+            if known, notes.isEmpty { now = .using(tool, notes: []) } else { say(tool, notes: notes) }
+        case .again:
+            now = .reconnecting
+            // A call cut short is written anew.
+            called = []
         case .activity, .wrote, .checkpoint: break
         }
+    }
+
+    private mutating func say(_ tool: String, notes: [String]) {
+        now = .using(tool, notes: notes)
+        lastTool = now
+        begun += 1
     }
 
     /// What the line says next, having said the tools up to `said`.

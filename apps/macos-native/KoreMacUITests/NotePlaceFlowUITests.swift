@@ -69,7 +69,47 @@ final class NotePlaceFlowUITests: KoreFlowTestCase {
         shot(app, "place-long-end")
     }
 
+    /// The page's own width follows the pointer here, many steps in one pull:
+    /// neither the sidebar nor a split does that.
+    func testALongNoteStaysAtItsLineWhileTheWindowsEdgeIsPulled() {
+        let app = launch()
+        open(app, "Placeflow long", showing: "Tide line 1 ")
+        for _ in 1...8 { app.scrollViews["page.scroll"].firstMatch.scroll(byDeltaX: 0, deltaY: -300) }
+        sleep(1)
+        shot(app, "place-edge-start")
+        expectPlaceKept(app, "one page")
+        menu(app, "Split Right")
+        sleep(1)
+        expectPlaceKept(app, "in a split")
+        shot(app, "place-edge-split")
+    }
+
+    /// Narrower and back to the same width, twice: the text above is as long
+    /// as it was, so the page is where it was only if its line was kept.
+    private func expectPlaceKept(_ app: XCUIApplication, _ step: String) {
+        let window = app.windows.firstMatch, text = editor(app, "Tide line 1 ")
+        let wide = window.frame.width, start = text.frame.minY
+        for turn in 1...2 {
+            pullEdge(of: window, to: 780)
+            print("[e2e] window's edge, \(step), \(turn): \(wide) to \(window.frame.width), page at \(text.frame.minY) from \(start)")
+            XCTAssertLessThan(window.frame.width, wide - 100, "the window is narrower")
+            XCTAssertLessThan(text.frame.minY, start - 100, "\(step): narrower, the text above is longer and the page goes down with it")
+            shot(app, "place-edge-narrow-\(step.filter(\.isLetter))-\(turn)")
+            pullEdge(of: window, to: wide)
+            print("[e2e] window's edge, \(step), \(turn), back: \(window.frame.width), page at \(text.frame.minY)")
+            XCTAssertEqual(window.frame.width, wide, accuracy: 2, "the window is as wide as before")
+            XCTAssertEqual(text.frame.minY, start, accuracy: 30, "\(step): the page is back at its line")
+        }
+    }
+
     // MARK: Steps
+
+    private func pullEdge(of window: XCUIElement, to width: CGFloat) {
+        let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.6)).withOffset(CGVector(dx: -1, dy: 0))
+        let there = edge.withOffset(CGVector(dx: width - window.frame.width, dy: 0))
+        edge.press(forDuration: 0.3, thenDragTo: there, withVelocity: 400, thenHoldForDuration: 0.5)
+        sleep(1)
+    }
 
     private func editor(_ app: XCUIApplication, _ words: String) -> XCUIElement {
         app.textViews.matching(NSPredicate(format: "value CONTAINS %@", words)).firstMatch

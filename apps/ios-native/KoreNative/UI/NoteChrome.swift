@@ -1079,7 +1079,14 @@ final class NoteTextView: HistoryTextView {
             near = nearScreen(range)
         }
         let rects = overCells(fromFirstLetters(SelectionDisplay.onCaretEdges(super.selectionRects(for: near), start: start, end: end), start: start), for: near)
-        return withFarEnds(seamless(rects), of: range, near: near, start: start, end: end)
+        let given = withFarEnds(seamless(rects), of: range, near: near, start: start, end: end)
+        if SelectionDisplay.isTested {
+            let whole = selectedTextRange.map { characters(of: $0) } ?? NSRange()
+            func text(_ rects: [UITextSelectionRect]) -> String { rects.prefix(5).map { String(format: "%.4f+%.4f>%.4f", $0.rect.minY, $0.rect.height, $0.rect.maxY) }.joined(separator: " ") }
+            Self.asked.append("asked \(characters(of: range)) selected \(whole) of \(textStorage.length) near \(characters(of: near)) raw \(text(super.selectionRects(for: near))) GIVEN \(given.count): \(text(given))")
+            if Self.asked.count > 14 { Self.asked.removeFirst() }
+        }
+        return given
     }
 
     /// Where a finger last came down on the text itself, and when.

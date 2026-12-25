@@ -34,6 +34,10 @@ final class MovedPagesTests: XCTestCase {
         XCTAssertTrue(isOver)
     }
 
+    private func editors(in view: UIView) -> [NoteTextView] {
+        (view as? NoteTextView).map { [$0] } ?? view.subviews.flatMap { editors(in: $0) }
+    }
+
     private func read(_ path: String, in harness: EditorHarness) -> String? { try? harness.vault.read(path) }
 
     func testWordsNotSavedYetGoWithTheNote() throws {
@@ -88,9 +92,18 @@ final class MovedPagesTests: XCTestCase {
         first.insertText("!")
 
         place.path = new
+        let deadline = Date().addingTimeInterval(5)
+        var pages: [NoteTextView] = []
+        repeat {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            EditorHarness.spin(0.05)
+            pages = editors(in: host.view)
+        } while !pages.contains { $0 !== first } && Date() < deadline
+        // The first may still be leaving: what counts is the page that came.
+        let view = try XCTUnwrap(pages.first { $0 !== first }, "no other page: \(pages.count) here, the first has the keyboard: \(first.isFirstResponder)")
         EditorHarness.spin(0.5)
-        let view = try XCTUnwrap(EditorHarness.find(in: host.view))
-        XCTAssertFalse(view === first, "another page")
+        XCTAssertEqual(editors(in: host.view).count, 1, "the first page is gone")
         XCTAssertEqual(view.textStorage.string, "# Case\n\none two!\n\nlast")
         XCTAssertEqual(view.selectedRange, NSRange(location: 16, length: 0))
         XCTAssertTrue(view.isFirstResponder, "the keyboard stays")

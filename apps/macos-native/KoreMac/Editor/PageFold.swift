@@ -129,12 +129,10 @@ extension MacNoteTextView {
         }
         foldStart = nil
         placeEmbedsNow()
-        // The lines' views go to their new places in the view's layout pass,
-        // and a new one, as the line under the title gets, has its layer on
-        // the page once drawn: before that there is nothing to set moving.
+        // The lines' views go to their new places in the view's layout pass:
+        // until it has run there is nothing there to set moving.
         needsLayout = true
         layoutSubtreeIfNeeded()
-        displayIfNeeded()
 
         if abs(moved) > 0.5 {
             if start.isInSight { travel(moved) }
@@ -169,9 +167,18 @@ extension MacNoteTextView {
         // Its mask does the clipping while it moves, rows on their way out included.
         pane.clipsToBounds = false
         foldMotion.run(moved, on: self, below: foldEdge, section: pane, fixed: [header, titleAccessory, zoomBar],
-                       still: MacTokens.reduceMotion) { [weak self] in
+                       fresh: freshViews(in: self).filter { $0.convert($0.bounds, to: self).minY >= foldEdge - 0.5 }, still: MacTokens.reduceMotion) { [weak self] in
             self?.titleAccessory?.clipsToBounds = true
             self?.foldReach = 0
+        }
+    }
+
+    /// The views made in this turn, as the line under the title gets at every
+    /// fold: AppKit puts their layers on the page only with the next frame.
+    private func freshViews(in parent: NSView) -> [NSView] {
+        parent.subviews.flatMap { view -> [NSView] in
+            guard let layer = view.layer else { return [] }
+            return layer.superlayer == nil ? [view] : freshViews(in: view)
         }
     }
 }

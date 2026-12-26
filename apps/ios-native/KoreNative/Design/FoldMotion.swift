@@ -32,13 +32,14 @@ extension FoldPlace {
     ///   - moved: how far down the page the text below the section went.
     ///   - page: the text view, and in it the section's new `edge`.
     ///   - fixed: the pieces of the page that stay where they are.
+    ///   - fresh: views below the edge whose layers are not on the page yet.
     ///   - leaving: a picture of lines on their way out, taken as they stood:
     ///     it has this fold's movement alone.
     ///   - still: Reduce Motion. The text is in its place at once, and the
     ///     rows that go fade behind the mask.
     ///   - done: once everything is at rest.
     func run(_ moved: CGFloat, on page: FoldView, below edge: CGFloat, section: FoldView, fixed: [FoldView?],
-             leaving: FoldView? = nil, still: Bool, done: @escaping @MainActor () -> Void = {}) {
+             fresh: [FoldView] = [], leaving: FoldView? = nil, still: Bool, done: @escaping @MainActor () -> Void = {}) {
         guard let root = page.drawn, let shown = section.drawn else { return }
         let mask = shown.mask ?? CALayer()
         // Tall enough to cover the section's top wherever the edge is, wide
@@ -59,7 +60,7 @@ extension FoldPlace {
             settled = mask.settle("position.y", from: back, spring)
             leaving?.drawn?.settle("position.y", from: back, spring)
             let staying = (fixed + [leaving]).compactMap { $0?.drawn }
-            for piece in Self.pieces(of: root, below: edge, on: page, staying: staying) { piece.settle(with: mask) }
+            for piece in Self.pieces(of: root, below: edge, on: page, staying: staying) + fresh.compactMap(\.drawn) { piece.settle(with: mask) }
         }
         turn += 1
         let last = turn
@@ -119,7 +120,10 @@ extension CALayer {
     /// One made while the others were on their way joins them where they are.
     func settle(with lead: CALayer) {
         for key in lead.settleKeys where animation(forKey: key) == nil {
-            if let move = lead.animation(forKey: key) { add(move, forKey: key) }
+            guard let move = lead.animation(forKey: key)?.copy() as? CAAnimation else { continue }
+            // A layer that joins the page a frame later starts no later for it.
+            if superlayer == nil, move.beginTime == 0 { move.beginTime = CACurrentMediaTime() }
+            add(move, forKey: key)
         }
     }
 

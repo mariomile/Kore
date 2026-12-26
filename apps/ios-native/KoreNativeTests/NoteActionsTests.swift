@@ -374,8 +374,8 @@ final class NotePageExportTests: XCTestCase {
     }
 
     func testTheFileName() {
-        XCTAssertEqual(SentFile.name("Q1/Q2: plan", ending: "html"), "Q1-Q2- plan.html")
-        XCTAssertEqual(SentFile.name(" ", ending: "html"), "note.html")
+        XCTAssertEqual(RichText.pageFileName("Q1/Q2: plan"), "Q1-Q2- plan.html")
+        XCTAssertEqual(RichText.pageFileName(" "), "note.html")
     }
 }
 

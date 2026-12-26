@@ -64,8 +64,6 @@ final class VaultStore {
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
-    /// The vault's live pages, by the name each gives itself.
-    @ObservationIgnored let pages: LivePageShelf
     /// The fields the person hid from the notes' properties.
     var hiddenFields = HiddenNoteFields()
     /// When this device last opened each note (Tauri's `kore.noteOpens`):
@@ -97,14 +95,13 @@ final class VaultStore {
     /// looks at the whole vault.
     @ObservationIgnored var onLocalChange: (@MainActor ([String]?) -> Void)?
 
-    /// What another device or app took from its path, or may have: the Mac's
-    /// open pages follow what moved and leave what is gone.
+    /// What another device or app took from its path, or may have: the open
+    /// pages follow what moved, and on the Mac leave what is gone.
     @ObservationIgnored var onTakenAway: (@MainActor ([Departure]) -> Void)?
 
     init(vault: Vault, id: String) {
         self.vault = vault
         vaultID = id
-        pages = LivePageShelf(root: vault.root, vault: id)
         let stored = Self.opensDefaults.dictionary(forKey: opensKey) as? [String: Double] ?? [:]
         opens = stored.mapValues { Date(timeIntervalSince1970: $0) }
     }
@@ -347,7 +344,7 @@ final class VaultStore {
 
     /// A write made here to `path`: the open editor and the lists pick it up
     /// the way they pick up a Shortcut's write.
-    func wrote(_ path: String) {
+    private func wrote(_ path: String) {
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChanged(path)
     }
@@ -637,6 +634,22 @@ final class VaultStore {
         NotificationCenter.default.post(name: .koreRetireEditor, object: path, userInfo: ["revive": true])
     }
 
+    /// Another device moved notes. The words being typed in one reach its new
+    /// path first; then its pages go on there (`fileMoves`). A page whose words
+    /// can't be written stays: it is the only place that has them.
+    func follow(_ left: [Departure]) async {
+        let vault = self.vault
+        for departure in left {
+            guard let new = departure.movedTo, Vault.present(vault.url(for: new)) else { continue }
+            moving.append(departure.path)
+            defer { moved(departure.path) }
+            NotificationCenter.default.post(name: .koreNoteMoved, object: departure)
+            guard await NoteWrites.shared.settled(vault.url(for: new)), vault.root == self.vault.root else { continue }
+            fileMoves.append((departure.path, new))
+            revision += 1
+        }
+    }
+
     /// Renames a note, and the links to it. Returns its new summary.
     /// `oldTitle` is the title it had, when a new one names the file.
     func rename(_ note: NoteSummary, to title: String, oldTitle: String? = nil) async throws -> NoteSummary {
@@ -747,7 +760,7 @@ final class VaultStore {
         if opens.keys.contains(where: { $0.hasPrefix(prefix) }) {
             saveOpens(Dictionary(opens.map { key, at in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, at) }, uniquingKeysWith: max))
         }
-        if pins.contains(where: { $0.kind != .type && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
+        if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
         revision += 1
         onLocalChange?(nil)
         let gone = prefix

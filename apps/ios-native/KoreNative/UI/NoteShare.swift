@@ -20,17 +20,12 @@ enum NoteShare {
         show([SharedWords(text: text(note, in: vault), subject: name(note))])
     }
 
-    /// The share sheet over whatever is on screen; `closed` once it is gone,
-    /// true when something was done with them.
-    @MainActor static func show(_ items: [Any], closed: ((Bool) -> Void)? = nil) {
+    /// The share sheet over whatever is on screen.
+    @MainActor static func show(_ items: [Any]) {
         var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
         while let next = top?.presentedViewController { top = next }
-        guard let top else { closed?(false); return }
+        guard let top else { return }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        if let closed { sheet.completionWithItemsHandler = { activity, wasDone, _, _ in
-            // An app put away without sending leaves the sheet up.
-            if wasDone || activity == nil { closed(wasDone) }
-        } }
         // An iPad hangs the sheet from a place on the page.
         sheet.popoverPresentationController?.sourceView = top.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)

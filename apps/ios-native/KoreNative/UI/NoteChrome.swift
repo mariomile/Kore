@@ -360,7 +360,10 @@ final class NoteTextView: HistoryTextView {
     /// the end of the room below the text (its tail and the footer), which
     /// on a short page with the keyboard up scrolled every line out of view.
     override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
-        guard !going else { return }
+        ScrollProbe.log("asked_rect \(Int(rect.minY))-\(Int(rect.maxY)) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
+        // The keyboard goes as the app is left and comes back as it is opened,
+        // and both times UIKit asks for the caret: the page stays where it is read.
+        guard !going, UIApplication.shared.applicationState == .active else { return }
         // The scroll that goes with the place UIKit wanted (`selectedTextRange`
         // below): the end of the note, however far from the line tapped.
         if holdsCaret, let caret = selectedTextRange?.end {
@@ -878,6 +881,15 @@ final class NoteTextView: HistoryTextView {
         var found: (CGRect, CGFloat, CGFloat, CGFloat)?
         manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
             let origin = CGPoint(x: fragment.layoutFragmentFrame.minX + textContainerInset.left, y: (top ?? fragment.layoutFragmentFrame.minY) + textContainerInset.top)
+            if let row = fragment as? MarkerFragment, let cells = row.card?.cells, let corner = row.cellsOrigin {
+                // A table's row drawn in cells: their words, not its folded line.
+                let boxes = cells.letterRects(of: NSRange(location: 0, length: range.length)).map { $0.offsetBy(dx: origin.x + corner.x, dy: origin.y + corner.y) }
+                // A row with no words still has its room: a table can start with an empty header.
+                let room = CGRect(x: origin.x + corner.x, y: origin.y + corner.y, width: 0, height: cells.height)
+                let first = boxes.first ?? room, last = boxes.last ?? room
+                found = (boxes.dropFirst().reduce(first) { $0.union($1) }, first.midY, last.midY, last.maxX)
+                return false
+            }
             let rows = fragment.ownLines
             guard let first = rows.first, let last = rows.last else { return false }
             let end = (fragment as? MarkerFragment)?.foldFrame?.maxX ?? last.typographicBounds.maxX
@@ -885,7 +897,7 @@ final class NoteTextView: HistoryTextView {
             // A first row as tall as a picture has its middle at its top.
             let head = first.typographicBounds
             let firstMidY = first.lettersDrop.map { head.midY + $0 } ?? head.minY + AgentInkMark.side / 2
-            found = (box, firstMidY + origin.y, last.typographicBounds.midY + (last.lettersDrop ?? 0) + origin.y, end + origin.x)
+            found = (box, firstMidY + origin.y, last.lettersMidY + origin.y, end + origin.x)
             return false
         }
         return found
@@ -1078,17 +1090,30 @@ final class NoteTextView: HistoryTextView {
         return withFarEnds(seamless(rects), of: range, near: near, start: start, end: end)
     }
 
-    /// Where a finger last came down on the text itself, and when.
+    /// Where a finger last came down on the text itself, and when; nil once
+    /// a hardware key was pressed.
     private var touch: (point: CGPoint, time: CFTimeInterval)?
 
     /// The place the tap under way puts the caret, as UIKit does: the end of
     /// the word under it (its start, on its first letter), else the closest
     /// place to it.
     private func tapPosition() -> UITextPosition? {
-        guard let touch, CACurrentMediaTime() - touch.time < 0.6, let closest = closestPosition(to: touch.point) else { return nil }
+        guard let touch, CACurrentMediaTime() - touch.time < 0.6, let found = closestPosition(to: touch.point) else { return nil }
+        let closest = outOfMarker(found) ?? found
         guard let word = tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.forward))
             ?? tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.backward)) else { return closest }
         return offset(from: word.start, to: closest) <= 1 ? word.start : word.end
+    }
+
+    /// The first of the line's words when `place` is in a marker out of sight
+    /// before them, where no finger puts the caret, as on the Mac: a letter
+    /// written before the hidden `# ` of a title makes it plain text. Nil
+    /// elsewhere; the caret's own line shows its marker, text like any other.
+    private func outOfMarker(_ place: UITextPosition) -> UITextPosition? {
+        let at = offset(from: beginningOfDocument, to: place)
+        let line = NoteLine(at: at, in: textStorage.string as NSString), start = line.range.location
+        guard at < line.words, isHidden(NSRange(location: start, length: line.words - start)) else { return nil }
+        return position(from: beginningOfDocument, offset: line.words)
     }
 
     /// The note took the focus and no finger came down since. Once focused,
@@ -1117,6 +1142,7 @@ final class NoteTextView: HistoryTextView {
     /// So do a hardware keyboard's.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         holdsCaret = false
+        touch = nil
         super.pressesBegan(presses, with: event)
     }
 
@@ -1132,7 +1158,13 @@ final class NoteTextView: HistoryTextView {
     override var selectedTextRange: UITextRange? {
         get { super.selectedTextRange }
         set {
-            if let newValue, newValue.isEmpty, holdsCaret { return }
+            if let newValue, newValue.isEmpty {
+                if holdsCaret { return }
+                if touch != nil, let words = outOfMarker(newValue.start) {
+                    super.selectedTextRange = textRange(from: words, to: words)
+                    return
+                }
+            }
             super.selectedTextRange = newValue
         }
     }
@@ -1162,6 +1194,7 @@ final class NoteTextView: HistoryTextView {
         }
         updateCaret()
         followOutline()
+        if became { selectionDisplay.cameBack() }
         return became
     }
 
@@ -1191,6 +1224,7 @@ final class NoteTextView: HistoryTextView {
     /// (a list carried on with Return, a removed marker) skip UIKit's own
     /// caret scrolling, which also measures before the new line is laid out.
     func revealCaret(afterResize: Bool = false) {
+        ScrollProbe.log("asked_caret resize=\(afterResize) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
         setNeedsLayout()
         layoutIfNeeded()
         guard let end = selectedTextRange?.end else { return }
@@ -1349,6 +1383,7 @@ final class NoteTextView: HistoryTextView {
     /// UIKit's own works the place out before it has laid the text there
     /// out, and stopped a line or more short far down a long note.
     override func scrollRangeToVisible(_ range: NSRange) {
+        ScrollProbe.log("asked_range \(range) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
         let there = goNear(range.location)
         guard let start = position(from: beginningOfDocument, offset: range.location),
               let end = position(from: start, offset: range.length) else { return }

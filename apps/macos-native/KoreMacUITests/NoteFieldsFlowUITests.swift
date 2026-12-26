@@ -48,6 +48,52 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         shot(app, "fold-open-again")
     }
 
+    /// The properties open and close, and the title over them stays: one named
+    /// by its file, one written in the note. Screenshots all along the way.
+    func testTheTitleStaysStillWhileThePropertiesFold() throws {
+        for theme in ["light", "dark"] {
+            for note in ["Fields flow", "Harbour plan \(theme)"] {
+                let app = launch(["-KoreFullMotion", "YES", "-kore.mac.theme", theme])
+                quickOpen(app, note)
+                let hide = app.buttons["Hide properties"].firstMatch, show = app.buttons["Show properties"].firstMatch
+                XCTAssertTrue(hide.waitForExistence(timeout: 30), "\(note): the panel is open")
+                hide.click()
+                XCTAssertTrue(show.waitForExistence(timeout: 5), "\(note): the folded panel is one line")
+                sleep(1)
+                // The title's first words, on the line over the panel: short of
+                // the caret, which stands after the last one.
+                let window = app.windows.firstMatch, place = show.frame, origin = window.frame.origin
+                let strip = CGRect(x: place.minX - origin.x, y: place.minY - origin.y - 40, width: 100, height: 38)
+                let rest = try pixels(of: window, in: strip)
+                XCTAssertGreaterThan(Set(rest).count, 8, "\(note): the title shows")
+                // An odd number of clicks: the note is left open, as it was,
+                // since the next launch remembers.
+                for turn in 1...5 {
+                    (turn % 2 == 1 ? show : hide).click()
+                    for frame in 1...5 {
+                        let moved = zip(try pixels(of: window, in: strip), rest).count { abs(Int($0) - Int($1)) > 40 }
+                        XCTAssertLessThan(moved, rest.count / 200, "\(note) \(theme), click \(turn), frame \(frame): the title is as it was")
+                        if frame == 1, turn <= 2 { shot(app, "title-still-\(theme)-\(note.prefix(6))-\(turn)") }
+                    }
+                    sleep(1)
+                }
+                app.terminate()
+            }
+        }
+    }
+
+    /// What `window` shows in `area`, as bytes.
+    private func pixels(of window: XCUIElement, in area: CGRect) throws -> [UInt8] {
+        let image = try XCTUnwrap(window.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let scale = CGFloat(image.width) / window.frame.width
+        let cut = try XCTUnwrap(image.cropping(to: area.applying(CGAffineTransform(scaleX: scale, y: scale)).integral))
+        var bytes = [UInt8](repeating: 0, count: cut.width * cut.height)
+        let context = try XCTUnwrap(CGContext(data: &bytes, width: cut.width, height: cut.height, bitsPerComponent: 8, bytesPerRow: cut.width,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height))
+        return bytes
+    }
+
     /// A field's name menu hides it from every note: it folds with the empty
     /// one behind "2 empty or hidden", and Show in notes brings it back.
     func testAFieldHidesFromNotesAndShowsAgain() {

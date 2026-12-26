@@ -37,7 +37,7 @@ enum NoteUndo {
             switch self {
             case .addedTo: "you added to it since"
             case .madeAgain: "you made it again since"
-            case .deletedSince: "you moved or deleted it since"
+            case .deletedSince: "you deleted it since"
             case .conflicted: "it holds two versions to settle first"
             case .failed: "its file couldn\u{2019}t be read or saved"
             }

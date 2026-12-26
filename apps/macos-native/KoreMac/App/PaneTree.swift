@@ -6,14 +6,14 @@ import Foundation
 /// like). Leaves are panes; an inner node lays its children side by side
 /// (`row`) or stacked (`column`), each taking its share of `sizes` (fractions
 /// summing to 1). Every operation is pure.
-indirect enum PaneTree: Equatable {
+indirect enum PaneTree: Equatable, Codable {
     case pane(UUID)
     case split(id: UUID, axis: Axis, children: [PaneTree], sizes: [CGFloat])
 
-    enum Axis: Equatable { case row, column }
+    enum Axis: Equatable, Codable { case row, column }
 
     /// Where a new pane lands next to an existing one.
-    enum Side: Equatable {
+    enum Side: Equatable, CaseIterable {
         case left, right, top, bottom
         var axis: Axis { self == .left || self == .right ? .row : .column }
         var before: Bool { self == .left || self == .top }
@@ -29,6 +29,20 @@ indirect enum PaneTree: Equatable {
         /// The length the split's children share, gaps left out.
         let length: CGFloat
         let sizes: [CGFloat]
+
+        /// The one-point line along its middle, where a look draws one, in the
+        /// whole tree's `bounds`. An end that stops at another gap runs on to
+        /// that gap's own line: the two touch, and neither covers the other.
+        func line(in bounds: CGRect) -> CGRect {
+            let row = axis == .row
+            let near = (((row ? rect.width : rect.height) - 1) / 2).rounded(.down)
+            let far = (row ? rect.width : rect.height) - near - 1
+            var start = row ? rect.minY : rect.minX, end = row ? rect.maxY : rect.maxX
+            if start > (row ? bounds.minY : bounds.minX) { start -= far }
+            if end < (row ? bounds.maxY : bounds.maxX) { end += near }
+            return row ? CGRect(x: rect.minX + near, y: start, width: 1, height: end - start)
+                       : CGRect(x: start, y: rect.minY + near, width: end - start, height: 1)
+        }
     }
 
     var id: UUID {
@@ -181,14 +195,16 @@ indirect enum PaneTree: Equatable {
     }
 
     /// The pane beside `id` toward `side`: of those whose near edge meets this
-    /// pane's far edge, the one sharing most of it. Nil at the border.
-    /// Boxes are in the unit square, y growing downward.
+    /// pane's far edge, the one sharing most of it, the first in reading order
+    /// when several share as much. Nil at the border. Boxes are in a square
+    /// wide enough that whole points tell thin shares apart, y growing downward.
     func neighbour(of id: UUID, toward side: Side) -> UUID? {
-        let boxes = rects(in: CGRect(x: 0, y: 0, width: 1, height: 1), gap: 0)
+        let boxes = rects(in: CGRect(x: 0, y: 0, width: 100_000, height: 100_000), gap: 0)
         guard let from = boxes[id] else { return nil }
-        let epsilon: CGFloat = 1e-6
+        let epsilon: CGFloat = 0.5
         var best: (id: UUID, overlap: CGFloat)?
-        for (other, box) in boxes where other != id {
+        for other in leaves where other != id {
+            guard let box = boxes[other] else { continue }
             let touches: Bool
             let overlap: CGFloat
             switch side {

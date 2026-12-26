@@ -1,12 +1,6 @@
 import Foundation
 import Observation
 
-/// GitHub sync on this iPhone (backup-controller.ts, mobile settings): the
-/// repository the vault syncs with, the cycle that keeps both in step while the
-/// app is open, and connecting and disconnecting. Nothing syncs until the user
-/// connects GitHub. Edits go up ten seconds after the last keystroke (the
-/// Tauri iPhone's quiet period), and the app pulls on return and every two
-/// minutes while it is in the foreground.
 /// What the connect wizard needs from whatever keeps the vault on GitHub:
 /// the iPhone's API sync (GitHubSync), the Mac's git backup.
 @MainActor
@@ -18,6 +12,12 @@ protocol GitHubConnecting: AnyObject {
     func connectExisting(_ ref: GitHubRepoRef, allowPublic: Bool) async throws -> GitHubSync.ConnectExisting
 }
 
+/// GitHub sync on this iPhone (backup-controller.ts, mobile settings): the
+/// repository the vault syncs with, the cycle that keeps both in step while the
+/// app is open, and connecting and disconnecting. Nothing syncs until the user
+/// connects GitHub. Edits go up ten seconds after the last keystroke (the
+/// Tauri iPhone's quiet period), and the app pulls on return and every two
+/// minutes while it is in the foreground.
 @MainActor
 @Observable
 final class GitHubSync: GitHubConnecting {
@@ -80,6 +80,9 @@ final class GitHubSync: GitHubConnecting {
 
     /// Starts syncing when connected (launch, back to foreground).
     func resume() {
+        // The Keychain can refuse while the iPhone is locked, and iOS may have
+        // started Kore then: the sign-in is read again.
+        if link != nil, !signedIn { signedIn = GitHubAuth.saved != nil }
         guard let link, connected else { return }
         if engine == nil { engine = GitHubSyncEngine(link: link, vault: store.vault) }
         syncSoon()

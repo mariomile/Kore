@@ -57,6 +57,19 @@ final class TypeViewsEditTests: XCTestCase {
         XCTAssertEqual(views.present(in: draft), [.table, .board, .grid])
     }
 
+    func testANewTypesNameChangesItsLiveViewAndKeepsUndo() throws {
+        var draft = try book()
+        var views = edit(draft)
+        let board = views.add(.board, to: &draft)
+        views.remove(board, from: &draft)
+        views.follow(SavedView(id: SavedView.liveID, name: "Grid", view: .grid), in: draft)
+        XCTAssertEqual(views.views(in: draft).map(\.name), ["Grid"])
+        views.undoRemove(in: &draft)
+        XCTAssertEqual(draft.views.map(\.name), ["Grid", "Board"])
+        views.follow(live, in: draft)
+        XCTAssertEqual(draft.views.map(\.name), ["Grid", "Board"], "rows already changed stay")
+    }
+
     func testATypeWithoutSavedViewsListsTheOneItsPageShows() throws {
         var draft = try book()
         let original = draft
@@ -66,7 +79,9 @@ final class TypeViewsEditTests: XCTestCase {
         XCTAssertEqual(draft.views.map(\.name), ["Table", "Grid"])
         XCTAssertEqual(draft.views[0].sorts, live.sorts, "the live view is saved as it was shown")
         XCTAssertNotEqual(draft.views[0].id, SavedView.liveID)
+        XCTAssertEqual(views.savedLive(in: draft), draft.views[0].id)
         views.remove(grid, from: &draft)
+        XCTAssertNil(views.savedLive(in: draft))
         XCTAssertEqual(draft, original, "back where it started: nothing to save")
     }
 

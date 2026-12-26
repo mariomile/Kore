@@ -7,6 +7,7 @@ import Foundation
 struct NoteVersion: Identifiable, Hashable, Sendable {
     let commit: String
     let date: Date
+    /// The reason an agent gave, in quotes, else the commit's subject.
     let summary: String
     /// The commit's author name.
     var author = ""
@@ -26,13 +27,15 @@ enum NoteGit {
     static func history(of path: String, in root: URL, limit: Int = 20) -> [NoteVersion] {
         guard available,
               let out = run("/usr/bin/git", ["log", "--follow", "-n", String(limit),
-                                             "--format=%H%x1f%ct%x1f%an%x1f%(trailers:key=Kore-Agent,valueonly,separator=%x2C)%x1f%s%x1e", "--", path], in: root)
+                                             "--format=%H%x1f%ct%x1f%an%x1f%(trailers:key=Kore-Agent,valueonly,separator=%x2C)%x1f%(trailers:key=Kore-Why,valueonly,separator=%x1d)%x1f%s%x1e", "--", path], in: root)
         else { return [] }
         return out.split(separator: "\u{1e}").compactMap { record in
-            let parts = record.trimmingCharacters(in: .newlines).split(separator: "\u{1f}", maxSplits: 4, omittingEmptySubsequences: false)
-            guard parts.count == 5, let seconds = TimeInterval(parts[1]) else { return nil }
+            let parts = record.trimmingCharacters(in: .newlines).split(separator: "\u{1f}", maxSplits: 5, omittingEmptySubsequences: false)
+            guard parts.count == 6, let seconds = TimeInterval(parts[1]) else { return nil }
             let agent = parts[3].split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) }
-            return NoteVersion(commit: String(parts[0]), date: Date(timeIntervalSince1970: seconds), summary: String(parts[4]),
+            let why = trailer(parts[4])
+            return NoteVersion(commit: String(parts[0]), date: Date(timeIntervalSince1970: seconds),
+                               summary: why.map(NoteVersions.words(why:)) ?? String(parts[5]),
                                author: String(parts[2]), agent: agent?.isEmpty == false ? agent : nil)
         }
     }
@@ -46,6 +49,12 @@ enum NoteGit {
         let lines = names.split(separator: "\n").map(String.init)
         guard let i = lines.firstIndex(of: commit), i + 1 < lines.count else { return nil }
         return run("/usr/bin/git", ["show", "\(commit):\(lines[i + 1])"], in: root)
+    }
+
+    /// The first of a commit's trailers read with `separator=%x1d`; nil without one.
+    static func trailer(_ values: some StringProtocol) -> String? {
+        let first = values.prefix { $0 != "\u{1d}" }.trimmingCharacters(in: .whitespacesAndNewlines)
+        return first.isEmpty ? nil : first
     }
 
     /// One Git command in the vault; nil when it fails.

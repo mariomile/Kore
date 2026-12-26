@@ -28,15 +28,20 @@ extension MacSession {
             await paneCheck(window, dir: dir)
             exit(0)
         }
-        // The Library shelf open on Claude Code's folder.
+        // The Library shelf, hidden until asked for, open on Claude Code's folder.
+        SidebarArrangement.shared.change { $0.show(.section(.library)) }
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills/release-notes")
         var pages: [(String, MacRoute)] = [("today", .today), ("all", .allNotes), ("tasks", .tasks), ("graph", .graph), ("chat", .chat)]
         if let note { pages.append(("note", .note(note))) }
         if let folder = store?.notes.first(where: { !$0.folder.isEmpty })?.folder.split(separator: "/").first { pages.append(("folder", .folder(String(folder)))) }
-        // A type's collection: its table view, then its board (the CI vault's `project`).
-        if store?.type("project") != nil { pages += [("type", .type("project")), ("graph", .graph), ("board", .type("project")), ("calendar", .type("project")), ("timeline", .type("project")), ("grid", .type("project"))] }
+        // A type's collection in its table view (the CI vault's `project`). Its other
+        // views are pictured by the type flows: a page keeps its view while it lives.
+        if store?.type("project") != nil {
+            UserDefaults.standard.set("all", forKey: "kore.type.activeView.project")
+            pages += [("type", .type("project")), ("graph", .graph)]
+        }
         // The boards (the CI vault's Boards/Launch.canvas).
         if FileManager.default.fileExists(atPath: store?.vault.url(for: "Boards/Launch.canvas").path ?? "") {
             pages += [("canvases", .canvases), ("canvas", .canvas("Boards/Launch.canvas"))]
@@ -54,12 +59,6 @@ extension MacSession {
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             for (name, route) in pages {
-                if ["type", "board", "calendar", "timeline", "grid"].contains(name) {
-                    UserDefaults.standard.set(name == "type" ? "all" : name, forKey: "kore.type.activeView.project")
-                    // The same page twice keeps its view: leave it so it reads the new one.
-                    go(.allNotes)
-                    try? await Task.sleep(for: .milliseconds(300))
-                }
                 go(route)
                 if route == .chat, chat.isEmpty, let store {
                     // The demo engine (-KoreDemoChat) answers with no key.
@@ -123,6 +122,9 @@ extension MacSession {
                 newTab(.note(note))
                 try? await Task.sleep(for: .milliseconds(600))
                 subject.ask(in: self, beside: nil)
+                // The new chat beside the note: the note rides as a pill.
+                try? await Task.sleep(for: .milliseconds(1200))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask-empty.png")) }
                 chat.send("Summarize this note", vault: store.vault) { _ in }
                 try? await Task.sleep(for: .seconds(5))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }
@@ -134,6 +136,13 @@ extension MacSession {
                 openToTheRight(.localGraph(note))
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-local-graph.png")) }
+                closeActiveTab()
+                // Similar notes beside the note, as ••• > Similar notes opens them.
+                newTab(.note(note))
+                try? await Task.sleep(for: .milliseconds(600))
+                openToTheRight(.similar(note))
+                try? await Task.sleep(for: .milliseconds(2500))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-similar.png")) }
                 closeActiveTab()
             }
             if VersionsDemo.on, let note, let store {
@@ -212,16 +221,15 @@ extension MacSession {
             // The update card as a new version's first launch shows it, then
             // What's new opened from it (the card's job is then done).
             UserDefaults.standard.removeObject(forKey: UpdateCard.dismissedKey)
-            justUpdated = true
+            if let before = WhatsNew.releases.first(where: { $0.version != WhatsNew.version }) { UnreadUpdate.shared.mark(since: before.version) }
             try? await Task.sleep(for: .milliseconds(900))
             if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-update-card.png")) }
             showsWhatsNew = true
             try? await Task.sleep(for: .milliseconds(1200))
             if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-whatsnew.png")) }
             showsWhatsNew = false
-            justUpdated = false
             try? await Task.sleep(for: .milliseconds(300))
-            print("[kore-mac] update card after What's new: \(UserDefaults.standard.string(forKey: UpdateCard.dismissedKey) == WhatsNew.version ? "hidden" : "STILL SHOWN")")
+            print("[kore-mac] update card after What's new: \(UnreadUpdate.shared.since == nil ? "hidden" : "STILL SHOWN")")
             try? await Task.sleep(for: .milliseconds(600))
             QuickEntry.shared.show()
             try? await Task.sleep(for: .milliseconds(1000))
@@ -281,7 +289,7 @@ extension MacSession {
             }
             // A folder in cards: its subfolders as folder cards (Tauri's folder-card).
             if let window, let store {
-                let tree = MacFolderTree.index(store.notes)
+                let tree = MacFolderTree.index(store.filed)
                 if let parent = tree.keys.sorted().first(where: { !$0.isEmpty && !(tree[$0] ?? []).isEmpty }) ?? tree[""]?.first {
                     UserDefaults.standard.set("cards", forKey: "kore.mac.notesLayout")
                     go(.folder(parent))
@@ -423,7 +431,7 @@ extension MacSession {
         }
         // The Liquid Glass mock: the same pages with glass on, shot from the
         // screen (the desktop behind the window is part of the look).
-        UserDefaults.standard.set(true, forKey: MacGlass.key)
+        UserDefaults.standard.set(MacLook.liquidGlass.rawValue, forKey: MacLook.key)
         // The runner's desktop is flat grey: a colourful wallpaper behind the
         // window, as a real desktop would be, so the glass has something to show.
         let backdrop = Self.backdrop(behind: window)
@@ -456,7 +464,7 @@ extension MacSession {
         shelves.forEach { UserDefaults.standard.removeObject(forKey: $0) }
         UserDefaults.standard.removeObject(forKey: MacAppearance.themeKey)
         MacAppearance.applyTheme()
-        UserDefaults.standard.set(false, forKey: MacGlass.key)
+        UserDefaults.standard.removeObject(forKey: MacLook.key)
         backdrop?.close()
         for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }
         // The motion demo last, recorded from here: a second launch on the
@@ -519,8 +527,8 @@ extension MacSession {
         guard let text = Self.textView(in: window.contentView) as? MacNoteTextView, let panel = text.titleAccessory else {
             print("[kore-mac] property_edit fail no-panel"); return
         }
-        guard let field = Self.fields(in: panel).first(where: { $0.stringValue == "Short summary" }) else {
-            print("[kore-mac] property_edit fail no-field fields=\(Self.fields(in: panel).map(\.stringValue)) panel=\(panel.frame) hidden=\(panel.isHidden)"); return
+        guard let field = Self.propertyFields(in: panel).first(where: { $0.string == "Short summary" }) else {
+            print("[kore-mac] property_edit fail no-field fields=\(Self.propertyFields(in: panel).map(\.string)) panel=\(panel.frame) hidden=\(panel.isHidden)"); return
         }
         let spot = field.convert(NSPoint(x: min(24, field.bounds.width / 2), y: field.bounds.midY), to: nil)
         let hit = window.contentView?.hitTest(window.contentView?.convert(spot, from: nil) ?? spot)
@@ -534,8 +542,8 @@ extension MacSession {
             }
         }
         try? await Task.sleep(for: .milliseconds(400))
-        guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor else {
-            print("[kore-mac] property_edit fail focus=\(window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil")"); return
+        guard let editor = window.firstResponder as? PropertyTextView else {
+            print("[kore-mac] property_edit fail focus=\(window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil") key=\(window.isKeyWindow) active=\(NSApp.isActive)"); return
         }
         editor.moveToEndOfDocument(nil)
         editor.insertText(" edited", replacementRange: editor.selectedRange())
@@ -583,7 +591,7 @@ extension MacSession {
         for (name, size, _) in cases {
             guard let icon = frames.icon[name], let text = frames.text[name] else { off.append("\(name) unmeasured"); continue }
             // The first line's box: one line height from the text's top.
-            let line = MacTokens.inter((size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero))
+            let line = MacTokens.scaledInter(size)
             let lineHeight = ceil(line.ascender - line.descender + line.leading)
             let delta = icon.midY - (text.minY + lineHeight / 2)
             if abs(delta) > 1 { off.append("\(name) \(String(format: "%.1f", delta))pt") }
@@ -610,9 +618,9 @@ extension MacSession {
         Self.capture(window, to: dir.appendingPathComponent("\(mode)-previews.png"))
     }
 
-    /// Every text field under `view`.
-    static func fields(in view: NSView) -> [NSTextField] {
-        (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap { fields(in: $0) }
+    /// The properties typed in place under `view`.
+    static func propertyFields(in view: NSView) -> [PropertyTextView] {
+        (view as? PropertyTextView).map { [$0] } ?? view.subviews.flatMap { propertyFields(in: $0) }
     }
 
     static func textView(in view: NSView?) -> NSTextView? {

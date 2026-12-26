@@ -42,9 +42,28 @@ final class QuickEntry {
             }, 1, &spec, nil, nil)
         }
         let id = EventHotKeyID(signature: OSType(0x4B4F5245), id: 1) // "KORE"
-        let status = RegisterEventHotKey(UInt32(kVK_ANSI_Slash), UInt32(cmdKey | shiftKey), id,
+        let chord = Self.shortcut
+        let status = RegisterEventHotKey(chord.keyCode, chord.carbonModifiers, id,
                                          GetApplicationEventTarget(), 0, &hotKey)
         if status != noErr { print("[kore-mac] quick_entry_hotkey_taken \(status)") }
+    }
+
+    /// Settings > Writing > Quick Entry shortcut (Tauri's quickCaptureShortcut).
+    static let shortcutKey = "kore.mac.quickEntry.shortcut"
+    static var shortcut: QuickEntryShortcut {
+        UserDefaults.standard.string(forKey: shortcutKey).flatMap(QuickEntryShortcut.init(stored:)) ?? .standard
+    }
+
+    /// Takes a new system-wide chord at once.
+    func setShortcut(_ chord: QuickEntryShortcut) {
+        UserDefaults.standard.set(chord.stored, forKey: Self.shortcutKey)
+        if let hotKey { UnregisterEventHotKey(hotKey); self.hotKey = nil }
+        registerHotKey()
+    }
+
+    /// While Settings records a new chord, the old one must not open the panel.
+    func suspend(_ on: Bool) {
+        if on, let hotKey { UnregisterEventHotKey(hotKey); self.hotKey = nil } else if !on { registerHotKey() }
     }
 
     func toggle() {
@@ -116,57 +135,65 @@ final class QuickEntryPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { orderOut(nil) }
 }
 
-/// The panel's face: Kore's Quick Entry card (icon tile, title, where the line
-/// goes, Esc to close), then the one field.
+/// The panel's face: the field first, then where its line goes and the two
+/// keys that finish it.
 private struct QuickEntryView: View {
+    private enum Target: String, CaseIterable, Identifiable {
+        case note, task
+        var id: Self { self }
+    }
+
     let done: () -> Void
     @State private var text = ""
-    @State private var asTask = false
+    @State private var target = Target.note.rawValue
     @FocusState private var focused: Bool
 
+    private var asTask: Bool { target == Target.task.rawValue }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space3) {
-            HStack(spacing: 10) {
-                KoreIcon(name: asTask ? "Checklist" : "NotePlus", size: 16)
-                    .foregroundStyle(MacTokens.accentSoftText)
-                    .frame(width: 28, height: 28)
-                    .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.accentSoft))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Quick Entry").font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
-                    Text(asTask ? "Task, saved to today’s note" : "Saved to today’s note")
-                        .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                        .contentTransition(.opacity)
-                }
-                Spacer(minLength: 0)
-                Button { asTask.toggle() } label: {
-                    Text("Task  ⌘T")
-                        .font(MacTokens.font(MacTokens.textXs, asTask ? .medium : .regular))
-                        .foregroundStyle(asTask ? MacTokens.accentSoftText : MacTokens.textSecondary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(Capsule().fill(asTask ? MacTokens.accentSoft : MacTokens.surfaceHover))
-                }
-                .buttonStyle(.korePlain)
-                .keyboardShortcut("t")
-                Text("esc  Close").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-            }
+        let card = RoundedRectangle(cornerRadius: MacTokens.radius2xl, style: .continuous)
+        VStack(alignment: .leading, spacing: MacTokens.space4) {
             TextField(asTask ? "Call Anna tomorrow" : "What do you want to remember?", text: $text)
                 .textFieldStyle(.plain)
-                .font(MacTokens.font(MacTokens.textBase))
+                .font(MacTokens.font(17))
                 .foregroundStyle(MacTokens.text)
+                .accessibilityLabel("Quick Entry")
                 .focused($focused)
                 .onSubmit(submit)
+                .frame(height: 26)
+            HStack(spacing: 14) {
+                SegmentedPicker(Target.allCases, selected: $target) { $0 == .task ? "Task  ⌘T" : "Today’s note" }
+                Spacer(minLength: 0)
+                Text("↩ Add")
+                Text("esc Close")
+            }
+            .font(MacTokens.meta)
+            .foregroundStyle(MacTokens.textSecondary)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(width: 548)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surface))
+        .padding(.horizontal, MacTokens.space4)
+        .padding(.top, MacTokens.space4)
+        .padding(.bottom, MacTokens.space3)
+        .panelWidth(548)
+        .background(card.fill(MacTokens.surface))
         // Floating over any app, the card needs its edge (Tauri's border-border).
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.18)))
-        .koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous), tint: MacTokens.surface.opacity(0.6), interactive: false)
+        .overlay(card.strokeBorder(MacTokens.textMuted.opacity(0.18)).allowsHitTesting(false))
+        .koreGlass(card, tint: MacTokens.surface.opacity(0.6), interactive: false)
+        .background {
+            Button("Switch between note and task") {
+                withAnimation(MacTokens.snappy) { target = (asTask ? Target.note : .task).rawValue }
+            }
+            .keyboardShortcut("t")
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
         .padding(6)
-        .animation(MacTokens.snappy, value: asTask)
         .onAppear { focused = true }
+        // The panel is kept between uses: each time it opens, the words take the keys.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if note.object is QuickEntryPanel { focused = true }
+        }
+        // A click on the picker takes the keys: hand them back to the words.
+        .onChange(of: target) { focused = true }
     }
 
     private func submit() {
@@ -177,6 +204,77 @@ private struct QuickEntryView: View {
                 text = ""
                 done()
             }
+        }
+    }
+}
+
+/// One system-wide key chord: a key with Command, Control or Option, as
+/// Tauri's quickCaptureBindingFromEvent allows.
+struct QuickEntryShortcut: Equatable {
+    let keyCode: UInt32
+    let modifiers: NSEvent.ModifierFlags
+    let key: String
+
+    static let standard = QuickEntryShortcut(keyCode: UInt32(kVK_ANSI_Slash), modifiers: [.command, .shift], key: "/")
+
+    init(keyCode: UInt32, modifiers: NSEvent.ModifierFlags, key: String) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers.intersection([.command, .control, .option, .shift])
+        self.key = key
+    }
+
+    /// A pressed chord, nil when it has no Command, Control or Option or the
+    /// key can't stand alone (a modifier, Return, Tab, Delete, Escape).
+    init?(event: NSEvent) {
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard !mods.intersection([.command, .control, .option]).isEmpty,
+              let key = Self.name(event) else { return nil }
+        self.init(keyCode: UInt32(event.keyCode), modifiers: mods, key: key)
+    }
+
+    var stored: String { "\(keyCode)|\(modifiers.rawValue)|\(key)" }
+
+    init?(stored: String) {
+        let parts = stored.split(separator: "|", maxSplits: 2).map(String.init)
+        guard parts.count == 3, let code = UInt32(parts[0]), let raw = UInt(parts[1]) else { return nil }
+        self.init(keyCode: code, modifiers: NSEvent.ModifierFlags(rawValue: raw), key: parts[2])
+    }
+
+    var carbonModifiers: UInt32 {
+        var flags = 0
+        if modifiers.contains(.command) { flags |= cmdKey }
+        if modifiers.contains(.shift) { flags |= shiftKey }
+        if modifiers.contains(.option) { flags |= optionKey }
+        if modifiers.contains(.control) { flags |= controlKey }
+        return UInt32(flags)
+    }
+
+    /// As menus write it: ⌃⌥⇧⌘ then the key.
+    var label: String {
+        (modifiers.contains(.control) ? "⌃" : "") + (modifiers.contains(.option) ? "⌥" : "")
+            + (modifiers.contains(.shift) ? "⇧" : "") + (modifiers.contains(.command) ? "⌘" : "") + key
+    }
+
+    static func isModifier(_ event: NSEvent) -> Bool {
+        [kVK_Command, kVK_RightCommand, kVK_Shift, kVK_RightShift, kVK_Option, kVK_RightOption, kVK_Control, kVK_RightControl, kVK_Function].contains(Int(event.keyCode))
+    }
+
+    private static let functionKeys = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10, kVK_F11, kVK_F12]
+
+    private static func name(_ event: NSEvent) -> String? {
+        switch Int(event.keyCode) {
+        case kVK_Space: return "Space"
+        case kVK_LeftArrow: return "←"
+        case kVK_RightArrow: return "→"
+        case kVK_UpArrow: return "↑"
+        case kVK_DownArrow: return "↓"
+        case let code where functionKeys.contains(code):
+            return functionKeys.firstIndex(of: code).map { "F\($0 + 1)" }
+        default:
+            guard let chars = event.charactersIgnoringModifiers?.uppercased(), chars.count == 1,
+                  let scalar = chars.unicodeScalars.first,
+                  CharacterSet.alphanumerics.union(.punctuationCharacters).union(.symbols).contains(scalar) else { return nil }
+            return chars
         }
     }
 }

@@ -118,22 +118,16 @@ enum Library {
 
 /// The sidebar's Library shelf: each agent folder as a read-only tree that
 /// loads a level when it opens (`~/.claude` alone can hold ten thousand
-/// files). Hidden when none of the folders exist.
+/// files). The sidebar leaves it out when none of the folders exist.
 struct LibraryShelf: View {
-    @State private var roots: [Library.Root] = []
+    let roots: [Library.Root]
 
     var body: some View {
-        // A stack, never an empty Group: a Group with no child never runs its task.
-        VStack(alignment: .leading, spacing: 0) {
-            if !roots.isEmpty {
-                Shelf(title: "Library") {
-                    ForEach(roots) { root in
-                        LibraryFolder(root: root, dir: "", name: root.label, icon: "Bot", depth: 0)
-                    }
-                }
+        Shelf(title: "Library") {
+            ForEach(roots) { root in
+                LibraryFolder(root: root, dir: "", name: root.label, icon: "Bot", depth: 0)
             }
         }
-        .task { roots = Library.existingRoots() }
     }
 }
 
@@ -187,7 +181,7 @@ private struct LibraryFolder: View {
         Text(text)
             .font(MacTokens.font(MacTokens.text2xs))
             .foregroundStyle(MacTokens.textMuted)
-            .padding(.leading, MacTokens.space3 + CGFloat(depth + 1) * MacTokens.space4 + MacTokens.sidebarIcon + MacTokens.space2)
+            .padding(.leading, MacTokens.space2 + CGFloat(depth + 1) * MacTokens.space4 + MacTokens.sidebarIcon + MacTokens.space2)
             .frame(height: 24)
     }
 }
@@ -201,7 +195,7 @@ struct LibraryFilePage: View {
     @State private var text: String??
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: MacTokens.space1) {
                     Text(Library.title(path))
@@ -234,7 +228,7 @@ struct LibraryFilePage: View {
                             .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(MacTokens.surfaceHover))
                             .padding(.bottom, MacTokens.space6)
                     }
-                    MacMarkdownText(markdown: String(body))
+                    MacMarkdownText(markdown: String(body), embeds: false)
                 }
             }
             .frame(maxWidth: MacTokens.readingWidth, alignment: .leading)

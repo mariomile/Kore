@@ -122,6 +122,16 @@ extension Vault {
         return ".trash/" + name
     }
 
+    /// `trash`, for a file as it was read: one another app wrote since goes
+    /// back in its place, to be decided on again (`deciding`).
+    @discardableResult
+    func trash(_ path: String, ifStill isStill: (URL) throws -> Bool) throws -> String {
+        let trashed = try trash(path)
+        if (try? isStill(url(for: trashed))) == true { return trashed }
+        try restore(trashed, to: path)
+        throw WrittenMeanwhile()
+    }
+
     /// Puts a trashed note back where it was.
     func restore(_ trashed: String, to path: String) throws {
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)

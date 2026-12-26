@@ -39,7 +39,10 @@ enum Keychain {
 
     static func string(_ account: String) -> String? { secrets.withLock { $0[account] } }
 
-    static func setString(_ value: String?, _ account: String) {
+    static func setString(_ value: String?, _ account: String, whileLocked: Bool = false) {
         secrets.withLock { $0[account] = value.flatMap { $0.isEmpty ? nil : $0 } }
     }
+
+    /// Nothing locks here.
+    static func allowWhileLocked(_ account: String) -> Bool { true }
 }

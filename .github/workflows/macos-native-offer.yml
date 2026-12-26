@@ -1,0 +1,33 @@
+# Puts a held DMG ("[dmg] [hold]", macos-native-dmg.yml) in the update feed,
+# once it was checked by hand. Runs only when the head commit message says
+# which file: "[offer <release tag> <sha256 of its DMG>]". Builds and signs
+# nothing: the feed gets the appcast that release's own run signed.
+name: macOS native offer
+
+on:
+  push:
+    branches: [claude/project-thread-8mb9ds]
+
+permissions:
+  contents: read
+
+jobs:
+  offer:
+    if: contains(github.event.head_commit.message, '[offer native-mac-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Offer the checked file
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          [[ "$MESSAGE" =~ \[offer\ (native-mac-v[0-9.]+-[0-9]{12})\ ([0-9a-f]{64})\] ]] ||
+            { echo "::error::want [offer <release tag> <sha256>]"; exit 1; }
+          apps/macos-native/ci/offer-update.sh "$GITHUB_REPOSITORY" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"

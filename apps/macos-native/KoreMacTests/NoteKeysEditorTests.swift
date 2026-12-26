@@ -1,0 +1,134 @@
+import AppKit
+import XCTest
+@testable import Kore_Native
+
+/// The shared table of the keys on the real editor, as the keyboard presses
+/// them, in a note and in an open page. The iPhone runs the same one on its own.
+@MainActor
+final class NoteKeysEditorTests: XCTestCase {
+    private var root: URL!
+    private var opened: [NoteEditors] = []
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-note-keys-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        UserDefaults.standard.removeObject(forKey: MacAppearance.bulletAfterHeadingKey)
+    }
+
+    override func tearDown() async throws {
+        opened.forEach { $0.close() }
+        opened = []
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    func testEveryKeyLeavesWhatTheTableSays() throws {
+        try run(NoteKeyCase.all.map { (nil, $0) })
+    }
+
+    func testEveryKeyInAPageLeavesWhatTheTableSays() throws {
+        try run(NoteKeyCase.inPage.map { ($0.page, $0.row) })
+    }
+
+    /// What is open holds all that is written in it, a code block's marks and
+    /// a marker before its first letter too: the caret may go on there.
+    func testAnOpenBlockGrowsWithWhatIsWrittenInIt() throws {
+        let cases: [(page: String, start: String, keys: [NoteKeyCase.Key], shows: String)] = [
+            ("- Trip", "- Trip\n  - One\n  ``‸\n- Next", [.type("`swift"), .enter, .type("x")], "- Trip\n  - One\n  ```swift\n  x‸\n"),
+            ("- Trip", "- Trip\n  - One\n  /code‸\n- Next", [.pick(.code), .type("x")], "- Trip\n  - One\n  ```\n  x‸\n  ```\n"),
+            ("Plan", "Plan /heading 1‸\n\nNext", [.pick(.heading1), .type("x")], "# Plan x‸\n"),
+        ]
+        for (page, start, keys, shows) in cases {
+            let (text, selection) = NoteKeyCase.parse(start)
+            let view = try open(text, page: page)
+            view.setSelectedRange(selection)
+            for key in keys { press(key, in: view) }
+            let shown = try XCTUnwrap(view.styler?.zoom)
+            let left = NoteKeyCase.mark((view.string as NSString).substring(with: shown), NSRange(location: view.selectedRange().location - shown.location, length: 0))
+            XCTAssertEqual(left, shows, "\(keys) in \(start.debugDescription)")
+        }
+    }
+
+    /// One Undo takes back one key, whatever it wrote.
+    func testUndoTakesAKeyBackWhole() throws {
+        for (start, key) in [("1. a‸\n2. b", NoteKeyCase.Key.enter), ("- a\n- ‸\n\nb", .enter), ("- a\n- b‸\n\t- c", .tab), ("1. a‸\n2. b\n3. c", .forwardDelete), ("1. a\nb /numbered‸\n2. c", .pick(.numbered)), ("a /table‸\nb", .pick(.table))] {
+            let (text, selection) = NoteKeyCase.parse(start)
+            let view = try open(text, page: nil)
+            view.setSelectedRange(selection)
+            press(key, in: view)
+            XCTAssertNotEqual(view.string, text, "\(key) wrote nothing in \(start.debugDescription)")
+            view.undoManager?.undo()
+            XCTAssertEqual(view.string, text, "\(key) in \(start.debugDescription)")
+        }
+    }
+
+    /// ⌘] and ⌘[ on an item are Tab and Shift-Tab.
+    func testTheNestShortcutsAreTab() throws {
+        let rows = NoteKeyCase.tab.filter { $0.id.hasPrefix("TAB-0") && NoteKeyCase.parse($0.start).selection.length == 0 }
+        var pressed = 0
+        for row in rows where row.keys == [.tab] || row.keys == [.backtab] {
+            let (text, selection) = NoteKeyCase.parse(row.start)
+            let view = try open(text, page: nil)
+            view.setSelectedRange(selection)
+            guard try XCTUnwrap(view.session).run(.nest(row.keys == [.tab] ? 1 : -1)) else { continue }
+            pressed += 1
+            XCTAssertEqual(NoteKeyCase.mark(view.string, view.selectedRange()), row.expect, row.id)
+        }
+        XCTAssertGreaterThan(pressed, 3)
+    }
+
+    private func run(_ rows: [(page: String?, row: NoteKeyCase)]) throws {
+        var unreachable: [String] = []
+        for (page, row) in rows {
+            let (text, selection) = NoteKeyCase.parse(row.start)
+            let view = try open(text, page: page)
+            view.setSelectedRange(selection)
+            // Lines picked in several blocks take the blocks whole: a step moves the same words.
+            if view.string == text, view.session?.blockMode == true, view.selectedRange() != selection, row.keys.allSatisfy({ $0 == .tab || $0 == .backtab }) {
+                for key in row.keys { press(key, in: view) }
+                XCTAssertEqual(view.string, NoteKeyCase.parse(row.expect).text, "\(row.id), its blocks whole: \(row.start.debugDescription)")
+                continue
+            }
+            // A caret never rests in a mark the page hides.
+            guard view.string == text, view.selectedRange() == selection else { unreachable.append(row.id); continue }
+            for key in row.keys { press(key, in: view) }
+            let left = NoteKeyCase.mark(view.string, view.selectedRange())
+            XCTAssertEqual(left, row.expect, "\(row.id): \(row.start.debugDescription) gave \(left.debugDescription)")
+        }
+        XCTAssertLessThan(unreachable.count, 5, "rows the editor never pressed a key in: \(unreachable)")
+    }
+
+    /// The note in an editor with the keyboard, the page headed by `page` open.
+    private func open(_ text: String, page: String?) throws -> MacNoteTextView {
+        opened.popLast()?.close()
+        let vault = Vault(root: root), path = "Made up \(UUID().uuidString).md"
+        try text.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        let session = EditorSession(path: path, vault: vault), editors = NoteEditors([session]), view = editors.views[0]
+        opened.append(editors)
+        XCTAssertTrue(try XCTUnwrap(view.window).makeFirstResponder(view))
+        if let page {
+            let note = text as NSString
+            session.zoom(into: try XCTUnwrap(BlockZoomPath.zoomRange(in: note, at: note.range(of: page).location)))
+        }
+        return view
+    }
+
+    private func press(_ key: NoteKeyCase.Key, in view: MacNoteTextView) {
+        switch key {
+        case .enter: view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        case .lineBreak: view.doCommand(by: #selector(NSResponder.insertLineBreak(_:)))
+        case .backspace: view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        case .forwardDelete: view.doCommand(by: #selector(NSResponder.deleteForward(_:)))
+        case .tab: view.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        case .backtab: view.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+        case .type(let words):
+            // Lines come at once, as a paste writes them.
+            for part in words.contains("\n") ? [words] : words.map(String.init) { view.insertText(part, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        // Typed already: what it finds first is what Return picks.
+        case .pick:
+            view.session?.slash.update()
+            view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        }
+        // The turn AppKit gives a key, so each is its own undo step.
+        RunLoop.main.run(until: Date())
+    }
+}

@@ -6,54 +6,74 @@ import SwiftUI
 struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Option.RawValue == String {
     let options: [Option]
     @Binding var selected: String
+    /// Shares out the width it is given instead of taking its own.
+    let fills: Bool
     let label: (Option) -> String
+    /// Each word in a face of its own (the note's fonts).
+    let face: ((Option) -> Font)?
+    /// How many things a choice holds, quiet after its word.
+    let count: ((Option) -> Int?)?
     @Namespace private var thumb
 
-    init(_ options: [Option], selected: Binding<String>, label: @escaping (Option) -> String) {
+    init(_ options: [Option], selected: Binding<String>, fills: Bool = false, label: @escaping (Option) -> String, face: ((Option) -> Font)? = nil,
+         count: ((Option) -> Int?)? = nil) {
         self.options = options
         self._selected = selected
+        self.fills = fills
         self.label = label
+        self.face = face
+        self.count = count
     }
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(options) { option in
-                Segment(title: label(option), lit: option.rawValue == selected, thumb: thumb) {
+                Segment(title: label(option), count: count?(option), face: face?(option), lit: option.rawValue == selected, fills: fills, thumb: thumb) {
                     withAnimation(MacTokens.snappy) { selected = option.rawValue }
                 }
             }
         }
         .padding(2)
-        .background(Capsule().fill(MacTokens.surfaceActive))
-        .fixedSize()
+        .background(Capsule().fill(MacTokens.surfaceHover))
+        .fixedSize(horizontal: !fills, vertical: true)
     }
 
     private struct Segment: View {
         let title: String
+        let count: Int?
+        let face: Font?
         let lit: Bool
+        let fills: Bool
         let thumb: Namespace.ID
         let action: () -> Void
+        @Environment(\.colorScheme) private var scheme
         @State private var hovering = false
 
         var body: some View {
             Button(action: action) {
-                Text(title)
-                    .font(MacTokens.font(MacTokens.textXs, lit ? .medium : .regular))
-                    .foregroundStyle(lit ? MacTokens.text : hovering ? MacTokens.text : MacTokens.textSecondary)
-                    .padding(.horizontal, MacTokens.space3)
-                    .frame(minWidth: 64)
-                    .frame(height: 26)
-                    .background {
-                        if lit {
-                            Capsule().fill(MacTokens.surface)
-                                .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
-                                .matchedGeometryEffect(id: "thumb", in: thumb)
-                        }
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title)
+                        .font(face ?? MacTokens.secondary)
+                        .foregroundStyle(lit || hovering ? MacTokens.text : MacTokens.textSecondary)
+                    if let count {
+                        Text("\(count)").font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit()
                     }
-                    .contentShape(Capsule())
+                }
+                .lineLimit(1)
+                .padding(.horizontal, fills ? MacTokens.space1 : MacTokens.space3)
+                .frame(maxWidth: fills ? .infinity : nil)
+                .frame(height: 24)
+                .background {
+                    if lit {
+                        Capsule().fill(scheme.raised)
+                            .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+                            .matchedGeometryEffect(id: "thumb", in: thumb)
+                    }
+                }
+                .contentShape(Capsule())
             }
             .buttonStyle(.korePlain)
-            .onHover { hovering = $0 }
+            .onPointer { hovering = $0 }
             .accessibilityAddTraits(lit ? .isSelected : [])
         }
     }
@@ -61,11 +81,11 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
 
 /// A small window painted in a colour scheme's own inks: the sunken ground
 /// with its sidebar lines, the page card with a title, two lines and an
-/// accent button. `glass` draws the Liquid Glass style instead.
+/// accent button, built as `look` builds the window.
 struct SchemePreview: View {
     let theme: KoreTheme
     let dark: Bool
-    var glass = false
+    var look = MacLook.standard
 
     private func ink(_ ink: MacTokens.Ink) -> Color { MacTokens.ink(ink, theme: theme, dark: dark) }
 
@@ -89,24 +109,27 @@ struct SchemePreview: View {
                 Spacer(minLength: 0)
                 Capsule().fill(ink(.accentFill)).frame(width: 20, height: 7)
             }
-            .padding(7)
+            .padding(look == .flat ? 13 : 7)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 let card = RoundedRectangle(cornerRadius: 6, style: .continuous)
-                if glass {
+                switch look {
+                case .flat:
+                    ink(.surface).overlay(alignment: .leading) { ink(.text).opacity(0.14).frame(width: 1).allowsHitTesting(false) }
+                case .liquidGlass:
                     card.fill(LinearGradient(colors: [ink(.surface).opacity(0.85), ink(.surface).opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay(card.strokeBorder(ink(.text).opacity(0.14), lineWidth: 0.5))
+                        .overlay(card.strokeBorder(ink(.text).opacity(0.14), lineWidth: 0.5).allowsHitTesting(false))
                         .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
-                } else {
+                case .standard:
                     card.fill(ink(.surface))
                         .shadow(color: .black.opacity(dark ? 0.3 : 0.06), radius: 1.5, y: 0.5)
                 }
             }
-            .padding(.vertical, 6)
-            .padding(.trailing, 6)
+            .padding(.vertical, look == .flat ? 0 : 6)
+            .padding(.trailing, look == .flat ? 0 : 6)
         }
         .background {
-            if glass {
+            if look.isGlass {
                 LinearGradient(colors: [ink(.accentSoft), ink(.surfaceApp)], startPoint: .topLeading, endPoint: .bottomTrailing)
             } else {
                 ink(.surfaceApp)
@@ -135,17 +158,17 @@ struct PreviewCard<Preview: View>: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: MacTokens.space2) {
-                let frame = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                let frame = RoundedRectangle(cornerRadius: 10, style: .continuous)
                 preview
-                    .frame(height: 60)
+                    .frame(height: 62)
                     .frame(maxWidth: .infinity)
                     .clipShape(frame)
-                    .overlay(frame.strokeBorder(MacTokens.text.opacity(0.08), lineWidth: 1))
-                    .padding(3)
-                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .overlay(frame.strokeBorder(MacTokens.text.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
+                    .padding(4)
+                    .decoration(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(lit ? MacTokens.accent : hovering ? MacTokens.textMuted.opacity(0.35) : .clear, lineWidth: lit ? 2 : 1))
                 Text(label)
-                    .font(MacTokens.font(MacTokens.textXs, lit ? .medium : .regular))
+                    .font(MacTokens.secondary)
                     .foregroundStyle(lit ? MacTokens.text : MacTokens.textSecondary)
                     .lineLimit(1)
             }

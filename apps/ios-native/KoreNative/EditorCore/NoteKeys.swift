@@ -141,7 +141,7 @@ private struct Draft {
     // MARK: Return
 
     mutating func enter() -> Bool {
-        if selection.length > 0 { write("", over: selection) }
+        clearSelection()
         substitute(TypingRules.atReturn, typing: "")
         // A caret in a link's hidden end never splits the link.
         let end = BlockGaps.returnCaret(at: caret, in: text)
@@ -266,7 +266,7 @@ private struct Draft {
     }
 
     mutating func lineBreak() -> Bool {
-        if selection.length > 0 { write("", over: selection) }
+        clearSelection()
         let line = NoteLine(at: caret, in: text)
         if !line.isLiteral, moveHeadingDown(line) { return true }
         let isInItem = line.item.map { caret >= NSMaxRange($0.marker) } ?? false
@@ -278,9 +278,10 @@ private struct Draft {
     // MARK: Typing
 
     mutating func type(_ typed: String) -> Bool {
-        let joined = selection.length > 0 ? nil : BlockGaps.change(selection, typing: typed, selection: selection, in: text)
+        guard selection.length == 0 else { return overwrite(with: typed) }
+        let joined = BlockGaps.change(selection, typing: typed, selection: selection, in: text)
         if let joined { apply(joined) }
-        guard typed == " " || typed == "\t", selection.length == 0 else { return joined != nil }
+        guard typed == " " || typed == "\t" else { return joined != nil }
         let isSubstituted = substitute(TypingRules.afterSpace, typing: joined == nil ? typed : "")
         if !isSubstituted, joined == nil {
             // The space that ends a number's marker makes an item, which counts.
@@ -298,6 +299,21 @@ private struct Draft {
         let typed = NSRange(location: start, length: place - start)
         return typed.length <= 40 && text.range(of: #"^[ \t]*\d+\.$"#, options: .regularExpression, range: typed).location != NSNotFound
             && !NoteLine(at: place, in: text).isLiteral
+    }
+
+    /// The selected words go; of whole lines the first keeps its marker.
+    private mutating func clearSelection() {
+        if selection.length > 0, !overwrite(with: "") { write("", over: selection) }
+    }
+
+    /// Whole lines written over (`WholeLines`); false for any other selection,
+    /// and for words alone, which the text view replaces by itself.
+    private mutating func overwrite(with typed: String) -> Bool {
+        guard let edit = WholeLines(selection, in: text)?.writing(typed),
+              edit.range != selection || edit.text != typed else { return false }
+        isCounted = isNumbered(text.lineRange(for: selection))
+        apply(edit)
+        return true
     }
 
     /// One of the typing rules on the caret's line, with `typed` at its end;

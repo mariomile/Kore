@@ -1087,17 +1087,30 @@ final class NoteTextView: HistoryTextView {
         return withFarEnds(seamless(rects), of: range, near: near, start: start, end: end)
     }
 
-    /// Where a finger last came down on the text itself, and when.
+    /// Where a finger last came down on the text itself, and when; nil once
+    /// a hardware key was pressed.
     private var touch: (point: CGPoint, time: CFTimeInterval)?
 
     /// The place the tap under way puts the caret, as UIKit does: the end of
     /// the word under it (its start, on its first letter), else the closest
     /// place to it.
     private func tapPosition() -> UITextPosition? {
-        guard let touch, CACurrentMediaTime() - touch.time < 0.6, let closest = closestPosition(to: touch.point) else { return nil }
+        guard let touch, CACurrentMediaTime() - touch.time < 0.6, let found = closestPosition(to: touch.point) else { return nil }
+        let closest = outOfMarker(found) ?? found
         guard let word = tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.forward))
             ?? tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.backward)) else { return closest }
         return offset(from: word.start, to: closest) <= 1 ? word.start : word.end
+    }
+
+    /// The first of the line's words when `place` is in a marker out of sight
+    /// before them, where no finger puts the caret, as on the Mac: a letter
+    /// written before the hidden `# ` of a title makes it plain text. Nil
+    /// elsewhere; the caret's own line shows its marker, text like any other.
+    private func outOfMarker(_ place: UITextPosition) -> UITextPosition? {
+        let at = offset(from: beginningOfDocument, to: place)
+        let line = NoteLine(at: at, in: textStorage.string as NSString), start = line.range.location
+        guard at < line.words, isHidden(NSRange(location: start, length: line.words - start)) else { return nil }
+        return position(from: beginningOfDocument, offset: line.words)
     }
 
     /// The note took the focus and no finger came down since. Once focused,
@@ -1126,6 +1139,7 @@ final class NoteTextView: HistoryTextView {
     /// So do a hardware keyboard's.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         holdsCaret = false
+        touch = nil
         super.pressesBegan(presses, with: event)
     }
 
@@ -1141,7 +1155,13 @@ final class NoteTextView: HistoryTextView {
     override var selectedTextRange: UITextRange? {
         get { super.selectedTextRange }
         set {
-            if let newValue, newValue.isEmpty, holdsCaret { return }
+            if let newValue, newValue.isEmpty {
+                if holdsCaret { return }
+                if touch != nil, let words = outOfMarker(newValue.start) {
+                    super.selectedTextRange = textRange(from: words, to: words)
+                    return
+                }
+            }
             super.selectedTextRange = newValue
         }
     }

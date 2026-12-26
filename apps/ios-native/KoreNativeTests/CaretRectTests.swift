@@ -54,32 +54,62 @@ final class CaretRectTests: XCTestCase {
         assertFullCaret("Words[^1]|\n\n[^1]: Note", id: "CAR-33e")
     }
 
-    /// UIKit places the caret again while the keyboard comes up: at the
-    /// note's end, or at another word near the finger. The first keyboard
-    /// after a launch takes longer than 0.6 s: the tapped place holds until
-    /// it is up.
-    func testTheTappedCaretHoldsWhileTheKeyboardIsSlow() {
-        let h = EditorHarness("- Guarda questa riga\n\nLast line.\n|")
+    /// UIKit places the caret again while the keyboard comes up, or once it is
+    /// up: at the note's end, or at another word near the finger. On a slow
+    /// device that comes seconds after the tap: the tapped place holds until
+    /// the person does something.
+    func testTheTappedCaretHoldsHoweverSlowTheKeyboard() throws {
+        let (h, tap) = try tappedNote()
         defer { h.tearDown() }
+        for offset in [8, h.view.textStorage.length] {
+            place(offset, in: h.view)
+            XCTAssertEqual(h.view.selectedRange, NSRange(location: 2, length: 0), "CAR-31: the caret stays where it was tapped, not at \(offset)")
+        }
+        NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil)
+        // No turn of the run loop: the device is busy.
+        Thread.sleep(forTimeInterval: 0.5)
+        place(h.view.textStorage.length, in: h.view)
+        XCTAssertEqual(h.view.selectedRange, NSRange(location: 2, length: 0), "CAR-31: nor after the keyboard is up")
+        // A new touch is the user's: it counts at once.
+        _ = h.view.hitTest(tap, with: TouchEvent())
+        place(h.view.textStorage.length, in: h.view)
+        XCTAssertEqual(h.view.selectedRange.location, h.view.textStorage.length, "CAR-31: the next touch moves it")
+    }
+
+    /// The keyboard moves the caret itself with its trackpad and after what it writes.
+    func testTheKeyboardMovesTheTappedCaret() throws {
+        let acts: [(String, (NoteTextView) -> Void)] = [
+            ("the trackpad", { $0.beginFloatingCursor(at: .zero); $0.endFloatingCursor() }),
+            ("a letter", { $0.insertText("x") }),
+            ("a deleted letter", { $0.insertText("x"); $0.deleteBackward() }),
+        ]
+        for (name, act) in acts {
+            let (h, _) = try tappedNote()
+            defer { h.tearDown() }
+            act(h.view)
+            place(8, in: h.view)
+            XCTAssertEqual(h.view.selectedRange, NSRange(location: 8, length: 0), "CAR-31: \(name) ends the hold")
+        }
+    }
+
+    /// A note opened for editing by a tap after its first word, at 2, and where the tap was.
+    private func tappedNote() throws -> (EditorHarness, CGPoint) {
+        let h = EditorHarness("- Guarda questa riga\n\nLast line.\n|")
         let view = h.view
         _ = view.resignFirstResponder()
         EditorHarness.spin(0.1)
-        guard let word = view.position(from: view.beginningOfDocument, offset: 2) else { return XCTFail("CAR-31") }
-        let place = view.caretRect(for: word)
-        _ = view.hitTest(CGPoint(x: place.maxX + 3, y: place.midY), with: TouchEvent())
+        let word = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: 2))
+        let caret = view.caretRect(for: word), tap = CGPoint(x: caret.maxX + 3, y: caret.midY)
+        _ = view.hitTest(tap, with: TouchEvent())
         _ = view.becomeFirstResponder()
         XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 0), "CAR-31: the tap puts the caret at the words, past the hidden marker")
-        // No turn of the run loop: the keyboard has not come up yet.
-        Thread.sleep(forTimeInterval: 0.8)
-        for offset in [8, view.textStorage.length] {
-            guard let late = view.position(from: view.beginningOfDocument, offset: offset) else { return XCTFail("CAR-31") }
-            view.selectedTextRange = view.textRange(from: late, to: late)
-            XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 0), "CAR-31: the caret stays where it was tapped, not at \(offset)")
-        }
-        // A new touch is the user's: it counts at once.
-        _ = view.hitTest(CGPoint(x: place.maxX + 3, y: place.midY), with: TouchEvent())
-        view.selectedTextRange = view.textRange(from: view.endOfDocument, to: view.endOfDocument)
-        XCTAssertEqual(view.selectedRange.location, view.textStorage.length, "CAR-31: the next touch moves it")
+        return (h, tap)
+    }
+
+    /// The caret put at `offset` as UIKit puts it.
+    private func place(_ offset: Int, in view: NoteTextView) {
+        guard let position = view.position(from: view.beginningOfDocument, offset: offset) else { return XCTFail("CAR-31: no place \(offset)") }
+        view.selectedTextRange = view.textRange(from: position, to: position)
     }
 
     func testCaretOnSyntaxOnlyLines() {

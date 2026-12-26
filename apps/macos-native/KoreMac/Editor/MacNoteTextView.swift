@@ -388,6 +388,21 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
 /// The note's text view: TextKit 2, the Kore reading column centred in the
 /// page, clicks on links and checkboxes, Kore's Markdown shortcuts.
 final class MacNoteTextView: NSTextView {
+    /// Its text, kept here: a layout manager does not hold the content it lays out.
+    private var ownContent: NSTextContentStorage?
+
+    /// A note's text view, on a layout that can hide the selection.
+    static func make() -> MacNoteTextView {
+        let content = NSTextContentStorage(), manager = NoteLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        manager.textContainer = container
+        content.addTextLayoutManager(manager)
+        let view = MacNoteTextView(frame: .zero, textContainer: container)
+        view.ownContent = content
+        return view
+    }
+
     /// The laid-out frame of the line starting at `range`, in this view.
     func firstRectForLine(_ range: NSRange) -> NSRect? {
         guard let layout = textLayoutManager, let content = layout.textContentManager,
@@ -929,9 +944,15 @@ final class MacNoteTextView: NSTextView {
         let old = (string as NSString).substring(with: range)
         let ending = old.hasSuffix("\n") ? "\n" : ""
         let new = next.map { $0 + ending } ?? ""
-        guard new != old, shouldChangeText(in: range, replacementString: new) else { return }
-        storage.replaceCharacters(in: range, with: new)
-        didChangeText()
+        guard new != old, isEditable else { return }
+        breakUndoCoalescing()
+        undoManager?.beginUndoGrouping()
+        defer { undoManager?.endUndoGrouping() }
+        keepingCaret {
+            guard shouldChangeText(in: range, replacementString: new) else { return }
+            storage.replaceCharacters(in: range, with: new)
+            didChangeText()
+        }
         placeEmbedsSoon()
     }
 
@@ -1734,7 +1755,7 @@ final class MacNoteTextView: NSTextView {
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         var ranges = ranges
         if ranges.count == 1, isPressing { ranges = [NSValue(range: outOfBreak(ranges[0].rangeValue))] }
-        if ranges.count == 1, isPressing || arrow != nil { ranges = [NSValue(range: outOfFolds(ranges[0].rangeValue))] }
+        if ranges.count == 1, isPressing || arrow != nil { ranges = [NSValue(range: outOfFolds(outOfMarker(ranges[0].rangeValue)))] }
         // A post is a closed block (PostBlock), before its own pictures: a
         // caret set on one of them passes over the post, not onto the picture.
         if ranges.count == 1, closesPosts { ranges = [outOfPosts(ranges[0])] }
@@ -1804,15 +1825,20 @@ final class MacNoteTextView: NSTextView {
         let up = selector == #selector(moveUp(_:)), isVertical = up || selector == #selector(moveDown(_:))
         let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
         arrowColumn = nil
-        arrow = name.hasPrefix("move") ? Arrow(column: column) : nil
+        let isStep = ["moveLeft:", "moveRight:", "moveBackward:", "moveForward:"].contains(name) || name.hasPrefix("moveWord")
+        arrow = name.hasPrefix("move") ? Arrow(column: column, isStep: isStep) : nil
         defer { arrow = nil }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
         if let column { arrowColumn = (selectedRange().location, column) }
     }
 
-    /// A key that moves the caret is being carried out; up and down keep `column`.
-    struct Arrow { let column: CGFloat? }
+    /// A key that moves the caret is being carried out: up and down keep
+    /// `column`, a step goes a letter or a word along the text.
+    struct Arrow {
+        let column: CGFloat?
+        let isStep: Bool
+    }
     private(set) var arrow: Arrow?
 
     /// The column the last arrow up or down kept, and where it left the caret.

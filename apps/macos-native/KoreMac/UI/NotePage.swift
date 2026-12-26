@@ -511,6 +511,7 @@ extension View {
     /// Makes the note at `path` the app's open one while this page is the one
     /// in use: the ••• menu, the edits made from it and a flush before a
     /// vault-wide read follow the page, not the last note that was loaded.
+    /// Its text takes the keys as the page comes on screen.
     func opensNote(_ path: String, in handle: EditorHandle) -> some View { modifier(OpenNote(path: path, handle: handle)) }
 }
 
@@ -518,12 +519,21 @@ private struct OpenNote: ViewModifier {
     let path: String
     let handle: EditorHandle
     @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
     @Environment(\.pageVisibility) private var visibility
 
     func body(content: Content) -> some View {
         content.onChange(of: visibility.inUse, initial: true) { _, inUse in
-            if inUse, let text = handle.text { session.setLive(path, text, handle) }
+            guard inUse, let text = handle.text else { return }
+            session.setLive(path, text, handle)
+            // Once this update has put a new editor in the window.
+            DispatchQueue.main.async { if !isHidden { handle.arrive() } }
         }
+    }
+
+    /// Its versions, or the question of which one to keep, lie over the note.
+    private var isHidden: Bool {
+        session.historyPath == path || store.conflicts.contains { $0.path == path }
     }
 }
 

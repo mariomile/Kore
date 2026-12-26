@@ -116,7 +116,7 @@ struct TaskTextEditor: UIViewRepresentable {
 
         func textViewDidChangeSelection(_ textView: UITextView) {
             let selected = textView.selectedRange
-            bar?.showFormats(selected.length > 0)
+            bar?.turn(to: FormatBar.Target(selected, in: textView.textStorage.string as NSString))
             if selected.length > 0 {
                 let text = textView.textStorage.string as NSString
                 let tools: [(InlineFormat, FormatBar.Action)] = [(.bold, .bold), (.italic, .italic), (.strike, .strike), (.code, .code), (.highlight, .highlight)]

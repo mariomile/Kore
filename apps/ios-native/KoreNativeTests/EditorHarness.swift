@@ -30,6 +30,9 @@ final class EditorHarness {
         try? text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
         vault = Vault(root: root)
         self.path = path
+        // Folds are kept by path between launches: one left by another test
+        // has every key style this whole note again.
+        FoldMemory.write([], for: path)
         if let spot { IntentInbox.shared.anchor = NoteAnchor(path: path, spot: spot) }
         let editor = NoteEditor(path: path, vault: vault, folder: page ? "notes" : nil, backlinks: page ? [] : nil, chrome: chrome, resolve: resolve, onSaved: { _, _ in })
         let host = UIHostingController(rootView: editor)
@@ -286,6 +289,14 @@ final class EditorHarness {
         guard caret.location != NSNotFound else { return (marked, NSRange(location: s.length, length: 0)) }
         s.deleteCharacters(in: caret)
         return (s as String, NSRange(location: caret.location, length: 0))
+    }
+
+    /// Waits until every line of the note has its style and its height.
+    func fill(file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(30)
+        while view.fill?.isFull == false, Date() < deadline { Self.spin(0.02) }
+        XCTAssertEqual(view.fill?.isFull, true, "the note filled in", file: file, line: line)
+        view.layoutIfNeeded()
     }
 
     static func spin(_ seconds: TimeInterval) {

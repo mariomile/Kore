@@ -110,6 +110,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// One nesting step and the marker column (`1lh`).
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     private let blockGap: CGFloat = 6
+    /// The items of a list stand closer than blocks do.
+    private let itemGap: CGFloat = 2
 
     let marks = MacAppearance.marks
     private(set) var fences: [NSRange] = []
@@ -267,7 +269,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             settleLater(refolded)
         }
         // An X post's lines draw as one card: an edit in it restyles it whole.
-        if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
+        // The list item over it keeps more room for it.
+        if let card = EditorSyntax.xCard(text, lines) {
+            range = NSUnionRange(range, card.item)
+            if card.item.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: card.item.location - 1, length: 0))) }
+        }
         // A table's columns are as wide as its widest cells: its rows restyle
         // together, unless an edit's new words leave the columns in place.
         tableRows(after: tableChange, touching: range, in: textStorage).forEach { range = NSUnionRange(range, $0) }
@@ -493,11 +499,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         guard let storage = tailStorage, isBehind else { return }
         while laterRows.first.map({ $0 <= location }) == true || tail.map({ $0 <= location }) == true { styleSlice(storage) }
         if !isBehind { onTailStyled?() }
-    }
-
-    /// Whether `body` is what stands under the zoomed block's first line.
-    func isZoomRoot(_ body: NSRange, in text: NSString) -> Bool {
-        zoom.map { NSMaxRange(text.paragraphRange(for: NSRange(location: $0.location, length: 0))) == body.location } ?? false
     }
 
     /// The caret moved: restyle the line it left and the one it entered.
@@ -834,16 +835,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// The line reads as its words: not code, a table's row or a card.
+    func isWords(_ line: NSRange, in s: NSTextStorage) -> Bool {
+        let cards: [NSAttributedString.Key] = [.macEmbed, .macImage, .macPost, .macCard]
+        return !fences.contains { NSIntersectionRange($0, line).length > 0 }
+            && !(s.string as NSString).substring(with: line).trimmingCharacters(in: .whitespaces).hasPrefix("|")
+            && cards.allSatisfy { s.attribute($0, at: line.location, effectiveRange: nil) == nil }
+    }
+
     /// Which way a line with Arabic or Hebrew in it runs, said outright. Left
     /// to guess, TextKit draws such a line from the column's right edge and
     /// places its caret from the left one. Code, tables and cards keep the page's way.
     private func setDirection(_ s: NSTextStorage, _ text: NSString, _ line: NSRange) {
         guard NoteLine.hasRightToLeftLetters(line, in: text) else { return }
-        let cards: [NSAttributedString.Key] = [.macEmbed, .macImage, .macPost, .macCard]
-        let isWords = !fences.contains { NSIntersectionRange($0, line).length > 0 }
-            && !text.substring(with: line).trimmingCharacters(in: .whitespaces).hasPrefix("|")
-            && cards.allSatisfy { s.attribute($0, at: line.location, effectiveRange: nil) == nil }
-        let direction: NSWritingDirection = isWords && NoteLine(line, in: text).isRightToLeft ? .rightToLeft : .leftToRight
+        let direction: NSWritingDirection = isWords(line, in: s) && NoteLine(line, in: text).isRightToLeft ? .rightToLeft : .leftToRight
         s.enumerateAttribute(.paragraphStyle, in: line) { value, range, _ in
             guard let style = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
             style.baseWritingDirection = direction
@@ -1436,15 +1441,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let indent = depth * listStep + listStep
             let marker = NSRange(location: content.location, length: item.markerLength)
             let textRange = NSRange(location: NSMaxRange(marker), length: content.length - item.markerLength)
+            let after = gap(afterItem: line, in: text)
             if item.kind == .ordered {
                 // Numbers stay, muted, in the marker column.
-                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: depth * listStep, after: 2)], range: content)
+                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: depth * listStep, after: after)], range: content)
                 s.addAttributes(muted, range: marker)
             } else if active {
-                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: depth * listStep, after: 2)], range: content)
+                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: depth * listStep, after: after)], range: content)
                 s.addAttributes(muted, range: marker)
             } else {
-                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: indent, after: 2)], range: content)
+                s.addAttributes([.paragraphStyle: paragraph(head: indent, first: indent, after: after)], range: content)
                 collapse(s, marker)
                 mark(s, item, raw: raw, content: content, line: line, in: text)
             }
@@ -1665,6 +1671,17 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The lines of one pass ask which post they are in once.
     private var xWalks = LazyWalks()
     private static let quoteMark = try! NSRegularExpression(pattern: #"^[ \t]*> ?"#)
+
+    /// The room after a list item: the list's own, or a block's when an X
+    /// post's card is the very next line, which stands as far off as under
+    /// any words. An empty line between has its own room: were the post
+    /// counted over it, a letter typed there would move the post.
+    private func gap(afterItem line: NSRange, in text: NSString) -> CGFloat {
+        let next = NSMaxRange(line)
+        guard next < text.length else { return itemGap }
+        let below = text.lineRange(for: NSRange(location: next, length: 0))
+        return EditorSyntax.xCard(text, below, walks: xWalks) == nil ? itemGap : blockGap
+    }
 
     /// A line of an X post card (the iPhone's styleCardLine): no bullet, the
     /// byline drawn as X does away from the caret, the post's words plain

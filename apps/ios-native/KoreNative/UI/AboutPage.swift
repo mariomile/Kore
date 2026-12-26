@@ -34,7 +34,7 @@ struct AboutGroup: View {
 
     var body: some View {
         Group {
-            KoreSection(footer: "Your notes stay plain files. Private notes never go to Kore Cloud or to an AI.") {
+            KoreSection(footer: "Your notes stay plain files. The text of private notes never goes to Kore Cloud or to an AI.") {
                 SheetRow {
                     KoreRow(title: "What’s new", accessory: .chevron).padding(.horizontal, Tokens.rowPadding)
                 } sheet: { WhatsNewView() }

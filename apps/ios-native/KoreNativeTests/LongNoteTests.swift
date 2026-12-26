@@ -30,13 +30,6 @@ final class LongNoteTests: XCTestCase {
         return h
     }
 
-    private func fill(_ h: EditorHarness, file: StaticString = #filePath, line: UInt = #line) {
-        let deadline = Date().addingTimeInterval(30)
-        while !h.view.fill!.isFull, Date() < deadline { EditorHarness.spin(0.02) }
-        XCTAssertTrue(h.view.fill!.isFull, "the note filled in", file: file, line: line)
-        h.view.layoutIfNeeded()
-    }
-
     /// How every stretch of the text is drawn, comparable between passes.
     private func look(_ storage: NSTextStorage) -> [String] {
         func describe(_ value: Any) -> String {
@@ -93,7 +86,7 @@ final class LongNoteTests: XCTestCase {
     func testTheSlicesEndAsTheWholeNoteStyled() {
         let h = open()
         defer { h.tearDown() }
-        fill(h)
+        h.fill()
         assertStyledWhole(h, "opened")
         XCTAssertEqual(h.text, Self.long)
     }
@@ -101,7 +94,7 @@ final class LongNoteTests: XCTestCase {
     func testThePageIsAsTallAsItsTextOnceFilled() {
         let h = open()
         defer { h.tearDown() }
-        fill(h)
+        h.fill()
         let height = h.view.contentSize.height
         let layout = h.view.textLayoutManager!
         layout.ensureLayout(for: layout.documentRange)
@@ -117,7 +110,7 @@ final class LongNoteTests: XCTestCase {
     func testThePageHoldsItsHeightWhileScrolling() {
         let h = open()
         defer { h.tearDown() }
-        fill(h)
+        h.fill()
         let height = h.view.contentSize.height
         for step in [CGFloat(90), -90] {
             for _ in 0..<150 {
@@ -140,7 +133,7 @@ final class LongNoteTests: XCTestCase {
             XCTAssertEqual(h.view.contentOffset.y, y, accuracy: 1)
             assertShownIsStyled(h)
         }
-        fill(h)
+        h.fill()
         assertStyledWhole(h, "scrolled")
     }
 
@@ -157,7 +150,7 @@ final class LongNoteTests: XCTestCase {
         XCTAssertEqual(h.text, expected)
         h.save()
         XCTAssertEqual(h.file, expected, "the save holds the whole text")
-        fill(h)
+        h.fill()
         assertStyledWhole(h, "typed early")
     }
 
@@ -191,7 +184,7 @@ final class LongNoteTests: XCTestCase {
         h.ret()
         h.undo()
         XCTAssertEqual(h.text, Self.long)
-        fill(h)
+        h.fill()
         assertStyledWhole(h, "undone")
     }
 
@@ -199,7 +192,7 @@ final class LongNoteTests: XCTestCase {
     func testTypingFarDownHoldsThePageStill() {
         let h = open()
         defer { h.tearDown() }
-        fill(h)
+        h.fill()
         let at = (Self.long as NSString).range(of: "needle120.").location
         h.caret(at)
         h.view.scrollRangeToVisible(NSRange(location: at, length: 0))
@@ -224,7 +217,7 @@ final class LongNoteTests: XCTestCase {
         h.view.layoutIfNeeded()
         XCTAssertEqual(top(of: heading, h), Tokens.space4, accuracy: 12, "the heading sits near the top")
         assertShownIsStyled(h)
-        fill(h)
+        h.fill()
         XCTAssertEqual(top(of: heading, h), Tokens.space4, accuracy: 12, "and stays there as the rest fills in")
         assertStyledWhole(h, "jumped")
     }
@@ -272,7 +265,7 @@ final class LongNoteTests: XCTestCase {
         defer { h.tearDown() }
         let heading = (Self.long as NSString).range(of: "### Detail 130").location
         h.view.reveal(heading)
-        fill(h)
+        h.fill()
         let landed = top(of: heading, h)
         _ = h.view.hitTest(CGPoint(x: 200, y: h.view.contentOffset.y + 300), with: TouchEvent())
         h.view.contentOffset.y -= 200
@@ -351,7 +344,7 @@ final class LongNoteTests: XCTestCase {
     func testAReloadKeepsTheLineBeingRead() {
         let h = open()
         defer { h.tearDown() }
-        fill(h)
+        h.fill()
         _ = h.view.resignFirstResponder()
         let line = (Self.long as NSString).range(of: "### Detail 80").location
         h.view.reveal(line)
@@ -361,7 +354,7 @@ final class LongNoteTests: XCTestCase {
         h.diskChange(Self.long.replacingOccurrences(of: "# A long note\n\n", with: "# A long note\n\n" + added))
         h.view.layoutIfNeeded()
         XCTAssertEqual(top(of: line + (added as NSString).length, h), before, accuracy: 2)
-        fill(h)
+        h.fill()
         assertStyledWhole(h, "reloaded")
     }
 
@@ -374,7 +367,7 @@ final class LongNoteTests: XCTestCase {
         h.view.textStorage.endEditing()
         h.view.layoutIfNeeded()
         assertShownIsStyled(h)
-        fill(h)
+        h.fill()
         assertStyledWhole(h, "folded")
     }
 
@@ -392,7 +385,7 @@ final class LongNoteTests: XCTestCase {
         XCTAssertEqual(h.coordinator.styler.pending, waiting)
         h.view.unmarkText()
         h.coordinator.textViewDidChange(h.view)
-        fill(h)
+        h.fill()
         XCTAssertTrue(h.text.contains("にneedle1."))
         assertStyledWhole(h, "composed")
     }
@@ -406,7 +399,7 @@ final class LongNoteTests: XCTestCase {
         EditorHarness.spin(0.2)
         XCTAssertEqual(h.coordinator.styler.pending, waiting)
         h.view.fill?.isActive = true
-        fill(h)
+        h.fill()
         XCTAssertEqual(h.text, Self.long)
     }
 

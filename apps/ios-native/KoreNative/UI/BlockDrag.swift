@@ -32,6 +32,9 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     var clearForLift: (() -> Bool)?
     /// The lifted block is back on the page.
     var didLand: (() -> Void)?
+    /// The lines the page shows when it is zoomed into a block, else nil: the
+    /// others are not there to move, nor to drop beside.
+    var zoom: (() -> NSRange?)?
     /// The selected blocks a hold on `range` carries, the held one among
     /// them, in text order; nil when nothing is selected and it moves alone.
     var group: ((NSRange) -> [NSRange]?)?
@@ -45,6 +48,9 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     /// The movable lines on screen, top to bottom, the held one included.
     private var units: [Unit] = []
     private var held = 0
+    /// The held block's last lines are below the screen: it goes up from here,
+    /// never down past its own end.
+    private var runsOn = false
     /// Where the held block would land among the others.
     private var slot = 0
     private var startSlot = 0
@@ -175,7 +181,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             let length = content.offset(from: r.location, to: r.endLocation)
             let frame = fragment.layoutFragmentFrame
             let rect = CGRect(x: 0, y: frame.minY + inset.top, width: view.bounds.width, height: frame.height)
-            if length > 0, rect.intersects(visible) {
+            if length > 0, rect.intersects(visible), isOnPage(location) {
                 lines.append(Unit(range: NSRange(location: location, length: length), rect: rect))
             }
             return rect.minY < visible.maxY
@@ -192,13 +198,11 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                                      in: text, fences: protected.fences)
         var end = index + 1
         while end < units.count, units[end].range.location < NSMaxRange(block) { end += 1 }
-        // A block running on below the screen can't move as a whole.
-        if NSMaxRange(units[end - 1].range) < NSMaxRange(block) { return false }
-        if end > index + 1 {
-            let merged = Unit(range: NSUnionRange(units[index].range, units[end - 1].range),
-                              rect: units[index].rect.union(units[end - 1].rect))
-            units.replaceSubrange(index..<end, with: [merged])
-        }
+        // Lines of it below the screen belong to it as well, out of the picture.
+        runsOn = NSMaxRange(units[end - 1].range) < NSMaxRange(block)
+        let merged = Unit(range: NSUnionRange(units[index].range, NSUnionRange(units[end - 1].range, block)),
+                          rect: units[index].rect.union(units[end - 1].rect))
+        units.replaceSubrange(index..<end, with: [merged])
         self.units = units
         held = index
         slot = index
@@ -242,7 +246,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         riders = []
         if let ranges = group?(units[held].range) {
             carried = ranges.sorted { $0.location < $1.location }
-            riders = Set(units.indices.filter { i in i != held && carried.contains { NSLocationInRange(units[i].range.location, $0) } })
+            riders = carriedUnits
             // Where the stack sits among the blocks that stay.
             slot = rest.filter { $0 < held }.count
         }
@@ -433,7 +437,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             let length = content.offset(from: r.location, to: r.endLocation)
             let frame = fragment.layoutFragmentFrame
             let rect = CGRect(x: 0, y: frame.minY + inset.top, width: view.bounds.width, height: frame.height)
-            guard length > 0, visible.contains(CGRect(x: visible.minX, y: rect.minY, width: 1, height: rect.height)) else { return rect.minY < visible.maxY }
+            guard length > 0, isOnPage(location), visible.contains(CGRect(x: visible.minX, y: rect.minY, width: 1, height: rect.height)) else { return rect.minY < visible.maxY }
             let range = NSRange(location: location, length: length)
             if NSMaxRange(range) <= first { above.append(Unit(range: range, rect: rect)) }
             if location >= last { below.append(Unit(range: range, rect: rect)) }
@@ -445,7 +449,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         var joinAbove: [Unit] = []
         for unit in above.reversed() where NSMaxRange(unit.range) == (joinAbove.first?.range.location ?? first) { joinAbove.insert(unit, at: 0) }
         var joinBelow: [Unit] = []
-        for unit in below where unit.range.location == (joinBelow.last.map { NSMaxRange($0.range) } ?? last) { joinBelow.append(unit) }
+        for unit in below where !runsOn && unit.range.location == (joinBelow.last.map { NSMaxRange($0.range) } ?? last) { joinBelow.append(unit) }
         guard !joinAbove.isEmpty || !joinBelow.isEmpty else { return }
         for i in joinAbove.indices + joinBelow.indices.map({ $0 + joinAbove.count }) {
             let unit = i < joinAbove.count ? joinAbove[i] : joinBelow[i - joinAbove.count]
@@ -457,7 +461,19 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         cover.frame = (joinAbove + joinBelow).reduce(cover.frame) { $0.union($1.rect) }
         units = joinAbove + units + joinBelow
         held += joinAbove.count
-        slot += joinAbove.count
+        riders = carriedUnits
+        for i in riders { units[i].snapshot?.alpha = 0 }
+        // Where the block was counts the lines that came in above, as where it is does.
+        let stayAbove = joinAbove.indices.filter { !riders.contains($0) }.count
+        slot += stayAbove
+        startSlot += stayAbove
+    }
+
+    private func isOnPage(_ location: Int) -> Bool { zoom?().map { NSLocationInRange(location, $0) } ?? true }
+
+    /// The units on screen that ride under the held one's card.
+    private var carriedUnits: Set<Int> {
+        Set(units.indices.filter { i in i != held && carried.contains { NSLocationInRange(units[i].range.location, $0) } })
     }
 
     /// The units that stay where they are: not the held one, not its riders.

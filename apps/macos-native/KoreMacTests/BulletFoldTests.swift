@@ -88,4 +88,16 @@ import XCTest
         styler.setZoom(nil, in: storage)
         XCTAssertTrue(hidden(storage, "Child one"), "zoomed out, folded again")
     }
+
+    /// Zoomed into a line inside a folded bullet, the page is not blank.
+    func testZoomInsideAFoldedBulletShowsTheBlock() {
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage(string: Self.note.replacingCharacters(in: NSRange(location: 0, length: 1), with: "+"))
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        let text = storage.string as NSString
+        styler.setZoom(text.lineRange(for: text.range(of: "Child one")), in: storage)
+        XCTAssertFalse(hidden(storage, "Child one"), "its words show, the bullet around it folded or not")
+        XCTAssertTrue(hidden(storage, "Sibling"), "outside the zoom")
+    }
 }

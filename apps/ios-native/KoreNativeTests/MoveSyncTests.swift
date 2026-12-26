@@ -202,6 +202,103 @@ final class MoveSyncTests: XCTestCase {
         XCTAssertEqual(disk.removed, [Departure(path: "Old/Note 0.md", movedTo: "Last/Note 0.md")])
     }
 
+    /// Words written here and not sent yet (no network) as another device
+    /// moves the note: they go to its new place, and no copy stays at the old.
+    func testWordsNotSentYetFollowAMove() async throws {
+        let cloud = MoveCloud()
+        try write("Old/Note.md", "one\ntwo\nthree\n")
+        _ = try await engine(cloud).sync()
+        try write("Old/Note.md", "one\ntwo\nthree mine\n")
+        // Kore Cloud tells the two halves of a move in either order.
+        await cloud.put("Old/Note.md", nil, movedTo: "New/Note.md")
+        await cloud.put("New/Note.md", "one theirs\ntwo\nthree\n")
+
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        XCTAssertEqual(files(prefix: ""), ["New/Note.md"])
+        XCTAssertEqual(try vault.read("New/Note.md"), "one theirs\ntwo\nthree mine\n")
+        let rows = await cloud.rows
+        XCTAssertEqual(rows["New/Note.md"]?.source, "one theirs\ntwo\nthree mine\n", "every device gets them")
+        XCTAssertNil(rows["Old/Note.md"]?.source)
+        let disk = await engine.takeDiskChanges()
+        XCTAssertEqual(disk.removed, [Departure(path: "Old/Note.md", movedTo: "New/Note.md")])
+        XCTAssertEqual(disk.changed, ["New/Note.md"])
+    }
+
+    /// The same line written two ways: both stay.
+    func testWordsThatClashWithAMovedNoteStayBesideThem() async throws {
+        let cloud = MoveCloud()
+        try write("Old/Note.md", "one\ntwo\n")
+        _ = try await engine(cloud).sync()
+        try write("Old/Note.md", "one mine\ntwo\n")
+        await cloud.put("New/Note.md", "one theirs\ntwo\n")
+        await cloud.put("Old/Note.md", nil, movedTo: "New/Note.md")
+        _ = try await engine(cloud).sync()
+        XCTAssertEqual(files(prefix: ""), ["New/Note.md"])
+        let text = try vault.read("New/Note.md")
+        XCTAssertTrue(text.contains("one mine") && text.contains("one theirs"), text)
+    }
+
+    /// Typed and sent before this device heard of the move: the push finds
+    /// the note gone, and the words go to its new place all the same.
+    func testWordsSentAsTheNoteMovesFollowIt() async throws {
+        let cloud = MoveCloud()
+        try write("Old/Note.md", "one\ntwo\n")
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        await cloud.put("New/Note.md", "one\ntwo\n")
+        await cloud.put("Old/Note.md", nil, movedTo: "New/Note.md")
+        try write("Old/Note.md", "one\ntwo mine\n")
+        await engine.localChanged(["Old/Note.md"])
+
+        _ = try await engine.flush()
+        XCTAssertEqual(files(prefix: ""), ["New/Note.md"])
+        XCTAssertEqual(try vault.read("New/Note.md"), "one\ntwo mine\n")
+        let live = await cloud.live
+        XCTAssertEqual(live, ["New/Note.md"], "no copy on any device")
+        let disk = await engine.takeDiskChanges()
+        XCTAssertEqual(disk.removed, [Departure(path: "Old/Note.md", movedTo: "New/Note.md")])
+    }
+
+    /// Deleted there as it was typed in here: the words bring it back, at once.
+    func testWordsSentAsTheNoteIsDeletedBringItBack() async throws {
+        let cloud = MoveCloud()
+        try write("Old/Note.md", "one\n")
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        await cloud.put("Old/Note.md", nil)
+        try write("Old/Note.md", "one mine\n")
+        await engine.localChanged(["Old/Note.md"])
+        _ = try await engine.flush()
+        let rows = await cloud.rows
+        XCTAssertEqual(rows["Old/Note.md"]?.source, "one mine\n")
+        XCTAssertEqual(try vault.read("Old/Note.md"), "one mine\n")
+    }
+
+    /// Another note of the same name, not the one that was here: the words stay.
+    func testWordsNeverJoinAnotherNoteOfTheSameName() async throws {
+        let cloud = MoveCloud()
+        try write("Work/Plan.md", "# Plan\nwork\n")
+        _ = try await engine(cloud).sync()
+        try write("Work/Plan.md", "# Plan\nwork\nmine\n")
+        await cloud.put("Home/Plan.md", "# Plan\nhome\n")
+        await cloud.put("Work/Plan.md", nil, movedTo: "Home/Plan.md")
+        _ = try await engine(cloud).sync()
+        XCTAssertEqual(try vault.read("Home/Plan.md"), "# Plan\nhome\n")
+        XCTAssertEqual(try vault.read("Work/Plan.md"), "# Plan\nwork\nmine\n")
+    }
+
+    /// The new place never arrived here: the words stay where they are.
+    func testWordsStayWhenTheMovedNoteIsNotHere() async throws {
+        let cloud = MoveCloud()
+        try write("Old/Note.md", "one\n")
+        _ = try await engine(cloud).sync()
+        try write("Old/Note.md", "one mine\n")
+        await cloud.put("Old/Note.md", nil, movedTo: "New/Note.md")
+        _ = try await engine(cloud).sync()
+        XCTAssertEqual(try vault.read("Old/Note.md"), "one mine\n")
+    }
+
     /// The same removals without `movedTo` are a wipe: the pull pauses.
     func testAnIncomingWipeOf300StillPauses() async throws {
         let cloud = MoveCloud()

@@ -128,4 +128,50 @@ final class BulletFoldFlowUITests: KoreFlowTestCase {
             _ = crumb.waitForNonExistence(timeout: 3)
         }
     }
+
+    /// Zoomed into a block that sits inside a folded bullet, its lines stay on
+    /// the page. The caret in them kept the fold open: they went blank as soon
+    /// as the keyboard left the note, here for the search.
+    func testZoomIntoABlockInsideAFoldedBulletKeepsItsLines() {
+        let app = launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 30), "today's daily has its editor")
+        let footer = element(app, "onThisDay.toggle")
+        XCTAssertTrue(footer.waitForExistence(timeout: 30), "today's daily has On this day under it")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeText("\r- Innerflow parent\r\tInnerflow block\r\tInnerflow line one\rInnerflow line two")
+        _ = wait("Innerflow line two") { $0.contains("Innerflow line two") }
+        for _ in 0..<3 { app.typeKey(.upArrow, modifierFlags: []) }
+        app.typeKey(.rightArrow, modifierFlags: .command)
+        app.typeKey("[", modifierFlags: [.command, .option])
+        let folded = { (text: String) in text.range(of: #"\+ (- )*Innerflow parent"#, options: .regularExpression) != nil }
+        XCTAssertTrue(folded(wait("Innerflow line two", folded)), "the parent is folded")
+
+        // Into the folded bullet, then into the block inside it.
+        app.typeKey(".", modifierFlags: [.command, .shift])
+        let crumb = element(app, "zoom.crumb")
+        XCTAssertTrue(crumb.waitForExistence(timeout: 10), "zoomed into the folded bullet")
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(".", modifierFlags: [.command, .shift])
+        sleep(2)
+        let written = footer.frame.minY
+        shot(app, "bullet-fold-zoom-inside")
+
+        app.typeKey("k", modifierFlags: .command)
+        let search = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Search notes'")).firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "the search has the keyboard")
+        sleep(2)
+        let left = footer.frame.minY
+        print("[e2e] innerflow footer with the caret \(written) without \(left)")
+        shot(app, "bullet-fold-zoom-inside-left")
+        XCTAssertEqual(left, written, accuracy: 3, "the block's lines are still on the page")
+
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5), "Esc closes the search")
+        for _ in 0..<5 where crumb.exists {
+            app.typeKey(",", modifierFlags: [.command, .shift])
+            _ = crumb.waitForNonExistence(timeout: 3)
+        }
+    }
 }

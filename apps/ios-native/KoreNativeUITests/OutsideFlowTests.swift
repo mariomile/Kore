@@ -139,6 +139,7 @@ final class OutsideFlowTests: XCTestCase {
                 XCTAssertTrue(app.webViews.staticTexts["The lake loop"].waitForExistence(timeout: 30), "the web page is drawn")
             }
             sleep(2)
+            if name == "trail.html" { XCTAssertLessThanOrEqual(groundSteps(), 1, "no line or band crosses the web page") }
             shot(name.replacingOccurrences(of: ".", with: "-"))
         }
         open("locked.md")

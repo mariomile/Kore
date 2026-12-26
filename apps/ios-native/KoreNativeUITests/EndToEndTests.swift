@@ -229,8 +229,11 @@ final class EndToEndTests: XCTestCase {
     func test02ASwipeChangesTheDay() throws {
         launch()
         let calendar = Calendar.current
-        for (offset, left) in [(1, true), (0, false), (-1, false)] {
-            if left { app.swipeLeft(velocity: .fast) } else { app.swipeRight(velocity: .fast) }
+        // Across the day's title: on a block, a swipe left selects the block.
+        let (left, right) = (68.0, 330.0)
+        for (offset, from, to) in [(1, right, left), (0, left, right), (-1, left, right)] {
+            let screen = app.coordinate(withNormalizedOffset: .zero)
+            screen.withOffset(CGVector(dx: from, dy: 200)).press(forDuration: 0.02, thenDragTo: screen.withOffset(CGVector(dx: to, dy: 200)), withVelocity: .fast, thenHoldForDuration: 0)
             let label = (calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: .now)) ?? .now).formatted(date: .complete, time: .omitted)
             let day = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
             wait("\(label) is the day shown") { day.exists && day.isSelected }

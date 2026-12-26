@@ -84,6 +84,17 @@ struct NoteLine {
 
     var marker: NSRange? { heading ?? item?.marker }
 
+    /// Where its words start: past its marker, and past the `[!kind]` a
+    /// callout opens with. The page draws those in their own way, so a letter
+    /// written before here breaks the block, and shows where nobody put it.
+    var words: Int {
+        let start = marker.map(NSMaxRange) ?? range.location
+        guard item?.kind == .quote, EditorSyntax.callout(text, range)?.first == true,
+              let head = EditorSyntax.calloutHead.firstMatch(in: text.substring(with: NSRange(location: range.location, length: end - range.location)),
+                                                             range: NSRange(location: 0, length: end - range.location)) else { return start }
+        return range.location + head.range(at: 3).location
+    }
+
     /// The `^id` that names the line, the space before it included but for its marker's.
     var id: NSRange? {
         guard let tail = BlockIds.tail(of: text.substring(with: NSRange(location: range.location, length: end - range.location))) else { return nil }

@@ -84,6 +84,7 @@ final class WhatsNewTests: XCTestCase {
         expectPage("Everything else", "the last page")
         expectPage("No picture yet", "holds what has no picture")
         expectPage("The cursor no longer jumps.", "and the fixes")
+        XCTAssertEqual(page("The cursor no longer jumps.").frame.minX, page("Everything else").frame.minX, accuracy: 2, "short lines start under the title")
         XCTAssertEqual(next.label, "Got it")
         Thread.sleep(forTimeInterval: 0.6)
         shot("whats-new-everything-else")

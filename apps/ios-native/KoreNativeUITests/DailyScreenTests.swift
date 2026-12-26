@@ -137,16 +137,21 @@ final class DailyScreenTests: XCTestCase {
         XCTAssertEqual(color(image, day.frame.midX, last + 4), background, "with room under it")
     }
 
+    /// A swipe left on the day's title: on a block it selects the block.
+    private func swipeToTheNextDay() {
+        let title = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 330, dy: 200))
+        title.press(forDuration: 0.02, thenDragTo: title.withOffset(CGVector(dx: -270, dy: 0)), withVelocity: .fast, thenHoldForDuration: 0)
+    }
+
     /// A day whose first line becomes a page: its card keeps its place above
     /// the next line, and a tap on it opens the page.
     func testAPageOnTheFirstLineOpensWithATap() throws {
         let tomorrow = file(on: Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now)
         // The first line's middle, inside its card too, on an iPhone 17 Pro.
         func at(_ x: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 272)) }
-        app.swipeLeft(velocity: .fast)
+        swipeToTheNextDay()
         p(1)
         _ = shot("page-first-line-before")
-        // On Daily a sideways drag turns the day until the keyboard is up.
         at(200).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap puts the caret on the line")
         p(0.6)
@@ -183,7 +188,7 @@ final class DailyScreenTests: XCTestCase {
             let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: day)
             XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 3), .completed, "\(message): \(label) is selected")
         }
-        app.swipeLeft(velocity: .fast)
+        swipeToTheNextDay()
         assertOn(1, "one swipe")
         for _ in 0..<3 { app.swipeRight(velocity: .fast) }
         assertOn(-2, "three swipes back in a row")

@@ -427,7 +427,8 @@ private struct KeptPages: NSViewRepresentable {
         CATransaction.setDisableActions(true)
         // A landed swipe's boxes go back to their places once swapped below.
         defer { hosts.stage.settle(); CATransaction.commit() }
-        for host in hosts.clear(departures) { takeOut(host) }
+        let gone = hosts.clear(departures)
+        for host in gone { takeOut(host) }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
@@ -465,9 +466,13 @@ private struct KeptPages: NSViewRepresentable {
             }
         }
         container.place(boxes, tree: tree, focus: focus)
-        let arrived = hosts.front != front
+        let before = hosts.front
         hosts.front = front
-        if arrived, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
+        guard before != front, let key = front.first(where: { $0.pane == focus }) else { return }
+        hosts.hosts[key]?.box.returnKeys()
+        // Not the app's first page, nor one that only follows its note to a
+        // new path: nobody went there.
+        if !before.isEmpty, gone.isEmpty, !before.contains(key) { container.pageArrived(in: focus) }
     }
 
     /// A page on screen leaves it. Keys never go on into a page that is out of

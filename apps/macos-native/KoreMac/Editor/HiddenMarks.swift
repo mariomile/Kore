@@ -2,8 +2,8 @@ import AppKit
 
 /// The marks among a line's words that are out of sight (`**`, `[[`, a link's
 /// address). They take no room, so a caret before, inside or after a run of
-/// them looks the same, and what is typed inside breaks the mark: the caret
-/// stands before a run or after it, and one press goes over it with a letter.
+/// them looks the same: it has one place there, whichever side it comes from
+/// (`seenPlace`), and one press goes over the run with a letter.
 extension MacNoteTextView {
     /// The run of marks out of sight around the character at `offset`.
     private func marks(at offset: Int) -> NSRange? {
@@ -26,19 +26,28 @@ extension MacNoteTextView {
         return NSRange(location: start, length: max(beforeMarks(NSMaxRange(range)), start) - start)
     }
 
-    /// `caret`, or the end of the marks it stands inside of, the way it goes.
-    func outOfMarks(_ caret: Int, back: Bool) -> Int {
-        guard let run = marks(at: caret), caret > run.location else { return caret }
-        return back ? run.location : NSMaxRange(run)
+    /// The one place of a caret among marks: right after the letter before
+    /// them, so what is typed looks like that letter. A link is not gone on
+    /// with, and at a line's end the caret is after them all.
+    func seenPlace(_ caret: Int) -> Int {
+        guard let textStorage, let run = marks(at: caret) ?? marks(at: caret - 1) else { return caret }
+        let text = string as NSString, end = NSMaxRange(run)
+        if end == text.length || text.substring(with: NSRange(location: end, length: 1)).allSatisfy(\.isNewline)
+            || styler?.hiddenIdTail(at: end, in: text)?.location == end { return end }
+        var linkEnd: Int?
+        textStorage.enumerateAttribute(.macLinkEnd, in: run) { value, found, _ in
+            if value != nil { linkEnd = NSMaxRange(found) }
+        }
+        return linkEnd ?? run.location
     }
 
-    /// Whether a step from `offset` to `next` goes over marks, or up to some:
+    /// Whether a step from `offset` to `next` goes over marks, or beside some:
     /// AppKit, which steps by what is drawn, may stop inside them. A step over
     /// anything else out of sight, as between a table's cells, is AppKit's.
-    func passesMarks(forward: Bool, from offset: Int, to next: Int?) -> Bool {
+    func passesMarks(from offset: Int, to next: Int?) -> Bool {
         guard let textStorage else { return false }
         let end = next ?? offset, passed = NSRange(location: min(offset, end), length: abs(end - offset))
-        guard marks(at: forward ? end : end - 1) != nil || holdsMarks(passed) else { return false }
+        guard marks(at: passed.location - 1) != nil || marks(at: NSMaxRange(passed)) != nil || holdsMarks(passed) else { return false }
         // A line's `^id` belongs to its end, as its newline does.
         let id = styler?.hiddenIdTail(at: passed.location, in: string as NSString)
         var isDrawn = true

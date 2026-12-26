@@ -74,15 +74,14 @@ extension MacNoteTextView {
     /// or the next key would type over it, unseen.
     func outOfMarker(_ proposed: NSRange) -> NSRange {
         guard isRestoring || (proposed.length == 0 && (isPressing || arrow != nil)),
-              let words = firstWord(after: proposed.location), NSMaxRange(proposed) <= words else { return outOfMarks(proposed) }
+              let words = firstWord(after: proposed.location), NSMaxRange(proposed) <= words else { return seen(proposed) }
         return NSRange(location: words, length: 0)
     }
 
-    /// Nor inside marks out of sight: past them the way an arrow goes, or
-    /// before them (a press).
-    private func outOfMarks(_ proposed: NSRange) -> NSRange {
+    /// Where an arrow or a press puts the caret among marks out of sight.
+    private func seen(_ proposed: NSRange) -> NSRange {
         guard proposed.length == 0, isPressing || arrow != nil else { return proposed }
-        return NSRange(location: outOfMarks(proposed.location, back: isPressing || proposed.location < selectedRange().location), length: 0)
+        return NSRange(location: seenPlace(proposed.location), length: 0)
     }
 
     /// Where an arrow or a press puts the caret: never in a folded section,

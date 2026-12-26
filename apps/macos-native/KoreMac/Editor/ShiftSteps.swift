@@ -59,8 +59,8 @@ extension MacNoteTextView {
               let fixed = selected.length == 0 ? selected.location : fixedEnd, ends.contains(fixed) else { return appKitStep() }
         let moving = selected.location == fixed ? NSMaxRange(selected) : selected.location
         if direction != .up, direction != .down {
-            let forward = isForward(direction, at: moving), next = place(forward: forward, from: moving, by: reach)
-            if isOwnStep(forward: forward, from: moving, to: next) {
+            let next = place(forward: isForward(direction, at: moving), from: moving, by: reach)
+            if isOwnStep(from: moving, to: next) {
                 guard let next else { return }
                 return select(from: fixed, to: settled(held(next, by: reach, at: fixed, from: moving), from: moving, fixed: fixed))
             }
@@ -86,15 +86,17 @@ extension MacNoteTextView {
         reach == .word && min(moving, end) < fixed && fixed < max(moving, end) ? fixed : end
     }
 
-    /// Where the end that moves goes (`shown`): back to the one that stays when
-    /// only marks out of sight are left between them.
+    /// Where the end that moves goes (`shown`): beside the letters it takes,
+    /// not the marks around them, and back to the end that stays when only
+    /// marks out of sight are left between the two.
     private func settled(_ proposed: Int, from moving: Int, fixed: Int) -> Int {
         let end = shown(proposed, from: moving)
-        return withoutMarks(range(from: fixed, to: end)).length == 0 ? fixed : end
+        guard withoutMarks(range(from: fixed, to: end)).length > 0 else { return fixed }
+        return end < fixed ? afterMarks(end) : beforeMarks(end)
     }
 
     /// Where the end that moves can be seen: past a folded section and a line
-    /// out of sight, the way it goes, and out of a marker or of marks.
+    /// out of sight, the way it goes, and out of a marker.
     private func shown(_ proposed: Int, from moving: Int) -> Int {
         guard proposed != moving else { return proposed }
         let back = proposed < moving
@@ -104,7 +106,7 @@ extension MacNoteTextView {
             guard next >= 0, next != end else { break }
             end = pastFolds(next, back: back)
         }
-        return firstWord(after: end) ?? outOfMarks(end, back: back)
+        return firstWord(after: end) ?? end
     }
 
     private func isForward(_ direction: Direction, at offset: Int) -> Bool {

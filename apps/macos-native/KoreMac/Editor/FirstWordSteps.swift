@@ -56,7 +56,7 @@ extension MacNoteTextView {
         let caret = selectedRange()
         guard caret.length == 0 else { return false }
         let next = place(forward: forward, from: caret.location, by: reach)
-        guard isOwnStep(forward: forward, from: caret.location, to: next) else { return false }
+        guard isOwnStep(from: caret.location, to: next) else { return false }
         if let next {
             setSelectedRange(NSRange(location: next, length: 0))
             scrollRangeToVisible(selectedRange())
@@ -66,8 +66,8 @@ extension MacNoteTextView {
 
     /// Whether the step from `offset` to `next` (`place`) follows the text,
     /// not what is drawn.
-    func isOwnStep(forward: Bool, from offset: Int, to next: Int?) -> Bool {
-        isFirstWord(offset) || isFirstWord(beforeMarks(offset)) || passesMarks(forward: forward, from: offset, to: next)
+    func isOwnStep(from offset: Int, to next: Int?) -> Bool {
+        isFirstWord(offset) || isFirstWord(beforeMarks(offset)) || passesMarks(from: offset, to: next)
     }
 
     /// Where a step from `offset` goes by the text; none where the text ends,

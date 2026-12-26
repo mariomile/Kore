@@ -50,7 +50,7 @@ final class NoteKeysEditorTests: XCTestCase {
 
     /// One Undo takes back one key, whatever it wrote.
     func testUndoTakesAKeyBackWhole() throws {
-        for (start, key) in [("1. a‸\n2. b", NoteKeyCase.Key.enter), ("- a\n- ‸\n\nb", .enter), ("- a\n- b‸\n\t- c", .tab), ("1. a‸\n2. b\n3. c", .forwardDelete), ("1. a\nb /numbered‸\n2. c", .pick(.numbered)), ("a /table‸\nb", .pick(.table))] {
+        for (start, key) in [("1. a‸\n2. b", NoteKeyCase.Key.enter), ("- a\n- ‸\n\nb", .enter), ("- a\n- b‸\n\t- c", .tab), ("1. a‸\n2. b\n3. c", .forwardDelete), ("1. a\nb /numbered‸\n2. c", .pick(.numbered)), ("a /table‸\nb", .pick(.table)), ("- t\n  - **1. One‸**\n\n    text", .numbers), ("⟦1) a\n\ntext\n\n2) b⟧", .numbers), ("- a\n\nb‸", .tab)] {
             let (text, selection) = NoteKeyCase.parse(start)
             let view = try open(text, page: nil)
             view.setSelectedRange(selection)
@@ -58,6 +58,30 @@ final class NoteKeysEditorTests: XCTestCase {
             XCTAssertNotEqual(view.string, text, "\(key) wrote nothing in \(start.debugDescription)")
             view.undoManager?.undo()
             XCTAssertEqual(view.string, text, "\(key) in \(start.debugDescription)")
+        }
+    }
+
+    /// Numbers written in the words of a paste are counted, and one Undo gives
+    /// the words back as they came.
+    func testAPasteCountsTheNumbersInItsWords() throws {
+        let board = NSPasteboard(name: NSPasteboard.Name("kore.tests.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        for row in NoteKeyCase.pastes {
+            let (text, selection) = NoteKeyCase.parse(row.start)
+            let view = try open(text, page: nil)
+            view.clipboard = board
+            board.clearContents()
+            board.setString(row.pasted, forType: .string)
+            view.setSelectedRange(selection)
+            view.paste(nil)
+            XCTAssertEqual(NoteKeyCase.mark(view.string, view.selectedRange()), row.gives ?? row.lands, row.id)
+            RunLoop.main.run(until: Date())
+            if row.gives != nil {
+                view.undoManager?.undo()
+                XCTAssertEqual(view.string, NoteKeyCase.parse(row.lands).text, "\(row.id), one Undo")
+            }
+            view.undoManager?.undo()
+            XCTAssertEqual(view.string, text, "\(row.id), all of it undone")
         }
     }
 
@@ -82,17 +106,19 @@ final class NoteKeysEditorTests: XCTestCase {
             let (text, selection) = NoteKeyCase.parse(row.start)
             let view = try open(text, page: page)
             view.setSelectedRange(selection)
-            // Lines picked in several blocks take the blocks whole: a step moves the same words.
-            if view.string == text, view.session?.blockMode == true, view.selectedRange() != selection, row.keys.allSatisfy({ $0 == .tab || $0 == .backtab }) {
-                for key in row.keys { press(key, in: view) }
-                XCTAssertEqual(view.string, NoteKeyCase.parse(row.expect).text, "\(row.id), its blocks whole: \(row.start.debugDescription)")
-                continue
-            }
+            // Lines picked in several blocks take the blocks whole, before the
+            // key or after it: it changes the same words.
+            let steps = row.keys.allSatisfy { [.tab, .backtab, .numbers].contains($0) }
+            let isWhole = steps && view.session?.blockMode == true && view.selectedRange() != selection
             // A caret never rests in a mark the page hides.
-            guard view.string == text, view.selectedRange() == selection else { unreachable.append(row.id); continue }
+            guard view.string == text, isWhole || view.selectedRange() == selection else { unreachable.append(row.id); continue }
             for key in row.keys { press(key, in: view) }
-            let left = NoteKeyCase.mark(view.string, view.selectedRange())
-            XCTAssertEqual(left, row.expect, "\(row.id): \(row.start.debugDescription) gave \(left.debugDescription)")
+            let left = NoteKeyCase.mark(view.string, view.selectedRange()), expect = NoteKeyCase.parse(row.expect), story = "\(row.id): \(row.start.debugDescription)"
+            if isWhole || steps && view.session?.blockMode == true && NSUnionRange(view.selectedRange(), expect.selection) == view.selectedRange() {
+                XCTAssertEqual(view.string, expect.text, "\(story), its blocks whole")
+            } else {
+                XCTAssertEqual(left, row.expect, "\(story) gave \(left.debugDescription)")
+            }
         }
         XCTAssertLessThan(unreachable.count, 5, "rows the editor never pressed a key in: \(unreachable)")
     }
@@ -120,6 +146,7 @@ final class NoteKeysEditorTests: XCTestCase {
         case .forwardDelete: view.doCommand(by: #selector(NSResponder.deleteForward(_:)))
         case .tab: view.doCommand(by: #selector(NSResponder.insertTab(_:)))
         case .backtab: view.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+        case .numbers: _ = view.session?.run(.numbers)
         case .type(let words):
             // Lines come at once, as a paste writes them.
             for part in words.contains("\n") ? [words] : words.map(String.init) { view.insertText(part, replacementRange: NSRange(location: NSNotFound, length: 0)) }

@@ -30,7 +30,7 @@ extension MacNoteTextView {
     }
 
     /// Each mark in `run`, and the words with both their marks.
-    private func pairs(in run: NSRange?) -> [(mark: NSRange, whole: NSRange, closes: Bool)] {
+    func pairs(in run: NSRange?) -> [(mark: NSRange, whole: NSRange, closes: Bool)] {
         var found: [(mark: NSRange, whole: NSRange, closes: Bool)] = []
         guard let run else { return found }
         textStorage?.enumerateAttribute(.macMarkPair, in: run) { value, place, _ in
@@ -83,34 +83,6 @@ extension MacNoteTextView {
         return pairs(in: run).last { $0.closes }.map { NSMaxRange($0.mark) } ?? run.location
     }
 
-    /// The caret goes past the marks beside it before a key deletes a letter or
-    /// a word there, and marks left with no letter go too: all of it is
-    /// selected then, for the key to delete.
-    func takeMarks(toDelete command: String) {
-        let forward = command == "deleteForward:" || command == "deleteWordForward:", byWord = command.hasPrefix("deleteWord")
-        guard forward || byWord || ["deleteBackward:", "deleteBackwardByDecomposingPreviousCharacter:"].contains(command),
-              styler?.marks == .hide, substitution == nil, !hasMarkedText() else { return }
-        let selected = selectedRange()
-        var gone = selected
-        if selected.length == 0 {
-            gone.location = forward ? afterMarks(selected.location) : beforeMarks(selected.location)
-            if let end = place(forward: forward, from: gone.location, by: byWord ? .word : .letter) {
-                let whole = withEmptiedMarks(NSRange(location: min(gone.location, end), length: abs(end - gone.location)))
-                if whole.length > abs(end - gone.location) { gone = whole }
-            }
-        } else {
-            gone = withEmptiedMarks(selected)
-        }
-        if gone != selected { setSelectedRange(gone) }
-    }
-
-    /// `range` and the marks that are around nothing else.
-    private func withEmptiedMarks(_ range: NSRange) -> NSRange {
-        var gone = range
-        while gone.length > 0, let pair = self.pair(openingBefore: gone.location), pair == self.pair(closingAt: NSMaxRange(gone)) { gone = pair }
-        return gone
-    }
-
     /// Return beside marks: past those that close, never between them and their words.
     func leaveMarks() {
         let caret = selectedRange()
@@ -161,7 +133,7 @@ extension MacNoteTextView {
         return NoteLine.hasRightToLeftLetters(line, in: string as NSString) && holdsMarks(line)
     }
 
-    private func holdsMarks(_ range: NSRange) -> Bool {
+    func holdsMarks(_ range: NSRange) -> Bool {
         var found = false
         textStorage?.enumerateAttribute(.macHiddenMark, in: range) { value, _, stop in
             guard value != nil else { return }

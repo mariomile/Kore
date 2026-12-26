@@ -1533,11 +1533,19 @@ final class MacNoteTextView: NSTextView {
         RichText.copy(session?.blockMode == true ? PageBlocks.copied(markdown, in: text) : markdown, to: clipboard)
     }
 
+    /// Edit > Delete.
+    override func delete(_ sender: Any?) {
+        if !takeMarks(toDelete: "delete:") { super.delete(sender) }
+    }
+
     override func cut(_ sender: Any?) {
-        let selection = selectedRange()
+        var selection = selectedRange()
         guard selection.length > 0, isEditable else { return }
+        let removal = markRemoval(of: selection)
+        if let removal, removal.kept.isEmpty { selection = removal.range }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection), to: clipboard)
+        if let removal, !removal.kept.isEmpty { return type(removal.kept, in: removal.range, caret: removal.caret) }
         if !deleteSelected(selection), !press(.delete(selection)) {
             type("", in: selection, caret: selection.location)
         }
@@ -1855,7 +1863,7 @@ final class MacNoteTextView: NSTextView {
         arrowColumn = nil
         arrow = name.hasPrefix("move") ? Arrow(column: column, extends: name.hasSuffix("AndModifySelection:")) : nil
         defer { arrow = nil }
-        takeMarks(toDelete: name)
+        if takeMarks(toDelete: name) { return }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
         if let column { arrowColumn = (selectedRange().location, column) }

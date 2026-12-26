@@ -65,14 +65,17 @@ extension MacNoteTextView {
                 return select(settled(held(next, by: reach, at: fixed, from: moving), from: moving, fixed: fixed), back: next < fixed)
             }
         }
-        func ownStep() -> Int { held(step(direction, by: reach, from: moving), by: reach, at: fixed, from: moving) }
+        // Past the marks beside it: a step that ends among them shows nothing.
+        let start = direction == .up || direction == .down ? moving : isForward(direction, at: moving) ? afterMarks(moving) : beforeMarks(moving)
+        func ownStep() -> Int { held(step(direction, by: reach, from: start), by: reach, at: fixed, from: moving) }
         var isAsked = false
         // AppKit may have lost the end that stays, or have moved that one and
         // found nowhere to go: neither says where the other end lands.
         extending = { found in
             isAsked = true
             let isLost = found == selected || (found.location != fixed && NSMaxRange(found) != fixed)
-            let end = isLost ? ownStep() : found.location == fixed ? NSMaxRange(found) : found.location
+            var end = isLost ? ownStep() : found.location == fixed ? NSMaxRange(found) : found.location
+            if start != moving, self.seenPlace(end) == self.seenPlace(moving) { end = ownStep() }
             return self.settled(end, from: moving, fixed: fixed)
         }
         appKitStep()

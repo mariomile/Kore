@@ -770,6 +770,16 @@ import XCTest
                 for key in keys { view.doCommand(by: key) }
                 XCTAssertEqual(view.string, left, "\(keys) at \(from) of \(text.debugDescription)")
             }
+            // From beside the next word, and with a part of the marked words left.
+            for (words, from, key, left) in [
+                ("Dawn", "watch", wordBack, "By watch"), ("Dawn", " ", wordForward, "By watch"),
+                ("By Dawn", "watch", wordBack, "By \(open)By\(close) watch"), ("Dawn reef", " ", wordForward, "By \(open)reef\(close) watch"),
+            ] {
+                let text = "By " + open + words + close + " watch", view = try page(text).text
+                view.setSelectedRange(NSRange(location: (text as NSString).range(of: from).location, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.string, left, "\(key) before \(from.debugDescription) in \(text.debugDescription)")
+            }
             // Return and Shift-Return right after a Backspace leave the pair whole.
             for key in [enter, #selector(NSResponder.insertLineBreak(_:))] {
                 let view = try page(text).text
@@ -810,6 +820,14 @@ import XCTest
                 expect(end + 1, [shiftLeft, wordLeft], first..<(end + 1))
                 expect(end, [shiftLeft, shiftRight], end..<end)
             }
+        }
+        // In a table's cell the selection goes on past the bold too.
+        let table = "| Tide | Reef |\n| --- | --- |\n| **Dawn** | Leo |", view = try page(table).text
+        view.setSelectedRange(NSRange(location: (table as NSString).range(of: "**").location, length: 0))
+        for key in [wordRight, shiftRight] {
+            let before = view.selectedRange().length
+            view.doCommand(by: key)
+            XCTAssertGreaterThan(view.selectedRange().length, before, "\(key)")
         }
     }
 

@@ -36,7 +36,14 @@ final class LeavingAppFlowTests: XCTestCase {
     }
 
     func testEverythingSelectedKeepsThePage() {
-        app.typeKey("a", modifierFlags: .command)
+        // From the text's own menu, as a finger does it: with ⌘A the keyboard
+        // on screen takes itself for a hardware one's.
+        let all = app.menuItems["Select All"].firstMatch
+        for _ in 0..<3 where !all.exists {
+            pt(200, 268).tap()
+            _ = all.waitForExistence(timeout: 2)
+        }
+        if all.exists { all.tap() } else { app.typeKey("a", modifierFlags: .command) }
         p(1)
         let place = { self.app.descendants(matching: .any)["editor-selection"].firstMatch.frame.minY }
         assertStays("everything selected, at the top", place)

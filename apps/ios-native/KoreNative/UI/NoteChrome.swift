@@ -361,7 +361,7 @@ final class NoteTextView: HistoryTextView {
     /// on a short page with the keyboard up scrolled every line out of view.
     override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
         ScrollProbe.log("asked_rect \(Int(rect.minY))-\(Int(rect.maxY)) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
-        guard !going else { return }
+        guard !going, !leftCaret.stands else { return }
         // The scroll that goes with the place UIKit wanted (`selectedTextRange`
         // below): the end of the note, however far from the line tapped.
         if holdsCaret, let caret = selectedTextRange?.end {
@@ -409,9 +409,12 @@ final class NoteTextView: HistoryTextView {
     private var editGeneration = 0
     private var editObserver: NSObjectProtocol?
 
+    private lazy var leftCaret = LeftCaret(view: self)
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
         fill?.updateVisibility()
+        _ = leftCaret
         if let editObserver {
             NotificationCenter.default.removeObserver(editObserver)
             self.editObserver = nil

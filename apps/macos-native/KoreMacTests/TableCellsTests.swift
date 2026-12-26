@@ -100,6 +100,22 @@ final class TableCellsTests: XCTestCase {
         }
     }
 
+    /// With too many columns to wrap, the rows show their pipes at their own
+    /// height, not at the one their cells had.
+    func testRowsBackToTheirPipesKeepNoRoom() throws {
+        let (view, styler, text) = try opened()
+        let storage = try XCTUnwrap(view.textStorage)
+        styler.moveCaret(to: storage.length, in: storage)
+        let header = "| Tool | Use it when |\n|---|---|\n"
+        storage.replaceCharacters(in: text.range(of: header), with: "|" + String(repeating: " c |", count: 14) + "\n|" + String(repeating: "---|", count: 14) + "\n")
+        styler.styleTail(through: storage.length)
+        for name in ["rake", "tomatoes", "hoe"] {
+            let styled = try XCTUnwrap(row(view, name))
+            XCTAssertNil(styled.cells, "\(name): there is no room for its columns")
+            XCTAssertNil(styled.room, "\(name): its line keeps a room it has no words for")
+        }
+    }
+
     /// What Find lays over a row's words reaches the cells they are drawn in.
     func testAWashReachesTheCells() throws {
         let (view, _, text) = try opened()

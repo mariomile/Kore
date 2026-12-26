@@ -171,7 +171,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       matrix:
-        part: ["units, debug then release"]
+        part: ["proof, must be red"]
     defaults:
       run:
         working-directory: apps/ios-native
@@ -192,22 +192,8 @@ jobs:
       - run: ../../scripts/native-ci-morning.sh
       - run: ci/boot-simulator.sh
       - name: Units, Debug
-        run: ci/unit-tests.sh PairingFlowTests TauriKeychainTests BackgroundSyncTests VaultSwitchSyncTests TauriMoveTests && grep -hE "Test Case .* passed" unit.log
+        run: ci/unit-tests.sh PairingFlowTests/testAKeyRefusedAtLaunchIsReadAgain && grep -hE "Test Case .* passed" unit.log
         env: { CONFIGURATION: Debug }
-      - name: Build the unit tests, Release
-        if: ${{ !cancelled() && env.DEVICE != '' }}
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            | tee build.log | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "TEST BUILD SUCCEEDED" build.log
-        env: { CONFIGURATION: Release }
-      - name: Units, Release
-        if: ${{ !cancelled() && env.DEVICE != '' }}
-        run: ci/unit-tests.sh DeletionHoldTests SyncSafetyTests SpellingTwinTests MoveSyncTests && grep -hE "Test Case .* passed" unit.log
-        env: { CONFIGURATION: Release }
       - name: Errors
         if: failure() || cancelled()
         run: |

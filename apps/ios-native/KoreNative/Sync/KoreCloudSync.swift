@@ -222,7 +222,7 @@ final class KoreCloudSync {
     /// Starts syncing when this iPhone is connected (launch, back to foreground).
     func resume() {
         inBackground = false
-        recoverAccess()
+
         guard let access, status != .needsDeviceVault else { return }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         if fileEngine == nil { fileEngine = CloudFileSyncEngine(access: access, vault: store.vault) }
@@ -458,7 +458,7 @@ final class KoreCloudSync {
     /// foreground cycle, so two never overlap, and cancelling it (iOS's time
     /// is up) stops it between pages. True when it finished.
     func refreshInBackground(deletions: Bool = false) async -> Bool {
-        recoverAccess()
+
         guard let access, status != .needsDeviceVault else { return false }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         while let run = running { await run.value }
@@ -538,7 +538,7 @@ final class KoreCloudSync {
     /// as a BGAppRefresh wake (same engine, same guards, no deletions),
     /// unless this device already has what the push announces.
     func wake(_ push: PushWake) async -> WakeResult {
-        recoverAccess()
+
         guard let access, status != .needsDeviceVault else { return .failed }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         if let engine, !push.isNews(after: await engine.cursor), !unsent, edited.isEmpty, !editedAll { return .nothingNew }

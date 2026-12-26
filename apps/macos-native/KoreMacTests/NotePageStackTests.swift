@@ -739,6 +739,23 @@ import XCTest
         }
     }
 
+    /// What a key deletes is the letter seen beside the caret, never half a mark.
+    func testDeletesTakeTheLetterSeen() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let back = #selector(NSResponder.deleteBackward(_:)), forward = #selector(NSResponder.deleteForward(_:))
+        for (open, close) in [("**", "**"), ("_", "_"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)")] {
+            let text = "- " + open + "Dawn" + close + " watch"
+            let words = 2 + (open as NSString).length, end = words + 4 + (close as NSString).length
+            for (from, key, gone, by) in [(end, back, "Dawn", "Daw"), (2, forward, "Dawn", "awn"), (words + 4, forward, " watch", "watch")] {
+                let view = try page(text).text
+                view.setSelectedRange(NSRange(location: from, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.string, text.replacingOccurrences(of: gone, with: by), "\(key) at \(from) of \(text.debugDescription)")
+            }
+        }
+    }
+
     /// Shift goes over the marks with the letters beside them, and leaves
     /// nothing selected when only marks are left between the two ends.
     func testShiftGoesOverMarksOutOfSight() throws {

@@ -41,6 +41,19 @@ extension MacNoteTextView {
         return linkEnd ?? run.location
     }
 
+    /// The caret goes past the marks beside it before a key deletes a letter or
+    /// a word there: the ones seen, never half a mark.
+    func passMarks(toDelete command: String) {
+        let caret = selectedRange()
+        guard caret.length == 0, substitution == nil, !hasMarkedText() else { return }
+        let place = switch command {
+        case "deleteBackward:", "deleteBackwardByDecomposingPreviousCharacter:", "deleteWordBackward:": beforeMarks(caret.location)
+        case "deleteForward:", "deleteWordForward:": afterMarks(caret.location)
+        default: caret.location
+        }
+        if place != caret.location { setSelectedRange(NSRange(location: place, length: 0)) }
+    }
+
     /// Whether a step from `offset` to `next` goes over marks, or beside some:
     /// AppKit, which steps by what is drawn, may stop inside them. A step over
     /// anything else out of sight, as between a table's cells, is AppKit's.

@@ -152,28 +152,35 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "the pull opens search")
     }
 
-    /// The highest note row in sight under search's field.
+    /// The highest note row in sight under the search field. A name alone can
+    /// also match a page behind: the Notes tab lists the pinned note too.
     private func topRow() -> String? {
-        let edge = app.buttons["Cancel"].frame.maxY
-        var rows: [XCUIElementSnapshot] = []
+        guard let tree = try? app.snapshot() else { return nil }
+        var fields: [CGRect] = [], rows: [XCUIElementSnapshot] = []
         func walk(_ element: XCUIElementSnapshot) {
-            if element.elementType == .button, element.frame.width > 250, element.frame.minY >= edge { rows.append(element) }
+            if element.elementType == .textField, element.frame.height > 0 { fields.append(element.frame) }
+            if element.elementType == .button, element.frame.width > 250 { rows.append(element) }
             element.children.forEach(walk)
         }
-        if let tree = try? app.snapshot() { walk(tree) }
-        return rows.min { $0.frame.minY < $1.frame.minY }?.label
+        walk(tree)
+        guard let edge = fields.map(\.maxY).min() else { return nil }
+        return rows.filter { $0.frame.minY >= edge }.min { $0.frame.minY < $1.frame.minY }?.label
     }
 
-    /// Types "q", which "Roadmap" says and "Pinned thing", on top of both lists, doesn't.
+    /// Types "q", which "Draft ideas" says and "Pinned thing", on top of both lists, doesn't.
     private func typeFirstLetter(in list: String) {
         let tag = list.lowercased().replacingOccurrences(of: " ", with: "-")
         XCTAssertTrue(row("Pinned thing").waitForExistence(timeout: 5), "\(list) lists the notes")
         p(0.8)
+        let recent = topRow()
         app.typeText("q")
-        XCTAssertTrue(shown("Pinned thing"), "\(list) keeps its notes while the first letter is looked up")
+        let typed = Date.now
+        XCTAssertNotNil(recent, "\(list) has a first row")
+        XCTAssertEqual(topRow(), recent, "\(list) keeps its notes while the first letter is looked up")
         shot("first-letter-\(tag)")
-        XCTAssertTrue(row("Pinned thing").waitForNonExistence(timeout: 10), "the results take their place in \(list)")
-        XCTAssertTrue(shown("Roadmap"), "\(list) finds the note")
+        while topRow() == recent, Date.now.timeIntervalSince(typed) < 20 { p(0.2) }
+        print("[motion] \(list): results \(Date.now.timeIntervalSince(typed)) s after the letter, first row \(topRow() ?? "none")")
+        XCTAssertTrue(topRow()?.hasPrefix("Draft ideas") == true, "\(list) shows its best match first: \(topRow() ?? "none")")
         shot("first-letter-\(tag)-found")
     }
 

@@ -415,7 +415,6 @@ struct MacFolderTree: View {
     let children: [String: [String]]
     /// Folders shown open whatever their stored state: a filter's matches' parents.
     var expand: Set<String> = []
-    @Environment(MacSession.self) private var session
 
     var body: some View {
         ForEach(children[parent] ?? [], id: \.self) { folder in

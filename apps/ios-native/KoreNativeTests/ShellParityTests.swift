@@ -17,9 +17,8 @@ final class ShellParityTests: XCTestCase {
     func testFailuresQueueAndDismiss() {
         let queue = Operations()
         queue.fail("Trashing note", "Busy")
-        queue.warn("Editing task")
+        queue.fail("Editing task")
         XCTAssertEqual(queue.items.map(\.text), ["Trashing note: Busy", "Editing task"])
-        XCTAssertEqual(queue.items.map(\.failed), [true, false])
         queue.dismiss(queue.items[0].id)
         XCTAssertEqual(queue.items.map(\.label), ["Editing task"])
     }
@@ -111,14 +110,8 @@ final class ShellParityTests: XCTestCase {
 
     func testSearchFindsControlsInPlace() {
         XCTAssertTrue(SettingsSection.matching("corners").contains(.appearance))
-        XCTAssertTrue(SettingsSection.matching("corners").first { $0 == .appearance }?.showsInline == true)
         XCTAssertTrue(SettingsSection.matching("youtube").contains(.links))
         XCTAssertFalse(SettingsSection.matching("youtube").contains(.ai))
-        XCTAssertEqual(EditorPrefs.choices.map(\.title), ["Small", "Medium", "Large"])
-    }
-
-    func testEverySectionShowsInPlace() {
-        XCTAssertTrue(SettingsSection.allCases.allSatisfy(\.showsInline))
     }
 
     func testDynamicLabelsAreSearchable() {

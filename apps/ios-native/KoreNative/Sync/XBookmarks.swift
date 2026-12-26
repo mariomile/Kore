@@ -10,13 +10,8 @@ enum XBookmarks {
     struct Status: ConnectorShapeStatus {
         var connected: Bool
         var username: String?
-        /// The old bookmarks are all in.
-        var backfilled: Bool?
         /// Posts written as notes so far.
         var imported: Int?
-        /// Posts read from X this month, against the cap that keeps the bill small.
-        var monthReads: Int?
-        var monthReadCap: Int?
         /// ISO time of the last run, and what went wrong in it.
         var lastRunAt: String?
         var lastError: String?
@@ -63,12 +58,11 @@ enum XBookmarks {
 
     /// Starts the sign-in: the page to open in the system browser, where the
     /// user allows Kore on X; X then returns to Kore Cloud, never to the app.
-    static func connect(_ client: CloudClient, clientId: String, clientSecret: String?) async throws -> URL {
-        struct Body: Encodable { let clientId: String; let clientSecret: String?; let timeZone: String }
+    static func connect(_ client: CloudClient, clientId: String) async throws -> URL {
+        struct Body: Encodable { let clientId: String; let timeZone: String }
         struct Answer: Decodable { let authorizeUrl: String }
-        let secret = clientSecret?.trimmingCharacters(in: .whitespacesAndNewlines)
         let body = try JSONEncoder().encode(Body(clientId: clientId.trimmingCharacters(in: .whitespacesAndNewlines),
-                                                 clientSecret: secret?.isEmpty == false ? secret : nil, timeZone: TimeZone.current.identifier))
+                                                 timeZone: TimeZone.current.identifier))
         let answer: Answer = try await client.request("/x/connect", method: "POST", body: body)
         guard let url = URL(string: answer.authorizeUrl), url.scheme == "https" else { throw Problem(message: "Kore Cloud sent no X sign-in page. Try again.") }
         return url
@@ -83,8 +77,8 @@ extension CloudSyncModel where Status == XBookmarks.Status {
     convenience init() {
         self.init(route: "/x", fixtureKey: "KoreXFixture") {
             ["off": .off,
-             "connected": .init(connected: true, username: "mariomiletta", backfilled: true, imported: 143, monthReads: 212,
-                                monthReadCap: 10_000, lastRunAt: Date.now.addingTimeInterval(-6 * 60).formatted(.iso8601), lastError: nil,
+             "connected": .init(connected: true, username: "korereader", imported: 143,
+                                lastRunAt: Date.now.addingTimeInterval(-6 * 60).formatted(.iso8601), lastError: nil,
                                 settings: XBookmarks.defaults, offers: XBookmarks.offers, notes: 143)]
         }
     }
@@ -92,7 +86,7 @@ extension CloudSyncModel where Status == XBookmarks.Status {
     var callbackURL: String? { access.map(XBookmarks.callbackURL) }
 
     /// The X page that asks the user to allow Kore, for the system browser.
-    func connect(clientId: String, clientSecret: String) async -> URL? {
-        await run { try await XBookmarks.connect(CloudClient(access: $0), clientId: clientId, clientSecret: clientSecret) }
+    func connect(clientId: String) async -> URL? {
+        await run { try await XBookmarks.connect(CloudClient(access: $0), clientId: clientId) }
     }
 }

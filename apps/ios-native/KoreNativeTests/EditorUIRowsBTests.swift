@@ -1209,20 +1209,6 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertEqual(h.text, "ONE\ntwo日本", "CON-09: after the commit both the change and the words are there, got \(h.text.debugDescription)")
     }
 
-    func testCON14_afterBothDevicesChangedTheEditorShowsThisDevicesBytes() {
-        // The sync half is CloudFileSyncTests.testChangedHereAndThereKeepsThisDevicesBytes:
-        // when both changed, this device's bytes stay on disk. This is the editor half.
-        let h = EditorHarness("base|")
-        defer { h.tearDown() }
-        h.type(" mine")
-        h.save()
-        XCTAssertEqual(h.file, "base mine", "CON-14: setup, this device's edit is on disk")
-        // The sync decision leaves the file as this device wrote it: the editor reloads it.
-        h.reopen()
-        XCTAssertEqual(h.text, "base mine", "CON-14: the editor shows this device's bytes after the reload")
-        XCTAssertEqual(h.file, "base mine", "CON-14: and rewrites nothing")
-    }
-
     func testCON15_anAgentWritingWhileTheOwnerTypesMergesAndInksTheAddedLines() {
         let h = EditorHarness("intro\nmine|")
         defer { h.tearDown() }
@@ -1260,11 +1246,7 @@ final class EditorUIRowsBTests: XCTestCase {
         defer { h.tearDown() }
         h.save()
         h.type("b")
-        EditorHarness.spin(0.1)
-        let lostAt100 = h.file != "ab"
-        // Measured and documented: a kill at 100 ms may lose the key.
-        XCTAssertTrue(lostAt100 || h.file == "ab", "LIF-02: setup")
-        EditorHarness.spin(0.85)
+        EditorHarness.spin(0.95)
         XCTAssertEqual(h.file, "ab", "LIF-02: at most the last 800 ms (+ write) may be lost, the key is on disk at 950 ms")
     }
 

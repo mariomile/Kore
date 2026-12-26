@@ -126,7 +126,7 @@ enum LLM {
         guard let key = try? await credential(for: config), !isDemo(key) else { return }
         if config.provider == .chatgpt {
             let slugs = await ChatGPTAuth.models(token: key)
-            if !slugs.isEmpty { AIStore.shared.setLive(slugs.map { AIModelOption(id: $0, label: AICatalog.modelLabel(.chatgpt, $0), contextWindow: 0) }, for: config.id) }
+            if !slugs.isEmpty { AIStore.shared.setLive(slugs.map { AIModelOption(id: $0, label: AICatalog.modelLabel(.chatgpt, $0)) }, for: config.id) }
             return
         }
         guard (try? checkTransport(config, key: key)) != nil, let probe = modelsRequest(config, key: key),

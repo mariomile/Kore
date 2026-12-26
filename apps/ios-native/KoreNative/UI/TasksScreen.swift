@@ -228,7 +228,6 @@ struct TasksScreen: View, Equatable {
         }
         .navigationTitle("Tasks")
         .toolbar(.hidden, for: .navigationBar)
-        .navigationTitle("Tasks")
         .navigationDestination(for: NoteSummary.self) { NoteDestination(note: $0).id($0.path).pageSurface() }
         .koreFeedback(.success, trigger: done)
         .koreFeedback(.warning, trigger: stale)

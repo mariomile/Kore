@@ -106,7 +106,6 @@ enum MacTokens {
     }
     /// A tag's pill: with a grey accent the resting fill, or it would read as
     /// a filter that is on.
-    @MainActor static var tagFill: Color { isNeutral ? surfaceActive : accentSoft }
     static let tagFillNS = NSColor(name: nil) { appearance in
         resolved(MacAppearance.isNeutral ? .surfaceActive : .accentSoft, appearance)
     }
@@ -132,7 +131,6 @@ enum MacTokens {
     }
     /// A chip's fill (`--text` at 7%).
     static let chipNS = NSColor(name: nil) { ($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)[.text]!.withAlphaComponent(0.07) }
-    static let chip = Color(nsColor: chipNS)
     /// `--border`: a table's gridlines and the lines between Flat's panes; lists separate with space.
     static let borderNS = NSColor(name: nil) { a in
         let isDark = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -412,20 +410,6 @@ extension NSImage {
             rect.fill(using: .sourceAtop)
             return true
         }
-    }
-}
-
-/// A list row's tone (hover, selected): a pill that reaches 8 past the
-/// row's text on both sides, so the text never moves (§11). Rows inside a
-/// tone card use radius 8 (card 12, inset 4).
-struct RowPill: View {
-    var fill: Color
-    var inset: CGFloat = MacTokens.pageGutter - MacTokens.space2
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-            .fill(fill)
-            .padding(.horizontal, inset)
     }
 }
 

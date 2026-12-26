@@ -116,7 +116,7 @@ struct XBookmarksSheet: View {
     }
 
     private func start() {
-        Task { if let page = await model.connect(clientId: clientId, clientSecret: "") { openURL(page) } }
+        Task { if let page = await model.connect(clientId: clientId) { openURL(page) } }
     }
 }
 

@@ -295,10 +295,8 @@ private struct ConnectedGroups: View {
         if sync.running.contains(id) { return "Syncing…" }
         switch sync.outcome[id] {
         case let .failed(message)?: return message
-        case let .synced(created, updated)?:
-            if created == 0, updated == 0 { return "Up to date" }
-            return [created > 0 ? "\(created) new \(created == 1 ? "note" : "notes")" : nil, updated > 0 ? "\(updated) updated" : nil]
-                .compactMap { $0 }.joined(separator: ", ")
+        case let .synced(created)?:
+            return created == 0 ? "Up to date" : "\(created) new \(created == 1 ? "note" : "notes")"
         case nil: break
         }
         if let last = s.lastSyncedAt { return "Last synced \(DatePrefs.dateTime(last))" }

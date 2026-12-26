@@ -390,14 +390,12 @@ private struct DayPage: View {
 /// Browsing years goes nowhere; tapping a month does.
 struct MonthPicker: View {
     @Binding var day: Date
-    /// The month the strip shows now: the year the sheet opens on.
-    let shown: Date
     @Environment(\.dismiss) private var dismiss
     @State private var year: Int
 
+    /// `shown` is the month the strip shows now: the year the sheet opens on.
     init(day: Binding<Date>, shown: Date) {
         _day = day
-        self.shown = shown
         _year = State(initialValue: Calendar.current.component(.year, from: shown))
     }
 

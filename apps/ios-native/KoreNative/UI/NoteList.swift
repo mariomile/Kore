@@ -23,8 +23,7 @@ struct NoteListScreen: View {
         self.entry = entry
         parentZoom = zoom
         if let entry {
-            _home = State(initialValue: entry.home)
-            _segment = State(initialValue: entry.segment)
+            _home = State(initialValue: false)
             _folder = State(initialValue: entry.folder)
             _typeKey = State(initialValue: entry.typeKey)
             _tags = State(initialValue: entry.tags)
@@ -164,8 +163,6 @@ struct NoteListScreen: View {
     }
 
     struct Place: Hashable {
-        var home = false
-        var segment = Segment.notes
         var folder: String?
         var typeKey: String?
         var tags: [String] = []
@@ -449,8 +446,8 @@ struct NoteListScreen: View {
         path.append(place)
     }
 
-    private func go(segment toSegment: Segment = .notes, folder toFolder: String? = nil, type toType: String? = nil) {
-        go(Place(segment: toSegment, folder: toFolder, typeKey: toType))
+    private func go(folder toFolder: String? = nil, type toType: String? = nil) {
+        go(Place(folder: toFolder, typeKey: toType))
     }
 
     private func go(_ route: FileRoute) {
@@ -649,8 +646,8 @@ struct NoteListScreen: View {
         // Tauri's folder page (mobile/screens/folder.tsx): back, the path
         // and its count, list or grid, •••. No search, sort or filter row;
         // the subfolders lead, A to Z, then the folder's own notes.
-        topBar(back: true, title: folderTitle(current, count: notes.count)) {
-            pinMenu(VaultPin(kind: .folder, target: current), extra: true)
+        topBar(title: folderTitle(current, count: notes.count)) {
+            pinMenu(VaultPin(kind: .folder, target: current))
         }
         .padding(.bottom, Tokens.space3)
         HStack {
@@ -692,7 +689,7 @@ struct NoteListScreen: View {
                 .padding(.top, typeSearching ? Tokens.space2 : 0)
             TypeCollection(type: type, zoom: zoomID, query: typeQuery, open: openRow, openFolder: { go(folder: $0) })
         } else {
-            topBar(back: true) { EmptyView() }
+            topBar { EmptyView() }
             EmptyState(title: "No such type", icon: "Sym-widget", message: "Its definition note is gone.")
                 .padding(.top, 80)
         }
@@ -794,16 +791,14 @@ struct NoteListScreen: View {
     }
 
     /// The page's ••• menu: pin or unpin, and the folder's own actions.
-    private func pinMenu(_ pin: VaultPin, extra: Bool) -> some View {
+    private func pinMenu(_ pin: VaultPin) -> some View {
         let pinned = store.pins.contains { $0.id == pin.id }
         return Menu {
             PinMenuButton(pinned: pinned) {
                 Haptics.impact(.light)
                 store.togglePin(pin)
             }
-            if extra {
-                Button { folderActions = true } label: { MenuLabel("Folder actions…", icon: "Folder") }
-            }
+            Button { folderActions = true } label: { MenuLabel("Folder actions…", icon: "Folder") }
         } label: {
             glassLabel("MoreHorizontal")
         }
@@ -822,11 +817,9 @@ struct NoteListScreen: View {
     }
 
     /// Glass back on the left, the title, the page's round buttons on the right.
-    private func topBar<Trailing: View>(back showsBack: Bool, title: (some View)? = Optional<EmptyView>.none, @ViewBuilder trailing: () -> Trailing) -> some View {
+    private func topBar<Trailing: View>(title: (some View)? = Optional<EmptyView>.none, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: Tokens.space3) {
-            if showsBack {
-                KoreIconButton(icon: "ChevronLeft", label: "Back") { back() }
-            }
+            KoreIconButton(icon: "ChevronLeft", label: "Back") { back() }
             if let title { title }
             Spacer(minLength: 0)
             trailing()

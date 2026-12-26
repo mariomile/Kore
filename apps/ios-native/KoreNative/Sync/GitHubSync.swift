@@ -72,10 +72,6 @@ final class GitHubSync: GitHubConnecting {
         return !connected
     }
 
-    var pausedDeletion: GitHubSyncEngine.Paused? {
-        if case .paused(let held) = status { held } else { nil }
-    }
-
     // MARK: Cycle
 
     /// Starts syncing when connected (launch, back to foreground).

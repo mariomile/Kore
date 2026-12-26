@@ -282,7 +282,7 @@ struct AskAISheet: View {
     private func models(_ config: AIProviderConfig) -> [AIModelOption] {
         var list = store.models(for: config)
         if !list.contains(where: { $0.id == config.model }) {
-            list.insert(AIModelOption(id: config.model, label: AICatalog.modelLabel(config.provider, config.model), contextWindow: 0), at: 0)
+            list.insert(AIModelOption(id: config.model, label: AICatalog.modelLabel(config.provider, config.model)), at: 0)
         }
         return list
     }

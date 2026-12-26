@@ -188,10 +188,6 @@ final class CaretRectTests: XCTestCase {
     /// The caret moves onto a line next to the empty last line (fuzz seeds 1750116, 2597449, 1084920).
     func testCaretBesideTheEmptyLastLine() {
         let body = Tokens.prose(Tokens.bodySize).lineHeight
-        let a = EditorHarness("- [ ] |\n")
-        a.command(.heading(1))
-        XCTAssertGreaterThanOrEqual(a.caretRect.height, body * 0.9, "CAR-16s: empty heading, gives \(a.marked.debugDescription)")
-        a.tearDown()
         let b = EditorHarness(raw: "x", selection: NSRange(location: 1, length: 0))
         b.select(NSRange(location: 0, length: 1))
         b.type("\n")

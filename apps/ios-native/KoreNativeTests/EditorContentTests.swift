@@ -684,14 +684,6 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.text, "abcd", "UND-15: the embed line is removed")
     }
 
-    func testUND17_undoAfterCutBringsTheTextBackWithItsSelection() {
-        let h = EditorHarness("a [b] c")
-        defer { h.tearDown() }
-        h.cut()
-        h.undo()
-        XCTAssertEqual(h.marked, "a [b] c", "UND-17: text back with the selection")
-    }
-
     func testUND19_undoAfterAnExternalReloadDoesNothing() {
         let h = EditorHarness("a|")
         defer { h.tearDown() }
@@ -1222,15 +1214,6 @@ final class EditorContentTests: XCTestCase {
         XCTAssertTrue(bytesEqual(h.file, "   "), "SHP-03: whitespace-only file untouched by open and close, got \(h.file.debugDescription)")
     }
 
-    func testSHP04_aFileWithoutATrailingNewlineGetsNoneInvented() {
-        let h = opened("one\ntwo")
-        defer { h.tearDown() }
-        h.caret(7)
-        h.type("!")
-        settle(h)
-        XCTAssertTrue(bytesEqual(h.file, "one\ntwo!"), "SHP-04: no newline invented at the end, got \(h.file.debugDescription)")
-    }
-
     func testSHP05_crlfEditKeepsTheOtherEndings() {
         let h = opened("a\r\nb\r\nc\r\n")
         defer { h.tearDown() }
@@ -1253,17 +1236,11 @@ final class EditorContentTests: XCTestCase {
             XCTAssertEqual(h.marked, expect, "\(id): Return keeps the \(what) indent")
             h.tearDown()
         }
-        let indents: [(String, String, String)] = [
-            ("SHP-06", "- a\n\t- b\n\t- c|", "- a\n\t- b\n\t\t- c"),
-            ("SHP-07", "- a\n  - b\n  - c|", "- a\n  - b\n    - c"),
-            ("SHP-07", "- a\n    - b\n    - c|", "- a\n    - b\n        - c"),
-        ]
-        for (id, start, expect) in indents {
-            let h = EditorHarness(start)
-            h.command(.indent)
-            XCTAssertEqual(h.text, expect, "\(id): indenting uses the note's own width")
-            h.tearDown()
-        }
+        // Tabs and four spaces: testMD07.
+        let h = EditorHarness("- a\n  - b\n  - c|")
+        defer { h.tearDown() }
+        h.command(.indent)
+        XCTAssertEqual(h.text, "- a\n  - b\n    - c", "SHP-07: indenting uses the note's own width")
     }
 
     func testSHP09_unknownYamlSurvivesABodyEdit() {

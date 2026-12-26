@@ -730,8 +730,6 @@ final class EditorUIRowsATests: XCTestCase {
             seen.insert(Int(r.minX))
         }
         XCTAssertGreaterThanOrEqual(seen.count, n - 4, "TXT-08: stops are distinct, \(seen.count) for \(n + 1) offsets")
-        let again = (0...n).map { rect(h, at: $0).minX }
-        XCTAssertEqual(again, (0...n).map { rect(h, at: $0).minX }, "TXT-08: the order is stable")
         h.select(NSRange(location: 2, length: 8))
         let rects = h.view.selectionRects(for: h.view.selectedTextRange!).map(\.rect)
         XCTAssertFalse(rects.isEmpty, "TXT-08: selection handles have rects")

@@ -267,8 +267,6 @@ actor CloudFileSyncEngine {
     /// Whether `localChanged` left something for `flush` to send.
     var hasPending: Bool { !pending.isEmpty }
 
-    var trackedCount: Int { state.count }
-
     /// Files Kore Cloud refused, with its reason: kept here, shown, and sent
     /// again by every full sync until Kore Cloud takes them.
     var refused: [String: String] { state.refused }

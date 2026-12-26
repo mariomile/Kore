@@ -196,8 +196,8 @@ final class LivePageFlowTests: XCTestCase {
         wait("the task is done in its note") { read(note).contains("- [x] \(task)") }
         let undo = app.buttons["Undo"].firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
-        p(0.6)
-        shot("ticked")
+        // At once: it is offered for a few seconds, and a picture takes as long
+        // on a slow machine.
         undo.tap()
         wait("Undo opens it again") { read(note).contains("- [ ] \(task)") }
 
@@ -240,6 +240,7 @@ final class LivePageFlowTests: XCTestCase {
         tapTick("with its tick")
         wait("the words are not lost") { read(note).contains("Quietly") }
         wait("nor the tick") { read(note).contains("- [x] ") }
+        shot("ticked")
     }
 
     private func read(_ path: String) -> String { (try? String(contentsOfFile: vault + "/" + path, encoding: .utf8)) ?? "" }

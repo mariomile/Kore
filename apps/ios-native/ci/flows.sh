@@ -65,13 +65,15 @@ trace=/tmp/kore-live-page.txt
   while sleep 1; do
     line=$(grep "begun false" "$trace" | tail -1 || true)
     page=$(cut -d' ' -f2 <<< "$line")
-    [ -n "$page" ] && [ "$(grep -c "$page beat, begun false" "$trace" || true)" -ge 4 ] || continue
+    looks=0; [ -z "$page" ] || looks=$(grep -c "$page beat, begun false" "$trace" || true)
+    [ "$looks" -ge 5 ] || continue
+    [ "$looks" -ge 10 ] && page+="late"
     case "$seen" in *" $page "*) continue ;; esac
     seen+="$page "
     out="stuck-$(tr -dc 'a-z0-9' <<< "$page").txt"
     { echo "$line"; date +%s; ps -Ao pid,ppid,state,%cpu,etime,comm | grep -E "WebKit|Kore Native|%CPU" || true; ps -Ao %cpu,comm -r | head -8 || true; } > "$out"
     web=$(sed -E 's/.* web ([0-9-]+) .*/\1/' <<< "$line") own=$(sed -E 's/.* app ([0-9]+).*/\1/' <<< "$line")
-    for pid in $web $own; do [ "$pid" -gt 0 ] && sample "$pid" 2 -mayDie 2>/dev/null | head -c 26000 >> "$out" || true; done
+    for pid in $web $own; do [ "$pid" -gt 0 ] && sample "$pid" 3 10 -mayDie 2>/dev/null | head -c 26000 >> "$out" || true; done
   done
 ) &
 watchPID=$!

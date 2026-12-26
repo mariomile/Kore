@@ -17,7 +17,7 @@ import Observation
     private(set) var isAllowed: Bool
     /// The person lets it change what its mark names; nil: they have to be asked.
     private(set) var mayAct: Bool?
-    /// It hung or used too much memory: Kore let it go, until `resume`.
+    /// It never began, hung or used too much memory: Kore let it go, until `resume`.
     private(set) var isStopped = false
     var failure: LivePageFailure? { host?.failure }
 
@@ -31,10 +31,17 @@ import Observation
     @ObservationIgnored private var width = 0
     @ObservationIgnored private(set) var isSeen = false
     @ObservationIgnored private var beat: Task<Void, Never>?
+    /// Looks in a row at a page that has not begun: its web process may never
+    /// have come.
+    @ObservationIgnored private var unbegun = 0
 
     /// Out of sight this long, a page keeps only its picture: coming back
     /// sooner finds it as it was left, scroll and all.
     private static let kept = Duration.seconds(30)
+    /// A page that has not begun after so many looks is opened once more, and
+    /// after so many Kore says so: a blank page tells nobody what to do. Ten
+    /// seconds, then twenty more, for a device with much else to do.
+    private static let looksToReopen = 5, looksToGiveUp = 15
 
     init(path: String, html: String, manifest: LivePageManifest, root: URL, index: @autoclosure @escaping () -> VaultIndex?,
          memory: LivePageMemory, acts: LivePageActs, theme: LivePageFrame.Theme) {
@@ -57,6 +64,7 @@ import Observation
         if width > 0 { self.width = width }
         guard isSeen != self.isSeen else { return }
         self.isSeen = isSeen
+        unbegun = 0
         // Out of sight it was not told of what changed.
         if isSeen { host?.notesChanged() }
         beat?.cancel()
@@ -73,8 +81,13 @@ import Observation
         }
     }
 
-    private func look() {
+    /// Every couple of seconds while it is seen.
+    func look() {
         if let host { host.beat() } else { open() }
+        guard let host else { return }
+        unbegun = host.hasBegun || host.isCovered ? 0 : unbegun + 1
+        if unbegun == Self.looksToReopen { self.host = nil }
+        if unbegun == Self.looksToGiveUp { (self.host, isStopped) = (nil, true) }
     }
 
     private func open() {
@@ -103,7 +116,7 @@ import Observation
             memory.allow(manifest.reads)
             isAllowed = true
         }
-        isStopped = false
+        (isStopped, unbegun) = (false, 0)
         open()
     }
 
@@ -174,6 +187,6 @@ extension LivePageSeat {
         }
         guard isStopped else { return nil }
         return LivePagePause(icon: "AlertTriangle", title: "Kore stopped “\(manifest.name)”",
-                             text: "It stopped answering or used too much memory. Your notes are untouched.", action: "Reload")
+                             text: "It didn’t start, stopped answering or used too much memory. Your notes are untouched.", action: "Reload")
     }
 }

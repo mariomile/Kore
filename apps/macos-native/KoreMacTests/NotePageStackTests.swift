@@ -200,6 +200,50 @@ import XCTest
         }
     }
 
+    /// On its way, everything under the properties is as far from its place as
+    /// the backlinks are. The dot of an empty bullet stood in its new place at
+    /// once, over the properties still closing.
+    func testEveryLineUnderThePropertiesTravelsWithThem() throws {
+        UserDefaults.standard.set(true, forKey: "KoreFullMotion")
+        defer { UserDefaults.standard.removeObject(forKey: "KoreFullMotion") }
+        for text in ["# Harbour plan\n- ", "# Harbour plan\n- One\n- ", "# Harbour plan\nWords", "# Harbour plan\n\nWords.\n\n- One\n- Two\n"] {
+            let page = try page(Self.fields + text, properties: 1, links: 3), view = page.text
+            view.setSelectedRange(NSRange(location: ((Self.fields + "# Harbour plan") as NSString).length, length: 0))
+            wait(0.3)
+            let footer = try XCTUnwrap(view.footer?.layer), root = try XCTUnwrap(view.layer)
+            let others = [view.header, view.titleAccessory, view.footer].compactMap { $0?.layer }
+            /// What is drawn under the properties, and how far it is from its place.
+            func drawn(_ parent: CALayer, _ offset: CGFloat) -> [(name: String, offset: CGFloat)] {
+                (parent.sublayers ?? []).flatMap { layer -> [(name: String, offset: CGFloat)] in
+                    guard !layer.isHidden, !others.contains(where: { $0 === layer }) else { return [] }
+                    let frame = view.convertFromLayer(layer.convert(layer.bounds, to: root)), offset = offset + layer.settlingOffset
+                    let name = "\(layer.delegate.map { "\(type(of: $0))" } ?? "layer") \(UInt(bitPattern: ObjectIdentifier(layer).hashValue) % 100_000) at \(frame.integral)"
+                    let isUnder = layer.contents != nil && frame.minY >= (view.titleAccessory?.frame.maxY ?? 0)
+                    return (isUnder ? [(name, offset)] : []) + drawn(layer, offset)
+                }
+            }
+            for rows in [8, 1] {
+                let rest = drawn(root, 0)
+                XCTAssertFalse(rest.isEmpty, "the lines are drawn")
+                PageFold.perform { page.properties.count = rows }
+                let landed = drawn(root, 0), end = Date().addingTimeInterval(0.25)
+                var seen = 0
+                while Date() < end {
+                    wait(0.008)
+                    let away = footer.settlingOffset, lines = drawn(root, 0)
+                    guard abs(away) > 30 else { continue }
+                    seen += 1
+                    let astray = lines.filter { abs($0.offset - away) > 10 }
+                    guard !astray.isEmpty || lines.isEmpty else { continue }
+                    XCTFail("\(text.debugDescription) to \(rows) rows, frame \(seen), the backlinks \(Int(away)) away: \(astray)\nnow \(lines)\nlanded \(landed)\nat rest \(rest)")
+                    break
+                }
+                XCTAssertGreaterThan(seen, 3, "the page was seen on its way")
+                wait(0.8)
+            }
+        }
+    }
+
     /// Fields shown and hidden over one empty bullet, with Return, undo and
     /// the arrows between, then the backlinks opened: the page is in order in
     /// the turn of each click, and stays so.

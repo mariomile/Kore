@@ -623,7 +623,7 @@ struct Bench {
 
     /// A note 150 posts link to: its open, its backlinks folded then opened,
     /// the scroll over them and the keys above them. `profiled` also prints
-    /// where the scroll, the keys and the rest after them spend their time.
+    /// where opening them, the scroll, the keys and the rest after them spend their time.
     private mutating func hub(profiled: Bool = false) async {
         let hub = "Media/X posts.md"
         guard FileManager.default.fileExists(atPath: store.vault.url(for: hub).path) else { return }
@@ -647,10 +647,7 @@ struct Bench {
         }
         _ = await timeToShow(snippet(of: hub)) { session.go(.note(hub)) }
         await settle()
-        // The sampler attaches first: attaching holds the process for a moment,
-        // which an expand timed right after it would count.
-        let sampler = Self.startSample(seconds: 6)
-        try? await Task.sleep(for: .milliseconds(800))
+        let expanded = await start(11)
         for _ in 0..<3 {
             session.backlinksOpen = false
             await settle()
@@ -672,7 +669,7 @@ struct Bench {
             record("backlinksExpandBodies", Double(IncomingBacklinks.bodies - bodies))
             record("backlinksExpandSettle", await longestBlock(for: 1))
         }
-        Self.printMain(await Self.finish(sampler), label: "backlinks expand")
+        await finish(expanded, "backlinks expand")
         if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {
             let scrolled = await start(6)
             await scrollPasses(scroll, metric: "backlinkHubScrollFrame", step: 120, turn: true)

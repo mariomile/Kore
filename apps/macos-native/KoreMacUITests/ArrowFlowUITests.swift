@@ -7,7 +7,7 @@ final class ArrowFlowUITests: KoreFlowTestCase {
         for theme in ["light", "dark"] {
             let app = launch(["-kore.mac.theme", theme])
             quickOpen(app, "Arrow flow \(theme)")
-            let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Dune and reef'")).firstMatch
+            let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Quay at noon'")).firstMatch
             XCTAssertTrue(editor.waitForExistence(timeout: 30), "the note opens")
             sleep(1)
             editor.click()
@@ -34,7 +34,7 @@ final class ArrowFlowUITests: KoreFlowTestCase {
     func testTheArrowsWalkThroughALink() {
         let app = launch(["-kore.mac.theme", "dark"])
         quickOpen(app, "Link walk")
-        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Low tide at noon'")).firstMatch
+        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS 'by the pier'")).firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 30), "the note opens")
         sleep(1)
         editor.click()

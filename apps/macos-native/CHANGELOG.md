@@ -13,10 +13,14 @@ the app.
 
 > The caret stands between two letters, and the arrows move it
 
+### Faster
+- A note that many others link to types and scrolls about twice as fast.
+
 ### Fixed
 - The right arrow moves the caret on from before the first letter of a list, a task, a quote or a heading.
 - The caret stands before a letter, no longer over its edge.
 - The menu of notes and tags opens only as you type, never when the caret passes over a link.
+- Kore's icon fills its place in the Dock, with no light frame around it.
 
 ## 0.2.55 (2026-12-25)
 

@@ -5,7 +5,8 @@ import AppKit
 /// The characters of a marker out of sight stand on top of the line's first
 /// letters, so the place AppKit finds next to that word, by where it is drawn,
 /// is often one inside the marker, and the caret never left it. From there the
-/// step follows the text instead: forward into the words, back to the line above.
+/// step follows the text instead: forward into the words, back to the end of
+/// the line above or, by a word, to the last word before this line.
 extension MacNoteTextView {
     private enum Reach { case letter, word }
 
@@ -48,7 +49,7 @@ extension MacNoteTextView {
     private func step(forward: Bool, by reach: Reach) -> Bool {
         let caret = selectedRange()
         guard caret.length == 0, caret.location > 0, firstWord(after: caret.location - 1) == caret.location else { return false }
-        if let next = forward ? place(after: caret.location, by: reach) : endOfLineAbove(caret.location) {
+        if let next = forward ? place(after: caret.location, by: reach) : place(above: caret.location, by: reach) {
             setSelectedRange(NSRange(location: next, length: 0))
             scrollRangeToVisible(selectedRange())
         }
@@ -59,18 +60,25 @@ extension MacNoteTextView {
         let text = string as NSString
         guard offset < text.length else { return nil }
         guard reach == .word else { return NSMaxRange(text.rangeOfComposedCharacterSequence(at: offset)) }
-        var end = text.length
-        text.enumerateSubstrings(in: NSRange(location: offset, length: text.length - offset), options: [.byWords, .substringNotRequired]) { _, word, _, stop in
-            end = NSMaxRange(word)
-            stop.pointee = true
-        }
-        return end
+        return word(in: NSRange(location: offset, length: text.length - offset)).map(NSMaxRange) ?? text.length
     }
 
     /// None on the first line of the note, or of the block it is zoomed into.
-    private func endOfLineAbove(_ offset: Int) -> Int? {
+    private func place(above offset: Int, by reach: Reach) -> Int? {
         let line = BlockModel.line(at: offset, in: string as NSString)
         let first = styler?.zoom?.location ?? styler?.frontmatter.map(NSMaxRange) ?? 0
-        return line.location > first ? line.location - 1 : nil
+        guard line.location > first else { return nil }
+        guard reach == .word else { return line.location - 1 }
+        return word(in: NSRange(location: first, length: line.location - first), last: true)?.location ?? first
+    }
+
+    /// The first word in `range`, or its last.
+    private func word(in range: NSRange, last: Bool = false) -> NSRange? {
+        var found: NSRange?
+        (string as NSString).enumerateSubstrings(in: range, options: last ? [.byWords, .substringNotRequired, .reverse] : [.byWords, .substringNotRequired]) { _, word, _, stop in
+            found = word
+            stop.pointee = true
+        }
+        return found
     }
 }

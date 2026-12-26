@@ -27,7 +27,7 @@ settings:
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: '0.2.56'
-    CURRENT_PROJECT_VERSION: '202612260300'
+    CURRENT_PROJECT_VERSION: '202612260350'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -218,7 +218,8 @@ targets:
         # name the executable Kore: on a Mac disk it is the same file as the
         # `kore` CLI beside it.
         PRODUCT_NAME: Kore Native
-        # Its own icon (the mark in Kore's accent), so it never reads as Kore T in the Dock.
+        # KoreMac/Resources/AppIconMac.icon, an Icon Composer file: macOS shrinks a
+        # black and white icon made of PNGs onto a grey tile (AppIconTests).
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIconMac
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kore Native

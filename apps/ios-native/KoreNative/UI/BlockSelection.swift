@@ -368,11 +368,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         }
         let post = starts.count == 1 ? PostBlock.at(starts[0], in: text) : nil
         let width = { (line: String) in line.prefix { $0 == " " || $0 == "\t" }.count }
-        // One item nests under the one above; several blocks, or words that hold
-        // items, move what has a level, whatever is among them.
+        // One item nests under the one above, words go into it; several blocks,
+        // or words that hold items, move what has a level, whatever is among them.
         let item = starts.count == 1 && BlockModel.isItem(lines[0]) ? text.lineRange(for: NSRange(location: starts[0], length: 0)) : nil
-        let fences = editor.fences, walks = LazyWalks()
-        let canStep = { step in self.covered.contains { !BlockOps.movable([$0], by: step, in: text, fences: fences, walks: walks).isEmpty } }
+        let canStep = { BlockOps.canStep(self.covered, by: $0, in: text, fences: editor.fences) }
         return .init(count: starts.count,
                      kind: kind,
                      canIndent: item.map { BlockModel.canIndent($0, in: text) } ?? canStep(1),
@@ -700,14 +699,14 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             view.edit(edit.range, edit.replacement)
         }
         starts = Self.starts(starts, after: edits, in: view.textStorage.string as NSString)
-        if kind == .numbered { renumber(in: view) }
+        if kind == .numbered { renumber(in: view, after: .moved) }
         editor.blocksEdited()
         refresh()
     }
 
     /// The numbered lists the selected blocks are in count by position again.
-    private func renumber(in view: NoteTextView) {
-        let edits: [BlockOps.Edit] = BlockOps.renumbered(around: starts, in: view.textStorage.string as NSString).map { ($0.range, $0.number) }
+    private func renumber(in view: NoteTextView, after change: BlockOps.ListChange) {
+        let edits: [BlockOps.Edit] = BlockOps.renumbered(around: starts, after: change, in: view.textStorage.string as NSString).map { ($0.range, $0.number) }
         guard let whole = BlockOps.merged(edits, in: view.textStorage.string as NSString) else { return }
         view.edit(whole.range, whole.replacement)
         starts = BlockOps.moved(starts, by: edits)
@@ -725,6 +724,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let written = edits.flatMap { edit -> [Int] in
             let range = NSRange(location: edit.range.location + gained, length: max(1, (edit.replacement as NSString).length))
             gained += BlockOps.gain(edit)
+            // What moved along under a selected block is no selection of its own.
+            guard starts.contains(where: { isIn($0, edit) }) else { return [] }
             let blocks = BlockModel.blocks(in: range, of: text) { line in
                 BlockModel.isBlank(text.substring(with: line)) ? nil : BlockModel.block(at: line, in: text, fences: fences)
             }
@@ -749,15 +750,14 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func indent(_ step: Int) {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString, unit = BlockModel.indentUnit(text)
-        let moving = BlockOps.movable(covered, by: step, in: text, fences: editor.fences)
-        let edits = moving.flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) }
+        let (moving, edits) = BlockOps.steps(of: covered, by: step, unit: unit, in: text, fences: editor.fences)
         guard let whole = BlockOps.merged(edits, in: text) else { return }
         view.keepingPlace {
             view.edit(whole.range, whole.replacement)
             // Items that nested under selected words are in their block: they
             // are picked again, for when they come out of it.
             starts = BlockOps.moved(Set(starts + moving.map(\.location)).sorted(), by: edits)
-            renumber(in: view)
+            renumber(in: view, after: .shifted)
             editor.blocksEdited()
         }
         refresh()

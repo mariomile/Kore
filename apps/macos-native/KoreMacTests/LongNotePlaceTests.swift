@@ -200,54 +200,6 @@ import XCTest
         try expectPlaceKept(paragraphs: 160, laidOut: false)
     }
 
-    /// Into a block and out again: the note is where it was read, not near its
-    /// top or some lines away once TextKit has laid it out again.
-    func testTheWayOutOfAZoomIsWhereTheNoteWasRead() throws {
-        for paragraphs in [160, 1_600] {
-            let page = try page(paragraphs: paragraphs), session = try XCTUnwrap(page.text.session)
-            let line = try readHalfway(page, paragraphs: paragraphs), start = try place(line, on: page)
-            let block = (page.text.string as NSString).lineRange(for: line)
-            session.zoom(into: block)
-            wait(1)
-            XCTAssertLessThan(page.clip.bounds.minY, 100, "\(paragraphs) paragraphs: the block is its own page")
-            let began = CFAbsoluteTimeGetCurrent()
-            session.zoom(into: nil)
-            let spent = (CFAbsoluteTimeGetCurrent() - began) * 1000, now = try place(line, on: page)
-            wait(1)
-            let after = try place(line, on: page)
-            print("[e2e] out of a zoom, \(paragraphs) paragraphs, in \(spent) ms: the line at \(start), then \(now), then \(after)")
-            XCTAssertEqual(now, start, accuracy: 2, "\(paragraphs) paragraphs: at once")
-            XCTAssertEqual(after, start, accuracy: 2, "\(paragraphs) paragraphs: and once the page has settled")
-            try expectWhole(page, "\(paragraphs) paragraphs, out of the zoom")
-
-            // Near its top the header is in sight, and no line is held.
-            scroll(page, to: 120)
-            wait(0.4)
-            let near = page.clip.bounds.minY
-            session.zoom(into: block)
-            wait(0.4)
-            session.zoom(into: nil)
-            wait(1)
-            XCTAssertEqual(page.clip.bounds.minY, near, accuracy: 2, "\(paragraphs) paragraphs: near the top")
-        }
-    }
-
-    /// Words written in the block move the lines after it, not the page.
-    func testWordsWrittenInAZoomLeaveTheNoteWhereItWasRead() throws {
-        let page = try page(paragraphs: 160), session = try XCTUnwrap(page.text.session)
-        let line = try readHalfway(page, paragraphs: 160), start = try place(line, on: page)
-        let text = page.text.string as NSString, above = text.range(of: "Line 79 "), words = "Now "
-        session.zoom(into: text.lineRange(for: above))
-        wait(0.4)
-        page.text.insertText(words, replacementRange: NSRange(location: NSMaxRange(above), length: 0))
-        wait(0.4)
-        session.zoom(into: nil)
-        wait(1)
-        let moved = NSRange(location: line.location + (words as NSString).length, length: line.length)
-        XCTAssertEqual((page.text.string as NSString).substring(with: moved), "Line 80 ", "the words are in")
-        XCTAssertEqual(try place(moved, on: page), start, accuracy: 2, "the line being read is where it was")
-    }
-
     /// Some 20 pages of text, the longest that is held.
     func testTheLongestHeldNoteKeepsItsPlace() throws {
         try expectPlaceKept(paragraphs: 400, laidOut: false)

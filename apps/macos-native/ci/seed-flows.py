@@ -127,18 +127,21 @@ for theme in ("light", "dark"):
 # One Undo per note (EditorHistoryFlowUITests): two notes side by side, one with a task
 # (done, so it takes no place in the Tasks page's open ones).
 (root / "Historyflow One.md").write_text("# Historyflow One\n\nHarbour line.\n\n- [x] Historyflow task\n")
-# Where Undo leaves the caret (UndoCaretFlowUITests), one note for each edit;
-# and what is written over a selected block ("over").
+# Where Undo leaves the caret (UndoCaretFlowUITests), one note for each edit.
 (root / "Seawall return.md").write_text("# Seawall return\n\nHarbour.\n")
 (root / "Seawall title.md").write_text("# Seawall title\n\nHarbour.\n")
 (root / "Seawall items.md").write_text("# Seawall items\n\n- one\n- two")
-(root / "Seawall over.md").write_text("# Seawall over\n\n- one\n- two\n- three")
 (root / "Seawall box.md").write_text("# Seawall box\n\n- [ ] Seawall task\n\nHarbour.")
 (root / "Historyflow Two.md").write_text("# Historyflow Two\n\nOrchard line.\n")
 # Undo of words typed under a task (GapFlowUITests): the task is the note's last line, and done.
 (root / "Undoflow.md").write_text("# Undoflow\n\nQuay line.\n\n- [x] Undoflow task\n")
 # Turn into a callout and back (BlockFlowUITests): an item with a child, from the block's menu.
 (root / "Callout flow.md").write_text("# Callout flow\n\nBefore it.\n\n- Calloutflow plan\n\t- Calloutflow child\n\nAfter it.\n")
+# A numbered list inside a bullet (NestedNumbersFlowUITests): one to type, one whose
+# numbers are only words, as in an answer copied from elsewhere.
+(root / "Numbers flow.md").write_text("# Numbers flow\n\n- Numbersflow plan")
+answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tickets**", "Two for the train.", "**3. Keys**", "Under the pot."])
+(root / "Answer flow.md").write_text(f"# Answer flow\n\n- Answerflow plan\n  - **1. Pack**\n\n{answer}\n- After it\n")
 # Callouts with a fold sign (BlockFlowUITests): one starts shut, one open with a title of two lines.
 (root / "Callout fold flow.md").write_text("# Callout fold flow\n\n> [!note]- Foldflow packing\n> - Tickets\n> - Charger\n\n> [!tip]+ Foldflow plan for the three days in the mountains, with the huts, the trains and the two evenings in town\n> Leave before eight.\n\nAfter them.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
@@ -220,7 +223,6 @@ for theme in ("light", "dark"):
 # Left and right from an item's first word (ArrowFlowUITests): the note starts with one, as a day's does.
 for theme in ("light", "dark"):
     (root / f"Arrow flow {theme}.md").write_text("- Dune and reef\n- [x] Sail to the cape\n- Quay at noon\n")
-    (root / f"Shift flow {theme}.md").write_text("- [x] Dune and reef\n- Quay at noon\n")
 (root / "Link walk.md").write_text("High water\n\n## [[Recipes]] by the pier\n\nLow tide at noon\n")
 # Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.
 for name in ("clip.mp4", "clip.webm", "memo.m4a"):

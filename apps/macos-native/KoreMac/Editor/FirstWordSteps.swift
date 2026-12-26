@@ -8,7 +8,7 @@ import AppKit
 /// step follows the text instead: forward into the words, back to the end of
 /// the line above or, by a word, to the last word before this line.
 extension MacNoteTextView {
-    enum Reach { case letter, word }
+    private enum Reach { case letter, word }
 
     override func moveForward(_ sender: Any?) {
         if !step(forward: true, by: .letter) { super.moveForward(sender) }
@@ -42,29 +42,18 @@ extension MacNoteTextView {
         if !step(forward: isOnRightToLeftLine, by: .word) { super.moveWordLeft(sender) }
     }
 
-    private var isOnRightToLeftLine: Bool { isRightToLeft(at: selectedRange().location) }
-
-    func isRightToLeft(at offset: Int) -> Bool { NoteLine(at: offset, in: string as NSString).isRightToLeft }
-
-    /// Whether `offset` is where the words start after a marker out of sight.
-    func isFirstWord(_ offset: Int) -> Bool { offset > 0 && firstWord(after: offset - 1) == offset }
+    private var isOnRightToLeftLine: Bool { NoteLine(at: selectedRange().location, in: string as NSString).isRightToLeft }
 
     /// False when the caret is not at the first word after a marker out of
     /// sight: AppKit takes that step.
     private func step(forward: Bool, by reach: Reach) -> Bool {
         let caret = selectedRange()
-        guard caret.length == 0, isFirstWord(caret.location) else { return false }
-        if let next = place(forward: forward, from: caret.location, by: reach) {
+        guard caret.length == 0, caret.location > 0, firstWord(after: caret.location - 1) == caret.location else { return false }
+        if let next = forward ? place(after: caret.location, by: reach) : place(above: caret.location, by: reach) {
             setSelectedRange(NSRange(location: next, length: 0))
             scrollRangeToVisible(selectedRange())
         }
         return true
-    }
-
-    /// Where a step from the first word at `offset` goes; none where the
-    /// text ends, or before the first line of the note or of its zoom.
-    func place(forward: Bool, from offset: Int, by reach: Reach) -> Int? {
-        forward ? place(after: offset, by: reach) : place(above: offset, by: reach)
     }
 
     private func place(after offset: Int, by reach: Reach) -> Int? {

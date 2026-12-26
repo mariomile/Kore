@@ -20,12 +20,7 @@ the app.
 - **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
 - Rename and the other small windows that ask for words always have the keyboard as they open.
 - The rows of a table stay where they are while you edit one of them.
-- Typing or pasting over a selected block replaces that block alone: the next one stays on its own line.
-- Shift with the arrows selects from a line's first word on, never the hidden marker before it.
-- In a note with pages, deleting a word from a line's edge joins the lines, and the line keeps its words.
-- Leaving a zoomed block in a long note goes back to the line you were reading.
 - The graph has its tags' colours when it is the page Kore opens on.
-- Showing or hiding a note's properties leaves its title still.
 
 ## 0.2.56 (2026-12-26)
 

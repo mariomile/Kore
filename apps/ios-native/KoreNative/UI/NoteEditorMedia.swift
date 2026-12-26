@@ -329,8 +329,9 @@ extension NoteEditor.Coordinator {
         }
         if selection.length > 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
            address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil {
-            if let link = InlineFormat.pastedLink(address, over: selection, in: view.textStorage.string as NSString) {
-                write(link.text, over: selection, in: view)
+            let words = (view.textStorage.string as NSString).substring(with: selection)
+            if !words.contains("\n"), !words.contains("]") {
+                write("[\(words)](\(address))", over: selection, in: view)
                 return true
             }
         }
@@ -348,6 +349,7 @@ extension NoteEditor.Coordinator {
         // Safari, Mail, Notes or Pages arrives as Markdown.
         let own = board.data(forPasteboardType: RichText.markdownType).flatMap { String(data: $0, encoding: .utf8) }
         let incoming = own ?? RichText.markdown(from: board)
+        let start = BlockOps.pasteStart(selection, in: text)
         // Lines pasted into a list item stay in that item.
         if let lines = incoming ?? board.string, !isProtected(selection.location, in: view), let (range, listed) = listPaste(lines, at: selection, in: view) {
             view.edit(range, listed)
@@ -355,6 +357,7 @@ extension NoteEditor.Coordinator {
             renumber(around: range.location, in: view)
             styler.needsFullRestyle = true
             textViewDidChange(view)
+            if own == nil { countPasted(from: start, in: view) }
             return true
         }
         guard let words = incoming ?? board.string ?? board.url?.absoluteString, !words.isEmpty else { return false }
@@ -363,7 +366,22 @@ extension NoteEditor.Coordinator {
             Haptics.selection()
         }
         write(words, over: selection, in: view)
+        // Kore's own copy goes back as it was.
+        if own == nil { countPasted(from: start, in: view) }
         return true
+    }
+
+    /// Makes real items of the numbers written in what was pasted from
+    /// `start` to the caret (`BlockOps.pastedNumbers`): a step of Undo of its
+    /// own, which gives back the words as they came.
+    private func countPasted(from start: Int, in view: UITextView) {
+        guard let counted = BlockOps.pastedNumbers(from: start, to: view.selectedRange.location, in: view.textStorage.string as NSString) else { return }
+        view.editorUndo?.seal()
+        defer { view.editorUndo?.seal() }
+        styler.needsFullRestyle = true
+        view.edit(counted.edit.range, counted.edit.replacement, selecting: NSRange(location: counted.caret, length: 0))
+        textViewDidChange(view)
+        revealCaret(in: view)
     }
 
     /// Writes `words` over `range`, the caret after them: where the rules for
@@ -372,10 +390,9 @@ extension NoteEditor.Coordinator {
         // A paste is a step of Undo by itself, not more of the word before it.
         view.editorUndo?.seal()
         defer { view.editorUndo?.seal() }
-        if !takes(words, over: range, in: view) {
-            view.edit(range, words, selecting: NSRange(location: range.location + (words as NSString).length, length: 0))
-            textViewDidChange(view)
-        }
+        guard textView(view, shouldChangeTextIn: range, replacementText: words) else { return }
+        view.edit(range, words, selecting: NSRange(location: range.location + (words as NSString).length, length: 0))
+        textViewDidChange(view)
         revealCaret(in: view)
     }
 

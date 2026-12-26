@@ -68,13 +68,10 @@ final class TableCellsTests: XCTestCase {
         let (view, styler, text) = try opened()
         let storage = try XCTUnwrap(view.textStorage)
         let place = text.range(of: "for a plain").location + 3
-        view.setSelectedRange(NSRange(location: place, length: 0))
         styler.moveCaret(to: place, in: storage)
         XCTAssertNil(row(view, "rake")?.cells, "the caret's row shows its Markdown")
         let others = try XCTUnwrap(row(view, "hoe"))
-        // Through the view, as a key comes: TextKit may then name the whole row as edited.
-        view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
-        XCTAssertEqual((view.string as NSString).substring(with: NSRange(location: place, length: 1)), "x")
+        storage.replaceCharacters(in: NSRange(location: place, length: 0), with: "x")
         XCTAssertTrue(row(view, "hoe") === others, "a row far from the key was styled again")
     }
 

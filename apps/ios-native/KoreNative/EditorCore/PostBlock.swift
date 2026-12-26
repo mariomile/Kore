@@ -164,7 +164,6 @@ enum PostBlock {
         }
         let spared = sparing(range, writing: typed, in: text, walks)
         guard spared != range else { return nil }
-        if !typed.trimmingCharacters(in: .newlines).isEmpty, let lines = WholeLines(spared, in: text) { return .edit(lines.writing(typed)) }
         return .edit(Edit(range: spared, text: typed, caret: spared.location + (typed as NSString).length))
     }
 

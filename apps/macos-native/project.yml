@@ -27,7 +27,7 @@ settings:
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: '0.2.57'
-    CURRENT_PROJECT_VERSION: '202612260700'
+    CURRENT_PROJECT_VERSION: '202612260350'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -97,11 +97,17 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TypedNumbers.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/ListColumns.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/HiddenMarks.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/WholeLines.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TextChange.swift
         group: Shared
@@ -386,6 +392,10 @@ targets:
       - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ListColumnsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ListLook.swift
         group: Shared
       # What must stay still while writing is one list for both editors.
       - path: ../ios-native/KoreNativeTests/EditorStillness.swift

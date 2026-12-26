@@ -73,7 +73,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
-        text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
         text.saveFile = { [vault, weak session, weak text] data, name, ownName in
             guard let session, session.takesFiles(), let origin = PastedResources.origin(of: session.path, text: text?.string) else { return nil }
             return PastedResources.save(data, named: name, from: origin, in: vault) { data, name in
@@ -189,6 +188,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.textStorage?.delegate = session.styler
         session.styler.composing = { [weak text] in text?.hasMarkedText() ?? false }
         session.styler.screenEnd = { [weak text] in text?.embedRange.map(NSMaxRange) }
+        session.styler.onEdit = { [weak text] in text?.placeBeforeEdit?.move(withEditAt: $0, removed: $1, by: $2) }
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.prompt = placeholder
@@ -404,8 +404,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var movedTo: String?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
-    /// Where the note was read before a zoom, to come back to.
-    var beforeZoom: BeforeZoom?
+    /// Where the note was scrolled before a zoom, to come back to.
+    var zoomScroll: CGFloat?
     /// The caret goes where it is put, into text the page hides too: after a
     /// hidden `^id` (Return at its line's end), on a card's line (a block verb).
     private(set) var caretRulesOff = false
@@ -616,7 +616,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         dirty = true
         if let textView { history.changed(in: textView) }
         agentMarks.typed()
-        if let storage = textView?.textStorage { styler.settle(in: storage) }
+        textView?.settleLines()
         checkForStrays()
         MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
@@ -764,6 +764,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // What any delete key takes is the shared rules' (NoteKeys).
         if let view = self.textView, view.isDeleting, replacementString == "", view.press(.delete(range)) { return false }
         agentMarks.edited(range, replacementString)
+        // Words move no other line of a list: a letter doesn't pay for it.
+        if replacementString.map({ NoteLine.isOnlyWords(range, $0, in: textView.string as NSString) }) != true { self.textView?.holdBeforeEdit() }
         return true
     }
 
@@ -1284,19 +1286,12 @@ final class PassthroughClipView: PageClipView {
 /// Content laid out at the column's width, so a hosting view's fitting
 /// size is its height at that width, not at its one-line ideal width (a
 /// long property list measured on one line, then wrapped, ran over the text).
-///
-/// Nothing in it moves with the host's height, which comes a moment after the
-/// content's while a section folds: it keeps its own height, or its lines
-/// would share out the host's and the title slide; and it hangs from the top,
-/// or SwiftUI would centre it, half above its place and half below.
+/// It hangs from the host's top: until the host has its new height, SwiftUI
+/// would centre it there, half above its place and half below.
 struct ColumnFrame<Content: View>: View {
     let column: ColumnWidth
     let content: Content
-    var body: some View {
-        content.frame(width: column.width, alignment: .topLeading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-    }
+    var body: some View { content.frame(width: column.width, alignment: .topLeading).frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading) }
 }
 
 extension NSView {

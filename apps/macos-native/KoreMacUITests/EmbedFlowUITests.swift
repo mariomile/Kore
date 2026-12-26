@@ -56,14 +56,7 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(comesTrue { noteText(definition).contains("exclude:\n        - Ferryflow.md") }, noteText(definition))
         XCTAssertTrue(noteText("Ferryflow.md").contains("tags: [flowbook]"), "and its note stays as it was")
 
-        named(app, "Add notes").click()
-        let search = app.popovers.textFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5), "the foot opens a picker")
-        search.click()
-        search.typeText("Ferryflow")
-        sleep(1)
-        shot(app, "embed-reusable-add")
-        search.typeText("\r")
+        addBack(app, "Ferryflow", shot: "embed-reusable-add")
         XCTAssertTrue(row("Ferryflow").waitForExistence(timeout: 10), "it is back")
         XCTAssertTrue(comesTrue { noteText(definition).contains("exclude: []") }, noteText(definition))
 
@@ -85,6 +78,68 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         row("Tidesflow").rightClick()
         app.menuItems["Remove from collection"].firstMatch.click()
         XCTAssertTrue(row("Tidesflow").waitForNonExistence(timeout: 10))
+    }
+
+    /// Several of its notes at once (reusable-collection-actions.tsx): rows
+    /// picked with ⌘ take a property of any key, lose it with an empty value,
+    /// and leave the collection together. It ends as it began.
+    func testSeveralNotesOfAReusableCollectionChangeTogether() {
+        let app = launch(), definition = "Readingflow view.md", books = ["Atlasflow", "Ferryflow"]
+        quickOpen(app, "Reusable embed")
+        let card = element(app, "embed.collection")
+        XCTAssertTrue(card.waitForExistence(timeout: 20), "the embed is drawn")
+        func row(_ title: String) -> XCUIElement { card.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", title, title)).firstMatch }
+        func pickBoth() {
+            for title in books { XCTAssertTrue(row(title).waitForExistence(timeout: 15), "\(title) is in the view") }
+            XCUIElement.perform(withKeyModifiers: .command) { for title in books { row(title).click() } }
+            XCTAssertTrue(named(app, "2 selected").waitForExistence(timeout: 5), "⌘-click picks a row and opens nothing")
+        }
+        func set(_ key: String, _ value: String, shot name: String? = nil) {
+            named(app, "Set property…").click()
+            let field = element(app, "loose.key")
+            XCTAssertTrue(field.waitForExistence(timeout: 5), "the dialog opens")
+            app.typeText("tags")
+            XCTAssertTrue(named(app, "Use a non-reserved property key.").waitForExistence(timeout: 5), "a key Kore keeps is refused")
+            app.typeKey("a", modifierFlags: .command)
+            app.typeText(key)
+            element(app, "loose.value").click()
+            if !value.isEmpty { app.typeText(value) }
+            if let name { shot(app, name) }
+            element(app, "kore.dialog").buttons["Set property"].firstMatch.click()
+            XCTAssertTrue(named(app, "2 selected").waitForNonExistence(timeout: 5), "the selection goes once it is set")
+        }
+
+        pickBoth()
+        shot(app, "embed-reusable-selected")
+        set("flowstage", "Next", shot: "embed-reusable-property")
+        for title in books { XCTAssertTrue(comesTrue { noteText("\(title).md").contains("\nflowstage: Next\n") }, noteText("\(title).md")) }
+        pickBoth()
+        set("flowstage", "")
+        for title in books { XCTAssertTrue(comesTrue { !noteText("\(title).md").contains("flowstage") }, noteText("\(title).md")) }
+
+        pickBoth()
+        named(app, "Clear selection").click()
+        XCTAssertTrue(named(app, "Add notes").waitForExistence(timeout: 5), "with nothing picked, the foot adds notes")
+        pickBoth()
+        named(app, "Remove from collection").click()
+        for title in books { XCTAssertTrue(row(title).waitForNonExistence(timeout: 10), "\(title) leaves the view") }
+        XCTAssertTrue(comesTrue { books.allSatisfy { noteText(definition).contains("- \($0).md") } }, noteText(definition))
+        for title in books { addBack(app, title) }
+        for title in books { XCTAssertTrue(row(title).waitForExistence(timeout: 10), "\(title) is back") }
+        XCTAssertTrue(comesTrue { noteText(definition).contains("exclude: []") }, noteText(definition))
+    }
+
+    /// Add notes at the card's foot, by name.
+    private func addBack(_ app: XCUIApplication, _ title: String, shot name: String? = nil) {
+        named(app, "Add notes").click()
+        let search = app.popovers.textFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "the foot opens a picker")
+        search.click()
+        search.typeText(title)
+        sleep(1)
+        if let name { shot(app, name) }
+        search.typeText("\r")
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5), "a pick closes it")
     }
 
     /// Edit > Undo, clicked: a typed ⌘Z doesn't reach the menus on the runner.

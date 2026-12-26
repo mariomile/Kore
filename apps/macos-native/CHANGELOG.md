@@ -17,6 +17,7 @@ the app.
 - **[TableView] Reusable collections:** define a collection once and show it in any note.
 - **[GithubMark] Open a vault from GitHub:** open a vault you keep in a GitHub repository. It stays in sync.
 - **[Pin] Pinned tabs:** right-click a tab to pin it. "Close all" and "Close other tabs" leave it open.
+- Select several notes in a reusable collection: set a property on all of them, or remove them together.
 - Types can build on other types: a note has the properties of both.
 - Allow and update the vault's memory kit from the Memory page.
 - An agent's personality can have a model of its own.

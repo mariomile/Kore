@@ -94,7 +94,9 @@ struct CollectionTools: View {
     private func filterMenu(_ view: SavedView) -> some View {
         HStack(spacing: 0) {
             Menu {
-                if !store.types.building(on: type.key).isEmpty {
+                let children = store.types.tagsBuilding(on: type.key)
+                if !children.isEmpty {
+                    Toggle("With \(children)", isOn: Binding(get: { !state.ownOnly }, set: { state.ownOnly = !$0 }))
                     Toggle(ownWords, isOn: Binding(get: { state.ownOnly }, set: { state.ownOnly = $0 }))
                     Divider()
                 }

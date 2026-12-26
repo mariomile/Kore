@@ -270,9 +270,13 @@ struct TypeViewOptionsSheet: View {
                 Section {
                     PageRow(label: "Filter", detail: view.filters.isEmpty ? "None" : "\(view.filters.count)",
                             disabled: properties.isEmpty && view.filters.isEmpty) { path.append(.filter) }
-                    if !embedded, !store.types.building(on: type.key).isEmpty {
+                    let children = store.types.tagsBuilding(on: type.key)
+                    if !embedded, !children.isEmpty {
                         Toggle(isOn: Binding(get: { state.ownOnly }, set: { state.ownOnly = $0 })) {
-                            Text("Only #\(type.tag)").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Only #\(type.tag)").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
+                                Text("Leaves out \(children)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
+                            }
                         }
                         .tint(Color(token: Tokens.accent))
                         .frame(minHeight: KoreLayout.target)

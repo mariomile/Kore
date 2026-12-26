@@ -49,6 +49,8 @@ final class TypesThatBuildOnOthersTests: XCTestCase {
         let types = [type("a", on: ["b"]), type("b", on: ["a"]), type("c", on: ["b"])]
         XCTAssertEqual(types.building(on: "a"), ["b", "c"])
         XCTAssertEqual(types.building(on: "c"), [])
+        XCTAssertEqual(types.tagsBuilding(on: "a"), "#b, #c")
+        XCTAssertEqual(types.tagsBuilding(on: "c"), "")
         XCTAssertEqual(types.bases["c"].map(Set.init), ["a", "b"])
     }
 

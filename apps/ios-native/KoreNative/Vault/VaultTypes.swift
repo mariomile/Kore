@@ -465,6 +465,11 @@ extension [NoteType] {
         return found.sorted()
     }
 
+    /// Their tags in words ("#tug, #ferry"), empty when none builds on `key`.
+    func tagsBuilding(on key: String) -> String {
+        building(on: key).map { child in "#\(first { $0.key == child }?.tag ?? child)" }.joined(separator: ", ")
+    }
+
     /// Each type that builds on others, with all those it reaches.
     var bases: [String: [String]] {
         var bases: [String: [String]] = [:]

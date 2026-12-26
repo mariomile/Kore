@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// A block drawn as a live card, as the styler hands it over: a
@@ -118,6 +119,9 @@ struct CollectionEmbedCard: View {
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     @State private var room: CGFloat = 600
     @State private var addsNotes = false
+    /// The rows picked in a reusable collection's table.
+    @State private var selection = RowSelection()
+    @State private var settingProperty = false
 
     var body: some View {
         let source = store.selection(of: fence)
@@ -157,6 +161,14 @@ struct CollectionEmbedCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("embed.collection")
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+        .koreDialog(isPresented: $settingProperty) {
+            let notes = selected(rows)
+            LoosePropertySheet(count: notes.count, properties: properties) { property, value in
+                settingProperty = false
+                CollectionBulkBar.set(property, value, on: notes, write: write, session: session)
+                selection.clear()
+            } cancel: { settingProperty = false }
+        }
         .onChange(of: MacEmbedBlock.height(fence, rows: source.notes.count)) { onHeight($1) }
         .task(id: source.notes.map(\.path) + [String(store.revision)]) {
             let vault = store.vault, paths = source.notes.map(\.path)
@@ -269,16 +281,13 @@ struct CollectionEmbedCard: View {
             EmbedColumns(columns: columns)
         }
         let lines = ForEach(shown) { row in
-            EmbedRow(row: row, columns: columns, finished: over.contains(row.id), leave: leave(source, row.note))
+            line(row, columns: columns, finished: over.contains(row.id), source: source, order: shown)
         }
         if scrolls { ScrollView { LazyVStack(alignment: .leading, spacing: 0) { lines } } } else { lines }
-        HStack(spacing: MacTokens.space3) {
-            if let definition = source.definition {
-                Button { addsNotes = true } label: { footLabel("Add notes") }
-                    .buttonStyle(.korePlain)
-                    .popover(isPresented: $addsNotes, arrowEdge: .bottom) { adder(to: definition.note, holding: source.notes) }
-                Button { create(in: source, values: [:]) } label: { footLabel("New") }.buttonStyle(.korePlain)
-            } else {
+        if let definition = source.definition {
+            foot(definition.note, rows: rows, source: source)
+        } else {
+            HStack(spacing: 0) {
                 Button {
                     if let type = source.types.first { session.go(.type(type.key)) }
                 } label: {
@@ -286,31 +295,44 @@ struct CollectionEmbedCard: View {
                 }
                 .buttonStyle(.korePlain)
                 .disabled(source.types.isEmpty)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .frame(height: MacEmbedBlock.footHeight)
+            .padding(.horizontal, MacTokens.space3)
         }
-        .frame(height: MacEmbedBlock.footHeight)
-        .padding(.horizontal, MacTokens.space3)
+    }
+
+    private func line(_ row: TypeRow, columns: [CollectionColumn], finished: Bool, source: CollectionSelection, order: [TypeRow]) -> some View {
+        EmbedRow(row: row, columns: columns, finished: finished, selected: selection.contains(row.id), leave: leave(source, row.note)) {
+            // Only a reusable collection's rows are picked: a type's are in its page.
+            if source.definition != nil, selection.click(row.id, order: order.map(\.id), flags: NSEvent.modifierFlags) { return }
+            session.go(.note(row.note.path))
+        }
     }
 
     /// `group:` on a table: a group's label over its rows (Plan 29 V1b).
     private func groupedTable(rows: [TypeRow], by property: SchemaProperty, properties: [SchemaProperty], visible: [SchemaProperty], source: CollectionSelection) -> some View {
         let columns = self.columns(rows, visible.filter { $0.key != property.key }), over = finished(rows, properties)
-        return ScrollView {
+        let lanes = TypeBoardLayout.lanes(rows, by: property).filter { !$0.rows.isEmpty }, order = lanes.flatMap(\.rows)
+        let list = ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
-                    ForEach(TypeBoardLayout.lanes(rows, by: property).filter { !$0.rows.isEmpty }) { lane in
+                    ForEach(lanes) { lane in
                         CollectionGroupLabel(lane: lane)
                             .padding(.horizontal, MacTokens.space3)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .overlay(alignment: .bottom) { GridLine() }
-                        ForEach(lane.rows) { row in EmbedRow(row: row, columns: columns, finished: over.contains(row.id), leave: leave(source, row.note)) }
+                        ForEach(lane.rows) { row in line(row, columns: columns, finished: over.contains(row.id), source: source, order: order) }
                     }
                 } header: {
                     EmbedColumns(columns: columns)
                 }
             }
             .padding(.bottom, MacTokens.space3)
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            list
+            if let definition = source.definition { foot(definition.note, rows: rows, source: source) }
         }
         .frame(height: MacEmbedBlock.layoutHeight)
     }
@@ -363,6 +385,21 @@ struct CollectionEmbedCard: View {
         Text(words).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary).contentShape(Rectangle())
     }
 
+    /// The selected notes the card still shows.
+    private func selected(_ rows: [TypeRow]) -> [NoteSummary] { rows.filter { selection.contains($0.id) }.map(\.note) }
+
+    private func foot(_ definition: NoteSummary, rows: [TypeRow], source: CollectionSelection) -> some View {
+        let notes = selected(rows)
+        return CollectionEmbedFoot(notes: notes, clear: { selection.clear() }, setProperty: { settingProperty = true }) {
+            if remove(notes, from: definition) { selection.clear() }
+        } add: {
+            Button { addsNotes = true } label: { footLabel("Add notes") }
+                .buttonStyle(.korePlain)
+                .popover(isPresented: $addsNotes, arrowEdge: .bottom) { adder(to: definition, holding: source.notes) }
+            Button { create(in: source, values: [:]) } label: { footLabel("New") }.buttonStyle(.korePlain)
+        }
+    }
+
     /// Add notes: any note of the vault that is not in it yet.
     private func adder(to definition: NoteSummary, holding notes: [NoteSummary]) -> some View {
         let held = Set(notes.map(\.path) + [definition.path])
@@ -379,7 +416,18 @@ struct CollectionEmbedCard: View {
     /// Takes `note` out of the collection it is shown in; nil for a type's.
     private func leave(_ source: CollectionSelection, _ note: NoteSummary) -> (() -> Void)? {
         guard let definition = source.definition else { return nil }
-        return { do { try store.remove(note.path, fromCollection: definition.note) } catch { session.notify("Couldn’t remove the notes", failed: true) } }
+        return { _ = remove([note], from: definition.note) }
+    }
+
+    /// Whether all of `notes` left the collection.
+    private func remove(_ notes: [NoteSummary], from definition: NoteSummary) -> Bool {
+        do {
+            for note in notes { try store.remove(note.path, fromCollection: definition) }
+            return true
+        } catch {
+            session.notify("Couldn’t remove the notes", failed: true)
+            return false
+        }
     }
 }
 
@@ -432,9 +480,10 @@ private struct EmbedRow: View {
     let row: TypeRow
     let columns: [CollectionColumn]
     let finished: Bool
+    let selected: Bool
     /// Takes the note out of a reusable collection.
     let leave: (() -> Void)?
-    @Environment(MacSession.self) private var session
+    let click: () -> Void
     @State private var hovering = false
 
     var body: some View {
@@ -446,10 +495,11 @@ private struct EmbedRow: View {
                                late: !finished && TypeTableModel.isDeadline(property))
             }
         }
-        .background(hovering ? MacTokens.surfaceHover : .clear)
+        .background(selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
         .contentShape(Rectangle())
         .onPointer { hovering = $0 }
-        .onTapGesture { session.go(.note(row.note.path)) }
+        .onTapGesture(perform: click)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
             NoteMenu(note: row.note)
             if let leave {

@@ -361,6 +361,8 @@ private struct DayPage: View {
             // A new daily notes folder moves the day's file.
             .id(path)
         }
+        // Scrolled, the page fades out under the week instead of being cut there.
+        .overlay(alignment: .top) { ScrollEdgeFade(edge: .top, shown: chrome.scrolled, height: Tokens.space6) }
         .overlay(alignment: .bottom) {
             if chrome.clash { ClashBanner(chrome: chrome) }
         }

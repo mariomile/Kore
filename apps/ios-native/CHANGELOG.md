@@ -12,6 +12,11 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.55 (2026-12-27)
 
+### New
+- A numbered list fits inside a bullet: every level starts right under the words of the one above, and counts by itself.
+- An item can hold its own text and code, set in under it.
+- Numbers typed in the text of an item become a real list, with the lines between them as the text of each.
+
 ### Faster
 - Typing in a list stays fast in a note with a folded heading.
 - Typing in a long table restyles the row you are on, not the whole table.
@@ -31,6 +36,7 @@ words for the person using the app: what they can now do, what works better.
 - The arrow that folds a list item stands level with its words.
 - After Edit text on a saved post no selection handles are left behind.
 - Granola stays connected when Kore wakes up while the iPhone is locked.
+- Pages fade out softly under the week in Daily and under the bar in Settings, with no line across.
 
 ## 0.3.54 (2026-12-25)
 

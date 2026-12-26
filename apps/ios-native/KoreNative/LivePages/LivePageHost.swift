@@ -159,9 +159,11 @@ import WebKit
 
     /// Without the block list there is no page.
     private func load() async {
+        note("load asked, list \(Self.blockList == nil ? "to compile" : "ready")")
         if Self.blockList == nil {
             Self.blockList = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kore-live-page", encodedContentRuleList: LivePageFrame.blockList)
         }
+        note("list \(Self.blockList == nil ? "missing" : "ready")")
         guard let list = Self.blockList else { stop(); return }
         let content = view.configuration.userContentController
         content.add(list)
@@ -175,7 +177,12 @@ import WebKit
             let now = try? door.stamp()
             Task { @MainActor in self.stamp = now }
         }
-        view.load(URLRequest(url: url))
+        let going = view.load(URLRequest(url: url))
+        note("load called, navigation \(going != nil)")
+    }
+
+    private func note(_ words: String) {
+        NSLog("[live-page] %@ %@ phase %@ window %@ box %@", String(url.absoluteString.suffix(6)), words, String(describing: phase), String(view.window != nil), "\(view.bounds.size)")
     }
 
     func follow(_ theme: LivePageFrame.Theme) {
@@ -231,6 +238,7 @@ import WebKit
     /// there? One stuck in a loop answers nothing, and is let go; one that
     /// answers and stands well is kept, with its picture.
     func beat() {
+        note("beat, begun \(hasBegun) covered \(isCovered) silent \(silent)")
         guard phase != .stopped, !isCovered else { return }
         let isBusy = (answers > Self.answersPerBeat || answering > Self.answeringPerBeat) && stamp?.hasSuffix("true") != true
         runaway = isBusy ? runaway + 1 : 0
@@ -419,18 +427,25 @@ import WebKit
 
 extension LivePageHost: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        action.request.url == url && action.targetFrame?.isMainFrame == true && action.navigationType != .linkActivated ? .allow : .cancel
+        note("asks to go, same address \(action.request.url == url) main \(action.targetFrame?.isMainFrame == true)")
+        return action.request.url == url && action.targetFrame?.isMainFrame == true && action.navigationType != .linkActivated ? .allow : .cancel
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         response.response.url == url && response.canShowMIMEType ? .allow : .cancel
     }
 
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { hasBegun = true }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { note("commit"); hasBegun = true }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { settle() }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { note("start") }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { stop() }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { note("failed before commit: \(error)") }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { note("failed: \(error)") }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { note("finish"); settle() }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { note("process ended"); stop() }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
 
@@ -458,6 +473,7 @@ private final class LivePageScheme: NSObject, WKURLSchemeHandler {
     init(url: URL, html: String) { (self.url, body) = (url, Data(html.utf8)) }
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        NSLog("[live-page] %@ served", String(url.absoluteString.suffix(6)))
         guard task.request.url == url, let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: LivePageFrame.headers) else {
             task.didFailWithError(URLError(.unsupportedURL)); return
         }

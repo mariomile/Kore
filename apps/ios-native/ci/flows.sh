@@ -83,6 +83,12 @@ for scheme in $schemes; do
       | tee "$log" | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|\[motion\]" \
       | xcrun swift-demangle --simplified || true
     grep -q "TEST EXECUTE SUCCEEDED" "$log" && grep -qE "Executed [1-9]" "$log" || { echo "::error::flows red in $scheme on the $vault vault"; red=1; }
+    echo "--- what each page flow waited for"
+    awk '/Test Case .*LivePageFlowTests.* started/ {on=1} on {print substr($0, 1, 220)} /Test Case .*LivePageFlowTests.* (passed|failed)/ {on=0}' "$log" | grep -E "Test Case|t = " | tail -500 || true
+    echo "--- the device's log of the web pages"
+    xcrun simctl spawn "$DEVICE" log show --last 9m --style compact --predicate 'eventMessage CONTAINS "[live-page]" OR (process == "Kore Native" AND subsystem == "com.apple.WebKit") OR (process BEGINSWITH "com.apple.WebKit" AND messageType IN {"error", "fault"})' 2>/dev/null > weblog.txt || true
+    wc -l weblog.txt; cut -c1-330 weblog.txt | tail -3500
+    ps -Ao %cpu,etime,comm -r | head -12
   done
 done
 exit $red

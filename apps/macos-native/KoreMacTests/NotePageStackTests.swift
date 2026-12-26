@@ -788,13 +788,35 @@ import XCTest
             XCTAssertEqual(view.string, text)
             // A table that is the whole note: the caret stays in its last cell, and in its first.
             let whole = "| Ed | Reef |\n| --- | --- |\n| Io | \(word) |", table = try page(whole).text
-            for (key, place) in [(right, (whole as NSString).length - 2), (left, 2)] {
+            for (key, place) in [(right, (whole as NSString).length - 2), (wordRight, (whole as NSString).length - 2), (left, 2), (wordLeft, 2)] {
                 table.setSelectedRange(NSRange(location: place, length: 0))
                 for _ in 0..<3 {
                     table.doCommand(by: key)
                     XCTAssertEqual(table.selectedRange(), NSRange(location: place, length: 0), "\(key) in \(whole.debugDescription)")
                 }
             }
+        }
+    }
+
+    /// Hebrew in a cell, a line's id after the last one, a picture under the
+    /// table and a drawing above it.
+    func testTheArrowsLeaveATableForWhatIsBesideIt() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let row = "| שלום | Leo | ^b1c2\n", head = "| Ed | Reef |\n| --- | --- |\n", picture = "![[a.png]]", drawing = "```mermaid\ngraph TD\n```\n"
+        for (text, from, key, gone) in [
+            (head + row + "\nEnd", 30, right, [31, 32, 33, 34, 37, 38, 39, 40, 50].map { NSRange(location: $0, length: 0) }),
+            (head + row + picture, 40, right, [NSRange(location: 49, length: 10)]),
+            (drawing + head, 26, left, [NSRange(location: 23, length: 0)]),
+        ] {
+            let view = try page(text).text
+            view.setSelectedRange(NSRange(location: from, length: 0))
+            for place in gone {
+                view.doCommand(by: key)
+                XCTAssertEqual(view.selectedRange(), place, "\(key) in \(text.debugDescription)")
+            }
+            XCTAssertEqual(view.string, text)
         }
     }
 
@@ -982,8 +1004,8 @@ import XCTest
             view.doCommand(by: key)
             return view.selectedRange().location
         }
-        XCTAssertEqual(caret(11, #selector(NSResponder.moveRight(_:))), 22, "right, to the row under it")
-        XCTAssertEqual(caret(22, #selector(NSResponder.moveLeft(_:))), 11, "left, back to the header's end")
+        XCTAssertEqual(caret(11, #selector(NSResponder.moveRight(_:))), 24, "right, to the first words under it")
+        XCTAssertEqual(caret(24, #selector(NSResponder.moveLeft(_:))), 9, "left, back to the header's last words")
         XCTAssertTrue((23...27).contains(caret(4, #selector(NSResponder.moveDown(_:)))), "down, in the first column")
         for (from, cell) in [(24, 1...5), (26, 1...5), (30, 6...10)] {
             let up = caret(from, #selector(NSResponder.moveUp(_:)))

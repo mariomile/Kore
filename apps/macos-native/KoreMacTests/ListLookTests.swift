@@ -58,7 +58,7 @@ final class ListLookTests: XCTestCase {
         let view = try open("- a\n\n  held\n- b"), held = (view.string as NSString).range(of: "held").location
         view.setSelectedRange(NSRange(location: held, length: 0))
         view.doCommand(by: #selector(NSResponder.moveLeft(_:)))
-        XCTAssertEqual(view.selectedRange().location, 4, "Left from the first letter goes to the line above")
+        XCTAssertEqual(view.selectedRange().location, 3, "Left from the first letter goes to the end of the item's words, over the room between")
         view.doCommand(by: #selector(NSResponder.moveRight(_:)))
         XCTAssertEqual(view.selectedRange().location, held, "and Right comes back to it")
     }
@@ -76,7 +76,7 @@ final class ListLookTests: XCTestCase {
 
     private func look(_ view: MacNoteTextView) -> ListLook {
         let padding = view.textContainer?.lineFragmentPadding ?? 0
-        return ListLook(step: 27, codeInset: MacTokens.space3) { at in
+        return ListLook(step: 27, codeInset: MacBlock.padding) { at in
             try XCTUnwrap(view.glyphRect(for: NSRange(location: at, length: 1))).minX - view.textContainerOrigin.x - padding
         } mark: { line in
             guard let layout = view.textLayoutManager, let start = layout.location(layout.documentRange.location, offsetBy: line.location) else { return nil }

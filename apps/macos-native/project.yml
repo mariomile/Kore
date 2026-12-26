@@ -103,7 +103,7 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ListColumns.swift
         group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/HiddenTabs.swift
+      - path: ../ios-native/KoreNative/EditorCore/HiddenMarks.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared

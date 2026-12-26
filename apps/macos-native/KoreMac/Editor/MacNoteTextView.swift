@@ -1663,8 +1663,12 @@ final class MacNoteTextView: NSTextView {
         guard let counted = BlockOps.pastedNumbers(from: start, to: selectedRange().location, in: string as NSString) else { return }
         breakUndoCoalescing()
         defer { breakUndoCoalescing() }
-        // All that one event writes is one step: this ends the paste's.
-        if let undoManager, undoManager.groupsByEvent, undoManager.groupingLevel == 1 { undoManager.endUndoGrouping() }
+        // All that one event writes is one step: this ends the paste's. AppKit
+        // opens one group an event, and closes the one it finds at its end.
+        if let undoManager, undoManager.groupsByEvent, undoManager.groupingLevel == 1 {
+            undoManager.endUndoGrouping()
+            undoManager.beginUndoGrouping()
+        }
         type(counted.edit.replacement, in: counted.edit.range, caret: counted.caret)
     }
 

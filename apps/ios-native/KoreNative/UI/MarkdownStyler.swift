@@ -137,12 +137,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The nesting indent before it is put away with `hideLead`, which gives
     /// a tab its stop: it has no width of its own to cancel.
     private func collapseMarker(_ s: NSMutableAttributedString, _ range: NSRange) {
-        let text = s.string as NSString
-        for i in range.location..<NSMaxRange(range) {
-            let one = NSRange(location: i, length: 1)
-            let width = text.character(at: i) == 9 ? 0 : text.substring(with: one).size(withAttributes: [.font: body]).width
-            s.addAttributes([.font: body, .foregroundColor: UIColor.clear, .kern: -width], range: one)
-        }
+        s.addAttributes([.font: body, .foregroundColor: UIColor.clear], range: range)
+        s.closeRoom(of: range) { NSString(characters: [$0], length: 1).size(withAttributes: [.font: body]).width }
     }
 
     /// Tauri's iPhone prose (index.css): a 1.5 line, 0.4em between blocks,

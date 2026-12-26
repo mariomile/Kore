@@ -192,18 +192,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// (the body's), so the caret of a line with no words yet is text height.
     private func collapse(_ s: NSTextStorage, _ range: NSRange, in font: NSFont? = nil) {
         let font = font ?? body
-        let text = s.string as NSString
-        for i in range.location..<NSMaxRange(range) {
-            let one = NSRange(location: i, length: 1)
-            let character = text.character(at: i)
-            // A tab has no width of its own to take back: it ends at the next stop.
-            let width = character == 9 ? 0 : markWidths[font]?[character] ?? {
-                let measured = text.substring(with: one).size(withAttributes: [.font: font]).width
-                markWidths[font, default: [:]][character] = measured
-                return measured
-            }()
-            s.addAttributes([.font: font, .foregroundColor: NSColor.clear, .kern: -width], range: one)
-        }
+        s.addAttributes([.font: font, .foregroundColor: NSColor.clear], range: range)
+        s.closeRoom(of: range) { markWidth($0, in: font) }
+    }
+
+    private func markWidth(_ character: unichar, in font: NSFont) -> CGFloat {
+        if let known = markWidths[font]?[character] { return known }
+        let width = (NSString(characters: [character], length: 1)).size(withAttributes: [.font: font]).width
+        markWidths[font, default: [:]][character] = width
+        return width
     }
 
     private func shownWidth(_ mark: String) -> CGFloat {

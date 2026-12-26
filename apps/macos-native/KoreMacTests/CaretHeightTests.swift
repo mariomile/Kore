@@ -147,8 +147,7 @@ import XCTest
             let first = try ink(of: view, on: start), last = try ink(of: view, on: stop)
             XCTAssertEqual(start.minX, isFromRight ? first.upperBound : first.lowerBound, accuracy: 4, "\(name): the caret before the first letter")
             XCTAssertEqual(stop.minX, isFromRight ? last.lowerBound : last.upperBound, accuracy: 4, "\(name): the caret after the last one")
-            // From left to right the words start 2 pt after a hidden "- ".
-            if isFromRight { XCTAssertEqual(before.minX, start.minX, accuracy: 1, "\(name): the caret before the marker, out of sight") }
+            XCTAssertEqual(before.minX, start.minX, accuracy: 1, "\(name): the caret before the marker, out of sight")
             guard let mark = marks(in: view).first else { continue }
             XCTAssertTrue(isFromRight ? mark.minX > first.upperBound : mark.maxX < first.lowerBound, "\(name): the mark \(mark) before the words \(first)")
         }

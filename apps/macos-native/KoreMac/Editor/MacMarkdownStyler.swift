@@ -129,6 +129,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private var isBehind: Bool { tail != nil || !laterRows.isEmpty }
     /// Where the text on screen ends; nil styles a long table all at once.
     var screenEnd: (() -> Int?)?
+    /// Told where an edit is, how many characters it took and how many more it left.
+    var onEdit: ((_ location: Int, _ removed: Int, _ delta: Int) -> Void)?
     private weak var tailStorage: NSTextStorage?
     private var tailRun = 0
     /// Kept tabs retain their editing session. Invalidate any queued slice
@@ -550,6 +552,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// ended in what was removed now does so at the edit.
     private func shiftBlocks(at location: Int, removed: Int, by delta: Int, in text: NSString) {
         guard delta != 0 || removed > 0 else { return }
+        onEdit?(location, removed, delta)
         let gone = location + removed
         func shift(_ r: NSRange) -> NSRange {
             let end = NSMaxRange(r)

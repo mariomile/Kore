@@ -1127,7 +1127,7 @@ final class MacNoteTextView: NSTextView {
         guard width > 0, let container = textContainer else { return }
         container.widthTracksTextView = false
         guard abs(container.size.width - width) > 0.5 else { return }
-        if heldPlace == nil { heldPlace = readingPlace }
+        if heldPlace == nil, (textStorage?.length ?? 0) <= Self.heldLength { heldPlace = readingPlace }
         lastEnd = nil
         container.size = NSSize(width: width, height: container.size.height)
         // Now, before anything lays out the screen where the page stood.
@@ -1137,6 +1137,8 @@ final class MacNoteTextView: NSTextView {
     /// The line being read, from the moment the lines wrap again until the
     /// page is scrolled, folded or written on (ReadingPlace.swift).
     var heldPlace: ReadingPlace?
+    /// The line being read before the key being carried out changed the text.
+    var placeBeforeEdit: ReadingPlace?
     /// What scrolls the page now is its own layout, not the reader.
     private(set) var isLayingOut = false
 

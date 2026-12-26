@@ -188,6 +188,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.textStorage?.delegate = session.styler
         session.styler.composing = { [weak text] in text?.hasMarkedText() ?? false }
         session.styler.screenEnd = { [weak text] in text?.embedRange.map(NSMaxRange) }
+        session.styler.onEdit = { [weak text] in text?.placeBeforeEdit?.move(withEditAt: $0, removed: $1, by: $2) }
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.prompt = placeholder
@@ -761,6 +762,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // What any delete key takes is the shared rules' (NoteKeys).
         if let view = self.textView, view.isDeleting, replacementString == "", view.press(.delete(range)) { return false }
         agentMarks.edited(range, replacementString)
+        self.textView?.holdBeforeEdit()
         return true
     }
 

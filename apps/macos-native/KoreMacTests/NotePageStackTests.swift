@@ -417,18 +417,17 @@ import XCTest
             view.setSelectedRange(caret)
             view.scrollRangeToVisible(caret)
             wait(0.4)
-            let before = try place(), scrolled = clip.bounds.minY
+            let before = try place()
             view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
             wait(0.1)
             XCTAssertTrue(view.string.contains("\n100. "), "after \(item): the list counts on")
-            print("Executed hundredth, after \(item): the line read at \(before), now \(try place()), the page at \(scrolled), now \(clip.bounds.minY)")
-            if item == "99. last" {
-                let end = try XCTUnwrap(view.caretRect()).maxY, footer = try XCTUnwrap(view.footer).frame.minY
-                XCTAssertGreaterThanOrEqual(footer, end + MacTokens.space6 - 1, "the backlinks are under the caret")
-            } else {
-                XCTAssertEqual(try place(), before, accuracy: 1, "the lines over the caret stay")
-            }
+            XCTAssertEqual(try place(), before, accuracy: 1, "after \(item): the line being read stays")
             try expectStacked(page, "after \(item)")
+            view.undoManager?.undo()
+            wait(0.1)
+            XCTAssertEqual(view.string, list, "after \(item): undone")
+            XCTAssertEqual(try place(), before, accuracy: 1, "after \(item), undone: the line being read stays")
+            try expectStacked(page, "after \(item), undone")
         }
     }
 

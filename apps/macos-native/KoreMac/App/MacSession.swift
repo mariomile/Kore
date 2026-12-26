@@ -290,20 +290,9 @@ final class MacSession {
         return KeptTabs(tabs: tabs, active: min(max(0, kept.active), tabs.count - 1))
     }
 
-    // A single navigation can change both the pane tree and active tab.
-    // Persist only the final state, once the new page has drawn.
-    @ObservationIgnored private var tabsDirty = false
-
     private func saveTabs() {
-        guard !tabsDirty, tabsKey != nil, Self.keepsTabs else { return }
-        tabsDirty = true
-        ActionSignpost.afterCommit { [weak self] in self?.flushTabs() }
-    }
-
-    func flushTabs() {
-        guard tabsDirty, let key = tabsKey else { return }
-        tabsDirty = false
-        guard let data = try? JSONEncoder().encode(KeptTabs(tabs: tabs, active: active)) else { return }
+        guard Self.keepsTabs, let key = tabsKey,
+              let data = try? JSONEncoder().encode(KeptTabs(tabs: tabs, active: active)) else { return }
         UserDefaults.standard.set(data, forKey: key)
     }
 
@@ -318,7 +307,6 @@ final class MacSession {
     @ObservationIgnored private var watcher: VaultWatcher?
 
     func open(_ root: URL, remember: Bool = true) {
-        flushTabs()
         let vaultID = root.standardizedFileURL.path
         let store = VaultStore(vault: Vault(root: root), id: vaultID)
         self.store = store
@@ -363,7 +351,6 @@ final class MacSession {
             if !store.loaded { await checked.value }
             resumeCloud()
             await checked.value
-            if self.store === store { linkLookup.prepare(store) }
             watcher.start()
             await watcher.reconcile()
             // Granola, the shared runner (Readwise runs on Kore Cloud); the
@@ -592,14 +579,19 @@ final class MacSession {
     /// on the launcher unless a page is given.
     func split(_ side: PaneTree.Side, route: MacRoute = .launcher, from pane: MacPane.ID? = nil) {
         let target = pane ?? tabs[active].focus
-        if let area = Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView),
-           !PaneArea.fits(tabs[active].tree, splitting: target, side: side, in: area.bounds) {
+        guard fits(side, beside: target) else {
             if route == .launcher { NSSound.beep() } else { newTab(route) }
             return
         }
         ActionSignpost.begin("paneSplit")
         tabs[active].split(target, side: side, route: route)
         if case .note(let path) = route { store?.recordOpen(path) }
+    }
+
+    /// Whether the window is wide enough for one more pane there.
+    func fits(_ side: PaneTree.Side, beside pane: MacPane.ID) -> Bool {
+        guard let area = Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView) else { return true }
+        return PaneArea.fits(tabs[active].tree, splitting: pane, side: side, in: area.bounds)
     }
 
     /// A click on a row that opens a page: with ⌘ held it opens to the right.
@@ -897,7 +889,8 @@ final class MacSession {
         case .activity: "Activity"
         case .trash: "Recently deleted"
         case .base(let path, _): path.isEmpty ? "Bases" : BaseFile.displayName(path)
-        case .file(let path), .outside(let path): (path as NSString).lastPathComponent
+        case .file(let path): store?.pages.entry(path)?.name ?? (path as NSString).lastPathComponent
+        case .outside(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
         case .browser: MacBrowser.shared.title.isEmpty ? "Browser" : MacBrowser.shared.title
         case .launcher: "New pane"
@@ -928,15 +921,6 @@ final class MacSession {
             if let fragment = BlockIds.fragment(of: name) { land(on: .fragment(fragment), in: match.path) }
             return
         }
-        if (bare as NSString).pathExtension.lowercased() == "pdf" {
-            // A vault's file names are read in the background: until they are, a miss means nothing.
-            let from = route
-            AttachmentNames.shared.whenRead(store.vault.root) { [weak self] in
-                guard let self, self.store === store, self.route == from, !self.openFile(bare) else { return }
-                self.notify("PDF not found", failed: true)
-            }
-            return
-        }
         if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
     }
 
@@ -954,6 +938,25 @@ final class MacSession {
         NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["spot": spot])
     }
 
+    /// A live page in the pane `page` shows the note at `path`, at `offset`
+    /// in its text, beside itself; the note's pane, when it stands there. To
+    /// `follow` is to change the note in the pane it showed one in before
+    /// (`shown`): the page keeps the keys, and Back is not filled with every
+    /// note passed over.
+    func showNote(_ path: String, at offset: Int, beside page: MacPane.ID, in shown: MacPane.ID?, follow: Bool) -> MacPane.ID? {
+        if follow {
+            guard let shown, case .note(let open)? = tabs[active].pane(shown)?.route else { return nil }
+            if open != path { tabs[active].replace(.note(path), in: shown) }
+        } else {
+            focusPane(page)
+            openToTheRight(.note(path))
+            store?.recordOpen(path)
+        }
+        land(on: .offset(offset), in: path)
+        let tab = tabs[active]
+        return tab.pane(page) == nil ? nil : tab.pane(showing: .note(path))
+    }
+
     /// The place left for the note at `path`, taken once.
     func takeLanding(for path: String) -> NoteSpot? {
         guard let pending = landing, pending.path == path else { return nil }
@@ -961,12 +964,16 @@ final class MacSession {
         return pending.spot
     }
 
-    @ObservationIgnored private let linkLookup = NoteLinkLookup()
-
     /// The note a `[[link]]` names (title, path, file name or alias), if any.
     func linkedNote(_ target: String) -> NoteSummary? {
         guard let store else { return nil }
-        return linkLookup.note(Self.linkName(target).bare.lowercased(), in: store)
+        let folded = Self.linkName(target).bare.lowercased()
+        return store.notes.first { note in
+            note.path.lowercased() == folded || note.path.lowercased() == folded + ".md"
+                || note.title.lowercased() == folded
+                || ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() == folded
+                || note.aliases.contains { $0.lowercased() == folded }
+        }
     }
 
     /// A link to a file that is not a note: a canvas opens as a board, a PDF,

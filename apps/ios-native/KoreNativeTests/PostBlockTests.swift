@@ -174,10 +174,10 @@ final class PostBlockTests: XCTestCase {
         let (text, bar) = parse("Above\nP\nBelow^"), one = post(in: text), end = NSMaxRange(one)
         let change = { (range: NSRange) in PostBlock.change(range, typing: "", caret: bar, in: text) }
         XCTAssertEqual(change(NSRange(location: end - 4, length: 7)), .select(one, removing: nil), "a word deleted from the line under it")
-        let over = NSRange(location: end - 4, length: 7)
-        XCTAssertEqual(PostBlock.change(over, typing: "Hi", caret: over, in: text), .edit(PostBlock.writing("Hi", under: PostBlock.at(end, in: text)!, in: text)), "words written over a part of it are kept")
         XCTAssertNil(change(NSRange(location: 2, length: end - 1)), "taken whole it goes")
         XCTAssertNil(change(NSRange(location: 0, length: 4)))
+        let over = NSRange(location: end - 4, length: 7)
+        XCTAssertEqual(PostBlock.change(over, typing: "Hi", caret: over, in: text), .edit(PostBlock.writing("Hi", under: PostBlock.at(end, in: text)!, in: text)), "words written over a part of it are kept")
     }
 
     func testWordsNeverJoinThePostBesideThem() {

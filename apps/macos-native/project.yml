@@ -26,7 +26,7 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.55'
+    MARKETING_VERSION: '0.2.56'
     CURRENT_PROJECT_VERSION: '202612252000'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
@@ -58,6 +58,9 @@ targets:
         excludes: [KoreComponents.swift, KorePage.swift]
       - path: ../ios-native/KoreNative/Search
         group: Shared
+      # Pages that read the vault: their door, their locks, their host.
+      - path: ../ios-native/KoreNative/LivePages
+        group: Shared
       - path: ../ios-native/KoreNative/Sync
         group: Shared
       # Chat: the providers, the vault tools and the conversation model.
@@ -87,14 +90,19 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
         group: Shared
+      # A table's columns, and a wide one's cells, their words wrapped inside them.
+      - path: ../ios-native/KoreNative/EditorCore/TableLayout.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
+        group: Shared
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
         group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
-        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TextChange.swift
         group: Shared
@@ -383,6 +391,17 @@ targets:
       - path: ../ios-native/KoreNativeTests/EditorStillness.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
+        group: Shared
+      # The live pages behave the same on both apps, and so do their tests.
+      - path: ../ios-native/KoreNativeTests/LivePageTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LivePageHostTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LivePageCheckTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LivePageActsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PageToolsTests.swift
         group: Shared
       # Random edits, moves and faults on several devices, and writers at the same moment.
       - path: ../ios-native/KoreNativeTests/SyncFuzz.swift

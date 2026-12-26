@@ -7,7 +7,7 @@ extension Vault {
         case taken(String), badName, unsaved, unread
         var errorDescription: String? {
             switch self {
-            case .taken(let name): "A note called \(name) is already there."
+            case .taken(let name): "A note called \(name) is already there. Rename one of them first."
             case .badName: "That name can't be used for a note."
             case .unsaved: "Its last edits could not be saved yet, so it stays where it is."
             case .unread: "Your notes are still being read, so its links can't follow yet. Try again in a moment."
@@ -104,7 +104,7 @@ extension Vault {
         }
     }
 
-    /// Moves the note to the vault's `.trash/` (Obsidian's "move to vault
+    /// Moves the note (or another file) to the vault's `.trash/` (Obsidian's "move to vault
     /// trash"), so a delete can always be undone from Files or the Mac.
     /// Returns where it went, for Undo.
     func trash(_ path: String) throws -> String {

@@ -147,6 +147,7 @@ final class VaultIndex: @unchecked Sendable {
     /// query, as the search field opens. Returns at once; the first 64 MB
     /// at most.
     func warm() {
+        #if canImport(Darwin)
         let handle = Darwin.open(file.path, O_RDONLY)
         guard handle >= 0 else { return }
         defer { close(handle) }
@@ -154,6 +155,7 @@ final class VaultIndex: @unchecked Sendable {
         guard fstat(handle, &info) == 0 else { return }
         var ahead = radvisory(ra_offset: 0, ra_count: Int32(min(info.st_size, 64 << 20)))
         _ = fcntl(handle, F_RDADVISE, &ahead)
+        #endif
     }
 
     /// Waits until every write so far is in the index. Taking the turn is
@@ -527,6 +529,18 @@ final class VaultIndex: @unchecked Sendable {
         }
     }
 
+    /// `current`, but while many notes are being read it answers from those
+    /// saved so far (`isReadingNotes`) rather than wait for the last.
+    func standing<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) throws -> [T] {
+        try repairing {
+            if !isReadingNotes { try settle() }
+            return try connection(\.reader).rows(sql, values, read)
+        }
+    }
+
+    /// Notes written since the index last read them.
+    var unsettled: Set<String> { state.withLockUnchecked { $0.pending } }
+
     /// `current`, for what may go without: none when it cannot be read.
     func rows<T>(_ sql: String, _ values: [SQLite.Value] = [], waits: Bool = true, _ read: (SQLite.Row) -> T) -> [T] {
         (try? current(sql, values, waits: waits, read)) ?? []
@@ -559,6 +573,9 @@ final class VaultIndex: @unchecked Sendable {
             }
         } catch let error as SQLite.Failure where error.wasInterrupted { return nil }
     }
+
+    /// Many notes are being read: an answer asked for now will grow.
+    var isReadingNotes: Bool { state.withLockUnchecked { $0.isReading } }
 
     func cancelSearch() { state.withLockUnchecked { $0.searcher }?.interrupt() }
 

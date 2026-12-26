@@ -77,7 +77,6 @@ final class NotePeek: NSObject, NSPopoverDelegate {
         guard !bare.isEmpty else { return nil }
         if let day = MacSession.dayFormatter.date(from: bare) { return store.daily.path(for: day) }
         let ext = (bare as NSString).pathExtension.lowercased()
-        if ext == "pdf" { return nil } // Resolve files, including missing PDFs, through openLink.
         if !ext.isEmpty, ext != "md", store.vault.attachmentURL(bare) != nil { return nil }
         return (session.linkedNote(bare) ?? store.createLinkedNote(bare))?.path
     }

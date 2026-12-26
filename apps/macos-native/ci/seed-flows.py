@@ -230,12 +230,12 @@ moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci"))
 import card_files
 card_files.write(root / "Card flow")
+# A table wider than the page (NoteTableFlowUITests). Its link goes to a note no
+# flow opens: a backlink more at the foot moves what a flow clicks there.
+long = "for a job that takes a whole sentence to explain, much longer than its column is wide, so its words have to wrap onto more lines than one"
+(root / "Wide table.md").write_text("# Wide table\n\n| Tool | Use it when |\n|---|---|\n| rake | " + long + " |\n| [[Movedflow guide\\|can]] | the tomatoes by the wall look **tired**, " + long + " |\n| #garden/hoe | `weeds` |\n\nUnder the table.\n")
 # PDFs shown in a note (MediaFlowUITests): one that is locked, one that draws, a wide one in a task.
 (root / "PDF flow.md").write_text("# PDF flow\n\n![[Card flow/Locked contract.pdf]]\n\n![Spring works](<Card flow/Harbor report.pdf>)\n\n- [ ] ![[Card flow/Launch slides.pdf]]\n\nThe end.\n")
-# Links to a PDF kept in another folder and to one that is nowhere (PDFLinkFlowUITests).
-(root / "Trail box").mkdir(exist_ok=True)
-shutil.copy(root / "Card flow" / "Harbor report.pdf", root / "Trail box" / "Trail guide #2 (final).pdf")
-(root / "PDF links flow.md").write_text("# PDF links flow\n\nBefore the links.\n\n[Walking guide](Trail guide #2 (final).pdf)\n\n[Nowhere](Lost map.pdf)\n\nAfter them.\n")
 # Files opened from Finder (OutsidePageFlowUITests): beside the vault, never in it.
 outside = root.parent / "outside-files"
 shutil.rmtree(outside, ignore_errors=True)
@@ -310,6 +310,24 @@ for agent, why, name, text in [
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# Live pages (LivePageFlowUITests): someone met every week until three months
+# ago, the page that shows it, and one whose script fails.
+for back in range(4):
+    met = datetime.date.today() - datetime.timedelta(days=120 - 7 * back)
+    (root / "Knowledge" / f"Flow call {back + 1}.md").write_text(
+        f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Flow call {back + 1}\n\nWe looked at the numbers.\n\nNadia Flow asked for plan {back + 1}.\n")
+(root / "Knowledge" / "Nadia Flow.md").write_text("---\ntags: [type/person]\nrole: Designer\n---\n# Nadia Flow\n\nRuns the studio.\n")
+# Projects that meetings stopped naming, for the page the chat makes. By link:
+# a name of one word is a word like any other (NameFinder).
+for weeks, names in ((24, "[[Garden]] and [[Orbit]]"), (21, "[[Orbit]]"), (17, "[[Garden]]"), (14, "[[Orbit]]"), (12, "[[Garden]] and [[Orbit]]"), (9, "[[Orbit]]"), (7, "[[Garden]]"), (5, "[[Garden]]")):
+    met = datetime.date.today() - datetime.timedelta(days=7 * weeks + 1)
+    (root / "Knowledge" / f"Weekly sync {weeks}.md").write_text(f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Weekly sync {weeks}\n\nWe talked about {names}.\n")
+(root / "Pages").mkdir(exist_ok=True)
+shutil.copy(pathlib.Path(__file__).resolve().parents[3] / "skills/kore-pages/people.html", root / "Pages" / "People.html")
+(root / "Pages" / "Failing.html").write_text("""<!doctype html><meta name="kore:page" content='{"name":"Failing page","reads":{"daily":true}}'><h1>Half a page</h1><script>drawTheRest()</script>\n""")
+# A page that ticks a task and changes a status, and the project it does it to.
+shutil.copy(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/live-page-acting.html", root / "Pages" / "Project desk.html")
+(root / "Knowledge" / "Booking flow.md").write_text("---\ntags: [project]\nstatus: Active\n---\n# Booking flow\n\nSold to gyms.\n\n- [ ] Tell Leo the yearly price\n")
 # A type with a field of every kind (PropertyRowsFlowUITests), and a note of it per test and theme with only its text filled in.
 (root / "tags").mkdir(exist_ok=True)
 fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Depth", "number"), ("until", "Until", "date"),

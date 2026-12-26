@@ -45,11 +45,6 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
 }
 
 extension [NoteSummary] {
-    /// The list, last changed first, without the notes at `gone` and with `read` in.
-    func replacing(_ gone: Set<String>, with read: [NoteSummary]) -> [NoteSummary] {
-        (filter { !gone.contains($0.path) } + read).sorted { $0.modified > $1.modified }
-    }
-
     /// By the title each row shows, A to Z. A day's title is worked out from
     /// its date, so each is read once and not on every comparison.
     func sortedByTitle(ascending: Bool = true) -> [NoteSummary] {
@@ -57,6 +52,11 @@ extension [NoteSummary] {
         return map { (note: $0, title: $0.displayTitle) }
             .sorted { $0.title.localizedStandardCompare($1.title) == wanted }
             .map(\.note)
+    }
+
+    /// The list, last changed first, without the notes at `gone` and with `read` in.
+    func replacing(_ gone: Set<String>, with read: [NoteSummary]) -> [NoteSummary] {
+        (filter { !gone.contains($0.path) } + read).sorted { $0.modified > $1.modified }
     }
 }
 
@@ -446,9 +446,10 @@ struct Vault: Sendable {
         return text
     }
 
-    /// Writes a whole new note once, under the first free name for `title`
-    /// in `folder`, never over a file there. Nothing is written when it fails.
-    func writeNewNote(_ text: String, named title: String, in folder: String) throws -> String {
+    /// Writes a whole new note (or another text file, by its `ending`) once,
+    /// under the first free name for `title` in `folder`, never over a file
+    /// there. Nothing is written when it fails.
+    func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md") throws -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             // No link could name a file with one.
             .replacingOccurrences(of: "#", with: "")
@@ -456,7 +457,7 @@ struct Vault: Sendable {
         // A line turned into a note can be long.
         let base = stem.isEmpty ? "Untitled" : String(stem.prefix(Self.longestStem)).trimmingCharacters(in: .whitespaces)
         let dir = folder.isEmpty ? "" : folder + "/"
-        var path = dir + base + ".md"
+        var path = dir + base + ending
         var n = 2
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         while true {
@@ -467,7 +468,7 @@ struct Vault: Sendable {
                 Vault.wrote(url(for: path))
                 return path
             } catch CocoaError.fileWriteFileExists {
-                path = "\(dir)\(base) \(n).md"
+                path = "\(dir)\(base) \(n)\(ending)"
                 n += 1
             }
         }

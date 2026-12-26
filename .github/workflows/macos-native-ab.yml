@@ -16,7 +16,7 @@ on:
         description: Runs per build (alternated)
         default: '4'
       focus:
-        description: YES times the key actions and the media note, open notes opening, typing and scrolling, store the saves, searches and a sync
+        description: YES times the key actions and the media note, store the saves, searches and a sync
         default: 'YES'
 
 concurrency:

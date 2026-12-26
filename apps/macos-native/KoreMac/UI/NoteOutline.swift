@@ -35,9 +35,7 @@ struct NoteOutline: View {
             let found = await Task.detached(priority: .userInitiated) {
                 Self.headings(text).filter { !($0.level == 1 && $0.title == title) }
             }.value
-            guard !Task.isCancelled, found != headings else { return }
-            shallowest = found.lazy.map(\.level).min() ?? 1
-            headings = found
+            if found != headings { headings = found }
         }
         .onReceive(NotificationCenter.default.publisher(for: .koreReadingOffset)) { note in
             // By value: a bridged path is a new object each time it is posted.
@@ -48,7 +46,7 @@ struct NoteOutline: View {
         .onChange(of: path) { open = false }
     }
 
-    @State private var shallowest = 1
+    private var shallowest: Int { headings.map(\.level).min() ?? 1 }
     private func depth(_ heading: Heading) -> Int { min(heading.level - shallowest, 3) }
 
     private var dashList: some View {

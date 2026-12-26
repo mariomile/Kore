@@ -21,6 +21,12 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
     /// A helper's step, taken while the model itself may be mid-sentence.
     var aside: Bool? = nil
 
+    /// The page this line made or changed.
+    var page: String? { PageTools.writes.contains(tool) && !failed ? paths.first : nil }
+
+    /// The name of the page it changed, which the line shows bold.
+    var changedPage: String? = nil
+
     /// The Kore icon for this tool's row.
     var icon: String {
         switch tool {
@@ -36,6 +42,9 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
         case "read_assets": "Image"
         case "open_web_page", "read_web_page": "Globe"
         case "remember", "record_decision", "log_episode": "Notebook"
+        case PageTools.make: "CheckCircle"
+        case PageTools.change: "Pencil"
+        case "page_guide", "read_page": LivePageEntry.standard
         case "forget": "Archive"
         case "open_loop", "update_loop", "close_loop": "Flag"
         default: "Sparkles"
@@ -115,6 +124,26 @@ struct Conversation: Codable, Hashable, Identifiable, Sendable {
     var updated = Date()
     var pinned = false
     var messages: [ChatMessage] = []
+    /// The page this conversation made or was opened to change. Optional so
+    /// conversations saved before it still open.
+    var page: String? = nil
+
+    /// The lines that carry a page's card, each with its page: the first one
+    /// that tells of it. A correction updates the card that is there.
+    var pageCards: [UUID: String] {
+        var seen: Set<String> = [], cards: [UUID: String] = [:]
+        for line in messages.flatMap(\.activity) {
+            guard let page = line.page, seen.insert(page).inserted else { continue }
+            cards[line.id] = page
+        }
+        return cards
+    }
+
+    /// The correction that Undo takes back: the last one still standing.
+    var pageUndo: ToolActivity? {
+        messages.lazy.flatMap(\.activity).last { $0.tool == PageTools.change && $0.page != nil && $0.undone != true }
+    }
+
     /// The model and effort picked in this chat; nil follows the default.
     /// Optional so conversations saved before them still open.
     var model: ChatModelChoice? = nil
@@ -267,10 +296,7 @@ extension AsyncThrowingStream.Continuation where Element == ChatEvent {
         yield(.activity(output.activity))
         for path in output.wrote {
             guard case .terminated = yield(.wrote(path)) else { continue }
-            Task { @MainActor in
-                AIWrites.record(path)
-                noteChanged(path)
-            }
+            Task { @MainActor in AIWrites.landed(path) }
         }
     }
 }
@@ -394,9 +420,11 @@ enum ChatSettings {
         set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "chat.name") }
     }
 
+    static let instructionsKey = "chat.instructions"
+
     static var customInstructions: String {
-        get { defaults.string(forKey: "chat.instructions") ?? "" }
-        set { defaults.set(newValue, forKey: "chat.instructions") }
+        get { defaults.string(forKey: instructionsKey) ?? "" }
+        set { defaults.set(newValue, forKey: instructionsKey) }
     }
 
     /// Kore's chat brief: answer from the vault, cite notes as [[links]].
@@ -418,7 +446,9 @@ enum ChatSettings {
         if memory {
             prompt += "\nThis vault keeps a memory (cyber-brain). Keep what will matter later with remember, open_loop and record_decision as it comes up, and end a session that read or changed the vault with one log_episode."
         }
-        if !onDevice {
+        if onDevice {
+            prompt += "\nYou can't make or change pages (live views of the notes, dashboards, trackers): when asked for one, say that it takes one of the cloud models."
+        } else {
             prompt += "\nSome notes are private and stay on the device: tools leave them out, so don't guess what they say."
         }
         let custom = customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -43,16 +43,4 @@ class KoreBlockFlowTestCase: KoreFlowTestCase {
         XCTAssertTrue(onBlock, "the block handle shows on \(words)")
         return grip
     }
-
-    /// The note's editor, once it holds `words`.
-    func editor(_ app: XCUIApplication, holding words: String) -> XCUIElement {
-        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", words)).firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: 20), "the note with \(words) opens")
-        return editor
-    }
-
-    /// Inside the first word of the line holding `words`: just right of its handle.
-    func start(of words: String, _ app: XCUIApplication, in editor: XCUIElement) -> XCUICoordinate {
-        grip(app, on: words, in: editor).coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 24, dy: 0))
-    }
 }

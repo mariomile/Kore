@@ -84,13 +84,12 @@ struct GlobalSearchSheet: View {
     @FocusState private var focused: Bool
     @Namespace private var zoom
 
-    /// The notes and pages found and the words that found them, set together: the rows
+    /// The notes found and the words that found them, set together: the rows
     /// mark the words their results came from, so a keystroke redraws the
     /// list once, when its results arrive.
     private struct Found {
         var words: String
         var notes: [NoteSummary]
-        var pages: [SearchPage]
     }
 
     private struct Asked: Equatable {
@@ -101,7 +100,7 @@ struct GlobalSearchSheet: View {
     var body: some View {
         let typed = searchText.trimmingCharacters(in: .whitespaces)
         let notes = typed.isEmpty ? store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } : (results?.notes ?? [])
-        let pages = typed.isEmpty ? [] : results?.pages ?? []
+        let pages = typed.isEmpty ? [] : pagesHere.named(by: results?.words ?? "")
         VStack(spacing: 0) {
             HStack(spacing: Tokens.space2) {
                 SearchPill(placeholder: SearchPill.anything, text: $query, focused: $focused, lit: true)
@@ -162,7 +161,7 @@ struct GlobalSearchSheet: View {
             // this task and interrupts its query inside SQLite.
             await store.lookup(typed) { found in
                 PerfBench.lap("looked_up", of: "search_results")
-                results = Found(words: typed, notes: found, pages: pagesHere.named(by: typed))
+                results = Found(words: typed, notes: found)
                 PerfBench.afterNextFrame { Perf.shared.end("search_results") }
             }
         }

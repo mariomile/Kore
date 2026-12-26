@@ -31,6 +31,9 @@ final class PalettePagesFlowUITests: KoreFlowTestCase {
         app.typeKey("p", modifierFlags: .command)
         app.typeText("ins")
         XCTAssertEqual(field(app).value as? String, ">ins", "what is typed next narrows the pages")
+        app.typeKey("k", modifierFlags: .command)
+        app.typeText("harbor")
+        XCTAssertEqual(field(app).value as? String, "harbor", "⌘K goes back to the search")
         app.typeKey(.escape, modifierFlags: [])
     }
 

@@ -17,6 +17,13 @@ final class SidebarFitTests: XCTestCase {
         XCTAssertEqual(NavFit.room(in: SidebarDrag.narrowest), 5, "the narrowest column: five and the •••")
     }
 
+    func testTheStripKeepsItsMenuInTheShortestWindow() {
+        XCTAssertEqual(NavFit.room(inStrip: 700), 7)
+        XCTAssertEqual(NavFit.room(inStrip: 460), 7)
+        XCTAssertEqual(NavFit.room(inStrip: 436), 6)
+        XCTAssertEqual(NavFit.room(inStrip: .infinity), 7)
+    }
+
     func testAPageWithNoButtonIsInTheMenu() {
         let row = PageRow(available: SidebarPage.allCases, kept: [.daily, .tasks, .chat], room: 2)
         XCTAssertEqual(row.shown, [.daily, .tasks])

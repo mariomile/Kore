@@ -34,13 +34,12 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
     /// sidebar, and any of them can have a button.
     func testMorePagesOpensTheOthersAndGivesOneAButton() {
         var app = launchFresh()
-        let more = element(app, "sidebar.nav.more")
-        more.click()
+        element(app, "sidebar.nav.more").click()
         for page in ["Bases", "Insights", "Activity", "Browser"] {
-            XCTAssertTrue(app.menuItems[page].firstMatch.waitForExistence(timeout: 5), "the ••• has \(page)")
+            XCTAssertTrue(inMore(app, page).waitForExistence(timeout: 5), "the ••• has \(page)")
         }
         shot(app, "sidebar-more-pages")
-        choose(app, "Activity")
+        inMore(app, "Activity").click()
         XCTAssertTrue(app.staticTexts["Activity"].firstMatch.waitForExistence(timeout: 15), "Activity opens")
         shot(app, "sidebar-more-activity")
 
@@ -52,9 +51,9 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
 
         app.typeKey("\\", modifierFlags: .command)
         sleep(1)
-        XCTAssertTrue(more.exists, "the closed sidebar has the ••• too")
-        element(app, "sidebar.nav.more").click()
-        XCTAssertTrue(app.menuItems["Browser"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "rail.more").exists, "the closed sidebar has the ••• too")
+        element(app, "rail.more").click()
+        XCTAssertTrue(inMore(app, "Browser").waitForExistence(timeout: 5))
         shot(app, "sidebar-more-strip")
         app.typeKey(.escape, modifierFlags: [])
         app.typeKey("\\", modifierFlags: .command)
@@ -164,7 +163,7 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         element(app, "sidebar.nav.Graph").rightClick()
         choose(app, "Move to More pages")
         element(app, "sidebar.nav.more").click()
-        XCTAssertTrue(app.menuItems["Graph"].firstMatch.waitForExistence(timeout: 5), "the ••• has it")
+        XCTAssertTrue(inMore(app, "Graph").waitForExistence(timeout: 5), "the ••• has it")
         shot(app, "sidebar-more-pages-dark")
         app.typeKey(.escape, modifierFlags: [])
         drag(element(app, "sidebar.nav.Chat"), onto: element(app, "sidebar.nav.Pencil"))
@@ -223,6 +222,11 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(hidden.waitForExistence(timeout: 5), "the sidebar says something is hidden")
         hidden.click()
         choose(app, "Show \(title)")
+    }
+
+    /// A page in the open •••, not its twin in the Go menu.
+    private func inMore(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+        app.menus.containing(.menuItem, identifier: "Show in sidebar").menuItems[title].firstMatch
     }
 
     /// Gives a page in the ••• a button.

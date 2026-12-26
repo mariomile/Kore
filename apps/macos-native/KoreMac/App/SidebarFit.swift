@@ -27,12 +27,21 @@ enum NavFit {
     static let gap: CGFloat = 2
     /// The row's own inset, which puts its first and last glyph on the axes.
     static let inset = SidebarAxis.inset + SidebarAxis.glyphPad(button)
-    /// The pages the closed sidebar's strip shows over its •••.
-    static let strip = 7
+    /// The strip's buttons are 32 pt, 4 apart; its search, memo, vault and
+    /// Settings, with the air around them, take 172 pt of its height.
+    static let stripSlot: CGFloat = 32 + MacTokens.space1
+    static let stripEnds: CGFloat = 172
 
     /// How many pages have room for a button in a column `width` wide, beside the •••.
     static func room(in width: CGFloat) -> Int {
         max(0, Int((width - 2 * inset + gap) / (button + gap)) - 1)
+    }
+
+    /// How many the closed sidebar's strip has room for, `height` tall: the
+    /// seven of the default column, fewer in the shortest windows.
+    static func room(inStrip height: CGFloat) -> Int {
+        guard height < stripEnds + 8 * stripSlot else { return 7 }
+        return max(0, Int((height - stripEnds) / stripSlot) - 1)
     }
 }
 

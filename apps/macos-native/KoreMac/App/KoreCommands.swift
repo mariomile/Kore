@@ -49,8 +49,8 @@ struct KoreCommands: Commands {
         // Tauri's bindings (lib/shortcuts.ts): ⌘T Tasks, ⌘J Chat, ⇧⌘\\ the
         // context panel, ⌃Tab between tabs. ⇧⌘G stays Find Previous.
         CommandMenu("Go") {
-            Button("Search…") { session.showsQuickOpen = true }.keyboardShortcut("k")
-            Button("Quick Open…") { session.showsQuickOpen = true }.keyboardShortcut("o")
+            Button("Search…") { session.openPalette(on: "") }.keyboardShortcut("k")
+            Button("Quick Open…") { session.openPalette(on: "") }.keyboardShortcut("o")
             Button("Pages and Commands…") { session.openPalette(on: ">") }.keyboardShortcut("p")
             Divider()
             Button("Today") { session.go(.today) }.keyboardShortcut("d")

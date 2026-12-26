@@ -55,8 +55,8 @@ struct QuickOpen: View {
             withAnimation(MacTokens.smooth) { lifted = true }
         }
         .onChange(of: query) { _, _ in picked = nil; refresh() }
-        // ⌘P or a search link while it is already open.
-        .onChange(of: session.quickOpenSeed) { _, _ in if let seed = session.takeQuickOpenSeed() { type(seed) } }
+        // ⌘K, ⌘P or a search link while it is already open. ⌘K over a search keeps its words.
+        .onChange(of: session.quickOpenSeed) { _, _ in if let seed = session.takeQuickOpenSeed(), commandMode || !seed.isEmpty { type(seed) } }
         .task(id: pending?.kind) { await loadChoices() }
         // For when a click in the panel took the keys from its field.
         .onKeyPress(.downArrow) { step(.down); return .handled }

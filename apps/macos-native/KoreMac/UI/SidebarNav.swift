@@ -74,8 +74,7 @@ struct SidebarPages<Content: View>: View {
         let layout = SidebarArrangement.shared.layout
         content(PageRow(available: layout.pages.filter(isHere), kept: layout.shownPages.filter(isHere), room: room))
             .task(id: store.vault.root) {
-                let root = store.vault.root
-                memoryKit = await Task.detached { MemoryWriter.load(root: root) != nil }.value
+                memoryKit = await MemoryStore.isSetUp(root: store.vault.root)
             }
     }
 
@@ -102,6 +101,7 @@ struct NavRow: View {
                 }
                 // At the column's end, as a toolbar's own overflow, over the controls below it.
                 MorePages(row: row) { active in face("MoreHorizontal", active: active) }
+                    .accessibilityIdentifier("sidebar.nav.more")
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,7 +174,6 @@ struct MorePages<Face: View>: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .iconHelp("More pages")
-        .accessibilityIdentifier("sidebar.nav.more")
     }
 
     private func label(_ title: String, _ icon: String) -> some View {

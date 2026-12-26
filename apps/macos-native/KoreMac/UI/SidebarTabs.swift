@@ -139,17 +139,19 @@ struct CollapsedRail: View {
     /// its buttons; the page's own gutter is part of them.
     static var width: CGFloat { 48 - MacLook.current.gutter }
     @Environment(MacSession.self) private var session
+    @State private var room = NavFit.room(inStrip: .infinity)
 
     var body: some View {
         VStack(spacing: MacTokens.space1) {
             RailButton(icon: "Search", help: "Search  ⌘K") { session.showsQuickOpen = true }
             AudioMemoButton()
-            SidebarPages(room: NavFit.strip) { row in
+            SidebarPages(room: room) { row in
                 VStack(spacing: MacTokens.space1) {
                     ForEach(row.shown, id: \.self) { page in
                         RailButton(icon: page.icon, help: page.help, active: page.holds(session.route)) { session.go(page.route) }
                     }
                     MorePages(row: row) { active in RailFace(icon: "MoreHorizontal", active: active) }
+                        .accessibilityIdentifier("rail.more")
                 }
             }
             .padding(.top, MacTokens.space3)
@@ -170,6 +172,9 @@ struct CollapsedRail: View {
         .padding(.top, MacTokens.space1)
         .padding(.leading, SidebarAxis.inset)
         .frame(width: Self.width, alignment: .leading)
+        // The height it is given, not the one its buttons would like.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: Int.self) { NavFit.room(inStrip: $0.size.height) } action: { room = $0 }
     }
 }
 

@@ -16,6 +16,9 @@ final class PagesFlowTests: XCTestCase {
         let files = [
             "AGENTS.md": "---\ncyber_brain: \"0.5\"\nowner: \"Ada\"\npaths:\n  system: System\n---\n\n# AGENTS.md\n",
             "System/identity/NOW.md": "# NOW\n\nShipping the Atlas onboarding.\n",
+            "Atlas brief.md": "# Atlas brief\n\nOne page.\n",
+            "System/runs/2026-02.md": "# Runs\n\n## 2026-02-03T09:10:00Z codex edit\n- summary: Wrote the brief\n- write: Atlas brief.md | | One page.\n",
+            "System/memory/episodes/2026/02/2026-02-03-0910-wrote-the-brief.md": "---\ntype: episode\nagent: codex\ndate: 2026-02-03\nstarted: 2026-02-03T09:10:00Z\nruns:\n  - \"2026-02-03T09:10:00Z codex edit\"\n---\n# Wrote the brief\n\nPut Atlas on one page.\n",
         ]
         for (path, text) in files {
             let file = vault.appendingPathComponent(path)
@@ -42,9 +45,28 @@ final class PagesFlowTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 6), "Back is the Notes home")
     }
 
+    /// Every step of the way in is a step of Back.
+    func testANoteOpenedFromAMemorySessionComesBackToIt() {
+        app.buttons["Notes"].firstMatch.tap()
+        app.buttons["Memory"].firstMatch.tap()
+        let session = button("Wrote the brief")
+        XCTAssertTrue(session.waitForExistence(timeout: 8), "Memory lists the session")
+        session.tap()
+        XCTAssertTrue(app.navigationBars["Session"].waitForExistence(timeout: 6), "it opens")
+        shot("pages-memory-session")
+        let file = button("Atlas brief")
+        XCTAssertTrue(file.waitForExistence(timeout: 6), "with the note it changed")
+        file.tap()
+        XCTAssertTrue(app.navigationBars["Session"].waitForNonExistence(timeout: 6), "the note opens")
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Session"].waitForExistence(timeout: 6), "Back is the session")
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Memory"].waitForExistence(timeout: 6), "then Memory")
+    }
+
     func testSearchOpensAPageOverItsNotes() {
         search("memory")
-        let row = app.buttons["Memory"].firstMatch
+        let row = found("Memory")
         XCTAssertTrue(row.waitForExistence(timeout: 6), "search names the page")
         XCTAssertTrue(app.staticTexts["Pages"].firstMatch.exists)
         shot("pages-search")
@@ -56,7 +78,7 @@ final class PagesFlowTests: XCTestCase {
     /// A Settings page and the chat show over the app, once search is gone.
     func testSearchOpensASettingsPageAndTheChat() {
         search("sync")
-        let row = button("Sync")
+        let row = found("Sync")
         XCTAssertTrue(row.waitForExistence(timeout: 6), "search names the Settings page")
         XCTAssertTrue(row.label.contains("Settings"), "and says where it is: \(row.label)")
         shot("pages-search-settings")
@@ -66,7 +88,7 @@ final class PagesFlowTests: XCTestCase {
         app.terminate()
         app.launch()
         search("chat")
-        let chat = app.otherElements["search-pages"].buttons["Chat"].firstMatch
+        let chat = found("Chat")
         XCTAssertTrue(chat.waitForExistence(timeout: 6))
         chat.tap()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForNonExistence(timeout: 8), "the chat covers the tabs")
@@ -78,6 +100,11 @@ final class PagesFlowTests: XCTestCase {
     private func search(_ words: String) {
         app.open(URL(string: "korenative://search?q=\(words)")!)
         XCTAssertTrue(app.textFields["Search anything…"].firstMatch.waitForExistence(timeout: 15), "search opens")
+    }
+
+    /// A page in the card over the notes found.
+    private func found(_ name: String) -> XCUIElement {
+        app.otherElements["search-pages"].buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     }
 
     private func button(_ name: String) -> XCUIElement {

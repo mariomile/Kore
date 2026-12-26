@@ -540,6 +540,7 @@ struct KoreNativeApp: App {
 
     /// Global search on `query`, or empty.
     private func search(_ query: String) {
+        pageAfterSearch = nil
         searchSeed = query
         coverSearch(true)
     }
@@ -548,7 +549,9 @@ struct KoreNativeApp: App {
     private func pick(_ page: SearchPage) {
         switch page {
         case .chat, .settingsPage: pageAfterSearch = page
-        default: open(page)
+        default:
+            pageAfterSearch = nil
+            open(page)
         }
     }
 

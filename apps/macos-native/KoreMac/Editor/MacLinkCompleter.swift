@@ -99,9 +99,7 @@ final class MacLinkCompleter {
         return Array(found.prefix(8))
     }
 
-    /// Only what is `typed` opens the card. A caret that walks or is put into a
-    /// link already written leaves it shut, or it would take ↑ and ↓ there.
-    func update(typed: Bool = true) {
+    func update() {
         guard !running, let view = textView else { return }
         let range = view.selectedRange()
         // Never in code, nor while a word is still being composed.
@@ -109,7 +107,7 @@ final class MacLinkCompleter {
         let found = range.length == 0 && view.window?.firstResponder === view && !view.hasMarkedText() && !inCode
             ? Self.query(in: view.string as NSString, caret: range.location) : nil
         if let closedAt, found?.start != closedAt { self.closedAt = nil }
-        guard let found, found.start != closedAt, typed || current?.start == found.start, let store = MacSession.current?.store else { hide(); return }
+        guard let found, found.start != closedAt, let store = MacSession.current?.store else { hide(); return }
         let rows = Self.rows(for: found, store: store)
         if found.kind == .tag, let load = store.tagLoad {
             Task { [weak self] in await load.value; self?.update() }

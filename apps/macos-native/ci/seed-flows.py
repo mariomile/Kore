@@ -127,18 +127,16 @@ for theme in ("light", "dark"):
 # One Undo per note (EditorHistoryFlowUITests): two notes side by side, one with a task
 # (done, so it takes no place in the Tasks page's open ones).
 (root / "Historyflow One.md").write_text("# Historyflow One\n\nHarbour line.\n\n- [x] Historyflow task\n")
-# Where Undo leaves the caret (UndoCaretFlowUITests), one note for each edit;
-# and what is written over a selected block ("over").
-(root / "Seawall return.md").write_text("# Seawall return\n\nHarbour.\n")
-(root / "Seawall title.md").write_text("# Seawall title\n\nHarbour.\n")
-(root / "Seawall items.md").write_text("# Seawall items\n\n- one\n- two")
-(root / "Seawall over.md").write_text("# Seawall over\n\n- one\n- two\n- three")
-(root / "Seawall box.md").write_text("# Seawall box\n\n- [ ] Seawall task\n\nHarbour.")
 (root / "Historyflow Two.md").write_text("# Historyflow Two\n\nOrchard line.\n")
 # Undo of words typed under a task (GapFlowUITests): the task is the note's last line, and done.
 (root / "Undoflow.md").write_text("# Undoflow\n\nQuay line.\n\n- [x] Undoflow task\n")
 # Turn into a callout and back (BlockFlowUITests): an item with a child, from the block's menu.
 (root / "Callout flow.md").write_text("# Callout flow\n\nBefore it.\n\n- Calloutflow plan\n\t- Calloutflow child\n\nAfter it.\n")
+# A numbered list inside a bullet (NestedNumbersFlowUITests): one to type, one whose
+# numbers are only words, as in an answer copied from elsewhere.
+(root / "Numbers flow.md").write_text("# Numbers flow\n\n- Numbersflow plan")
+answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tickets**", "Two for the train.", "**3. Keys**", "Under the pot."])
+(root / "Answer flow.md").write_text(f"# Answer flow\n\n- Answerflow plan\n  - **1. Pack**\n\n{answer}\n- After it\n")
 # Callouts with a fold sign (BlockFlowUITests): one starts shut, one open with a title of two lines.
 (root / "Callout fold flow.md").write_text("# Callout fold flow\n\n> [!note]- Foldflow packing\n> - Tickets\n> - Charger\n\n> [!tip]+ Foldflow plan for the three days in the mountains, with the huts, the trains and the two evenings in town\n> Leave before eight.\n\nAfter them.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
@@ -157,7 +155,6 @@ links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Moveflow errands.md").write_text("# Moveflow errands\n\n- [ ] Pack the moveflowbox\n")
 (root / "Keyflow errands.md").write_text("# Keyflow errands\n\n- [ ] Fold the keyflowmap\n- [ ] Charge the keyflowlamp\n- [ ] Water the keyflowplant\n")
 (root / "Linkflow errands.md").write_text("# Linkflow errands\n\nTagged #linkflowtag.\n\n- [ ] Read the linkflowchart\n- [ ] File the linkflowmemo\n")
-(root / "Dialogflow errands.md").write_text("# Dialogflow errands\n\n- [ ] Pack the dialogflowbox\n")
 # Tauri's commands (TauriCommandsFlowUITests): two notes side by side, and a private one.
 (root / "Pane flow left.md").write_text("# Pane flow left\n\nLeft body.\n")
 (root / "Pane flow right.md").write_text("# Pane flow right\n\nRight body.\n")
@@ -218,12 +215,6 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 # The caret on a line with a mark and no words (CaretFlowUITests).
 for theme in ("light", "dark"):
     (root / f"Caret flow {theme}.md").write_text(f"# Caret flow {theme}\n\nHigh tide at nine.\n")
-# Left and right from an item's first word (ArrowFlowUITests): the note starts with one, as a day's does.
-for theme in ("light", "dark"):
-    (root / f"Arrow flow {theme}.md").write_text("- Dune and reef\n- [x] Sail to the cape\n- Quay at noon\n")
-    (root / f"Shift flow {theme}.md").write_text("- [x] Dune and reef\n- Quay at noon\n")
-    (root / f"Mark flow {theme}.md").write_text("- **Dawn** watch\n- [[Recipes]] first\n- Quay at noon\n")
-(root / "Link walk.md").write_text("High water\n\n## [[Recipes]] by the pier\n\nLow tide at noon\n")
 # Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.
 for name in ("clip.mp4", "clip.webm", "memo.m4a"):
     (root / "attachments").mkdir(exist_ok=True); shutil.copy(pathlib.Path(__file__).parent / "media" / name, root / "attachments" / ("flow-" + name))
@@ -305,17 +296,12 @@ week.mkdir(exist_ok=True)
 plan = "# %s\n\nThe launch plan.\n\n- Beta on Friday\n"
 for name in ("Agentwhy flow", "Agentback flow"):
     (week / f"{name}.md").write_text(plan % name)
-# A table wider than the page, all the agent's: its words wrap inside their columns.
-beds = "# Agenttable flow\n\nWhat a season of the garden takes.\n\n%sWater them in the evening.\n"
-table = "| Beds planted by the end of spring | Seedlings for a whole season | Baskets picked by early autumn |\n|---|---|---|\n| 4 | 48 | 12 |\n| 6 | 72 | 18 |\n| 8 | 96 | 24 |\n| about 11 | about 130 | 33 |\n\n"
-(week / "Agenttable flow.md").write_text(beds % "")
 git("add", "-A")
 git("commit", "-qm", "Kore sync")
 for agent, why, name, text in [
     ("Claude", "You asked who still has to send a logo", "Agentwhy flow", plan % "Agentwhy flow" + "- Ask Giulia for the logos\n- Book the demo room\n"),
     ("Codex", None, "Agentmade flow", "# Agentmade flow\n\nThe press list, one name a line.\n"),
     ("Codex", None, "Agentlist flow", "# Agentlist flow\n\nWho gets the beta.\n"),
-    ("ChatGPT", None, "Agenttable flow", beds % table),
     ("Gemini", "The demo needs a room", "Agentback flow", plan % "Agentback flow" + "- Book the demo room\n"),
 ]:
     (week / f"{name}.md").write_text(text)
@@ -364,3 +350,28 @@ for theme, day in (("light", "2025-03-04"), ("dark", "2025-03-05")):
     (root / f"Tideflow log {theme}.md").write_text(f"# Tideflow log {theme}\n\n" + "".join(f"Tide {n}, nothing to report.\n\n" for n in range(1, 81)) + f"High water moved [[{home}]] by a week.\n")
     (root / "daily" / f"{day}.md").write_text(f"# {day}\n\nWalked the quay with [[{home}]] in hand.\n")
     (root / f"Sailflow letter {theme}.md").write_text(f"# Sailflow letter {theme}\n\nThe moorflow plan {theme} is ready to sign.\n")
+# A project with a relation of its own, one written in another note, a link in its text and one with no note yet (NearGraphPageFlowUITests). One per theme.
+for theme in ("light", "dark"):
+    home = f"Atlasflow {theme}"
+    (root / f"{home}.md").write_text(f'---\nowner: "[[Adaflow {theme}]]"\n---\n# {home}\n\nMaps that work offline, after the [[Guideflow {theme}]] and before the [[Unwritten {theme}]].\n')
+    (root / f"Adaflow {theme}.md").write_text(f"# Adaflow {theme}\n\nDraws the maps, from [[Cityflow {theme}]].\n")
+    (root / f"Cityflow {theme}.md").write_text(f"# Cityflow {theme}\n\nWhere the studio is.\n")
+    (root / f"Guideflow {theme}.md").write_text(f"# Guideflow {theme}\n\nHow to mark a trail.\n")
+    (root / f"Callflow {theme}.md").write_text(f'---\nproject: "[[{home}]]"\n---\n# Callflow {theme}\n\nWhat a season costs.\n')
+# Four subjects of 40 notes held together by their links, in folders that cut across three of them, with some links from one to the next (GraphMapFlowUITests). In a vault of its own: every other flow counts the notes of the shared one.
+mapped = root.parent / "map-vault"
+for subject, name in enumerate(("Harbor", "Orchard", "Bakery", "Museum")):
+    for n in range(40):
+        title = name if n == 0 else f"{name} {n}"
+        links = ([name] if n else []) + ([f"{name} {n // 2}"] if n > 1 else [])
+        if subject and 1 <= n <= 4 * subject:
+            links.append(f"{('Harbor', 'Orchard', 'Bakery')[subject - 1]} {n}")
+        folder = mapped / ("Work/Museum" if name == "Museum" else ("Work/Notes", "Home/Notes")[n % 2])
+        folder.mkdir(parents=True, exist_ok=True)
+        kind = "person" if n % 5 == 1 else "project" if n % 5 == 2 else None
+        (folder / f"{title}.md").write_text((f"---\ntags: [{kind}]\n---\n" if kind else "") + f"# {title}\n\n" + "".join(f"See [[{link}]].\n" for link in links))
+# Notes nothing leads to: one names another note, one has a link to a note not yet written.
+(mapped / "Home" / "Ferry times.md").write_text("# Ferry times\n\nAsk at the Orchard before noon.\n")
+(mapped / "Home" / "Packing.md").write_text("# Packing\n\nTwo coats, and the [[Winter list]].\n")
+(mapped / "Home" / "Umbrella.md").write_text("# Umbrella\n\nLeft on the train.\n")
+flow_env("KORE_UITEST_MAP_VAULT", mapped)

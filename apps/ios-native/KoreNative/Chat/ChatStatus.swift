@@ -42,6 +42,7 @@ enum ChatNow: Equatable, Sendable {
         "list_recent_notes": "Looking at your recent notes",
         "list_daily_notes": "Looking at your daily notes",
         "list_collection": "Looking through a collection",
+        "note_neighborhood": "Looking at linked notes",
         "list_tags": "Looking at your types",
         "list_tag_icons": "Choosing an icon",
         "set_tag_icon": "Setting an icon",

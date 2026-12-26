@@ -131,7 +131,6 @@ Include individual notes even when they do not match the sources. | notes/collec
 Manual notes | notes/collection-definition-dialog.tsx
 Match a note of any selected type. | notes/collection-definition-dialog.tsx
 No default type | notes/collection-definition-dialog.tsx
-No relation | notes/collection-definition-dialog.tsx
 Optionally require a relation to one note. | notes/collection-definition-dialog.tsx
 Relation property | notes/collection-definition-dialog.tsx
 Relation target | notes/collection-definition-dialog.tsx

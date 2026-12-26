@@ -109,6 +109,7 @@ enum ActivityRuns {
         "list_recent_notes": "list recent notes",
         "list_daily_notes": "list daily notes",
         "list_collection": "list the collection",
+        "note_neighborhood": "look around a note",
         "set_note_property": "set a property",
         "edit_note": "edit a note",
         "list_tags": "list the types",

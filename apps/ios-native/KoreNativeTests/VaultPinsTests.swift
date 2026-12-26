@@ -65,4 +65,16 @@ final class VaultPinsTests: XCTestCase {
         XCTAssertThrowsError(try VaultPin.update(root: root) { $0 + [VaultPin(kind: .type, target: "person")] })
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "{ not json")
     }
+
+    /// An older Kore writes back only the pins it knows: pages stand apart.
+    func testPagesHaveTheirOwnList() throws {
+        let page = VaultPin(kind: .page, target: "Pages/People.html")
+        try VaultPin.update(root: root) { _ in [page, VaultPin(kind: .folder, target: "Inbox")] }
+        let file = try XCTUnwrap(try? ConnectorSettingsStore.readVaultFile(root: root))
+        XCTAssertEqual((file["pinned"] as? [Any])?.count, 1)
+        XCTAssertEqual(file["pinnedPages"] as? [String], ["Pages/People.html"])
+        XCTAssertEqual(VaultPin.load(root: root), [VaultPin(kind: .folder, target: "Inbox"), page])
+        try VaultPin.update(root: root) { VaultPin.toggled(page, in: $0) }
+        XCTAssertNil(try ConnectorSettingsStore.readVaultFile(root: root)["pinnedPages"])
+    }
 }

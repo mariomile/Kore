@@ -109,6 +109,17 @@ struct KoreDialogTransition: Transition {
     }
 }
 
+/// The card a dialog is drawn on.
+struct KoreDialogSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(MacTokens.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1).allowsHitTesting(false))
+            .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
+    }
+}
+
 /// The window-wide layer that draws the open dialog (MainWindow).
 struct KoreDialogLayer: View {
     let item: KoreDialogItem
@@ -123,10 +134,7 @@ struct KoreDialogLayer: View {
             item.view
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("kore.dialog")
-                .background(MacTokens.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1).allowsHitTesting(false))
-                .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
+                .modifier(KoreDialogSurface())
                 .padding(32)
                 .scaleEffect(shown || MacTokens.reduceMotion ? 1 : 0.95)
                 .opacity(shown ? 1 : 0)

@@ -169,6 +169,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// A marker that takes no room but keeps the height of a line in `font`
     /// (the body's), so the caret of a line with no words yet is text height.
+    /// Each character gives back its own width, the most it can. TextKit stands
+    /// a caret halfway through what follows a character, so with words after the
+    /// mark its last one is `hidden` instead: the caret stood on their first letter.
     private func collapse(_ s: NSTextStorage, _ range: NSRange, in font: NSFont? = nil) {
         let font = font ?? body
         let text = s.string as NSString
@@ -182,6 +185,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             }()
             s.addAttributes([.font: font, .foregroundColor: NSColor.clear, .kern: -width], range: one)
         }
+        let end = NSMaxRange(range)
+        guard range.length > 1, end < text.length, text.character(at: end) != 10 else { return }
+        s.addAttributes(Self.hidden, range: NSRange(location: end - 1, length: 1))
     }
 
     /// The mark that opens a line of `content`: shown muted on the caret's

@@ -9,6 +9,14 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.56 (2026-12-26)
+
+> The caret stands between two letters, and the arrows move it
+
+### Fixed
+- The right arrow moves the caret on from before the first letter of a list, a task, a quote or a heading.
+- The caret stands before a letter, no longer over its edge.
+
 ## 0.2.55 (2026-12-25)
 
 > What you type goes where you see the caret

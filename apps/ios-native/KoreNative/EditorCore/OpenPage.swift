@@ -56,7 +56,7 @@ struct OpenPage {
         switch key {
         case .delete(let deleted): range = deleted
         case .enter, .lineBreak: range = selection
-        case .type, .tab, .backtab, .pick: return nil
+        case .type, .tab, .backtab, .numbered, .pick: return nil
         }
         guard let over = item?.replaced(range, with: "", in: note) else { return nil }
         let edit = NoteKeys.Edit(range: over.range, text: over.replacement, caret: over.caret)
@@ -88,6 +88,10 @@ struct OpenPage {
         case .pick(.marker, let query), .pick(.number, let query):
             guard line(at: shown(query.location)).shown == 0 else { return nil }
             return .init(edits: [.init(range: query, text: "", caret: query.location)], selection: NSRange(location: query.location, length: 0))
+        case .numbered where line(at: shown(selection.location)).shown == 0:
+            let under = lines.dropFirst().first { $0.words < NSMaxRange(selection) }
+            guard let under else { return .init(edits: [], selection: selection) }
+            return press(key, selection: NSRange(location: under.words, length: NSMaxRange(selection) - under.words))
         default: return nil
         }
     }

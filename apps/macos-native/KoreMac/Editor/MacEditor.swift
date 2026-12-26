@@ -73,7 +73,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
-        text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
         text.saveFile = { [vault, weak session, weak text] data, name, ownName in
             guard let session, session.takesFiles(), let origin = PastedResources.origin(of: session.path, text: text?.string) else { return nil }
             return PastedResources.save(data, named: name, from: origin, in: vault) { data, name in

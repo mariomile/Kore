@@ -652,6 +652,11 @@ enum MemoryStore {
         return CyberBrainConfig.parse(source)
     }
 
+    /// Whether the vault has a memory to show, read off the main thread.
+    static func isSetUp(root: URL) async -> Bool {
+        await Task.detached(priority: .utility) { config(root: root) != nil }.value
+    }
+
     /// Markdown files under `dir` (vault-relative), recursively unless `shallow`.
     private static func markdown(root: URL, under dir: String, shallow: Bool = false) -> [String] {
         let base = root.appendingPathComponent(dir, isDirectory: true)

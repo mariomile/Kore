@@ -58,18 +58,22 @@ private struct GlobalSearchRows: View, Equatable {
 /// closes, so its cover is put up and taken down with no motion of its own.
 /// The field is focused, with the same ranked results and operators as All
 /// notes' search, and the notes changed last (pinned on top) while it is
-/// empty. Opening a result closes it and the note opens; Cancel leaves the screen
+/// empty. The pages the words name come first. Opening a result closes it and
+/// the note or page opens; Cancel leaves the screen
 /// underneath as it was (mobile/global-search-sheet.tsx).
 struct GlobalSearchSheet: View {
     /// A query to start from (a `kore://search?q=` link), taken once. A
     /// binding: the cover is built before the App's state settles.
     @Binding var seed: String
     let open: (NoteSummary) -> Void
+    let openPage: (SearchPage) -> Void
     /// Takes the cover down, once nothing of it shows.
     let closed: () -> Void
     @Environment(VaultStore.self) private var store
+    @Environment(KoreCloudSync.self) private var cloud
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var arrived = false
+    @State private var hasMemory = false
     /// The field: there from the first frame when a pull drew it out.
     @State private var fieldShown = PullSearch.shared.handsOver
     @State private var closing = false
@@ -80,12 +84,13 @@ struct GlobalSearchSheet: View {
     @FocusState private var focused: Bool
     @Namespace private var zoom
 
-    /// The notes found and the words that found them, set together: the rows
+    /// The notes and pages found and the words that found them, set together: the rows
     /// mark the words their results came from, so a keystroke redraws the
     /// list once, when its results arrive.
     private struct Found {
         var words: String
         var notes: [NoteSummary]
+        var pages: [SearchPage]
     }
 
     private struct Asked: Equatable {
@@ -96,6 +101,7 @@ struct GlobalSearchSheet: View {
     var body: some View {
         let typed = searchText.trimmingCharacters(in: .whitespaces)
         let notes = typed.isEmpty ? store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } : (results?.notes ?? [])
+        let pages = typed.isEmpty ? [] : results?.pages ?? []
         VStack(spacing: 0) {
             HStack(spacing: Tokens.space2) {
                 SearchPill(placeholder: SearchPill.anything, text: $query, focused: $focused, lit: true)
@@ -114,11 +120,21 @@ struct GlobalSearchSheet: View {
             .padding(.bottom, Tokens.space3)
 
             ScrollView {
+                if !pages.isEmpty {
+                    SearchPageCard(pages: pages, open: leave(for:))
+                        .opacity(arrived ? 1 : 0)
+                    if !notes.isEmpty {
+                        SectionLabel(text: "Notes")
+                            .padding(.horizontal, Tokens.sectionInset)
+                            .padding(.top, Tokens.space4)
+                            .opacity(arrived ? 1 : 0)
+                    }
+                }
                 GlobalSearchRows(notes: notes, words: typed.isEmpty ? "" : results?.words ?? "", zoom: zoom, arrived: arrived, typeOf: { [store] in store.types(of: $0).first }, open: leave(for:))
                     .equatable()
             }
             .scrollDismissesKeyboard(.immediately)
-            .overlay { emptyState(typed: typed, found: !notes.isEmpty).opacity(arrived ? 1 : 0) }
+            .overlay { emptyState(typed: typed, found: !notes.isEmpty || !pages.isEmpty).opacity(arrived ? 1 : 0) }
         }
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea().opacity(arrived ? 1 : 0).animation(.koreFade, value: arrived))
         .presentationBackground(.clear)
@@ -128,6 +144,7 @@ struct GlobalSearchSheet: View {
             let index = store.vault.index
             Task.detached(priority: .userInitiated) { index?.warm() }
         }
+        .task { hasMemory = await MemoryStore.isSetUp(root: store.vault.root) }
         // Another `korenative://search?q=` while the sheet is open.
         .onChange(of: seed) { _, next in
             guard !next.isEmpty else { return }
@@ -145,7 +162,7 @@ struct GlobalSearchSheet: View {
             // this task and interrupts its query inside SQLite.
             await store.lookup(typed) { found in
                 PerfBench.lap("looked_up", of: "search_results")
-                results = Found(words: typed, notes: found)
+                results = Found(words: typed, notes: found, pages: SearchPage.matching(typed, in: pagesHere))
                 PerfBench.afterNextFrame { Perf.shared.end("search_results") }
             }
         }
@@ -175,12 +192,26 @@ struct GlobalSearchSheet: View {
     /// its row once the cover is down.
     private func cancel() { close(keepingField: PullSearch.shared.distance > 0) }
 
-    /// The note opens underneath while search fades off it.
-    private func leave(for note: NoteSummary) {
+    /// The note or page opens underneath while search fades off it.
+    private func leave(for note: NoteSummary) { leave { open(note) } }
+    private func leave(for page: SearchPage) { leave { openPage(page) } }
+
+    private func leave(_ open: () -> Void) {
         guard !closing else { return }
         PullSearch.shared.putBack(nil)
-        open(note)
+        open()
         close(keepingField: false)
+    }
+
+    /// The pages this vault has, as the Notes home lists them.
+    private var pagesHere: [SearchPage] {
+        SearchPage.all.filter { page in
+            switch page {
+            case .memory: hasMemory
+            case .recentlyDeleted: cloud.connected || VersionsDemo.on
+            default: true
+            }
+        }
     }
 
     private func close(keepingField: Bool) {

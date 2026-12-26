@@ -17,18 +17,22 @@ enum SidebarAxis {
     static let titleBarLead = inset + glyphPad(28)
 }
 
-/// How the sidebar's top row fits a width: the pages with no room for their
-/// button move into a ••• at the row's end, so the row is never wider than
-/// the column. The gap is fixed: the icons hold still while the edge is dragged.
+/// How the sidebar's top row fits a width. It always ends with the ••• that
+/// holds every other page, and the pages with no room for their button move
+/// there too, so the row is never wider than the column. The gap is fixed:
+/// the icons hold still while the edge is dragged.
 enum NavFit {
-    static let button: CGFloat = 32
-    /// Seven pages fit the default column.
+    /// Seven pages and the ••• fit the default column.
+    static let button: CGFloat = 28
     static let gap: CGFloat = 2
+    /// The row's own inset, which puts its first and last glyph on the axes.
+    static let inset = SidebarAxis.inset + SidebarAxis.glyphPad(button)
+    /// The pages the closed sidebar's strip shows over its •••.
+    static let strip = 7
 
-    /// How many of `pages` keep a button of their own in `width`.
-    static func shown(of pages: Int, in width: CGFloat) -> Int {
-        let slots = max(1, Int((width + gap) / (button + gap)))
-        return pages <= slots ? pages : slots - 1
+    /// How many pages have room for a button in a column `width` wide, beside the •••.
+    static func room(in width: CGFloat) -> Int {
+        max(0, Int((width - 2 * inset + gap) / (button + gap)) - 1)
     }
 }
 

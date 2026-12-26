@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Closes the Settings sheet. A row in Memory opens the file it came from in
-/// the app, which lives behind the sheet.
+/// Closes Settings, for a row that opens something in the app behind it. Nil
+/// on a page that is not in Settings.
 extension EnvironmentValues {
-    @Entry var closeSettings: () -> Void = {}
+    @Entry var closeSettings: (() -> Void)? = nil
 }
 
-/// Memory (mobile/screens/memory.tsx), pushed from Settings, Agents:
+/// Memory (mobile/screens/memory.tsx), pushed from Notes or from Settings, Agents:
 /// Sessions (what agents wrote up, or their log adds up to, and one session's
 /// detail with the lines it changed) and Overview (what matters now, is open,
 /// decided, waiting and left out), read from the vault's own kit files, in
@@ -21,6 +21,8 @@ struct MemoryScreen: View {
 
     private enum Part: Hashable { case sessions, overview }
 
+    /// On a tab's stack: Kore's own back button, as its other pages have.
+    var withBack = false
     @Environment(VaultStore.self) private var store
     @State private var phase = Phase.loading
     @State private var part: Part?
@@ -38,7 +40,7 @@ struct MemoryScreen: View {
             }
         }
         .background(Color(token: Tokens.surfaceApp))
-        .koreCollectionTitle("Memory")
+        .koreCollectionTitle("Memory", withBack: withBack)
         .task(id: store.revision) { await load() }
     }
 
@@ -103,12 +105,16 @@ private struct FileButton<Label: View>: View {
     /// A row in a card: its content on the 32 column and the row press.
     var inCard = false
     @ViewBuilder let label: () -> Label
-    @Environment(\.closeSettings) private var close
+    @Environment(\.closeSettings) private var closeSettings
+    @Environment(\.openNote) private var openNote
+    @Environment(VaultStore.self) private var store
 
     var body: some View {
         Button {
+            // Over Memory when it is a page of the Notes tab, so Back returns to it.
+            guard let closeSettings else { return openNote(store.summary(at: path)) }
             IntentInbox.shared.openPath = path
-            close()
+            closeSettings()
         } label: { label().padding(.horizontal, inCard ? Tokens.rowPadding : 0).contentShape(Rectangle()) }
             .buttonStyle(KorePressStyle())
             .accessibilityHint("Opens the note")

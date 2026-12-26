@@ -5,19 +5,23 @@ import XCTest
 /// never outgrows the column, and past its narrowest the column closes.
 final class SidebarFitTests: XCTestCase {
     func testTheRowIsNeverWiderThanItsRoom() {
-        for pages in 1...7 {
-            for width in stride(from: CGFloat(180), through: 780, by: 1) {
-                let shown = NavFit.shown(of: pages, in: width)
-                let buttons = CGFloat(shown < pages ? shown + 1 : shown)
-                XCTAssertLessThanOrEqual(buttons * 32 + (buttons - 1) * 2, width, "\(pages) pages in \(width)")
-            }
+        for width in stride(from: SidebarDrag.narrowest, through: SidebarDrag.widest, by: 1) {
+            // The pages and the •••, between insets that centre the end glyphs 24 pt in.
+            let buttons = CGFloat(NavFit.room(in: width) + 1)
+            XCTAssertLessThanOrEqual(2 * 10 + buttons * 28 + (buttons - 1) * 2, width, "in \(width)")
         }
     }
 
-    func testTheLastPagesGiveWayToTheMenu() {
-        XCTAssertEqual(NavFit.shown(of: 7, in: 244), 7, "all seven fit the default column")
-        XCTAssertEqual(NavFit.shown(of: 7, in: 184), 4, "the narrowest column: four and the •••")
-        XCTAssertEqual(NavFit.shown(of: 5, in: 184), 5, "no ••• when they all fit")
+    func testSevenPagesAndTheMenuFitTheDefaultColumn() {
+        XCTAssertEqual(NavFit.room(in: MacTokens.sidebarWidth), 7)
+        XCTAssertEqual(NavFit.room(in: SidebarDrag.narrowest), 5, "the narrowest column: five and the •••")
+    }
+
+    func testAPageWithNoButtonIsInTheMenu() {
+        let row = PageRow(available: SidebarPage.allCases, kept: [.daily, .tasks, .chat], room: 2)
+        XCTAssertEqual(row.shown, [.daily, .tasks])
+        XCTAssertEqual(Set(row.shown + row.more), Set(SidebarPage.allCases), "every page is in one or the other")
+        XCTAssertEqual(row.more.count, SidebarPage.allCases.count - 2)
     }
 
     func testControlsOfEverySizeShareTheAxis() {

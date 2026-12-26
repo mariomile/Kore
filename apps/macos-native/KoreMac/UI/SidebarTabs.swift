@@ -144,11 +144,12 @@ struct CollapsedRail: View {
         VStack(spacing: MacTokens.space1) {
             RailButton(icon: "Search", help: "Search  ⌘K") { session.showsQuickOpen = true }
             AudioMemoButton()
-            SidebarPages { pages in
+            SidebarPages(room: NavFit.strip) { row in
                 VStack(spacing: MacTokens.space1) {
-                    ForEach(pages, id: \.self) { page in
+                    ForEach(row.shown, id: \.self) { page in
                         RailButton(icon: page.icon, help: page.help, active: page.holds(session.route)) { session.go(page.route) }
                     }
+                    MorePages(row: row) { active in RailFace(icon: "MoreHorizontal", active: active) }
                 }
             }
             .padding(.top, MacTokens.space3)
@@ -179,18 +180,26 @@ private struct RailButton: View {
     let help: String
     var active = false
     let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { RailFace(icon: icon, active: active) }
+            .buttonStyle(.korePlain)
+            .iconHelp(help)
+    }
+}
+
+/// What a strip's button shows, a menu's too.
+private struct RailFace: View {
+    let icon: String
+    var active = false
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            KoreIcon(name: icon)
-                .foregroundStyle(active ? MacTokens.accent : hovering ? MacTokens.text : MacTokens.textSecondary)
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
-        .iconHelp(help)
+        KoreIcon(name: icon)
+            .foregroundStyle(active ? MacTokens.accent : hovering ? MacTokens.text : MacTokens.textSecondary)
+            .frame(width: 32, height: 32)
+            .background(Circle().fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+            .contentShape(Circle())
+            .onHover { hovering = $0 }
     }
 }

@@ -110,7 +110,7 @@ struct MemoryGroup: View {
             try? store.vault.append("# About you\n\nWhat your agents know about you — name, role, preferences, how you like to work. Agents keep this current; edit it any time.", to: path)
         }
         IntentInbox.shared.openPath = path
-        close()
+        close?()
     }
 }
 

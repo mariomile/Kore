@@ -50,6 +50,32 @@ extension NSRange {
     }
 }
 
+/// What a page draws of its folds: a chevron on each section's line, and the
+/// bodies put away.
+struct DrawnFolds {
+    var sections: [FoldSection] = []
+    var hidden: [NSRange] = []
+
+    /// Whether an edit changed more of them than it moved: lines that hide or
+    /// show, or a chevron outside `styled` (the lines styled with the edit)
+    /// that came, went or folds by another key. `edited` is the edit's range
+    /// in the new text, `delta` what it added.
+    func changed(to now: DrawnFolds, by edited: NSRange, delta: Int, outside styled: NSRange) -> Bool {
+        let replacedEnd = NSMaxRange(edited) - delta
+        func moved(_ offset: Int) -> Int {
+            if offset <= edited.location { return offset }
+            return offset < replacedEnd ? edited.location : offset + delta
+        }
+        let stillHidden = hidden.elementsEqual(now.hidden) { old, new in
+            moved(old.location) == new.location && moved(NSMaxRange(old)) == NSMaxRange(new)
+        }
+        guard stillHidden else { return true }
+        let before = sections.lazy.map { (line: moved($0.line.location), key: $0.key) }.filter { !NSLocationInRange($0.line, styled) }
+        let after = now.sections.lazy.map { (line: $0.line.location, key: $0.key) }.filter { !NSLocationInRange($0.line, styled) }
+        return !before.elementsEqual(after, by: ==)
+    }
+}
+
 /// The folds a person turned in each note, as last left (by the fold's key).
 enum FoldMemory {
     private static let storageKey = "kore.headingFolds"

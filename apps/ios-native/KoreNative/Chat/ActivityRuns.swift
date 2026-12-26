@@ -13,8 +13,11 @@ enum ActivityRuns {
         writes.contains(line.tool) && !line.failed && !line.paths.isEmpty && line.changes?.isEmpty != true
     }
 
+    /// The lines that made or changed a page: each stands on its own.
+    static func pages(_ lines: [ToolActivity]) -> [ToolActivity] { lines.filter { $0.page != nil } }
+
     /// Everything else the reply did, failed calls included.
-    static func steps(_ lines: [ToolActivity]) -> [ToolActivity] { lines.filter { !changes($0) } }
+    static func steps(_ lines: [ToolActivity]) -> [ToolActivity] { lines.filter { !changes($0) && $0.page == nil } }
 
     /// A note a reply changed, with the lines that changed it, oldest first.
     struct ChangedNote: Hashable, Identifiable {
@@ -130,5 +133,9 @@ enum ActivityRuns {
         "append_to_note": "add to the note",
         "create_note": "create a note",
         "complete_task": "tick the task",
+        "page_guide": "read how pages are made",
+        "read_page": "read the page",
+        PageTools.make: "make the page",
+        PageTools.change: "change the page",
     ]
 }

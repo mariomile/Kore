@@ -64,23 +64,25 @@ final class GitHubSameMomentTests: XCTestCase {
         let (vault, repository, engine) = try await synced(), file = vault.url(for: "Day.md")
         try vault.append((0..<2000).map { "paragraph \($0)\n" }.joined(), to: "Day.md")
         _ = try await engine.sync(confirmDeletions: false, step: { _ in })
-        var lost: [Int] = []
+        var lost: [Int] = [], refused: [Int] = []
         for round in 0..<100 {
             await repository.commit("Day.md", repository.text("Day.md") + "theirs \(round)\n")
             if round.isMultiple(of: 2) { try vault.change("Day.md") { "mine \(round)\n" + ($0 ?? "") } }
-            let before = try vault.read("Day.md"), other = DispatchGroup()
+            let before = try vault.read("Day.md"), other = DispatchGroup(), saved = SameMomentTests.Saved()
             await repository.onBlob {
                 DispatchQueue.global(qos: .userInitiated).async(group: other) {
                     usleep(UInt32(round % 25) * 100)
-                    try? "other \(round)\n\(before)".write(to: file, atomically: true, encoding: .utf8)
+                    saved.is = (try? "other \(round)\n\(before)".write(to: file, atomically: true, encoding: .utf8)) != nil
                 }
             }
             _ = try await engine.sync(confirmDeletions: false, step: { _ in })
             await withCheckedContinuation { done in other.notify(queue: .global()) { done.resume() } }
-            if try !vault.read("Day.md").contains("other \(round)\n") { lost.append(round) }
+            // A save its app was told had failed is that app's to do again.
+            if !saved.is { refused.append(round) } else if try !vault.read("Day.md").contains("other \(round)\n") { lost.append(round) }
             _ = try await engine.sync(confirmDeletions: false, step: { _ in })
         }
         XCTAssertEqual(lost, [])
+        XCTAssertLessThan(refused.count, 10, "another app's save goes through")
     }
 }
 

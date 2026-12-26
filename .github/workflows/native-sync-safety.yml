@@ -10,6 +10,11 @@ on:
     paths:
       ['apps/ios-native/**', 'apps/macos-native/**', '.github/workflows/native-sync-safety.yml']
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Build and test the Mac app too
+        type: boolean
+        default: true
 
 concurrency:
   group: native-sync-safety-${{ github.ref }}
@@ -69,6 +74,7 @@ jobs:
             -only-testing:KoreNativeTests/SyncSafetyTests \
             -only-testing:KoreNativeTests/CloudFileSyncTests \
             -only-testing:KoreNativeTests/MoveSyncTests \
+            -only-testing:KoreNativeTests/MovedPagesTests \
             -only-testing:KoreNativeTests/DeletionHoldTests \
             -only-testing:KoreNativeTests/PushSyncTests \
             -only-testing:KoreNativeTests/PairingFlowTests \
@@ -135,6 +141,10 @@ jobs:
             [ $red = 0 ] || break
           done
           exit $red
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        working-directory: ${{ runner.temp }}
+        run: '"$GITHUB_WORKSPACE/apps/ios-native/ci/log-shots.sh" 900'
       - name: Screenshots
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -151,6 +161,7 @@ jobs:
         run: grep -hE "error:|failed" build.log unit.log e2e-*.log 2>/dev/null | sort -u | head -100
 
   mac:
+    if: github.event_name != 'workflow_dispatch' || inputs.mac
     runs-on: macos-26
     timeout-minutes: 40
     steps:

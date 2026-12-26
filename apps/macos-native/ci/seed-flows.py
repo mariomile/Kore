@@ -310,15 +310,21 @@ week.mkdir(exist_ok=True)
 plan = "# %s\n\nThe launch plan.\n\n- Beta on Friday\n"
 for name in ("Agentwhy flow", "Agentback flow"):
     (week / f"{name}.md").write_text(plan % name)
+# A table wider than the page, all the agent's: its words wrap inside their columns.
+# Outside the folder: ••• lists the newest three agents there, and it has its three.
+beds = "# Agenttable flow\n\nWhat a season of the garden takes.\n\n%sWater them in the evening.\n"
+table = "| Beds planted by the end of spring | Seedlings for a whole season | Baskets picked by early autumn |\n|---|---|---|\n| 4 | 48 | 12 |\n| 6 | 72 | 18 |\n| 8 | 96 | 24 |\n| about 11 | about 130 | 33 |\n\n"
+(root / "Agenttable flow.md").write_text(beds % "")
 git("add", "-A")
 git("commit", "-qm", "Kore sync")
 for agent, why, name, text in [
     ("Claude", "You asked who still has to send a logo", "Agentwhy flow", plan % "Agentwhy flow" + "- Ask Giulia for the logos\n- Book the demo room\n"),
     ("Codex", None, "Agentmade flow", "# Agentmade flow\n\nThe press list, one name a line.\n"),
     ("Codex", None, "Agentlist flow", "# Agentlist flow\n\nWho gets the beta.\n"),
+    ("ChatGPT", None, "Agenttable flow", beds % table),
     ("Gemini", "The demo needs a room", "Agentback flow", plan % "Agentback flow" + "- Book the demo room\n"),
 ]:
-    (week / f"{name}.md").write_text(text)
+    ((root if name == "Agenttable flow" else week) / f"{name}.md").write_text(text)
     git("add", "-A")
     git("commit", "-q", f"--date={int(time.time()) - 7200} +0000", "-m", f"Update {name}", "-m", f"Kore-Agent: {agent}" + (f"\nKore-Why: {why}" if why else ""))
 git("mv", "Undo flow.md", "Undo flow moved.md")

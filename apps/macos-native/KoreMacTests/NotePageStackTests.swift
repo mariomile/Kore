@@ -265,6 +265,24 @@ import XCTest
         }
     }
 
+    /// By word from a line's edge, in a note with a page, a delete joins the
+    /// lines as a plain one does. It took the caret's own line instead.
+    func testDeletingAWordFromALinesEdgeKeepsTheLine() throws {
+        let back = #selector(NSResponder.deleteBackward(_:)), wordBack = #selector(NSResponder.deleteWordBackward(_:))
+        let ahead = #selector(NSResponder.deleteForward(_:)), wordAhead = #selector(NSResponder.deleteWordForward(_:))
+        for (marked, plain, byWord) in [("- Tide\n- |Leo", back, wordBack), ("Tide\n\n|Leo", back, wordBack), ("- Tide|\n- Leo", ahead, wordAhead)] {
+            let caret = (marked as NSString).range(of: "|").location
+            let left = try [plain, byWord].map { key in
+                let view = try page(marked.replacingOccurrences(of: "|", with: "") + "\n- Trip ^page-f0und1\n\t- Hotel").text
+                view.setSelectedRange(NSRange(location: caret, length: 0))
+                view.doCommand(by: key)
+                return view.string
+            }
+            XCTAssertEqual(left[1], left[0], marked)
+            for word in ["Tide", "Leo", "Trip ^page-f0und1\n\t- Hotel"] { XCTAssertTrue(left[1].contains(word), "\(word) of \(marked): \(left[1])") }
+        }
+    }
+
     /// Deleting back from the title stops at the text's start: past it, the
     /// closing fence would go and the note's YAML would show as text.
     func testDeletingNeverReachesTheFrontmatter() throws {

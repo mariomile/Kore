@@ -44,11 +44,14 @@ extension MacNoteTextView {
 
     private var isOnRightToLeftLine: Bool { NoteLine(at: selectedRange().location, in: string as NSString).isRightToLeft }
 
+    /// Whether `offset` is where the words start after a marker out of sight.
+    func isFirstWord(_ offset: Int) -> Bool { offset > 0 && firstWord(after: offset - 1) == offset }
+
     /// False when the caret is not at the first word after a marker out of
     /// sight: AppKit takes that step.
     private func step(forward: Bool, by reach: Reach) -> Bool {
         let caret = selectedRange()
-        guard caret.length == 0, caret.location > 0, firstWord(after: caret.location - 1) == caret.location else { return false }
+        guard caret.length == 0, isFirstWord(caret.location) else { return false }
         if let next = forward ? place(after: caret.location, by: reach) : place(above: caret.location, by: reach) {
             setSelectedRange(NSRange(location: next, length: 0))
             scrollRangeToVisible(selectedRange())

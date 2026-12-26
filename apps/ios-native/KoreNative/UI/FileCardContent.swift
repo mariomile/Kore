@@ -103,7 +103,7 @@ struct FileCardContent: View {
 }
 
 /// White paper on a card: a hairline and a soft shadow, a step darker at night.
-private struct Paper<Sheet: Shape>: ViewModifier {
+struct Paper<Sheet: Shape>: ViewModifier {
     let shape: Sheet
     @Environment(\.colorScheme) private var scheme
 

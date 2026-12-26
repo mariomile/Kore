@@ -43,6 +43,30 @@ final class ParagraphSetter {
     }
 }
 
+/// The height a table row's words took as cells. Its Markdown keeps that room
+/// while the caret is in it, so the rows under it stay where they are.
+struct TableRowRoom {
+    let height: CGFloat
+    /// What it was measured for: in another column or text size it says nothing.
+    let column: CGFloat
+    let textSize: CGFloat
+
+    /// The rooms of the rows in `range`, by where each row starts, as `room`
+    /// reads them off the attribute `key`: asked before the lines lose it.
+    /// `text` is the characters of `styled`, taken once: asked of a text
+    /// storage they are a copy of the whole note.
+    static func kept(in range: NSRange, of styled: NSAttributedString, _ text: NSString, key: NSAttributedString.Key, column: CGFloat, textSize: CGFloat,
+                     room: (Any) -> TableRowRoom?) -> [Int: TableRowRoom] {
+        var kept: [Int: TableRowRoom] = [:]
+        styled.enumerateAttribute(key, in: range) { value, run, _ in
+            guard let found = value.flatMap(room), found.column == column, found.textSize == textSize else { return }
+            // What is typed before the row's first letter wears the row above's: the row's own comes last.
+            kept[text.paragraphRange(for: run).location] = found
+        }
+        return kept
+    }
+}
+
 /// The cells of a table row whose words wrap inside their columns. TextKit
 /// sets a paragraph in one column, so the row's own line folds away
 /// (each app's styler) and its fragment draws these in the room kept
@@ -67,15 +91,15 @@ final class TableCells: NSObject {
     /// heights are kept: a long table holds no text system for each cell.
     private static let page = ParagraphSetter()
 
-    /// The `cells` of the row `content` of `text`, as they are styled now, in
-    /// the columns of `table`. `least` is one line of text, for a row with no
+    /// The `cells` of the row `content` of `styled`, whose characters are
+    /// `text`, as they are styled now, in the columns of `table`. `least` is one line of text, for a row with no
     /// words; `prepare` makes a cell's words, at a range of the row, a
     /// paragraph of their own.
-    init(_ cells: [NSRange], of content: NSRange, in text: NSAttributedString, table: EditorSyntax.TableLayout, least: CGFloat,
+    init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, table: EditorSyntax.TableLayout, least: CGFloat,
          prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
         self.cells = zip(cells, zip(table.edges, table.widths)).map { cell, column in
-            let range = Self.words(of: cell, in: text.string as NSString, from: content.location)
-            let words = NSMutableAttributedString(attributedString: text.attributedSubstring(from: NSRange(location: content.location + range.location, length: range.length)))
+            let range = Self.words(of: cell, in: text, from: content.location)
+            let words = NSMutableAttributedString(attributedString: styled.attributedSubstring(from: NSRange(location: content.location + range.location, length: range.length)))
             prepare(words, range)
             return Cell(text: words, range: range, left: column.0 + table.pad, width: column.1)
         }
@@ -83,6 +107,17 @@ final class TableCells: NSObject {
             guard cell.text.length > 0 else { return tallest }
             return max(tallest, Self.page.paragraphs(of: cell.text, width: cell.width).map(\.fragment.layoutFragmentFrame.maxY).max() ?? 0)
         }.rounded(.up)
+    }
+
+    /// What is left of `room` under the row's Markdown, set as the one
+    /// paragraph it is while the caret is in it.
+    static func spare(in room: TableRowRoom, under markdown: NSAttributedString, style: NSParagraphStyle) -> CGFloat {
+        let alone = style.mutableCopy() as! NSMutableParagraphStyle
+        alone.paragraphSpacingBefore = 0
+        alone.paragraphSpacing = 0
+        let row = NSMutableAttributedString(attributedString: markdown)
+        row.addAttribute(.paragraphStyle, value: alone, range: NSRange(location: 0, length: row.length))
+        return max(0, room.height - (page.paragraphs(of: row, width: room.column).map(\.fragment.layoutFragmentFrame.maxY).max() ?? 0))
     }
 
     /// Where the words of `cell` stand in its row, the spaces around them

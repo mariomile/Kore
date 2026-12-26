@@ -39,14 +39,7 @@ enum AssetOCR {
     /// Every file Kore writes into `root` (Vault.wrote) passes by here.
     @MainActor static func watch(_ root: URL) {
         if let observer { NotificationCenter.default.removeObserver(observer) }
-        let prefix = root.standardizedFileURL.path + "/"
-        observer = NotificationCenter.default.addObserver(forName: .koreVaultWrote, object: nil, queue: .main) { note in
-            guard let url = note.object as? URL else { return }
-            let path = url.standardizedFileURL.path
-            guard path.hasPrefix(prefix) else { return }
-            let relative = String(path.dropFirst(prefix.count))
-            MainActor.assumeIsolated { noticed([relative], root: root) }
-        }
+        observer = Vault.onWrote(under: root) { path in noticed([path], root: root) }
     }
 
     /// New or changed assets, read a few seconds later so the note that
@@ -144,17 +137,13 @@ enum AssetOCR {
 
     /// An asset is read when a note shows it and no note that shows it is private.
     static func classify(_ assets: [String], notes: [(path: String, text: String)]) -> [String: Verdict] {
-        var verdicts: [String: Verdict] = [:]
-        for asset in assets {
+        let locked = FileMentions(in: notes.map(\.text).filter(NoteText.isPrivate(_:)))
+        func verdict(_ asset: String) -> Verdict {
+            if locked.names(asset) { return .privateNote }
             let name = (asset as NSString).lastPathComponent
-            var verdict = Verdict.unreferenced
-            for note in notes where note.text.contains(name) {
-                if NoteText.isPrivate(note.text) { verdict = .privateNote; break }
-                verdict = .send
-            }
-            verdicts[asset] = verdict
+            return notes.contains { $0.text.contains(name) } ? .send : .unreferenced
         }
-        return verdicts
+        return Dictionary(assets.map { ($0, verdict($0)) }, uniquingKeysWith: { $1 })
     }
 
     private static func noteTexts(_ root: URL) -> [(path: String, text: String)] {

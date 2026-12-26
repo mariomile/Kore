@@ -1,162 +1,184 @@
 import SwiftUI
 
-/// Settings > Appearance (Tauri's appearance-section.tsx): the theme style,
-/// the colour scheme, the accent and the text size, in one section. Every
-/// change shows at once, in every open window.
+/// Settings > Appearance: the theme, the accent, the window's style, how
+/// notes read and how the interface is sized. Every change shows at once, in
+/// every open window.
 struct AppearanceSettings: View {
     @AppStorage(MacAppearance.themeKey) private var theme = KoreTheme.system.rawValue
-    @AppStorage(MacAppearance.accentKey) private var accent = KoreAccent.indigo.rawValue
+    @AppStorage(MacAppearance.accentKey) private var accent = KoreAccent.gray.rawValue
     @AppStorage(MacAppearance.customAccentKey) private var customAccent = MacAppearance.customAccentDefault
-    @AppStorage(MacAppearance.textSizeKey) private var textSize = NoteTextSize.medium.rawValue
-    @AppStorage(MacGlass.key) private var glass = false
+    @AppStorage(MacLook.key) private var look = MacLook.standard
     @AppStorage(GlassIntensity.key) private var glassIntensity = GlassIntensity.regular.rawValue
-    @AppStorage(UITextSize.key) private var uiText = UITextSize.default.rawValue
-    @AppStorage(ChatTextSize.key) private var chatText = ChatTextSize.medium.rawValue
-    @AppStorage(UIDensity.key) private var density = UIDensity.default.rawValue
-    @AppStorage(UICorners.key) private var corners = UICorners.default.rawValue
-    @AppStorage(MacAppearance.hapticsKey) private var haptics = true
-
-    @Environment(MacSession.self) private var session
     @Environment(\.colorScheme) private var scheme
 
-    /// The scheme in use, for the style cards' pictures.
+    /// The theme in use, for the style cards' pictures.
     private var current: KoreTheme { KoreTheme(rawValue: theme) ?? .system }
     private var currentDark: Bool { current.isDark ?? (scheme == .dark) }
     private var previewTheme: KoreTheme { current == .system ? (currentDark ? .dark : .light) : current }
 
     var body: some View {
-        SettingsSection("Appearance") {
-            SettingsField("Theme", "Changes Kore’s surfaces and materials as one coherent style.") {
-                HStack(spacing: MacTokens.space3) {
-                    PreviewCard("Default", lit: !glass, action: { glass = false }) {
-                        SchemePreview(theme: previewTheme, dark: currentDark)
-                    }
-                    PreviewCard("Liquid Glass", lit: glass, action: { glass = true }) {
-                        SchemePreview(theme: previewTheme, dark: currentDark, glass: true)
-                    }
-                    // Two cards on a five-column rhythm: they keep the scheme cards' width.
-                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-                }
+        SettingsSection("Theme") {
+            SchemeCards(selected: theme) {
+                theme = $0.rawValue
+                MacAppearance.applyTheme()
             }
-            SettingsField("Color scheme", "System follows your Mac’s appearance.") {
-                SchemeCards(selected: theme) {
-                    theme = $0.rawValue
-                    MacAppearance.applyTheme()
-                }
+            .modifier(CardGridInset())
+        }
+        SettingsSection("Accent color") {
+            AccentDots(selected: accent) {
+                accent = $0.rawValue
+                MacAppearance.accentChanged()
             }
-            SettingsField("Accent color", "The highlight color for buttons, selection, and today’s date.") {
-                HStack(spacing: MacTokens.space3) {
-                    AccentGrid(selected: accent) {
-                        accent = $0.rawValue
+            if accent == KoreAccent.custom.rawValue {
+                LabeledRow("Your own color") {
+                    ColorPicker("Your own color", selection: Binding(get: {
+                        Color(nsColor: AccentMix.color(customAccent) ?? .systemIndigo)
+                    }, set: { picked in
+                        customAccent = AccentMix.hex(NSColor(picked))
                         MacAppearance.accentChanged()
+                    }), supportsOpacity: false)
+                    .labelsHidden()
+                }
+            }
+        }
+        SettingsSection("Style") {
+            HStack(spacing: MacTokens.space3) {
+                ForEach(MacLook.allCases) { style in
+                    PreviewCard(style.label, lit: look == style, action: { look = style }) {
+                        SchemePreview(theme: previewTheme, dark: currentDark, look: style)
                     }
-                    if accent == KoreAccent.custom.rawValue {
-                        // Tauri's colour well beside the swatches.
-                        ColorPicker("Custom accent color", selection: Binding(get: {
-                            Color(nsColor: AccentMix.color(customAccent) ?? .systemIndigo)
-                        }, set: { picked in
-                            customAccent = AccentMix.hex(NSColor(picked))
-                            MacAppearance.accentChanged()
-                        }), supportsOpacity: false)
-                        .labelsHidden()
-                        .help("Custom accent color")
-                    }
                 }
+                // Three cards on the theme's five columns: every card is as wide.
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+            }
+            .modifier(CardGridInset())
+            if look.isGlass {
+                SettingsChoice("Glass intensity", GlassIntensity.allCases, detail: "How much of the desktop shows through.",
+                               selected: $glassIntensity, label: \.label)
             }
         }
-        SettingsSection("Text and layout") {
-            LabeledRow("Interface text", "The sidebar, lists and menus.") {
-                SegmentedPicker(UITextSize.allCases, selected: Binding(get: { uiText }, set: {
-                    uiText = $0
-                    MacAppearance.scaleChanged()
-                }), label: \.label)
-            }
-            LabeledRow("Note text", "Prose in the editor; headings keep their steps above it.") {
-                SegmentedPicker(NoteTextSize.allCases, selected: Binding(get: { textSize }, set: {
-                    textSize = $0
-                    MacAppearance.changed()
-                }), label: \.label)
-            }
-            LabeledRow("Chat text", "Messages in Kore’s AI chat.") {
-                SegmentedPicker(ChatTextSize.allCases, selected: Binding(get: { chatText }, set: {
-                    chatText = $0
-                    MacAppearance.scaleChanged()
-                }), label: \.label)
-            }
-            LabeledRow("Density", "How tightly rows are packed in the sidebar.") {
-                SegmentedPicker(UIDensity.allCases, selected: Binding(get: { density }, set: {
-                    density = $0
-                    MacAppearance.scaleChanged()
-                }), label: \.label)
-            }
-            // Liquid Glass keeps the system's corners (Tauri hides Corners there too).
-            if !glass {
-                LabeledRow("Corners", "How round cards, rows and buttons are.") {
-                    SegmentedPicker(UICorners.allCases, selected: Binding(get: { corners }, set: {
-                        corners = $0
-                        MacAppearance.scaleChanged()
-                    }), label: \.label)
-                }
-            }
-            if glass {
-                LabeledRow("Glass intensity", "How much of the desktop shows through the sidebar and the window's ground.") {
-                    SegmentedPicker(GlassIntensity.allCases, selected: $glassIntensity, label: \.label)
-                }
-            }
-        }
-        SettingsSection("Window") {
-            SettingsSwitch("Tabs in sidebar", "Show open tabs as a list in the sidebar and drop the tab bar, so pages use the full height. With the sidebar collapsed the bar comes back.",
-                           isOn: Bindable(session).sidebarTabs)
-            SettingsSwitch("Haptic feedback", "Trackpad knocks when a switch flips, a task is done or a column snaps back. Needs a Force Touch trackpad.", isOn: $haptics)
-        }
+        NoteAppearanceSettings()
+        InterfaceSettings(look: look)
     }
 }
 
-/// Kore's sixteen accents as round swatches; the chosen one wears a ring.
-private struct AccentGrid: View {
+/// How a note reads: its size, face, spacing and measure.
+private struct NoteAppearanceSettings: View {
+    @AppStorage(MacAppearance.textSizeKey) private var textSize = NoteTextSize.medium.rawValue
+    @AppStorage(MacAppearance.noteFontKey) private var font = NoteFont.sans.rawValue
+    @AppStorage(MacAppearance.lineSpacingKey) private var spacing = LineSpacing.normal.rawValue
+    @AppStorage(MacAppearance.fullWidthKey) private var fullWidth = false
+
+    var body: some View {
+        SettingsSection("Notes") {
+            SettingsChoice("Text size", NoteTextSize.allCases, selected: $textSize, label: \.label)
+            LabeledRow("Font") {
+                SegmentedPicker(NoteFont.allCases, selected: $font, label: \.label,
+                                face: { Font(MacAppearance.noteFont(MacTokens.scaled(MacTokens.text2xs), family: $0)) })
+            }
+            SettingsChoice("Line spacing", LineSpacing.allCases, selected: $spacing, label: \.label)
+            SettingsSwitch("Full width", isOn: $fullWidth)
+        }
+        .onChange(of: textSize) { MacAppearance.changed() }
+        .onChange(of: font) { MacAppearance.changed() }
+        .onChange(of: spacing) { MacAppearance.changed() }
+        .onChange(of: fullWidth) { MacAppearance.changed() }
+    }
+}
+
+/// The app around the notes: text sizes, rows, corners, tabs and feedback.
+private struct InterfaceSettings: View {
+    let look: MacLook
+    @AppStorage(UITextSize.key) private var uiText = UITextSize.default.rawValue
+    @AppStorage(ChatTextSize.key) private var chatText = ChatTextSize.medium.rawValue
+    @AppStorage(UIDensity.key) private var density = UIDensity.default.rawValue
+    @AppStorage(UICorners.key) private var corners = UICorners.default.rawValue
+    @AppStorage(MacAppearance.hapticsKey) private var haptics = true
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        SettingsSection("Interface") {
+            SettingsChoice("Interface text", UITextSize.allCases, selected: $uiText, label: \.label)
+            SettingsChoice("Chat text", ChatTextSize.allCases, selected: $chatText, label: \.label)
+            SettingsChoice("Sidebar rows", UIDensity.allCases, selected: $density, label: \.label)
+            // Liquid Glass keeps the system's corners.
+            if !look.isGlass {
+                SettingsChoice("Corners", UICorners.allCases, detail: look == .flat ? "Panels stay square in Flat." : nil,
+                               selected: $corners, label: \.label)
+            }
+            SettingsSwitch("Tabs in the sidebar", "Open tabs become a list, and the tab bar goes away.", isOn: Bindable(session).sidebarTabs)
+            SettingsSwitch("Trackpad feedback", "A light tap when a switch flips or a task is done.", isOn: $haptics)
+        }
+        .onChange(of: uiText) { MacAppearance.scaleChanged() }
+        .onChange(of: chatText) { MacAppearance.scaleChanged() }
+        .onChange(of: density) { MacAppearance.scaleChanged() }
+        .onChange(of: corners) { MacAppearance.scaleChanged() }
+    }
+}
+
+/// Picture cards on a section's card.
+private struct CardGridInset: ViewModifier {
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, MacTokens.space3).padding(.top, MacTokens.space3).padding(.bottom, MacTokens.space2)
+    }
+}
+
+/// Kore's grey, the sixteen hues and the one picked by hand, as one row of dots.
+private struct AccentDots: View {
     let selected: String
     let pick: (KoreAccent) -> Void
 
     var body: some View {
-        // As many swatches as the pane fits, the rest on the next line: one
-        // fixed row was wider than a small window's pane and pushed the whole
-        // card past its frame.
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 28, maximum: 28), spacing: 12)], alignment: .leading, spacing: 10) {
+        // The dots share out the card's width: a fixed row pushed the whole
+        // sheet past a small window's frame.
+        HStack(spacing: 0) {
             ForEach(KoreAccent.allCases) { accent in
-                Swatch(accent: accent, lit: accent.rawValue == selected) { pick(accent) }
+                Dot(accent: accent, lit: accent.rawValue == selected) { pick(accent) }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, MacTokens.space3)
+        .padding(.vertical, 6)
     }
 
-    private struct Swatch: View {
+    private struct Dot: View {
         let accent: KoreAccent
         let lit: Bool
         let action: () -> Void
         @State private var hovering = false
 
+        private var name: String { accent == .custom ? "Your own color" : accent.label }
+
         var body: some View {
             Button(action: action) {
-                Circle()
-                    .fill(fill)
-                    .frame(width: 20, height: 20)
-                    .overlay { if lit { KoreIcon(name: "Check", size: 12).foregroundStyle(MacTokens.textOnAccent) } }
-                    .padding(3)
-                    .overlay(Circle().strokeBorder(lit ? accent.swatch : hovering ? MacTokens.textMuted.opacity(0.4) : .clear, lineWidth: 2))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Circle())
+                swatch
+                    .frame(width: 22, height: 22)
+                    .scaleEffect(hovering ? 1.12 : 1)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 32)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
-            .help(accent.label)
-            .accessibilityLabel(accent.label)
+            .help(name)
+            .accessibilityLabel(name)
             .accessibilityAddTraits(lit ? .isSelected : [])
-            .animation(MacTokens.snappy, value: lit)
+            .animation(MacTokens.snappy, value: hovering)
         }
 
-        /// Custom shows a colour wheel until it is picked, then its colour.
+        /// Grey is half black and half white, so a check would be lost on it:
+        /// picked, it wears a ring.
+        @ViewBuilder private var swatch: some View {
+            if accent == .gray {
+                GraySwatch()
+                    .decoration { Circle().inset(by: -3).strokeBorder(lit ? MacTokens.accent : .clear, lineWidth: 2) }
+            } else {
+                Circle().fill(fill)
+                    .overlay { if lit { KoreIcon(name: "Check", size: 14).foregroundStyle(MacTokens.textOnAccent) } }
+            }
+        }
+
+        /// Your own shows a colour wheel until it is picked, then its colour.
         private var fill: AnyShapeStyle {
             accent == .custom && !lit
                 ? AnyShapeStyle(AngularGradient(colors: [.red, .orange, .green, .blue, .purple, .red], center: .center))

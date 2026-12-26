@@ -157,8 +157,8 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("RET-22", "1) a|", "1) a\n|") { $0.ret() },
             EditorCase("RET-23", "## Plan|", "## Plan\n- |") { $0.ret() },
             EditorCase("RET-25", "## Pl|an", "## Pl\n|an") { $0.ret() },
-            // Pinned from the matrix text: the split leaves the text as a plain paragraph.
-            EditorCase("RET-26", "## |Plan", "## \n|Plan") { $0.ret() },
+            // The heading stays whole, an empty line above it.
+            EditorCase("RET-26", "## |Plan", "\n## |Plan") { $0.ret() },
             // Pinned from the matrix text: the empty heading turns into an empty paragraph.
             EditorCase("RET-27", "## |", "|") { $0.ret() },
             EditorCase("RET-28-h1", "# Plan|", "# Plan\n- |") { $0.ret() },

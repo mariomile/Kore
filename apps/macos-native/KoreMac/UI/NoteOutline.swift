@@ -1,29 +1,30 @@
 import SwiftUI
 
-/// The open note's headings as dashes in the page's right margin (Tauri's
-/// note-outline rail, Notion style): one dash per heading, shorter the
-/// deeper it sits. Pointing at them opens a card of the headings beside
-/// them; a click scrolls the note to one. Read off the main thread, so a
-/// long note opens at once. Nothing shows under two headings.
+/// The note's headings as dashes along the pane's right edge, centred on
+/// it (Tauri's note-outline rail, Notion style): one dash per heading,
+/// shorter the deeper it sits, the section being read darker. Pointing at
+/// them opens the card of every heading beside them, the current one in
+/// bold; a click scrolls the note to one. Read off the main thread, so a
+/// long note opens at once. A note without sections keeps its margin clean.
 struct NoteOutline: View {
     let path: String
     let text: String
     let title: String?
     @State private var headings: [Heading] = []
     @State private var open = false
-    /// A long book's hundreds of headings: the first dashes, every heading in the card.
-    private static let dashes = 24
+    /// The section being read: the last heading above the view's top third.
+    @State private var current = 0
 
     var body: some View {
         Group {
-            if headings.count >= 2 {
-                HStack(alignment: .top, spacing: MacTokens.space2) {
+            if !headings.isEmpty {
+                ZStack(alignment: .trailing) {
+                    dashList.opacity(open ? 0 : 1)
                     if open {
                         card.transition(.opacity.combined(with: .offset(x: 4)))
                     }
-                    dashList
                 }
-                .onHover { hovering in withAnimation(MacTokens.snappy) { open = hovering } }
+                .onPointer { hovering in withAnimation(MacTokens.snappy) { open = hovering } }
             }
         }
         .task(id: text) {
@@ -36,44 +37,63 @@ struct NoteOutline: View {
             }.value
             if found != headings { headings = found }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .koreReadingOffset)) { note in
+            // By value: a bridged path is a new object each time it is posted.
+            guard note.object as? String == path, let offset = note.userInfo?["offset"] as? Int else { return }
+            let now = Self.current(in: headings, reading: offset)
+            if now != current { current = now }
+        }
         .onChange(of: path) { open = false }
     }
 
     private var shallowest: Int { headings.map(\.level).min() ?? 1 }
+    private func depth(_ heading: Heading) -> Int { min(heading.level - shallowest, 3) }
 
     private var dashList: some View {
         VStack(alignment: .trailing, spacing: 7) {
-            ForEach(headings.prefix(Self.dashes), id: \.offset) { heading in
+            // As many dashes as fit the rail's height; the card lists them all.
+            ForEach(Array(headings.prefix(Self.dashesThatFit).enumerated()), id: \.element.offset) { index, heading in
                 Capsule()
-                    .fill(open ? MacTokens.textSecondary : MacTokens.textMuted.opacity(0.7))
-                    .frame(width: max(6, 16 - CGFloat(min(heading.level - shallowest, 3)) * 4), height: 2)
+                    .fill(index == current ? MacTokens.textMuted : MacTokens.borderStrong)
+                    .frame(width: 20 - CGFloat(depth(heading)) * 4, height: 2)
             }
         }
-        .padding(.vertical, MacTokens.space2)
-        .padding(.horizontal, MacTokens.space1)
+        .padding(.vertical, MacTokens.space3)
+        .padding(.horizontal, MacTokens.space2)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Outline, \(headings.count) headings")
+        .accessibilityLabel("Note outline, \(headings.count) headings")
+        .accessibilityAddTraits(.isButton)
     }
 
+    /// Tauri's 60vh: the rail and its card never run off a short window.
+    private static var maxHeight: CGFloat { max(160, (NSScreen.main?.visibleFrame.height ?? 900) * 0.6) }
+    /// A dash and its gap are 9 points: the rail stays inside that height.
+    private static var dashesThatFit: Int { max(1, Int((maxHeight - 2 * MacTokens.space3) / 9)) }
+
     private var card: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(headings, id: \.offset) { heading in
-                    OutlineRow(heading: heading, depth: min(heading.level - shallowest, 3), top: heading.level == shallowest) {
-                        NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["offset": heading.offset])
+        ScrollViewReader { proxy in
+            PageScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(headings.enumerated()), id: \.element.offset) { index, heading in
+                        OutlineRow(heading: heading, depth: depth(heading), current: index == current) {
+                            NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["offset": heading.offset])
+                            withAnimation(MacTokens.snappy) { open = false }
+                        }
+                        .id(heading.offset)
                     }
                 }
+                .padding(MacTokens.space1 + 2)
             }
-            .padding(MacTokens.space1)
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+            .onAppear { if headings.indices.contains(current) { proxy.scrollTo(headings[current].offset, anchor: .center) } }
         }
-        .scrollIndicators(.never)
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(width: 240)
-        .frame(maxHeight: 360)
+        .panelWidth(224)
+        .frame(maxHeight: Self.maxHeight)
         .fixedSize(horizontal: false, vertical: true)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surface))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surface))
+        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
     }
 }
@@ -81,15 +101,15 @@ struct NoteOutline: View {
 private struct OutlineRow: View {
     let heading: NoteOutline.Heading
     let depth: Int
-    let top: Bool
+    let current: Bool
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             Text(heading.title.isEmpty ? "Untitled heading" : heading.title)
-                .font(MacTokens.font(MacTokens.textXs, top ? .medium : .regular))
-                .foregroundStyle(top ? MacTokens.text : MacTokens.textSecondary)
+                .font(MacTokens.font(MacTokens.textXs, current ? .semibold : .regular))
+                .foregroundStyle(current ? MacTokens.text : MacTokens.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -101,7 +121,8 @@ private struct OutlineRow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
+        .accessibilityAddTraits(current ? .isSelected : [])
     }
 }
 
@@ -122,8 +143,21 @@ extension NoteOutline {
             defer { offset += line.utf16.count + 1 }
             if line.hasPrefix("```") { inFence.toggle(); continue }
             guard !inFence, line.hasPrefix("#"), let level = MacMarkdownStyler.headingLevel(String(line)) else { continue }
-            out.append(Heading(level: level, title: String(line.dropFirst(level + 1)), offset: offset))
+            // As a reader sees it: no `[[ ]]`, link syntax, marks or block id.
+            let words = String(line.dropFirst(level + 1)).replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
+            out.append(Heading(level: level, title: EmbedSyntax.plain(words), offset: offset))
         }
         return out
+    }
+
+    /// The section being read at `reading` (a character offset at the view's
+    /// top third): the last heading at or above it, the first otherwise.
+    nonisolated static func current(in headings: [Heading], reading: Int) -> Int {
+        var low = 0, high = headings.count - 1, found = 0
+        while low <= high {
+            let middle = (low + high) / 2
+            if headings[middle].offset <= reading { found = middle; low = middle + 1 } else { high = middle - 1 }
+        }
+        return found
     }
 }

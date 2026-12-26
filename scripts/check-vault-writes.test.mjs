@@ -19,3 +19,12 @@ test('a write in its turn, one elsewhere and a comment pass', () => {
   ].join('\n')
   assert.deepEqual(directWrites(source), [])
 })
+
+test('a change that never looks at what the file holds is found', () => {
+  const source = [
+    'try vault.change(note.path) { _ in source }',
+    'try vault.change(path) { onDisk in next(onDisk) }',
+    'try vault.change(path) { $0 == read ? source : nil }',
+  ].join('\n')
+  assert.deepEqual(directWrites(source), [1])
+})

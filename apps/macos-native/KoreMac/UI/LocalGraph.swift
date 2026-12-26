@@ -12,38 +12,42 @@ struct LocalGraphPage: View {
     @AppStorage("kore.mac.localGraph.tags") private var tags = false
     @State private var graph: LocalGraph?
     @State private var hovered: Int?
+    @State private var colors = GraphColors()
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
+        AboutNotePage(about: AboutNote(lead: "Around", path: path, in: store, count: graph?.count)) {
+            controls
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
-                .padding(.top, MacTokens.space3)
             map
                 .padding(MacTokens.space4)
         }
-        .task(id: "\(path)-\(depth)-\(tags)-\(store.revision)") {
+        .task(id: Source(path: path, depth: depth, tags: tags, revision: store.revision, noteTags: store.noteTags)) {
             let next = await LocalGraph.build(around: path, depth: depth, tags: tags, store: store)
-            if !Task.isCancelled { graph = next }
+            guard !Task.isCancelled else { return }
+            colors = GraphColors(noteTags: store.noteTags)
+            graph = next
         }
     }
 
-    /// The title on the corner's row, the controls under it: a split pane
-    /// is narrow, and one row cut every label short.
-    private var header: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            PageTitle(store.note(at: path)?.displayTitle ?? "Local graph",
-                      count: graph.map { "\($0.map.nodes.count) note\($0.map.nodes.count == 1 ? "" : "s")" + ($0.hidden > 0 ? " · +\($0.hidden) more" : "") })
-                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-            HStack(spacing: 2) {
-                ForEach([1, 2], id: \.self) { level in
-                    GraphControl(label: level == 1 ? "1 step" : "2 steps", on: depth == level) { depth = level }
-                }
-                GraphControl(label: "Tags", on: tags) { tags.toggle() }
-                Spacer(minLength: MacTokens.space2)
-                GraphControl(label: "Whole vault", on: false) { session.go(.graph) }
-            }
+    /// What the map is made of: the tags are read after the notes are listed.
+    private struct Source: Equatable {
+        let path: String, depth: Int, tags: Bool, revision: Int, noteTags: [String: [String]]
+    }
+
+    private var controls: some View {
+        HStack(spacing: MacTokens.space3) {
+            SegmentedPicker(Steps.allCases, selected: Binding(get: { String(depth) }, set: { depth = Int($0) ?? 1 })) { $0.label }
+            HeaderSwitch(title: "Tags", on: $tags)
+            Spacer(minLength: 0)
+            SettingsButton(title: "Whole vault", kind: .quiet) { session.go(.graph) }
         }
+    }
+
+    private enum Steps: String, CaseIterable, Identifiable {
+        case one = "1", two = "2"
+        var id: String { rawValue }
+        var label: String { self == .one ? "1 step" : "2 steps" }
     }
 
     @ViewBuilder private var map: some View {
@@ -55,16 +59,16 @@ struct LocalGraphPage: View {
                 GeometryReader { geo in
                     let place = { (p: CGPoint) -> CGPoint in Self.place(p, in: geo.size) }
                     Canvas { context, _ in
-                        GraphDrawing.draw(graph.map, in: &context, place: place, zoom: 1, hovered: hovered, query: "", labelsAll: true)
+                        GraphDrawing.draw(graph.map, in: &context, place: place, hovered: hovered, colors: colors)
                     }
                     .contentShape(Rectangle())
-                    .onContinuousHover { phase in
-                        if case .active(let at) = phase { hovered = GraphDrawing.nearest(graph.map, to: at, place: place) } else { hovered = nil }
+                    .onPointerMove { at in
+                        hovered = at.flatMap { GraphDrawing.nearest(graph.map, to: $0, place: place) }
                     }
                     .onTapGesture { at in
                         guard let i = GraphDrawing.nearest(graph.map, to: at, place: place) else { return }
                         let id = graph.map.nodes[i].path
-                        if id.hasPrefix("#") { session.go(.tag(String(id.dropFirst()))) } else { session.open(.note(id)) }
+                        if graph.map.nodes[i].isTag { session.go(.tag(String(id.dropFirst()))) } else { session.open(.note(id)) }
                     }
                 }
             }
@@ -81,34 +85,16 @@ struct LocalGraphPage: View {
     }
 }
 
-private struct GraphControl: View {
-    let label: String
-    let on: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Text(label)
-                .font(MacTokens.font(MacTokens.textXs, .medium))
-                .foregroundStyle(on || hovering ? MacTokens.text : MacTokens.textSecondary)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, MacTokens.space3)
-                .frame(height: 28)
-                .background(Capsule().fill(on ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
-    }
-}
-
 /// A note's neighbourhood: nodes by step from it, laid out off the main thread.
 struct LocalGraph: Sendable {
     var map: GraphMap
     /// Neighbours left out past the cap.
     var hidden: Int
+
+    /// "5 notes", the tags on the map left out of the count.
+    var count: String {
+        ContextSources.count(map.nodes.count { !$0.isTag }) + (hidden > 0 ? ", \(hidden) more not shown" : "")
+    }
 
     /// Nodes past this stay out, counted in "+N more".
     static let cap = 40
@@ -131,7 +117,7 @@ struct LocalGraph: Sendable {
                 let outgoing = await Task.detached(priority: .userInitiated) {
                     Array(vault.outgoingLinks(of: note.path))
                 }.value
-                let incoming = await store.backlinks(to: note).map(\.note.path)
+                let incoming = await store.linkSources(of: note)
                 for other in Set(outgoing + incoming) where other != note.path {
                     if step[other] == nil {
                         guard order.count < cap else { hidden += 1; continue }
@@ -149,7 +135,7 @@ struct LocalGraph: Sendable {
                 for tag in noteTags[note] ?? [] {
                     let id = "#" + tag
                     if step[id] == nil {
-                        guard order.count < cap else { hidden += 1; continue }
+                        guard order.count < cap else { continue }
                         step[id] = 1
                         order.append(id)
                     }

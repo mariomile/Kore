@@ -7,7 +7,7 @@ import Foundation
 /// `daily/YYYY-MM-DD.md`.
 /// Formats are moment's (`YYYY`, `MM`, `MMMM`, `Do`, `dddd`, `[text]`, `/`),
 /// as `parseDailyFormat`.
-struct DailyLayout: Sendable {
+struct DailyLayout: Equatable, Sendable {
     /// Where the folder and format came from, as Settings says it.
     enum Source: String, Sendable {
         case kore, obsidian, files, custom
@@ -28,6 +28,11 @@ struct DailyLayout: Sendable {
     private let parts: [Part]
     /// Reads a day back out of a path; its groups follow the parts with digits or names.
     private let pattern: UnitPattern
+
+    /// The parts and the pattern are made from the folder and the format.
+    static func == (one: DailyLayout, other: DailyLayout) -> Bool {
+        (one.folder, one.format, one.source) == (other.folder, other.format, other.source)
+    }
 
     private enum Part: Sendable {
         case literal(String), year

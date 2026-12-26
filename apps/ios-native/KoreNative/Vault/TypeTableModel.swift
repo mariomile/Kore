@@ -173,12 +173,20 @@ struct CivilDay: Equatable {
         (year, month, day) = (numbers[0], numbers[1], numbers[2])
     }
 
-    /// The day `date` falls on here.
-    init(_ date: Date) {
-        var calendar = Self.gregorian
-        calendar.timeZone = .current
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+    /// The day `date` falls on here. A day a note holds is always written from
+    /// this one: Foundation's ISO 8601 format alone names the day in Greenwich,
+    /// which in Rome is yesterday until one in the morning.
+    init(_ date: Date, in zone: TimeZone = .current) {
+        let parts = Self.calendar(in: zone).dateComponents([.year, .month, .day], from: date)
         (year, month, day) = (parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
+    }
+
+    /// As notes hold it, `YYYY-MM-DD`.
+    var stored: String { String(format: "%04d-%02d-%02d", year, month, day) }
+
+    /// When the day starts here: what a date picker or a formatter shows as this day.
+    func start(in zone: TimeZone = .current) -> Date? {
+        Self.calendar(in: zone).date(from: DateComponents(year: year, month: month, day: day))
     }
 
     /// Days since the first of January 1970. Years are counted from March, so
@@ -190,6 +198,12 @@ struct CivilDay: Equatable {
     }
 
     private static let gregorian = Calendar(identifier: .gregorian)
+
+    private static func calendar(in zone: TimeZone) -> Calendar {
+        var calendar = gregorian
+        calendar.timeZone = zone
+        return calendar
+    }
 
     private static func length(ofMonth month: Int, _ year: Int) -> Int {
         switch month {

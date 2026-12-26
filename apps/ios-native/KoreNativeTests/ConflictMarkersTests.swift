@@ -94,6 +94,18 @@ final class ConflictMarkersTests: XCTestCase {
                        marked.replacingOccurrences(of: "B\n", with: "B, later\n"))
     }
 
+    func testAConflictMarkerIsNoTitle() {
+        let sides = "<<<<<<< this device\n=======\nBring the tape.\n>>>>>>> other\n"
+        let bare = IndexedNote(path: "Trip plan.md", source: "Start.\n\n" + sides, layout: .standard)
+        XCTAssertEqual(bare.title, "Trip plan")
+        XCTAssertTrue(bare.hasConflict)
+        XCTAssertEqual(bare.headings.count, 0)
+        let written = sides.replacingOccurrences(of: "=======", with: "Bring the map.\n=======")
+        XCTAssertEqual(IndexedNote(path: "Trip plan.md", source: written, layout: .standard).title, "Trip plan")
+        XCTAssertEqual(IndexedNote(path: "Trip plan.md", source: sides + "\n# Winter\n", layout: .standard).title, "Winter")
+        XCTAssertEqual(IndexedNote(path: "a.md", source: "Winter\n======\n", layout: .standard).title, "Winter")
+    }
+
     func testAnAnswerAndItsUndoOnTheFile() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

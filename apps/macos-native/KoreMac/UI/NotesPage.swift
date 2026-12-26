@@ -1,11 +1,9 @@
 import AppKit
-import ImageIO
 import SwiftUI
 
-/// All notes, a folder, a type or a tag: Tauri's notes table
-/// (all-notes/all-notes-table.tsx). A toolbar, then Subject, Snippet, Types
-/// and Updated as columns under a hairline, newest first; a click on a row
-/// opens it. Cards are the other layout.
+/// All notes, a folder, a type or a tag. A toolbar, then one line a note,
+/// newest first in groups of days; a click on a row opens it. Cards are the
+/// other layout.
 struct NotesPage: View {
     enum Scope: Hashable {
         case all
@@ -21,13 +19,17 @@ struct NotesPage: View {
     @AppStorage("kore.mac.notesSort") private var sort = "updated"
     @State private var tagged: [NoteSummary]
     @State private var filter = ""
+    /// The index's last answer, which joins the titles a moment later.
+    @State private var bodies = BodyMatches()
     /// All notes' Show pill (show-menu.tsx): everything, notes, no type, a
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
     /// Folders whose page also lists their subfolders' notes, one per line
-    /// (the iPhone's key; folder-settings-menu.tsx "Include subfolders").
+    /// (the iPhone's key; folder-settings-menu.tsx).
     @AppStorage("kore.folder.withSubfolders") private var withSubfolders = ""
     @State private var files: [VaultFile]
+    /// The vault's files were listed once.
+    @State private var filesRead: Bool
 
     init(scope: Scope) {
         self.scope = scope
@@ -36,6 +38,7 @@ struct NotesPage: View {
         let kept = Self.kept[scope]
         _tagged = State(initialValue: kept?.tagged ?? [])
         _files = State(initialValue: kept?.allFiles ?? [])
+        _filesRead = State(initialValue: kept != nil)
     }
 
     /// Only unfiltered results are shared. Two panes can search the same
@@ -49,20 +52,27 @@ struct NotesPage: View {
         struct Key: Equatable {
             let scope: Scope, show: String, filter: String, sort: String
             let store: ObjectIdentifier, notes: Int, revision: Int, tags: Int
-            let files: [VaultFile], tagged: Int, below: Bool
+            let files: [VaultFile], tagged: Int, below: Bool, said: [String: String]
+            /// "Today" is another day tomorrow.
+            let types: [NoteType], day: Date
         }
         var key: Key?
         var tagged: [NoteSummary] = []
         var allFiles: [VaultFile] = []
         var notes: [NoteSummary] = []
         var files: [VaultFile] = []
+        /// The notes and files as one sorted stream: what the cards show.
+        var cards: [CardItem] = []
         var subfolders: [String] = []
+        /// The list layout's rows.
+        var rows: [NotesRowTable.Entry] = []
     }
 
     private var current: Listing {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
                               store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.revision,
-                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }())
+                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }(), said: said,
+                              types: store.types, day: Calendar.current.startOfDay(for: .now))
         let listing = filter.isEmpty ? (Self.kept[scope] ?? Listing()) : filtered
         if listing.key != key {
             if filter.isEmpty { Self.kept[scope] = listing }
@@ -71,12 +81,15 @@ struct NotesPage: View {
             listing.key = key
             listing.notes = listedNotes
             listing.files = listedFiles
+            listing.cards = CardItem.merged(listing.notes, listing.files, by: sort == "title" ? .title : .newest)
             listing.subfolders = listedSubfolders
+            listing.rows = rows(of: listing)
         }
         return listing
     }
     private var notes: [NoteSummary] { current.notes }
-    private var folderFiles: [VaultFile] { current.files }
+    private var shownFiles: [VaultFile] { current.files }
+    private var cards: [CardItem] { current.cards }
     private var subfolderList: [String] { current.subfolders }
 
     var body: some View {
@@ -86,17 +99,25 @@ struct NotesPage: View {
                 .clipped()
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
-                .frame(height: 56)
-            if notes.isEmpty && subfolderList.isEmpty && folderFiles.isEmpty && store.loaded {
+                .frame(height: MacTokens.pageBar)
+            if notes.isEmpty && subfolderList.isEmpty && shownFiles.isEmpty && store.loaded {
                 EmptyState(icon: "Notes", title: "No notes here yet", detail: "Notes you write in this place show up here.")
                 Spacer()
             } else if layout == "cards" {
                 // Tauri's grid: cards one step above the sunken ground, dealt
                 // into columns so each is as tall as what it shows.
-                ScrollView {
+                PageScroll {
                     VStack(alignment: .leading, spacing: MacTokens.space4) {
                         if case .folder(let folder) = scope { subfolders(of: folder) }
-                        CardColumns(items: FolderCardItem.all(notes, folderFiles)) { $0.card }
+                        // Notes and files come in together, not one after the other.
+                        if filesRead {
+                            CardColumns(items: cards, content: { $0 }) { item in
+                                switch item {
+                                case .note(let note): NoteCard(note: note)
+                                case .file(let file): FileCard(file: file)
+                                }
+                            }
+                        }
                     }
                     .padding(.leading, NotesTable.inset)
                     .padding(.trailing, MacTokens.space6)
@@ -104,7 +125,7 @@ struct NotesPage: View {
                     .padding(.bottom, MacTokens.space10)
                 }
             } else {
-                NotesTable(notes: notes, folders: subfolderList)
+                NotesTable(entries: current.rows)
             }
         }
         // Cards sit one step above a sunken ground, the toolbar on it too,
@@ -116,13 +137,52 @@ struct NotesPage: View {
                 guard !Task.isCancelled else { return }
                 tagged = found
             }
-            if scope == .all || { if case .folder = scope { true } else { false } }() {
-                let vault = store.vault
-                let found = await Task.detached(priority: .userInitiated) { vault.files() }.value
-                guard !Task.isCancelled else { return }
-                files = found
-            }
+            await loadFiles()
         }
+        .task(id: BodyFilter(scope: scope, text: filterText, notes: store.notesVersion)) { await readBodies() }
+        // Files moved or removed here, or brought by a sync.
+        .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk).receive(on: RunLoop.main)) { _ in
+            Task { await loadFiles() }
+        }
+    }
+
+    /// What the text search answers for: asked again when a note changes.
+    private struct BodyFilter: Equatable {
+        let scope: Scope, text: String, notes: Int
+    }
+
+    /// The notes whose text says `text`, with the words they say it in.
+    private struct BodyMatches: Equatable {
+        var text = "", words: [String: String] = [:]
+    }
+
+    private var filterText: String { filter.trimmingCharacters(in: .whitespaces) }
+
+    /// The answer stands while its words are typed on; any other filter starts without it.
+    private var said: [String: String] { filterText.hasPrefix(bodies.text) ? bodies.words : [:] }
+
+    private func readBodies() async {
+        // One letter starts a word in nearly every note.
+        guard case .folder(let folder) = scope, filterText.count > 1 else {
+            if bodies != BodyMatches() { bodies = BodyMatches() }
+            return
+        }
+        let text = filterText
+        let found = await store.words(saying: text, under: folder)
+        guard !Task.isCancelled else { return }
+        bodies = BodyMatches(text: text, words: found)
+    }
+
+    private func loadFiles() async {
+        switch scope {
+        case .all, .folder: break
+        case .type, .tag: return filesRead = true
+        }
+        let vault = store.vault
+        let found = await Task.detached(priority: .userInitiated) { vault.files() }.value
+        guard !Task.isCancelled else { return }
+        files = found
+        filesRead = true
     }
 
     @ViewBuilder private var toolbar: some View {
@@ -130,21 +190,20 @@ struct NotesPage: View {
             if case .folder = scope {
                 FilterField(text: $filter)
             } else {
-                PageTitle(title, count: "\(notes.count) note\(notes.count == 1 ? "" : "s")")
+                PageTitle(title, count: (notes.count + shownFiles.count).formatted())
                     .padding(.trailing, MacTokens.space2)
             }
             SortMenu(sort: $sort)
-            Spacer(minLength: MacTokens.space2)
             if scope == .all { ShowMenu(show: $show, files: files) }
+            Spacer(minLength: MacTokens.space2)
             LayoutToggle(layout: $layout)
             if case .folder(let folder) = scope, !folder.isEmpty {
                 Menu {
                     Toggle(isOn: Binding(get: { includes(folder) }, set: { setIncludes(folder, $0) })) {
-                        Text("Include subfolders")
-                        Text("Also list the notes inside them")
+                        Text("Show notes in subfolders")
                     }
                 } label: {
-                    KoreIcon(name: "Settings", size: 16).foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28)
+                    KoreIcon(name: "Settings", size: 16, spoken: "Folder settings").foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28)
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .iconHelp("Folder settings")
@@ -172,7 +231,7 @@ struct NotesPage: View {
 
     private var title: String {
         switch scope {
-        case .all: "Notes"
+        case .all: "All notes"
         case .folder(let f): (f as NSString).lastPathComponent
         case .type(let key): store.type(key)?.name ?? key
         case .tag(let tag): "#" + tag
@@ -184,168 +243,161 @@ struct NotesPage: View {
         // Tauri's All notes is every non-daily note, and the vault's files.
         case .all: shown
         case .folder(let folder):
-            includes(folder) ? store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") } : store.notes.filter { $0.folder == folder }
+            includes(folder) ? store.filed.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") } : store.filed.filter { $0.folder == folder }
         case .type(let key): store.notes(ofType: key)
         case .tag: tagged
         }
     }
 
+    /// The kind of file the Show pill asks for alone.
+    private var shownKind: VaultFile.Kind? {
+        show.hasPrefix(ShowMenu.filePrefix) ? VaultFile.Kind(rawValue: String(show.dropFirst(ShowMenu.filePrefix.count))) : nil
+    }
+
     /// All notes through the Show pill.
     private var shown: [NoteSummary] {
         let notes = store.notes
-        let asRows = { (files: [VaultFile]) in
-            files.map { NoteSummary(path: $0.path, title: $0.name, preview: "", modified: $0.modified, folder: $0.folder) }
-        }
         switch show {
-        case ShowMenu.notes: return notes
         case ShowMenu.noType: return notes.filter { store.types(of: $0.path).isEmpty }
         case let value where value.hasPrefix(ShowMenu.typePrefix):
             let key = String(value.dropFirst(ShowMenu.typePrefix.count))
             return notes.filter { store.noteTags[$0.path]?.contains(key) == true }
-        case let value where value.hasPrefix(ShowMenu.filePrefix):
-            let kind = String(value.dropFirst(ShowMenu.filePrefix.count))
-            return asRows(files.filter { $0.kind.rawValue == kind })
-        default: return notes + asRows(files)
+        case let value where value == ShowMenu.files || value.hasPrefix(ShowMenu.filePrefix): return []
+        default: return notes
+        }
+    }
+
+    /// The list layout's rows: a folder's subfolders, then the notes in
+    /// groups of days, or in one run when they are sorted by title. The files
+    /// among the notes are rows of their own.
+    private func rows(of listing: Listing) -> [NotesRowTable.Entry] {
+        let summaries = listing.subfolders.isEmpty ? [:] : FolderSummaries.of(store)
+        let folders = listing.subfolders.map { NotesRowTable.Entry.folder($0, count: summaries[$0]?.count ?? 0) }
+        let listed = listing.files.isEmpty ? listing.notes : listing.cards.map(Self.row)
+        let types = Dictionary(store.types.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        let noteTags = store.noteTags
+        func entry(_ note: NoteSummary, timed: Bool) -> NotesRowTable.Entry {
+            .note(note, type: noteTags[note.path]?.lazy.compactMap { types[$0] }.first, timed: timed)
+        }
+        guard sort != "title" else { return folders + listed.map { entry($0, timed: false) } }
+        return folders + DayGroups.of(listed, date: \.modified).flatMap { group -> [NotesRowTable.Entry] in
+            // The label says the day, so a row under Yesterday says the hour.
+            let timed = group.label == DayGroups.yesterday
+            return [.label(group.label)] + group.items.map { entry($0, timed: timed) }
+        }
+    }
+
+    private static func row(_ card: CardItem) -> NoteSummary {
+        switch card {
+        case .note(let note): note
+        case .file(let file): NoteSummary(path: file.path, title: file.name, preview: "", modified: file.modified, folder: file.folder)
         }
     }
 
     private var listedNotes: [NoteSummary] {
-        let q = filter.trimmingCharacters(in: .whitespaces)
-        let list = q.isEmpty ? scoped : scoped.filter { $0.matches(q) }
-        if sort == "title" { return list.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending } }
+        let text = filterText, said = self.said
+        let list = text.isEmpty ? scoped : scoped.compactMap { note in
+            guard let words = said[note.path] else { return note.matches(text) ? note : nil }
+            var note = note
+            note.preview = words
+            return note
+        }
+        if sort == "title" { return list.sortedByTitle() }
         return list.sorted { $0.modified > $1.modified }
     }
 
-    /// A folder's own files (a base, a PDF, a page), as cards after its notes.
+    /// The files the page shows: a folder's own (a base, a PDF, a page), or
+    /// on All notes the kinds the Show pill asks for.
     private var listedFiles: [VaultFile] {
-        guard case .folder(let folder) = scope else { return [] }
-        let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
-        return files.filter { $0.folder == folder && (q.isEmpty || $0.name.lowercased().contains(q)) }
+        let found: [VaultFile]
+        switch scope {
+        case .folder(let folder):
+            let text = filterText
+            found = files.filter { $0.folder == folder && (text.isEmpty || $0.name.localizedStandardContains(text)) }
+        case .all where show == ShowMenu.everything || show == ShowMenu.files: found = files
+        case .all: found = shownKind.map { kind in files.filter { $0.kind == kind } } ?? []
+        case .type, .tag: found = []
+        }
+        // `files` comes newest first.
+        return sort == "title" ? found.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending } : found
     }
 
     private var listedSubfolders: [String] {
-        if case .folder(let folder) = scope { return MacFolderTree.index(store.notes)[folder] ?? [] }
+        if case .folder(let folder) = scope { return SidebarLists.of(store).folders[folder] ?? [] }
         return []
     }
 
     @ViewBuilder private func subfolders(of folder: String) -> some View {
         let children = subfolderList
         if !children.isEmpty {
-            let tree = MacFolderTree.index(store.notes)
+            let tree = SidebarLists.of(store).folders, summaries = FolderSummaries.of(store)
             // Tauri's card section: folders as folders, 13rem and up.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 208), spacing: MacTokens.space4)], alignment: .leading, spacing: MacTokens.space4) {
                 ForEach(children, id: \.self) { child in
-                    FolderCard(folder: child, notes: store.notes.filter { $0.folder == child || $0.folder.hasPrefix(child + "/") },
-                               subfolders: tree[child]?.count ?? 0)
+                    FolderCard(folder: child, summary: summaries[child] ?? FolderSummary(), subfolders: tree[child]?.count ?? 0)
+                        .takesNotes(into: child, radius: MacTokens.radiusXl)
                 }
             }
         }
     }
 }
 
-/// The notes as Tauri's table: a sticky header over hairline-free rows.
+/// The notes as lines: no column titles, no lines between them.
 struct NotesTable: View {
-    let notes: [NoteSummary]
-    var folders: [String] = []
+    let entries: [NotesRowTable.Entry]
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @Environment(\.openWindow) private var openWindow
 
-    /// The table's gutter (`pl-12`), where a row's select dot sits.
     /// Page content sits 32 from both page edges (design system §11).
     static let inset: CGFloat = MacTokens.pageGutter
     static let trailing: CGFloat = MacTokens.pageGutter
 
     var body: some View {
         // Resizing changes column widths, not the table's backing data.
-        let entries = folders.map { folder in
-            NotesRowTable.Entry.folder(folder, count: store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
-        } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
-        return GeometryReader { geo in
-            table(NotesGrid(width: geo.size.width), entries: entries)
-        }
-    }
-
-    private func table(_ grid: NotesGrid, entries: [NotesRowTable.Entry]) -> some View {
-        VStack(spacing: 0) {
-            NotesTable.columns(subject: Text("Subject"), snippet: Text("Snippet"), types: Text("Type"), updated: Text("Updated"))
-                .font(MacTokens.meta)
-                .foregroundStyle(MacTokens.textSecondary)
-                .padding(.vertical, MacTokens.space2)
-            NotesRowTable(entries: entries, grid: grid, bottomInset: MacTokens.space6,
+        GeometryReader { geo in
+            NotesRowTable(entries: entries, grid: NotesGrid(width: geo.size.width), bottomInset: MacTokens.space6,
                           open: { [session] in session.openPath($0) },
                           openFolder: { [session] in session.go(.folder($0)) },
                           menu: { [session, store, openWindow] note in
-                              NSMenu(NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
+                              NSMenu(MenuAction.note(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
                           })
         }
-        .environment(\.notesGrid, grid)
-    }
-
-    /// The grid every row follows (`ALL_NOTES_GRID`).
-    static func columns<A: View, B: View, C: View, D: View>(subject: A, snippet: B, types: C, updated: D) -> some View {
-        GridRow(subject: subject, snippet: snippet, types: types, updated: updated)
     }
 }
 
-/// Tauri's `grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,11rem)_6rem]`
-/// with `gap-4`: subject and types grow to their caps (240 and 176), and the
-/// snippet takes what is left, so a narrow page keeps titles readable and
-/// drops the snippet first.
+/// A row's columns with 16 between them: the title behind its icon grows to
+/// its cap, the type and the date keep their widths, and the opening sentence
+/// takes what is left, so a narrow page keeps titles readable and drops the
+/// sentence first.
 struct NotesGrid: Equatable {
-    var subject: CGFloat = 240
+    var subject: CGFloat = 264
     var snippet: CGFloat = 0
-    var types: CGFloat = 176
+    var types: CGFloat = 96
     var updated: CGFloat = 96
     static let gap: CGFloat = 16
 
     init() {}
     init(width: CGFloat) {
         let available = max(0, width - NotesTable.inset - NotesTable.trailing)
-        // Keep a readable subject before admitting a date, tags or snippet.
+        // A readable title first, then the date, the type and the sentence.
+        // The sentence takes what is left once the title has its 200 to 264
+        // and the type its 96: at a 1000 pt window it reads whole, not as 18
+        // characters (UX audit A12).
         subject = available
         types = 0
         guard available >= 144 + NotesGrid.gap + updated else { updated = 0; return }
         subject -= updated + NotesGrid.gap
         guard subject >= 180 + NotesGrid.gap + 88 else { return }
-        types = min((subject - NotesGrid.gap) / 3, 176)
+        types = min((subject - NotesGrid.gap) / 4, 96)
         subject -= types + NotesGrid.gap
-        if subject >= 240 + NotesGrid.gap + 80 {
-            snippet = subject - 240 - NotesGrid.gap
-            subject = 240
-        }
+        guard subject >= 200 + NotesGrid.gap + 120 else { return }
+        let kept = max(200, min(264, subject * 0.4))
+        snippet = subject - kept - NotesGrid.gap
+        subject = kept
     }
 }
 
-private struct NotesGridKey: EnvironmentKey { static let defaultValue = NotesGrid() }
-extension EnvironmentValues {
-    var notesGrid: NotesGrid {
-        get { self[NotesGridKey.self] }
-        set { self[NotesGridKey.self] = newValue }
-    }
-}
-
-private struct GridRow<A: View, B: View, C: View, D: View>: View {
-    let subject: A, snippet: B, types: C, updated: D
-    @Environment(\.notesGrid) private var grid
-
-    var body: some View {
-        HStack(spacing: NotesGrid.gap) {
-            // Subject and snippet may give way (a legacy scroller narrows
-            // the rows a little), so rows stay on the header's left edge.
-            subject.frame(minWidth: 0, maxWidth: grid.subject, alignment: .leading).layoutPriority(1)
-            if grid.snippet > 0 { snippet.frame(width: grid.snippet, alignment: .leading).clipped() }
-            if grid.types > 0 { types.frame(width: grid.types, alignment: .trailing) }
-            if grid.updated > 0 { updated.frame(width: grid.updated, alignment: .trailing) }
-        }
-        .lineLimit(1)
-        .padding(.leading, NotesTable.inset)
-        .padding(.trailing, NotesTable.trailing)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// One note in the table (all-notes-row.tsx).
 /// A note's tags as Kore's option chips (tags/tag-chips.tsx): two at most,
 /// the rest folded into a count, each in its hashed colour.
 struct TagChips: View {
@@ -353,6 +405,8 @@ struct TagChips: View {
     var max = 2
     /// A type column's chips: neutral tone, never a colour (§11 type chips).
     var neutral = false
+    /// A × stands over the chip's end.
+    var removing = false
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -362,6 +416,7 @@ struct TagChips: View {
                     .font(MacTokens.meta)
                     .foregroundStyle(neutral ? MacTokens.textSecondary : MacTokens.optionInk(color))
                     .lineLimit(1)
+                    .chipEnd(fading: removing)
                     .padding(.horizontal, MacTokens.space2)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(neutral ? MacTokens.surfaceHover : MacTokens.optionWash(color)))
@@ -404,7 +459,7 @@ struct SortMenu: View {
 
 /// All notes' one Show pill (show-menu.tsx): one choice, one list.
 struct ShowMenu: View {
-    static let everything = "everything", notes = "notes", noType = "no-type"
+    static let everything = "everything", notes = "notes", files = "files", noType = "no-type"
     static let typePrefix = "type:", filePrefix = "file:"
     @Binding var show: String
     let files: [VaultFile]
@@ -414,23 +469,23 @@ struct ShowMenu: View {
         let kinds = VaultFile.Kind.allCases.filter { kind in files.contains { $0.kind == kind } }
         Menu {
             Picker("Show", selection: $show) {
-                Label("Everything", image: KoreIcon.asset("Layers", size: 16)).tag(Self.everything)
-                Label("Notes", image: KoreIcon.asset("Note", size: 16)).tag(Self.notes)
-                Label("No type", image: KoreIcon.asset("Circle", size: 16)).tag(Self.noType)
+                Label("Everything", image: KoreIcon.asset("Layers", size: 16)).menuIcon().tag(Self.everything)
+                Label("Notes", image: KoreIcon.asset("Note", size: 16)).menuIcon().tag(Self.notes)
+                Label("Files", image: KoreIcon.asset("Paperclip", size: 16)).menuIcon().tag(Self.files)
             }
             .pickerStyle(.inline)
-            if !store.types.isEmpty {
-                Picker("Types", selection: $show) {
-                    ForEach(store.types, id: \.key) { type in
-                        Text(type.name).badge(store.noteCount(ofType: type.key)).tag(Self.typePrefix + type.key)
-                    }
+            .labelsHidden()
+            Picker("Types", selection: $show) {
+                ForEach(store.types, id: \.key) { type in
+                    label(of: type).badge(store.noteCount(ofType: type.key)).tag(Self.typePrefix + type.key)
                 }
-                .pickerStyle(.inline)
+                Label("No type", image: KoreIcon.asset("Note", size: 16)).menuIcon().badge(store.noteCount(ofType: "")).tag(Self.noType)
             }
+            .pickerStyle(.inline)
             if !kinds.isEmpty {
-                Picker("Files", selection: $show) {
+                Picker("Files of one kind", selection: $show) {
                     ForEach(kinds) { kind in
-                        Label(kind.title, image: KoreIcon.asset(kind.icon, size: 16)).tag(Self.filePrefix + kind.rawValue)
+                        Label(kind.title, image: KoreIcon.asset(kind.icon, size: 16)).menuIcon().tag(Self.filePrefix + kind.rawValue)
                     }
                 }
                 .pickerStyle(.inline)
@@ -453,257 +508,20 @@ struct ShowMenu: View {
         .help("Show")
     }
 
+    @ViewBuilder private func label(of type: NoteType) -> some View {
+        if let glyph = type.glyph { Text("\(glyph)  \(type.name)") } else { Label(type.name, image: KoreIcon.asset(type.symbol ?? "Note", size: 16)).menuIcon() }
+    }
+
     private var label: String {
         switch show {
         case Self.notes: return "Notes"
+        case Self.files: return "Files"
         case Self.noType: return "No type"
         case let value where value.hasPrefix(Self.typePrefix):
-            return store.type(String(value.dropFirst(Self.typePrefix.count)))?.name ?? "Show"
+            return store.type(String(value.dropFirst(Self.typePrefix.count)))?.name ?? "Everything"
         case let value where value.hasPrefix(Self.filePrefix):
-            return VaultFile.Kind(rawValue: String(value.dropFirst(Self.filePrefix.count)))?.title ?? "Show"
-        default: return "Show"
-        }
-    }
-}
-
-/// A note as a card: title and a few lines of its text, on the surface ramp.
-/// A typed note's card carries its property chips under the title
-/// (all-notes-grid.tsx `CardPropertyChips`).
-struct NoteCard<Chips: View>: View {
-    let note: NoteSummary
-    @ViewBuilder var chips: Chips
-    @Environment(MacSession.self) private var session
-    @Environment(VaultStore.self) private var store
-    @State private var hovering = false
-
-    var body: some View {
-        Button { session.openPath(note.path) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: MacTokens.space2) {
-                    Text(note.displayTitle)
-                        .font(MacTokens.font(MacTokens.textSm, .semibold))
-                        .foregroundStyle(MacTokens.text)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if note.pinned {
-                        KoreIcon(name: "Pin", size: 12).foregroundStyle(MacTokens.textMuted).padding(.top, 2)
-                    }
-                }
-                chips
-                if !note.preview.isEmpty {
-                    Text(note.preview)
-                        .font(MacTokens.font(MacTokens.textXs))
-                        .foregroundStyle(MacTokens.textSecondary)
-                        .lineSpacing(2)
-                        .lineLimit(8)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 10)
-                }
-                HStack(spacing: 6) {
-                    TagChips(tags: store.noteTags[note.path] ?? [])
-                    Spacer(minLength: 0)
-                    Text(RelativeDay.recency(note.modified))
-                        .font(MacTokens.font(MacTokens.text2xs))
-                        .monospacedDigit()
-                        .foregroundStyle(MacTokens.textMuted)
-                }
-                .padding(.top, 14)
-            }
-            .padding(MacTokens.space4)
-            .modifier(GridCardSurface(hovering: hovering))
-        }
-        .buttonStyle(KorePress(scale: 0.99))
-        .onHover { hovering = $0 }
-        .contextMenu { NoteMenu(note: note) }
-        .accessibilityIdentifier("note.card")
-    }
-}
-
-extension NoteCard where Chips == EmptyView {
-    init(note: NoteSummary) { self.init(note: note) { EmptyView() } }
-}
-
-/// Chips that wrap onto the next line instead of widening the card
-/// (Tauri's `flex flex-wrap gap-1.5`).
-struct ChipFlow: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        let rows = Self.rows(subviews, width: width, spacing: spacing)
-        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1))
-        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in Self.rows(subviews, width: bounds.width, spacing: spacing) {
-            var x = bounds.minX
-            for index in row.items {
-                let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
-                x += min(size.width, bounds.width) + spacing
-            }
-            y += row.height + spacing
-        }
-    }
-
-    /// Subviews in rows no wider than `width`; one wider than the row gets
-    /// a row of its own and is offered the row's width (a text truncates).
-    static func rows(_ subviews: Subviews, width: CGFloat, spacing: CGFloat) -> [(items: [Int], width: CGFloat, height: CGFloat)] {
-        var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = []
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
-            let w = min(size.width, width)
-            if let last = rows.last, !last.items.isEmpty, last.width + spacing + w <= width {
-                rows[rows.count - 1] = (last.items + [index], last.width + spacing + w, max(last.height, size.height))
-            } else {
-                rows.append(([index], w, size.height))
-            }
-        }
-        return rows
-    }
-}
-
-/// A grid card's surface (grid-card-classes.ts): the page's surface one
-/// step above the sunken ground, no border, a soft shadow that lifts a tier
-/// on hover.
-struct GridCardSurface: ViewModifier {
-    let hovering: Bool
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        // minWidth 0: a card is its column's width whatever it holds; what
-        // won't fit is clipped by the card, never widens it past the column.
-        content
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-            .background(shape.fill(MacTokens.surface)
-                .shadow(color: .black.opacity(hovering ? 0.1 : 0.05), radius: hovering ? 8 : 1.5, y: hovering ? 4 : 1))
-            .clipShape(shape)
-            .contentShape(shape)
-            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.15), value: hovering)
-    }
-}
-
-/// A file in a folder's grid (folder-files.tsx FileCard): its picture or its
-/// kind's glyph on a 16:10 cover, the name, then its kind and size.
-struct FileCard: View {
-    let file: VaultFile
-    @Environment(MacSession.self) private var session
-    @Environment(VaultStore.self) private var store
-    @State private var hovering = false
-    @State private var picture: NSImage?
-
-    private var name: String {
-        switch file.kind {
-        case .base: BaseFile.displayName(file.path)
-        case .canvas: CanvasDocument.displayName(file.path)
-        default: file.name
-        }
-    }
-
-    private var kindLabel: String {
-        switch file.kind {
-        case .base: "Base"
-        case .canvas: "Canvas"
-        default: (file.path as NSString).pathExtension.isEmpty ? "File" : (file.path as NSString).pathExtension.uppercased()
-        }
-    }
-
-    var body: some View {
-        Button { session.openPath(file.path) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Rectangle()
-                    .fill(picture == nil ? Color.clear : MacTokens.surfaceHover)
-                    .aspectRatio(16 / 10, contentMode: .fit)
-                    .overlay {
-                        if let picture {
-                            Image(nsImage: picture).resizable().scaledToFill()
-                        } else {
-                            KoreIcon(name: file.kind.icon, size: 40).foregroundStyle(MacTokens.textMuted)
-                        }
-                    }
-                    .clipped()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text).lineLimit(1)
-                    Text("\(kindLabel) · \(ByteCountFormatter.string(fromByteCount: Int64(file.bytes), countStyle: .file))")
-                        .font(MacTokens.font(MacTokens.text2xs)).monospacedDigit().foregroundStyle(MacTokens.textSecondary)
-                }
-                .padding(.horizontal, MacTokens.space4)
-                .padding(.vertical, MacTokens.space3)
-            }
-            .modifier(GridCardSurface(hovering: hovering))
-        }
-        .buttonStyle(KorePress(scale: 0.99))
-        .onHover { hovering = $0 }
-        .task(id: file) {
-            picture = nil
-            guard file.kind == .image else { return }
-            let url = store.vault.url(for: file.path)
-            let thumb = await CardThumbnails.shared.image(url, file: file)
-            guard !Task.isCancelled else { return }
-            picture = thumb.map { NSImage(cgImage: $0, size: .zero) }
-        }
-    }
-}
-
-/// One decode at a time across panes. A card scrolled out of view while
-/// queued drops its request before opening the file.
-private actor CardThumbnails {
-    static let shared = CardThumbnails()
-    private let cache = NSCache<NSString, CGImage>()
-
-    private init() { cache.totalCostLimit = 32 * 1024 * 1024 }
-
-    func image(_ url: URL, file: VaultFile) -> CGImage? {
-        guard !Task.isCancelled else { return nil }
-        let key = "\(file.modified.timeIntervalSinceReferenceDate):\(file.bytes):\(url.path)" as NSString
-        if let hit = cache.object(forKey: key) { return hit }
-        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                        kCGImageSourceCreateThumbnailWithTransform: true,
-                                        kCGImageSourceShouldCacheImmediately: true,
-                                        kCGImageSourceThumbnailMaxPixelSize: 640]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        cache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
-        return image
-    }
-}
-
-/// Cards dealt left to right into as many columns as fit at 240 pt and up,
-/// each column as tall as what its cards show (all-notes-grid.tsx dealIntoColumns).
-struct CardColumns<Item: Identifiable, Card: View>: View {
-    let items: [Item]
-    @ViewBuilder let card: (Item) -> Card
-    @State private var count = 3
-
-    var body: some View {
-        HStack(alignment: .top, spacing: MacTokens.space4) {
-            ForEach(0..<count, id: \.self) { column in
-                LazyVStack(spacing: MacTokens.space4) {
-                    ForEach(stride(from: column, to: items.count, by: count).map { items[$0] }) { card($0) }
-                }
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .top)
-            }
-        }
-        .onGeometryChange(for: Int.self) {
-            max(1, Int(($0.size.width + MacTokens.space4) / (240 + MacTokens.space4)))
-        } action: { count = $0 }
-    }
-}
-
-/// A folder's grid: its notes, then its files.
-enum FolderCardItem: Identifiable {
-    case note(NoteSummary), file(VaultFile)
-    var id: String { switch self { case .note(let n): "n" + n.path; case .file(let f): "f" + f.path } }
-
-    static func all(_ notes: [NoteSummary], _ files: [VaultFile]) -> [FolderCardItem] { notes.map(note) + files.map(file) }
-
-    @ViewBuilder var card: some View {
-        switch self {
-        case .note(let note): NoteCard(note: note)
-        case .file(let file): FileCard(file: file)
+            return VaultFile.Kind(rawValue: String(value.dropFirst(Self.filePrefix.count)))?.title ?? "Everything"
+        default: return "Everything"
         }
     }
 }
@@ -735,7 +553,7 @@ struct FolderTile: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }
 
@@ -747,43 +565,17 @@ struct NoteMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        MenuItems(items: Self.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
-    }
-
-    /// The note's context menu (note-context-menu), for SwiftUI and AppKit rows alike.
-    static func actions(_ note: NoteSummary, store: VaultStore, session: MacSession, openWindow: @escaping (String) -> Void) -> [MenuAction] {
-        let locked = FileActions.isPrivate(note, store: store)
-        return [
-            .button("Open") { session.openPath(note.path) },
-            .button("Open in New Tab") { session.newTab(.note(note.path)) },
-            .button("Open to the Right") { session.openToTheRight(.note(note.path)) },
-            .button("Open in New Window") { openWindow(note.path) },
-            .button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } },
-            .divider,
-            .button("Rename…") { FileActions.rename(note, store: store, session: session) },
-            .moveTo(current: note.folder, store: store) { FileActions.move(note, to: $0, store: store, session: session) },
-            .divider,
-            .button(locked ? "Make not private" : "Make private") { FileActions.setPrivate(!locked, note, store: store, session: session) },
-            .button("Attach file…") { FileActions.attach(to: note, store: store, session: session) },
-            .divider,
-            .button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.vault.url(for: note.path)]) },
-            .button("Copy link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
-            },
-            .button("Copy deep link") { FileActions.copyDeepLink(note) },
-            .button("Export as HTML…") { FileActions.exportHTML(note, store: store) },
-            .divider,
-            .button("Move to Trash", destructive: true) { Task { _ = try? await store.trash(note) } },
-        ]
+        MenuItems(items: MenuAction.note(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
     }
 }
 
-/// The page's own filter: a small search pill.
+/// The page's own filter: a small search pill. Without a width it fills the room it is in.
 struct FilterField: View {
     @Binding var text: String
     var placeholder = "Filter notes"
-    var width: CGFloat = 176
+    var width: CGFloat? = 176
+    /// How many things match, for a page that dims the others.
+    var found: Int?
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -791,6 +583,9 @@ struct FilterField: View {
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
                 .font(MacTokens.font(MacTokens.textXs))
+            if let found {
+                Text(found.formatted()).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().fixedSize()
+            }
         }
         .padding(.horizontal, MacTokens.space3)
         .frame(width: width, height: 28)
@@ -826,18 +621,29 @@ struct LayoutToggle: View {
     }
 }
 
-/// A quiet empty page: one icon, a line, a hint.
+/// A quiet empty page: one icon, what happened, what to do about it, and the
+/// one thing to press when there is one.
 struct EmptyState: View {
     let icon: String
     let title: String
     let detail: String
+    var action: (title: String, run: () -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: MacTokens.space3) {
-            KoreIcon(name: icon, size: 40).foregroundStyle(MacTokens.textMuted)
-            Text(title).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.textSecondary)
-            Text(detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+        VStack(spacing: MacTokens.space1) {
+            KoreIcon(name: icon, size: 24).foregroundStyle(MacTokens.textSecondary)
+                .padding(.bottom, MacTokens.space2)
+            Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+            Text(detail).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
+                .lineSpacing(3)
+                .frame(maxWidth: 320)
+            if let action {
+                SettingsButton(title: action.title, kind: .soft, action: action.run)
+                    .padding(.top, MacTokens.space3)
+            }
         }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
         .padding(.vertical, MacTokens.space12)
     }

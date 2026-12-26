@@ -168,10 +168,11 @@ jobs:
     name: iphone (${{ matrix.part }})
     needs: plan
     runs-on: nscloud-macos-goldengate-arm64-6x14
-    timeout-minutes: 60
+    timeout-minutes: 100
     strategy:
+      fail-fast: false
       matrix:
-        part: ["proof, must be red"]
+        part: ["units, debug then release", "screens, light", "screens, dark"]
     defaults:
       run:
         working-directory: apps/ios-native
@@ -181,6 +182,7 @@ jobs:
           persist-credentials: false
       - run: ci/generate.sh
       - name: Build the unit tests, Debug
+        if: ${{ startsWith(matrix.part, 'units') }}
         run: |
           set -o pipefail
           xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
@@ -192,8 +194,42 @@ jobs:
       - run: ../../scripts/native-ci-morning.sh
       - run: ci/boot-simulator.sh
       - name: Units, Debug
-        run: ci/unit-tests.sh PairingFlowTests/testAKeyRefusedAtLaunchIsReadAgain && grep -hE "Test Case .* passed" unit.log
+        if: ${{ startsWith(matrix.part, 'units') }}
+        run: ci/unit-tests.sh all && grep -hE "Test Case .* passed" unit.log
         env: { CONFIGURATION: Debug }
+      - name: Build the unit tests, Release
+        if: ${{ !cancelled() && env.DEVICE != '' && startsWith(matrix.part, 'units') }}
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            | tee build.log | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "TEST BUILD SUCCEEDED" build.log
+        env: { CONFIGURATION: Release }
+      - name: Units, Release
+        if: ${{ !cancelled() && env.DEVICE != '' && startsWith(matrix.part, 'units') }}
+        run: ci/unit-tests.sh DeletionHoldTests SyncSafetyTests SpellingTwinTests MoveSyncTests && grep -hE "Test Case .* passed" unit.log
+        env: { CONFIGURATION: Release }
+      - name: The gate's screens
+        if: ${{ startsWith(matrix.part, 'screens') }}
+        env: { LOOK: "${{ endsWith(matrix.part, 'dark') && 'dark' || 'light' }}" }
+        run: |
+          here="$PWD" udid="$DEVICE" work="$PWD/gate-work" heavy="$PWD/sign-ad-hoc"
+          mkdir -p "$work/shots" shots
+          printf '#!/bin/bash\nexec "$@" ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=\n' > "$heavy"; chmod +x "$heavy"
+          . scripts/gate-flows.sh
+          xcrun simctl ui "$DEVICE" appearance "$LOOK"
+          # The same lines as release-gate.sh.
+          eval "$(awk '/^  run_flows screens/{on=1} on{print} on && !/\\$/{exit}' scripts/release-gate.sh | sed "s/\"\$scheme\"/$LOOK/; s/^  run_flows/set --/")"
+          echo "$@"; shift
+          red=0; (run_flows screens "$@") || red=1
+          grep -hE "Test Case .*(passed|failed|skipped)|error: |Executed" "$work"/screens-*.log || true
+          cp "$work"/shots/* shots/ || true
+          exit $red
+      - name: Pictures
+        if: ${{ always() && startsWith(matrix.part, 'screens') }}
+        run: ci/log-shots.sh 900
       - name: Errors
         if: failure() || cancelled()
         run: |

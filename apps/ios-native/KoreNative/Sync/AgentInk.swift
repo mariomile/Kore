@@ -300,17 +300,15 @@ final class AgentInk {
     }
 
     /// `new` after the writes `known`, each once and for a week (About this
-    /// note lists the week's agent runs). Gives back those it added, each with
-    /// the write of its note before it.
+    /// note lists the week's agent runs). Gives back those it added.
     @discardableResult
-    private func take(_ new: [AgentWrite], after known: [AgentWrite]) -> [(write: AgentWrite, after: AgentWrite?)] {
+    private func take(_ new: [AgentWrite], after known: [AgentWrite]) -> [AgentWrite] {
         let since = weekAgo
-        var all = known, added: [(write: AgentWrite, after: AgentWrite?)] = []
+        var all = known, added: [AgentWrite] = []
         for write in new where write.atMs >= since && !all.contains(where: { $0.seq == write.seq && $0.path == write.path }) {
-            let last = all.last { $0.path == write.path }
-            let kept = last.map(write.kept(like:)) ?? write
+            let kept = all.last { $0.path == write.path }.map(write.kept(like:)) ?? write
             all.append(kept)
-            added.append((kept, last))
+            added.append(kept)
         }
         writes = all.filter { $0.atMs >= since }
         return added

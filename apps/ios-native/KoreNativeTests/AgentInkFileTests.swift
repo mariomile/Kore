@@ -28,6 +28,28 @@ final class AgentInkFileTests: XCTestCase {
         XCTAssertEqual(read, writes, "every write comes back")
         XCTAssertEqual(read.map(\.before), writes.map(\.before))
         XCTAssertEqual(read.map(\.after), writes.map(\.after))
+        for kept in [AgentInk.shared.writes, read, writes.sharingTexts()] {
+            XCTAssertEqual(kept, writes)
+            XCTAssertLessThan(kept.map(\.ownSize).reduce(0, +), note.utf8.count * 20, "120 texts of the note")
+        }
+    }
+
+    /// The next write must not hang on one the disk refused.
+    func testAWriteThatCouldNotBeSavedLosesItselfAlone() async throws {
+        let writes = longNote(writes: 4), file = AgentInkFile(of: root)
+        file.append([writes[0]])
+        await AgentInkFile.settled()
+        let aside = stored("aside")
+        try FileManager.default.moveItem(at: stored("jsonl"), to: aside)
+        try FileManager.default.createDirectory(at: stored("jsonl"), withIntermediateDirectories: false)
+        file.append([writes[1]])
+        await AgentInkFile.settled()
+        try FileManager.default.removeItem(at: stored("jsonl"))
+        try FileManager.default.moveItem(at: aside, to: stored("jsonl"))
+        file.append([writes[2]])
+        file.append([writes[3]])
+        let read = await read()
+        XCTAssertEqual(read, [writes[0], writes[2], writes[3]])
     }
 
     func testTheWeekIsThereAtTheNextLaunch() async {
@@ -51,12 +73,7 @@ final class AgentInkFileTests: XCTestCase {
     /// Kore kept them all in one array until December 2026.
     func testTheFileOfAnEarlierKoreIsTakenOver() async throws {
         let writes = longNote(writes: 4) + [write("Old.md", 90, nil, "x", at: now - AgentInk.weekMs - 1000)]
-        let old = writes.map { write in
-            ["path": write.path, "agent": write.agent, "atMs": write.atMs, "seq": write.seq].merging(
-                ["why": write.why, "before": write.before, "after": write.after].compactMapValues { $0 as Any? }) { $1 }
-        }
-        try FileManager.default.createDirectory(at: stored("json").deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONSerialization.data(withJSONObject: old).write(to: stored("json"))
+        try keepAsBefore(writes)
         let first = await read()
         XCTAssertEqual(first, Array(writes.prefix(4)), "but for what is over a week old")
         XCTAssertFalse(FileManager.default.fileExists(atPath: stored("json").path))
@@ -64,16 +81,28 @@ final class AgentInkFileTests: XCTestCase {
         XCTAssertEqual(second, first)
     }
 
+    /// A disk too full to take it over at the first launch: what agents wrote
+    /// since is in the new file already.
+    func testTheFileOfAnEarlierKoreIsTakenOverLater() async throws {
+        let writes = longNote(writes: 6)
+        try keepAsBefore(Array(writes.prefix(3)))
+        AgentInkFile(of: root).append(Array(writes.suffix(3)))
+        let read = await read()
+        XCTAssertEqual(read, writes)
+        let again = await self.read()
+        XCTAssertEqual(again, writes)
+    }
+
     func testALineCutShortLosesItselfAlone() async throws {
         let writes = longNote(writes: 3)
         let file = AgentInkFile(of: root)
-        file.append([(writes[0], nil), (writes[1], writes[0])])
+        file.append(Array(writes.prefix(2)))
         await AgentInkFile.settled()
         let whole = try Data(contentsOf: stored("jsonl"))
         try (whole + Data("{\"path\":\"Cut".utf8)).write(to: stored("jsonl"))
         let read = await read()
         XCTAssertEqual(read, Array(writes.prefix(2)))
-        file.append([(writes[2], read[1])])
+        AgentInkFile(of: root).append([writes[2]])
         let again = await self.read()
         XCTAssertEqual(again, writes)
     }
@@ -81,7 +110,10 @@ final class AgentInkFileTests: XCTestCase {
     /// Without the line a text hangs on there are no right words to show.
     func testAWriteWhoseTextIsGoneIsLeftOut() async throws {
         let writes = longNote(writes: 2) + [write("Other.md", 70, nil, "other")]
-        AgentInkFile(of: root).append([(writes[1], writes[0]), (writes[2], nil)])
+        AgentInkFile(of: root).append(writes)
+        await AgentInkFile.settled()
+        let lines = try Data(contentsOf: stored("jsonl")).split(separator: UInt8(ascii: "\n"))
+        try Data(lines.dropFirst().joined(separator: [UInt8(ascii: "\n")])).write(to: stored("jsonl"))
         let read = await read()
         XCTAssertEqual(read, [writes[2]])
     }
@@ -105,6 +137,16 @@ final class AgentInkFileTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// `writes` in the file earlier versions kept.
+    private func keepAsBefore(_ writes: [AgentWrite]) throws {
+        let old = writes.map { write in
+            ["path": write.path, "agent": write.agent, "atMs": write.atMs, "seq": write.seq].merging(
+                ["why": write.why, "before": write.before, "after": write.after].compactMapValues { $0 as Any? }) { $1 }
+        }
+        try FileManager.default.createDirectory(at: stored("json").deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: old).write(to: stored("json"))
+    }
 
     /// An agent adding a line at a time to a note of some 60 KB.
     private func longNote(writes count: Int) -> [AgentWrite] {

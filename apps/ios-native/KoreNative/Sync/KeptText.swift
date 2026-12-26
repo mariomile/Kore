@@ -57,7 +57,7 @@ struct TextSplice: Equatable, Sendable {
 
 /// A note's text as it was once, kept by what sets it apart from another one
 /// where that is less: an agent that adds a line to a long note a hundred
-/// times a week leaves one text of it here, not two hundred.
+/// times a week leaves a dozen texts of it here, not two hundred.
 final class KeptText: Equatable, Sendable {
     private enum Form: Sendable {
         case whole(String)
@@ -96,6 +96,14 @@ final class KeptText: Equatable, Sendable {
         case .whole(let text): text
         // The text it was made from is this one's own: it always fits.
         case .spliced(let other, let splice): splice.applied(to: other.string) ?? ""
+        }
+    }
+
+    /// The bytes it holds itself, without the text it is kept against.
+    var ownSize: Int {
+        switch form {
+        case .whole: size
+        case .spliced(_, let splice): splice.middle.count
         }
     }
 

@@ -489,14 +489,14 @@ final class KoreCloudSync {
             AgentInk.shared.record(await engine.takeAgentWrites())
             await self.show(engine.takeDiskChanges())
             if case .paused = self.status {} else { self.status = .synced(Date()) }
-            // iOS may put the app away right after this wake.
-            await AgentInkFile.settled()
             return true
         }
         unsent = false
         let marker = Task<Void, Never> { _ = await cycle.value }
         running = marker
         let finished = await withTaskCancellationHandler { await cycle.value } onCancel: { cycle.cancel() }
+        // iOS may put the app away right after this.
+        await AgentInkFile.settled()
         if running == marker { running = nil }
         runQueued()
         return finished

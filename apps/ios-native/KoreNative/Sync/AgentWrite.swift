@@ -31,6 +31,9 @@ struct AgentWrite: Equatable, Sendable {
     struct Texts: Hashable { let before: KeptText?, after: KeptText? }
     var texts: Texts { Texts(before: found, after: left) }
 
+    /// The bytes its texts hold, those of other writes left out.
+    var ownSize: Int { (found?.ownSize ?? 0) + (left?.ownSize ?? 0) }
+
     /// The last text of the note it knows.
     var lastText: String? { after ?? before }
 

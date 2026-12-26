@@ -318,8 +318,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.textView?.layoutColumn()
     }
 
+    /// A page fills its place. Without an answer here SwiftUI measures it by
+    /// Auto Layout, all the rows under the text included, at every scroll.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
-        guard embedded else { return nil }
+        guard embedded else { return proposal.replacingUnspecifiedDimensions(by: .zero) }
         return CGSize(width: proposal.width ?? 640, height: nsView.intrinsicContentSize.height)
     }
 
@@ -656,8 +658,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.showBlockSelection(selectedBlocks())
         // The caret's line shows its Markdown, the one it left hides it.
         MainActor.assumeIsolated { find?.noteChanged() }
-        slash.update()
-        links.update()
+        slash.update(typed: false)
+        links.update(typed: false)
         selectionBar.update()
     }
 
@@ -836,17 +838,17 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if state == .done { MainActor.assumeIsolated { MacAppearance.knock() } }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
-        if view.shouldChangeText(in: target, replacementString: state.mark) {
-            storage.replaceCharacters(in: target, with: state.mark)
-            view.didChangeText()
-        }
-        if let spawned {
-            let end = NSRange(location: storage.length, length: 0)
-            let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
-            if view.shouldChangeText(in: end, replacementString: block) {
-                storage.replaceCharacters(in: end, with: block)
+        view.keepingCaret {
+            if view.shouldChangeText(in: target, replacementString: state.mark) {
+                storage.replaceCharacters(in: target, with: state.mark)
                 view.didChangeText()
             }
+            guard let spawned else { return }
+            let end = NSRange(location: storage.length, length: 0)
+            let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
+            guard view.shouldChangeText(in: end, replacementString: block) else { return }
+            storage.replaceCharacters(in: end, with: block)
+            view.didChangeText()
         }
     }
 
@@ -1272,8 +1274,6 @@ final class PassthroughClipView: PageClipView {
 }
 
 
-/// A hosting view that tells the text view when its SwiftUI content changes
-/// height, so the column is laid out again on the next turn of the run loop.
 /// The editor's text column width, as the header, the title's properties and
 /// the footer read it.
 @Observable final class ColumnWidth {
@@ -1291,6 +1291,18 @@ struct ColumnFrame<Content: View>: View {
     var body: some View { content.frame(width: column.width, alignment: .topLeading).frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading) }
 }
 
+extension NSView {
+    /// How tall a section over or under the text wants to be. The hosting view
+    /// answers for its content; `fittingSize` asks Auto Layout, which first
+    /// walks every view in it, and a long list of backlinks has hundreds.
+    var sectionHeight: CGFloat {
+        let own = intrinsicContentSize.height
+        return own == Self.noIntrinsicMetric ? fittingSize.height : own
+    }
+}
+
+/// A hosting view that tells the text view when its SwiftUI content changes
+/// height, so the column is laid out again on the next turn of the run loop.
 final class ColumnHost<Content: View>: NSHostingView<Content> {
     var onResize: (() -> Void)?
     /// Lays the page out at once when this height is a fold's (`PageFold`).
@@ -1307,7 +1319,7 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
     /// a frame that no longer fits the content asks for a new layout too.
     override func layout() {
         super.layout()
-        guard abs(fittingSize.height - frame.height) > 0.5 else { return }
+        guard abs(sectionHeight - frame.height) > 0.5 else { return }
         if landsFold?() != true { resizeSoon() }
     }
 

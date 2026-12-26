@@ -143,7 +143,7 @@ struct KeyField: NSViewRepresentable {
             links?.update()
         }
 
-        @objc private func caretMoved(_ note: Notification) { links?.update() }
+        @objc private func caretMoved(_ note: Notification) { links?.update(typed: false) }
 
         /// The window lends one editor to all its fields: this one is done with it.
         private func stopSuggesting() {

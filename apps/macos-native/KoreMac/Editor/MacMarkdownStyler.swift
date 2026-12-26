@@ -300,23 +300,23 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             range = NSUnionRange(range, moved)
             settleLater(moved)
         }
-        style(textStorage, in: withMovedColumns(range, in: textStorage))
+        if !columns.stand(after: editedRange, replaced: editedRange.length - delta, in: text) { readLists(around: range, in: textStorage) }
+        style(textStorage, in: range)
     }
 
     private func listColumns(_ text: NSString) -> ListColumns {
         ListColumns(text, skipping: (frontmatter, fences), sizes: columnSizes)
     }
 
-    /// Reads the lists again after an edit in `lines`: those lines, with the
-    /// ones that start elsewhere now, as far as the screen shows.
-    private func withMovedColumns(_ lines: NSRange, in storage: NSTextStorage) -> NSRange {
+    /// Reads the lists again after an edit in `lines`. The other lines that
+    /// start elsewhere now, as far as the screen shows, are styled by `settle`
+    /// alone: twice in one key is too slow in a long list.
+    private func readLists(around lines: NSRange, in storage: NSTextStorage) {
         let text = storage.string as NSString, drawn = columns
         columns = listColumns(text)
-        guard let moved = columns.moved(since: drawn), let shown = untilScreenEnd(text.paragraphRange(for: moved), in: storage) else { return lines }
-        let all = NSUnionRange(lines, shown)
-        // A note just opened is all in its edit: its lists wait for nothing.
-        if all != lines { settleLater(shown) }
-        return all
+        guard let moved = columns.moved(since: drawn), let shown = untilScreenEnd(text.paragraphRange(for: moved), in: storage),
+              NSUnionRange(lines, shown) != lines else { return }
+        settleLater(shown)
     }
 
     /// The table rows to style again after an edit that did `change`, as far
@@ -370,8 +370,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         movedLines = movedLines.map { NSUnionRange($0, lines) } ?? lines
     }
 
-    /// Lines hidden or shown by an edit elsewhere (a card's own lines, a
-    /// folded section's) take their new height only in an edit of their own.
+    /// Lines hidden, shown or moved by an edit elsewhere (a card's own lines, a
+    /// folded section's, a list's) take their new height only in an edit of their own.
     func settle(in storage: NSTextStorage) {
         guard let moved = movedLines else { return }
         movedLines = nil
@@ -398,6 +398,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         heldAll = false
         let columns = heldColumns
         heldColumns = false
+        // Once the edit below has ended.
+        defer { settle(in: storage) }
         storage.beginEditing()
         defer { storage.endEditing() }
         if all { restyleAll(storage); return }
@@ -408,7 +410,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
         if columns { tableRows(after: .columns, touching: range, in: storage).forEach { range = NSUnionRange(range, $0) } }
         if let refolded = refoldedLines(in: range, of: text) { range = NSUnionRange(range, refolded) }
-        style(storage, in: withMovedColumns(range, in: storage))
+        readLists(around: range, in: storage)
+        style(storage, in: range)
     }
 
     /// Styles the title line again (its gap changed).

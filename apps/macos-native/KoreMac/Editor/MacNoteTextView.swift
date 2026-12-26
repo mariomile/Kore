@@ -737,7 +737,7 @@ final class MacNoteTextView: NSTextView {
             self.placing = false
             guard self.window != nil, !self.isHiddenOrHasHiddenAncestor else { return }
             self.placeEmbeds()
-            self.followText()
+            if self.heldPlace != nil { self.followText() }
             self.onPlaced?()
         }
     }

@@ -764,7 +764,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // What any delete key takes is the shared rules' (NoteKeys).
         if let view = self.textView, view.isDeleting, replacementString == "", view.press(.delete(range)) { return false }
         agentMarks.edited(range, replacementString)
-        self.textView?.holdBeforeEdit()
+        // Words move no other line of a list: a letter doesn't pay for it.
+        if replacementString.map({ NoteLine.isOnlyWords(range, $0, in: textView.string as NSString) }) != true { self.textView?.holdBeforeEdit() }
         return true
     }
 

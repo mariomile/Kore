@@ -133,6 +133,14 @@ struct ListColumns {
         }
     }
 
+    /// Whether a list read again would be the same once these went along with
+    /// an edit (`move`): it changed only words of one line. What it took may
+    /// have ended that line, which only an item's own length tells.
+    func stand(after edited: NSRange, replaced: Int, in text: NSString) -> Bool {
+        let line = NoteLine(at: edited.location, in: text)
+        return line.isInWords(edited) && (replaced == 0 || self.line(at: line.range.location)?.range == line.range)
+    }
+
     /// The lines that start elsewhere now than they did in `old`, from the
     /// first to the last of them, those that are in no list now included.
     func moved(since old: ListColumns) -> NSRange? {

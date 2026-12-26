@@ -105,6 +105,45 @@ final class ListColumnsTests: XCTestCase {
         return columns(after as String).moved(since: drawn).map(after.substring(with:))
     }
 
+    /// Every short edit at every place: where the lists are not read again, a
+    /// new reading finds each line where it was, and no key holds the page.
+    func testListsNotReadAgainAreAsTheyWere() {
+        let note = "# Plan\nwords\n- a one\n  1. two\n\n     its text\n  2. three\n- [ ] four\n\n> - five\n\n9) six\nit\n-\n- end" as NSString
+        var kept = 0
+        for at in 0...note.length {
+            for (took, wrote) in [(0, "x"), (0, " "), (0, "1"), (0, "-"), (0, "."), (0, "\n"), (0, "- y"), (1, ""), (2, ""), (6, ""), (1, "z"), (3, "\n- ")] where at + took <= note.length {
+                let range = NSRange(location: at, length: took), edited = NSRange(location: at, length: (wrote as NSString).length)
+                let after = note.replacingCharacters(in: range, with: wrote) as NSString
+                var drawn = columns(note as String)
+                drawn.move(edited, replaced: took)
+                let place = "\(at): \(took) for “\(wrote)”"
+                let read = columns(after as String)
+                let moves = read.moved(since: drawn) != nil
+                if drawn.stand(after: edited, replaced: took, in: after) {
+                    kept += 1
+                    XCTAssertFalse(moves, place)
+                }
+                if NoteLine.isOnlyWords(range, wrote, in: note) { XCTAssertFalse(moves, place) }
+            }
+        }
+        XCTAssertGreaterThan(kept, 150)
+    }
+
+    func testAKeyInWordsReadsNoListAgain() {
+        func stand(_ old: String, _ new: String) -> Bool {
+            let note = "words\n- an item\n- next" as NSString, range = note.range(of: old)
+            let edited = NSRange(location: range.location, length: (new as NSString).length)
+            var drawn = columns(note as String)
+            drawn.move(edited, replaced: range.length)
+            return drawn.stand(after: edited, replaced: range.length, in: note.replacingCharacters(in: range, with: new) as NSString)
+        }
+        XCTAssertTrue(stand("tem", "tems"))
+        XCTAssertTrue(stand("tem", ""))
+        XCTAssertFalse(stand("an item", "- an item"))
+        XCTAssertFalse(stand("m\n- ne", ""), "two items became one")
+        XCTAssertFalse(stand("ds", ""), "a line of no list may have ended there")
+    }
+
     func testWordsMoveNothing() {
         XCTAssertNil(moved("- a\n  1. b\n\n     words\n- c", "words", "other words"))
         XCTAssertNil(moved("- a\n  1. b\n- c", "a", "a longer item"))

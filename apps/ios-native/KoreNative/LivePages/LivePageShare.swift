@@ -55,5 +55,22 @@ enum LivePageSharing: Equatable {
     case reading
     case ready(isTooLong: Bool)
 
-    func takes(_ format: LivePageFormat) -> Bool { self == .ready(isTooLong: false) || (self == .ready(isTooLong: true) && format != .image) }
+    /// Why it can't be sent as `format`, nil when it can; nil as `format`
+    /// asks for any.
+    func refusal(of format: LivePageFormat? = nil) -> LivePageRefusal? {
+        switch self {
+        case .no, .reading: .reading
+        case .ready(let isTooLong): isTooLong && format == .image ? .tooLong : nil
+        }
+    }
+}
+
+/// Why a page can't be sent now, as the menus say it.
+enum LivePageRefusal {
+    case reading, tooLong
+
+    /// Under the row's name, on the iPhone.
+    var words: String { self == .reading ? "Still reading your notes" : "Too long for an image" }
+    /// At the end of the row, on the Mac.
+    var hint: String { self == .reading ? "still reading" : "too long" }
 }

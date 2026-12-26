@@ -10,15 +10,13 @@ struct LivePageSnapshot: Sendable {
     let sheet: String
     /// The view the page lay in.
     let size: CGSize
-    /// The private notes there were (`LivePageDoor.privacy`).
-    let privacy: String
 
     enum Failure: Error { case notStill, noPage, noPicture }
 
-    init(_ made: Any?, privacy: String) throws {
+    init(_ made: Any?) throws {
         guard let made = made as? [String: Any], let web = made["web"] as? String, let sheet = made["sheet"] as? String,
               let width = made["width"] as? Double, let height = made["height"] as? Double, width > 0, height > 0 else { throw Failure.noPage }
-        (self.web, self.sheet, size, self.privacy) = (web, sheet, CGSize(width: width, height: height), privacy)
+        (self.web, self.sheet, size) = (web, sheet, CGSize(width: width, height: height))
     }
 
     func file(_ format: LivePageFormat) async throws -> Data {

@@ -49,14 +49,18 @@ import WebKit
     @ObservationIgnored private var asking = 0
     @ObservationIgnored private var stamp: String? {
         didSet {
-            let isReading = stamp?.hasSuffix("true") != false
-            if isReading != self.isReading { self.isReading = isReading }
+            isReading = stamp.map(LivePageDoor.isReading) ?? true
         }
     }
     /// The vault is still being read: what stands is not all of it.
     private(set) var isReading = true
     /// Longer than an image can show (`LivePageFormat.longestImage`).
     private(set) var isLong = false
+    /// How wide it was when its length was taken; nil when that is due.
+    @ObservationIgnored private var measuredAt: CGFloat?
+    /// The private notes there were before its first answer: with others by
+    /// now, one of them may be on the page (`mayHoldPrivate`).
+    @ObservationIgnored private var privacy: String?
     @ObservationIgnored private var today = NoteTemplates.isoDay(Date())
     @ObservationIgnored private var isChecking = false
     @ObservationIgnored private var changedMeanwhile = false
@@ -181,8 +185,8 @@ import WebKit
         let isActing = door.rehearsal == nil ? act != nil : !changes.isEmpty
         content.addUserScript(WKUserScript(source: LivePageFrame.acts(isActing), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         asks.async { [door] in
-            let now = try? door.stamp()
-            Task { @MainActor in self.stamp = now }
+            let now = try? door.stamp(), privacy = try? door.privacy()
+            Task { @MainActor in (self.stamp, self.privacy) = (now, privacy) }
         }
         view.load(URLRequest(url: url))
     }
@@ -246,21 +250,17 @@ import WebKit
         (answers, answering) = (0, 0)
         guard silent < 4, runaway < 4 else { stop(); return }
         if hasBegun { silent += 1 }
-        view.evaluateJavaScript(LivePageFrame.place, in: nil, in: Self.world) { [weak self] result in
+        view.evaluateJavaScript("scrollY", in: nil, in: Self.world) { [weak self] result in
             guard let self else { return }
             silent = 0
-            let place = (try? result.get()) as? [Double]
-            if let length = place?.last {
-                let isLong = length > LivePageFormat.longestImage
-                if isLong != self.isLong { self.isLong = isLong }
-            }
             guard phase == .shown, failure == nil, asking == 0 else { return }
             if !isKept {
                 isKept = true
                 asks.async { [memory, html] in memory.opened(html) }
             }
+            takeLength()
             // Only its top: that is where the page opens.
-            if place?.first == 0 { takePicture() }
+            if case .success(let scroll) = result, (scroll as? Double) == 0 { takePicture() }
         }
         if changedMeanwhile || isReading || today != NoteTemplates.isoDay(Date()) { notesChanged() }
     }
@@ -320,7 +320,7 @@ import WebKit
 
     /// What it shows changed: a new picture, once it has had time to draw.
     private func pictureIsDue() {
-        isPictureDue = true
+        (isPictureDue, measuredAt) = (true, nil)
         pictureFrom = max(pictureFrom, Date(timeIntervalSinceNow: 1))
     }
 
@@ -360,33 +360,47 @@ import WebKit
 
     private static let snapshot = Bundle.main.url(forResource: "live-page-snapshot", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 
-    /// The page as it is drawn, from the notes as they are: one that changed
-    /// or was made private since is drawn again first. Fails when the page
-    /// does not come to rest within some seconds.
+    /// Whether it is too long for an image. It looks at every part of the
+    /// page, so only when something may have changed.
+    private func takeLength() {
+        let width = view.bounds.width
+        guard measuredAt != width else { return }
+        measuredAt = width
+        measure(LivePageFrame.length) { [weak self] length in
+            self?.isLong = (length as? Double ?? 0) > LivePageFormat.longestImage
+        }
+    }
+
+    private final class Answer { var result: Result<Any, Error>? }
+
+    /// The page as it is drawn. Fails when it does not come to rest in time,
+    /// or answers nothing: one that hangs is held no longer than that.
     func snapshot(title: String, line: String, light: LivePageFrame.Theme, dark: LivePageFrame.Theme) async throws -> LivePageSnapshot {
         let words: [String: Any] = ["title": title, "line": line, "light": light.declarations, "dark": dark.declarations, "isDark": theme.isDark]
-        let end = Date(timeIntervalSinceNow: 8)
-        while Date() < end, phase == .shown, failure == nil {
-            try Task.checkCancellation()
-            await paint()
-            if asking == 0, !isReading, let drawn = stamp {
-                let made = try await view.callAsyncJavaScript(Self.snapshot, arguments: words, in: nil, contentWorld: Self.world)
-                let (now, privacy) = await standing()
-                if let privacy, now == drawn, stamp == drawn { return try LivePageSnapshot(made, privacy: privacy) }
-                notesChanged()
+        // One that is only opening needs what a page needs to open.
+        let end = Date(timeIntervalSinceNow: phase == .opening ? 30 : 8)
+        var answer: Answer?
+        while Date() < end, phase != .stopped, failure == nil {
+            if let result = answer?.result { return try LivePageSnapshot(result.get()) }
+            if answer == nil, isAtRest, !isReading {
+                await paint()
+                if isAtRest, !isReading {
+                    let asked = Answer()
+                    answer = asked
+                    view.callAsyncJavaScript(Self.snapshot, arguments: words, in: nil, in: Self.world) { asked.result = $0 }
+                }
             }
-            try await Task.sleep(for: .milliseconds(100))
+            try await Task.sleep(for: .milliseconds(20))
         }
         throw LivePageSnapshot.Failure.notStill
     }
 
-    /// No note was made private since `snapshot` was drawn.
-    func stillStands(_ snapshot: LivePageSnapshot) async -> Bool { await standing().privacy == snapshot.privacy }
-
-    private func standing() async -> (stamp: String?, privacy: String?) {
-        await withCheckedContinuation { [door, asks] done in
-            asks.async { done.resume(returning: (try? door.stamp(), try? door.privacy())) }
-        }
+    /// A note was made private since this page opened. What it showed then,
+    /// or keeps to itself, is not known here: only a page opened again is
+    /// sure to hold nothing of it.
+    func mayHoldPrivate() async -> Bool {
+        let now = await withCheckedContinuation { [door, asks] done in asks.async { done.resume(returning: try? door.privacy()) } }
+        return now == nil || now != privacy
     }
 
     // MARK: The hand

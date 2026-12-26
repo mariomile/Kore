@@ -61,19 +61,19 @@ final class WebPagePicture: NSObject, WKNavigationDelegate {
             web.loadHTMLString(html, baseURL: nil)
         }
         let part = WKPDFConfiguration()
-        let height = isWhole ? try await web.evaluateJavaScript(Self.length) as? Double : nil
-        part.rect = CGRect(origin: .zero, size: CGSize(width: size.width, height: height.map { max(1, $0) } ?? size.height))
+        let whole = isWhole ? try await web.evaluateJavaScript(Self.whole) as? [Double] : nil
+        part.rect = CGRect(origin: .zero, size: whole.map { CGSize(width: max(1, $0[0]), height: max(1, $0[1])) } ?? size)
         return try await web.pdf(configuration: part)
     }
 
-    /// Where the page ends: past its window, or short of it. Kore's own
-    /// scripts run though the page's are off.
-    private static let length = """
+    /// How wide and how long the page is: past its window, or shorter than
+    /// it. Kore's own scripts run though the page's are off.
+    private static let whole = """
         (() => {
           const root = document.documentElement
-          if (root.scrollHeight > innerHeight) return root.scrollHeight
+          if (root.scrollHeight > innerHeight) return [root.scrollWidth, root.scrollHeight]
           const ends = [root, ...document.body.querySelectorAll('*')].map((part) => part.getBoundingClientRect().bottom)
-          return Math.min(innerHeight, Math.ceil(ends.reduce((most, end) => Math.max(most, end), 0)))
+          return [root.scrollWidth, Math.min(innerHeight, Math.ceil(ends.reduce((most, end) => Math.max(most, end), 0)))]
         })()
         """
 

@@ -199,12 +199,14 @@ final class LivePageShareTests: XCTestCase {
     }
 
     func testWhatAPageCanBeSentAs() {
-        XCTAssertEqual(LivePageFormat.allCases.filter(LivePageSharing.ready(isTooLong: false).takes), [.pdf, .web, .image])
-        XCTAssertEqual(LivePageFormat.allCases.filter(LivePageSharing.ready(isTooLong: true).takes), [.pdf, .web])
-        XCTAssertEqual(LivePageFormat.allCases.filter(LivePageSharing.reading.takes), [])
+        func refused(_ sharing: LivePageSharing) -> [LivePageRefusal?] { LivePageFormat.allCases.map { sharing.refusal(of: $0) } }
+        XCTAssertEqual(refused(.ready(isTooLong: false)), [nil, nil, nil])
+        XCTAssertEqual(refused(.ready(isTooLong: true)), [nil, nil, .tooLong])
+        XCTAssertNil(LivePageSharing.ready(isTooLong: true).refusal(), "it still goes as the other two")
+        XCTAssertEqual(refused(.reading), [.reading, .reading, .reading])
     }
 
-    func testAFileToSendIsGoneWithinTheHour() throws {
+    func testAFileToSendIsGoneOnceItsTimeIsOver() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sent-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let first = try SentFile.write(Data("one".utf8), named: "Desk.html", in: folder)
@@ -212,8 +214,11 @@ final class LivePageShareTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: first, encoding: .utf8), "one", "the one before may still be on its way")
         SentFile.remove(first)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [second.deletingLastPathComponent().lastPathComponent])
-        SentFile.sweep(folder, now: Date(timeIntervalSinceNow: 3700))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+        let brief = try SentFile.write(Data("three".utf8), named: "Desk.html", in: folder, lasting: .milliseconds(20))
+        for _ in 0..<200 where FileManager.default.fileExists(atPath: brief.path) { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: brief.path))
+        SentFile.clear(folder)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
     }
 }
 

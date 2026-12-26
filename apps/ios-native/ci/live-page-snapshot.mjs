@@ -105,8 +105,9 @@ await check('a page of people: its words as drawn, no path, no script, no mark',
   assert.doesNotMatch(body, /heliotrope/, 'what the page cuts is cut')
   assert.match(body, /…</)
   assert.doesNotMatch(body, /earlier thing|second thing/, 'nor what a sweep would show')
-  assert.doesNotMatch(web + sheet, /\.md|kore:page|<script|<template|aria-|data-id/)
-  assert.ok(body.includes(LINE))
+  assert.doesNotMatch(web + sheet, /\.md|kore:page|<script|aria-|data-id/)
+  assert.doesNotMatch(web + sheet, /<template[^>]*>[^<]/, 'nothing in a place kept')
+  assert.ok(web.includes(LINE) && sheet.includes(LINE))
   await close()
 })
 
@@ -141,8 +142,102 @@ await check('a page that is one screen with a list in it is as long as its list'
     'body{margin:0;padding:0;height:100vh;overflow:hidden}.app{height:100vh;display:flex;flex-direction:column;overflow:hidden}main{flex:1;overflow:auto;min-height:0}',
   )
   assert.ok(body.includes('lastrow'))
-  assert.equal(body.match(/data-long/g).length, 2)
+  assert.equal(body.match(/data-long="y"/g).length, 3)
 })
+
+await check(
+  'a cut around a box that could scroll still cuts, and a drawer off the screen is not there',
+  async () => {
+    const { body } = await taken(
+      `<div style="max-height:40px;overflow:hidden"><div style="overflow-x:auto"><table><tr><td>Firstrow<tr><td>Second<tr><td>Third<tr><td>cutwords</table></div></div>
+     <aside style="position:fixed;left:0;right:0;bottom:0;transform:translateY(100%)"><p>drawerwords</p></aside>
+     <aside style="position:fixed;top:0;left:-400px;width:300px"><p>sidewords</p></aside>
+     <p style="clip-path:inset(100%)">clippedwords</p><p style="color:transparent">paintlesswords</p><p style="filter:opacity(0)">filteredwords</p>
+     <details><summary>S</summary>loosewords</details><div hidden="until-found">foundwords</div>
+     <input style="width:60px" value="A long field whose end fieldwords is out of sight">`,
+    )
+    assert.ok(body.includes('Firstrow'))
+    assert.doesNotMatch(
+      body,
+      /cutwords|drawerwords|sidewords|clippedwords|paintlesswords|filteredwords|loosewords|foundwords|fieldwords/,
+    )
+  },
+)
+
+await check('no name a page gives, of a note or of anything, is in the file', async () => {
+  const { body, web } = await taken(
+    `<p class="t" data-tip="Full sentence tipwords">Short</p><p data-state="open" data-folder="People/Secret">Told apart</p>
+     <svg width="100" height="50"><defs><clipPath id="People/One.md"><rect width="9" height="9"/><!-- commentwords --></clipPath></defs>
+     <g id="People/Two.md" clip-path="url(#People/One.md)"><rect width="9" height="9"/></g></svg><div style="--note:'People/Three.md'">a</div>`,
+    '.t:hover::after{content:attr(data-tip)}[data-state=open],[data-folder]{color:red}',
+  )
+  assert.doesNotMatch(web, /tipwords|People|commentwords/)
+  assert.match(body, /data-state="open" data-folder=""/)
+  const [, id] = body.match(/<clipPath id="(k\d+)"/)
+  assert.ok(body.includes(`clip-path="url(#${id})"`))
+})
+
+await check(
+  'Kore’s line is under the page and in reach, and nothing moves or is counted for it',
+  async () => {
+    const rows = '<p>Row</p>'.repeat(60)
+    for (const [name, body, style] of [
+      [
+        'shell',
+        `<div class="app"><header>Head</header><main>${rows}</main></div>`,
+        'html,body{height:100%;margin:0;padding:0;overflow:hidden}.app{height:100%;display:flex;flex-direction:column}main{flex:1;overflow:auto;min-height:0}',
+      ],
+      ['side by side', `<nav>Side</nav><main>${rows}</main>`, 'body{display:flex;gap:20px}'],
+      [
+        'a column',
+        `<main>${rows}</main>`,
+        'main{max-width:300px;margin:0 auto;padding:0 10px 40px}main p{border-bottom:3px solid red}main p:last-child{border:0}',
+      ],
+      [
+        'rows',
+        `<ul><li>a<li hidden>b<li>c<li>d</ul>`,
+        'li:nth-child(odd){background:#fdd}[hidden]{display:none}',
+      ],
+    ]) {
+      const file = await taken(body, style)
+      for (const kind of ['web', 'sheet']) {
+        const { page, close } = await show(file[kind])
+        const found = await page.evaluate(() => {
+          const root = document.documentElement
+          root.scrollTop = 1e6
+          const line = getComputedStyle(root, '::after')
+          const last = [...document.body.querySelectorAll('main,ul,p,li')].reduce(
+            (most, part) => Math.max(most, part.getBoundingClientRect().bottom),
+            0,
+          )
+          const scroller = document.querySelector('main')
+          return {
+            room: Math.round(
+              innerHeight -
+                Math.min(last, document.body.getBoundingClientRect().bottom + 1e6 * !scroller),
+            ),
+            line: parseFloat(line.height),
+            length: root.scrollHeight,
+            inside: scroller ? scroller.scrollHeight : 0,
+            border: getComputedStyle(document.querySelector('p:last-child') ?? root)
+              .borderBottomWidth,
+            zebra: [...document.querySelectorAll('li')]
+              .filter((row) => row.textContent)
+              .map((row) => getComputedStyle(row).backgroundColor !== 'rgba(0, 0, 0, 0)')
+              .join(),
+          }
+        })
+        assert.ok(found.line > 10, `${name} ${kind}: no line, ${JSON.stringify(found)}`)
+        if (kind === 'sheet' && found.inside)
+          assert.ok(found.length > found.inside, `${name}: ${JSON.stringify(found)}`)
+        if (name === 'a column') assert.equal(found.border, '0px')
+        if (name === 'rows') assert.equal(found.zebra, 'true,true,false')
+        if (shots) await page.screenshot({ path: join(shots, `${name}-${kind}.png`) })
+        await close()
+      }
+    }
+  },
+)
 
 await check('what the style draws from an attribute comes along, a note’s path never', async () => {
   const { body } = await taken(
@@ -170,8 +265,8 @@ await check('drawings stay: a chart with its words, an icon from a store, a canv
      <svg width="100" height="50"><title>secret</title><use href="#i"/><text x="2" y="20">Axis</text><text x="2" y="900">secret</text></svg>
      <canvas width="10" height="10"></canvas>`,
   )
-  assert.match(body, /<symbol id="i"/)
-  assert.match(body, /<use href="#i"/)
+  const [, id] = body.match(/<symbol id="(k\d+)"/)
+  assert.ok(body.includes(`<use href="#${id}"`))
   assert.match(body, /Axis/)
   assert.match(body, /<img[^>]+src="data:image\/png/)
   assert.doesNotMatch(body, /secret/)
@@ -207,7 +302,7 @@ await check('the file looks like the page, in light and in dark', async () => {
       await close()
       for (const kind of ['web', 'sheet']) {
         const { page: reader, close } = await show(
-          file[kind].replace('<kore-line', '<kore-line style="visibility:hidden"'),
+          file[kind].replace('</style>', ':root:root::after{visibility:hidden}</style>'),
           { theme, ...options },
         )
         const still = await reader.screenshot()

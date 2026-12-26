@@ -278,6 +278,9 @@ final class LivePageDoor: @unchecked Sendable {
         }
     }
 
+    /// Whether the vault was still being read at that stamp.
+    static func isReading(_ stamp: String) -> Bool { stamp.hasSuffix("true") }
+
     /// The notes as they stand, for something drawn of them to be kept with.
     func look(day: String) throws -> LivePageMemory.Look { .init(stamp: try stamp(), day: day, privacy: try privacy()) }
 

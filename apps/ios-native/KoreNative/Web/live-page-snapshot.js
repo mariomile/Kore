@@ -47,6 +47,10 @@ const named = new Set(
   [...css.matchAll(/\[\s*([\w-]+)|attr\(\s*([\w-]+)/g)].map((match) => match[1] ?? match[2]),
 )
 const styled = (mark, word) => css.includes(mark + CSS.escape(word))
+/** Values the style tells apart, as in `[data-state=open]`. */
+const asked = new Set(
+  [...css.matchAll(/\[\s*[\w-]+\s*[~|^$*]?=\s*["']?([^"'\]]*?)["']?\s*(?:[is]\s*)?\]/g)].map((match) => match[1]),
+)
 
 const made = document.implementation.createHTMLDocument('')
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
@@ -64,6 +68,13 @@ const isOut = (box, clip) =>
   box.left >= clip.right ||
   box.bottom <= clip.top ||
   box.top >= clip.bottom
+const isClear = (color) => /^(transparent|rgba?\(.*[,/]\s*0(\.0+)?%?\s*\)|color\(.*\/\s*0(\.0+)?%?\s*\))$/.test(color)
+/** Drawn at all, as far as a style says so of a whole element. */
+const isFaint = (look) =>
+  look.opacity < 0.02 ||
+  /opacity\(0(\.0\d*)?%?\)/.test(look.filter) ||
+  /^(inset\((5\d|[6-9]\d|100)(\.\d+)?%\)|(circle|ellipse)\(0)/.test(look.clipPath) ||
+  (look.position !== 'static' && /^rect\((0px|1px)(,? (0px|1px)){3}\)$/.test(look.clip))
 const hides = (overflow) => overflow === 'hidden' || overflow === 'clip'
 const scrolls = (overflow) => overflow === 'auto' || overflow === 'scroll'
 
@@ -115,23 +126,56 @@ function words(node, clip) {
 
 // MARK: Things
 
+/** A note's path is in many a name a page gives: the file has names of its own. */
+const ids = new Map()
+const id = (name) => {
+  if (styled('#', name)) return name
+  if (!ids.has(name)) ids.set(name, `k${ids.size + 1}`)
+  return ids.get(name)
+}
+const pointed = (value) =>
+  value.replace(/url\((["']?)#(.+?)\1\)/g, (_, quote, name) => `url(#${id(name)})`)
+
+/**
+ * What a value of the page's own is in the file: itself where it is drawn or
+ * told apart, nothing where the style only asks whether it is there.
+ */
+function own(element, name, value) {
+  if (asked.has(value)) return value
+  const isDrawn = ['::before', '::after'].some((part) => {
+    const { content } = getComputedStyle(element, part)
+    return content.includes(`attr(${name}`) || (value.length > 1 && content.includes(value))
+  })
+  if (!isDrawn) return ''
+  return isCut(element) ? '…' : value
+}
+const isCut = (element) =>
+  hides(getComputedStyle(element).overflowX) && element.scrollWidth > element.clientWidth + 1
+
 /** What `element` is drawn with, on its copy. */
 function dress(element, copy, look) {
   const isPicture = element.namespaceURI === SVG
-  for (const { name, value } of element.attributes) {
+  for (const { name, value: given } of element.attributes) {
+    const value = pointed(given)
     const isOwn = /^(data|aria)-/.test(name) || name === 'role' || name === 'title' || name === 'alt'
     if (NEVER.test(name) || value.includes('.md')) continue
-    if (KEPT.has(name) || named.has(name) || (isPicture && !isOwn)) copy.setAttribute(name, value)
+    if (KEPT.has(name) || (isPicture && !isOwn)) copy.setAttribute(name, value)
+    else if (named.has(name)) copy.setAttribute(name, own(element, name, value))
   }
   const classes = [...element.classList].filter((word) => styled('.', word))
   if (classes.length) copy.setAttribute('class', classes.join(' '))
-  if (element.id && (isPicture || styled('#', element.id))) copy.id = element.id
+  if (element.id && (isPicture || styled('#', element.id))) copy.id = id(element.id)
   if (element.getAttribute('style')) {
-    copy.setAttribute('style', element.getAttribute('style'))
-    for (const name of [...copy.style]) if (name.startsWith('--kore-')) copy.style.removeProperty(name)
+    copy.setAttribute('style', pointed(element.getAttribute('style')))
+    for (const name of [...copy.style]) {
+      const value = copy.style.getPropertyValue(name)
+      const isWords = name.startsWith('--') && /["']/.test(value) && !css.includes(`var(${name}`)
+      if (name.startsWith('--kore-') || isWords || value.includes('.md')) copy.style.removeProperty(name)
+      else if (name.startsWith('--') && /["']/.test(value) && isCut(element)) copy.style.setProperty(name, '"…"')
+    }
   }
   const link = element.getAttribute('href') ?? element.getAttribute('xlink:href')
-  if (isPicture && link && /^(#|data:image\/)/.test(link)) copy.setAttribute('href', link)
+  if (isPicture && link && /^(#|data:image\/)/.test(link)) copy.setAttribute('href', link.startsWith('#') ? '#' + id(link.slice(1)) : link)
   else if (link != null) {
     // It looks like the link it was.
     copy.style.textDecorationLine = look.textDecorationLine
@@ -186,8 +230,19 @@ function pixels(element, box, look) {
   return copy
 }
 
+const pen = document.createElement('canvas').getContext('2d')
+/** What is seen of a field's words, that go on past its end. */
+function seen(value, element, look) {
+  pen.font = look.font
+  const room = element.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight)
+  if (!value || pen.measureText(value).width <= room + 2) return value
+  const letters = [...graphemes.segment(value)].map((part) => part.segment)
+  while (letters.length > 1 && pen.measureText(letters.join('') + '…').width > room) letters.pop()
+  return letters.join('') + '…'
+}
+
 /** A field with what is in it, that takes no more. */
-function field(element, copy) {
+function field(element, copy, look) {
   const kind = element.localName
   copy.style.pointerEvents = 'none'
   copy.setAttribute('tabindex', '-1')
@@ -197,7 +252,7 @@ function field(element, copy) {
     copy.append(option)
   } else if (kind === 'textarea') copy.textContent = element.value
   else if (/^(checkbox|radio)$/.test(element.type)) copy.toggleAttribute('checked', element.checked)
-  else if (element.type !== 'password') copy.setAttribute('value', element.value)
+  else if (element.type !== 'password') copy.setAttribute('value', seen(element.value, element, look))
   if (!element.value && element.placeholder) copy.setAttribute('placeholder', element.placeholder)
 }
 
@@ -209,9 +264,14 @@ function stored(element) {
       part.remove()
       continue
     }
-    for (const { name, value } of [...part.attributes]) {
-      if (/^(on|data-|aria-)/.test(name) || (/href$/.test(name) && !/^(#|data:image\/)/.test(value)))
+    for (const note of [...part.childNodes]) if (note.nodeType === Node.COMMENT_NODE) note.remove()
+    for (const { name, value: given } of [...part.attributes]) {
+      const value = pointed(given)
+      if (name === 'id') part.id = id(given)
+      else if (/href$/.test(name) && value.startsWith('#')) part.setAttribute(name, '#' + id(value.slice(1)))
+      else if (/^(on|data-|aria-)/.test(name) || value.includes('.md') || (/href$/.test(name) && !value.startsWith('data:image/')))
         part.removeAttribute(name)
+      else part.setAttribute(name, value)
     }
   }
   return copy
@@ -219,28 +279,38 @@ function stored(element) {
 
 // MARK: The walk
 
-/** The boxes that scroll and those around them: on paper they are as long as what they hold. */
-const long = new Set()
+/** The boxes that scroll and those around them, each with the ways it does: on paper they are as large as what they hold. */
+const long = new Map()
+const unroll = (element, way) => {
+  for (let up = element; up; up = up.parentElement) long.set(up, new Set(long.get(up)).add(way))
+}
+
+/** Where something was that is not drawn: whoever is counted by the style still is. */
+const absent = (element) => {
+  if (element.namespaceURI === SVG) return null
+  const copy = made.createElement(SKIPPED.has(element.localName) ? 'template' : element.localName)
+  copy.style.display = 'none'
+  return copy
+}
 
 /**
  * `clips`: where something is still seen, by how it is placed (`flow`, or out
- * of it: `free` and `fixed`). Nil when nothing of `element` is drawn, and
- * nothing would move without it.
+ * of it: `free` and `fixed`).
  */
 function walk(element, clips) {
-  if (SKIPPED.has(element.localName)) return null
+  if (SKIPPED.has(element.localName)) return absent(element)
   const look = getComputedStyle(element)
   const isPicture = element.namespaceURI === SVG
   if (isPicture && (element.matches(STORED) || (look.display === 'none' && element.querySelector(STORED))))
     return stored(element)
   const hasNoBox = look.display === 'contents'
-  if (look.display === 'none' || (!hasNoBox && element.checkVisibility?.() === false)) return null
+  if (look.display === 'none' || (!hasNoBox && element.checkVisibility?.() === false)) return absent(element)
 
   const box = element.getBoundingClientRect()
   const isFree = look.position === 'absolute' || look.position === 'fixed'
   const clip = look.position === 'fixed' ? clips.fixed : isFree ? clips.free : clips.flow
-  if (look.opacity === '0' || FOREIGN.has(element.localName))
-    return isFree || isPicture ? null : shell(element, box, look)
+  if ((!hasNoBox && isFaint(look)) || FOREIGN.has(element.localName))
+    return isFree || isPicture ? absent(element) : shell(element, box, look)
   const isGone = !hasNoBox && box.width * box.height > 0 && isOut(box, clip)
   if (/^(img|canvas)$/.test(element.localName))
     return isGone || look.visibility !== 'visible' ? shell(element, box, look) : pixels(element, box, look)
@@ -250,7 +320,7 @@ function walk(element, clips) {
   dress(element, copy, look)
   if (/^(input|select|textarea)$/.test(element.localName)) {
     if (isGone || look.visibility !== 'visible') return shell(element, box, look)
-    field(element, copy)
+    field(element, copy, look)
     return copy
   }
 
@@ -267,10 +337,15 @@ function walk(element, clips) {
     const edge = element.clientWidth || element.clientHeight || look.display !== 'inline' ? inner : box
     if (hides(look.overflowX)) flow = cut(flow, { ...NONE, left: edge.left, right: edge.right })
     if (hides(look.overflowY)) flow = cut(flow, { ...NONE, top: edge.top, bottom: edge.bottom })
-    if (!isGone && scrolls(look.overflowX)) flow = { ...flow, left: -FAR, right: FAR }
-    if (!isGone && scrolls(look.overflowY)) flow = { ...flow, top: -FAR, bottom: FAR }
-    if (scrolls(look.overflowY) && element.scrollHeight > element.clientHeight + 1)
-      for (let up = element; up && up !== document.body; up = up.parentElement) long.add(up)
+    // One that has nothing to scroll is cut like any other box around it.
+    if (!isGone && scrolls(look.overflowX) && element.scrollWidth > element.clientWidth + 1) {
+      flow = { ...flow, left: -FAR, right: FAR }
+      unroll(element, 'x')
+    }
+    if (!isGone && scrolls(look.overflowY) && element.scrollHeight > element.clientHeight + 1) {
+      flow = { ...flow, top: -FAR, bottom: FAR }
+      unroll(element, 'y')
+    }
   }
   const holdsAll = look.transform !== 'none' || look.filter !== 'none' || look.perspective !== 'none'
   const inside = {
@@ -278,17 +353,25 @@ function walk(element, clips) {
     free: holdsAll || look.position !== 'static' ? flow : clips.free,
     fixed: holdsAll ? flow : clips.fixed,
   }
-  let isDrawn = !isGone
+  let isDrawn = !isGone,
+    isMute = false
   const isShown = look.visibility === 'visible'
+  const isWritten =
+    isShown &&
+    look.contentVisibility !== 'hidden' &&
+    (!isClear(look.webkitTextFillColor) || look.webkitBackgroundClip === 'text')
+  const isClosed = element.localName === 'details' && !element.open
   for (const child of element.childNodes) {
+    if (isClosed && child !== element.querySelector(':scope > summary')) continue
     let next = null
     if (child.nodeType === Node.TEXT_NODE) {
-      const text = isShown ? words(child, flow) : ''
+      const text = isWritten ? words(child, flow) : ''
       if (text) next = made.createTextNode(text)
+      else if (!isWritten && child.data.trim()) isMute = true
       if (text.trim()) isDrawn = true
     } else if (child.nodeType === Node.ELEMENT_NODE) {
       next = walk(child, inside)
-      if (next && next.style?.visibility !== 'hidden') isDrawn = true
+      if (next && next.style?.visibility !== 'hidden' && next.style?.display !== 'none') isDrawn = true
     }
     if (!next) continue
     copy.append(next)
@@ -298,8 +381,16 @@ function walk(element, clips) {
     if (next.style && hides(look.overflowY) && element.scrollTop)
       next.style.marginTop ||= next === copy.firstElementChild ? `-${element.scrollTop}px` : ''
   }
-  if (!isDrawn && !isRoot) return isPicture || isFree ? null : shell(element, box, look)
+  if (!isDrawn && !isRoot) return isPicture || isFree ? absent(element) : shell(element, box, look)
   if (!isShown && !isRoot) copy.style.visibility = 'hidden'
+  // Its words are not in the file, and their room is.
+  if (isMute && !isPicture && !isGone)
+    Object.assign(copy.style, {
+      ...(look.display === 'inline' && { display: 'inline-block' }),
+      boxSizing: 'border-box',
+      minWidth: box.width + 'px',
+      minHeight: box.height + 'px',
+    })
   copies.set(element, copy)
   return copy
 }
@@ -314,23 +405,49 @@ const page = {
   right: around.some((look) => hides(look.overflowX)) ? root.clientWidth : FAR,
   bottom: around.some((look) => hides(look.overflowY)) ? innerHeight : FAR,
 }
-const body = walk(document.body, { flow: page, free: page, fixed: NONE })
-for (const element of long) copies.get(element)?.setAttribute('data-long', '')
+const seenNow = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
+const body = walk(document.body, { flow: page, free: page, fixed: seenNow })
+for (const [element, ways] of long) copies.get(element)?.setAttribute('data-long', [...ways].join(' '))
 
-// Kore's line stands at the foot of the page's own column.
-let column = body
-for (;;) {
-  const parts = [...column.childNodes].filter(
-    (part) => part.nodeType === Node.ELEMENT_NODE || part.data?.trim(),
+/**
+ * Kore's line, at the foot of the page's own column: drawn by the style, so
+ * that nothing in the page is counted or laid out in another way for it.
+ */
+function foot() {
+  let column = document.body,
+    look = around[1],
+    side = 0,
+    below = 0,
+    most = Infinity,
+    isInMiddle = false
+  for (;;) {
+    const inset = ['Left', 'Right'].map((edge) => parseFloat(look['padding' + edge]) + parseFloat(look[`border${edge}Width`]))
+    const width = parseFloat(look.maxWidth)
+    if (width) most = Math.min(most, look.boxSizing === 'border-box' ? width - inset[0] - inset[1] : width)
+    const box = column.getBoundingClientRect(),
+      parent = column.parentElement.getBoundingClientRect()
+    if (width && Math.abs(box.left - parent.left - (parent.right - box.right)) < 2) isInMiddle = true
+    side += inset[0]
+    below += parseFloat(look.paddingBottom) + parseFloat(look.borderBottomWidth)
+    const parts = [...column.childNodes].filter((part) =>
+      part.nodeType === Node.ELEMENT_NODE ? part.getClientRects().length : part.data?.trim() && part.nodeType === Node.TEXT_NODE,
+    )
+    if (parts.length !== 1 || !/^(main|div|section|article)$/.test(parts[0].localName)) break
+    const inner = getComputedStyle(parts[0])
+    if (!/^(block|flow-root)$/.test(inner.display) || scrolls(inner.overflowY)) break
+    side += parseFloat(inner.marginLeft) > 0 && !isInMiddle && !parseFloat(inner.maxWidth) ? parseFloat(inner.marginLeft) : 0
+    column = parts[0]
+    look = inner
+  }
+  side ||= 16
+  const words = line.replace(/["\\\n<]/g, (letter) => `\\${letter.charCodeAt(0).toString(16)} `)
+  const width = most < Infinity ? `max-width:${most + 2 * side}px;` : ''
+  return (
+    `:root:root::after{content:"${words}";display:block;box-sizing:border-box;${width}` +
+    `margin:${6 - below}px ${isInMiddle ? 'auto' : 0} 0;padding:0 ${side}px ${Math.max(below, 16)}px;` +
+    'font:400 calc(var(--kore-size)*.77)/1.5 var(--kore-font);color:var(--kore-text-secondary);text-align:start}'
   )
-  if (parts.length !== 1 || !/^(main|div|section|article)$/.test(parts[0].localName)) break
-  const element = [...copies].find((pair) => pair[1] === parts[0])?.[0]
-  if (!element || !/^(block|flow-root)$/.test(getComputedStyle(element).display)) break
-  column = parts[0]
 }
-const foot = made.createElement('kore-line')
-foot.textContent = line
-column.append(foot)
 
 const html = made.createElement('html')
 dress(root, html, around[0])
@@ -340,8 +457,10 @@ html.append(body)
 const style = css.replaceAll('<', '\\3c ')
 const still =
   '*,::before,::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;animation-timeline:auto!important;transition:none!important}' +
-  'kore-line{display:block;margin:.35em 0 0;font:400 .77em/1.5 var(--kore-font);color:var(--kore-text-secondary);text-align:start}' +
-  'button,[role=button]{cursor:auto}'
+  'button,[role=button]{cursor:auto}' +
+  // A page as tall as its window, that lets nothing out, gives way for the line.
+  (page.bottom < FAR ? ':root:root{overflow:auto!important;height:auto!important}:root:root>body{overflow:visible!important}' : '') +
+  foot()
 const file = (colors) => {
   const head = made.createElement('head')
   const add = (name, attributes, text = '') => {
@@ -366,9 +485,9 @@ const file = (colors) => {
 return {
   /** For any screen, in the colours of whoever reads it. */
   web: file(`:root{${light}}@media(prefers-color-scheme:dark){:root{${dark}}}`),
-  /** For one long sheet, as wide as the page is now: nothing in it scrolls. */
+  /** For one long sheet, laid out as the page is now: nothing in it scrolls. */
   sheet: file(
-    `:root{${isDark ? dark : light}}[data-long]{overflow:visible!important;height:auto!important;max-height:none!important}`,
+    `:root{${isDark ? dark : light}}[data-long]{overflow:visible!important}[data-long~=y]{height:auto!important;max-height:none!important}`,
   ),
   width: root.clientWidth,
   height: innerHeight,

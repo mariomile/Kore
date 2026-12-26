@@ -86,16 +86,15 @@ enum LivePageFrame {
     /// Tells the page that the note it opened beside itself was closed.
     static let closed = "dispatchEvent(new Event('kore-close'))"
 
-    /// Where the page is scrolled to, and how long it is with what it scrolls
-    /// inside unrolled.
-    static let place = """
+    /// How long the page is with what it scrolls inside unrolled.
+    static let length = """
         (() => {
           let inside = 0
           for (const part of document.body?.querySelectorAll('*') ?? []) {
             const more = part.scrollHeight - part.clientHeight
             if (more > inside && part.clientHeight && /auto|scroll/.test(getComputedStyle(part).overflowY)) inside = more
           }
-          return [scrollY, document.documentElement.scrollHeight + inside]
+          return document.documentElement.scrollHeight + inside
         })()
         """
 

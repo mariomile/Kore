@@ -153,9 +153,15 @@ final class MacSession {
         didSet { if showsMonth != oldValue { ActionSignpost.begin(showsMonth ? "monthOpen" : "monthClose") } }
     }
     /// The live pages on screen, by the pane they are in.
-    var livePages: [MacPane.ID: OpenLivePage] = [:]
+    private(set) var livePages: [MacPane.ID: OpenLivePage] = [:]
     /// The live page in front, when it is one.
     var livePage: OpenLivePage? { livePages[tabs[active].focus] }
+
+    /// `page` came to the front of its pane; nil: `seat`'s left it, and the
+    /// one that took its place stays.
+    func show(_ page: OpenLivePage?, of seat: LivePageSeat, in pane: MacPane.ID) {
+        if page != nil || livePages[pane]?.seat === seat { livePages[pane] = page }
+    }
 
     /// The open page's text as typed, read on demand (the ••• menu). No view
     /// observes it: a view that did would redraw on every key.
@@ -776,9 +782,17 @@ final class MacSession {
         let id = UUID()
         let text: String
         var failed = false
-        var undo: (@MainActor () -> Void)?
-        /// What failed can be tried again from here.
-        var again: (@MainActor () -> Void)?
+        var offer: Offer?
+
+        /// What can follow, in the pill's button.
+        struct Offer {
+            let title: String
+            var key: String?
+            let run: @MainActor () -> Void
+
+            static func undo(_ run: @escaping @MainActor () -> Void) -> Offer { .init(title: "Undo", key: "⌘Z", run: run) }
+            static func again(_ run: @escaping @MainActor () -> Void) -> Offer { .init(title: "Try again", run: run) }
+        }
 
         static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
     }
@@ -791,11 +805,12 @@ final class MacSession {
     /// `seconds`: how long it stays; by default 8 with something to press, 5 for a failure, 2.5 for a result.
     @discardableResult
     func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil, again: (@MainActor () -> Void)? = nil) -> Notice.ID {
+        let offer = undo.map(Notice.Offer.undo) ?? again.map(Notice.Offer.again)
         if failed { print("[kore-mac] notice \(text)") }
-        let notice = Notice(text: text, failed: failed, undo: undo, again: again)
+        let notice = Notice(text: text, failed: failed, offer: offer)
         self.notice = notice
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(seconds ?? (undo != nil || again != nil ? 8 : failed ? 5 : 2.5)))
+            try? await Task.sleep(for: .seconds(seconds ?? (offer != nil ? 8 : failed ? 5 : 2.5)))
             self?.forgetNotice(notice.id)
         }
         return notice.id
@@ -806,11 +821,11 @@ final class MacSession {
         if notice?.id == id { notice = nil }
     }
 
-    /// The notice's Undo: it goes, and what it told of is taken back.
-    func undoNotice() {
-        let undo = notice?.undo
+    /// The notice's button: it goes, and what it offers is done.
+    func takeOffer() {
+        let offer = notice?.offer
         notice = nil
-        undo?()
+        offer?.run()
     }
 
     /// The pill's time is up, or it was dismissed.

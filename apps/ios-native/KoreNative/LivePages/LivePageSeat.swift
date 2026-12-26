@@ -153,16 +153,20 @@ import Observation
     }
 
     /// The page as it stands now, in a file of its own that is gone within
-    /// the hour. The notes are looked at once more when it is made: one made
-    /// private meanwhile is in no file.
+    /// the hour. When a note was made private since the page opened, even
+    /// while the file was made, the page opens again without it first.
     func file(_ format: LivePageFormat, light: LivePageFrame.Theme, dark: LivePageFrame.Theme) async throws -> URL {
         for _ in 0..<3 {
             guard let host else { break }
             let snapshot = try await host.snapshot(title: manifest.name, line: LivePageFormat.line(at: Date()), light: light, dark: dark)
             let data = try await snapshot.file(format)
-            guard await host.stillStands(snapshot) else { continue }
-            let name = format.fileName(of: manifest.name)
-            return try await Task.detached(priority: .userInitiated) { try SentFile.write(data, named: name) }.value
+            if await !host.mayHoldPrivate() {
+                let name = format.fileName(of: manifest.name)
+                return try await Task.detached(priority: .userInitiated) { try SentFile.write(data, named: name) }.value
+            }
+            guard self.host === host else { break }
+            self.host = nil
+            open()
         }
         throw LivePageSnapshot.Failure.notStill
     }

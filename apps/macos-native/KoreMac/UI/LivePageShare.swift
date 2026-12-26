@@ -25,6 +25,7 @@ import UniformTypeIdentifiers
                 sheet = LivePageShareSheet(file)
                 sheet?.show(from: corner)
             } catch {
+                guard seat.isSeen else { return }
                 session.notify("Couldn’t share the page", failed: true, again: { [weak self, weak session] in
                     if let session { self?.share(format, in: session) }
                 })
@@ -38,8 +39,10 @@ import UniformTypeIdentifiers
         menu.addItem(.sectionHeader(title: LivePageFormat.heading))
         for format in LivePageFormat.allCases {
             let item = BlockMenuItem(format.title, icon: format.icon) { pick(format) }
-            item.isEnabled = sharing.takes(format)
-            if !item.isEnabled { item.badge = NSMenuItemBadge(string: "too long") }
+            if let refusal = sharing.refusal(of: format) {
+                item.isEnabled = false
+                item.badge = NSMenuItemBadge(string: refusal.hint)
+            }
             menu.addItem(item)
         }
         return menu
@@ -58,34 +61,54 @@ import UniformTypeIdentifiers
         picker.delegate = self
     }
 
+    /// Under the page's •••, or in the middle of the window where a page has
+    /// none in sight.
     func show(from corner: MenuAnchor.Spot) {
-        guard let view = corner.view, view.window != nil else { return }
-        picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        if let view = corner.view, view.window != nil {
+            picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        } else if let page = (NSApp.keyWindow ?? NSApp.mainWindow)?.contentView {
+            picker.show(relativeTo: CGRect(x: page.bounds.midX, y: page.bounds.midY, width: 1, height: 1), of: page, preferredEdge: .minY)
+        } else {
+            SentFile.remove(file)
+        }
     }
 
     func sharingServicePicker(_ picker: NSSharingServicePicker, sharingServicesForItems items: [Any], proposedSharingServices proposed: [NSSharingService]) -> [NSSharingService] {
-        proposed + [service("Copy", icon: "Copy") { $0.copy() }, service("Save…", icon: "Folder") { $0.save() }]
+        proposed + [service("Copy", icon: "Copy", Self.copyFile), service("Save…", icon: "Folder", Self.saveFile)]
     }
 
     func sharingServicePicker(_ picker: NSSharingServicePicker, didChoose service: NSSharingService?) {
         if service == nil { SentFile.remove(file) }
     }
 
-    private func service(_ title: String, icon: String, _ run: @escaping @MainActor (LivePageShareSheet) -> Void) -> NSSharingService {
-        NSSharingService(title: title, image: NSImage.kore(icon, size: 16, color: .labelColor) ?? NSImage(), alternateImage: nil) { [weak self] in if let self { run(self) } }
+    private func service(_ title: String, icon: String, _ run: @escaping @MainActor (URL) -> Void) -> NSSharingService {
+        NSSharingService(title: title, image: NSImage.kore(icon, size: 16, color: .labelColor) ?? NSImage(), alternateImage: nil) { [file] in run(file) }
     }
 
-    private func copy() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([file as NSURL])
+    /// The file for the Finder and for mail, and what is in it for the rest,
+    /// which stays when the file is gone.
+    private static func copyFile(_ file: URL) {
+        Task {
+            let data = await Task.detached(priority: .userInitiated) { try? Data(contentsOf: file) }.value
+            let item = NSPasteboardItem()
+            item.setString(file.absoluteString, forType: .fileURL)
+            if let data, let type = UTType(filenameExtension: file.pathExtension) { item.setData(data, forType: .init(type.identifier)) }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.writeObjects([item])
+        }
     }
 
-    private func save() {
+    private static func saveFile(_ file: URL) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = file.lastPathComponent
         panel.allowedContentTypes = UTType(filenameExtension: file.pathExtension).map { [$0] } ?? []
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try Data(contentsOf: file).write(to: url, options: .atomic) } catch { FileActions.fail(error, doing: "save the page") }
+        guard panel.runModal() == .OK, let url = panel.url else { SentFile.remove(file); return }
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) { try Data(contentsOf: file).write(to: url, options: .atomic) }.value
+                SentFile.remove(file)
+            } catch { FileActions.fail(error, doing: "save the page") }
+        }
     }
 }
 
@@ -96,8 +119,13 @@ struct LivePageShareCommands: View {
     var body: some View {
         if let page = session.livePage, let sharing = page.seat?.sharing, sharing != .no {
             Menu("Share") {
-                ForEach(LivePageFormat.allCases, id: \.self) { format in
-                    Button(format.title) { page.share(format, in: session) }.disabled(!sharing.takes(format))
+                Section(LivePageFormat.heading) {
+                    ForEach(LivePageFormat.allCases, id: \.self) { format in
+                        let refusal = sharing.refusal(of: format)
+                        Button(format.title) { page.share(format, in: session) }
+                            .badge(refusal.map { Text($0.hint) })
+                            .disabled(refusal != nil)
+                    }
                 }
             }
         }

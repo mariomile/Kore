@@ -108,25 +108,26 @@ struct LivePageScreen: View {
     }
 
     @ViewBuilder private var share: some View {
-        switch seat?.sharing ?? .no {
-        case .no: EmptyView()
-        case .reading: item("Share", icon: "Share", why: "Still reading your notes") {}
-        case .ready(let isTooLong):
-            Menu {
-                Section(LivePageFormat.heading) {
-                    ForEach(LivePageFormat.allCases, id: \.self) { format in
-                        item(format.title, icon: format.icon, why: isTooLong && format == .image ? "Too long for an image" : nil) { send(format) }
+        if let sharing = seat?.sharing, sharing != .no {
+            if let why = sharing.refusal() {
+                item("Share", icon: "Share", why: why) {}
+            } else {
+                Menu {
+                    Section(LivePageFormat.heading) {
+                        ForEach(LivePageFormat.allCases, id: \.self) { format in
+                            item(format.title, icon: format.icon, why: sharing.refusal(of: format)) { send(format) }
+                        }
                     }
-                }
-            } label: { Label("Share", image: "Share") }
+                } label: { Label("Share", image: "Share") }
+            }
         }
     }
 
     /// A menu's item; one that can't be picked says why under its name.
-    private func item(_ title: String, icon: String, why: String?, run: @escaping () -> Void) -> some View {
+    private func item(_ title: String, icon: String, why: LivePageRefusal?, run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Text(title)
-            if let why { Text(why) }
+            if let why { Text(why.words) }
             Image(icon)
         }
         .disabled(why != nil)
@@ -144,6 +145,7 @@ struct LivePageScreen: View {
                 guard seat.isSeen else { SentFile.remove(file); return }
                 NoteShare.show([file]) { wasSent in if !wasSent { SentFile.remove(file) } }
             } catch {
+                guard seat.isSeen else { return }
                 Haptics.notify(.warning)
                 news = LivePageNews(words: "Couldn’t share the page", icon: "AlertTriangle", action: ("Try again", { send(format) }))
             }
@@ -240,7 +242,9 @@ private struct LivePage: View {
         .onReceive(NotificationCenter.default.publisher(for: .koreLivePageAnswered)) { note in
             if note.object as? String == file.path { seat?.answered() }
         }
-        .onChange(of: file.html) { seat?.change(html: file.html, manifest: manifest) }
+        // At first too: the seat outlives this view when the page had a
+        // problem and was put right.
+        .onChange(of: file.html, initial: true) { seat?.change(html: file.html, manifest: manifest) }
         .onChange(of: store.revision) { seat?.notesChanged() }
         // Told at once: a page under another is out of the window, where no
         // change of its state reaches it.

@@ -184,19 +184,14 @@ struct NoticePill: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
-            if notice.undo != nil {
-                PillButton(title: "Undo", key: "⌘Z") { withAnimation(MacTokens.snappy) { session.undoNotice() } }
-                    .accessibilityLabel("Undo")
-                    .accessibilityIdentifier("notice.undo")
-            } else if let again = notice.again {
-                PillButton(title: "Try again") {
-                    withAnimation(MacTokens.snappy) { session.forgetNotice(notice.id) }
-                    again()
-                }
+            if let offer = notice.offer {
+                PillButton(title: offer.title, key: offer.key) { withAnimation(MacTokens.snappy) { session.takeOffer() } }
+                    .accessibilityLabel(offer.title)
+                    .accessibilityIdentifier(offer.key == nil ? "notice.again" : "notice.undo")
             }
         }
         .padding(.leading, MacTokens.space4)
-        .padding(.trailing, notice.undo == nil && notice.again == nil ? MacTokens.space4 : MacTokens.space1 + 2)
+        .padding(.trailing, notice.offer == nil ? MacTokens.space4 : MacTokens.space1 + 2)
         .frame(minHeight: 34)
         .modifier(FloatingPillSurface())
         .panelWidth(upTo: 420)

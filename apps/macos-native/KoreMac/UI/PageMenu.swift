@@ -360,7 +360,7 @@ private struct LivePageMenu: View {
             let pin = VaultPin(kind: .page, target: path), pinned = store.isPinned(page: path)
             MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) { run { store.togglePin(pin) } }
             if let page = session.livePages[pane], let sharing = page.seat?.sharing, sharing != .no {
-                MenuRow(icon: "Share", title: "Share", hint: "PDF, web, image", isOpen: isSharing, off: sharing == .reading ? "still reading" : nil) {
+                MenuRow(icon: "Share", title: "Share", hint: "PDF, web, image", isOpen: isSharing, off: sharing.refusal()?.hint) {
                     isSharing = true
                     let menu = OpenLivePage.menu(sharing) { format in run { page.share(format, in: session) } }
                     shareRow.popBeside(menu) { isSharing = false }

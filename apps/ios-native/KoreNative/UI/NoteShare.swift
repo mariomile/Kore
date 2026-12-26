@@ -25,7 +25,7 @@ enum NoteShare {
     @MainActor static func show(_ items: [Any], closed: ((Bool) -> Void)? = nil) {
         var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
         while let next = top?.presentedViewController { top = next }
-        guard let top else { return }
+        guard let top else { closed?(false); return }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let closed { sheet.completionWithItemsHandler = { activity, wasDone, _, _ in
             // An app put away without sending leaves the sheet up.

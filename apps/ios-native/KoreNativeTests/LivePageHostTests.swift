@@ -301,10 +301,6 @@ import XCTest
         XCTAssertNil(after, "Leo may be in it")
     }
 
-    // MARK: Helpers
-
-    /// A page that was let go leaves the processor to the rest of the app: to
-    /// this process, and on the Mac to every web process too.
     // MARK: Its files
 
     /// Taller than any screen, with a row for each person, a part that is
@@ -351,7 +347,7 @@ import XCTest
         for word in ["Ada", "Leo", "Scrolled words", "Last words", "Snapshot from Kore"] { XCTAssertTrue(words.contains(word), "\(word) in \(words.suffix(200))") }
         XCTAssertFalse(words.contains("Closed words"), "what is closed is not in the file")
         XCTAssertEqual(box.width, 400, accuracy: 1)
-        XCTAssertGreaterThan(box.height, 4000, "the box that scrolled is unrolled too")
+        XCTAssertGreaterThan(box.height, 4000, "below the screen too")
 
         let picture = try XCTUnwrap(LivePagePicture.image(Data(contentsOf: try await file(.image, of: seat))))
         XCTAssertEqual(CGFloat(picture.width), box.width * 3, accuracy: 2)
@@ -379,14 +375,24 @@ import XCTest
         }
     }
 
+    /// The page keeps what it once read and never asks again: only opened
+    /// anew is it sure to hold nothing of the note.
     func testANoteMadePrivateIsInNoFile() async throws {
-        let vault = try PageVault(people), seat = stage.seat(long(rows: 1), in: vault)
-        _ = try await open(seat)
-        // Sent before the page has heard of it.
+        let stubborn = long(rows: 1).replacingOccurrences(of: "kore.onchange = draw", with: "")
+        let vault = try PageVault(people), seat = stage.seat(stubborn, in: vault), first = try await open(seat)
         try vault.write("People/Leo.md", PageVault.person("Leo", "private: true\n"))
+        // The app puts the page that opens anew in its place.
+        let place = Task {
+            while !Task.isCancelled {
+                if let host = seat.host, host !== first, host.view.window == nil { stage.add(host.view) }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        defer { place.cancel() }
         let web = try String(contentsOf: try await file(.web, of: seat), encoding: .utf8)
         XCTAssertTrue(web.contains("Ada"))
         XCTAssertFalse(web.contains("Leo"))
+        XCTAssertFalse(seat.host === first)
     }
 
     func testAPageTooLongForAnImageSaysSoAndOneWithAProblemIsNotSent() async throws {
@@ -412,6 +418,10 @@ import XCTest
         } catch {}
     }
 
+    // MARK: Helpers
+
+    /// A page that was let go leaves the processor to the rest of the app: to
+    /// this process, and on the Mac to every web process too.
     private func nothingRunsOn(line: UInt = #line) async {
         var busy: [String] = []
         await until("what was let go is at rest", within: 40, every: 1, {

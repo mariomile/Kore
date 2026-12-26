@@ -71,10 +71,10 @@ final class FormatTests: XCTestCase {
         shot("highlight")
     }
 
-    /// Find in Note opens UIKit's find bar with replace; a replace saves.
+    /// Find in note opens UIKit's find bar with replace; a replace saves.
     func testFindAndReplaceSaves() {
         app.buttons["Note actions"].firstMatch.tap()
-        app.buttons["Find in Note"].firstMatch.tap()
+        app.buttons["Find in note"].firstMatch.tap()
         let find = app.searchFields.firstMatch.exists ? app.searchFields.firstMatch : app.textFields["Find"].firstMatch
         XCTAssertTrue(find.waitForExistence(timeout: 3), "the find bar opens")
         p(0.5)

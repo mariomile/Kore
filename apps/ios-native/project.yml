@@ -1,6 +1,6 @@
 # Prototype: a fully native (SwiftUI + TextKit 2) iPhone Kore, built to
 # compare feel and timings with the Tauri iOS app. Ships to TestFlight only,
-# as its own app "Kore Native" (app.kore.native.proto), never to the App
+# as its own app "Kore" (app.kore.native.proto), never to the App
 # Store. Generate with `xcodegen` in this folder.
 name: KoreNative
 options:
@@ -28,6 +28,10 @@ targets:
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
         buildPhase: resources
+      # Its highlights' pictures (scripts/whats-new.py makes them).
+      - path: WhatsNew
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: KoreWidgets
       - target: KoreShare
@@ -35,11 +39,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto
         CODE_SIGN_ENTITLEMENTS: KoreNative/KoreNative.entitlements
+        # The file's name, which the release gates look for. The name people
+        # see is CFBundleDisplayName: Kore.
         PRODUCT_NAME: Kore Native
         # iPhone, and iPad with the tab bar as a rail on the left.
         TARGETED_DEVICE_FAMILY: '1,2'
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Kore Native
+        INFOPLIST_KEY_CFBundleDisplayName: Kore
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: 'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight'
@@ -60,6 +66,7 @@ targets:
           - Inter-SemiBold.ttf
           - Inter-Bold.ttf
           - Inter-Italic.ttf
+          - Inter-SemiBoldItalic.ttf
         NSMicrophoneUsageDescription: Kore listens when you tap the mic, to turn your voice into text.
         NSSpeechRecognitionUsageDescription: Kore turns what you say into text, on your iPhone when it can.
         NSContactsUsageDescription: Kore suggests people from your contacts when you link a note, and makes their note with their email and phone.
@@ -76,7 +83,8 @@ targets:
         # Kore Cloud's silent push wakes it right after a write elsewhere
         # (BackgroundSync.swift).
         UIBackgroundModes: [audio, fetch, remote-notification]
-        BGTaskSchedulerPermittedIdentifiers: [app.kore.native.sync]
+        BGTaskSchedulerPermittedIdentifiers:
+          [app.kore.native.sync, 'app.kore.native.proto.answer.*']
         # The icon's long-press menu (QuickActions.swift).
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: app.kore.native.proto.new-note
@@ -86,6 +94,57 @@ targets:
             UIApplicationShortcutItemTitle: Record audio memo
             UIApplicationShortcutItemIconFile: Microphone
         NSPhotoLibraryUsageDescription: Kore shows your latest photos in the chat's + menu, so you can send one in a tap.
+        # Open with Kore (App/KoreNativeApp.swift, openFile). Kore is offered,
+        # never made the app a file opens in by itself.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Markdown
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [net.daringfireball.markdown]
+          - CFBundleTypeName: Plain text
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.plain-text]
+          - CFBundleTypeName: Canvas
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [app.kore.jsoncanvas]
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+          - CFBundleTypeName: Web page
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.html]
+          - CFBundleTypeName: Picture
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              [
+                public.png,
+                public.jpeg,
+                public.heic,
+                com.compuserve.gif,
+                org.webmproject.webp,
+                public.svg-image,
+                public.tiff,
+                com.microsoft.bmp,
+                public.avif,
+              ]
+        # Types other apps own: imported, so an iPhone without them knows the files too.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.daringfireball.markdown
+            UTTypeDescription: Markdown
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [md, markdown]
+              public.mime-type: [text/markdown]
+          - UTTypeIdentifier: app.kore.jsoncanvas
+            UTTypeDescription: Canvas
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [canvas]
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.proto
             CFBundleURLSchemes: [korenative, kore]
@@ -104,10 +163,15 @@ targets:
     sources:
       - path: KoreWidgets
       - path: KoreNative/Sync/NoteMerge.swift
+      # What moves a note writes its links through it (Vault.rewrite).
+      - path: KoreNative/Sync/NoteSave.swift
       - path: KoreNative/Vault
         excludes:
           [
             VaultStore.swift,
+            OutsideAdd.swift,
+            OutsideFile.swift,
+            OutsideWatch.swift,
             WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
@@ -138,6 +202,7 @@ targets:
             IsoWeek.swift,
             Perf.swift,
             LinkPreviews.swift,
+            NetworkReturn.swift,
             LinkContent.swift,
             XPostShare.swift,
             ArticleText.swift,
@@ -145,6 +210,7 @@ targets:
             XPostNote.swift,
             SharedItems.swift,
             ShareInbox.swift,
+            ShareWake.swift,
             ShareTargetList.swift,
             PostSnapshot.swift,
             ShareLook.swift,
@@ -179,7 +245,7 @@ targets:
         PRODUCT_NAME: KoreWidgets
         TARGETED_DEVICE_FAMILY: '1'
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Kore Native
+        INFOPLIST_KEY_CFBundleDisplayName: Kore
         CODE_SIGN_ENTITLEMENTS: KoreWidgets/KoreWidgets.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: ''
         SKIP_INSTALL: YES
@@ -194,7 +260,7 @@ targets:
           - Inter-SemiBold.ttf
           - Inter-Bold.ttf
           - Inter-Italic.ttf
-  # The share sheet's "Kore Native": a link, text, photos or PDFs into today's
+  # The share sheet's "Kore": a link, text, photos or PDFs into today's
   # daily note, a note, or a new note in any folder.
   KoreShare:
     type: app-extension
@@ -207,9 +273,14 @@ targets:
       - path: ../desktop/src-tauri/gen/apple/ShareExtension
         excludes: [CaptureInbox.swift, ShareViewController.swift, Info.plist, '*.entitlements']
       - path: KoreNative/Sync/NoteMerge.swift
+      # What moves a note writes its links through it (Vault.rewrite).
+      - path: KoreNative/Sync/NoteSave.swift
       - path: KoreNative/Vault
         excludes: [
             VaultStore.swift,
+            OutsideAdd.swift,
+            OutsideFile.swift,
+            OutsideWatch.swift,
             WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
@@ -240,6 +311,7 @@ targets:
             IsoWeek.swift,
             Perf.swift,
             LinkPreviews.swift,
+            NetworkReturn.swift,
             LinkContent.swift,
             XPostShare.swift,
             PostSnapshot.swift,
@@ -268,7 +340,7 @@ targets:
         PRODUCT_NAME: KoreShare
         TARGETED_DEVICE_FAMILY: '1,2'
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Kore Native
+        INFOPLIST_KEY_CFBundleDisplayName: Kore
         CODE_SIGN_ENTITLEMENTS: KoreShare/KoreShare.entitlements
         SKIP_INSTALL: YES
     info:
@@ -305,6 +377,8 @@ targets:
     platform: iOS
     sources:
       - path: KoreNativeUITests
+      # What the app writes while something moves, read by MotionCheck.
+      - path: KoreNative/Perf/MotionLog.swift
     dependencies:
       - target: KoreNative
     settings:

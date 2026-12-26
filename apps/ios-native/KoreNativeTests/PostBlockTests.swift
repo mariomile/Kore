@@ -174,10 +174,10 @@ final class PostBlockTests: XCTestCase {
         let (text, bar) = parse("Above\nP\nBelow^"), one = post(in: text), end = NSMaxRange(one)
         let change = { (range: NSRange) in PostBlock.change(range, typing: "", caret: bar, in: text) }
         XCTAssertEqual(change(NSRange(location: end - 4, length: 7)), .select(one, removing: nil), "a word deleted from the line under it")
-        let over = NSRange(location: end - 4, length: 7)
-        XCTAssertEqual(PostBlock.change(over, typing: "Hi", caret: over, in: text), .edit(PostBlock.writing("Hi", under: PostBlock.at(end, in: text)!, in: text)), "words written over a part of it are kept")
         XCTAssertNil(change(NSRange(location: 2, length: end - 1)), "taken whole it goes")
         XCTAssertNil(change(NSRange(location: 0, length: 4)))
+        let over = NSRange(location: end - 4, length: 7)
+        XCTAssertEqual(PostBlock.change(over, typing: "Hi", caret: over, in: text), .edit(PostBlock.writing("Hi", under: PostBlock.at(end, in: text)!, in: text)), "words written over a part of it are kept")
     }
 
     func testWordsNeverJoinThePostBesideThem() {
@@ -193,6 +193,11 @@ final class PostBlockTests: XCTestCase {
         XCTAssertNil(spared(line, ""), "a whole line above it goes")
         XCTAssertEqual(spared(line, "x"), NSRange(location: 0, length: 5))
         XCTAssertEqual(spared(NSRange(location: end, length: 3), ""), NSRange(location: end + 1, length: 2), "nor do the words under it")
+    }
+
+    func testABlockWrittenOverRightAboveAPostKeepsItsMarker() {
+        let text = parse("- one\nP^").text, line = NSRange(location: 0, length: post(in: text).location)
+        XCTAssertEqual(PostBlock.change(line, typing: "x", caret: line, in: text), .edit(.init(range: NSRange(location: 2, length: 3), text: "x", caret: 3)))
     }
 
     func testTheCaretStaysInTheZoom() {

@@ -9,6 +9,17 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.56 (2026-12-26)
+
+> Wide tables keep their columns
+
+### Faster
+- Typing in a long table restyles the row you are on, not the whole table.
+
+### Fixed
+- **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
+- Rename and the other small windows that ask for words always have the keyboard as they open.
+
 ## 0.2.55 (2026-12-25)
 
 > What you type goes where you see the caret
@@ -29,6 +40,7 @@ the app.
 - Zooming into a block inside a folded one shows it.
 - Return before the first letter of a title or a heading moves it down whole.
 - Undo of a change made on a view's card leaves the card on the page, not its code.
+- Words typed right after an Undo never land before or over a heading's, a list's or a task's marker.
 - A selected post stays clean when another app is in front, and one under a list item has its room.
 - Settings says exactly what Kore Cloud gets of a private note: its pictures and files, never its text.
 - Words written while another device moves the same note go with it, instead of staying in a copy at the old name.

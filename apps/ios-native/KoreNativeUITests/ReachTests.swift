@@ -67,8 +67,11 @@ final class ReachTests: XCTestCase {
         guard let last = lastCell() else { return shot(tag) }
         if tabBar { XCTAssertLessThanOrEqual(last.frame.maxY, tabBarTop, "\(tag): the last row ends under the tab bar") }
         // A row with a control in it must take a tap; a row of text only has to be in view.
-        let control = last.elementType == .button ? last : last.buttons.firstMatch
-        if control.exists { XCTAssertTrue(control.isHittable, "\(tag): the last row takes no tap: \(control.debugDescription.prefix(300)) in \(page.elementType.rawValue)") }
+        // Its control lies inside it: `firstMatch` on a row with none finds one in
+        // a list behind (Tasks keeps its rows in the tree under Settings).
+        let control = last.elementType == .button ? last : last.buttons.allElementsBoundByIndex
+            .first { last.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        if let control { XCTAssertTrue(control.isHittable, "\(tag): the last row takes no tap: \(control.debugDescription.prefix(300)) in \(page.elementType.rawValue)") }
         shot(tag)
     }
 
@@ -113,17 +116,17 @@ final class ReachTests: XCTestCase {
                 shot("memory")
                 back()
                 toTop()
-                open("agent-Claude")
-                XCTAssertTrue(app.navigationBars["Connect Claude"].waitForExistence(timeout: 4), "Claude's steps open")
-                reachBottom("connect-claude", tabBar: false)
-                app.buttons["Close"].firstMatch.tap()
-                p(0.6)
+                // The gate has no Kore Cloud, so the apps wait for it and the one
+                // button leads to Sync. AgentApprovalFlowTests opens each app's steps.
+                open("agents-set-up-cloud")
+                XCTAssertTrue(app.navigationBars["Sync"].waitForExistence(timeout: 4), "Set up leads to Sync")
+                back()
             }
             if page == "Sync" {
                 toTop()
                 app.buttons["sync-with-koreCloud"].firstMatch.tap()
                 p(1.0)
-                XCTAssertTrue(app.navigationBars["Connect to Kore Cloud"].waitForExistence(timeout: 4), "the Kore Cloud card opens its steps")
+                XCTAssertTrue(app.navigationBars["Connect to Kore Cloud"].waitForExistence(timeout: 4), "the Kore Cloud row opens its steps")
                 XCTAssertTrue(app.buttons["pairing-paste"].isHittable, "Paste takes a tap")
                 shot("join")
                 app.buttons["Close"].firstMatch.tap()

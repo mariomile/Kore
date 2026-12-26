@@ -3,26 +3,7 @@ import XCTest
 
 /// The groups the whole vault makes, their names, and the places its notes keep.
 final class VaultMapTests: XCTestCase {
-    /// Four subjects of 40 notes, each around its own hub, in folders that cut
-    /// across two of them, with a few links between one and the next.
-    private func vault(notes extra: [VaultLinks.Note] = [], links extraLinks: [(Int, Int)] = []) -> VaultLinks {
-        var notes: [VaultLinks.Note] = [], links: [VaultLinks.Link] = []
-        for (subject, name) in ["Harbor", "Orchard", "Bakery", "Museum"].enumerated() {
-            let first = notes.count
-            for number in 0..<40 {
-                let folder = subject == 3 ? "Work/Museum" : number % 2 == 0 ? "Work/Notes" : "Home/Notes"
-                notes.append(.init(path: "\(folder)/\(name) \(number).md", title: number == 0 ? name : "\(name) \(number)", tag: number % 5 == 0 ? "person" : nil))
-                if number > 0 { links.append(.init(first, first + number)) }
-                if number > 1 { links.append(.init(first + number, first + number / 2)) }
-            }
-            if subject > 0 { for number in 1...6 { links.append(.init(first + number, first - 40 + number)) } }
-        }
-        return VaultLinks(notes: notes + extra, links: links + extraLinks.map { .init($0.0, $0.1) })
-    }
-
-    private func map(_ links: VaultLinks, after before: SavedArrangement? = nil) throws -> VaultMap {
-        VaultMap(links: links, arrangement: try XCTUnwrap(VaultArrangement.make(for: links, after: before)))
-    }
+    private func map(_ links: VaultLinks, after before: SavedArrangement? = nil) throws -> VaultMap { try MapFixture.map(links, after: before) }
 
     /// Notes drawn on one another.
     private func overlaps(_ map: VaultMap) -> Int {
@@ -37,7 +18,7 @@ final class VaultMapTests: XCTestCase {
     // MARK: Groups
 
     func testLinksMakeTheGroupsAcrossFolders() throws {
-        let map = try map(vault())
+        let map = try map(MapFixture.vault())
         XCTAssertEqual(Set(map.groups.map(\.name)), ["Harbor", "Orchard", "Bakery", "Museum"])
         XCTAssertEqual(map.groups.map(\.members.count), [40, 40, 40, 40])
         XCTAssertEqual(map.groups[try XCTUnwrap(map.group(at: "Work/Notes/Harbor 4.md"))].name, "Harbor")
@@ -46,7 +27,7 @@ final class VaultMapTests: XCTestCase {
 
     func testNotesWithNoLinksGoWhereTheirFolderIs() throws {
         let loose = (0..<5).map { VaultLinks.Note(path: "Work/Museum/Ticket \($0).md", title: "Ticket \($0)") }
-        let map = try map(vault(notes: loose))
+        let map = try map(MapFixture.vault(notes: loose))
         let museum = try XCTUnwrap(map.groups.firstIndex { $0.name == "Museum" })
         for note in loose { XCTAssertEqual(map.group(at: note.path), museum) }
         XCTAssertEqual(map.unlinked.count, 5)
@@ -56,7 +37,7 @@ final class VaultMapTests: XCTestCase {
 
     func testAFolderOfUnlinkedNotesIsAGroupWithItsName() throws {
         let clips = (0..<30).map { VaultLinks.Note(path: "Library/Clips/Clip \($0).md", title: "Clip \($0)") }
-        let map = try map(vault(notes: clips))
+        let map = try map(MapFixture.vault(notes: clips))
         let group = map.groups[try XCTUnwrap(map.group(at: clips[0].path))]
         XCTAssertEqual(group.name, "Clips")
         XCTAssertEqual(group.members.count, 30)
@@ -67,7 +48,7 @@ final class VaultMapTests: XCTestCase {
         let days = (1...28).map { VaultLinks.Note(path: "daily/2026-02-\($0).md", title: "February \($0)", isDay: true) }
         // Each day links to one note of every subject.
         let links = days.indices.flatMap { day in (0..<4).map { (160 + day, $0 * 40 + day) } }
-        let map = try map(vault(notes: days, links: links))
+        let map = try map(MapFixture.vault(notes: days, links: links))
         XCTAssertTrue(Set(map.groups.map(\.name)).isSuperset(of: ["Harbor", "Orchard", "Bakery", "Museum"]))
         XCTAssertFalse(map.groups.contains { map.notes[$0.hub].isDay && $0.name != "Daily notes" })
     }
@@ -81,18 +62,18 @@ final class VaultMapTests: XCTestCase {
     // MARK: Places
 
     func testNoNoteIsOnAnother() throws {
-        XCTAssertEqual(overlaps(try map(vault())), 0)
+        XCTAssertEqual(overlaps(try map(MapFixture.vault())), 0)
     }
 
     func testTheSameVaultIsDrawnTheSameEveryTime() throws {
-        XCTAssertEqual(try map(vault()).arrangement, try map(vault()).arrangement)
+        XCTAssertEqual(try map(MapFixture.vault()).arrangement, try map(MapFixture.vault()).arrangement)
     }
 
     // MARK: After an edit
 
     func testANewNoteLandsBesideItsLinkAndNothingElseMoves() throws {
-        let old = vault(), before = try map(old)
-        let new = vault(notes: [.init(path: "Inbox/Lighthouse.md", title: "Lighthouse")], links: [(160, 7)])
+        let old = MapFixture.vault(), before = try map(old)
+        let new = MapFixture.vault(notes: [.init(path: "Inbox/Lighthouse.md", title: "Lighthouse")], links: [(160, 7)])
         let after = try map(new, after: SavedArrangement(before.arrangement, of: old))
         XCTAssertEqual(Array(after.arrangement.x.dropLast()), before.arrangement.x)
         XCTAssertEqual(Array(after.arrangement.y.dropLast()), before.arrangement.y)
@@ -102,7 +83,7 @@ final class VaultMapTests: XCTestCase {
     }
 
     func testANoteWhoseLinksAllChangeMovesToItsNewGroup() throws {
-        let old = vault(), before = try map(old)
+        let old = MapFixture.vault(), before = try map(old)
         let moved = 39 // The last of the first subject: linked with its hub and one more.
         let links = old.links.filter { $0.first != moved && $0.second != moved } + (40..<46).map { VaultLinks.Link(moved, $0) }
         let after = try map(VaultLinks(notes: old.notes, links: links), after: SavedArrangement(before.arrangement, of: old))
@@ -111,7 +92,7 @@ final class VaultMapTests: XCTestCase {
     }
 
     func testSavedPlacesComeBackFromTheirFile() throws {
-        let links = vault(), before = try map(links)
+        let links = MapFixture.vault(), before = try map(links)
         let file = try JSONEncoder().encode(SavedArrangement(before.arrangement, of: links))
         XCTAssertEqual(try map(links, after: JSONDecoder().decode(SavedArrangement.self, from: file)).arrangement, before.arrangement)
     }
@@ -158,5 +139,28 @@ final class VaultMapTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
         VaultIndex.forget(vault.root)
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path))
+    }
+}
+
+enum MapFixture {
+    /// Four subjects of 40 notes, each around its own hub, in folders that cut
+    /// across two of them, with a few links between one and the next.
+    static func vault(notes extra: [VaultLinks.Note] = [], links extraLinks: [(Int, Int)] = []) -> VaultLinks {
+        var notes: [VaultLinks.Note] = [], links: [VaultLinks.Link] = []
+        for (subject, name) in ["Harbor", "Orchard", "Bakery", "Museum"].enumerated() {
+            let first = notes.count
+            for number in 0..<40 {
+                let folder = subject == 3 ? "Work/Museum" : number % 2 == 0 ? "Work/Notes" : "Home/Notes"
+                notes.append(.init(path: "\(folder)/\(name) \(number).md", title: number == 0 ? name : "\(name) \(number)", tag: number % 5 == 0 ? "person" : nil))
+                if number > 0 { links.append(.init(first, first + number)) }
+                if number > 1 { links.append(.init(first + number, first + number / 2)) }
+            }
+            if subject > 0 { for number in 1...6 { links.append(.init(first + number, first - 40 + number)) } }
+        }
+        return VaultLinks(notes: notes + extra, links: links + extraLinks.map { .init($0.0, $0.1) })
+    }
+
+    static func map(_ links: VaultLinks = vault(), after before: SavedArrangement? = nil) throws -> VaultMap {
+        VaultMap(links: links, arrangement: try XCTUnwrap(VaultArrangement.make(for: links, after: before)))
     }
 }

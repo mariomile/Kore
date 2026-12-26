@@ -39,6 +39,9 @@ struct VaultMap: Sendable {
     let radii: [Double]
     /// Most linked first: the order names are given in.
     let byDegree: [Int]
+    let geometry: MapGeometry
+    /// Each title without capitals and accents, as search compares them.
+    let folded: [String]
     private let neighbours: Neighbours
     private let places: [String: Int]
 
@@ -69,12 +72,15 @@ struct VaultMap: Sendable {
         byDegree = (0..<count).sorted { (degrees[$1], $0) < (degrees[$0], $1) }
         bonds = between.map { Bond(first: $0.first, second: $0.second, links: $1) }.sorted { ($1.links, $0.first, $0.second) < ($0.links, $1.first, $1.second) }
         groups = Self.named(members, notes: links.notes, inside: inside)
+        geometry = MapGeometry(notes: count, links: links.links, groups: members, arrangement: arrangement, radii: radii, degrees: degrees, bonds: bonds)
+        folded = links.notes.map { Self.fold($0.title) }
         places = Dictionary(uniqueKeysWithValues: links.notes.indices.map { (links.notes[$0].path, $0) })
     }
 
     /// A note's dot, in the map's own units.
     static func radius(_ degree: Int) -> Double { 2.6 + min(13, 1.55 * Double(degree).squareRoot()) }
 
+    func point(of note: Int) -> CGPoint { CGPoint(x: arrangement.x[note], y: arrangement.y[note]) }
     func place(of path: String) -> Int? { places[path] }
     func group(of note: Int) -> Int { arrangement.groups[note] }
     func group(at path: String) -> Int? { places[path].map(group) }
@@ -105,6 +111,10 @@ struct VaultMap: Sendable {
 
     private static func rank(_ note: Int, _ notes: [Note], _ inside: [Int]) -> Int {
         notes[note].isDay || nameless.contains(notes[note].title.lowercased()) ? -1 : inside[note]
+    }
+
+    static func fold(_ words: String) -> String {
+        words.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     static func folderName(_ folder: String) -> String { folder.split(separator: "/").last.map(String.init) ?? "" }

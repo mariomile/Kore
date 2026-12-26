@@ -11,10 +11,19 @@ the app.
 
 ## 0.2.58 (2026-12-28)
 
-> Kore no longer stops for a moment while an agent writes
+> Lists hold lists, and Kore no longer stops for a moment while an agent writes
+
+### New
+- A numbered list fits inside a bullet: every level starts right under the words of the one above, and counts by itself.
+- An item can hold its own text and code, set in under it.
+- Numbers typed in the text of an item become a real list, with the lines between them as the text of each.
 
 ### Faster
 - A long note that an agent writes in all day no longer makes Kore stop at launch, at each of its writes or after a backup.
+- Search by meaning saves only the notes you changed, not all of them.
+
+### Fixed
+- What another app writes in the same instant Kore saves or syncs a note stays.
 
 ## 0.2.57 (2026-12-27)
 

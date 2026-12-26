@@ -18,6 +18,54 @@ final class BlockGapStepsTests: XCTestCase {
         }
     }
 
+    /// Words typed right above a block stay a paragraph of their own in any
+    /// Markdown app: a break goes under them where the next line would join
+    /// them, or, a row of dashes, make a heading of them. Deleted, they leave
+    /// the note as it was.
+    func testWordsTypedAboveABlockStayApartFromIt() {
+        let joins = ["words", "2. two", "---", "===", "![a](b.png)", "| a | b |\n| - | - |", "-"]
+        let startsItsOwn = ["- item", "\t- item", "- [ ] task", "1. one", "> quote", "# title", "```\ncode\n```", "***"]
+        for (blocks, newline) in [(joins, "\n\n"), (startsItsOwn, "\n")] {
+            for block in blocks {
+                var page = GapPage("a|\n\n\(block)\n")
+                page.ret()
+                let empty = page.marked, row = page.row, rows = page.rows
+                page.type("M")
+                XCTAssertEqual(page.marked, "a\n\nM|\(newline)\(block)\n")
+                XCTAssertEqual([page.row, page.rows], [row, rows], "nothing moves: \(page.marked.debugDescription)")
+                page.backspace()
+                XCTAssertEqual(page.marked, empty)
+            }
+        }
+    }
+
+    /// A code block opened right above other lines starts with them, not with
+    /// the break its first mark got while it was still words. Taken back one
+    /// mark at a time, or typed again, the note is the same.
+    func testAFenceTypedAboveABlockTakesNoBreakIntoTheCode() {
+        for mark in ["`", "~"] {
+            for note in ["|\nafter", "|\n\nafter", "a\n\n|\nafter", "|\n- item", "|\n", "|", "|\n\n", "- a\n\n|\n---\n", "|\n```\ncode\n```"] {
+                var page = GapPage(note)
+                let row = page.row
+                var typed = [page.marked]
+                for _ in 0..<3 { page.type(mark); typed.append(page.marked) }
+                XCTAssertEqual(page.marked, note.replacingOccurrences(of: "|", with: String(repeating: mark, count: 3) + "|"), "the lines under it are the code")
+                XCTAssertEqual(page.row, row)
+                for before in typed.dropLast().reversed() {
+                    page.backspace()
+                    XCTAssertEqual(page.marked, before, "one \(mark) less, from \(note.debugDescription)")
+                }
+                page.type(String(repeating: mark, count: 3))
+                XCTAssertEqual(page.marked, typed[3], "typed as one")
+            }
+        }
+        var closed = GapPage("```\ncode\n``|\nafter")
+        closed.type("`")
+        XCTAssertEqual(closed.marked, "```\ncode\n```|\nafter")
+        closed.backspace()
+        XCTAssertEqual(closed.marked, "```\ncode\n``|\nafter", "a closing fence has no break to give back")
+    }
+
     /// Random keys on small notes: Return is one line down, Backspace on an
     /// empty line one up, a letter typed or deleted moves nothing, and an
     /// empty line does not vanish when the caret leaves it.
@@ -73,9 +121,9 @@ struct GapPage {
     var caret: Int
 
     init(_ marked: String) {
-        let at = (marked as NSString).range(of: "|").location
-        text = marked.replacingOccurrences(of: "|", with: "") as NSString
-        caret = at
+        let at = (marked as NSString).range(of: "|")
+        text = (marked as NSString).replacingCharacters(in: at, with: "") as NSString
+        caret = at.location
     }
 
     var marked: String { text.replacingCharacters(in: NSRange(location: caret, length: 0), with: "|") }

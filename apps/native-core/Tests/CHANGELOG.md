@@ -1,0 +1,1 @@
+../../ios-native/CHANGELOG.md

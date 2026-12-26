@@ -52,6 +52,11 @@ import XCTest
     /// Today is the one filled day, as on the Month page, whatever day the
     /// note holds. The pictures are kept with the run.
     func testTodayIsTheFilledDay() async throws {
+        // The grey accent fills with the text's own ink, so every number would
+        // count as filled: a hue tells the disc from the words.
+        let accent = MacAppearance.accent
+        MacAppearance.accent = .indigo
+        addTeardownBlock { @MainActor in MacAppearance.accent = accent }
         let calendar = DateDisplay.calendar, today = calendar.startOfDay(for: .now)
         let near = [-3, 3].compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
         let held = try XCTUnwrap(near.first { calendar.isDate($0, equalTo: today, toGranularity: .month) })

@@ -2,29 +2,58 @@ import SwiftUI
 
 /// The two tones of the composer's light.
 struct GlowTones {
+    /// How the tones light a page: grey ones would read as a shadow on a light one.
+    enum Kind { case hue, slate, gray }
+
     let accent: Color
     let bright: Color
-    var isSlate = false
+    var kind = Kind.hue
 
     /// The accent's pair in the page's theme if it is a dark one, else in Dark:
     /// a light theme's ink is too deep to read as light.
     static func of(_ accent: KoreTokensGen.Accent, on theme: KoreTokensGen.Theme?) -> GlowTones {
+        if accent == .gray, theme != .space { return .silver }
         let palette = KoreTokensGen.palette(theme.flatMap { $0.isDark ? $0 : nil } ?? .dark, accent)
-        return GlowTones(accent: Color(palette.accent), bright: Color(palette.accentHover), isSlate: accent == .slate)
+        return GlowTones(accent: Color(palette.accent), bright: Color(palette.accentHover), kind: accent == .slate ? .slate : .hue)
     }
 
     /// Slate's halo on a light page: its own grey would read as a shadow.
-    static let paleSlate = GlowTones(accent: Color(KoreRGBA(0.706, 0.769, 0.867, 1)), bright: Color(KoreRGBA(0.827, 0.875, 0.941, 1)))
+    private static let paleSlate = GlowTones(accent: Color(KoreRGBA(0.706, 0.769, 0.867, 1)), bright: Color(KoreRGBA(0.827, 0.875, 0.941, 1)))
+
+    /// Kore's grey: silver on a dark page.
+    static let silver = GlowTones(accent: Color(KoreRGBA(0.545, 0.553, 0.584, 1)), bright: .white, kind: .gray)
+    /// The same grey on a light page: a rim always there, with a darker
+    /// reflection running round it.
+    private static let pewter = GlowTones(accent: Color(KoreRGBA(0.561, 0.573, 0.6, 1)), bright: Color(KoreRGBA(0.361, 0.373, 0.4, 1)))
+    private static let pewterRest = Color(KoreRGBA(0.706, 0.714, 0.737, 1))
+
+    /// What these tones draw on a page: the thin rim and, unless it would
+    /// read as a shadow, the halo.
+    func light(on scheme: ColorScheme) -> GlowLight {
+        let rim = turn(faint: accent.opacity(0.62)), halo = turn(faint: accent.opacity(0.55))
+        return switch (kind, scheme) {
+        case (.gray, .light): GlowLight(rim: Self.pewter.turn(faint: Self.pewterRest), halo: nil, haloStrength: 0)
+        case (.gray, _): GlowLight(rim: rim, halo: halo, haloStrength: 0.5)
+        case (.slate, .light): GlowLight(rim: rim, halo: Self.paleSlate.turn(faint: Self.paleSlate.accent.opacity(0.55)), haloStrength: 0.5)
+        default: GlowLight(rim: rim, halo: halo, haloStrength: scheme == .dark ? 0.7 : 0.6)
+        }
+    }
 
     /// Round the turn: one bright side, and a quiet one that never goes out.
-    func turn(quiet: Double) -> Gradient {
-        let faint = accent.opacity(quiet)
-        return Gradient(stops: [
+    private func turn(faint: Color) -> Gradient {
+        Gradient(stops: [
             .init(color: bright, location: 0), .init(color: accent, location: 0.16),
             .init(color: faint, location: 0.38), .init(color: faint, location: 0.62),
             .init(color: accent, location: 0.84), .init(color: bright, location: 1),
         ])
     }
+}
+
+/// The light on one page.
+struct GlowLight {
+    let rim: Gradient
+    let halo: Gradient?
+    let haloStrength: Double
 }
 
 extension Color {
@@ -64,13 +93,13 @@ private struct ComposerGlow: View {
     private static let reach: CGFloat = 40
 
     var body: some View {
-        let pale = tones.isSlate && scheme == .light
+        let glow = tones.light(on: scheme)
         GeometryReader { geo in
             ZStack {
-                light(pale ? .paleSlate : tones, quiet: 0.55, in: geo.size)
-                    .mask { halo }
-                    .opacity(scheme == .dark ? 0.7 : pale ? 0.5 : 0.6)
-                light(tones, quiet: 0.62, in: geo.size)
+                if let around = glow.halo {
+                    light(around, in: geo.size).mask { halo }.opacity(glow.haloStrength)
+                }
+                light(glow.rim, in: geo.size)
                     .mask { Ring(radius: radius, width: 1.5).fill(style: FillStyle(eoFill: true)).padding(Self.reach) }
             }
             .frame(width: geo.size.width + Self.reach * 2, height: geo.size.height + Self.reach * 2)
@@ -85,11 +114,11 @@ private struct ComposerGlow: View {
     /// A square of light turned, then pressed to the composer's proportions, so
     /// it doesn't jump along the long edges. Only the turn animates: no body is
     /// evaluated per frame.
-    private func light(_ tones: GlowTones, quiet: Double, in size: CGSize) -> some View {
+    private func light(_ gradient: Gradient, in size: CGSize) -> some View {
         let flat = size.height / max(size.width, 1)
         let side = hypot(size.width + Self.reach * 2, (size.height + Self.reach * 2) / max(flat, 0.01))
         return Color.clear.overlay {
-            AngularGradient(gradient: tones.turn(quiet: quiet), center: .center)
+            AngularGradient(gradient: gradient, center: .center)
                 .frame(width: side, height: side)
                 .rotationEffect(.degrees(turning ? 360 : 0))
                 .scaleEffect(y: flat)

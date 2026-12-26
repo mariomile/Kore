@@ -254,7 +254,7 @@ struct PropertyValueTone: View {
     var body: some View {
         RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous)
             .fill(picking ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
-            .overlay {
+            .decoration {
                 if focused { RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).strokeBorder(MacTokens.accent, lineWidth: 2) }
             }
             .padding(.leading, -PropertyRowMetrics.toneReach)

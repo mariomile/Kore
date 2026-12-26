@@ -297,11 +297,17 @@ final class ChatStopTests: XCTestCase {
         XCTAssertEqual(chat.current.messages.count, 4, "the second question is still there")
     }
 
-    func testAChatDeletedWhileItAnswersIsGone() async throws {
+    func testAChatDeletedWhileItAnswersIsGoneUntilUndo() async throws {
         let chat = try await asking("Delete me")
         let id = chat.current.id
         chat.delete(id)
         XCTAssertNil(chat.history.conversation(id))
         XCTAssertFalse(ChatHistory.storedIDs().contains(id))
+        chat.undoDelete()
+        XCTAssertEqual(chat.current.id, id)
+        XCTAssertFalse(chat.streaming)
+        XCTAssertNotNil(chat.current.messages.last?.thinking?.durationMs, "what it had thought so far is back")
+        XCTAssertEqual(ChatPreview.line(of: chat.current), "Stopped before the end")
+        chat.delete(id)
     }
 }

@@ -24,7 +24,7 @@ struct ModelSettings: View {
         }
         SettingsSection("Shown in the chat menu") {
             ForEach(sections) { section in
-                ModelSectionHead(title: section.title, via: section.via, inset: MacTokens.space4)
+                ModelSectionHead(title: section.title, via: section.via, inset: SettingsMetrics.inset)
                 ForEach(section.models) { item in
                     row(item.label, detail: item.tier?.label, isDefault: item.choice == standard, id: item.choice.id,
                         isOn: Binding(get: { item.listed }, set: { store.setListed($0, item.choice) })) {
@@ -32,7 +32,7 @@ struct ModelSettings: View {
                     }
                 }
             }
-            ModelSectionHead(title: "On this Mac", inset: MacTokens.space4)
+            ModelSectionHead(title: "On this Mac", inset: SettingsMetrics.inset)
             row("Apple Intelligence", detail: "Private", isDefault: standard == .apple, id: ChatModelChoice.apple.id, isOn: nil) {
                 KoreIcon(name: "Lock", size: 16).foregroundStyle(MacTokens.textSecondary)
             }
@@ -45,17 +45,16 @@ struct ModelSettings: View {
                      @ViewBuilder mark: () -> some View) -> some View {
         HStack(spacing: MacTokens.space3) {
             mark()
-            Text(name).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+            Text(name).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
             Spacer(minLength: MacTokens.space2)
             if let note = isDefault ? "Default" : detail {
-                Text(note).font(MacTokens.secondary).foregroundStyle(isDefault ? MacTokens.text : MacTokens.textMuted)
+                Text(note).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
             }
             SettingsKnob("Show \(name)", isOn: isOn ?? .constant(true))
                 .disabled(isDefault || isOn == nil)
                 .accessibilityIdentifier("model-shown-\(id)")
         }
-        .padding(.horizontal, MacTokens.space4)
-        .frame(minHeight: 36)
+        .modifier(SettingsRowFrame(tall: false))
     }
 }
 
@@ -69,7 +68,7 @@ private struct DefaultModelMenu: View {
         Menu {
             ModelOptions(sections: sections, shown: \.models, picked: standard, pick: pick)
         } label: {
-            SettingsMenuLabel(text: standard.macName, width: 220) {
+            SettingsMenuLabel(text: standard.macName) {
                 if standard.onDevice {
                     KoreIcon(name: "Lock", size: 14).foregroundStyle(MacTokens.textSecondary)
                 } else {
@@ -77,10 +76,7 @@ private struct DefaultModelMenu: View {
                 }
             }
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .settingsMenu()
         .accessibilityLabel("Default model: \(standard.macName)")
         .accessibilityIdentifier("model-default")
     }

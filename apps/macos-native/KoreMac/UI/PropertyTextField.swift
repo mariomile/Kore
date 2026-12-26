@@ -29,7 +29,7 @@ struct PropertyTextField: NSViewRepresentable {
     func updateNSView(_ view: PropertyTextView, context: Context) {
         context.coordinator.parent = self
         view.typing = typing
-        view.wear(MacTokens.scaledInter(MacTokens.textXs), inks: MacInks.shared.version)
+        view.wear(MacTokens.scaledInter(MacTokens.textXs), inks: MacInks.shared.version, quiet: context.environment.quietPropertyValue)
         view.show(text)
         guard view.asked != keyboard.asked else { return }
         view.asked = keyboard.asked
@@ -89,7 +89,7 @@ final class PropertyTextView: NSTextView {
     var asked = 0
     let edits = UndoManager()
     private let lines = PropertyTextLines()
-    private var look: (font: NSFont, inks: Int)?
+    private var look: (font: NSFont, inks: Int, quiet: Bool)?
     private var face: [NSAttributedString.Key: Any] = [:]
     private var heights: [CGFloat: CGFloat] = [:]
     private var isLeavingWindow = false
@@ -125,10 +125,11 @@ final class PropertyTextView: NSTextView {
 
     // MARK: The words
 
-    /// The row's face: the font at the interface's size, the text's ink.
-    func wear(_ font: NSFont, inks: Int) {
-        guard look?.font != font || look?.inks != inks else { return }
-        look = (font, inks)
+    /// The row's face: the font at the interface's size, the text's ink, a step
+    /// quieter for a field outside the note's types.
+    func wear(_ font: NSFont, inks: Int, quiet: Bool) {
+        guard look?.font != font || look?.inks != inks || look?.quiet != quiet else { return }
+        look = (font, inks, quiet)
         lines.baseline = font.ascender.rounded()
         textContainerInset = NSSize(width: 0, height: PropertyRowMetrics.textInset)
         let style = NSMutableParagraphStyle()
@@ -136,7 +137,7 @@ final class PropertyTextView: NSTextView {
         style.maximumLineHeight = PropertyRowMetrics.textLine
         let digits: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]
         let cut = NSFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: [digits]]), size: font.pointSize) ?? font
-        face = [.font: cut, .foregroundColor: MacTokens.ns(.text), .paragraphStyle: style]
+        face = [.font: cut, .foregroundColor: MacTokens.ns(quiet ? .textSecondary : .text), .paragraphStyle: style]
         typingAttributes = face
         defaultParagraphStyle = style
         insertionPointColor = MacTokens.ns(.accent)

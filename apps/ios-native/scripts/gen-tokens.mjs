@@ -136,6 +136,7 @@ function color(value) {
 const themes = ['light', 'ash', 'paper', 'dark', 'graphite', 'ink', 'space', 'midnight', 'codex']
 const darkThemes = new Set(['dark', 'graphite', 'ink', 'space', 'midnight', 'codex'])
 const accents = [
+  'gray',
   'indigo',
   'violet',
   'purple',
@@ -176,6 +177,7 @@ const colorTokens = [
   'accent-fill-hover',
   'accent-soft',
   'accent-soft-text',
+  'accent-mark',
   'focus-ring',
   'danger',
   'warning',

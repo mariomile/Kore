@@ -79,7 +79,10 @@ enum TauriPhoneSettings {
             if current == initial, let value = (document[key] as? String).flatMap(Choice.init(rawValue:)) { current = value }
         }
         take("theme", &Appearance.theme, default: .system)
-        take("accentColor", &Appearance.accent, default: .indigo)
+        // The old app stored its default, indigo, whether or not it was chosen.
+        if document["accentColor"] as? String != AccentChoice.indigo.rawValue {
+            take("accentColor", &Appearance.accent, default: .gray)
+        }
         take("uiRadius", &Appearance.corners, default: .standard)
         take("editorFontFamily", &Appearance.font, default: .sans)
         take("editorLineSpacing", &Appearance.spacing, default: .normal)

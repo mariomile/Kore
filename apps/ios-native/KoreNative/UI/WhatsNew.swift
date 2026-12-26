@@ -1,132 +1,141 @@
 import SwiftUI
 
-/// "What's new": one rounded card per release, newest first, its changes
-/// grouped as New, Faster and Fixed. Opened from an update, the releases
-/// since the previous version lead under their own heading and the rest wait
-/// behind a button. Tauri's WhatsNewReleases, in a sheet.
+/// "What's new": a page for each new thing with its picture, then one with
+/// every other change (`ReleaseTour`), turned by a swipe or Next. After an
+/// update it covers every release since the last one read; the ones before
+/// that are a page of their own, as text.
 struct WhatsNewView: View {
-    /// The version before this update, when opened from its toast.
-    var since: String? = nil
-    var current: String = WhatsNew.version
-    var releases: [Changelog.Release] = WhatsNew.releases
+    @State private var news = ReleaseNews(installed: [], current: "", since: nil)
+    @State private var stops: [ReleaseTour.Stop] = []
+    /// The page in front.
+    @State private var shown: String?
+    @State private var readsEarlier = false
     @Environment(\.dismiss) private var dismiss
-    /// How many releases before this update are listed; nil until the person asks for more.
-    @State private var restLimit: Int?
-
-    /// Releases shown before "Show earlier versions", and how many each press adds.
-    static let page = 8
 
     var body: some View {
         NavigationStack {
-            PageScroll {
-                content
-                    .padding(.horizontal, Tokens.screenMargin)
-                    .padding(.top, Tokens.space2)
-                    .padding(.bottom, Tokens.space6)
-            }
-            .navigationTitle("What's new")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Label("Done", image: "Close") }
-                        .accessibilityLabel("Close")
+            VStack(spacing: 0) {
+                if stops.isEmpty {
+                    EmptyState(title: "No release notes yet", icon: "Sparkles", message: "Changes show up here with the next version of Kore.")
+                        .frame(maxHeight: .infinity)
+                } else {
+                    ReleasePages(stops: stops, shown: $shown)
+                    if stops.count > 1 { ReleaseDots(stops: stops, shown: $shown) }
+                    WhatsNewActions(stops: stops, shown: $shown, earlier: news.earlier.isEmpty ? nil : { readsEarlier = true }, close: dismiss)
                 }
+            }
+            .modifier(WhatsNewBar(title: "What's new", close: dismiss))
+            .navigationDestination(isPresented: $readsEarlier) {
+                EarlierReleases(releases: news.earlier).modifier(WhatsNewBar(title: "Earlier versions", close: dismiss))
             }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Color(token: Tokens.surface))
         .accessibilityIdentifier("whats-new")
-        .onAppear { withAnimation(.koreSnappy) { UnreadUpdate.shared.read() } }
-    }
-
-    @ViewBuilder private var content: some View {
-        // Start at the running version; a build the changelog doesn't know lists everything.
-        let installedAt = releases.firstIndex { $0.version == current }
-        let published = installedAt.map { Array(releases[$0...]) } ?? releases
-        if published.isEmpty {
-            EmptyState(title: "No release notes yet", icon: "Sparkles", message: "Changes show up here with the next version of Kore.")
-                .padding(.top, Tokens.space6)
-        } else {
-            let fresh = since.map { Changelog.releases(published, since: $0, current: current) } ?? []
-            let rest = Array(published.dropFirst(fresh.count))
-            let limit = restLimit ?? (fresh.isEmpty ? Self.page : 0)
-            let visible = Array(rest.prefix(limit))
-            let hidden = rest.count - visible.count
-            LazyVStack(alignment: .leading, spacing: Tokens.space3) {
-                if !fresh.isEmpty {
-                    label("New in this update")
-                    ForEach(fresh) { card($0) }
-                    if !visible.isEmpty { label("Earlier").padding(.top, Tokens.space4) }
-                }
-                ForEach(visible) { card($0) }
-                if hidden > 0 {
-                    Button {
-                        restLimit = limit + Self.page * 2
-                    } label: {
-                        Text(visible.isEmpty ? "Show earlier versions" : "Show more")
-                            .font(.inter(15, .medium))
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
-                            .padding(.horizontal, Tokens.space4)
-                            .frame(minHeight: 44)
-                            .background(Capsule().fill(Color(token: Tokens.surfaceApp)))
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, Tokens.space2)
-                }
-            }
+        .onAppear {
+            news = ReleaseNews(installed: WhatsNew.releases, current: WhatsNew.version, since: UnreadUpdate.shared.since)
+            stops = ReleaseTour(news.fresh).stops
+            shown = stops.first?.id
         }
-    }
-
-    private func label(_ text: String) -> some View {
-        Text(text).font(.inter(14, .semibold)).foregroundStyle(Color(token: Tokens.text))
-            .padding(.horizontal, Tokens.space1)
-    }
-
-    private func card(_ release: Changelog.Release) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.space4) {
-            HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
-                Text(release.version).font(.inter(15, .semibold)).monospacedDigit().foregroundStyle(Color(token: Tokens.text))
-                if release.version == current {
-                    Text("Installed").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
-                }
-                Spacer(minLength: 0)
-                if let date = release.date.flatMap(Changelog.day) {
-                    Text(date).font(.inter(13)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
-                }
-            }
-            ForEach(release.groups, id: \.kind) { group in
-                VStack(alignment: .leading, spacing: Tokens.space2) {
-                    HStack(spacing: 6) {
-                        KoreIcon(name: group.kind.icon, size: 14)
-                        Text(group.kind.title).font(.inter(13, .medium))
-                    }
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                    ForEach(group.items, id: \.self) { item in
-                        Text(item).font(.inter(15)).foregroundStyle(Color(token: Tokens.textSecondary))
-                            .lineSpacing(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.vertical, Tokens.space4 - 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Tokens.radiusXl + 4, style: .continuous).fill(Color(token: Tokens.surfaceApp)))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Kore \(release.version)")
+        // Not before: the row in Settings that opened this goes once it's read.
+        .onDisappear { withAnimation(.koreSnappy) { UnreadUpdate.shared.read() } }
     }
 }
 
-extension WhatsNew {
-    /// The sheet's item when opened from the update toast.
-    struct Since: Identifiable {
-        let version: String
-        var id: String { version }
+/// The title and the × that closes the sheet, also from the page inside it.
+private struct WhatsNewBar: ViewModifier {
+    let title: String
+    let close: DismissAction
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { close() } label: { Label("Close", image: "Close") }
+                }
+            }
+    }
+}
+
+/// Next until the last page, then Got it; and the way to the versions before.
+private struct WhatsNewActions: View {
+    let stops: [ReleaseTour.Stop]
+    @Binding var shown: String?
+    /// Opens the earlier versions; nil when there are none.
+    let earlier: (() -> Void)?
+    let close: DismissAction
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let next = (stops.firstIndex { $0.id == shown } ?? 0) + 1
+        VStack(spacing: Tokens.space1) {
+            Button {
+                if stops.indices.contains(next) {
+                    withAnimation(reduceMotion ? nil : .koreSnappy) { shown = stops[next].id }
+                } else {
+                    close()
+                }
+            } label: {
+                Text(stops.indices.contains(next) ? "Next" : "Got it")
+                    .font(.kore(.headline))
+                    .foregroundStyle(Color(token: Tokens.textOnAccent))
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Capsule().fill(Color(token: Tokens.accentFill)))
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityIdentifier("whats-new-next")
+            if let earlier {
+                Button("Earlier versions", action: earlier)
+                    .font(.kore(.control))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .frame(minHeight: KoreLayout.target)
+            }
+        }
+        .padding(.horizontal, KoreLayout.margin)
+        .padding(.top, Tokens.space2)
+        .padding(.bottom, Tokens.space1)
+    }
+}
+
+/// The versions before: a card each, newest first, as text.
+private struct EarlierReleases: View {
+    let releases: [Changelog.Release]
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Tokens.space3) {
+                ForEach(releases) { EarlierRelease(release: $0) }
+            }
+            .padding(.horizontal, KoreLayout.margin)
+            .padding(.top, Tokens.space2)
+            .padding(.bottom, Tokens.space6)
+        }
+    }
+}
+
+private struct EarlierRelease: View {
+    let release: Changelog.Release
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space4) {
+            HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
+                Text(release.version).font(.kore(.row, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                Spacer(minLength: 0)
+                if let day = release.date.flatMap(Changelog.day) {
+                    Text(day).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
+                }
+            }
+            .monospacedDigit()
+            ReleaseRestGroups(groups: ReleaseTour.Rest(release).groups)
+        }
+        .padding(Tokens.space4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surfaceApp)))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Kore \(release.version)")
     }
 }
 
@@ -171,47 +180,13 @@ struct UpdateToast: View {
     }
 }
 
-/// An update whose notes aren't read yet. Its toast goes after a few
-/// seconds; until What's new is opened, a dot on the Settings button and the
-/// first row of Settings keep it, where it waits without covering the page
-/// (Rex's dot on the place that has news).
-@MainActor @Observable
-final class UnreadUpdate {
-    static let shared = UnreadUpdate()
-    static let key = "kore.whatsNew.unreadSince"
-
-    /// The version before the update, so its notes open on what is new.
-    private(set) var since: String?
-    private let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        since = defaults.string(forKey: Self.key)
-    }
-
-    /// An update was announced: keep it until its notes are opened. A second
-    /// update before that keeps the older version, so nothing is skipped.
-    func mark(since version: String) {
-        guard since == nil else { return }
-        since = version
-        defaults.set(version, forKey: Self.key)
-    }
-
-    /// What's new was opened, from anywhere.
-    func read() {
-        guard since != nil else { return }
-        since = nil
-        defaults.removeObject(forKey: Self.key)
-    }
-}
-
 /// The accent dot on a button with something waiting behind it.
 struct UnreadDot: View {
     var body: some View {
         Circle()
             .fill(Color(token: Tokens.accent))
             .frame(width: 8, height: 8)
-            .overlay(Circle().stroke(Color(token: Tokens.surfaceApp), lineWidth: 2))
+            .decoration(Circle().stroke(Color(token: Tokens.surfaceApp), lineWidth: 2))
             .transition(.scale.combined(with: .opacity))
             .accessibilityHidden(true)
     }

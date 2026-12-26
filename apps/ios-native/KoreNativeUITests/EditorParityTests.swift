@@ -52,6 +52,14 @@ final class EditorParityTests: XCTestCase {
         XCTAssertEqual(body(), wanted, message, file: file, line: line)
     }
 
+    /// What the note reads on screen under its title. The file is no measure
+    /// of Undo: it leaves out what the save does, an empty last item or box.
+    private func expectOnScreen(_ wanted: String, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
+        var shown: String { (editor.value as? String ?? "").replacingOccurrences(of: "# Parity\n", with: "").trimmingCharacters(in: .newlines) }
+        for _ in 0..<20 where shown != wanted { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertEqual(shown, wanted, message, file: file, line: line)
+    }
+
     private func type(_ text: String) {
         app.typeText(text)
         Thread.sleep(forTimeInterval: 0.4)
@@ -59,6 +67,17 @@ final class EditorParityTests: XCTestCase {
 
     private func undo() {
         app.typeKey("z", modifierFlags: .command)
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+
+    /// Undo by shaking. After a pick by finger, a key XCTest presses can get
+    /// lost before it reaches the app; on a phone nobody presses one there.
+    private func undoByShaking(file: StaticString = #filePath, line: UInt = #line) {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("com.apple.UIKit.SimulatorShake" as CFString), nil, nil, true)
+        let undo = app.alerts.buttons["Undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "a shake offers Undo", file: file, line: line)
+        undo.tap()
         Thread.sleep(forTimeInterval: 0.5)
     }
 
@@ -136,9 +155,9 @@ final class EditorParityTests: XCTestCase {
         type("two")
         expect("- one\n- two", "Return carries the list on")
         undo()
-        expect("- one\n-", "Undo takes back the typing first")
+        expectOnScreen("- one\n- ", "Undo takes back the typing first")
         undo()
-        expect("- one", "then the list item Return started, with no stray text")
+        expectOnScreen("- one", "then the list item Return started, with no stray text")
         type(" more")
         expect("- one more", "the caret is back at the end of the first item")
     }
@@ -146,8 +165,8 @@ final class EditorParityTests: XCTestCase {
     func testUndoSlashCommand() {
         type("/todo")
         app.descendants(matching: .any)["slash.todo"].firstMatch.tap()
-        Thread.sleep(forTimeInterval: 0.4)
-        undo()
+        expectOnScreen("- [ ] ", "the pick puts an empty to-do")
+        undoByShaking()
         expect("/todo", "Undo turns the to-do back into what was typed")
     }
 
@@ -155,7 +174,7 @@ final class EditorParityTests: XCTestCase {
         type("See [[Area")
         app.buttons["Link to Area Notes"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 0.4)
-        undo()
+        undoByShaking()
         expect("See [[Area", "Undo takes the picked link back to the query")
     }
 }

@@ -6,13 +6,18 @@ import UIKit
 /// The longest stretch the main thread went without returning to its run
 /// loop: from waking up to going back to sleep. Every stretch over 50 ms goes
 /// to the speed log with the action it fell in, and to stdout as `main_stall`;
-/// the bench's drivers read the longest of their run.
+/// the bench's drivers read the longest of their run, and MotionProbe, when a
+/// flow test turns it on, hears each one.
 @MainActor
 final class MainThreadWatch {
     static let shared = MainThreadWatch()
     private var observer: CFRunLoopObserver?
     private var woke: UInt64 = 0
     private(set) var longest: Double = 0
+    /// Called on the main thread as each stretch starts, and as it ends with
+    /// when it started (uptime, ns) and how long it was (ms).
+    var onWake: (() -> Void)?
+    var onStretch: ((_ at: UInt64, _ ms: Double) -> Void)?
 
     func install() {
         guard observer == nil else { return }
@@ -26,14 +31,15 @@ final class MainThreadWatch {
 
     private func heard(_ activity: CFRunLoopActivity) {
         let now = DispatchTime.now().uptimeNanoseconds
-        if activity == .afterWaiting { woke = now; return }
+        if activity == .afterWaiting { woke = now; onWake?(); return }
         guard woke > 0 else { return }
         let ms = Double(now - woke) / 1_000_000
+        onStretch?(woke, ms)
         woke = 0
         longest = max(longest, ms)
         guard ms > SpeedRecorder.stall else { return }
         if onScreen { SpeedRecorder.shared.stalled(ms: ms) }
-        print(String(format: "[kore-native] main_stall %.2f at %.0f", ms, Perf.msSinceProcessStart()))
+        print(String(format: "[kore-native] main_stall %.2f at %.0f", ms, ProcessInfo.msSinceStart()))
     }
 
     /// iOS wakes Kore in the background to sync: nobody waits for that work.

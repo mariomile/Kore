@@ -206,7 +206,7 @@ struct BlockHoldMenuView: View {
                     tile("Outdent", "IndentDecrease", enabled: state.canOutdent) { $0.indent(-1) }
                     tile("Indent", "IndentIncrease", enabled: state.canIndent) { $0.indent(1) }
                 }
-                ForEach(BlockVerb.bar + BlockVerb.more, id: \.self) { verb in row(verb, state) }
+                ForEach(BlockVerb.bar(state) + BlockVerb.more(state), id: \.self) { verb in row(verb, state) }
             }
             .floatingMenuCard(width: Self.width)
             row(.delete, state)

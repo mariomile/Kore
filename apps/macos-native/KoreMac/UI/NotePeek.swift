@@ -115,6 +115,7 @@ private struct NotePeekCard: View {
     let follow: (String) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
+    @State private var handle = EditorHandle()
 
     private var folder: String { (path as NSString).deletingLastPathComponent }
 
@@ -139,8 +140,10 @@ private struct NotePeekCard: View {
             MacEditor(path: path, vault: store.vault, focus: true, header: EmptyView(),
                       onLink: follow,
                       onSaved: { store.didSave(path: path, text: $0) },
+                      handle: handle,
                       types: store.types,
                       onCreated: { store.noteChangedOnDisk($0) })
+                .modifier(AsksWhichVersion(path: path, title: store.note(at: path)?.displayTitle ?? NoteNaming.stem(path), handle: handle, host: .peek))
         }
         // The note moved or was deleted under it: this editor was of its old path.
         .onChange(of: session.departures) { before, now in

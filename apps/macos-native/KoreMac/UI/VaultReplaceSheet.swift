@@ -24,97 +24,102 @@ struct VaultReplaceSheet: View {
     @State private var preview: (options: ReplaceScan.Options, result: ReplacePreview)?
     @State private var busy = false
     @State private var undo: ReplaceLog?
-    @State private var outcome: String?
-    @FocusState private var focused: Bool
+    /// What a replace or its undo did, and the notes it left alone.
+    @State private var outcome: (title: String, left: String?)?
 
     private var options: ReplaceScan.Options { .init(needle: needle, matchCase: matchCase, wholeWord: wholeWord) }
     /// The preview only stands for the inputs it was made from.
     private var current: ReplacePreview? { preview?.options == options ? preview?.result : nil }
-    private var ready: Bool { (current?.changeable ?? 0) > 0 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space3) {
-            Text("Replace in vault").font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
-            HStack(spacing: MacTokens.space2) {
-                SettingsTextField(placeholder: "Find", text: $needle, width: nil)
-                    .focused($focused)
-                    .accessibilityIdentifier("replace.find")
-                    .onSubmit { Task { await scan() } }
-                SettingsTextField(placeholder: "Replace with", text: $replacement, width: nil)
-                    .accessibilityIdentifier("replace.with")
-                    .onSubmit { Task { await scan() } }
+        DialogCard(title: "Replace in vault", width: 560) {
+            HStack(spacing: MacTokens.space3) {
+                labeled("Find") {
+                    DialogField(text: $needle, name: "Find", identifier: "replace.find", opens: true, submit: scanIfNew)
+                }
+                labeled("Replace with") {
+                    DialogField(text: $replacement, name: "Replace with", identifier: "replace.with", submit: scanIfNew)
+                }
             }
             HStack(spacing: MacTokens.space2) {
                 OptionChip(title: "Match case", on: $matchCase)
                 OptionChip(title: "Whole word", on: $wholeWord)
-                Spacer()
-                SettingsButton(title: busy ? "Scanning…" : "Preview", disabled: busy || needle.isEmpty) { Task { await scan() } }
-                    .accessibilityIdentifier("replace.preview")
             }
+            .padding(.top, MacTokens.space3)
+            .padding(.bottom, MacTokens.space1)
             results
-                .frame(maxWidth: .infinity, minHeight: 180, maxHeight: 300, alignment: .topLeading)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(MacTokens.surface))
-            HStack(spacing: MacTokens.space2) {
-                if let undo, !undo.isEmpty {
-                    SettingsButton(title: "Undo last replace", icon: "Undo", disabled: busy) { Task { await revert(undo) } }
+                .frame(height: 184)
+                .padding(.top, MacTokens.space2)
+        } foot: {
+            if let undo, !undo.isEmpty {
+                SettingsButton(title: "Undo", kind: .soft, disabled: busy) { Task { await revert(undo) } }
+                    .accessibilityIdentifier("replace.undo")
+            }
+            if outcome != nil {
+                SettingsButton(title: "Done", kind: .primary) { dismiss() }.keyboardShortcut(.defaultAction)
+            } else {
+                SettingsButton(title: "Cancel", kind: .soft, disabled: busy) { dismiss() }.keyboardShortcut(.cancelAction)
+                if let current, current.changeable > 0 {
+                    // Return only previews: writing over notes takes ⌘↩.
+                    SettingsButton(title: applyTitle(current), kind: .danger, disabled: busy, keys: "⌘↩") { Task { await apply(current) } }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .accessibilityIdentifier("replace.apply")
+                } else {
+                    SettingsButton(title: busy ? "Reading the vault…" : "Preview", kind: .primary, disabled: busy || needle.isEmpty || current != nil, action: scanIfNew)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("replace.preview")
                 }
-                Spacer()
-                SettingsButton(title: "Cancel", disabled: busy) { dismiss() }.keyboardShortcut(.cancelAction)
-                SettingsButton(title: applyTitle, kind: .danger, disabled: busy || !ready) { Task { await apply() } }
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("replace.apply")
             }
         }
-        .dialogCard(width: 600)
-        .onAppear { needle = seed; focused = true }
+        .onAppear { needle = seed }
+        .onChange(of: options) { _, _ in outcome = nil }
+        .onChange(of: replacement) { _, _ in outcome = nil }
     }
 
-    private var applyTitle: String {
-        guard let current, ready else { return "Replace" }
-        return "Replace \(current.liveMatches) in \(current.changeable) \(current.changeable == 1 ? "note" : "notes")"
+    private func labeled(_ label: String, @ViewBuilder field: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            Text(label).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary).accessibilityHidden(true)
+            field()
+        }
     }
+
+    private func applyTitle(_ preview: ReplacePreview) -> String {
+        "Replace \(preview.liveMatches) in \(Self.notes(preview.changeable))"
+    }
+
+    private static func notes(_ count: Int) -> String { count == 1 ? "1 note" : "\(count) notes" }
 
     @ViewBuilder private var results: some View {
         PageScroll {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 if let outcome {
-                    Text(outcome).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
-                        .accessibilityIdentifier("replace.outcome")
+                    heading(outcome.title).accessibilityIdentifier("replace.outcome")
+                    if let left = outcome.left { DialogText(left) }
                 } else if let current {
                     if current.notes.isEmpty {
-                        Text("No matches.").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                        DialogText("No matches.")
                     } else {
-                        Text(summary(current)).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
-                            .padding(.bottom, MacTokens.space2)
+                        heading(current.changeable == 0 ? "Nothing to replace"
+                                : "\(current.liveMatches) \(current.liveMatches == 1 ? "match" : "matches") in \(Self.notes(current.changeable))")
                             .accessibilityIdentifier("replace.summary")
-                        ForEach(current.notes) { note in
-                            HStack {
-                                Text(note.title).lineLimit(1).truncationMode(.tail)
-                                    .strikethrough(note.live == 0, color: MacTokens.textMuted.opacity(0.4))
-                                Spacer()
-                                Text(note.live > 0 ? "\(note.live)" : "\(note.matches.count) protected").monospacedDigit()
-                                    .foregroundStyle(MacTokens.textMuted)
-                            }
-                            .font(MacTokens.font(MacTokens.textSm))
-                            .foregroundStyle(note.live > 0 ? MacTokens.text : MacTokens.textMuted)
-                            .padding(.horizontal, MacTokens.space2).frame(height: 24)
-                        }
+                        ForEach(current.notes) { ReplaceRow(note: $0) }
                     }
                 } else {
-                    Text("Nothing is written until you preview and confirm. Code, link targets, frontmatter and each note’s own title are never rewritten.")
-                        .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
-                        .fixedSize(horizontal: false, vertical: true)
+                    DialogText("Nothing is written until you preview and confirm. Code, link targets, properties and each note’s own title are never rewritten.")
                 }
             }
-            .padding(MacTokens.space3)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func summary(_ result: ReplacePreview) -> String {
-        var text = "\(result.liveMatches) \(result.liveMatches == 1 ? "match" : "matches") in \(result.changeable) \(result.changeable == 1 ? "note" : "notes")"
-        if result.skippedMatches > 0 { text += " · \(result.skippedMatches) protected in code, links, frontmatter or titles" }
-        return text
+    private func heading(_ words: String) -> some View {
+        Text(words).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text).frame(minHeight: MacTokens.rowSingle)
+    }
+
+    /// Return previews once: with its matches or what it did on screen, it does nothing.
+    private func scanIfNew() {
+        guard outcome == nil, current == nil else { return }
+        Task { await scan() }
     }
 
     private func scan() async {
@@ -130,17 +135,15 @@ struct VaultReplaceSheet: View {
         busy = false
     }
 
-    private func apply() async {
-        guard let current, ready, !busy else { return }
+    private func apply(_ current: ReplacePreview) async {
+        guard !busy else { return }
         busy = true
         let vault = store.vault, replacement = replacement
         let done = await Task.detached(priority: .userInitiated) { vault.applyReplace(current, replacement: replacement) }.value
         settle(done.log.writes.map(\.path))
         undo = done.log
         preview = nil
-        let changed = done.log.writes.count
-        outcome = "Replaced in \(changed) \(changed == 1 ? "note" : "notes")."
-            + (done.failures.isEmpty ? "" : " Skipped: " + done.failures.joined(separator: ", ") + ".")
+        outcome = ("Replaced in \(Self.notes(done.log.writes.count))", done.failures.isEmpty ? nil : "Skipped: " + done.failures.joined(separator: ", ") + ".")
         busy = false
     }
 
@@ -150,8 +153,7 @@ struct VaultReplaceSheet: View {
         let done = await Task.detached(priority: .userInitiated) { vault.undoReplace(log) }.value
         settle(log.writes.map(\.path))
         undo = nil
-        outcome = "Put back \(done.restored) \(done.restored == 1 ? "note" : "notes")."
-            + (done.failures.isEmpty ? "" : " Kept newer text in: " + done.failures.joined(separator: ", ") + ".")
+        outcome = ("Put back \(Self.notes(done.restored))", done.failures.isEmpty ? nil : "Kept newer text in: " + done.failures.joined(separator: ", ") + ".")
         busy = false
     }
 
@@ -164,19 +166,47 @@ struct VaultReplaceSheet: View {
     }
 }
 
+/// A note with matches: how many change, and how many stay as they are.
+private struct ReplaceRow: View {
+    let note: ReplaceHits
+
+    var body: some View {
+        let changes = note.live > 0, kept = note.matches.count - note.live
+        HStack(spacing: MacTokens.space2) {
+            KoreIcon(name: changes ? "Note" : "Lock", size: 16)
+                .foregroundStyle(changes ? MacTokens.textSecondary : MacTokens.textMuted)
+            Text(note.title).lineLimit(1).truncationMode(.tail)
+                .foregroundStyle(changes ? MacTokens.text : MacTokens.textSecondary)
+            Text((note.path as NSString).deletingLastPathComponent)
+                .font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                .lineLimit(1).truncationMode(.head)
+            Spacer(minLength: MacTokens.space2)
+            if kept > 0 { Text("\(kept) protected").font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary) }
+            if changes { Text(note.live, format: .number).foregroundStyle(MacTokens.textSecondary) }
+        }
+        .font(MacTokens.row)
+        .monospacedDigit()
+        .frame(height: 32)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("replace.note")
+    }
+}
+
 /// An on/off option as a pill: on is a step up the surface ramp with a check.
 private struct OptionChip: View {
     let title: String
     @Binding var on: Bool
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 4) {
             if on { KoreIcon(name: "Check", size: 12) }
-            Text(title).font(MacTokens.font(MacTokens.textXs, .medium))
+            Text(title).font(MacTokens.secondary)
         }
         .foregroundStyle(on ? MacTokens.text : MacTokens.textSecondary)
-        .padding(.horizontal, 10).frame(height: 26)
-        .background(Capsule().fill(on ? MacTokens.surfaceActive : MacTokens.surface))
+        .padding(.horizontal, MacTokens.space3).frame(height: MacTokens.rowSingle)
+        .background(Capsule().fill(on || hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+        .onPointer { hovering = $0 }
         .contentShape(Capsule())
         .onTapGesture { on.toggle() }
         .accessibilityElement(children: .ignore)

@@ -302,9 +302,8 @@ struct ResponsesEngine: ChatEngine {
             case "response.output_text.delta":
                 if let piece = event["delta"] as? String { out.yield(.text(piece)) }
             case "response.output_item.added":
-                // A long note takes seconds to write into the call.
                 if let item = event["item"] as? [String: Any], item["type"] as? String == "function_call",
-                   let name = item["name"] as? String { out.yield(.began(name, notes: [])) }
+                   let name = item["name"] as? String { out.yield(.calling(name)) }
             case "response.output_item.done":
                 if let item = event["item"] as? [String: Any] { items.append(item) }
             case "response.completed":

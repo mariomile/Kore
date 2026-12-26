@@ -98,7 +98,7 @@ extension NoteText {
 
     /// `text` with its frontmatter lines replaced, the fences and the body
     /// byte for byte as they were. Nil when `text` has no frontmatter.
-    private static func replacingFrontmatter(_ text: String, with lines: [String]) -> String? {
+    static func replacingFrontmatter(_ text: String, with lines: [String]) -> String? {
         guard text.hasPrefix("---\n"), let yaml = splitFrontmatter(text).0 else { return nil }
         let close = text.utf8.index(text.utf8.startIndex, offsetBy: 4 + yaml.utf8.count)
         return "---\n" + lines.joined(separator: "\n") + text[close...]

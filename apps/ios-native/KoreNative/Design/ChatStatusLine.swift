@@ -22,18 +22,14 @@ struct ChatStatusLine<Row: View>: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var open = false
-    /// The phrase on the line and when it came.
-    @State private var shown: ChatStatus?
-    @State private var since = Date.distantPast
-    /// The tools the line has said, or skipped for a newer one.
-    @State private var said = 0
+    @State private var phrase = ChatPhrase()
 
     private static var gap: CGFloat { CGFloat(KoreTokensGen.Space.s2) }
 
     var body: some View {
         let steps = progress == nil ? ActivityRuns.steps(message.activity) : message.activity
         // The end shows at once; a phrase waits for the one before it.
-        if let status = progress.map({ shown ?? phrase($0.now) }) ?? finished {
+        if let status = progress.map({ phrase.shown ?? $0.now.status(name: name) }) ?? finished {
             VStack(alignment: .leading, spacing: 0) {
                 let opens = !steps.isEmpty || !reasoning.isEmpty
                 Button { withAnimation(.koreSnappy.reduced(reduceMotion)) { open.toggle() } } label: { line(status, opens: opens) }
@@ -45,29 +41,16 @@ struct ChatStatusLine<Row: View>: View {
                     .accessibilityIdentifier("chat.status")
                 if open, opens { details(steps) }
             }
-            .task(id: progress) { await follow() }
-        }
-    }
-
-    /// Says a tool not yet said, then what goes on now, each in its turn.
-    private func follow() async {
-        guard let progress else { return }
-        while true {
-            try? await Task.sleep(for: .seconds(ChatStatus.wait(since: since, now: Date())))
-            guard !Task.isCancelled else { return }
-            let next = phrase(progress.next(said: said))
-            if next != shown { (shown, since) = (next, Date()) }
-            guard said != progress.begun else { return }
-            said = progress.begun
+            .task(id: progress) { if let progress { await phrase.follow(progress, name: name) } }
         }
     }
 
     private var reasoning: String { (message.thinking?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private func phrase(_ now: ChatNow) -> ChatStatus { now.status { ActivityRuns.name($0, in: store) } }
+    private func name(_ note: String) -> String { ActivityRuns.name(note, in: store) }
 
     private var finished: ChatStatus? {
-        ActivityRuns.finished(message) { ActivityRuns.name($0, in: store) }.map { ChatStatus(icon: nil, words: $0) }
+        ActivityRuns.finished(message, name: name).map { ChatStatus(icon: nil, words: $0) }
     }
 
     /// The reasoning, then every step so far.

@@ -6,7 +6,6 @@ enum DailyLayoutPref: String, CaseIterable, Identifiable {
     case page, stream
     var id: String { rawValue }
     var label: String { self == .page ? "One day per page" : "Continuous" }
-    var detail: String { self == .page ? "Move between days with ‹ ›" : "Every day in one scroll" }
 
     static let key = "kore.mac.dailyLayout"
     static var current: DailyLayoutPref { DailyLayoutPref(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .page }
@@ -19,7 +18,6 @@ enum DailyLayoutPref: String, CaseIterable, Identifiable {
 struct DailyStream: View {
     let day: Date
     @Environment(MacSession.self) private var session
-    @Environment(\.pageVisibility) private var visibility
     @Environment(VaultStore.self) private var store
     @State private var days: [Date] = []
 
@@ -52,9 +50,7 @@ struct DailyStream: View {
             }
         }
         .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
-            DatePill(day: day) { session.showsMonth = true }
-                .frame(height: MacTokens.titleBar)
-                .padding(.trailing, visibility.split ? MacTokens.space5 : PaneCorner.room)
+            CornerLine { DatePill(day: day) { session.showsMonth = true } }
         }
         .overlay { MonthOverlay(day: day) }
     }
@@ -73,7 +69,7 @@ struct DailyStream: View {
         var body: some View {
             let path = store.daily.path(for: day)
             MacEditor(path: path, vault: store.vault, focus: false,
-                      placeholder: Calendar.current.isDateInToday(day) ? "What's on your mind?" : "",
+                      placeholder: Calendar.current.isDateInToday(day) ? "What’s on your mind?" : "",
                       header: DayHeader(day: day).environment(session).environment(store),
                       onLink: { session.openLink($0) },
                       onSaved: { store.didSave(path: path, text: $0) },
@@ -84,6 +80,7 @@ struct DailyStream: View {
                       onFocus: { session.streamPath = path },
                       embedded: true)
                 .id(path)
+                .modifier(AsksWhichVersion(path: path, title: DayHeader.label(day), handle: handle, host: .stream))
                 .frame(maxWidth: .infinity)
         }
     }

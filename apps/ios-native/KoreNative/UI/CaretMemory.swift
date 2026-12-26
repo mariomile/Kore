@@ -35,11 +35,11 @@ enum CaretMemory {
         UserDefaults.standard.set(cache.map { [$0.path, $0.at, $0.length] as [Any] }, forKey: storageKey)
     }
 
-    /// The saved selection kept inside a text of `length`, as the note may
-    /// have changed since (a sync, an agent).
-    static func clamped(_ range: NSRange, to length: Int) -> NSRange {
-        let at = min(max(0, range.location), length)
-        return NSRange(location: at, length: min(max(0, range.length), length - at))
+    /// The saved selection kept inside `text`, whole characters of it, as
+    /// the note may have changed since (a sync, an agent).
+    static func clamped(_ range: NSRange, to text: NSString) -> NSRange {
+        let at = text.wholeCaret(at: range.location)
+        return NSRange(location: at, length: max(0, text.wholeCaret(at: range.location + max(0, range.length)) - at))
     }
 
     /// The end of the title line's text, before its newline.

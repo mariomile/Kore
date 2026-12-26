@@ -169,13 +169,13 @@ final class TourTests: XCTestCase {
             p(2)
         }
         mark("Scorri tra i giorni")
-        drag(360, 640, 60, 640, velocity: .fast)
+        drag(360, 200, 60, 200, velocity: .fast)  // off the text: on a block it selects
         p(1.8)
         drag(40, 640, 360, 640, velocity: .fast)
         p(1.2)
         drag(40, 640, 360, 640, velocity: .fast)
         p(1.8)
-        drag(360, 640, 60, 640, velocity: .fast)
+        drag(360, 200, 60, 200, velocity: .fast)  // off the text: on a block it selects
         p(1.5)
         shot("01-swiped")
         mark("Tocca un giorno della settimana")
@@ -251,13 +251,13 @@ final class TourTests: XCTestCase {
         app.buttons["Note actions"].firstMatch.tap()
         p(2)
         shot("02-menu")
-        tapIfThere(app.buttons["Rename"])
+        tapIfThere(app.buttons["Rename…"])
         p(2.2)
         tapIfThere(app.buttons["Cancel"])
         p(1)
         app.buttons["Note actions"].firstMatch.tap()
         p(1)
-        tapIfThere(app.buttons["Move"])
+        tapIfThere(app.buttons["Move to…"])
         p(2.2)
         shot("02-move")
         drag(200, 300, 200, 860, velocity: .fast)
@@ -301,10 +301,14 @@ final class TourTests: XCTestCase {
             app.tap()
         }
         mark("Lista o schede")
-        app.buttons["Cards"].firstMatch.tap()
-        p(2.5)
-        app.buttons["List"].firstMatch.tap()
-        p(1.5)
+        for layout in ["Cards", "List"] {
+            app.buttons["View and filters"].firstMatch.tap()
+            p(1.2)
+            app.buttons[layout].firstMatch.tap()
+            p(0.6)
+            app.buttons["Done"].firstMatch.tap()
+            p(2)
+        }
         mark("Scorri una nota: azioni rapide")
         // Row positions on the List layout of the synthetic vault, in points.
         drag(360, 360, 110, 360, velocity: .slow)

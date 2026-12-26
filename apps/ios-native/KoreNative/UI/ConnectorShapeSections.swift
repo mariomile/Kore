@@ -120,7 +120,7 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
                             .foregroundStyle(Color(token: section.on ? Tokens.text : Tokens.textMuted))
                     }
                 }
-                .tint(Color(token: Tokens.accent))
+                .toggleStyle(.kore)
                 .frame(minHeight: KoreLayout.rowSingle)
                 .accessibilityIdentifier("\(id)-section-\(section.id)")
             }
@@ -136,7 +136,7 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
     @ViewBuilder private func daily(_ shape: ConnectorShape) -> some View {
         Section {
             Toggle("Link in today’s note", isOn: Binding(get: { shape.daily != .off }, set: { drafts[.daily] = nil; save(shape.turning(daily: $0, source: Status.source)) }))
-            .tint(Color(token: Tokens.accent))
+            .toggleStyle(.kore)
             .frame(minHeight: KoreLayout.rowSingle)
             .accessibilityIdentifier("\(id)-daily")
             if let heading = shape.daily.key {
@@ -186,8 +186,7 @@ private struct PropertyRow: View {
     var body: some View {
         HStack(spacing: Tokens.space3) {
             Toggle(label, isOn: Binding(get: { key != .off }, set: turn))
-                .labelsHidden()
-                .tint(Color(token: Tokens.accent))
+                .toggleStyle(.koreBare)
                 .accessibilityLabel(label)
                 .accessibilityIdentifier(id)
             Text(label).foregroundStyle(Color(token: key == .off ? Tokens.textMuted : Tokens.text))

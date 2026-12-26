@@ -2,11 +2,11 @@ import SwiftUI
 
 /// Settings, Vault: which vault is open and where it lives (the row into the
 /// switcher, as Tauri's mobile Settings has it), then what applies to a phone
-/// of the Mac's Vault page: Search, Obsidian compatibility, Danger zone.
+/// of the Mac's Vault page: Search, Obsidian compatibility, deleting it.
 /// The three groups are views of their own: Settings search shows them in place.
 struct VaultPage: View {
     var body: some View {
-        KorePage(intro: SettingsPage.vault.summary) {
+        KorePage {
             VaultStoredGroup()
             VaultSearchGroup()
             VaultManageGroup()
@@ -20,20 +20,13 @@ struct VaultStoredGroup: View {
     @Environment(VaultStore.self) private var store
     @Environment(VaultSession.self) private var session
 
-    private var entry: VaultEntry? { session.entry }
-
     var body: some View {
         Group {
             KoreSection(footer: "Tap to open another vault or make a new one.") {
-                KoreLinkRow(row: KoreRow(glyph: "Folder", title: store.vault.root.lastPathComponent, accessory: .valueChevron(entry?.storageLabel ?? ""))) {
+                KoreLinkRow(row: KoreRow(glyph: "Folder", title: store.vault.root.lastPathComponent, subtitle: session.holding(store.notes.count), accessory: .chevron)) {
                     VaultsScreen()
                 }
                 .accessibilityIdentifier("vault-row")
-            }
-
-            KoreSection {
-                KoreValueRow(title: "Notes", value: "\(store.notes.count)")
-                KoreValueRow(title: "Stored in", value: entry?.storageLabel ?? "")
             }
 
             if let icloud = session.icloud { ICloudSection(icloud: icloud) }
@@ -41,16 +34,17 @@ struct VaultStoredGroup: View {
     }
 }
 
-/// Semantic search and reload (the `search` search section).
+/// Finding by meaning and reading the vault again (the `search` search section).
 struct VaultSearchGroup: View {
     @Environment(VaultStore.self) private var store
     @State private var reloading = false
     @State private var semantic = SemanticPrefs.enabled
-    @State private var semanticStatus: String?
+    /// How far the reading for it has come, once asked.
+    @State private var progress: String?
 
     var body: some View {
-        KoreSection(label: "Search", footer: "Find notes by meaning in search and chat, in any language. It runs on this iPhone. Kore reads your notes again and refreshes search when you reload; your notes are never changed.") {
-            KoreToggleRow(title: "Semantic search", isOn: $semantic)
+        KoreSection(label: "Search") {
+            KoreToggleRow(title: "Find notes by meaning", subtitle: semantic ? "\(progress.map { $0 + ". " } ?? "")Runs on this iPhone." : "Search finds the exact words only.", isOn: $semantic)
                 .onChange(of: semantic) { _, on in
                     SemanticPrefs.enabled = on
                     if on {
@@ -61,13 +55,11 @@ struct VaultSearchGroup: View {
                             await refreshStatus()
                         }
                     }
-                    else { semanticStatus = nil }
+                    else { progress = nil }
                 }
                 .accessibilityIdentifier("semantic-search")
-            if semantic, let semanticStatus {
-                KoreValueRow(title: "Status", value: semanticStatus)
-            }
-            KoreButtonRow(row: KoreRow(title: reloading ? "Reloading…" : "Reload notes", trailingView: reloading ? AnyView(ProgressView()) : nil)) {
+            KoreButtonRow(row: KoreRow(title: reloading ? "Reading the vault…" : "Read the vault again", subtitle: "If search looks out of date.",
+                                       tint: Tokens.accent, trailingView: reloading ? AnyView(ProgressView()) : nil)) {
                 guard !reloading else { return }
                 reloading = true
                 Task {
@@ -83,41 +75,39 @@ struct VaultSearchGroup: View {
         .task(id: semantic) { await refreshStatus() }
     }
 
-    /// "Ready, N notes", or "Indexing…" while the first pass runs.
+    /// "Ready, 312 notes", or how many are read while the first pass runs.
     private func refreshStatus() async {
         guard semantic else { return }
         for _ in 0..<40 {
             let state = await SemanticIndex.shared.status()
-            semanticStatus = state.building ? "Indexing… \(state.notes) notes" : "Ready, \(state.notes) notes"
+            progress = state.building ? "\(noteCountLabel(state.notes)) read so far" : "Ready, \(noteCountLabel(state.notes))"
             if !state.building { return }
             try? await Task.sleep(for: .seconds(1.5))
         }
     }
 }
 
-/// Obsidian compatibility and the danger zone (the rest of the `graph` search section).
+/// Obsidian compatibility and deleting the vault (the rest of the `graph` search section).
 struct VaultManageGroup: View {
     @Environment(VaultStore.self) private var store
     @Environment(VaultSession.self) private var session
     @State private var report: VaultCompatReport?
     @State private var scanning = false
     @State private var deleting = false
-    /// Convert to Kore layout sits between the compatibility report and the
-    /// danger zone, as on the Mac; Settings search shows it as its own section.
+    /// Convert to Kore layout sits between the compatibility report and
+    /// deleting, as on the Mac; Settings search shows it as its own section.
     var withConvert = true
-
-    private var entry: VaultEntry? { session.entry }
 
     var body: some View {
         Group {
             if store.vault.isObsidian { compat }
             if withConvert, store.vault.isObsidian { ConvertControls() }
 
-            KoreSection(label: "Danger zone", footer: entry?.storage == .icloud
-                        ? "Moves the vault and everything in it to the trash, on every device that uses it."
-                        : "Moves the vault and everything in it to the trash.") {
+            KoreSection(footer: session.entry?.storage == .icloud
+                        ? "Everything in it goes to the trash, on every device that uses it."
+                        : "Everything in it goes to the trash.") {
                 // The sheet sits on the row that opens it, not on the section.
-                KoreButtonRow(row: KoreRow(glyph: "Trash", title: "Delete vault", tint: Tokens.destructive, glyphTint: Tokens.destructive), role: .destructive) { deleting = true }
+                KoreButtonRow(row: KoreRow(title: "Delete this vault", tint: Tokens.destructive), role: .destructive) { deleting = true }
                     .accessibilityIdentifier("delete-vault")
                     .sheet(isPresented: $deleting) { DeleteVaultSheet() }
             }
@@ -179,7 +169,7 @@ private struct ICloudSection: View {
     private var status: String {
         if icloud.pending > 0 { return "Downloading \(icloud.pending) \(icloud.pending == 1 ? "note" : "notes") from iCloud" }
         if icloud.checking { return "Checking iCloud…" }
-        return icloud.checkedAt == nil ? "Up to date" : "Up to date · checked \(icloud.checkedAt!.formatted(.relative(presentation: .named)))"
+        return icloud.checkedAt == nil ? "Up to date" : "Up to date, checked \(icloud.checkedAt!.formatted(.relative(presentation: .named)))"
     }
 
     var body: some View {

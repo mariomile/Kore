@@ -202,6 +202,103 @@ final class MoveSyncTests: XCTestCase {
         XCTAssertEqual(disk.removed, [Departure(path: "Old/Note 0.md", movedTo: "Last/Note 0.md")])
     }
 
+    /// Words written here and not sent yet (no network) as another device
+    /// moves the note: they go to its new place, and no copy stays at the old.
+    func testWordsNotSentYetFollowAMove() async throws {
+        let cloud = MoveCloud()
+        try write("Old/Note.md", "one\ntwo\nthree\n")
+        _ = try await engine(cloud).sync()
+        try write("Old/Note.md", "one\ntwo\nthree mine\n")
+        // Kore Cloud tells the two halves of a move in either order.
+        await cloud.put("Old/Note.md", nil, movedTo: "New/Note.md")
+        await cloud.put("New/Note.md", "one theirs\ntwo\nthree\n")
+
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        XCTAssertEqual(files(prefix: ""), ["New/Note.md"])
+        XCTAssertEqual(try vault.read("New/Note.md"), "one theirs\ntwo\nthree mine\n")
+        let rows = await cloud.rows
+        XCTAssertEqual(rows["New/Note.md"]?.source, "one theirs\ntwo\nthree mine\n", "every device gets them")
+        XCTAssertNil(rows["Old/Note.md"]?.source)
+        let disk = await engine.takeDiskChanges()
+        XCTAssertEqual(disk.removed, [Departure(path: "Old/Note.md", movedTo: "New/Note.md")])
+        XCTAssertEqual(disk.changed, ["New/Note.md"])
+    }
+
+    /// The same line written two ways: both stay.
+    func testWordsThatClashWithAMovedNoteStayBesideThem() async throws {
+        let cloud = MoveCloud()
+        try write("Old/Note.md", "one\ntwo\n")
+        _ = try await engine(cloud).sync()
+        try write("Old/Note.md", "one mine\ntwo\n")
+        await cloud.put("New/Note.md", "one theirs\ntwo\n")
+        await cloud.put("Old/Note.md", nil, movedTo: "New/Note.md")
+        _ = try await engine(cloud).sync()
+        XCTAssertEqual(files(prefix: ""), ["New/Note.md"])
+        let text = try vault.read("New/Note.md")
+        XCTAssertTrue(text.contains("one mine") && text.contains("one theirs"), text)
+    }
+
+    /// Typed and sent before this device heard of the move: the push finds
+    /// the note gone, and the words go to its new place all the same.
+    func testWordsSentAsTheNoteMovesFollowIt() async throws {
+        let cloud = MoveCloud()
+        try write("Old/Note.md", "one\ntwo\n")
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        await cloud.put("New/Note.md", "one\ntwo\n")
+        await cloud.put("Old/Note.md", nil, movedTo: "New/Note.md")
+        try write("Old/Note.md", "one\ntwo mine\n")
+        await engine.localChanged(["Old/Note.md"])
+
+        _ = try await engine.flush()
+        XCTAssertEqual(files(prefix: ""), ["New/Note.md"])
+        XCTAssertEqual(try vault.read("New/Note.md"), "one\ntwo mine\n")
+        let live = await cloud.live
+        XCTAssertEqual(live, ["New/Note.md"], "no copy on any device")
+        let disk = await engine.takeDiskChanges()
+        XCTAssertEqual(disk.removed, [Departure(path: "Old/Note.md", movedTo: "New/Note.md")])
+    }
+
+    /// Deleted there as it was typed in here: the words bring it back, at once.
+    func testWordsSentAsTheNoteIsDeletedBringItBack() async throws {
+        let cloud = MoveCloud()
+        try write("Old/Note.md", "one\n")
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        await cloud.put("Old/Note.md", nil)
+        try write("Old/Note.md", "one mine\n")
+        await engine.localChanged(["Old/Note.md"])
+        _ = try await engine.flush()
+        let rows = await cloud.rows
+        XCTAssertEqual(rows["Old/Note.md"]?.source, "one mine\n")
+        XCTAssertEqual(try vault.read("Old/Note.md"), "one mine\n")
+    }
+
+    /// Another note of the same name, not the one that was here: the words stay.
+    func testWordsNeverJoinAnotherNoteOfTheSameName() async throws {
+        let cloud = MoveCloud()
+        try write("Work/Plan.md", "# Plan\nwork\n")
+        _ = try await engine(cloud).sync()
+        try write("Work/Plan.md", "# Plan\nwork\nmine\n")
+        await cloud.put("Home/Plan.md", "# Plan\nhome\n")
+        await cloud.put("Work/Plan.md", nil, movedTo: "Home/Plan.md")
+        _ = try await engine(cloud).sync()
+        XCTAssertEqual(try vault.read("Home/Plan.md"), "# Plan\nhome\n")
+        XCTAssertEqual(try vault.read("Work/Plan.md"), "# Plan\nwork\nmine\n")
+    }
+
+    /// The new place never arrived here: the words stay where they are.
+    func testWordsStayWhenTheMovedNoteIsNotHere() async throws {
+        let cloud = MoveCloud()
+        try write("Old/Note.md", "one\n")
+        _ = try await engine(cloud).sync()
+        try write("Old/Note.md", "one mine\n")
+        await cloud.put("Old/Note.md", nil, movedTo: "New/Note.md")
+        _ = try await engine(cloud).sync()
+        XCTAssertEqual(try vault.read("Old/Note.md"), "one mine\n")
+    }
+
     /// The same removals without `movedTo` are a wipe: the pull pauses.
     func testAnIncomingWipeOf300StillPauses() async throws {
         let cloud = MoveCloud()
@@ -253,7 +350,7 @@ final class CapitalsTests: XCTestCase {
         _ = try await sync.sync()
         #if os(Linux)
         // A disk that tells capitals apart: a link makes both names one file.
-        try FileManager.default.createSymbolicLink(atPath: vault.url(for: new).path, withDestinationPath: "Growth trick.md")
+        if try CapitalsOnDisk.of(temp) == .twoFiles { try FileManager.default.createSymbolicLink(atPath: vault.url(for: new).path, withDestinationPath: "Growth trick.md") }
         #endif
         await cloud.put(new, text)
         await cloud.put(old, nil, movedTo: new)
@@ -262,6 +359,7 @@ final class CapitalsTests: XCTestCase {
     }
 
     func testAMoveOfCapitalsKeepsTheFileUnderItsNewName() async throws {
+        try XCTSkipIf(CapitalsOnDisk.of(temp) == .neither, "the simulator's disk is neither an iPhone's nor a Mac's")
         let (sync, cloud) = try await pull("one\n")
         let disk = await sync.takeDiskChanges()
         XCTAssertEqual(disk.removed, [Departure(path: old, movedTo: new)], "a page open on it follows")
@@ -281,5 +379,107 @@ final class CapitalsTests: XCTestCase {
         await cloud.put(old, nil)
         _ = try await sync.sync()
         XCTAssertEqual(listed, ["Books/Other.md"])
+    }
+
+    /// Renamed here, only its capitals: Kore Cloud keeps one note, not both names.
+    func testARenameOfCapitalsHereLeavesOneNote() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = MoveCloud()
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        try vault.append("one", to: old)
+        _ = try await sync.sync()
+        XCTAssertTrue(renameOnDisk(vault.url(for: old), vault.url(for: new)))
+        await sync.localChanged([old])
+        _ = try await sync.flush()
+        await sync.localChanged([new])
+        _ = try await sync.flush()
+        let rows = await cloud.live
+        XCTAssertEqual(rows, [new])
+        _ = try await sync.sync()
+        XCTAssertEqual(listed, [new])
+    }
+
+    /// Two notes in Kore Cloud whose names differ only by capitals: the second
+    /// takes another name everywhere, and each keeps its own text.
+    func testTheSecondNoteOfOneNameTakesAnother() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = MoveCloud()
+        await cloud.put(old, "one\n")
+        await cloud.put(new, "two\n")
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        for _ in 0..<3 { _ = try await sync.sync() }
+        let other = "Books/Growth Trick 2.md"
+        let notes = await cloud.rows.compactMapValues(\.source)
+        XCTAssertEqual(notes, [old: "one\n", other: "two\n"])
+        XCTAssertEqual(Set(listed), [old, other])
+        XCTAssertEqual(try vault.read(old), "one\n")
+        XCTAssertEqual(try vault.read(other), "two\n")
+    }
+
+    /// A note of this Mac's, not yet in Kore Cloud, and a new one elsewhere: both stay whole.
+    func testANoteBornHereKeepsItsNameAndItsText() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = MoveCloud()
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        await cloud.put("Other.md", "other\n")
+        _ = try await sync.sync()
+        try "---\nprivate: true\n---\nmine\n".write(to: vault.url(for: old), atomically: true, encoding: .utf8)
+        await cloud.put(new, "two\n")
+        for _ in 0..<2 { _ = try await sync.sync() }
+        let notes = await cloud.rows.compactMapValues(\.source)
+        XCTAssertEqual(notes, ["Other.md": "other\n", "Books/Growth Trick 2.md": "two\n"])
+        XCTAssertEqual(try vault.read(old), "---\nprivate: true\n---\nmine\n")
+    }
+
+    /// Two notes an earlier version already keeps as one: left alone while they
+    /// say the same, and told apart once one of them is written elsewhere.
+    func testAPairThatSaysTheSameStaysUntilOneChanges() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = MoveCloud()
+        await cloud.put(old, "one\n")
+        await cloud.put(new, "one\n")
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        for _ in 0..<2 { _ = try await sync.sync() }
+        let before = await cloud.live
+        XCTAssertEqual(Set(before), [old, new])
+        await cloud.put(new, "one\nmore\n")
+        for _ in 0..<2 { _ = try await sync.sync() }
+        let notes = await cloud.rows.compactMapValues(\.source)
+        XCTAssertEqual(notes, [old: "one\n", "Books/Growth Trick 2.md": "one\nmore\n"])
+    }
+
+    /// A folder renamed elsewhere, only its capitals: the notes stay one each.
+    func testAFolderThatChangesCapitalsTakesThemHere() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = MoveCloud()
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        for note in ["One.md", "Two.md"] { try vault.append(note, to: "Books/" + note) }
+        _ = try await sync.sync()
+        for note in ["One.md", "Two.md"] {
+            await cloud.put("books/" + note, note + "\n")
+            await cloud.put("Books/" + note, nil, movedTo: "books/" + note)
+        }
+        _ = try await sync.sync()
+        _ = try await sync.sync()
+        let rows = await cloud.live
+        XCTAssertEqual(rows, ["books/One.md", "books/Two.md"])
+        XCTAssertEqual(listed.sorted(), rows)
+    }
+
+    /// Kore Cloud deletes a note this device never had, under a name whose
+    /// file is another note: that one stays, and no second copy goes up.
+    func testADeletionUnderOtherCapitalsBringsNoSecondNote() async throws {
+        try XCTSkipUnless(CapitalsOnDisk.of(temp) == .oneFile, "only a Mac's disk takes both names for one file")
+        let cloud = MoveCloud()
+        let sync = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+        try vault.append("one", to: old)
+        _ = try await sync.sync()
+        try vault.append("two", to: old)
+        await cloud.put(new, "one\n")
+        await cloud.put(new, nil)
+        _ = try await sync.sync()
+        let rows = await cloud.live
+        XCTAssertEqual(rows, [old])
+        XCTAssertEqual(listed, [old])
     }
 }

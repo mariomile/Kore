@@ -70,6 +70,20 @@ final class GapFlowUITests: KoreBlockFlowTestCase {
         tell("3-deleted")
         let saved = waitForFile("- Harbour") { $0.hasSuffix("- Harbour\n\n\n") }
         XCTAssertTrue(saved.hasSuffix("- Harbour\n\n\n"), "and on disk: \(saved.debugDescription)")
+
+        // The same line in the dark look, opened again from the file.
+        app.terminate()
+        let dark = launch(["-kore.mac.theme", "dark"])
+        quickOpen(dark, "Gaps steps")
+        let page = dark.textViews.firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 15), "the note opens in the dark look")
+        sleep(1)
+        page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
+        page.typeText("Tide")
+        XCTAssertTrue((page.value as? String ?? "").hasSuffix("- Harbour\n\n\nTide"), "the word is on the empty line again")
+        shot(dark, "gaps-steps-4-dark-word")
+        for _ in 1...4 { page.typeKey(.delete, modifierFlags: []) }
+        shot(dark, "gaps-steps-5-dark-deleted")
     }
 
     /// Words typed right under a task get an empty line over them. Undo with

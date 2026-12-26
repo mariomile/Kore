@@ -290,7 +290,7 @@ enum BaseConvert {
                 let text = try vault.read(path)
                 plan = Self.plan(path: path, base: try BaseFile.parse(text))
             } catch {
-                report.skipped.append((path, "it couldn't be read (\((error as? BaseError)?.message ?? error.localizedDescription))"))
+                report.skipped.append((path, "it couldn’t be read (\((error as? BaseError)?.message ?? error.localizedDescription))"))
                 continue
             }
             switch plan {
@@ -327,13 +327,9 @@ enum BaseConvert {
                     try vault.save(definition)
                 }
                 // Then the tabs, merged into the definition's `views:`.
-                let text = try vault.read(definition.path)
-                let existing = TypeViews.parse(TypeYAML.parse(NoteText.splitFrontmatter(text).0 ?? "")["views"])
-                let views = plans.reduce(existing) { merge($0, $1.views) }
-                let next = TypeViews.written(views, over: text)
-                if next != text {
-                    try next.write(to: vault.url(for: definition.path), atomically: true, encoding: .utf8)
-                    Vault.wrote(vault.url(for: definition.path))
+                try vault.edit(definition.path) { text in
+                    let existing = TypeViews.parse(TypeYAML.parse(NoteText.splitFrontmatter(text).0 ?? "")["views"])
+                    return TypeViews.written(plans.reduce(existing) { merge($0, $1.views) }, over: text)
                 }
                 for plan in plans {
                     report.converted.append(Converted(path: plan.path, tag: tag, views: plan.views.count,

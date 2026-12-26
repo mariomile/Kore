@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "createdMs": 1797904390640,
+  "vaults": [
+    {
+      "name": "Written by Tauri",
+      "folder": "vaults/0",
+      "conversations": 1,
+      "messages": 1,
+      "chatAttachments": 1,
+      "files": 4,
+      "left": 1,
+      "symlinks": 0
+    }
+  ]
+}

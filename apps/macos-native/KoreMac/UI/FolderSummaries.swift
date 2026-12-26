@@ -13,7 +13,7 @@ struct FolderSummary: Equatable {
 enum FolderSummaries {
     static let deck = 3
 
-    static func of(_ notes: [NoteSummary]) -> [String: FolderSummary] {
+    static func of(_ notes: some Sequence<NoteSummary>) -> [String: FolderSummary] {
         var map: [String: FolderSummary] = [:]
         for note in notes where !note.folder.isEmpty {
             var end = note.folder.endIndex
@@ -33,7 +33,7 @@ enum FolderSummaries {
     @MainActor static func of(_ store: VaultStore) -> [String: FolderSummary] {
         let id = ObjectIdentifier(store)
         if let cached, cached.store == id, cached.version == store.notesVersion { return cached.map }
-        let map = of(store.notes)
+        let map = of(store.filed)
         cached = (id, store.notesVersion, map)
         return map
     }

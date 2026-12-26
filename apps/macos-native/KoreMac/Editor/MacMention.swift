@@ -14,6 +14,8 @@ final class MacMention: NSObject {
     static let lead: CGFloat = 4 + icon + gap
     /// Room between the words before the link and its pill.
     static let outside: CGFloat = 4
+    /// What the pill adds to the width of its words.
+    static let room = outside + lead + pad
 
     /// The site's icon (LinkLooks.favicon: never a letter on x.com).
     var favicon: String? { icons ? LinkLooks.favicon(for: href) : nil }
@@ -37,6 +39,8 @@ extension MacMarkdownStyler {
               !LinkLooks.namesItself(text.substring(with: label), href) else { return }
         s.addAttributes([.foregroundColor: MacTokens.ns(.text), .macChip: MacChip.mention.rawValue,
                          .macMention: MacMention(href: href, icons: previewsAllowed)], range: label)
+        // The pill says it is a link.
+        s.removeAttribute(.underlineStyle, range: label)
         // Medium, as a mention reads; a title's words, and bold or italic
         // ones, keep their own face.
         let plain = MacAppearance.noteFont(base.pointSize)

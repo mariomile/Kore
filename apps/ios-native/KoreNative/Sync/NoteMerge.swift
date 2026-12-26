@@ -42,14 +42,18 @@ enum NoteMerge {
     /// of either stays, the shared ones once. No line can be told deleted from
     /// one never there, so none is dropped.
     static func union(ours: String, theirs: String, newer: Newer) -> String {
-        let mine = lines(ours)
-        var shared: [String] = [], cursor = 0
-        for hunk in LineDiff.hunks(mine, lines(theirs)) {
-            shared += mine[cursor..<hunk.start]
+        keepBoth(base: common(ours, theirs), ours: ours, theirs: theirs, newer: newer)
+    }
+
+    /// The lines both texts hold, in their order.
+    static func common(_ one: String, _ other: String) -> String {
+        let all = lines(one)
+        var kept: [String] = [], cursor = 0
+        for hunk in LineDiff.hunks(all, lines(other)) {
+            kept += all[cursor..<hunk.start]
             cursor = hunk.end
         }
-        shared += mine[cursor...]
-        return keepBoth(base: shared.joined(separator: "\n"), ours: ours, theirs: theirs, newer: newer)
+        return (kept + all[cursor...]).joined(separator: "\n")
     }
 
     /// The same lines of the body changed two ways: the clash a person
@@ -66,7 +70,9 @@ enum NoteMerge {
         return clash
     }
 
-    private static func lineMerge(base: String, ours: String, theirs: String, newer: Newer) -> String {
+    /// The merge itself, markers or not: a text that means to hold them (the
+    /// Undo of a conflict's answer) goes through here.
+    static func lineMerge(base: String, ours: String, theirs: String, newer: Newer) -> String {
         let (baseHeader, baseBody) = splitHeader(base)
         let (ourHeader, ourBody) = splitHeader(ours)
         let (theirHeader, theirBody) = splitHeader(theirs)
@@ -113,7 +119,7 @@ enum NoteMerge {
     /// top-level key twice, a top-level line that is not `key: value` (a plain
     /// scalar inside a mapping), and a top-level `- item` that does not follow
     /// a key with an empty value. parseFrontmatter rejects each of these.
-    private static func headerIsBroken(_ header: String) -> Bool {
+    static func headerIsBroken(_ header: String) -> Bool {
         guard !header.isEmpty else { return false }
         var seen = Set<String>()
         var listAllowed = false

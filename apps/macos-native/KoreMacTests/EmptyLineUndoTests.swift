@@ -18,7 +18,7 @@ import XCTest
     private var eachKeyIsAStep = true
 
     /// Each has an empty line under a list, a quote or words: the note's last, or one in between.
-    private static let notes = ["- one\n- two\n", "- one\n- two\n\n", "- one\n\n\n\nwords\n", "> quote\n\n\n- item\n", "words\n\n", "# Title\n\n"]
+    private static let notes = ["- one\n- two\n", "- one\n- two\n\n", "- one\n\n\n\nwords\n", "> quote\n\n\n- item\n", "words\n\n", "words\n\n\n---\n", "# Title\n\n"]
 
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("empty-line-undo-\(UUID().uuidString)")
@@ -45,7 +45,7 @@ import XCTest
     }
 
     private enum Way: String, CaseIterable {
-        case paste, pasteLines, dictate, compose, drop, correct, correctInPlace, checker, accent, oneLetter, letter, backspace, deleteWord, enter
+        case paste, pasteLines, dictate, compose, drop, correct, correctInPlace, checker, accent, oneLetter, letter, backspace, deleteWord, enter, bullets
     }
 
     private var length: Int { (view.string as NSString).length }
@@ -78,6 +78,7 @@ import XCTest
         case .backspace: view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
         case .deleteWord: view.doCommand(by: #selector(NSResponder.deleteWordBackward(_:)))
         case .enter: view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        case .bullets: XCTAssertTrue(session.run(.bullets))
         }
     }
 
@@ -154,6 +155,19 @@ import XCTest
         }
     }
 
+    /// The list shortcut on an empty line keeps the words under it apart, and
+    /// pressed again gives the line back.
+    func testAListShortcutOnAnEmptyLineLeavesTheWordsUnderIt() {
+        for (note, made) in [("a\n\n\nwords\n", "a\n\n- \n\nwords\n"), ("a\n\n\n\nwords\n", "a\n\n- \n\n\nwords\n"), ("a\n\n\n- b\n", "a\n\n- \n- b\n")] {
+            for (wanted, caret) in [(made, 5), (note, 3)] {
+                if caret == 5 { open(note, caret: 3) }
+                XCTAssertTrue(session.run(.bullets))
+                XCTAssertEqual(view.string, wanted)
+                XCTAssertEqual(view.selectedRange(), NSRange(location: caret, length: 0))
+            }
+        }
+    }
+
     /// The input system's correction and the text view's own always take; the
     /// checker's is the system's to refuse, so its count is only printed.
     func testACorrectionIsUndoneAndRedone() {
@@ -171,6 +185,37 @@ import XCTest
                 }
                 print("[empty line undo] \(way.rawValue), \(isApart ? "a step for each key" : "one step"): \(corrections) corrections of \(tried)")
                 if way != .checker { XCTAssertEqual(corrections, tried, way.rawValue) }
+            }
+        }
+    }
+
+    /// Pasted or typed, the same words on an empty line leave the same note.
+    func testPastedWordsLandAsTypedOnes() {
+        for note in Self.notes {
+            for caret in emptyLines(note) {
+                let landed = [Way.paste, .letter].map { way in
+                    open(note, caret: caret)
+                    session.history.manager.beginUndoGrouping()
+                    take(way)
+                    session.history.manager.endUndoGrouping()
+                    return view.string.replacingOccurrences(of: "pasted", with: "x")
+                }
+                XCTAssertEqual(landed[0], landed[1], "at \(caret) of \(note.debugDescription)")
+            }
+        }
+    }
+
+    /// ⌘B on an empty line, then a word: under a list a break goes in first,
+    /// and the caret still stands between the marks.
+    func testAMarkOnAnEmptyLineTakesTheWordTypedNext() {
+        for note in Self.notes {
+            for caret in emptyLines(note) {
+                open(note, caret: caret)
+                session.history.manager.beginUndoGrouping()
+                view.wrap("**")
+                view.insertText("word", replacementRange: NSRange(location: NSNotFound, length: 0))
+                session.history.manager.endUndoGrouping()
+                XCTAssertTrue(view.string.contains("**word**"), "\(view.string.debugDescription) at \(caret) of \(note.debugDescription)")
             }
         }
     }

@@ -108,7 +108,7 @@ enum RoutineScript {
         let spawned = posix_spawn(&pid, "/bin/sh", &actions, &attributes, argv, envp)
         try? out.fileHandleForWriting.close()
         try? err.fileHandleForWriting.close()
-        guard spawned == 0 else { throw AgentCLI.Failure(message: "Could not start the routine script (\(String(cString: strerror(spawned)))).") }
+        guard spawned == 0 else { throw AgentCLI.Failure(message: "Couldn’t start the routine script (\(String(cString: strerror(spawned)))).") }
 
         let stdout = Drain(out.fileHandleForReading), stderr = Drain(err.fileHandleForReading)
         let deadline = Date().addingTimeInterval(timeout)

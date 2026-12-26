@@ -62,6 +62,20 @@ struct FolderTree: Sendable {
     /// The folders right under `parent`, set-aside ones last, by name otherwise.
     func subfolders(of parent: String) -> [String] { children[parent] ?? [] }
 
+    /// Every folder with its subfolders under it and how deep it sits, top
+    /// level 0. A folder being moved leaves itself and what is inside it out.
+    func nested(excluding: String? = nil) -> [(path: String, depth: Int)] {
+        var rows: [(path: String, depth: Int)] = []
+        func add(_ parent: String, _ depth: Int) {
+            for folder in subfolders(of: parent) where folder != excluding {
+                rows.append((folder, depth))
+                add(folder, depth + 1)
+            }
+        }
+        add("", 0)
+        return rows
+    }
+
     // MARK: Names
 
     /// The last part of a path (`Videos` for `Input/Videos`); the top is "Vault".
@@ -156,9 +170,15 @@ struct RecentFolders {
     /// note yet, then the last ones the vault still has, newest first, the
     /// vault's own new-note folder filling in.
     func list(in tree: FolderTree, chosen: String) -> [String] {
-        let last = (defaults?.stringArray(forKey: Self.recentKey) ?? []) + [tree.newNoteFolder]
         var listed = [chosen]
-        for folder in last where tree.contains(folder) && !listed.contains(folder) { listed.append(folder) }
+        for folder in used(in: tree) + [tree.newNoteFolder].filter(tree.contains) where !listed.contains(folder) { listed.append(folder) }
         return Array(listed.prefix(Self.shown))
+    }
+
+    /// The last folder something went in, if the vault still has it.
+    func last(in tree: FolderTree) -> String? { used(in: tree).first }
+
+    private func used(in tree: FolderTree) -> [String] {
+        (defaults?.stringArray(forKey: Self.recentKey) ?? []).filter(tree.contains)
     }
 }

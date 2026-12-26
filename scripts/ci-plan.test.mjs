@@ -22,6 +22,7 @@ test('a change to the Native apps alone skips the Tauri jobs', () => {
   const files = [
     'apps/macos-native/KoreMac/App/Updates.swift',
     'apps/ios-native/KoreNative/Vault/TagTree.swift',
+    'apps/native-core/Package.swift',
     '.github/workflows/macos-native-proto.yml',
     'scripts/native-ci-plan.mjs',
     'apps/ios-native/CHANGELOG.md',

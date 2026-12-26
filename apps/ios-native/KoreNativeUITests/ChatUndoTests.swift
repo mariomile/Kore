@@ -2,7 +2,7 @@ import XCTest
 
 /// Chat edits land directly, one Undo away (Kore #860): the demo tools set a
 /// property on Books/Dune.md, the line under the reply offers Undo, and Undo
-/// puts the note back as it was. Needs a synthetic vault with Books/Dune.md.
+/// puts the note back as it was. It writes that note itself.
 ///
 ///     TEST_RUNNER_KORE_VAULT=<synthetic vault> TEST_RUNNER_KORE_SHOTS=<dir> TEST_RUNNER_KORE_SCHEME=light \
 ///       xcodebuild test -only-testing:KoreNativeUITests/ChatUndoTests …
@@ -19,10 +19,11 @@ final class ChatUndoTests: XCTestCase {
 
     private func dune() -> String { (try? String(contentsOfFile: "\(vaultPath)/Books/Dune.md", encoding: .utf8)) ?? "" }
 
-    func testUndoAChatEdit() {
+    func testUndoAChatEdit() throws {
         continueAfterFailure = false
-        let before = dune()
-        XCTAssertTrue(before.contains("status: reading"), "the fixture note")
+        let before = "---\ntype: book\nstatus: reading\n---\n# Dune\n\nThe first of the series.\n"
+        try FileManager.default.createDirectory(atPath: "\(vaultPath)/Books", withIntermediateDirectories: true)
+        try before.write(toFile: "\(vaultPath)/Books/Dune.md", atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", vaultPath, "-KoreDemoTools", "YES", "-chat.name", "Mario", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25))

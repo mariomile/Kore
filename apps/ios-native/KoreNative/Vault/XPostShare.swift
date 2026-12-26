@@ -130,7 +130,7 @@ extension Vault {
         }
         let line = XPostNote.dailyLine(title)
         guard try !current(today).contains(line) else { return [path] }
-        try edit(today) { NoteBlocks.appending(line, underSection: XPostNote.dailySection, in: $0) }
+        try add(to: today) { NoteBlocks.appending(line, underSection: XPostNote.dailySection, in: $0) }
         return [path, today]
     }
 }

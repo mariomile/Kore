@@ -34,8 +34,8 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         var app = launchFresh()
         XCTAssertEqual(pageOrder(app), pages, "a fresh sidebar has the default order")
         element(app, "sidebar.nav.Checklist").rightClick()
-        choose(app, "Move Left")
-        XCTAssertEqual(pageOrder(app), ["Pencil", "Checklist", "Note", "Chat", "Graph", "Layers"], "Move Left passes one page")
+        choose(app, "Move left")
+        XCTAssertEqual(pageOrder(app), ["Pencil", "Checklist", "Note", "Chat", "Graph", "Layers"], "Move left passes one page")
 
         drag(element(app, "sidebar.nav.Graph"), onto: element(app, "sidebar.nav.Pencil"))
         let moved = ["Graph", "Pencil", "Checklist", "Note", "Chat", "Layers"]
@@ -111,13 +111,13 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         shot(app, "sidebar-pinned-day")
 
         app.buttons["More"].firstMatch.click()
-        let unpin = named(app, "Un-pin")
-        XCTAssertTrue(unpin.waitForExistence(timeout: 5), "the day's menu offers Un-pin")
+        let unpin = named(app, "Unpin")
+        XCTAssertTrue(unpin.waitForExistence(timeout: 5), "the day's menu offers Unpin")
         shot(app, "pinned-day-menu")
         unpin.click()
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "unpinned, it leaves the shelf")
 
-        quickOpen(app, ">Pin or unpin")
+        quickOpen(app, ">Pin")
         XCTAssertTrue(row.waitForExistence(timeout: 5), "the command pins the day in front")
         let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
         XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("daily/2026-02-03.md"), encoding: .utf8).contains("pinned: true\n"), "the day's file says so")

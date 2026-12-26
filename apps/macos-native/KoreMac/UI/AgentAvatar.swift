@@ -13,13 +13,7 @@ struct AgentAvatar: View {
         ZStack {
             Circle().fill(MacTokens.surfaceApp)
             Circle().strokeBorder(MacTokens.border)
-            if let mark = MemoryFormat.agentMark(agent.lowercased()) {
-                AgentLogo(mark: mark, size: size * 0.58)
-            } else {
-                Text(agent.prefix(1).uppercased())
-                    .font(MacTokens.font(size * 0.5, .semibold))
-                    .foregroundStyle(MacTokens.text)
-            }
+            AgentSymbol(agent: agent, size: size * 0.58).foregroundStyle(MacTokens.text)
         }
         .frame(width: size, height: size)
         .overlay {
@@ -32,17 +26,29 @@ struct AgentAvatar: View {
     }
 }
 
-/// An agent's logo from Logos.xcassets. Kore's own is drawn for dark: on
-/// light it is inverted, and a little smaller to weigh the same.
+/// An agent's logo, or its initial when it has none, in the ink around it.
+struct AgentSymbol: View {
+    let agent: String
+    let size: CGFloat
+
+    var body: some View {
+        if let mark = MemoryFormat.agentMark(agent.lowercased()) {
+            AgentLogo(mark: mark, size: size)
+        } else {
+            Text(agent.prefix(1).uppercased()).font(MacTokens.font(size * 0.86, .semibold))
+        }
+    }
+}
+
+/// A logo from Logos.xcassets as a shape in the ink around it; Kore's own is a
+/// little smaller to weigh the same.
 struct AgentLogo: View {
     let mark: String
     let size: CGFloat
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let kore = mark == "MarkKore"
-        let image = Image(mark).resizable().scaledToFit().frame(width: kore ? size * 0.84 : size, height: kore ? size * 0.84 : size)
-        if kore && scheme == .light { image.colorInvert() } else { image }
+        let side = mark == "MarkKore" ? size * 0.84 : size
+        Image(mark).renderingMode(.template).resizable().scaledToFit().frame(width: side, height: side)
     }
 }
 

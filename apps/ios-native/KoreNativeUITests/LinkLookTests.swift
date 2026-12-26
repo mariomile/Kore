@@ -1,8 +1,8 @@
 import XCTest
 
 /// Links (bench/links-*.png): hold a link to change how it reads, and a
-/// YouTube preview plays in the note and saves moments under itself. Uses the
-/// synthetic vault's `Research/Voice AI market.md` and writes
+/// YouTube preview plays in the note and saves moments under itself. Writes
+/// its own `Research/Voice AI market.md` and
 /// `$KORE_SHOTS/links-<tag>-<light|dark>.png`.
 final class LinkLookTests: XCTestCase {
     let app = XCUIApplication()
@@ -12,6 +12,20 @@ final class LinkLookTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
+        // Its own note: the flows' vault has none, and each test changes it.
+        try? FileManager.default.createDirectory(atPath: (note as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try? """
+        # Voice AI market
+
+        Pricing reference: [Stripe pricing](https://stripe.com/pricing) and the [speech page](https://en.wikipedia.org/wiki/Speech_synthesis) on usage billing.
+
+        https://en.wikipedia.org/wiki/Speech_recognition
+
+        ![](https://www.youtube.com/watch?v=aircAruvnKk)
+
+        - [0:00](https://youtu.be/aircAruvnKk?t=0) Intro
+
+        """.write(toFile: note, atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)

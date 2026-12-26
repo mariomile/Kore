@@ -1,0 +1,44 @@
+import XCTest
+@testable import Kore_Native
+
+/// The caret after another device or an agent wrote in the open note.
+final class TextChangeTests: XCTestCase {
+    private func caret(_ marked: String, now next: String) -> String {
+        let at = (marked as NSString).range(of: "|").location
+        let moved = TextChange.caret(at, from: marked.replacingOccurrences(of: "|", with: ""), to: next)
+        return (next as NSString).replacingCharacters(in: NSRange(location: moved, length: 0), with: "|")
+    }
+
+    func testTheCaretStaysByItsWords() {
+        XCTAssertEqual(caret("one\ntwo|\nthree", now: "one\nnew\ntwo\nthree"), "one\nnew\ntwo|\nthree", "a line added above")
+        XCTAssertEqual(caret("one\ntwo|", now: "one\ntwo\nnew"), "one\ntwo|\nnew", "a line added at the end")
+        XCTAssertEqual(caret("one\nold\ntwo|", now: "one\ntwo"), "one\ntwo|", "a line above taken away")
+        XCTAssertEqual(caret("- [ ] one\ntwo| words\nthree", now: "- [x] one\ntwo words\nthree\nnew"), "- [x] one\ntwo| words\nthree\nnew", "changed above and below")
+        XCTAssertEqual(caret("a\nb|\nc", now: "a\nB\nc"), "a\nB|\nc", "its own line changed")
+        XCTAssertEqual(caret("one\ntwo|", now: "one"), "one|", "its own line taken away")
+        XCTAssertEqual(caret("one|", now: ""), "|")
+    }
+
+    /// The same lines, each set in: a place's line is found by its count.
+    func testALineIsFoundOnceEveryLineSteps() {
+        let old = "- a\n- bcd\nend" as NSString, new = "  - a\n  - bcd\nend" as NSString
+        for (offset, start) in [(0, 0), (3, 0), (4, 6), (8, 6), (10, 14), (13, 14)] {
+            XCTAssertEqual(new.lineStart(old.lineIndex(at: offset)), start, "\(offset)")
+        }
+        XCTAssertEqual(("  a\n" as NSString).lineStart(("a\n" as NSString).lineIndex(at: 2)), 4, "past the last newline")
+    }
+
+    /// Every place of every short text, changed into every other: always
+    /// where a caret can stand.
+    func testTheCaretNeverLandsInsideACharacter() {
+        let texts = ["", "ab", "\u{1F600}", "a\u{1F600}b", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", "e\u{301}\n\u{1F603}", "\u{1F603}\u{1F600}\nabcdef"]
+        for old in texts {
+            for next in texts {
+                for offset in 0...old.utf16.count {
+                    let at = TextChange.caret(offset, from: old, to: next)
+                    XCTAssertTrue(String.Index(utf16Offset: at, in: next).samePosition(in: next) != nil, "\(offset) of \(old.debugDescription) is \(at) of \(next.debugDescription)")
+                }
+            }
+        }
+    }
+}

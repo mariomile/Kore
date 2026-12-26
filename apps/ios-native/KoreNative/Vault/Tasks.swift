@@ -146,7 +146,10 @@ extension Vault {
     /// file comes back unchanged instead. Completing a recurring task also
     /// appends its next occurrence to the note, and undoing that takes it back.
     func toggleTask(_ task: TaskItem, onlyComplete: Bool = false) throws -> String {
-        let source = try read(task.notePath)
+        try edit(task.notePath) { try Self.toggled(task, in: $0, onlyComplete: onlyComplete) }
+    }
+
+    private static func toggled(_ task: TaskItem, in source: String, onlyComplete: Bool) throws -> String {
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
         // The words after the marker: the same task whether it is ticked or
         // not, so a tick can be undone from the row it was made on.
@@ -174,8 +177,6 @@ extension Vault {
         } else if restores, !open, let without = TaskRepeats.removingOccurrence(of: task.raw, from: text) {
             text = without
         }
-        try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: task.notePath))
         return text
     }
 }

@@ -1,0 +1,1 @@
+../../ios-native/KoreNativeTests/FieldsOutsideTypeTests.swift

@@ -155,8 +155,7 @@ struct AnthropicEngine: ChatEngine {
             case "content_block_start":
                 guard let index = event["index"] as? Int, let block = event["content_block"] as? [String: Any] else { continue }
                 blocks[index] = block
-                // A long note takes seconds to write into the call.
-                if block["type"] as? String == "tool_use", let name = block["name"] as? String { out.yield(.began(name, notes: [])) }
+                if block["type"] as? String == "tool_use", let name = block["name"] as? String { out.yield(.calling(name)) }
             case "content_block_delta":
                 guard let index = event["index"] as? Int, let delta = event["delta"] as? [String: Any] else { continue }
                 switch delta["type"] as? String {

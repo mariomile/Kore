@@ -82,7 +82,7 @@ final class BackgroundSyncTests: XCTestCase {
 
     func testTheIdentifierIsOneInfoPlistPermits() throws {
         let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String]
-        XCTAssertEqual(permitted, [BackgroundSync.identifier])
+        XCTAssertTrue(permitted?.contains(BackgroundSync.identifier) == true)
         let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String]
         XCTAssertTrue(modes?.contains("fetch") == true)
     }

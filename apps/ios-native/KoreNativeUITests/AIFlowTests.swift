@@ -97,6 +97,8 @@ final class AIFlowTests: XCTestCase {
         field.typeText("Be concise.")
         shot("system-prompt")
         app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Save closes the sheet")
+        reveal(app.buttons["ai-system-prompt"])
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'ai-system-prompt' AND label CONTAINS 'Custom'")).firstMatch.waitForExistence(timeout: 25), "the Instructions row reads Custom")
 
         // Audio memos options.
@@ -158,8 +160,13 @@ final class AIFlowTests: XCTestCase {
         XCTAssertTrue(text.contains("## [[Audio memos]]"), "the daily note links the memo under Audio memos")
         let memos = (try? FileManager.default.contentsOfDirectory(atPath: "\(vaultPath)/assets")) ?? []
         XCTAssertTrue(memos.contains { $0.hasSuffix(".m4a") }, "the recording is in the vault")
-        let notes = (try? FileManager.default.contentsOfDirectory(atPath: vaultPath)) ?? []
-        let transcript = notes.first { $0.hasPrefix("audio-memo-") && $0.hasSuffix(".md") }
+        // It is filed where the vault keeps its new notes.
+        func filed() -> String? {
+            FileManager.default.enumerator(atPath: vaultPath)?.compactMap { $0 as? String }
+                .first { ($0 as NSString).lastPathComponent.hasPrefix("audio-memo-") && $0.hasSuffix(".md") }
+        }
+        var transcript = filed()
+        while transcript == nil, Date() < deadline { Thread.sleep(forTimeInterval: 0.5); transcript = filed() }
         XCTAssertNotNil(transcript, "a transcript note carries the memo's name")
         if let transcript {
             let note = read(transcript) ?? ""
@@ -204,9 +211,9 @@ final class AIFlowTests: XCTestCase {
     /// Opens the capture sheet, records for a moment and stops.
     private func recordMemo(tag: String) {
         app.buttons["New"].firstMatch.tap()
-        let voice = app.buttons["Voice"].firstMatch
-        XCTAssertTrue(voice.waitForExistence(timeout: 25))
-        voice.tap()
+        let record = app.buttons["Record"].firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 25))
+        record.tap()
         XCTAssertTrue(app.otherElements["audio-memo-waveform"].waitForExistence(timeout: 25) || app.otherElements["audio-memo-clock"].exists || app.staticTexts["audio-memo-clock"].waitForExistence(timeout: 25))
         Thread.sleep(forTimeInterval: 2.5)
         shot("recording-\(tag)")

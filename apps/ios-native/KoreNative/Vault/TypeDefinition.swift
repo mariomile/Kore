@@ -308,6 +308,8 @@ enum TypeKinds {
     /// The grid's first page (QUICK_PROPERTY_TYPES), then "More types".
     static let quick = ["text", "number", "checkbox", "date", "select", "multiselect", "status", "url", "email", "phone", "rating", "files", "relation", "relations", "person"]
     static let more = ["created", "updated", "formula", "rollup", "reverse"]
+    /// What "Add a property" offers on a note of a type.
+    static let onTypedNote = ["text", "number", "checkbox", "date", "select", "multiselect", "status", "relation", "relations", "url", "email", "rating"]
     static let aggregations = ["count", "empty", "original", "unique", "sum", "average", "min", "max"]
 
     static func label(_ type: String) -> String { labels[type] ?? type.capitalized }
@@ -513,7 +515,8 @@ extension TypeDefinition {
     /// The `properties:` block over `old` (its lines, `properties:` first):
     /// an item that did not change keeps its lines byte for byte, a changed
     /// one is written as core writes it and keeps its unknown keys, new ones
-    /// are added, removed ones go.
+    /// are added, removed ones go. An item that can't be read as a property
+    /// stays as written, after the one it followed.
     func propertiesBlock(over old: [String]) -> [String] {
         let header = old.first ?? "properties:"
         let rest = Array(old.dropFirst())
@@ -528,20 +531,34 @@ extension TypeDefinition {
             else { items[items.count - 1].append(line) }
         }
         let parsed = items.map { Self.properties(TypeYAML.parse("properties:\n" + $0.joined(separator: "\n"))["properties"]).first }
+        let unread = parsed.indices.filter { parsed[$0] == nil }
         var used = Set<Int>()
-        var out = properties.isEmpty ? ["properties: []"] : [header] + lead
+        var out = properties.isEmpty && unread.isEmpty ? ["properties: []"] : [header] + lead
+        /// The unread items right after `index`, until the next readable one.
+        func keepUnread(after index: Int) {
+            for next in (index + 1)..<max(index + 1, items.count) {
+                guard parsed[next] == nil else { return }
+                used.insert(next)
+                out += items[next]
+            }
+        }
+        keepUnread(after: -1)
         for p in properties {
             let match = p.storedKey.flatMap { key in parsed.indices.first { !used.contains($0) && parsed[$0]?.key == key } }
             if let match { used.insert(match) }
             if let match, parsed[match] == p {
                 out += items[match]
+                keepUnread(after: match)
                 continue
             }
             let shift = indent - 2
             out += Self.lines(for: p).map { shift >= 0 ? String(repeating: " ", count: shift) + $0 : String($0.dropFirst(-shift)) }
-            if let match { out += Self.unknownKeys(items[match], indent: indent) }
+            if let match {
+                out += Self.unknownKeys(items[match], indent: indent)
+                keepUnread(after: match)
+            }
         }
-        return out
+        return out + unread.filter { !used.contains($0) }.flatMap { items[$0] }
     }
 
     private static func isItemStart(_ line: String) -> Bool {

@@ -6,12 +6,14 @@ struct PropertyValue: View {
     let keyboard: PropertyKeyboard
     let set: (FrontmatterValue?) -> Void
     @State private var card = PropertyCard()
+    @Environment(\.quietPropertyValue) private var quiet
 
     var body: some View {
         switch line.type {
         case "checkbox":
             PropertyValueBox(name: line.name, keyboard: keyboard) { if $0 == .open { toggle() } } content: {
-                Button(action: toggle) { PropertyDisplay(value: .bool(checked), field: nil, key: line.key).propertyTextFace() }
+                // An empty circle is only its line: without a shape a click in its middle finds nothing.
+                Button(action: toggle) { PropertyDisplay(value: .bool(checked), field: nil, key: line.key).propertyTextFace().contentShape(Rectangle()) }
                     .buttonStyle(.korePlain)
                     .accessibilityLabel(line.name)
                     .accessibilityValue(checked ? "On" : "Off")
@@ -48,7 +50,7 @@ struct PropertyValue: View {
             RelationField(line: line, keyboard: keyboard, set: set)
         case _ where PropertyLine.readOnly.contains(line.type):
             Group {
-                if let value = line.value, !line.isEmpty { PropertyDisplay(value: value, field: nil, key: line.key) } else { PropertyEmpty() }
+                if let value = line.value, !line.isBlank { PropertyDisplay(value: value, field: nil, key: line.key) } else { PropertyEmpty() }
             }
             .propertyTextFace()
         default:
@@ -64,7 +66,7 @@ struct PropertyValue: View {
         return PropertyValueBox(name: line.name, keyboard: keyboard, card: card) { key in
             switch key {
             case .open: card.isOpen = true
-            case .clear: if !line.isEmpty { set(line.emptied) }
+            case .clear: if !line.isBlank { set(line.emptied) }
             default: break
             }
         } content: {
@@ -125,16 +127,22 @@ struct PropertyValue: View {
     private var dateFace: some View {
         Group {
             if let day {
-                Text(Self.words(day)).foregroundStyle(MacTokens.text)
-            } else if let written = line.value?.text, !line.isEmpty {
+                Text(Self.words(day))
+            } else if let written = line.value?.text, !line.isBlank {
                 // Not a day Kore can read: as it is written, never "Empty".
-                Text(written).foregroundStyle(MacTokens.text)
+                Text(written)
             } else {
                 PropertyEmpty()
             }
         }
+        .foregroundStyle(quiet ? MacTokens.textSecondary : MacTokens.text)
         .propertyTextFace()
     }
+}
+
+extension EnvironmentValues {
+    /// The values of a field outside the note's types, a step quieter than the types' own.
+    @Entry var quietPropertyValue = false
 }
 
 /// The one word, in the one grey, of every value that holds nothing.
@@ -334,7 +342,7 @@ private struct TagChip: View {
         TagChips(tags: [tag], max: 1, removing: hovering)
             .modifier(ChipRemove(label: "Remove #\(tag)", shown: hovering, remove: remove))
             .onPointer { hovering = $0 }
-            .contextMenu { Button("Remove #\(tag)", action: remove) }
+            .contextMenu { MenuItems(items: [.button("Remove #\(tag)", icon: "Close", remove)]) }
     }
 }
 

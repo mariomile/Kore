@@ -29,7 +29,7 @@ struct NoteVersionsSheet: View {
     private enum LoadState { case loading, loaded, failed }
 
     var body: some View {
-        KoreSheet(title: "Versions") {
+        KoreSheet(title: "Version history") {
             VStack(alignment: .leading, spacing: Tokens.space6) {
                 ForEach(NoteVersions.byDay(entries)) { day in
                     KoreSection(label: day.label) {
@@ -47,7 +47,7 @@ struct NoteVersionsSheet: View {
                 } else {
                     switch state {
                     case .loading: ProgressView().frame(maxWidth: .infinity, minHeight: 200)
-                    case .failed: EmptyState(title: "Kore Cloud didn’t answer", icon: "CloudOff", message: "Versions show up again once it does.")
+                    case .failed: EmptyState(title: "Kore Cloud didn’t answer", icon: "CloudOff", message: "The version history is back once it does.")
                     case .loaded: EmptyState(title: "No versions yet", icon: "History", message: "Each change you make is kept here as Kore Cloud syncs it.")
                     }
                 }
@@ -179,17 +179,10 @@ struct NoteVersionOverlay: View {
                 .lineLimit(1)
                 .padding(.horizontal, Tokens.space1)
             HStack(spacing: Tokens.space2) {
-                Button {
+                KorePill(title: "Back to current", kind: .soft, fullWidth: true) {
                     Haptics.selection()
                     back()
-                } label: {
-                    Text("Back to current")
-                        .font(.kore(.control, .medium))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                 }
-                .buttonStyle(PressScaleStyle())
                 Button {
                     restoring = true
                     Task {
@@ -258,21 +251,16 @@ private struct VersionText: UIViewRepresentable {
         context.coordinator.shown = diff.text
         let styler = context.coordinator.styler
         styler.previewsAllowed = !isPrivate
+        styler.overlays = diff.added.map { ($0, [.backgroundColor: Tokens.success.withAlphaComponent(0.16)]) }
+            + diff.removed.map { ($0, [
+                .backgroundColor: Tokens.destructive.withAlphaComponent(0.14),
+                .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                .foregroundColor: Tokens.textSecondary,
+            ]) }
         let storage = view.textStorage
         storage.beginEditing()
         storage.setAttributedString(NSAttributedString(string: diff.text, attributes: styler.baseAttributes))
         styler.restyleAll(storage)
-        let added = Tokens.success.withAlphaComponent(0.16)
-        let removed = Tokens.destructive.withAlphaComponent(0.14)
-        let length = storage.length
-        for r in diff.added where NSMaxRange(r) <= length { storage.addAttribute(.backgroundColor, value: added, range: r) }
-        for r in diff.removed where NSMaxRange(r) <= length {
-            storage.addAttributes([
-                .backgroundColor: removed,
-                .strikethroughStyle: NSUnderlineStyle.single.rawValue,
-                .foregroundColor: Tokens.textSecondary,
-            ], range: r)
-        }
         storage.endEditing()
         view.setContentOffset(.zero, animated: false)
     }
@@ -290,21 +278,16 @@ struct RecentlyDeletedScreen: View {
     @State private var notes: [CloudKeptVersion] = []
     @State private var devices: [CloudDevice] = []
     @State private var state = LoadState.loading
-    @State private var failure: String?
+    /// Why a note couldn’t come back, on its own row.
+    @State private var failures: [CloudKeptVersion.ID: String] = [:]
     private enum LoadState { case loading, loaded, failed }
 
     var body: some View {
-        KorePage(intro: "Notes deleted on any of your devices or by an agent. Kore Cloud keeps them for 12 months.") {
-            if let failure {
-                Text(failure)
-                    .font(.kore(.secondary))
-                    .foregroundStyle(Color(token: Tokens.destructive))
-                    .padding(.horizontal, KoreLayout.cardContent)
-            }
-            if !notes.isEmpty {
-                KoreSection {
-                    ForEach(notes) { note in
-                        DeletedRow(note: note, detail: detail(note)) { await restore(note) }
+        KorePage(intro: notes.isEmpty ? nil : "Kore Cloud keeps deleted notes for 12 months. Restore puts a note back and opens it.") {
+            ForEach(NoteVersions.byDay(notes)) { day in
+                KoreSection(label: day.label) {
+                    ForEach(day.notes) { note in
+                        DeletedRow(note: note, detail: detail(note), failure: failures[note.id]) { await restore(note) }
                     }
                 }
             }
@@ -313,36 +296,28 @@ struct RecentlyDeletedScreen: View {
             if notes.isEmpty {
                 switch state {
                 case .loading: ProgressView()
-                case .failed: EmptyState(title: "Kore Cloud didn’t answer", icon: "CloudOff", message: "Deleted notes show up again once it does.")
+                case .failed: EmptyState(title: "Kore Cloud didn’t answer", icon: "CloudOff", message: "So Kore can’t show your deleted notes right now.",
+                                                 action: ("Try again", { state = .loading; Task { await load() } }))
                 case .loaded: EmptyState(title: "Nothing deleted", icon: "Trash", message: "Notes you delete on any device stay here for 12 months.")
                 }
             }
         }
-        .navigationTitle("Recently deleted")
-        .navigationBarBackButtonHidden(true)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
-            ToolbarItem(placement: .principal) {
-                Text("Recently deleted")
-                    .font(.kore(.headline))
-                    .foregroundStyle(Color(token: Tokens.text))
-            }
-        }
+        .koreCollectionTitle("Recently deleted", count: notes.count, withBack: true)
         .task { await load() }
     }
 
-    /// "Projects · deleted on iPhone", "Deleted on this iPhone", "Deleted by Claude".
+    /// "Projects, 5:10pm, this iPhone", "Inbox, 12:35pm, by Claude".
     private func detail(_ note: CloudKeptVersion) -> String {
         let folder = (note.path as NSString).deletingLastPathComponent
-        let me = VersionsDemo.on ? VersionsDemo.me : VersionsSelf(cloud.access)
-        let writer = NoteVersions.writer(author: note.replacedBy, device: note.replacedByDevice, devices: devices, me: me)
-        let how: String = switch writer {
-        case .agent(let name): "deleted by \(name)"
-        case .device: "deleted on \(writer.label.replacingOccurrences(of: "This ", with: "this "))"
-        case .unknown: "deleted"
+        let time = NoteVersions.date(note.replacedAt).map(NoteVersions.clock)
+        let deleter = NoteVersions.deleter(of: note, devices: devices, me: VersionsDemo.on ? VersionsDemo.me : VersionsSelf(cloud.access))
+        let who: String? = switch deleter {
+        case .agent(let name): "by \(name)"
+        case .device: deleter.label.replacingOccurrences(of: "This ", with: "this ")
+        case .unknown: nil
         }
-        return folder.isEmpty ? how.prefix(1).uppercased() + how.dropFirst() : "\(folder) · \(how)"
+        let words = [folder.isEmpty ? nil : folder, time, who].compactMap { $0 }.joined(separator: ", ")
+        return words.prefix(1).uppercased() + words.dropFirst()
     }
 
     private func load() async {
@@ -360,15 +335,21 @@ struct RecentlyDeletedScreen: View {
     }
 
     private func restore(_ note: CloudKeptVersion) async {
-        failure = nil
+        failures[note.id] = nil
         let name = (note.path as NSString).lastPathComponent
         do {
             let kept: CloudKeptVersion
             if note.source != nil { kept = note }
             else if VersionsDemo.on { kept = CloudKeptVersion(id: note.id, path: note.path, version: note.version, author: nil, writtenAt: note.writtenAt, replacedAt: note.replacedAt, deleted: true, source: "# \((name as NSString).deletingPathExtension)\n\nRestored from Kore Cloud.\n") }
             else if let client = cloud.client { kept = try await client.keptVersion(id: note.id) }
-            else { return }
-            guard let source = kept.source else { return }
+            else {
+                failures[note.id] = "Couldn’t restore it: Kore Cloud isn’t connected."
+                return
+            }
+            guard let source = kept.source else {
+                failures[note.id] = "Couldn’t restore it: Kore Cloud no longer has its text."
+                return
+            }
             for attempt in 0..<NoteVersions.restoreAttempts {
                 let path = NoteVersions.restoredPath(note.path, attempt: attempt)
                 guard !store.exists(path) else { continue }
@@ -378,9 +359,9 @@ struct RecentlyDeletedScreen: View {
                 openNote(restored)
                 return
             }
-            failure = "Couldn’t restore \(name): every name beside it is taken."
+            failures[note.id] = "Couldn’t restore it: every name beside it is taken."
         } catch {
-            failure = "Couldn’t restore \(name): \(error.localizedDescription)"
+            failures[note.id] = "Couldn’t restore it: \(error.localizedDescription)"
         }
     }
 }
@@ -388,50 +369,34 @@ struct RecentlyDeletedScreen: View {
 private struct DeletedRow: View {
     let note: CloudKeptVersion
     let detail: String
+    let failure: String?
     let restore: () async -> Void
     @State private var busy = false
+
+    private var title: String { NoteNaming.stem(note.path) }
 
     var body: some View {
         HStack(spacing: KoreLayout.glyphGap) {
             KoreGlyph(name: "Note")
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
-                    Text(((note.path as NSString).lastPathComponent as NSString).deletingPathExtension)
-                        .font(.kore(.row, .medium))
-                        .foregroundStyle(Color(token: Tokens.text))
-                    Spacer(minLength: 0)
-                    if let at = NoteVersions.date(note.replacedAt) {
-                        Text(at.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
-                            .font(.kore(.secondary))
-                            .monospacedDigit()
-                            .foregroundStyle(Color(token: Tokens.textMuted))
-                            .fixedSize()
-                    }
-                }
-                Text(detail)
+                Text(title)
+                    .font(.kore(.row, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                // A reason is read whole; where and when fits its line.
+                Text(failure ?? detail)
                     .font(.kore(.secondary))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .foregroundStyle(Color(token: failure == nil ? Tokens.textSecondary : Tokens.destructive))
+                    .lineLimit(failure == nil ? 1 : 3)
             }
-            .lineLimit(1)
             Spacer(minLength: Tokens.space2)
-            Button {
+            KorePill(title: "Restore", kind: .soft, compact: true, busy: busy) {
                 busy = true
                 Task { await restore(); busy = false }
-            } label: {
-                Group {
-                    if busy { ProgressView().tint(Color(token: Tokens.accentSoftText)) }
-                    else { KoreIcon(name: "Refresh", size: 18) }
-                }
-                .foregroundStyle(Color(token: Tokens.accentSoftText))
-                .frame(width: 36, height: 36)
-                .background(Circle().fill(Color(token: Tokens.accentSoft)))
-                .frame(width: KoreLayout.target, height: KoreLayout.target)
-                .contentShape(Circle())
             }
-            .buttonStyle(PressScaleStyle())
-            .disabled(busy)
-            .accessibilityLabel("Restore \(((note.path as NSString).lastPathComponent as NSString).deletingPathExtension)")
+            .accessibilityLabel("Restore \(title)")
         }
+        .padding(.vertical, failure == nil ? 0 : Tokens.space2)
         .frame(minHeight: KoreLayout.rowDouble)
         .padding(.horizontal, Tokens.rowPadding)
     }

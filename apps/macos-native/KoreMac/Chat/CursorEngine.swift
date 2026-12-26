@@ -40,7 +40,7 @@ struct CursorEngine: ChatEngine {
         do {
             try Self.writePermissions(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault))
         } catch {
-            return AsyncThrowingStream { $0.finish(throwing: AgentCLI.Failure(message: "Could not prepare the Cursor CLI's permissions in this vault.")) }
+            return AsyncThrowingStream { $0.finish(throwing: AgentCLI.Failure(message: "Couldn’t prepare the Cursor CLI’s permissions in this vault.")) }
         }
         let prompt = "<instructions>\n\(system)\n\n\(Self.rules)\n</instructions>\n\n\(input.text)"
         return AgentCLI.stream(

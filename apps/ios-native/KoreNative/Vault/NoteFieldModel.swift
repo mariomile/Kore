@@ -4,7 +4,7 @@ import Foundation
 /// of value it holds, and the value now. Typed fields come from the note's
 /// tags (`tag_types` in the index); any other frontmatter key is a loose
 /// field whose kind is read from its value, as Kore's `deriveCollectionPropertySchema`.
-struct NoteField: Identifiable, Equatable {
+struct NoteField: ListedField, Equatable {
     enum Kind: Equatable { case text, number, checkbox, date, select, multiselect, rating, relation, relations }
 
     let key: String
@@ -16,7 +16,9 @@ struct NoteField: Identifiable, Equatable {
     var value: FrontmatterValue?
     /// Declared by one of the note's tags: its name and kind belong to the
     /// tag, so the note can clear its value but not rename or drop it.
-    var typed = false
+    var typed: Bool { owner != nil }
+    /// The key of the type that declares it.
+    var owner: String?
     /// A choice field's option colours, from its type (select-colors.ts).
     var colors: [String: String] = [:]
     var id: String { key }
@@ -50,9 +52,10 @@ struct NoteField: Identifiable, Equatable {
     static func fields(values: [(key: String, value: FrontmatterValue)], schemas: [TagSchema]) -> [NoteField] {
         let stored = Dictionary(values.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
         var fields: [NoteField] = []
-        for property in schemas.flatMap(\.properties) where !fields.contains(where: { $0.key == property.key }) {
-            guard let kind = kind(of: property.type) else { continue }
-            fields.append(NoteField(key: property.key, name: property.name, kind: kind, options: property.options, target: property.target, value: stored[property.key], typed: true, colors: property.shownColors))
+        for (schema, property) in schemas.flatMap({ schema in schema.properties.map { (schema, $0) } }) where !fields.contains(where: { $0.key == property.key }) {
+            // A computed field (created, formula…) shows when the file holds a value for it.
+            guard let kind = kind(of: property.type) ?? stored[property.key].map(inferred) else { continue }
+            fields.append(NoteField(key: property.key, name: property.name, kind: kind, options: property.options, target: property.target, value: stored[property.key], owner: NoteType.fold(schema.tag), colors: property.shownColors))
         }
         for (key, value) in values where !reserved.contains(key) && !fields.contains(where: { $0.key == key }) {
             fields.append(NoteField(key: key, name: key, kind: inferred(value), options: [], target: nil, value: value))
@@ -96,6 +99,9 @@ struct NoteField: Identifiable, Equatable {
         default: return false
         }
     }
+
+    /// Nothing to read. A checkbox never counts: unticked is an answer.
+    var isBlank: Bool { isEmpty && kind != .checkbox }
 
     /// The value as a pill or a row shows it.
     var display: String {

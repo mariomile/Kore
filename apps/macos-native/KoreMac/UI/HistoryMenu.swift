@@ -20,7 +20,7 @@ struct HistoryMenu: ViewModifier {
                 Button { go(index + 1) } label: {
                     Label { Text(name(of: page)) } icon: {
                         if let icon = NSImage.kore(page.tabIcon, size: MacTokens.sidebarIcon, color: .labelColor) { Image(nsImage: icon) }
-                    }
+                    }.menuIcon()
                 }
             }
         }

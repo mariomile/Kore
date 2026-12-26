@@ -24,21 +24,20 @@ final class AuditFlowUITests: KoreFlowTestCase {
         app.typeKey(.escape, modifierFlags: [])
     }
 
-    /// This week's note with nothing in it: the words say so and Write today
-    /// opens today's page.
-    func testAnEmptyWeekOffersToday() {
+    /// This week's note with nothing in it asks for words; a day of the strip
+    /// opens its page.
+    func testAnEmptyWeekAsksForWordsAndOpensToday() {
         let app = launch()
         let week = Calendar(identifier: .iso8601).dateComponents([.yearForWeekOfYear, .weekOfYear], from: .now)
         quickOpen(app, String(format: "%04d-W%02d", week.yearForWeekOfYear ?? 0, week.weekOfYear ?? 0))
-        let write = element(app, "week.writeToday")
-        let offered = write.waitForExistence(timeout: 15)
+        let today = element(app, "week.today")
+        XCTAssertTrue(today.waitForExistence(timeout: 15), "the week shows its days")
+        XCTAssertEqual(app.textViews.firstMatch.placeholderValue, "What matters this week?", "the empty week asks for words")
         shot(app, "audit-empty-week")
-        XCTAssertTrue(offered, "an empty week's note offers Write today")
-        XCTAssertTrue(app.staticTexts["Nothing written in this week’s note yet"].exists, "the empty week says so in words")
-        write.click()
+        today.click()
+        XCTAssertTrue(today.waitForNonExistence(timeout: 15), "a click on today leaves the week")
         XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 15) || app.textViews.firstMatch.waitForExistence(timeout: 5),
-                      "Write today opens today's page")
-        XCTAssertFalse(write.exists, "the week's page is gone")
+                      "today's page opens")
     }
 
     /// A tab closed: Reopen shows over the page, and the next key sends it away.

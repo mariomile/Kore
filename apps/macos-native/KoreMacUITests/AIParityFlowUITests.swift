@@ -3,7 +3,7 @@ import XCTest
 /// The AI features Tauri has and the Mac copied (report gap-native-2026-12-21,
 /// H1-H7): Settings > AI in Kore lists Claude Code, Codex and Cursor with
 /// their sign-in rows and offers ChatGPT by plan; Writing has the smooth
-/// caret switch; AI in Kore the own-MCP opt-in too; the chat's + menu
+/// cursor switch; AI in Kore the own-MCP opt-in too; the chat's + menu
 /// uploads a file that rides the next message. CI has none of the CLIs and
 /// no accounts, so every flow stops before a sign-in; the demo engine answers.
 final class AIParityFlowUITests: KoreFlowTestCase {
@@ -35,12 +35,12 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(text(app, "Claude Code").waitForExistence(timeout: 10), "Claude Code has its row")
         XCTAssertTrue(text(app, "Codex").exists, "Codex has its row")
         XCTAssertTrue(text(app, "Cursor").exists, "Cursor has its row")
-        XCTAssertTrue(text(app, "cursor-agent login").exists || text(app, "read-only").exists,
+        XCTAssertTrue(text(app, "cursor-agent login").exists || text(app, "It only reads your notes").exists,
                       "Cursor's row says how to get it, or that it answers read-only")
         shot(app, "settings-ai-engines-\(theme)")
 
         // ChatGPT pays with the plan: a sign-in button in place of a key.
-        let add = button(app, "Add provider")
+        let add = button(app, "Add a provider")
         reveal(app, add)
         add.click()
         let provider = named(app, "Anthropic")
@@ -60,8 +60,8 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         shot(app, "settings-ai-own-mcp-\(theme)")
 
         pane(app, "Writing")
-        let caret = text(app, "Smooth caret animation")
-        XCTAssertTrue(caret.waitForExistence(timeout: 5), "Writing has the smooth caret switch")
+        let caret = text(app, "Smooth cursor")
+        XCTAssertTrue(caret.waitForExistence(timeout: 5), "Writing has the smooth cursor switch")
         reveal(app, caret)
         shot(app, "settings-writing-caret-\(theme)")
         app.terminate()

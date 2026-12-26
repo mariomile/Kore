@@ -78,7 +78,7 @@ struct ConvertSettings: View {
     private func folderOptions(_ source: ObsidianImport.Source, current: String?, none: String) -> [(String, String)] {
         // The vault's settings can name a folder that holds no file yet; keep it pickable.
         let folders = current.map { source.folders.contains($0) ? source.folders : [$0] + source.folders } ?? source.folders
-        return [(Self.none, none)] + folders.map { ($0, $0.isEmpty ? "Vault root" : $0) }
+        return [(Self.none, none)] + folders.map { ($0, $0.isEmpty ? "Vault" : $0) }
     }
 
     private func folder(_ get: @escaping () -> String?, _ set: @escaping (String?) -> Void) -> Binding<String> {

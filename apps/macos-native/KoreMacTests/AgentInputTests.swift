@@ -93,6 +93,18 @@ final class AgentInputTests: XCTestCase {
         XCTAssertTrue(ClaudeCodeEngine.settings(root: "/v", privatePaths: ["idea [draft].md"]).contains("idea ?draft?.md"))
     }
 
+    /// A folder with only closed files in it is one entry, so a vault full of
+    /// them still fits in the launch arguments.
+    func testAClosedFolderStaysLockedWithAllInIt() {
+        let closed = ["Scans (old)/"]
+        XCTAssertTrue(ClaudeCodeEngine.settings(root: "/v", privatePaths: closed).contains(#"Read(\/\/v\/Scans (old)\/**)"#))
+        XCTAssertTrue(CursorEngine.permissions(privatePaths: closed).contains("Scans ?old?"))
+        XCTAssertTrue(CodexEngine.filesystem(root: "/v", privatePaths: closed).contains(#""/v/Scans (old)" = "deny", "/v/Scans (old)/**" = "deny""#))
+        func reads(_ file: String) -> Bool { ClaudeCodeEngine.permits("Read", ["file_path": file], root: "/v", privatePaths: closed) }
+        XCTAssertFalse(reads("scans (old)/2026/tax.pdf"))
+        XCTAssertTrue(reads("Scans/tax.pdf"))
+    }
+
     func testClaudeCodeMayWriteOnlyTheVaultsNotesAndNeverAPrivateOne() throws {
         for own in [false, true] {
             let arguments = ClaudeCodeEngine(system: "", model: "opus", effort: nil).arguments(root: "/v", privatePaths: ["Secret.md"], mcp: [], own: own)

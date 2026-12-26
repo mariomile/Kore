@@ -16,12 +16,15 @@ final class BlockFlowUITests: KoreBlockFlowTestCase {
         // The caret on beta's line, then the block (beta and its child) goes up.
         app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey(.upArrow, modifierFlags: [.option, .shift])
-        var text = waitForFile("Blockflow child") { $0.contains("- Blockflow beta\n\t- Blockflow child\n- Blockflow alpha") }
-        XCTAssertTrue(text.contains("- Blockflow beta\n\t- Blockflow child\n- Blockflow alpha"), "⌥⇧↑ moved beta with its child above alpha: \(text)")
+        // Tab nests by the note's own step: a tab, or two spaces.
+        func count(_ lines: String, in text: String) -> Int { text.replacingOccurrences(of: "\n  - ", with: "\n\t- ").components(separatedBy: lines).count - 1 }
+        let moved = "- Blockflow beta\n\t- Blockflow child\n- Blockflow alpha"
+        var text = waitForFile("Blockflow child") { count(moved, in: $0) == 1 }
+        XCTAssertEqual(count(moved, in: text), 1, "⌥⇧↑ moved beta with its child above alpha: \(text)")
         shot(app, "blocks-moved")
         app.typeKey("d", modifierFlags: [.command, .shift])
         text = waitForFile("Blockflow child") { $0.components(separatedBy: "Blockflow child").count == 3 }
-        XCTAssertEqual(text.components(separatedBy: "- Blockflow beta\n\t- Blockflow child\n").count, 3, "⌘⇧D duplicated beta with its child: \(text)")
+        XCTAssertEqual(count("- Blockflow beta\n\t- Blockflow child\n", in: text), 2, "⌘⇧D duplicated beta with its child: \(text)")
         shot(app, "blocks-duplicated")
     }
 
@@ -89,6 +92,48 @@ final class BlockFlowUITests: KoreBlockFlowTestCase {
         turn(app, "[!NOTE]", in: editor, into: "Text", shot: "callout-menu-back")
         text = waitForFile("Calloutflow plan") { !$0.contains("[!NOTE]") }
         XCTAssertTrue(text.contains("Before it.\n\nCalloutflow plan\n- Calloutflow child\n\nAfter it."), "Text opened it back: \(text)")
+    }
+
+    /// `> [!note]-` starts shut and `> [!tip]+` open: the arrow after a title
+    /// opens and closes it, the note remembers it, the file never changes
+    /// (parity with the iPhone and Tauri).
+    func testACalloutWithAFoldSignOpensAndCloses() {
+        for (look, extra) in [("light", []), ("dark", ["-kore.mac.theme", "midnight"])] {
+            let app = launch(extra)
+            quickOpen(app, "Callout fold flow")
+            let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Foldflow packing'")).firstMatch
+            XCTAssertTrue(editor.waitForExistence(timeout: 30), "the note opens")
+            let before = file(holding: "Foldflow packing")
+            XCTAssertNotNil(before, "the note is on disk")
+            let expand = app.buttons.matching(NSPredicate(format: "label == 'Expand callout'"))
+            let collapse = app.buttons.matching(NSPredicate(format: "label == 'Collapse callout'"))
+            func wait(shut: Int, open: Int, _ why: String) {
+                let end = Date().addingTimeInterval(8)
+                while expand.count != shut || collapse.count != open, Date() < end { usleep(200_000) }
+                XCTAssertEqual([expand.count, collapse.count], [shut, open], why)
+            }
+            wait(shut: 1, open: 1, "the note shut, the tip open")
+            shot(app, "callout-fold-start-\(look)")
+            let tip = collapse.firstMatch.frame.minY
+            expand.firstMatch.click()
+            wait(shut: 0, open: 2, "a click opens the note")
+            XCTAssertGreaterThan(collapse.element(boundBy: 1).frame.minY, tip + 20, "its lines take their room again")
+            shot(app, "callout-fold-open-\(look)")
+            quickOpen(app, "Callout flow")
+            XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'After it.'")).firstMatch.waitForExistence(timeout: 15), "another note opens")
+            quickOpen(app, "Callout fold flow")
+            wait(shut: 0, open: 2, "the note remembers it")
+            // From the foot up, so neither click moves the other's arrow; left as it was found.
+            collapse.element(boundBy: 1).click()
+            wait(shut: 1, open: 1, "a click shuts the tip")
+            collapse.firstMatch.click()
+            wait(shut: 2, open: 0, "and the note")
+            shot(app, "callout-fold-shut-\(look)")
+            expand.element(boundBy: 1).click()
+            wait(shut: 1, open: 1, "the tip opens again")
+            XCTAssertEqual(file(holding: "Foldflow packing"), before, "folding never writes the file")
+            app.terminate()
+        }
     }
 
     /// The block's menu, Turn into, `kind`. Where macOS 27 keeps the open

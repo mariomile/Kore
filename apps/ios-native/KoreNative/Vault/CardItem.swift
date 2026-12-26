@@ -13,7 +13,7 @@ enum CardItem: Identifiable, Hashable, Sendable {
         }
     }
 
-    private var modified: Date {
+    var modified: Date {
         switch self {
         case .note(let note): note.modified
         case .file(let file): file.modified

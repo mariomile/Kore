@@ -1,0 +1,1 @@
+../../ios-native/KoreNativeTests/CanvasFileTests.swift

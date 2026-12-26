@@ -118,8 +118,37 @@ final class ChangelogTests: XCTestCase {
         ])
     }
 
+    func testATitledLineIsAHighlight() throws {
+        let release = try XCTUnwrap(Changelog.parse("""
+        ## 0.3.51 (2026-12-23)
+
+        ### New
+        - **[Search] Find a note:** search says where each note lives.
+        - The month opens from the day.
+
+        ### Fixed
+        - **Menus:** one name for each action.
+        """).first)
+        XCTAssertEqual(release.highlights, [
+            .init(icon: "Search", title: "Find a note", detail: "Search says where each note lives."),
+            .init(icon: "Check", title: "Menus", detail: "One name for each action."),
+        ])
+    }
+
+    func testTheAnnouncementLeadsWithTheFirstHighlight() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "changelog-tests-\(UUID().uuidString)"))
+        defaults.set("0.3.50", forKey: WhatsNew.lastSeenKey)
+        let releases = Changelog.parse("## 0.3.51 (2026-12-23)\n\n### New\n- The month opens from the day.\n- **[Search] Find a note:** search says where each note lives.")
+        XCTAssertEqual(WhatsNew.announce(defaults: defaults, current: "0.3.51", releases: releases)?.headline, "Find a note · and 1 more")
+    }
+
     func testTheBundledChangelogHasTheShapeEveryVersionNeeds() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "CHANGELOG", withExtension: "md") ?? Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"))
+        #if SWIFT_PACKAGE
+        let bundles = [Bundle.module]
+        #else
+        let bundles = [Bundle(for: Self.self), .main]
+        #endif
+        let url = try XCTUnwrap(bundles.lazy.compactMap { $0.url(forResource: "CHANGELOG", withExtension: "md") }.first)
         let text = try String(contentsOf: url, encoding: .utf8)
         let headings = text.components(separatedBy: "\n").filter { $0.hasPrefix("## ") }
         XCTAssertEqual(Changelog.parse(text).count, headings.count, "every version section parses into at least one New, Faster or Fixed group")

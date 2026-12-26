@@ -36,7 +36,7 @@ import XCTest
 
     func testFoldedBulletHidesItsNestedLinesOnly() {
         let shut = Self.note.replacingCharacters(in: NSRange(location: 0, length: 1), with: "+") as NSString
-        let ranges = MacMarkdownStyler.bulletFoldRanges(shut, fences: [])
+        let ranges = MacMarkdownStyler.bulletFolds(in: shut, fences: []).map(\.body)
         XCTAssertEqual(ranges.count, 1)
         let hidden = shut.substring(with: ranges[0])
         XCTAssertTrue(hidden.contains("Child one") && hidden.contains("Child two"), hidden)
@@ -45,7 +45,7 @@ import XCTest
 
     func testIndentedFoldedBulletAndCode() {
         let text = "- Top\n  + Mid\n    - Deep\n- Next\n```\n+ not a list\n  x\n```\n" as NSString
-        let ranges = MacMarkdownStyler.bulletFoldRanges(text, fences: BlockModel.fences(in: text))
+        let ranges = MacMarkdownStyler.bulletFolds(in: text, fences: BlockModel.fences(in: text)).map(\.body)
         XCTAssertEqual(ranges.map { text.substring(with: $0) }, ["    - Deep\n"])
     }
 
@@ -87,5 +87,17 @@ import XCTest
         XCTAssertTrue(hidden(storage, "Sibling"), "outside the zoom")
         styler.setZoom(nil, in: storage)
         XCTAssertTrue(hidden(storage, "Child one"), "zoomed out, folded again")
+    }
+
+    /// Zoomed into a line inside a folded bullet, the page is not blank.
+    func testZoomInsideAFoldedBulletShowsTheBlock() {
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage(string: Self.note.replacingCharacters(in: NSRange(location: 0, length: 1), with: "+"))
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        let text = storage.string as NSString
+        styler.setZoom(text.lineRange(for: text.range(of: "Child one")), in: storage)
+        XCTAssertFalse(hidden(storage, "Child one"), "its words show, the bullet around it folded or not")
+        XCTAssertTrue(hidden(storage, "Sibling"), "outside the zoom")
     }
 }

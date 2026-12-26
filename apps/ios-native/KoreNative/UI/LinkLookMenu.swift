@@ -64,7 +64,7 @@ final class LinkLookMenu: NSObject, UIContextMenuInteractionDelegate {
             return action
         }
         let open = UIAction(title: "Open", image: UIImage.kore("ExternalLink", size: 20)) { [weak self] _ in self?.open(spot.url) }
-        let copy = UIAction(title: "Copy link", image: UIImage.kore("Copy", size: 20)) { _ in UIPasteboard.general.string = spot.url }
+        let copy = UIAction(title: "Copy address", image: UIImage.kore("Copy", size: 20)) { _ in UIPasteboard.general.string = spot.url }
         return UIMenu(children: [
             UIMenu(title: "Show link as", options: .displayInline, children: looks),
             UIMenu(options: .displayInline, children: [open, copy]),

@@ -6,7 +6,7 @@ import SwiftUI
 enum VaultColor: String, CaseIterable, Identifiable {
     case indigo, blue, teal, green, amber, orange, red, pink, purple
     var id: String { rawValue }
-    var label: String { rawValue.capitalized }
+    var label: String { self == .indigo ? "Accent" : rawValue.capitalized }
 
     var color: Color {
         switch self {

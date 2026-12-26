@@ -127,12 +127,27 @@ enum DatePrefs {
         }
     }
 
+    /// `November`, or `November 2025` with its year.
+    static func monthName(_ date: Date, year: Bool) -> String {
+        formatter(year ? "MMMM yyyy" : "MMMM").string(from: date)
+    }
+
     /// `Mon, Nov 23` / `Mon 23 Nov` / the key (`formatWeekdayShortDate`).
     static func weekdayShortDate(_ date: Date, _ format: DateFormat = dateFormat) -> String {
         switch format {
         case .mdy: formatter("EEE, MMM d").string(from: date)
         case .dmy: formatter("EEE d MMM").string(from: date)
         case .iso: iso(date)
+        }
+    }
+
+    /// `Mon, Nov 23, 2026` / `Mon 23 Nov 2026` / the key: a day of another year.
+    static func weekdayYearDate(_ date: Date, _ format: DateFormat = dateFormat) -> String {
+        let day = weekdayShortDate(date, format), year = formatter("yyyy").string(from: date)
+        switch format {
+        case .mdy: return "\(day), \(year)"
+        case .dmy: return "\(day) \(year)"
+        case .iso: return day
         }
     }
 

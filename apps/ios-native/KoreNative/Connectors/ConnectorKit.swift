@@ -478,17 +478,15 @@ enum ConnectorEngine {
 
         func itemID(_ id: String?, _ note: ConnectorNote) -> Bool { id.map { ([note.sourceId] + note.aliases).contains($0) } ?? false }
 
-        func merge(_ path: String, _ existing: String, _ note: ConnectorNote) throws -> Placement {
-            guard let merged = note.merge(existing), merged != existing else { return .unchanged }
-            try write(merged, to: input.root.appendingPathComponent(path))
-            return .updated
+        func merge(_ path: String, _ note: ConnectorNote) throws -> Placement {
+            try change(input.root.appendingPathComponent(path)) { $0.flatMap(note.merge) } ? .updated : .unchanged
         }
 
         func place(_ note: ConnectorNote) throws -> Placement {
             if let known = knownItemPath(note), let existing = read(input.root, known),
                itemID(ConnectorMarkdown.frontmatterID(existing, key: def.idKey), note) {
                 ids.placed[note.sourceId] = known
-                return try merge(known, existing, note)
+                return try merge(known, note)
             }
             for ordinal in 1...maxPathAttempts {
                 let path = candidatePath(def, folder, pattern, note, ordinal)
@@ -504,7 +502,7 @@ enum ConnectorEngine {
                     let owned = id != nil ? itemID(id, note) : (note.adopts?(existing) ?? false)
                     if owned {
                         ids.placed[note.sourceId] = path
-                        return try merge(path, existing, note)
+                        return try merge(path, note)
                     }
                 }
             }
@@ -544,9 +542,7 @@ enum ConnectorEngine {
         }
         for date in order {
             let path = input.dailyPath(date)
-            let source = read(input.root, path) ?? ""
-            let next = DailyLinks.with(source, heading: heading, entries: byDate[date]!)
-            if next != source { try write(next, to: input.root.appendingPathComponent(path)) }
+            try change(input.root.appendingPathComponent(path)) { DailyLinks.with($0 ?? "", heading: heading, entries: byDate[date]!) }
         }
     }
 
@@ -571,22 +567,27 @@ enum ConnectorEngine {
         try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
-    private static func write(_ text: String, to url: URL) throws {
+    /// Writes `next(what the file holds)`; false when that is nil or changes nothing.
+    @discardableResult
+    private static func change(_ url: URL, _ next: (String?) -> String?) throws -> Bool {
         do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            Vault.wrote(url)
+            return try Vault.deciding(url) {
+                let onDisk = try Vault.existingText(url)
+                guard let text = next(onDisk), text != (onDisk ?? "") else { return false }
+                try Vault.put(text, at: url, over: onDisk)
+                Vault.wrote(url)
+                return true
+            }
         } catch { throw ConnectorError(kind: .io, message: error.localizedDescription) }
     }
 
     /// Writes only when nothing is there; false when the name is taken.
     private static func createIfAbsent(_ text: String, at url: URL) throws -> Bool {
         do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: url, options: .withoutOverwriting)
+            try Vault.put(text, at: url, over: nil)
             Vault.wrote(url)
             return true
-        } catch let error as CocoaError where error.code == .fileWriteFileExists { return false } catch {
+        } catch is Vault.WrittenMeanwhile { return false } catch {
             throw ConnectorError(kind: .io, message: error.localizedDescription)
         }
     }

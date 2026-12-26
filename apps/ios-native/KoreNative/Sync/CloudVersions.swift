@@ -95,6 +95,18 @@ enum VersionWriter: Equatable, Sendable {
         case .device(let name, _, let isSelf): isSelf ? "This \(name)" : name
         }
     }
+
+    /// The same in a sentence: "on this Mac", "on your iPhone", "by Claude";
+    /// nil when nobody knows.
+    var phrase: String? {
+        switch self {
+        case .agent(let name): "by \(name)"
+        case .unknown: nil
+        case .device(let name, _, true): "on this \(name)"
+        // Two devices of a kind go by their own names: "on Studio iPhone".
+        case .device(let name, _, false): ["Mac", "iPhone", "iPad"].contains(name) ? "on your \(name)" : "on \(name)"
+        }
+    }
 }
 
 /// This app, as Kore Cloud knows it: a paired device has an id; the owner's key none.
@@ -131,7 +143,7 @@ struct NoteVersionEntry: Identifiable, Sendable {
 
     /// "+2 −1 lines", "Created", an agent's reason in quotes, "Restored a version".
     var summary: String {
-        if let why { return why.hasPrefix("Restored ") ? "Restored a version" : "“\(why)”" }
+        if let why { return NoteVersions.words(why: why) }
         switch change {
         case .created: return "Created"
         case .earliest: return "Earliest kept"
@@ -144,6 +156,9 @@ struct NoteVersionEntry: Identifiable, Sendable {
 }
 
 enum NoteVersions {
+    /// A writer's reason as its row says it.
+    static func words(why: String) -> String { why.hasPrefix("Restored ") ? "Restored a version" : "“\(why)”" }
+
     private static let deviceNames = ["mac": "Mac", "iphone": "iPhone", "ipad": "iPad"]
 
     /// Who wrote a text: an agent by its name; a paired device by its kind,
@@ -256,6 +271,28 @@ enum NoteVersions {
             else { groups.append(Day(label: label, entries: [entry])) }
         }
         return groups
+    }
+
+    /// The notes deleted on one day, newest first.
+    struct DeletedDay: Identifiable, Sendable {
+        let label: String
+        var notes: [CloudKeptVersion]
+        var id: Int { notes.first?.id ?? 0 }
+    }
+
+    /// Recently deleted by day, in the order Kore Cloud gives them.
+    static func byDay(_ deleted: [CloudKeptVersion], now: Date = Date()) -> [DeletedDay] {
+        var days: [DeletedDay] = []
+        for note in deleted {
+            let label = date(note.replacedAt).map { dayLabel($0, now: now) } ?? "Earlier"
+            if days.last?.label == label { days[days.count - 1].notes.append(note) } else { days.append(DeletedDay(label: label, notes: [note])) }
+        }
+        return days
+    }
+
+    /// Who deleted a note, and from where.
+    static func deleter(of note: CloudKeptVersion, devices: [CloudDevice], me: VersionsSelf) -> VersionWriter {
+        writer(author: note.replacedBy, device: note.replacedByDevice, devices: devices, me: me)
     }
 
     /// "Today 7:05pm", "Yesterday 6:47pm", "Dec 9 10:05am".

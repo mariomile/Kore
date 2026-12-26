@@ -52,7 +52,7 @@ struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View, Se
         LabeledRow("Last run", model.status?.lastRun.map { "Kore Cloud checks every 15 minutes · \(RelativeDay.recency($0))" } ?? "Kore Cloud checks every 15 minutes.") {
             HStack(spacing: MacTokens.space2) {
                 SettingsButton(title: model.syncing ? "Syncing…" : "Sync now", icon: "Refresh", disabled: model.syncing) { Task { await model.syncNow() } }
-                SettingsButton(title: "Disconnect", kind: .danger, disabled: model.syncing) { Task { await model.disconnect() } }
+                SettingsButton(title: "Disconnect", kind: .removal, disabled: model.syncing) { Task { await model.disconnect() } }
             }
         }
         if let error = model.status?.lastError, !error.isEmpty {

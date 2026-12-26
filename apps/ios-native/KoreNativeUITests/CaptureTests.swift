@@ -56,6 +56,10 @@ final class CaptureTests: XCTestCase {
         XCTAssertTrue(app.buttons["capture-task"].isSelected)
         app.buttons["capture-send"].tap()
         p(1.5)
+        // The new task opens to be edited, with the tab bar away: start again on Daily.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10))
         app.buttons["Daily"].firstMatch.tap()
         p(1.5)
         XCTAssertTrue(dailyText().contains("Call the plumber"), "the task is on today's daily")

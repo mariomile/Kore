@@ -192,8 +192,8 @@ enum EmbedSyntax {
     }
 
     /// The fence body for the slash menu's rows: the URL placeholder and the iframe.
-    static let urlFence = "```embed\nhttps://\n```\n"
-    static let htmlFence = "```embed\n<iframe src=\"https://\" width=\"100%\" height=\"400\"></iframe>\n```\n"
+    static let urlFence = "```embed\nhttps://\n```"
+    static let htmlFence = "```embed\n<iframe src=\"https://\" width=\"100%\" height=\"400\"></iframe>\n```"
 
     // MARK: Iframes
 
@@ -231,6 +231,13 @@ enum EmbedSyntax {
 
     static func isMathFence(_ opener: String) -> Bool {
         opener.trimmingCharacters(in: .whitespaces) == "```math"
+    }
+
+    // MARK: Cards
+
+    /// A fence drawn as a card (a diagram, a formula, a type's view, an embed), not as code.
+    static func isCardFence(_ opener: String) -> Bool {
+        isMermaidFence(opener) || isMathFence(opener) || ["```collection", "```embed"].contains(opener.trimmingCharacters(in: .whitespaces))
     }
 
     // MARK: Sub pages

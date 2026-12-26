@@ -166,16 +166,17 @@ struct TaskEditor: View {
     @State private var hasTime = false
     @State private var time = Date()
     @State private var priority = 0
+    @State private var first = FirstPress()
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space4) {
             Text("Edit task").font(MacTokens.headline).foregroundStyle(MacTokens.text)
-            TextField("Task", text: $words).textFieldStyle(.roundedBorder).font(MacTokens.row)
+            DialogField(text: $words, name: "Task", placeholder: "Task", opens: true, submit: save)
             HStack(spacing: MacTokens.space3) {
-                Toggle("Due", isOn: $hasDue).toggleStyle(.switch).controlSize(.small)
+                Toggle("Due", isOn: $hasDue).toggleStyle(.kore).controlSize(.small)
                 if hasDue {
                     DatePicker("", selection: $due, displayedComponents: .date).labelsHidden()
-                    Toggle("Time", isOn: $hasTime).toggleStyle(.switch).controlSize(.small)
+                    Toggle("Time", isOn: $hasTime).toggleStyle(.kore).controlSize(.small)
                     if hasTime { DatePicker("", selection: $time, displayedComponents: .hourAndMinute).labelsHidden() }
                 }
                 Spacer(minLength: 0)
@@ -190,7 +191,7 @@ struct TaskEditor: View {
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
                 Button("Save") { save() }.keyboardShortcut(.defaultAction)
-                    .disabled(words.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(isEmpty)
             }
         }
         .dialogCard(width: 460)
@@ -202,7 +203,10 @@ struct TaskEditor: View {
         }
     }
 
+    private var isEmpty: Bool { words.trimmingCharacters(in: .whitespaces).isEmpty }
+
     private func save() {
+        guard !isEmpty, first() else { return }
         let text = words, level = priority
         let day = task.linkedDay(in: text) ?? (hasDue ? due : nil)
         let stamp = task.linkedTime(in: text) ?? (hasDue && hasTime ? Self.clock.string(from: time) : nil)

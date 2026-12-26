@@ -149,26 +149,31 @@ private struct RecordingPanel: View {
                         .foregroundStyle(MacTokens.text)
                     Spacer()
                 }
-                HStack(alignment: .center, spacing: 2) {
+                // The bars share the panel's width, however many there are.
+                HStack(spacing: 3) {
                     ForEach(Array(recorder.levels.enumerated()), id: \.offset) { _, level in
                         Capsule()
                             .fill(MacTokens.accent)
-                            .frame(width: 3, height: 3 + CGFloat(level) * 25)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 3 + CGFloat(level) * 37)
                     }
                 }
-                .frame(height: 28)
+                .frame(height: 40)
                 HStack {
-                    Button("Cancel") { recorder.cancel() }
+                    // Its word, not its capsule, stands on the panel's margin.
+                    SettingsButton(title: "Cancel", kind: .quiet) { recorder.cancel() }
+                        .padding(.leading, -MacTokens.space3)
                     Spacer()
-                    Button("Stop and save") { recorder.finish() }
+                    SettingsButton(title: "Save", kind: .primary) { recorder.finish() }
                         .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("memo.save")
                 }
             } else if recorder.denied {
                 Text("Kore can't use the microphone. Allow it in System Settings, Privacy & Security, Microphone.")
                     .font(MacTokens.font(MacTokens.textXs))
                     .foregroundStyle(MacTokens.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("OK") { recorder.denied = false }
+                SettingsButton(title: "OK") { recorder.denied = false }
             } else {
                 HStack(spacing: MacTokens.space2) {
                     ProgressView().controlSize(.small)
@@ -178,7 +183,7 @@ private struct RecordingPanel: View {
                 }
             }
         }
-        .popoverCard(width: 240)
+        .popoverCard(width: 264)
     }
 
     static func clock(_ t: TimeInterval) -> String {

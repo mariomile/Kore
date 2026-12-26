@@ -108,7 +108,7 @@ final class VaultWatcher {
             // A big batch (a pull, a branch switch): the list read once, then
             // squared with the disk, since the index it reads may be behind.
             // The list read again no longer has what the batch took away.
-            let listed = store.notes.map(\.path)
+            let listed = store.filed.map(\.path)
             Task {
                 await store.load()
                 await reconcile(force: true, listed: listed)
@@ -153,7 +153,7 @@ final class VaultWatcher {
     /// before the list was read again.
     func reconcile(force: Bool = false, listed: [String] = []) async {
         guard force else { return }
-        let known = Dictionary(store.notes.map { ($0.path, $0.modified) }, uniquingKeysWith: { a, _ in a })
+        let known = Dictionary(store.filed.map { ($0.path, $0.modified) }, uniquingKeysWith: { a, _ in a })
         let rootURL = store.vault.root
         let disk = await Task.detached(priority: .utility) { () -> [String: Date] in
             let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
@@ -177,7 +177,7 @@ final class VaultWatcher {
         } as [String])
         print("[kore-native] reconcile changed=\(changed.count) removed=\(removed.count)")
         await announce(changed: changed, removed: removed)
-        // Also the open notes: the list leaves the days out.
+        // Also the open notes: the lists leave the templates out.
         let gone = removed.union(listed).union(EditorSession.openPaths).filter { disk[$0] == nil }
         store.onTakenAway?(gone.map { Departure(path: $0) })
     }

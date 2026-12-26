@@ -4,7 +4,8 @@ import AppKit
 // crosses from one block into another takes both blocks whole; Esc selects
 // the caret's block. With blocks selected, ⇧↑↓ takes one block more or gives
 // one back, Tab / ⇧Tab nest them, ⌥⇧↑↓ moves them past the block beside them,
-// ⌘⇧D duplicates them; Delete and ⌘C work on them as on any selection. The block rule is the iPhone's (BlockModel).
+// ⌘⇧D duplicates them; Delete and ⌘X take them out with no empty line left,
+// ⌘C works on them as on any selection. The block rule is the iPhone's (BlockModel).
 extension EditorSession {
     /// The block the line at `location` belongs to, as the grip carries it.
     private func block(at location: Int, in text: NSString) -> NSRange? {
@@ -87,17 +88,29 @@ extension EditorSession {
         case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
             guard blockMode else { return false }
             let step = command == #selector(NSResponder.insertTab(_:)) ? 1 : -1
-            if step > 0, !BlockModel.canIndent(text.lineRange(for: NSRange(location: sel.location, length: 0)), in: text) { NSSound.beep(); return true }
-            view.undoManager?.beginUndoGrouping()
-            let deltas = nest(sel, by: step)
-            view.undoManager?.endUndoGrouping()
-            let gained = deltas.reduce(0, +)
-            blockMode = true
-            view.setSelectedRange(NSRange(location: sel.location, length: max(0, sel.length + gained)))
+            nestSelectedBlocks(by: step)
             return true
         default:
             return false
         }
+    }
+
+    /// Tab and ⇧Tab, ⌘] and ⌘[ on selected blocks: every item among them moves
+    /// a step with what is under it, words stay, as on the iPhone. One undo
+    /// step, and they stay selected; a beep when nothing can move.
+    func nestSelectedBlocks(by step: Int) {
+        guard let view = textView, view.isEditable else { return }
+        let text = view.string as NSString, blocks = selectedBlocks()
+        let zoomed = styler.zoomedItem(in: text)
+        var moving = BlockOps.movable(blocks, by: step, in: text, fences: styler.fences) { zoomed?.lead(of: $0, in: text) ?? 0 }
+        // One item alone nests only under one above it.
+        if step > 0, blocks.count == 1, moving == blocks,
+           !BlockModel.canIndent(text.lineRange(for: NSRange(location: blocks[0].location, length: 0)), in: text) { moving = [] }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        guard let kept = nest(moving, by: step, keeping: view.selectedRange()) else { NSSound.beep(); return }
+        blockMode = true
+        view.setSelectedRange(kept)
     }
 
     /// ⌥⇧↑↓ on selected blocks: they move together past the block above or
@@ -108,20 +121,49 @@ extension EditorSession {
         let sel = view.selectedRange()
         let target: Int
         if up {
-            guard sel.location > 0, let above = block(at: sel.location - 1, in: text) else { return false }
+            guard let above = BlockReach.closest(to: sel.location, up: true, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return false }
             target = text.lineRange(for: NSRange(location: above.location, length: 0)).location
         } else {
-            guard NSMaxRange(sel) < text.length, let below = block(at: NSMaxRange(sel), in: text) else { return false }
+            guard let below = BlockReach.closest(to: NSMaxRange(sel), up: false, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return false }
             target = NSMaxRange(below)
         }
-        guard let move = BlockOps.relocate(sel, to: target, in: text), editStaysInZoom(move.range) else { return false }
+        guard let move = BlockOps.relocate([sel], to: target, in: text), let landed = move.starts.first,
+              editStaysInZoom(move.edit.range) else { return false }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
-        guard replace(move.range, with: move.replacement) else { return false }
-        renumber(around: move.caret)
+        guard replace(move.edit.range, with: move.edit.replacement) else { return false }
+        renumber(around: landed)
         blockMode = true
-        // relocate's caret is where the moved text now starts.
-        view.setSelectedRange(NSRange(location: move.caret, length: min(sel.length, (view.string as NSString).length - move.caret)))
+        view.setSelectedRange(NSRange(location: landed, length: min(sel.length, (view.string as NSString).length - landed)))
+        return true
+    }
+
+    /// Delete, Backspace and ⌘X on selected blocks: they go as with their
+    /// menu's Delete, one undo step. False with no block selected.
+    func removeSelectedBlocks() -> Bool {
+        let blocks = selectedBlocks()
+        guard let view = textView, view.isEditable, !blocks.isEmpty else { return false }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        var isGone = false
+        // Each removal is the app's own, whatever delete key asked for it.
+        view.asOwnEdit { withoutCaretRules { isGone = remove(blocks, in: view.string as NSString) } }
+        guard isGone else { return false }
+        keepInPage()
+        placeCaret(view.selectedRange().location)
+        return true
+    }
+
+    /// Takes `blocks` out, all or none, and leaves the caret where they were.
+    @discardableResult func remove(_ blocks: [NSRange], in text: NSString) -> Bool {
+        let edits = PostBlock.removals(of: blocks, in: text)
+        guard let view = textView, let first = edits.first, edits.allSatisfy({ editStaysInZoom($0.range) }) else { return false }
+        for edit in edits.reversed() { replace(edit.range, with: edit.replacement) }
+        let now = view.string as NSString
+        let caret = first.replacement.isEmpty ? BlockGaps.caret(afterRemovalAt: first.range.location, in: now) : first.range.location
+        blockMode = false
+        view.setSelectedRange(NSRange(location: caret, length: 0))
+        if now.length > 0 { renumber(around: min(caret, now.length - 1)) }
         return true
     }
 
@@ -171,7 +213,7 @@ enum BlockReach {
     }
 
     /// The closest block above or below `edge`, over empty lines only.
-    private static func closest(to edge: Int, up: Bool, in text: NSString, block: (NSRange) -> NSRange?) -> NSRange? {
+    static func closest(to edge: Int, up: Bool, in text: NSString, block: (NSRange) -> NSRange?) -> NSRange? {
         var at = edge
         while up ? (at > 0) : (at < text.length) {
             let line = text.lineRange(for: NSRange(location: up ? at - 1 : at, length: 0))
@@ -183,6 +225,19 @@ enum BlockReach {
     }
 }
 
+/// The layout of a note. Without the keyboard AppKit paints a selection in a
+/// grey of its own, whatever colour the view asks for, so a selection that
+/// shows as cards or a ring gives it nothing to paint.
+final class NoteLayoutManager: NSTextLayoutManager {
+    var hidesSelection = false
+
+    override func enumerateTextSegments(in range: NSTextRange, type: NSTextLayoutManager.SegmentType, options: NSTextLayoutManager.SegmentOptions = [],
+                                        using block: (NSTextRange?, CGRect, CGFloat, NSTextContainer) -> Bool) {
+        if hidesSelection, type == .selection { return }
+        super.enumerateTextSegments(in: range, type: type, options: options, using: block)
+    }
+}
+
 extension MacNoteTextView {
     /// Whole selected blocks wear the iPhone's cards, one per block, instead
     /// of the text highlight; none puts the highlight back. A selected post
@@ -190,8 +245,10 @@ extension MacNoteTextView {
     func showBlockSelection(_ blocks: [NSRange]) {
         cardedBlocks = blocks
         placeBlockCards()
-        let highlight = blockWashes.isEmpty && selectedPost == nil ? MacTokens.ns(.accentSoft) : NSColor.clear
-        selectedTextAttributes = [.backgroundColor: highlight]
+        let isHidden = !blockWashes.isEmpty || selectedPost != nil
+        selectedTextAttributes = [.backgroundColor: isHidden ? NSColor.clear : MacTokens.ns(.accentSoft)]
+        // AppKit places its highlight later in the same turn, so it needs no other call.
+        (textLayoutManager as? NoteLayoutManager)?.hidesSelection = isHidden
     }
 
     /// The cards where their blocks are now: asked again after every layout

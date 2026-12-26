@@ -77,7 +77,7 @@ final class MediaCard: UIView, LiveCard {
         play.accessibilityLabel = "Play"
         play.setImage(UIImage(systemName: "play.fill"), for: .normal)
         play.addAction(UIAction { [weak self] _ in self?.toggle() }, for: .touchUpInside)
-        scrubber.minimumTrackTintColor = Tokens.accent
+        scrubber.minimumTrackTintColor = Tokens.controlTint
         scrubber.maximumTrackTintColor = Tokens.surfaceActive
         scrubber.addAction(UIAction { [weak self] _ in
             guard let self, let duration = self.player.currentItem?.duration.seconds, duration.isFinite else { return }

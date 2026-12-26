@@ -226,9 +226,7 @@ extension Vault {
 
     /// Writes `views` into the definition note, keeping its other keys.
     func saveViews(_ views: [SavedView], of type: NoteType) throws {
-        let text = try read(type.path)
-        try TypeViews.written(views, over: text).write(to: url(for: type.path), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: type.path))
+        try edit(type.path) { TypeViews.written(views, over: $0) }
     }
 }
 
@@ -242,6 +240,13 @@ struct TypeRow: Identifiable, Sendable {
 }
 
 enum TypeLens {
+    /// What an empty view of a type says when it is the search, or its
+    /// filters, that leave nothing.
+    static func noMatch(in name: String, query: String) -> String {
+        let words = query.trimmingCharacters(in: .whitespaces)
+        return words.isEmpty ? "Nothing in \(name) fits this view’s filters." : "Nothing in \(name) has “\(words)” in it."
+    }
+
     /// Kore's grouping fields: a board lanes by these, a table and a timeline
     /// group by all of them but multi-select.
     static let boardGroupable: Set<String> = ["select", "status", "checkbox", "relation", "person", "multiselect"]

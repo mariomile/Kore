@@ -62,11 +62,11 @@ import XCTest
         let (styler, storage) = styled(Self.note.replacingOccurrences(of: " ^page-tr1p01", with: ""))
         XCTAssertFalse(hidden(storage, "Book the flights"))
         storage.replaceCharacters(in: NSRange(location: ("- Trip plan" as NSString).length, length: 0), with: " ^page-tr1p01")
-        styler.settlePages(in: storage)
+        styler.settle(in: storage)
         XCTAssertEqual(styler.pages.count, 1)
         XCTAssertTrue(hidden(storage, "Pack light"))
         storage.replaceCharacters(in: (storage.string as NSString).range(of: " ^page-tr1p01"), with: "")
-        styler.settlePages(in: storage)
+        styler.settle(in: storage)
         XCTAssertTrue(styler.pages.isEmpty)
         XCTAssertFalse(hidden(storage, "Pack light"))
     }

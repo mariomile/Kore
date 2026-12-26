@@ -103,6 +103,12 @@ final class SyncSafetyTests: XCTestCase {
         vault.markdownPaths().map(\.path).filter { $0.hasPrefix(prefix) }.sorted()
     }
 
+    func testAPrivateOrOutsizedNoteStaysOnTheDevice() {
+        XCTAssertTrue(CloudSyncEngine.sends("# Plan\n"))
+        XCTAssertFalse(CloudSyncEngine.sends("---\nprivate: true\n---\n# Diary\n"))
+        XCTAssertFalse(CloudSyncEngine.sends(String(repeating: "a", count: CloudSyncEngine.maxSourceBytes + 1)))
+    }
+
     /// Made private here, edited on the Mac before the iPhone pushed: the
     /// private text stays and takes the Mac's edit inline, here only. No copy
     /// file, nothing private sent, and the note leaves Kore Cloud.

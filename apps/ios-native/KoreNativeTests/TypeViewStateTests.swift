@@ -8,7 +8,7 @@ final class TypeViewStateTests: XCTestCase {
     private var defaults: UserDefaults!
     private var written: [[SavedView]] = []
 
-    override func setUp() {
+    override func setUp() async throws {
         defaults = UserDefaults(suiteName: "TypeViewStateTests")
         defaults.removePersistentDomain(forName: "TypeViewStateTests")
         written = []

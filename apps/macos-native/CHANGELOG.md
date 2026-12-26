@@ -2,10 +2,132 @@
 
 One section per version, newest first: `## <version> (<YYYY-MM-DD>)`, then
 a `> ` headline, then the changes under `### New`, `### Faster` and `### Fixed`
-(only the groups it has), one `- ` line each. The update card and What's new
-show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
-a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
-words for the person using the app.
+(only the groups it has), one `- ` line each. The update card shows the
+headline and the release's picture, `WhatsNew/<version>.jpg`. In What's new a
+`- **[Icon] Title:** one line` item (Icon is a Kore icon name) with pictures
+made by `scripts/whats-new.py stage` gets a page of its own, up to four per
+version; every other line is on the last page. Plain words for the person using
+the app.
+
+## 0.2.57 (2026-12-27)
+
+> The caret stands between two letters, and the arrows move it
+
+### Faster
+- A note that many others link to types and scrolls about twice as fast.
+- Typing in a long table restyles the row you are on, not the whole table.
+
+### Fixed
+- **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
+- The arrows go from letter to letter on every line, also where it starts with bold words or a link, and from one table cell to the next.
+- Typing or deleting beside bold, italic, code or a link never breaks it, and ⌘B at the end of bold words goes on plain.
+- The caret stands before a letter, no longer over its edge.
+- Shift with the arrows selects from a line's first word on, never the hidden marker before it.
+- Typing or pasting over a selected block replaces that block alone: the next one stays on its own line.
+- In a note with pages, deleting a word from a line's edge joins the lines, and the line keeps its words.
+- The rows of a table stay where they are while you edit one of them.
+- The menu of notes and tags opens only as you type, never when the caret passes over a link.
+- Rename and the other small windows that ask for words always have the keyboard as they open.
+- Leaving a zoomed block in a long note goes back to the line you were reading.
+- Showing or hiding a note's properties leaves its title still.
+- The graph has its tags' colours when it is the page Kore opens on.
+- Kore's icon fills its place in the Dock, with no light frame around it.
+
+## 0.2.55 (2026-12-25)
+
+> What you type goes where you see the caret
+
+### Faster
+- Changing page, opening the sidebar and typing no longer slow down with the number of folders.
+- Opening Kore on the same notes draws the lists once, not twice.
+- A sync with nothing new writes nothing to the disk.
+- Pictures and PDFs arrive up to four at a time.
+
+### Fixed
+- The chat's agents no longer see a private note as public when its properties are long, or when it is in the trash.
+- The chat can no longer open the pictures and files of a private note.
+- Words typed after moving with the arrows go inside the task, list, heading or quote, never before its marker.
+- Tab and Shift-Tab move every item of a long selection one step together, with one Undo.
+- A note picked in Quick Open is ready to type in, with no click first.
+- The slash menu never stands on the words you type.
+- Zooming into a block inside a folded one shows it.
+- Return before the first letter of a title or a heading moves it down whole.
+- Undo of a change made on a view's card leaves the card on the page, not its code.
+- Words typed right after an Undo never land before or over a heading's, a list's or a task's marker.
+- A selected post stays clean when another app is in front, and one under a list item has its room.
+- Settings says exactly what Kore Cloud gets of a private note: its pictures and files, never its text.
+- Words written while another device moves the same note go with it, instead of staying in a copy at the old name.
+- Notes deleted on one device and edited on another keep every line and reach all your devices.
+
+## 0.2.54 (2026-12-25)
+
+> See who wrote what, without the colour
+
+### New
+- **[Bot] Who wrote each line:** a small grey logo stands beside what an agent wrote. Point at its lines to see who and when, and open it to keep, undo or read why.
+- A note's menu lists the agents that worked on it this week, and its versions say why each change was made.
+- What's new gives each new thing a page of its own.
+
+### Fixed
+- Menus show their icons again on macOS 27.
+- Switches keep their size in dark mode.
+- A date set after midnight is today's, no longer yesterday's.
+- A note edited on two devices at once keeps its own name.
+- What another app writes in a note while Kore syncs it stays.
+- A long note stays at the line you are reading while you pull the window's edge.
+- The caret is always there on a note's empty last line.
+
+## 0.2.53 (2026-12-25)
+
+> Kore answers while it reads
+
+### Faster
+- **[Search] Answers during a sync:** search, backlinks and saves no longer wait for the notes still being read. What Kore knows comes at once, the rest joins it.
+
+### Fixed
+- **[Notes] Nothing another app writes is lost:** a line another app adds in a note while Kore saves it stays.
+- The caret stays by its words when another app or device adds a line above, and beside its letter in Arabic and Hebrew rows.
+- What you pick from the slash menu lands under the block you are in, never inside a table or a callout, and leaves no empty bullet behind.
+- After a search or a dialog the note has the keyboard back.
+- A saved post shows X's own logo.
+- The daily folder counts and lists its days.
+- Two notes from two devices whose names differ only by capitals are both kept.
+
+## 0.2.52 (2026-12-25)
+
+> Every note is easier to find, and to get back
+
+### New
+- **[Search] Find a note faster:** All notes lists your notes by day, and ⌘K offers filters by name and marks the words you search.
+- **[ExternalLink] Open with Kore:** open Markdown, PDF, HTML, canvas and image files from Finder where they are, and add a copy to your vault when you want it.
+- **[History] Get notes back:** choose between two versions of a note, with Undo. Versions and Recently deleted read by day.
+- **[Hash] A note shows its type's fields first:** what a note has beyond its type closes into one line, "3 not in Person". Open it to add a field to the type, or to take it out of the note, with Undo.
+- Hide a field in the notes of one type, and see in Edit type what its notes already hold, ready to add.
+- Your chats are listed by day, with a line of the last answer. Search in names and messages, and undo a Delete.
+- Incoming backlinks show each note with its lines, and fold one by one.
+- Kore starts in grey, and purple stays a colour to pick.
+- In the Flat look a thin line parts the panes of a split tab, and you drag it to resize.
+- A callout written `[!note]-` starts closed, and a click on its arrow opens and closes it.
+- A PDF on its own line in a note shows its first page as a card. A click opens it.
+- Menus use one name and one icon for each action, and every dialog looks the same.
+- The day, week and month pages are calmer: meetings in one row under the date, and one card for what agents did while you were away.
+- Settings is calmer, and sync says in one line whether everything is up to date.
+
+### Fixed
+- ⌘W closes the pane or the tab you are in, and ⇧⌘W the window.
+- A checkbox in a note's properties answers wherever you click its row.
+- A search with a filter shows only the notes that match it.
+- A PDF opened from Finder has a clean top edge in dark.
+- The caret stands where the next letter will be: between blocks, on an empty heading or quote, in a table.
+- Up and down keep their column from block to block and inside tables.
+- A block you move or delete leaves no empty line behind.
+- Words you type without a pause are saved every two seconds.
+- Copy or cut with nothing selected keeps what you had copied.
+- A name you give a chat is no longer replaced by the automatic one.
+- The small video player's Close button no longer covers YouTube's settings, and its bar is easier to read.
+- A misspelt word inside a folded bullet or heading no longer leaves a red dot on the page.
+- A post, callout or code block at the very end of a note keeps its full card.
+- A picture or file renamed only in its capitals on another device no longer ends in the Trash.
 
 ## 0.2.51 (2026-12-24)
 
@@ -25,6 +147,10 @@ words for the person using the app.
 - **[Undo] Every note has its own Undo:** a step never changes a note you are not in.
 - Shift-Tab with part of a list selected keeps exactly your words selected, and Undo after a corrected word leaves no letters behind.
 - The caret and the text stay where they are as you type between blocks, pick a list or move with the arrows.
+- A note's properties are there when you come back to it, and in both halves of a split.
+- A long note stays at the line you are reading when the sidebar, a split or the window changes its width.
+- Words you type or paste right above a divider, a table or other text stay a paragraph of their own in Obsidian and other Markdown apps too.
+- Bold, italic and link keys on an empty line under a list keep the caret between their marks.
 - Quitting right after you type no longer leaves Kore stuck.
 - A chat answer survives a dropped connection.
 - A type's timeline names the month and the days it shows.

@@ -37,8 +37,6 @@ enum ChromeSheet: Identifiable, Equatable {
     case properties(String?)
     /// A new property's name and kind.
     case addProperty
-    /// The note's sections, to jump to one.
-    case outline
     case cover
     /// The vault's types, to add one to the note.
     case types
@@ -48,14 +46,29 @@ enum ChromeSheet: Identifiable, Equatable {
         case .types: "types"
         case let .properties(key): "properties-\(key ?? "")"
         case .addProperty: "add-property"
-        case .outline: "outline"
         case .cover: "cover"
         }
     }
 }
 
+/// What the page says after a change that went further than the value in
+/// front of the person, with a way back when there is one.
+struct PropertyNotice: Identifiable {
+    let id = UUID()
+    let text: String
+    var icon = "Check"
+    var undo: (() -> Void)?
+}
+
 /// The conflict prompt's answers (Tauri's keepMine, loadTheirs, keepBoth).
 enum ClashChoice { case mine, theirs, both }
+
+/// An agent's block with its mark open, and what the bar's buttons do.
+struct OpenInk {
+    let block: AgentBlock
+    let keep: () -> Void
+    let undo: () -> Void
+}
 
 /// What the page's header and footer show, kept current by the editor as the
 /// text changes, and the way back to the editor for every change they make.
@@ -85,7 +98,6 @@ final class NoteChromeModel {
     /// A daily note's "On this day", with the day it is for (nil elsewhere).
     var onThisDay: OnThisDay?
     @ObservationIgnored var onThisDayDate = Date()
-    var onThisDayYear: Int { Calendar.current.component(.year, from: onThisDayDate) }
     /// The page has scrolled past the title: the bar shows it instead.
     var pastTitle = false
     /// How far the title has gone into the bar as the page scrolls, 0 (on
@@ -94,16 +106,22 @@ final class NoteChromeModel {
     var titleCollapse: CGFloat = 0
     /// The page is scrolled at all: its top edge fades under the bar.
     var scrolled = false
-    /// The note has sections to jump between: the bar offers its outline.
+    /// The note has sections to jump between: its menu offers the outline.
     var hasOutline = false
+    /// The section on screen, named under the title in the bar ("Outline"
+    /// above the first one). Nil without sections and while typing.
+    var section: String?
     /// The note's name, drawn above a leading `#` line that says something
     /// else (an Obsidian vault names notes by file, #872). Nil otherwise.
     var inlineName: String?
     /// The note shows as its own page (not a day in Daily).
     @ObservationIgnored var isPage = false
-    /// Lays the page out again now: the header or the fields under the
-    /// title changed height (a fold opened, a field added).
+    /// Lays the page out again now: the header, the fields under the title
+    /// or the footer changed height (a fold opened, a field added).
     @ObservationIgnored var relayout: () -> Void = {}
+    /// Runs a change that opens or closes a section of the page (the
+    /// properties, On this day): the page follows it in the same frame.
+    @ObservationIgnored var fold: (_ place: FoldPlace, _ change: () -> Void) -> Void = { $1() }
     /// Opens the find bar over the note (Find in Note, from its menu).
     @ObservationIgnored var find: () -> Void = {}
     /// The same lines changed here and on another device: the prompt shows.
@@ -117,13 +135,20 @@ final class NoteChromeModel {
     /// typed note starts folded to its line of pills, a loose one open.
     var propertiesFolded: Bool?
     var propertiesOpen: Bool { !(propertiesFolded ?? !types.isEmpty) }
-    var hasProperties: Bool { !types.isEmpty || !fields.isEmpty }
+    var hasProperties: Bool { !isOutside && (!types.isEmpty || !fields.isEmpty) }
     /// The chevron in the text's own title line: whether the properties are
     /// folded, nil when there are none or the title is drawn above the text.
     var titleFold: Bool? { fieldsBelowTitle && week == nil && hasProperties ? !propertiesOpen : nil }
     /// The title carries the chevron, so the properties need none of their own.
     var foldsFromTitle: Bool { hasProperties && (titleFold != nil || inlineName != nil) }
     @ObservationIgnored var titleFoldChanged: () -> Void = {}
+    /// What the last change to a property says over the page, with its Undo.
+    var notice: PropertyNotice?
+    /// The property that just joined the note's type: its row shows it.
+    var landed: String?
+    /// Writes what the open value editor holds, now. Its page leaves the screen
+    /// only once its sheet has slid away: too late for the cell behind it.
+    @ObservationIgnored var writeTyped: () -> Void = {}
 
     @ObservationIgnored var vault: Vault?
     /// The app's store, for the note's types and pins (nil on a bare editor).
@@ -133,18 +158,18 @@ final class NoteChromeModel {
     var fileTypes: [NoteType]? { didSet { if fileTypes != oldValue { reloadSchemas(force: true) } } }
     /// Opens the note's Add tag picker.
     @ObservationIgnored var addTag: () -> Void = {}
+    /// The file is being renamed or moved, and the page closes when it is
+    /// done: the offer to move it goes at the tap, back only if that fails.
+    var relocating = false
     /// Moves the note to a folder (its type's home).
     @ObservationIgnored var moveTo: (String) -> Void = { _ in }
-    /// The note's section headings as the text has them now.
-    @ObservationIgnored var headings: () -> [OutlineEntry] = { [] }
-    /// The section on screen, an index into `headings()`.
-    @ObservationIgnored var currentSection: () -> Int? = { nil }
-    /// Scrolls the page to the heading starting at this offset.
-    @ObservationIgnored var jump: (Int) -> Void = { _ in }
+    /// Opens the jump list under the bar.
+    @ObservationIgnored var openOutline: () -> Void = {}
     /// Opens a note on the stack the page is on.
     @ObservationIgnored var openNote: (NoteSummary) -> Void = { _ in }
-    /// Opens the note a backlink comes from: a daily note shows in Daily at its date.
-    @ObservationIgnored var openSource: (NoteSummary) -> Void = { _ in }
+    /// Opens a note listed at the foot of the page, on the line at a place in
+    /// it when one is given.
+    @ObservationIgnored var openSource: (NoteSummary, Int?) -> Void = { _, _ in }
     /// Applies a change to the editor's text (nil leaves it as it is); the
     /// editor saves it like any typing.
     @ObservationIgnored var edit: (@escaping (String) -> String?) -> Void = { _ in }
@@ -162,12 +187,24 @@ final class NoteChromeModel {
         var stale = false
     }
     var link = Link()
-    /// What the note's private link is busy with ("Publishing…"), one at a time.
+    /// What the note's private link is busy with ("Sharing…"), one at a time.
     @MainActor var linkBusy: String? { store?.linkWork(on: path) }
     /// Which agent wrote each line, while the editor shows it (nil: off).
-    @ObservationIgnored var lineAgents: LineAgents? { didSet { if lineAgents != oldValue { tintLines() } } }
-    /// Tints the agents' lines in the editor.
-    @ObservationIgnored var tintLines: () -> Void = {}
+    @ObservationIgnored var lineWriters: LineWriters? { didSet { if lineWriters != oldValue { writersChanged() } } }
+    @ObservationIgnored var writersChanged: () -> Void = {}
+    /// The agent's block whose mark is open: the bar at the page's foot is about it.
+    var openInk: OpenInk?
+    /// The file is outside the vault: only the properties it has show, and
+    /// the bar has its name.
+    @ObservationIgnored var isOutside = false
+    /// The file is locked: its properties are read, not changed.
+    var readOnly = false
+    /// Takes in what another app wrote in the file.
+    @ObservationIgnored var checkDisk: () -> Void = {}
+    /// The text on the page now, saved or not.
+    @ObservationIgnored var shownText: () -> String? = { nil }
+    /// Saves what is typed without waiting for the pause.
+    @ObservationIgnored var saveNow: () -> Void = {}
     /// Grows when the open note takes in text another writer put in its file,
     /// never for its own saves.
     var outsideChanges = 0
@@ -185,7 +222,7 @@ final class NoteChromeModel {
     var appearance: NoteAppearance { NoteAppearance(values: values) }
     var isPrivate: Bool { NoteText.isPrivate(head) }
     /// The ISO week this note is the weekly note of.
-    var week: IsoWeek? { IsoWeek(path: path) }
+    var week: IsoWeek? { isOutside ? nil : IsoWeek(path: path) }
 
     /// The icon of a tag's type, when its definition has one.
     func icon(of tag: String) -> String? {
@@ -242,10 +279,12 @@ final class NoteChromeModel {
     }
 }
 
-/// One heading of a note, as the outline rail lists it.
+/// One heading of a note, as its outline lists it.
 struct OutlineEntry: Equatable {
     let level: Int
     let text: String
     /// Where its line starts in the note.
     let location: Int
+
+    var name: String { text.isEmpty ? "Untitled heading" : text }
 }

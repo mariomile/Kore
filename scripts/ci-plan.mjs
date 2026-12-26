@@ -16,7 +16,7 @@ const DOCS = /^(?:docs\/|\.pr-shots\/|[^/]+\.md$)/
 // The Native apps have workflows of their own and share no code with the Tauri
 // app: nothing these jobs run can see them change.
 const NATIVE =
-  /^(?:apps\/(?:ios|macos)-native\/|\.github\/workflows\/(?:(?:ios|macos)-native|native)-|scripts\/native-ci-plan\.)/
+  /^(?:apps\/(?:ios-native|macos-native|native-core)\/|\.github\/workflows\/(?:(?:ios|macos)-native|native)-|scripts\/native-ci-plan\.)/
 
 // Rust, plus every file a Rust build or test reads across the language
 // boundary (include_str! and the parity fixtures). Add a path here when a crate

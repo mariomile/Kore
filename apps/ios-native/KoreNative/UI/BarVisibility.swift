@@ -11,7 +11,11 @@ import UIKit
 final class BarVisibility {
     static let shared = BarVisibility()
 
-    private(set) var hidden = false
+    /// Out of sight, with nothing in its place.
+    var hidden: Bool { scrolledAway && button == nil }
+    /// The front page's own button, which stands where the tab bar was.
+    private(set) var button: PageButton?
+    private var scrolledAway = false
     /// Where the last user scroll was, to tell down from up.
     @ObservationIgnored private var last: CGFloat?
 
@@ -39,8 +43,56 @@ final class BarVisibility {
     func show() { set(false) }
 
     private func set(_ value: Bool) {
-        guard hidden != value else { return }
-        withAnimation(.koreSmooth) { hidden = value }
+        guard scrolledAway != value else { return }
+        withAnimation(.koreSmooth) { scrolledAway = value }
+    }
+
+    /// Puts a page's button in the tab bar's place, until that page gives it back.
+    func yield(to button: PageButton) {
+        guard self.button?.id != button.id else { return }
+        withAnimation(.koreSmooth) { self.button = button }
+    }
+
+    /// The tab bar comes back, unless another page's button took the place since.
+    func takeBack(from holder: AnyObject) {
+        guard button?.id == ObjectIdentifier(holder) else { return }
+        withAnimation(.koreSmooth) { button = nil }
+    }
+}
+
+/// The one thing to do on a page that isn't one of Kore's own, like "Add to
+/// vault". It is drawn in the tab bar's place and not on the page, as the bar
+/// for selected blocks is: whatever stands there is over the page's touches.
+struct PageButton: Identifiable {
+    /// The page's own object, which tells its button from another page's.
+    let id: ObjectIdentifier
+    let title: String
+    let icon: String
+    let identifier: String
+    /// Kore's own text fades out behind the button. A PDF or a web page has
+    /// colours of its own, and a fade would only stain them.
+    let fadesPage: Bool
+    let action: () -> Void
+}
+
+struct PageButtonBar: View {
+    let button: PageButton
+
+    var body: some View {
+        Button(action: button.action) {
+            HStack(spacing: Tokens.space2) {
+                KoreIcon(name: button.icon, size: KoreLayout.glyphSize)
+                Text(button.title).font(.kore(.row, .medium))
+            }
+            .foregroundStyle(Color(token: Tokens.textOnAccent))
+            .padding(.horizontal, Tokens.space5)
+            .frame(minHeight: KoreLayout.target + Tokens.space2)
+            .background(Capsule().fill(Color(token: Tokens.accentFill)).shadow(color: .black.opacity(0.18), radius: Tokens.space3, y: Tokens.space2))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityIdentifier(button.identifier)
+        .padding(.bottom, Tokens.space1)
     }
 }
 

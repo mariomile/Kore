@@ -8,7 +8,8 @@ import Observation
 /// changed is merged the way Kore merges notes, or keeps git's markers for
 /// review; an edit beats a deletion; a file both changed keeps the other
 /// copy beside it. The cycle stops before a merge or a commit would delete
-/// a large part of the vault.
+/// a large part of the vault. What agents wrote is committed first, under
+/// their names (AgentCommits), and read back for the ink on the page.
 ///
 /// It uses the GitHub sign-in the Kore app keeps in the Keychain (service
 /// "kore", "github-auth"), sent as a header through git's environment, never
@@ -30,8 +31,12 @@ final class GitBackup {
     var holds: () -> Bool = { false }
     private var root: URL?
     private var pending: DispatchWorkItem?
+    private var signing: Task<Void, Never>?
     private var timer: Timer?
     private var busy = false
+    /// The commit the agents' week was last read at, and which read is newest.
+    private var agentsReadAt: String?
+    private var agentsRead = 0
 
     static var enabled: Bool {
         get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
@@ -49,9 +54,43 @@ final class GitBackup {
         }
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in
-            MainActor.assumeIsolated { GitBackup.shared.soon(delay: 0) }
+            MainActor.assumeIsolated {
+                GitBackup.shared.soon(delay: 0)
+                GitBackup.shared.readAgents()
+            }
         }
         timer?.tolerance = 60
+        agentsReadAt = nil
+        readAgents()
+    }
+
+    /// Hands the ink what the history says agents wrote, when it has moved:
+    /// after a backup, and now and then for what another app committed.
+    private func readAgents() {
+        guard let root else { return }
+        agentsRead += 1
+        let (turn, known) = (agentsRead, agentsReadAt)
+        Task {
+            let week = await Task.detached(priority: .utility) { AgentCommits.week(of: root, known: known) }.value
+            guard turn == agentsRead, let week else { return }
+            agentsReadAt = week.head
+            AgentInk.shared.setHistory(week.writes, ownerMs: week.ownerMs)
+        }
+    }
+
+    /// An agent wrote here: its notes are committed at once, before the
+    /// owner's next edit of them could go in its commit (a commit holds the
+    /// file, not the edit). They go up with the next backup.
+    func agentWrote() {
+        signing?.cancel()
+        signing = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, Self.enabled, remote != nil, let root, !busy, !holds() else { return }
+            busy = true
+            await Task.detached { Self.commitAgents(in: root) }.value
+            busy = false
+            readAgents()
+        }
     }
 
     /// A save: back up a minute after the last one.
@@ -73,6 +112,7 @@ final class GitBackup {
         let token = try? await GitHubAuth.shared.token()
         let outcome = await Task.detached { Self.run(root: root, token: token, allowDeletions: allowDeletions) }.value
         busy = false
+        readAgents()
         switch outcome {
         case .ok: state = .idle; lastBackup = Date()
         case .offline(let why): state = .offline(why)
@@ -84,15 +124,13 @@ final class GitBackup {
     enum Outcome: Sendable, Equatable { case ok, offline(String), paused(String), failed(String) }
 
     nonisolated static func run(root: URL, token: String?, allowDeletions: Bool) -> Outcome {
-        guard let status = git(["status", "--porcelain", "-z"], in: root) else { return .failed("Git could not read this vault.") }
+        guard var changes = changed(in: root) else { return .failed("Git could not read this vault.") }
         let identity = Self.identity(in: root)
-        let changes = status.out.split(separator: "\0").map(String.init).filter { $0.count > 3 }
+        if !allowDeletions, let deleted = massDeletion(changes, in: root) {
+            return .paused("\(deleted) notes are gone from this Mac. Backup paused so GitHub keeps them.")
+        }
+        if AgentCommits.commitJournal(in: root, identity: identity), let left = changed(in: root) { changes = left }
         if !changes.isEmpty {
-            let deleted = changes.filter { $0.hasPrefix(" D") || $0.hasPrefix("D ") }.count
-            let tracked = git(["ls-files"], in: root)?.out.split(separator: "\n").count ?? 0
-            if !allowDeletions, deleted > 20, Double(deleted) > Double(tracked) * 0.1 {
-                return .paused("\(deleted) notes are gone from this Mac. Backup paused so GitHub keeps them.")
-            }
             guard git(["add", "-A"], in: root) != nil else { return .failed("Git could not stage the changes.") }
             let message = Self.message(changes)
             guard let commit = git(identity + ["commit", "-q", "-m", message], in: root), commit.code == 0 else { return .failed("Git could not commit.") }
@@ -116,7 +154,7 @@ final class GitBackup {
         if let upstream, !upstream.isEmpty,
            let counts = git(["rev-list", "--left-right", "--count", "HEAD...@{u}"], in: root)?.out.split(whereSeparator: \.isWhitespace),
            counts.count == 2, let behind = Int(counts[1]), behind > 0 {
-            let unmerged = Outcome.failed("Changes from GitHub could not be merged. Nothing was changed here.")
+            let unmerged = Outcome.failed("Changes from GitHub couldn’t be merged. Nothing was changed here.")
             // Asked before any file moves: undoing a merge would also undo
             // what was saved here while the fetch ran.
             guard let gone = deletedByMerge(root: root) else { return unmerged }
@@ -137,6 +175,25 @@ final class GitBackup {
             return .failed(push.err.split(separator: "\n").first.map(String.init) ?? "GitHub refused the push.")
         }
         return .ok
+    }
+
+    /// The agents' own commits, and nothing of the owner's.
+    nonisolated static func commitAgents(in root: URL) {
+        guard let changes = changed(in: root), massDeletion(changes, in: root) == nil else { return }
+        _ = AgentCommits.commitJournal(in: root, identity: identity(in: root))
+    }
+
+    /// What is not committed yet, as `git status` lists it.
+    nonisolated private static func changed(in root: URL) -> [String]? {
+        git(["status", "--porcelain", "-z"], in: root)?.out.split(separator: "\0").map(String.init).filter { $0.count > 3 }
+    }
+
+    /// How many notes are gone, when that is a large part of the vault.
+    nonisolated private static func massDeletion(_ changes: [String], in root: URL) -> Int? {
+        let deleted = changes.filter { $0.hasPrefix(" D") || $0.hasPrefix("D ") }.count
+        guard deleted > 20 else { return nil }
+        let tracked = git(["ls-files"], in: root)?.out.split(separator: "\n").count ?? 0
+        return Double(deleted) > Double(tracked) * 0.1 ? deleted : nil
     }
 
     /// How many files here the merge with the remote would delete, worked out
@@ -230,6 +287,24 @@ final class GitBackup {
         return read.out
     }
 
+    /// The texts with these ids, in one git command; nil when git can't say.
+    nonisolated static func texts(_ ids: Set<String>, in root: URL) -> [String: String]? {
+        guard !ids.isEmpty else { return [:] }
+        guard let read = runGit(["cat-file", "--batch"], in: root, input: Data((ids.joined(separator: "\n") + "\n").utf8), timeout: 60),
+              read.code == 0 else { return nil }
+        // "<id> blob <size>", the text, a line end; "<id> missing" has no text.
+        var texts: [String: String] = [:]
+        var rest = read.out[...]
+        while let end = rest.firstIndex(of: 10) {
+            let head = String(decoding: rest[..<end], as: UTF8.self).split(separator: " ")
+            rest = rest[(end + 1)...]
+            guard head.count == 3, let size = Int(head[2]), rest.count > size else { continue }
+            texts[String(head[0])] = String(decoding: rest.prefix(size), as: UTF8.self)
+            rest = rest.dropFirst(size + 1)
+        }
+        return texts
+    }
+
     nonisolated private static func put(_ data: Data, at path: String, in root: URL) -> Bool {
         let url = root.appending(path: path)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -248,11 +323,13 @@ final class GitBackup {
         return ["authentication", "403", "could not read username"].contains { error.contains($0) }
     }
 
-    nonisolated private static func message(_ changes: [String]) -> String {
+    /// A commit's subject from `git status --porcelain`'s lines.
+    nonisolated static func message(_ changes: [String]) -> String {
         let notes = changes.map { String($0.dropFirst(3)) }.filter { $0.hasSuffix(".md") }
         if notes.count == 1 {
             let title = ((notes[0] as NSString).lastPathComponent as NSString).deletingPathExtension
-            return (changes[0].hasPrefix("??") ? "Add " : changes[0].contains("D") ? "Delete " : "Update ") + title
+            let kind = (changes.first { $0.hasSuffix(notes[0]) } ?? "").prefix(2)
+            return (kind.contains("?") || kind.contains("A") ? "Add " : kind.contains("D") ? "Delete " : "Update ") + title
         }
         return notes.isEmpty ? "Update \(changes.count) files" : "Update \(notes.count) notes"
     }
@@ -293,8 +370,9 @@ final class GitBackup {
         }
     }
 
-    /// `git`, with the output as bytes (a blob may not be text).
-    nonisolated private static func runGit(_ args: [String], in root: URL, env: [String: String] = [:], timeout: TimeInterval = 20) -> (code: Int32, out: Data, err: Data)? {
+    /// `git`, with the output as bytes (a blob may not be text), and `input`
+    /// for the commands that read theirs.
+    nonisolated private static func runGit(_ args: [String], in root: URL, env: [String: String] = [:], input: Data? = nil, timeout: TimeInterval = 20) -> (code: Int32, out: Data, err: Data)? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = args
@@ -307,6 +385,14 @@ final class GitBackup {
         let out = Pipe(), err = Pipe()
         process.standardOutput = out
         process.standardError = err
+        // A file, not a pipe: git answers before it has read it all, and one
+        // that quits early would take the app down with it (SIGPIPE).
+        let given = FileManager.default.temporaryDirectory.appending(path: "kore-git-\(UUID().uuidString)")
+        defer { if input != nil { try? FileManager.default.removeItem(at: given) } }
+        if let input {
+            guard (try? input.write(to: given)) != nil, let handle = try? FileHandle(forReadingFrom: given) else { return nil }
+            process.standardInput = handle
+        }
         guard (try? process.run()) != nil else { return nil }
         let killer = DispatchWorkItem { if process.isRunning { process.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)

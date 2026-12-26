@@ -85,6 +85,8 @@ struct MacTab: Identifiable, Equatable, Codable {
     var back: [MacRoute] { panes[focused].back }
     var forward: [MacRoute] { panes[focused].forward }
     var isSplit: Bool { panes.count > 1 }
+    /// How its panes tile the page; nil when one page fills it (a lone pane, or one zoomed).
+    var tiles: PaneTree? { isSplit && zoomed == nil ? tree : nil }
     /// A tab of one pane on Today with no history: what a last close leaves.
     var isUntouchedToday: Bool { !isSplit && route == .today && back.isEmpty && forward.isEmpty }
     /// The panes on screen: all of them, or the zoomed one.

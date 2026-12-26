@@ -83,7 +83,7 @@ struct TasksPage: View {
                             .accessibilityIdentifier("tasks.new")
                     }
                 }
-                .frame(height: 56)
+                .frame(height: MacTokens.pageBar)
                 if searching { FilterField(text: $filter, placeholder: "Search or #tag…", width: 220).padding(.bottom, MacTokens.space2) }
                 ScrollView(.horizontal) { views }
                     .scrollIndicators(.never)
@@ -91,14 +91,12 @@ struct TasksPage: View {
                 if let adding, adding.row.map({ desk.shows($0) }) != true { newTaskLine }
                 if groups.isEmpty && store.tasks != nil {
                     if !filter.trimmingCharacters(in: .whitespaces).isEmpty {
-                        EmptyState(icon: "SearchOff", title: "No matching tasks", detail: "Try another word or tag, or clear the search.")
+                        EmptyState(icon: "SearchOff", title: "No matches", detail: "Try another word or tag, or clear the search.")
                     } else if view == .done {
                         EmptyState(icon: "Checklist", title: "Nothing done yet", detail: "A checkbox in any note becomes a task here.")
                     } else {
-                        EmptyState(icon: "Checklist", title: "No tasks to show", detail: "A checkbox in any note becomes a task here.")
-                        SettingsButton(title: "Add a task", icon: "Plus") { adding = NewTaskPlace() }
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, -MacTokens.space8)
+                        EmptyState(icon: "Checklist", title: "No tasks to show", detail: "A checkbox in any note becomes a task here.",
+                                   action: ("Add a task", { adding = NewTaskPlace() }))
                     }
                 }
                 if layout == "board" {
@@ -392,7 +390,7 @@ private struct TaskBar: View {
         RowSelectionBar(count: count, clear: { desk.clear() }) {
             SelectionAction("Schedule (\(count))", action: { desk.open(.schedule) }) { SelectionActionLabel(icon: "CalendarClock", text: "Schedule") }
             SelectionAction("Priority (\(count))", action: { desk.cycleSelectionPriority() }) { SelectionActionLabel(icon: "Flag", text: "Priority") }
-            SelectionAction("Move to… (\(count))", action: { desk.open(.move) }) { SelectionActionLabel(icon: "FolderMove", text: "Move") }
+            SelectionAction("Move to… (\(count))", action: { desk.open(.move) }) { SelectionActionLabel(icon: "FolderMove", text: "Move to…") }
             SelectionAction("Convert to bullet (\(count))", action: { desk.convertSelection() }) { SelectionActionLabel(icon: "List", text: "Convert to bullet") }
         }
     }

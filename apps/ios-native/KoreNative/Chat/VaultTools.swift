@@ -253,12 +253,13 @@ struct VaultTools: Sendable {
 
     private func visible(_ note: NoteSummary) -> Bool { !hidden(note.path) }
 
-    /// True when a cloud model must not see this note: `private: true`, or a
-    /// file that can't be read now (an iCloud placeholder), which fails closed.
+    /// True when a cloud model must not see this note: `private: true`, the
+    /// description of a private note's file, or a file that can't be read now
+    /// (an iCloud placeholder), which fails closed.
     func hidden(_ path: String) -> Bool {
         guard !allowPrivate else { return false }
-        guard let text = try? vault.read(path) else { return true }
-        return NoteText.isPrivate(text)
+        guard let text = try? vault.read(path), !NoteText.isPrivate(text) else { return true }
+        return VaultPath.descriptionSuffixes.contains(where: path.lowercased().hasSuffix) && privateFiles().names(path)
     }
 
     func title(_ path: String) -> String {

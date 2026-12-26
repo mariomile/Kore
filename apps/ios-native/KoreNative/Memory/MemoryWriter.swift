@@ -160,6 +160,16 @@ struct MemoryWriter {
         Vault.wrote(url(path))
     }
 
+    /// Writes a new note, never over one that got there first; false then.
+    @discardableResult
+    private func create(_ path: String, _ text: String) throws -> Bool {
+        try Vault.writing(url(path)) {
+            guard !exists(path) else { return false }
+            try write(path, text)
+            return true
+        }
+    }
+
     /// The text with its trailing whitespace replaced by one newline (the kit's `replace(/\s*$/, "\n")`).
     static func endingInNewline(_ text: String) -> String {
         var end = text.endIndex
@@ -168,29 +178,31 @@ struct MemoryWriter {
     }
 
     private func appendLines(_ path: String, _ text: String) throws {
-        let current = read(path) ?? ""
-        try write(path, Self.endingInNewline(current) + text + "\n")
+        try Vault.writing(url(path)) {
+            try write(path, Self.endingInNewline(read(path) ?? "") + text + "\n")
+        }
     }
 
     /// Creates a note with a description when it is missing; logs it as a new file.
     private func ensureNote(_ path: String, description: String, _ writes: inout [String]) throws {
-        guard !exists(path) else { return }
         let title = MemoryText.stem(path)
-        try write(path, "---\ndescription: \(Self.oneLine(description.isEmpty ? title : description))\n---\n# \(title)\n")
+        guard try create(path, "---\ndescription: \(Self.oneLine(description.isEmpty ? title : description))\n---\n# \(title)\n") else { return }
         writes.append("\(path) | (new file) | # \(title)")
     }
 
     /// Replaces the first line holding `needle` (case-insensitive); returns the old line, or nil.
     private func replaceLine(_ path: String, needle: String, make: (String) -> String?) throws -> (old: String, changed: Bool, next: String?)? {
-        guard let text = read(path) else { return nil }
-        var lines = text.components(separatedBy: "\n")
-        let n = needle.lowercased()
-        guard let i = lines.firstIndex(where: { $0.lowercased().contains(n) && $0.trimmingCharacters(in: .whitespaces) != "---" && !$0.hasPrefix("description:") }) else { return nil }
-        let old = lines[i]
-        guard let next = make(old) else { return (old, false, nil) }
-        lines[i] = next
-        try write(path, lines.joined(separator: "\n"))
-        return (old, true, next)
+        try Vault.writing(url(path)) {
+            guard let text = read(path) else { return nil }
+            var lines = text.components(separatedBy: "\n")
+            let n = needle.lowercased()
+            guard let i = lines.firstIndex(where: { $0.lowercased().contains(n) && $0.trimmingCharacters(in: .whitespaces) != "---" && !$0.hasPrefix("description:") }) else { return nil }
+            let old = lines[i]
+            guard let next = make(old) else { return (old, false, nil) }
+            lines[i] = next
+            try write(path, lines.joined(separator: "\n"))
+            return (old, true, next)
+        }
     }
 
     // MARK: Guard (secrets and exclusions)
@@ -232,9 +244,7 @@ struct MemoryWriter {
     private func logRun(skill: String, summary: String, writes: [String], extra: [(String, String)] = []) throws -> String {
         let month = String(iso.prefix(7))
         let path = runPath
-        if !exists(path) {
-            try write(path, "---\ndescription: Run log for \(month), one record per agent run with the exact lines written. Open to review or undo a write.\nsensitivity: personal\n---\n# Runs \(month)\n")
-        }
+        try create(path, "---\ndescription: Run log for \(month), one record per agent run with the exact lines written. Open to review or undo a write.\nsensitivity: personal\n---\n# Runs \(month)\n")
         var lines = ["", "## \(iso) \(agent) \(skill)", "- agent: \(agent)", "- skill: \(skill)", "- by: user", "- outcome: ok",
                      "- summary: \(String(Self.oneLine(summary).prefix(180)))"]
         for (k, v) in extra { lines.append("- \(k): \(Self.oneLine(v))") }
@@ -259,7 +269,7 @@ struct MemoryWriter {
 
     private func writeTransit(_ entry: String, _ writes: inout [String]) throws {
         let path = "\(system)/memory/inbox/\(agent)/\(today).md"
-        if !exists(path) { try write(path, "# Transit \(today)\n") }
+        try create(path, "# Transit \(today)\n")
         try appendLines(path, entry)
         writes.append("\(path) | (none) | \(entry)")
     }
@@ -360,34 +370,33 @@ struct MemoryWriter {
             candidates = markdownFiles().filter { rel in !fixed.contains(rel) && !skip.contains { rel.hasPrefix($0) } }
         }
         for rel in candidates {
-            guard let source = read(rel), !isPrivateNote(rel) else { continue }
-            let lines = source.components(separatedBy: "\n")
-            var kept: [String] = [], removed: [String] = []
-            var inFrontmatter = lines.first?.trimmingCharacters(in: .whitespaces) == "---"
-            for (i, line) in lines.enumerated() {
-                if i == 0, inFrontmatter { kept.append(line); continue }
-                if inFrontmatter { kept.append(line); if line.trimmingCharacters(in: .whitespaces) == "---" { inFrontmatter = false }; continue }
-                let t = line.trimmingCharacters(in: .whitespaces)
-                if !t.isEmpty, MemoryText.first(#"^#\s+"#, in: t) == nil, line.lowercased().contains(needle) { removed.append(line) } else { kept.append(line) }
-            }
-            guard !removed.isEmpty else { continue }
             let archiveRel = "\(system)/archive/\(rel)"
-            if !exists(archiveRel) {
-                try write(archiveRel, "---\ndescription: Archived excerpts forgotten from \(rel).\nsensitivity: personal\n---\n# Archived from \(rel)\n")
+            // Both turns at once: a move between the two takes them together too.
+            try Vault.writing(url(rel), url(archiveRel)) {
+                guard let source = read(rel), !isPrivateNote(rel) else { return }
+                let lines = source.components(separatedBy: "\n")
+                var kept: [String] = [], removed: [String] = []
+                var inFrontmatter = lines.first?.trimmingCharacters(in: .whitespaces) == "---"
+                for (i, line) in lines.enumerated() {
+                    if i == 0, inFrontmatter { kept.append(line); continue }
+                    if inFrontmatter { kept.append(line); if line.trimmingCharacters(in: .whitespaces) == "---" { inFrontmatter = false }; continue }
+                    let t = line.trimmingCharacters(in: .whitespaces)
+                    if !t.isEmpty, MemoryText.first(#"^#\s+"#, in: t) == nil, line.lowercased().contains(needle) { removed.append(line) } else { kept.append(line) }
+                }
+                guard !removed.isEmpty else { return }
+                try create(archiveRel, "---\ndescription: Archived excerpts forgotten from \(rel).\nsensitivity: personal\n---\n# Archived from \(rel)\n")
+                try appendLines(archiveRel, "\n## Forgotten \(today) (\(agent))\n" + removed.joined(separator: "\n"))
+                try write(rel, kept.joined(separator: "\n"))
+                for line in removed {
+                    writes.append("\(rel) | \(Self.oneLine(line)) | (archived)")
+                    writes.append("\(archiveRel) | (none) | \(Self.oneLine(line))")
+                }
+                archived += removed.count
             }
-            try appendLines(archiveRel, "\n## Forgotten \(today) (\(agent))\n" + removed.joined(separator: "\n"))
-            try write(rel, kept.joined(separator: "\n"))
-            for line in removed {
-                writes.append("\(rel) | \(Self.oneLine(line)) | (archived)")
-                writes.append("\(archiveRel) | (none) | \(Self.oneLine(line))")
-            }
-            archived += removed.count
         }
         var excluded = false
         if !noExclude, !exclusions().contains(where: { $0.topic.lowercased() == needle }) {
-            if !exists(exclusionsPath) {
-                try write(exclusionsPath, "---\ndescription: Topics, people, or facts the user asked to forget or never store. Checked before remembering or importing so forgotten items are never re-added.\nsensitivity: personal\n---\n# Exclusions\n")
-            }
+            try create(exclusionsPath, "---\ndescription: Topics, people, or facts the user asked to forget or never store. Checked before remembering or importing so forgotten items are never re-added.\nsensitivity: personal\n---\n# Exclusions\n")
             let line = Self.formatExclusion(topic, reason: reason, since: today)
             try appendLines(exclusionsPath, line)
             writes.append("\(exclusionsPath) | (none) | \(line)")
@@ -417,8 +426,7 @@ struct MemoryWriter {
         let resurface = try date(resurface, "resurface"), due = try date(due, "due")
         try guardPayload("\(title) \(state ?? "") \(context ?? "")")
         var writes: [String] = []
-        if !exists(loopsPath) {
-            try write(loopsPath, "---\ndescription: Open commitments and follow-ups, one block per loop.\nsensitivity: personal\n---\n# Loops\n")
+        if try create(loopsPath, "---\ndescription: Open commitments and follow-ups, one block per loop.\nsensitivity: personal\n---\n# Loops\n") {
             writes.append("\(loopsPath) | (new file) | # Loops")
         }
         let existing = Set(MemoryParse.loops(read(loopsPath) ?? "").map(\.id))
@@ -440,15 +448,17 @@ struct MemoryWriter {
     }
 
     private func editLoop(_ id: String, _ edit: (inout [String]) throws -> [(String, String)]) throws -> [String] {
-        guard let text = read(loopsPath) else { throw Failure("no loop \(id)") }
-        var lines = text.components(separatedBy: "\n")
-        guard let start = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "## \(id)" }) else { throw Failure("no loop \(id)") }
-        let end = lines.indices.first { $0 > start && lines[$0].hasPrefix("## ") } ?? lines.count
-        var block = Array(lines[start..<end])
-        let changes = try edit(&block)
-        lines.replaceSubrange(start..<end, with: block)
-        try write(loopsPath, lines.joined(separator: "\n"))
-        return changes.map { "\(loopsPath) | \($0.0) | \($0.1)" }
+        try Vault.writing(url(loopsPath)) {
+            guard let text = read(loopsPath) else { throw Failure("no loop \(id)") }
+            var lines = text.components(separatedBy: "\n")
+            guard let start = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "## \(id)" }) else { throw Failure("no loop \(id)") }
+            let end = lines.indices.first { $0 > start && lines[$0].hasPrefix("## ") } ?? lines.count
+            var block = Array(lines[start..<end])
+            let changes = try edit(&block)
+            lines.replaceSubrange(start..<end, with: block)
+            try write(loopsPath, lines.joined(separator: "\n"))
+            return changes.map { "\(loopsPath) | \($0.0) | \($0.1)" }
+        }
     }
 
     private static func setField(_ block: inout [String], _ key: String, _ value: String) -> (String, String)? {
@@ -568,7 +578,7 @@ struct MemoryWriter {
         var writes = ["\(path) | (new file) | # \(title)"]
         let transit = "\(system)/memory/inbox/\(agent)/\(today).md"
         if !entries.isEmpty {
-            if !exists(transit) { try write(transit, "# Transit \(today)\n") }
+            try create(transit, "# Transit \(today)\n")
             let existing = Set((read(transit) ?? "").components(separatedBy: "\n"))
             for entry in entries where !existing.contains(entry) { try appendLines(transit, entry) }
             writes += entries.map { "\(transit) | (none) | \($0)" }

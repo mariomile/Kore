@@ -274,6 +274,12 @@ describe('Kore Cloud Worker', () => {
     expect(info.version).toBe(WORKER_VERSION)
   })
 
+  it('holds the version back for the seconds asked', async () => {
+    const started = Date.now()
+    expect((await fetchWorker('/info?wait=0.2')).status).toBe(200)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(190)
+  })
+
   it('serves the Kore icon publicly, for favicon fetchers', async () => {
     for (const path of ['/icon.png', '/favicon.ico']) {
       const response = await fetchWorker(path)

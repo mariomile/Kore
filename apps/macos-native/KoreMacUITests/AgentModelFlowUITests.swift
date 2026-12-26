@@ -1,6 +1,6 @@
 import XCTest
 
-/// Settings > Vault > Semantic search for agents: turning it on downloads the
+/// Settings > Vault > Find by meaning for your agents too: turning it on downloads the
 /// real model with the bundled `kore`, on a Mac that never had the Tauri app.
 /// What the agents then find with it is ci/prove-agent-search.sh.
 final class AgentModelFlowUITests: KoreFlowTestCase {
@@ -12,7 +12,7 @@ final class AgentModelFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         menu(app, "Settings…")
 
-        let isSwitch = NSPredicate(format: "label == 'Semantic search for agents' AND elementType IN %@",
+        let isSwitch = NSPredicate(format: "label == 'Find by meaning for your agents too' AND elementType IN %@",
                                    [XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.checkBox.rawValue])
         let toggle = app.descendants(matching: .any).matching(isSwitch).firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 10), "Vault offers search by meaning for the agents")

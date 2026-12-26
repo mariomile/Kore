@@ -22,11 +22,25 @@ struct MenuAnchor: NSViewRepresentable {
 
     let spot: Spot
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        spot.view = view
-        return view
-    }
+    func makeNSView(context: Context) -> NSView { Mark(spot: spot) }
 
-    func updateNSView(_ view: NSView, context: Context) { spot.view = view }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    /// The spot is the mark on screen: among rows that come and go, one on
+    /// its way out never takes the menu with it.
+    private final class Mark: NSView {
+        private let spot: Spot
+
+        init(spot: Spot) {
+            self.spot = spot
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { spot.view = self }
+        }
+    }
 }

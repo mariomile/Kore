@@ -68,37 +68,13 @@ import XCTest
         return page
     }
 
-    /// Each drawn line of the note on the page: its place, and whether it is the title's.
-    private func lines(_ view: MacNoteTextView) throws -> [(rect: NSRect, isTitle: Bool)] {
-        let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
-        let text = view.string as NSString, styler = try XCTUnwrap(view.styler)
-        let title = MacMarkdownStyler.titleLine(text)
-        let hidden = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
-        var found: [(NSRect, Bool)] = []
-        manager.enumerateTextLayoutFragments(from: content.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
-            let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-            for line in fragment.textLineFragments {
-                let isEmptyLast = line.characterRange.length == 0 && fragment.textLineFragments.count > 1
-                // The frontmatter is not drawn; the empty line hung on its end is.
-                if start < hidden, !isEmptyLast { continue }
-                var place = line.typographicBounds
-                if isEmptyLast, let own = fragment.emptyLastLine(height: styler.lineHeight) { (place.origin.y, place.size.height) = (own.minY, own.maxY - own.minY) }
-                let rect = place.offsetBy(dx: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX,
-                                          dy: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
-                found.append((rect, start == title?.location && !isEmptyLast))
-            }
-            return true
-        }
-        return found
-    }
-
     /// Checks the whole column, top to bottom.
     private func expectStacked(_ page: Page, _ step: String, file: StaticString = #filePath, line: UInt = #line) throws {
         let view = page.text, slack: CGFloat = 1
         let used = view.textLayoutManager?.usageBoundsForTextContainer.maxY ?? 0
         let context = "\(step), on \(view.string.debugDescription), TextKit's own height \(used)"
         let header = try XCTUnwrap(view.header), panel = try XCTUnwrap(view.titleAccessory), footer = try XCTUnwrap(view.footer)
-        let lines = try lines(view), title = lines.filter(\.isTitle), body = lines.filter { !$0.isTitle }
+        let lines = try view.drawnLines(), title = lines.filter(\.isTitle), body = lines.filter { !$0.isTitle }
         let opens = MacMarkdownStyler.titleLine(view.string as NSString) != nil
         XCTAssertEqual(panel.isHidden, !opens || page.properties.count == 0, "the properties show under a title: \(context)", file: file, line: line)
 
@@ -140,6 +116,35 @@ import XCTest
             for rows in [0, 9, 30] {
                 try expectStacked(try page(text, properties: rows), "opened with \(rows) rows")
             }
+        }
+    }
+
+    /// The hidden YAML over a title takes no room: every note's title starts at one height.
+    func testTheTitleStandsAtOneHeightInEveryNote() throws {
+        func top(_ text: String) throws -> CGFloat {
+            let page = try page(text)
+            let title = try XCTUnwrap(page.text.drawnLines().first(where: \.isTitle)?.rect)
+            return title.minY - (try XCTUnwrap(page.text.header)).frame.maxY
+        }
+        let plain = try top("# Made up\n\nWords.\n")
+        XCTAssertEqual(try top("---\ntype: note\ntags: [one, two]\n---\n# Made up\n\nWords.\n"), plain, accuracy: 0.6, "properties over it")
+        XCTAssertEqual(try top("---\ntype: note\n---\n\n# Made up\n\nWords.\n"), plain, accuracy: 0.6, "and a blank line")
+        XCTAssertEqual(plain, MacTokens.space1, accuracy: 0.6, "as the title drawn from a file's name")
+    }
+
+    /// A link's card has the block gap over it as under it, inside its paragraph.
+    func testALinkCardKeepsTheBlockGapOverIt() throws {
+        for card in ["https://example.com/page", "```embed\nhttps://example.com/page\n```"] {
+            let page = try page("# Made up\n\nWords.\n\n\(card)\n\nMore words.\n")
+            let manager = try XCTUnwrap(page.text.textLayoutManager)
+            var found: MacLinkCardFragment?
+            manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: [.ensuresLayout]) { fragment in
+                found = fragment as? MacLinkCardFragment
+                return found == nil
+            }
+            let link = try XCTUnwrap(found, card)
+            XCTAssertEqual(link.cardRect.minY - link.layoutFragmentFrame.minY, 6, accuracy: 0.6, card)
+            XCTAssertLessThanOrEqual(link.cardRect.maxY, link.layoutFragmentFrame.maxY + 0.6, "\(card): all of it in its own fragment")
         }
     }
 
@@ -260,6 +265,24 @@ import XCTest
         }
     }
 
+    /// By word from a line's edge, in a note with a page, a delete joins the
+    /// lines as a plain one does. It took the caret's own line instead.
+    func testDeletingAWordFromALinesEdgeKeepsTheLine() throws {
+        let back = #selector(NSResponder.deleteBackward(_:)), wordBack = #selector(NSResponder.deleteWordBackward(_:))
+        let ahead = #selector(NSResponder.deleteForward(_:)), wordAhead = #selector(NSResponder.deleteWordForward(_:))
+        for (marked, plain, byWord) in [("- Tide\n- |Leo", back, wordBack), ("Tide\n\n|Leo", back, wordBack), ("- Tide|\n- Leo", ahead, wordAhead)] {
+            let caret = (marked as NSString).range(of: "|").location
+            let left = try [plain, byWord].map { key in
+                let view = try page(marked.replacingOccurrences(of: "|", with: "") + "\n- Trip ^page-f0und1\n\t- Hotel").text
+                view.setSelectedRange(NSRange(location: caret, length: 0))
+                view.doCommand(by: key)
+                return view.string
+            }
+            XCTAssertEqual(left[1], left[0], marked)
+            for word in ["Tide", "Leo", "Trip ^page-f0und1\n\t- Hotel"] { XCTAssertTrue(left[1].contains(word), "\(word) of \(marked): \(left[1])") }
+        }
+    }
+
     /// Deleting back from the title stops at the text's start: past it, the
     /// closing fence would go and the note's YAML would show as text.
     func testDeletingNeverReachesTheFrontmatter() throws {
@@ -312,7 +335,7 @@ import XCTest
         view.insertText("# Second name", replacementRange: NSRange(location: NSNotFound, length: 0))
         wait()
         try expectStacked(page, "typed over")
-        let title = try XCTUnwrap(try lines(view).first(where: \.isTitle))
+        let title = try XCTUnwrap(try view.drawnLines().first(where: \.isTitle))
         XCTAssertLessThan(title.rect.minY, view.textContainerOrigin.y + 12, "nothing stands over the title")
     }
 
@@ -400,6 +423,37 @@ import XCTest
         }
     }
 
+    /// A card that ends the note is the card it is with words under it: the
+    /// same room under its last line, the empty last line out of it, and the
+    /// backlinks as far below it as from any text.
+    func testACardThatEndsTheNoteKeepsItsRoom() throws {
+        let post = "- **Ada** [@ada](https://x.com/ada) [19 Dec 2025](https://x.com/ada/status/2) [[X posts]]\n\n  > Small tools."
+        for block in [post, "> [!note] Title\n> Last words.", "```\nx\n```", "| a |\n|---|\n| b |"] {
+            func card(_ after: String) throws -> (rect: CGRect, footer: CGFloat, caret: NSRect?) {
+                let note = "# Harbour plan\n" + block
+                let page = try page(note + after, properties: 2, links: 3), view = page.text
+                view.setSelectedRange(NSRange(location: 0, length: 0))
+                wait(0.1)
+                // The last line the card draws on: a code block's closing fence is out of sight.
+                let storage = try XCTUnwrap(view.textStorage), cards: [NSAttributedString.Key] = [.macBlock, .macTable]
+                let drawn = try XCTUnwrap((0..<(note as NSString).length).last { index in
+                    cards.contains { storage.attribute($0, at: index, effectiveRange: nil) != nil }
+                })
+                let last = (note as NSString).lineRange(for: NSRange(location: drawn, length: 0))
+                let rect = try XCTUnwrap(view.firstRectForLine(last)), footer = try XCTUnwrap(view.footer).frame.minY
+                guard after == "\n" else { return (rect, footer, nil) }
+                view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+                wait(0.1)
+                return (rect, footer, view.caretRect())
+            }
+            let inside = try card("\n\nafter"), last = try card(""), over = try card("\n")
+            XCTAssertEqual(last.rect.height, inside.rect.height, accuracy: 1, "the note's last line: \(block)")
+            XCTAssertEqual(last.footer, last.rect.maxY + MacTokens.space6, accuracy: 1, "the backlinks under it: \(block)")
+            XCTAssertEqual(over.rect.height, inside.rect.height, accuracy: 1, "with an empty line under it: \(block)")
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(over.caret).minY, over.rect.maxY - 1, "the empty line is outside the card: \(block)")
+        }
+    }
+
     /// A note's empty last line, under every kind of block: the caret stands
     /// where the letter will, before it is typed and once it is deleted, and
     /// the letter is plain text.
@@ -438,7 +492,7 @@ import XCTest
                 let context = "\(marks), \((above + "|" + below).debugDescription)"
                 func place() throws -> (caret: NSRect, last: CGFloat) {
                     wait(0.1)
-                    return (try XCTUnwrap(view.caretRect()), try XCTUnwrap(lines(view).last).rect.minY)
+                    return (try XCTUnwrap(view.caretRect()), try XCTUnwrap(view.drawnLines().last).rect.minY)
                 }
                 view.setSelectedRange(NSRange(location: ("Harbour\n\n" + above as NSString).length, length: 0))
                 let empty = try place()
@@ -485,6 +539,442 @@ import XCTest
         XCTAssertEqual(view.selectedRange().location, 5, "and back")
     }
 
+    /// A marker is drawn as a dot, a box or a title, never as text: no arrow
+    /// leaves the caret before it, where a letter would break the block.
+    func testNoArrowStopsBeforeAMarkerOutOfSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        let down = #selector(NSResponder.moveDown(_:)), up = #selector(NSResponder.moveUp(_:))
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let lineStart = #selector(NSResponder.moveToBeginningOfLine(_:)), top = #selector(NSResponder.moveToBeginningOfDocument(_:))
+        func expect(_ before: String, _ keys: Selector..., gives after: String, line: UInt = #line) throws {
+            let view = try page(before.replacingOccurrences(of: "|", with: "")).text
+            view.setSelectedRange(NSRange(location: (before as NSString).range(of: "|").location, length: 0))
+            for key in keys { view.doCommand(by: key) }
+            view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+            XCTAssertEqual(view.string, after, "\(keys) on \(before.debugDescription)", line: line)
+        }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        for marker in ["- [ ] ", "- [x] ", "- ", "1. ", "## ", "> ", "> [!note] "] {
+            try expect("|Tide\n\n\(marker)Tell Leo", down, gives: "Tide\n\n\(marker)xTell Leo")
+            try expect("\(marker)Tell Leo\n\n|Tide", up, gives: "\(marker)xTell Leo\n\nTide")
+            try expect("Tide|\n\n\(marker)Tell Leo", right, gives: "Tide\n\n\(marker)xTell Leo")
+            try expect("Tide\n\n\(marker)|Tell Leo", left, gives: "Tidex\n\n\(marker)Tell Leo")
+            try expect("Tide\n\n\(marker)Te|ll Leo", lineStart, lineStart, gives: "Tide\n\n\(marker)xTell Leo")
+            try expect("\(marker)Te|ll Leo", left, left, left, gives: "\(marker)xTell Leo")
+            try expect("\(marker)Tell Leo\n\nTi|de", top, gives: "\(marker)xTell Leo\n\nTide")
+        }
+        try expect("|Tide\n- Tell\n\t- Leo", down, down, gives: "Tide\n- Tell\n\t- xLeo")
+        // In code a marker is only characters.
+        try expect("```\n|a\n- b\n```", down, gives: "```\na\nx- b\n```")
+        // With the syntax shown the marker is text too.
+        UserDefaults.standard.set(MarkdownMarks.show.rawValue, forKey: MacAppearance.marksKey)
+        try expect("Tide\n\n- [ ] Te|ll Leo", lineStart, gives: "Tide\n\nx- [ ] Tell Leo")
+    }
+
+    /// Left and right go on from the first word after a marker out of sight, a
+    /// letter or a word at a time, on the note's first line as on any other.
+    func testLeftAndRightGoOnFromTheFirstWord() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let wordRight = #selector(NSResponder.moveWordRight(_:)), wordLeft = #selector(NSResponder.moveWordLeft(_:))
+        let lineStart = #selector(NSResponder.moveToLeftEndOfLine(_:))
+        /// Where each walk from `lead`'s end leaves the caret, counted from there.
+        func expect(_ lead: String, _ words: String, _ walks: [([Selector], Int)], line: UInt = #line) throws {
+            let view = try page(lead + words).text, first = (lead as NSString).length
+            for (keys, place) in walks {
+                view.setSelectedRange(NSRange(location: first, length: 0))
+                for key in keys { view.doCommand(by: key) }
+                XCTAssertEqual(view.selectedRange(), NSRange(location: first + place, length: 0), "\(keys) from \(lead.debugDescription)", line: line)
+            }
+        }
+        for marker in ["- ", "- [ ] ", "12. ", "\t- ", "> ", "> [!note] ", "## "] {
+            for above in ["", "Tide\n\n"] {
+                let lineBack = above.isEmpty ? 0 : -2 - (marker as NSString).length, wordBack = above.isEmpty ? 0 : lineBack - 4
+                try expect(above + marker, "Tell Leo", [
+                    ([right], 1), ([right, right, right], 3), ([right, left], 0), ([right, right, lineStart, right], 1),
+                    ([wordRight], 4), ([wordRight, wordRight], 8), ([wordRight, wordLeft], 0),
+                    ([left], lineBack), ([wordLeft], wordBack),
+                ])
+            }
+        }
+        // One letter is a word, and a drawn letter is one step however it is written.
+        try expect("- ", "A buoy", [([wordRight], 1)])
+        try expect("- ", "\u{1F469}\u{200D}\u{1F680} crew", [([right], 5)])
+        // An item with no words yet: on to the next line's, or nowhere.
+        try expect("- ", "\n- Leo", [([right], 3)])
+        try expect("Tide\n- ", "", [([right], 0), ([wordRight], 0)])
+        // From right to left the words go on to the left.
+        try expect("Tide\n- ", "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", [([left], 1), ([right], -3)])
+        // The word above, past the marker of its own line.
+        try expect("- Tide\n- ", "Leo", [([left], -3), ([wordLeft], -7)])
+        try expect("Tide\n1. \n- ", "Leo", [([wordLeft], -3)])
+        // A word deleted forward from there is the first one, the marker stays.
+        for lead in ["- ", "- [ ] "] {
+            let view = try page(lead + "Tell Leo").text
+            view.setSelectedRange(NSRange(location: (lead as NSString).length, length: 0))
+            view.doCommand(by: #selector(NSResponder.deleteWordForward(_:)))
+            XCTAssertEqual(view.string, lead + " Leo", lead.debugDescription)
+        }
+    }
+
+    /// Every kind of line opened, held and ended by every kind of mark: each
+    /// press moves the caret one letter that can be seen, to the same places
+    /// from both sides, and a letter typed there never breaks a mark.
+    func testTheArrowsGoOverMarksOutOfSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let marks = [("", ""), ("#", ""), ("**", "**"), ("*", "*"), ("_", "_"), ("***", "***"), ("~~", "~~"), ("==", "=="), ("`", "`"),
+                     ("[[", "]]"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)"), ("**[[", "]]**")]
+        /// A note with `marker` before each line, and the caret's places in it.
+        func note(_ above: String, _ marker: (Int) -> String) -> (text: String, places: [Int]) {
+            var text = above, places: [Int] = []
+            for (open, close) in marks {
+                for (before, after) in [("", " watch"), ("By ", " watch"), ("By ", "")] {
+                    if !text.isEmpty { text += "\n" }
+                    text += marker(places.count)
+                    places.append((text as NSString).length)
+                    for letter in before { text.append(letter); places.append((text as NSString).length) }
+                    text += open
+                    if open == "#" { places.append((text as NSString).length) }
+                    for letter in "Dawn" { text.append(letter); places.append((text as NSString).length) }
+                    text += close
+                    places[places.count - 1] = (text as NSString).length
+                    for letter in after { text.append(letter); places.append((text as NSString).length) }
+                }
+            }
+            return (text, places)
+        }
+        func walk(_ view: MacNoteTextView, _ key: Selector, _ places: [Int], _ text: String) {
+            view.setSelectedRange(NSRange(location: places[0], length: 0))
+            for (from, place) in zip(places, places.dropFirst()) {
+                view.doCommand(by: key)
+                guard view.selectedRange() == NSRange(location: place, length: 0) else {
+                    let line = (text as NSString).substring(with: (text as NSString).lineRange(for: NSRange(location: from, length: 0)))
+                    return XCTFail("\(key) from \(from) goes to \(view.selectedRange()), not \(place), in \(line.debugDescription)")
+                }
+            }
+            XCTAssertEqual(view.string, text)
+        }
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let leads: [(String, (Int) -> String)] = [("", { _ in "- " }), ("", { _ in "- [ ] " }), ("", { _ in "> " }), ("", { _ in "## " }), ("", { _ in "" }), ("- Tide", { _ in "\t- " })]
+        for (above, marker) in leads {
+            let (text, places) = note(above, marker), view = try page(text).text
+            walk(view, right, places, text)
+            walk(view, left, places.reversed(), text)
+        }
+        // Numbered lines alone, in their own order.
+        for (open, close) in marks where open != "#" {
+            let text = "1. " + open + "Dawn" + close + " watch", view = try page(text).text, words = 3 + (open as NSString).length
+            walk(view, right, [3, words + 1, words + 2], text)
+        }
+        // Typed at every place of the list, and taken back: never between a mark and its words.
+        let (text, places) = note("", { _ in "- " }), view = try page(text).text
+        for place in places {
+            view.setSelectedRange(NSRange(location: place, length: 0))
+            view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+            XCTAssertEqual(view.string, (text as NSString).replacingCharacters(in: NSRange(location: place, length: 0), with: "x"))
+            view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+            XCTAssertEqual(view.string, text, "typed and taken back at \(place)")
+        }
+    }
+
+    /// Marks that can be seen are letters like any other, and a word still
+    /// being composed is never taken from where it is written.
+    func testTheCaretKeepsItsPlaceAmongMarksInSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        for marks in [MarkdownMarks.show, .hybrid] {
+            UserDefaults.standard.set(marks.rawValue, forKey: MacAppearance.marksKey)
+            let text = "By **Dawn** and [[Reef]] watch", view = try page(text).text, end = (text as NSString).length
+            for (key, places) in [(right, Array(0...end)), (left, Array((0...end).reversed()))] {
+                view.setSelectedRange(NSRange(location: places[0], length: 0))
+                for place in places.dropFirst() {
+                    view.doCommand(by: key)
+                    XCTAssertEqual(view.selectedRange(), NSRange(location: place, length: 0), "\(marks), \(key)")
+                }
+            }
+        }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let nowhere = NSRange(location: NSNotFound, length: 0)
+        // Before the bold, after its first letter, at its end and after a link.
+        for (text, place) in [("- **Dawn** watch", 2), ("- **Dawn** watch", 5), ("- **Dawn** watch", 8), ("- [[Dawn]] watch", 10)] {
+            let view = try page(text).text
+            func written(_ word: String) -> String { (text as NSString).replacingCharacters(in: NSRange(location: place, length: 0), with: word) }
+            view.setSelectedRange(NSRange(location: place, length: 0))
+            for word in ["に", "にほ"] {
+                view.setMarkedText(word, selectedRange: NSRange(location: word.count, length: 0), replacementRange: nowhere)
+                XCTAssertEqual(view.string, written(word))
+                XCTAssertEqual(view.selectedRange(), NSRange(location: place + word.count, length: 0), "composing at \(place) of \(text.debugDescription)")
+            }
+            view.insertText("日本", replacementRange: nowhere)
+            XCTAssertEqual(view.string, written("日本"))
+            XCTAssertEqual(view.selectedRange(), NSRange(location: place + 2, length: 0))
+        }
+    }
+
+    /// By word the marks are passed too, and a link's address is no word.
+    func testWordsPassMarksOutOfSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveWordRight(_:)), left = #selector(NSResponder.moveWordLeft(_:))
+        for (open, close) in [("**", "**"), ("_", "_"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)")] {
+            let text = "- " + open + "Dawn" + close + " watch\n- Reef", view = try page(text).text
+            let end = 2 + ((open + "Dawn" + close) as NSString).length
+            for (from, key, place) in [(2, right, end), (end, right, end + 6), (end + 6, left, end + 1), (end + 1, left, 2)] {
+                view.setSelectedRange(NSRange(location: from, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.selectedRange(), NSRange(location: place, length: 0), "\(key) from \(from) in \(text.debugDescription)")
+            }
+            XCTAssertEqual(view.string, text)
+        }
+        // At a line's end the next press goes on to the line below, past its id too.
+        for tail in ["", " ^b1c2"] {
+            let text = "- **Dawn**" + tail + "\n- Leo", view = try page(text).text
+            for (key, place) in [(#selector(NSResponder.moveRight(_:)), (text as NSString).range(of: "Leo").location), (right, (text as NSString).length)] {
+                view.setSelectedRange(NSRange(location: 10, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.selectedRange().location, place, "\(key) in \(text.debugDescription)")
+            }
+        }
+        // A bold word from right to left, and one in a table's cell: every press goes on.
+        for (text, last) in [("Say **שלום** now", 16), ("| Tide | Reef |\n| --- | --- |\n| **Dawn** | Leo |", 46)] {
+            let view = try page(text).text, first = (text as NSString).range(of: "**").location
+            view.setSelectedRange(NSRange(location: first, length: 0))
+            for _ in 0..<20 where view.selectedRange().location < last {
+                let from = view.selectedRange().location
+                view.doCommand(by: #selector(NSResponder.moveRight(_:)))
+                XCTAssertGreaterThan(view.selectedRange().location, from, text.debugDescription)
+            }
+            XCTAssertGreaterThanOrEqual(view.selectedRange().location, last, text.debugDescription)
+        }
+    }
+
+    /// From the end of a cell the arrows go to the next one, an empty one too,
+    /// and out of the table at its ends; back the same way.
+    func testTheArrowsGoFromCellToCell() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let wordRight = #selector(NSResponder.moveWordRight(_:)), wordLeft = #selector(NSResponder.moveWordLeft(_:))
+        for word in ["Leo", "**Leo**", "[[Leo]]"] {
+            let text = "By\n\n| Ed | Reef |\n| --- | --- |\n| \(word) |  |\n| \(word) | Io |\n\nEnd", note = text as NSString
+            let view = try page(text).text, first = note.range(of: word), second = note.range(of: word, options: .backwards)
+            // Every place the caret has, from the end of the line above to the start of the one below.
+            var places = [2, 6, 7, 8, 11, 12, 13, 14, 15]
+            for row in [first, second] {
+                let letters = note.range(of: "Leo", range: row).location
+                places += [row.location, letters + 1, letters + 2, NSMaxRange(row)]
+                places += row == first ? [NSMaxRange(row) + 3] : [0, 1, 2].map { note.range(of: "Io").location + $0 }
+            }
+            places.append(note.range(of: "End").location)
+            for (key, walk) in [(right, places), (left, places.reversed())] {
+                // Into the table from a line beside it is AppKit's step: the walk starts in it.
+                view.setSelectedRange(NSRange(location: walk[1], length: 0))
+                var gone = [walk[1]]
+                for _ in 2..<walk.count {
+                    view.doCommand(by: key)
+                    gone.append(view.selectedRange().location)
+                }
+                XCTAssertEqual(gone, Array(walk.dropFirst()), "\(key) in \(text.debugDescription)")
+            }
+            // From where a press can leave the caret, beside a pipe, a key takes the letter seen.
+            for (from, key, place) in [(NSMaxRange(first) + 1, left, note.range(of: "Leo").location + 2), (NSMaxRange(second) + 2, right, note.range(of: "Io").location + 1),
+                                       (8, wordRight, 15), (11, wordLeft, 6)] {
+                view.setSelectedRange(NSRange(location: from, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.selectedRange(), NSRange(location: place, length: 0), "\(key) from \(from) in \(text.debugDescription)")
+            }
+            XCTAssertEqual(view.string, text)
+            // A table that is the whole note: the caret stays in its last cell, and in its first.
+            let whole = "| Ed | Reef |\n| --- | --- |\n| Io | \(word) |", table = try page(whole).text
+            for (key, place) in [(right, (whole as NSString).length - 2), (wordRight, (whole as NSString).length - 2), (left, 2), (wordLeft, 2)] {
+                table.setSelectedRange(NSRange(location: place, length: 0))
+                for _ in 0..<3 {
+                    table.doCommand(by: key)
+                    XCTAssertEqual(table.selectedRange(), NSRange(location: place, length: 0), "\(key) in \(whole.debugDescription)")
+                }
+            }
+        }
+    }
+
+    /// Hebrew in a cell, a line's id after the last one, a picture under the
+    /// table and a drawing above it.
+    func testTheArrowsLeaveATableForWhatIsBesideIt() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let row = "| שלום | Leo | ^b1c2\n", head = "| Ed | Reef |\n| --- | --- |\n", picture = "![[a.png]]", drawing = "```mermaid\ngraph TD\n```\n"
+        for (text, from, key, gone) in [
+            (head + row + "\nEnd", 30, right, [31, 32, 33, 34, 37, 38, 39, 40, 50].map { NSRange(location: $0, length: 0) }),
+            (head + row + picture, 40, right, [NSRange(location: 49, length: 10)]),
+            (drawing + head, 26, left, [NSRange(location: 23, length: 0)]),
+        ] {
+            let view = try page(text).text
+            view.setSelectedRange(NSRange(location: from, length: 0))
+            for place in gone {
+                view.doCommand(by: key)
+                XCTAssertEqual(view.selectedRange(), place, "\(key) in \(text.debugDescription)")
+            }
+            XCTAssertEqual(view.string, text)
+        }
+    }
+
+    /// What a key deletes is the letter seen beside the caret, never half a
+    /// mark, and marks with no letter left go with the last one.
+    func testDeletesTakeTheLetterSeen() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let back = #selector(NSResponder.deleteBackward(_:)), forward = #selector(NSResponder.deleteForward(_:))
+        let wordBack = #selector(NSResponder.deleteWordBackward(_:)), wordForward = #selector(NSResponder.deleteWordForward(_:))
+        let enter = #selector(NSResponder.insertNewline(_:)), shiftWord = #selector(NSResponder.moveWordRightAndModifySelection(_:))
+        for (open, close) in [("**", "**"), ("_", "_"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)")] {
+            let item = "- " + open + "Dawn" + close, text = item + " watch", end = (item as NSString).length
+            for (from, keys, left) in [
+                (end, [back], text.replacingOccurrences(of: "Dawn", with: "Daw")), (2, [forward], text.replacingOccurrences(of: "Dawn", with: "awn")),
+                (end, [forward], item + "watch"), (end, [back, back, back, back], "-  watch"),
+                (end, [wordBack], "-  watch"), (2, [wordForward], "-  watch"), (2, [shiftWord, back], "-  watch"),
+            ] as [(Int, [Selector], String)] {
+                let view = try page(text).text
+                view.setSelectedRange(NSRange(location: from, length: 0))
+                for key in keys { view.doCommand(by: key) }
+                XCTAssertEqual(view.string, left, "\(keys) at \(from) of \(text.debugDescription)")
+            }
+            // From beside the next word, and with a part of the marked words left.
+            for (words, from, key, left) in [
+                ("Dawn", "watch", wordBack, "By watch"), ("Dawn", " ", wordForward, "By watch"),
+                ("By Dawn", "watch", wordBack, "By \(open)By\(close) watch"), ("Dawn reef", " ", wordForward, "By \(open)reef\(close) watch"),
+            ] {
+                let text = "By " + open + words + close + " watch", view = try page(text).text
+                view.setSelectedRange(NSRange(location: (text as NSString).range(of: from).location, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.string, left, "\(key) before \(from.debugDescription) in \(text.debugDescription)")
+            }
+            // Cut and Edit > Delete, with a selection that holds only the mark that closes.
+            for remove in [{ $0.cut(nil) }, { $0.delete(nil) }] as [(MacNoteTextView) -> Void] {
+                let view = try page(text).text, board = NSPasteboard.withUniqueName()
+                defer { board.releaseGlobally() }
+                view.clipboard = board
+                view.setSelectedRange(NSRange(location: 2 + (open as NSString).length, length: 4 + (close as NSString).length))
+                remove(view)
+                XCTAssertEqual(view.string, "-  watch", text.debugDescription)
+            }
+            // Return and Shift-Return right after a Backspace leave the pair whole.
+            for key in [enter, #selector(NSResponder.insertLineBreak(_:))] {
+                let view = try page(text).text
+                view.setSelectedRange(NSRange(location: end, length: 0))
+                view.doCommand(by: back)
+                view.doCommand(by: key)
+                XCTAssertTrue(view.string.hasPrefix("- " + open + "Daw" + close + "\n"), "\(key) in \(view.string.debugDescription)")
+            }
+        }
+    }
+
+    /// Shift goes over the marks with the letters beside them, and leaves
+    /// nothing selected when only marks are left between the two ends.
+    func testShiftGoesOverMarksOutOfSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let shiftRight = #selector(NSResponder.moveRightAndModifySelection(_:)), shiftLeft = #selector(NSResponder.moveLeftAndModifySelection(_:))
+        let wordRight = #selector(NSResponder.moveWordRightAndModifySelection(_:)), wordLeft = #selector(NSResponder.moveWordLeftAndModifySelection(_:))
+        for (open, close) in [("**", "**"), ("[[", "]]"), ("[", "](https://kore.example/quay)")] {
+            for lead in ["- ", "By "] {
+                let note = lead + open + "Dawn" + close + " watch", view = try page(note).text
+                let first = (lead as NSString).length, words = first + (open as NSString).length, end = words + 4 + (close as NSString).length
+                func expect(_ start: Int, _ keys: [Selector], _ ends: Range<Int>, line: UInt = #line) {
+                    view.setSelectedRange(NSRange(location: start, length: 0))
+                    for key in keys { view.doCommand(by: key) }
+                    XCTAssertEqual(view.selectedRange(), NSRange(ends), "\(keys) in \(note.debugDescription)", line: line)
+                }
+                expect(first, [shiftRight], words..<(words + 1))
+                expect(first, [shiftRight, shiftRight, shiftLeft], words..<(words + 1))
+                expect(first, [shiftRight, shiftLeft], first..<first)
+                expect(first, [wordRight], words..<(words + 4))
+                expect(first, [wordRight, wordLeft], first..<first)
+                // Past the word both marks come along, and back they are left again.
+                expect(first, [wordRight, shiftRight], first..<(end + 1))
+                expect(first, [wordRight, shiftRight, shiftLeft], words..<(words + 4))
+                expect(end + 1, [shiftLeft, shiftLeft], (words + 3)..<(end + 1))
+                expect(end + 1, [shiftLeft, shiftLeft, shiftRight], end..<(end + 1))
+                expect(end + 1, [shiftLeft, wordLeft], first..<(end + 1))
+                expect(end, [shiftLeft, shiftRight], end..<end)
+            }
+        }
+        // In a table's cell the selection goes on past the bold too.
+        let table = "| Tide | Reef |\n| --- | --- |\n| **Dawn** | Leo |", view = try page(table).text
+        view.setSelectedRange(NSRange(location: (table as NSString).range(of: "**").location, length: 0))
+        for key in [wordRight, shiftRight] {
+            let before = view.selectedRange().length
+            view.doCommand(by: key)
+            XCTAssertGreaterThan(view.selectedRange().length, before, "\(key)")
+        }
+    }
+
+    /// Shift moves one end by the same steps, never into a marker out of sight,
+    /// and leaves the other where it was, also when the way turns. A step into
+    /// another block takes both whole, as from any line (`snappedToBlocks`).
+    func testShiftExtendsFromTheFirstWord() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let left = #selector(NSResponder.moveLeft(_:)), right = #selector(NSResponder.moveRight(_:))
+        let shiftRight = #selector(NSResponder.moveRightAndModifySelection(_:)), shiftLeft = #selector(NSResponder.moveLeftAndModifySelection(_:))
+        let wordRight = #selector(NSResponder.moveWordRightAndModifySelection(_:)), wordLeft = #selector(NSResponder.moveWordLeftAndModifySelection(_:))
+        let shiftUp = #selector(NSResponder.moveUpAndModifySelection(_:)), shiftDown = #selector(NSResponder.moveDownAndModifySelection(_:))
+        /// The two ends each walk from `lead`'s end leaves selected, counted from there.
+        func expect(_ lead: String, _ words: String, _ walks: [([Selector], Range<Int>)], line: UInt = #line) throws {
+            let view = try page(lead + words).text, first = (lead as NSString).length
+            for (keys, ends) in walks {
+                view.setSelectedRange(NSRange(location: first, length: 0))
+                for key in keys { view.doCommand(by: key) }
+                XCTAssertEqual(view.selectedRange(), NSRange(location: first + ends.lowerBound, length: ends.count), "\(keys) from \(lead.debugDescription)", line: line)
+            }
+        }
+        for lead in ["- ", "- [ ] ", "Tide\n- [ ] "] {
+            try expect(lead, "Tell Leo", [
+                ([shiftRight, shiftRight], 0..<2), ([shiftRight, shiftRight, shiftLeft], 0..<1), ([shiftRight, shiftLeft], 0..<0),
+                ([right, shiftLeft], 0..<1), ([right, shiftLeft, shiftRight], 1..<1),
+                ([wordRight, wordLeft], 0..<0), ([wordRight, shiftLeft], 0..<3),
+            ])
+        }
+        for marker in ["12. ", "\t- ", "> ", "> [!note] ", "## "] {
+            try expect("Tide\n" + marker, "Tell Leo", [([shiftRight], 0..<1), ([right, shiftLeft], 0..<1), ([wordRight], 0..<4)])
+        }
+        // On the note's first line there is nowhere to go back to.
+        try expect("- ", "Tell Leo", [
+            ([shiftLeft], 0..<0), ([wordLeft], 0..<0), ([right, shiftLeft, shiftLeft], 0..<1), ([right, right, shiftUp], 0..<2), ([right, right, shiftUp, shiftRight], 1..<2),
+        ])
+        // The line above is in the same block: a selection of text goes there and back.
+        for (above, marker) in [("Tide\n", "\t- "), ("- Tide\n", "\t- [ ] ")] {
+            let end = -1 - (marker as NSString).length
+            try expect(above + marker, "Tell Leo", [
+                ([shiftLeft], end..<0), ([shiftLeft, shiftLeft], (end - 1)..<0), ([shiftLeft, shiftRight], 0..<0), ([right, shiftLeft, shiftLeft], end..<1),
+                ([wordLeft], (end - 4)..<0), ([shiftLeft, wordRight], 0..<0), ([shiftUp, shiftDown], 0..<0),
+                ([left, shiftRight], end..<0), ([left, shiftRight, shiftRight], end..<1), ([left, shiftRight, shiftLeft], end..<end),
+            ])
+        }
+        try expect("- [ ] ", "Tell Leo\n\t- Buoy", [([shiftDown], 0..<12), ([shiftRight, shiftLeft, shiftDown], 0..<12)])
+        // The end that stays is the text's own end, and is crossed from the left.
+        try expect("Tide\n\t- ", "Buoy", [([right, right, right, right, shiftLeft, shiftLeft, shiftLeft, shiftLeft, shiftLeft, shiftRight, shiftDown], 4..<4)])
+        try expect("- ", "Tell Leo", [([right, right, wordLeft, wordRight], 2..<2), ([right, right, wordLeft, wordRight, wordRight], 2..<4)])
+        // The line between two blocks is out of sight, and never selected alone.
+        try expect("Tide\n\n- ", "Leo", [([shiftLeft], -8..<3), ([left, shiftRight], -8..<3)])
+        // Two blocks of three: both whole, and never the third.
+        try expect("- Tide\n- ", "Leo\n- Buoy", [([shiftLeft], -9..<4), ([wordLeft], -9..<4), ([right, shiftUp], -9..<4), ([left, left, shiftDown], -9..<4), ([left, wordRight], -9..<4)])
+        // A drawn letter is one step; from right to left the words go on to the left.
+        try expect("- ", "\u{1F469}\u{200D}\u{1F680} crew", [([shiftRight], 0..<5)])
+        try expect("Tide\n- ", "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", [([shiftLeft], 0..<1), ([shiftRight], -7..<4)])
+    }
+
+    /// A task or a heading opened from a search or a link takes the letters in its words.
+    func testALineShownFromElsewhereTakesTheLettersInItsWords() throws {
+        for line in ["- [ ] Tell Leo", "## Tell Leo", "Tell Leo"] {
+            let page = try page("Tide\n\n" + line), view = page.text
+            try XCTUnwrap(view.session).reveal(6)
+            view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+            XCTAssertEqual(view.string, "Tide\n\n" + line.replacingOccurrences(of: "Tell", with: "xTell"))
+        }
+    }
+
     /// Shift-Tab keeps the words that were selected, no more, wherever in the
     /// line's indentation the selection began.
     func testShiftTabKeepsTheSelectedWords() throws {
@@ -503,6 +993,27 @@ import XCTest
             marked.insert("[", at: selection.location)
             XCTAssertEqual(marked as String, after, before.debugDescription)
         }
+    }
+
+    /// A table's `|---|` row is out of sight: the arrows go over it in their
+    /// column, and a caret put there, as by typing it, opens it to a full line.
+    func testTheArrowsPassTheHiddenRowOfATable() throws {
+        let note = "| ab | cd |\n|---|---|\n| ef | gh |", view = try page(note).text
+        func caret(_ from: Int, _ key: Selector) -> Int {
+            view.setSelectedRange(NSRange(location: from, length: 0))
+            view.doCommand(by: key)
+            return view.selectedRange().location
+        }
+        XCTAssertEqual(caret(11, #selector(NSResponder.moveRight(_:))), 24, "right, to the first words under it")
+        XCTAssertEqual(caret(24, #selector(NSResponder.moveLeft(_:))), 9, "left, back to the header's last words")
+        XCTAssertTrue((23...27).contains(caret(4, #selector(NSResponder.moveDown(_:)))), "down, in the first column")
+        for (from, cell) in [(24, 1...5), (26, 1...5), (30, 6...10)] {
+            let up = caret(from, #selector(NSResponder.moveUp(_:)))
+            XCTAssertTrue(cell.contains(up), "up from \(from), in the same column: \(up)")
+        }
+        view.setSelectedRange(NSRange(location: 16, length: 0))
+        wait(0.1)
+        XCTAssertGreaterThan(try XCTUnwrap(view.caretRect()).height, 14, "the row opens for the caret")
     }
 
     /// From a code block the note opens with down to the empty line under it:
@@ -541,10 +1052,10 @@ import XCTest
     func testAClickBetweenTwoBlocksMovesNothing() throws {
         for note in ["abcdef\n\nghijkl", "- abc\n\n- def", "## abc\n\n> def"] {
             let view = try page(note).text, at = (note as NSString).range(of: "\n\n").location + 1
-            func tops() throws -> [CGFloat] { try lines(view).map(\.rect).filter { $0.height > 1 }.map(\.minY) }
+            func tops() throws -> [CGFloat] { try view.drawnLines().map(\.rect).filter { $0.height > 1 }.map(\.minY) }
             view.setSelectedRange(NSRange(location: 0, length: 0))
             wait(0.1)
-            let before = try tops(), rows = try lines(view).map(\.rect)
+            let before = try tops(), rows = try view.drawnLines().map(\.rect)
             let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
             let gap = try XCTUnwrap(manager.textLayoutFragment(for: XCTUnwrap(content.location(content.documentRange.location, offsetBy: at)))).layoutFragmentFrame
             XCTAssertEqual(before.count, 2, "two lines of words show: \(note.debugDescription)")
@@ -593,7 +1104,7 @@ import XCTest
         let page = try page("a\n\n\nb"), view = page.text
         view.setSelectedRange(NSRange(location: 3, length: 0))
         view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
-        XCTAssertEqual(view.string, "a\n\nM\nb", "under an empty line a block stands: nothing to add")
+        XCTAssertEqual(view.string, "a\n\nM\n\nb", "a blank line keeps the words apart from the block under them")
         view.type("a\n\n\n\nb", in: NSRange(location: 0, length: (view.string as NSString).length), caret: 3)
         view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertEqual(view.string, "a\n\nM\n\n\nb", "the empty line under it stays")
@@ -609,11 +1120,34 @@ import XCTest
         item.setSelectedRange(NSRange(location: 7, length: 0))
         item.doCommand(by: enter)
         item.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
-        XCTAssertEqual(item.string, "- a\n  b\n\n  M\n- c")
+        XCTAssertEqual(item.string, "- a\n  b\n  M\n- c", "the page ends there, as a note would")
         item.doCommand(by: back)
         item.doCommand(by: back)
-        XCTAssertEqual(item.string, "- a\n  b\n  \n- c", "the letter, then up to the words above in one key")
+        XCTAssertEqual(item.string, "- a\n  b\n- c", "the letter, then up to the words above in one key")
         XCTAssertEqual(item.selectedRange().location, 7)
+    }
+
+    /// Undo of a longer embed, or its bin button, makes the note shorter
+    /// than what TextKit last drew: the card of the old source goes in the
+    /// same turn, or it stays over the text with buttons that do nothing.
+    func testACardGoesWithItsFence() throws {
+        func fence(_ words: String) -> String { "```embed\n<div>\(words)</div>\n```\n" }
+        let long = fence("a widget with a good many words"), short = fence("one")
+        let page = try page("# Widgets\n\n" + long + "\nAfter it.\n"), view = page.text
+        func cards() -> [NSView] { view.subviews.filter { $0 is MacHTMLEmbedCard && !$0.isHidden } }
+        func change(_ old: String, to new: String) {
+            let range = (view.string as NSString).range(of: old)
+            guard view.shouldChangeText(in: range, replacementString: new) else { return XCTFail("the edit is let through") }
+            view.textStorage?.replaceCharacters(in: range, with: new)
+            view.didChangeText()
+            view.placeEmbedsNow()
+        }
+        let first = try XCTUnwrap(cards().first, "the embed shows its card")
+        change(long, to: short)
+        XCTAssertEqual(cards().count, 1, "one card for one fence")
+        XCTAssertFalse(cards().first === first, "the card is the new source's")
+        change(short, to: "")
+        XCTAssertEqual(cards().count, 0, "no fence, no card")
     }
 
     /// A click under a short note's last line lands in the note, whatever the

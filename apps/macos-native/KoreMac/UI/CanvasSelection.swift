@@ -147,7 +147,7 @@ private struct CanvasSelectionMenu: View {
                 MenuToggle(label: preset.map { "Color \($0)" } ?? "No color", on: preset == color) { actions.color(preset) } glyph: {
                     Circle()
                         .fill(CanvasColors.color(preset) ?? MacTokens.surface)
-                        .overlay(Circle().strokeBorder(preset == nil ? MacTokens.borderStrong : .clear, lineWidth: 1))
+                        .decoration(Circle().strokeBorder(preset == nil ? MacTokens.borderStrong : .clear, lineWidth: 1))
                         .frame(width: 14, height: 14)
                 }
             }
@@ -162,9 +162,8 @@ private struct CanvasSelectionMenu: View {
             }
             StripButton(icon: "Trash", size: 14, help: "Delete", action: actions.remove)
         }
-        .padding(2)
-        .frame(height: Self.height)
-        .background(Capsule().fill(MacTokens.surface).shadow(color: .black.opacity(0.08), radius: 3, y: 1))
+        .frame(height: 28)
+        .floatingPill(2)
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("canvas.selectionMenu")

@@ -122,14 +122,24 @@ actor GitHubSyncEngine {
     private let link: GitHubLink
     private let vault: Vault
     private let state: GitHubSyncState
-    private var api = GitHubAPI(token: "")
+    /// The repository with a token that works now, asked at every sync.
+    private let connect: @Sendable () async throws -> any GitHubGitData
+    private var api: any GitHubGitData = GitHubAPI(token: "")
     private var confirmed = false
     private var changed = Set<String>(), removed = Set<String>()
 
-    init(link: GitHubLink, vault: Vault) {
+    init(link: GitHubLink, vault: Vault, connect: @escaping @Sendable () async throws -> any GitHubGitData = GitHubSyncEngine.signedIn) {
         self.link = link
         self.vault = vault
+        self.connect = connect
         state = GitHubSyncState(for: link, vault: vault.root)
+    }
+
+    @Sendable static func signedIn() async throws -> any GitHubGitData {
+        guard let token = try await GitHubAuth.shared.token() else {
+            throw GitHubError.auth("GitHub sign-in expired. Connect GitHub again.")
+        }
+        return GitHubAPI(token: token)
     }
 
     var trackedCount: Int { state.count }
@@ -148,10 +158,7 @@ actor GitHubSyncEngine {
             state.save()
         }
         step(.preparing)
-        guard let token = try await GitHubAuth.shared.token() else {
-            throw GitHubError.auth("GitHub sign-in expired. Connect GitHub again.")
-        }
-        api = GitHubAPI(token: token)
+        api = try await connect()
         for _ in 0..<Self.maxRounds {
             step(.downloading)
             var remote = try await fetchRemote()
@@ -282,7 +289,8 @@ actor GitHubSyncEngine {
     // MARK: Plan
 
     private struct Plan {
-        var downloads: [(path: String, entry: GitHubSyncState.Entry)] = []
+        /// `seen`: the blob the scan found here, nil for no file.
+        var downloads: [(path: String, seen: String?, entry: GitHubSyncState.Entry)] = []
         var removals: [String] = []
         var merges: [(path: String, base: String?, theirs: GitHubSyncState.Entry)] = []
         var uploads: [(path: String, mode: String)] = []
@@ -309,10 +317,10 @@ actor GitHubSyncEngine {
                 if mine == nil { plan.deletes.append(path) } else { plan.uploads.append((path, remote[path]?.mode ?? state.files[path]?.mode ?? "100644")) }
             } else if base == mine {
                 // Only GitHub did.
-                if let entry = remote[path] { plan.downloads.append((path, entry)) } else { plan.removals.append(path) }
+                if let entry = remote[path] { plan.downloads.append((path, mine, entry)) } else { plan.removals.append(path) }
             } else if mine == nil {
                 // Deleted here, edited there: their writing wins.
-                if let entry = remote[path] { plan.downloads.append((path, entry)) }
+                if let entry = remote[path] { plan.downloads.append((path, nil, entry)) }
             } else if let entry = remote[path] {
                 plan.merges.append((path, base, entry))
             } else {
@@ -330,8 +338,16 @@ actor GitHubSyncEngine {
             state.set(item.path, .init(blob: item.blob, modifiedMs: item.local.modifiedMs, size: item.local.size, mode: item.mode))
         }
         for path in plan.removals {
-            try remove(path)
-            state.forget(path)
+            try vault.deciding(path) {
+                let now = bytes(at: path)
+                if let now, let known = state.files[path], GitHubAPI.blobSha(now) != known.blob {
+                    // Edited here since the scan: it stays, and goes back up.
+                    plan.uploads.append((path, known.mode))
+                } else {
+                    try remove(path, holding: now)
+                    state.forget(path)
+                }
+            }
         }
         var finished = 0
         let (api, link) = (self.api, self.link)
@@ -339,7 +355,15 @@ actor GitHubSyncEngine {
             let data = try await api.blob(link, sha: item.entry.blob)
             return (item, data)
         } each: { item, data in
-            try write(data, to: item.path, blob: item.entry.blob, mode: item.entry.mode)
+            try vault.deciding(item.path) {
+                let now = bytes(at: item.path)
+                if let now, GitHubAPI.blobSha(now) != item.seen {
+                    // Written here while the file was on its way: both sides changed it now.
+                    plan.merges.append((item.path, item.seen, item.entry))
+                } else {
+                    try write(data, to: item.path, over: now, blob: item.entry.blob, mode: item.entry.mode)
+                }
+            }
             finished += 1
             if finished % Self.saveEvery == 0 { state.save() }
         }
@@ -349,38 +373,36 @@ actor GitHubSyncEngine {
         state.save()
     }
 
+    /// What the file at `path` holds now, nil for no file.
+    private func bytes(at path: String) -> Data? { try? Data(contentsOf: vault.url(for: path)) }
+
     /// Both sides changed a file. Returns the upload when the result differs from GitHub's copy.
     private func merged(_ path: String, base: String?, theirs: GitHubSyncState.Entry) async throws -> (path: String, mode: String)? {
+        let theirData = try await api.blob(link, sha: theirs.blob)
+        var ancestor = ""
+        if let base, Self.isText(path), let data = try? await api.blob(link, sha: base) { ancestor = String(data: data, encoding: .utf8) ?? "" }
+        // Everything is here: the file is read only now, and written over what it held then.
+        return try vault.deciding(path) { try mergeAlone(path, ancestor: ancestor, theirData: theirData, theirs: theirs) }
+    }
+
+    private func mergeAlone(_ path: String, ancestor: String, theirData: Data, theirs: GitHubSyncState.Entry) throws -> (path: String, mode: String)? {
         let url = vault.url(for: path)
         let mine = try Data(contentsOf: url)
-        let theirData = try await api.blob(link, sha: theirs.blob)
-        if let ours = String(data: mine, encoding: .utf8), let incoming = String(data: theirData, encoding: .utf8), Self.isText(path) {
-            let ancestor: String
-            if let base, let data = try? await api.blob(link, sha: base), let text = String(data: data, encoding: .utf8) { ancestor = text } else { ancestor = "" }
-            if let result = NoteMerge.merge(base: ancestor, ours: ours, theirs: incoming, newer: .theirs) {
-                if NoteMerge.same(result, incoming) {
-                    try write(theirData, to: path, blob: theirs.blob, mode: theirs.mode)
-                    return nil
-                }
-                if !NoteMerge.same(result, ours) { try Data(result.utf8).write(to: url, options: .atomic) }
-                changed.insert(path)
-                removed.remove(path)
-                // GitHub's copy is the base now; the file differs from it, so the next scan sends it.
-                state.set(path, .init(blob: theirs.blob, modifiedMs: 0, size: theirs.size, mode: theirs.mode))
-                return (path, theirs.mode)
+        if Self.isText(path), let ours = String(data: mine, encoding: .utf8), let incoming = String(data: theirData, encoding: .utf8) {
+            // Nil when a side already carries conflict markers: both versions
+            // stay in the note, one after the other. Never a copy file for a note.
+            let result = NoteMerge.merge(base: ancestor, ours: ours, theirs: incoming, newer: .theirs)
+                ?? NoteMerge.keepBoth(base: "", ours: ours, theirs: incoming, newer: .theirs)
+            if NoteMerge.same(result, incoming) {
+                try write(theirData, to: path, over: mine, blob: theirs.blob, mode: theirs.mode)
+                return nil
             }
-        }
-        if let ours = String(data: mine, encoding: .utf8), let incoming = String(data: theirData, encoding: .utf8), Self.isText(path) {
-            // A side already carries conflict markers: both versions stay in
-            // the note, one after the other. Never a copy file for a note.
-            let both = NoteMerge.keepBoth(base: "", ours: ours, theirs: incoming, newer: .theirs)
-            try Data(both.utf8).write(to: url, options: .atomic)
+            if !NoteMerge.same(result, ours) { try Vault.put(Data(result.utf8), at: url, over: mine) }
         } else {
             // Not text, as Tauri's git merge: this iPhone's file stays in
             // place and GitHub's lands beside it as "name (conflict).ext".
             let copy = ConflictCopy.place(for: theirData, beside: path, in: vault.root)
-            try write(theirData, to: copy, blob: theirs.blob, mode: theirs.mode)
-            changed.insert(copy)
+            try write(theirData, to: copy, over: bytes(at: copy), blob: theirs.blob, mode: theirs.mode)
         }
         changed.insert(path)
         removed.remove(path)
@@ -389,10 +411,9 @@ actor GitHubSyncEngine {
         return (path, theirs.mode)
     }
 
-    private func write(_ data: Data, to path: String, blob: String, mode: String) throws {
+    private func write(_ data: Data, to path: String, over known: Data?, blob: String, mode: String) throws {
         let url = vault.url(for: path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
+        try Vault.put(data, at: url, over: known)
         let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
         let mtime = Int64(((values?.contentModificationDate ?? Date()).timeIntervalSince1970 * 1000).rounded())
         state.set(path, .init(blob: blob, modifiedMs: mtime, size: data.count, mode: mode))
@@ -401,9 +422,10 @@ actor GitHubSyncEngine {
     }
 
     /// A deletion on GitHub: a note goes to the vault's trash, where it can still be got back.
-    private func remove(_ path: String) throws {
+    private func remove(_ path: String, holding known: Data?) throws {
         guard FileManager.default.fileExists(atPath: vault.url(for: path).path) else { return }
-        if path.hasSuffix(".md") { _ = try vault.trash(path) } else { try FileManager.default.removeItem(at: vault.url(for: path)) }
+        let trashed = try vault.trash(path) { (try? Data(contentsOf: $0)) == known }
+        if !path.hasSuffix(".md") { try FileManager.default.removeItem(at: vault.url(for: trashed)) }
         removed.insert(path)
     }
 

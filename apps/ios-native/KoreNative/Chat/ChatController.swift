@@ -7,7 +7,12 @@ import Observation
 @Observable
 final class ChatController {
     let history = ChatHistory()
-    private(set) var current = Conversation(title: "New chat")
+    private(set) var current: Conversation {
+        didSet { if current.id != openID { openID = current.id } }
+    }
+    /// The open conversation's id: `current` changes with every word of an
+    /// answer, this only with the chat, so a list can follow it.
+    private(set) var openID: UUID
     private(set) var streaming = false
     /// What the AI is doing while a reply is on its way.
     private(set) var progress = ChatProgress()
@@ -78,6 +83,12 @@ final class ChatController {
     }
     @ObservationIgnored private var replyTask: Task<Void, Never>?
 
+    init() {
+        let first = Conversation(title: "New chat")
+        current = first
+        openID = first.id
+    }
+
     var isEmpty: Bool { current.messages.isEmpty }
 
     func newChat() {
@@ -92,22 +103,42 @@ final class ChatController {
     }
 
     /// Renames the open conversation (the chat menu's Rename).
-    func rename(to title: String) {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        current.title = t
-        history.rename(current.id, to: t)
+    func rename(to title: String) { rename(current.id, to: title) }
+
+    /// Renames a conversation. The open one is saved again with every answer,
+    /// so it takes the name too, or the old one would come back.
+    func rename(_ id: UUID, to title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        if id == current.id { current.title = title }
+        history.rename(id, to: title)
     }
 
-    /// Deletes a conversation; the open one leaves its place to a new chat.
+    func setPinned(_ pinned: Bool, _ id: UUID) {
+        if id == current.id { current.pinned = pinned }
+        history.setPinned(pinned, id)
+    }
+
+    /// The chat that was open when it was deleted: Undo opens it again.
+    @ObservationIgnored private var deletedOpen: UUID?
+
+    /// Deletes a conversation, for as long as `undoDelete` doesn't bring it
+    /// back; the open one leaves its place to a new chat.
     func delete(_ id: UUID) {
-        if id == current.id {
-            // Stopped before New chat would save it: a deleted chat stays deleted.
-            replyTask?.cancel()
-            streaming = false
-            newChat()
-        }
+        guard id == current.id else { return history.delete(id) }
+        // What it had answered so far comes back with it.
+        stop()
         history.delete(id)
+        deletedOpen = id
+        newChat()
+    }
+
+    /// Brings back the chats just deleted, and to the screen the one that was
+    /// there, unless something else has taken its place.
+    func undoDelete() {
+        history.undoDelete()
+        if let deletedOpen, isEmpty, attached.isEmpty, attachedImages.isEmpty, attachedFiles.isEmpty { open(deletedOpen) }
+        deletedOpen = nil
     }
 
     func open(_ id: UUID) {
@@ -129,11 +160,8 @@ final class ChatController {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = context
         guard !words.isEmpty || (current.messages.isEmpty && !context.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
-        var question = words
-        if !context.isEmpty {
-            // The model reads them with its tools; the user sees chips.
-            question += "\n\n(Attached notes: " + context.map { "[[\($0.displayTitle)]] (path: \($0.path))" }.joined(separator: ", ") + ")"
-        }
+        // The model reads the notes with its tools; the user sees chips.
+        let question = words + ChatMessage.attaching(context.map { "[[\($0.displayTitle)]] (path: \($0.path))" })
         if current.messages.isEmpty {
             current.title = Self.title(from: !words.isEmpty ? words : context.first?.displayTitle ?? attachedFiles.first?.name ?? (attachedImages.count == 1 ? "Photo" : "Photos"))
         }
@@ -179,6 +207,7 @@ final class ChatController {
     func stop() {
         guard streaming else { return }
         replyTask?.cancel()
+        if let last = current.messages.indices.last { current.messages[last].stopped = true }
         endReply()
     }
 
@@ -294,7 +323,7 @@ final class ChatController {
                         current.messages[index].activity.append(line)
                         saveUnfinished()
                         stepped = stepped || line.aside != true
-                    case .began, .ended, .reasoning, .wrote: break
+                    case .calling, .began, .ended, .reasoning, .wrote: break
                     }
                 }
                 if !Task.isCancelled { kept = nil }
@@ -355,9 +384,7 @@ final class ChatController {
     /// (Kore's chat-save-note-button.tsx); the chat stays as it is.
     func saveReply(_ id: UUID, vault: Vault) -> String? {
         guard let index = current.messages.firstIndex(where: { $0.id == id }) else { return nil }
-        let question = current.messages[..<index].last { $0.role == .user }?.text ?? current.title
-        var words = question
-        if let range = words.range(of: "\n\n(Attached notes: ") { words = String(words[..<range.lowerBound]) }
+        let words = current.messages[..<index].last { $0.role == .user }?.typed ?? current.title
         let title = Self.title(from: words.isEmpty ? current.title : words)
         let path = try? vault.createNote(named: title, body: current.messages[index].text)
         if let path { noteChanged(path) }

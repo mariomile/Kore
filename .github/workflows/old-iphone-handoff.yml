@@ -1,0 +1,127 @@
+# The other half of the handoff: the last Tauri iPhone app itself, on a
+# simulator. It opens a made-up vault, packs it for the new app without a
+# single tap, and stays on "moved" once the new app says it has everything.
+name: Old iPhone app handoff
+
+on:
+  push:
+    branches: [claude/project-thread-9x3vl2]
+    paths: ['.github/workflows/old-iphone-handoff.yml']
+
+concurrency:
+  group: old-iphone-handoff
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      CARGO_HTTP_MULTIPLEXING: false
+      APP: app.kore.ios.dev
+      GROUP: group.app.kore.dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: claude/iphone-final-handoff
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          toolchain: 1.99.1
+          targets: aarch64-apple-ios-sim
+      - run: pnpm install --frozen-lockfile
+      - name: Build the app for the simulator
+        working-directory: apps/desktop
+        run: |
+          set -o pipefail
+          command -v xcodegen > /dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          pnpm tauri ios build --debug --target aarch64-sim --config src-tauri/tauri.ios.dev.conf.json --ci 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -60
+          app=$(find src-tauri/gen/apple/build -name '*.app' -maxdepth 4 | head -1)
+          [ -d "$app" ] || { echo "::error::no app was built"; exit 1; }
+          echo "BUILT=$PWD/$app" >> "$GITHUB_ENV"
+      - name: Boot one simulator
+        run: |
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)
+          runtime=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['platform']=='iOS' and r['isAvailable'] and r['version'].startswith('$sdk.')][-1])")
+          device=$(xcrun simctl create "Old Kore" "iPhone 17 Pro" "$runtime")
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$BUILT"
+      - name: Open, pack, and stay moved
+        run: |
+          mkdir -p shots
+          data=$(xcrun simctl get_app_container "$DEVICE" "$APP" data)
+          group=$(xcrun simctl get_app_container "$DEVICE" "$APP" "$GROUP")
+          mkdir -p "$data/Library/Application Support/kore" "$data/Documents"/{daily,notes,audio-memos}
+          echo '{"mobileOnboarded":true,"mobileStorage":"local","dateFormat":"dmy"}' > "$data/Library/Application Support/kore/settings.json"
+          printf -- '---\nprivate: true\n---\n# Diary\n\nOnly on this iPhone.\n' > "$data/Documents/notes/Diary.md"
+          printf '# Plan\n\nShip it.\n' > "$data/Documents/notes/Plan.md"
+          printf 'memo' > "$data/Documents/audio-memos/memo.m4a"
+          manifest="$group/tauri-handoff/handoff.json"
+
+          open_app() { xcrun simctl terminate "$DEVICE" "$APP" 2> /dev/null || true; xcrun simctl launch "$DEVICE" "$APP"; }
+          shot() { sleep 3; xcrun simctl io "$DEVICE" screenshot "shots/$1.png"; }
+          packed() {
+            for _ in $(seq 60); do [ -f "$manifest" ] && return; sleep 2; done
+            shot not-packed; echo "::error::nothing was packed"; find "$group" "$data/Documents" | head -50; exit 1
+          }
+
+          open_app; packed; shot ready-light
+          xcrun simctl terminate "$DEVICE" "$APP"
+          sqlite3 "$data/Documents/.kore/index.sqlite" ".schema chat_conversations" ".schema chat_messages"
+          python3 - "$data/Documents/.kore/index.sqlite" <<'PY'
+          import sqlite3, sys
+          base = sqlite3.connect(sys.argv[1])
+          for table, row in (
+              ("chat_conversations", {"id": "5b0c9c5e-0b52-4e50-9f5b-6c2b8c0f1a01", "title": "Plans", "created_ms": 1766300000000, "updated_ms": 1766300001000}),
+              ("chat_messages", {"id": "m1", "conversation_id": "5b0c9c5e-0b52-4e50-9f5b-6c2b8c0f1a01", "seq": 0, "user_text": "What now?", "attachments": "[]",
+                                 "parts": '[{"kind":"text","text":"Ship it."}]', "response_messages": "[]", "created_ms": 1766300000000})):
+              base.execute(f"INSERT INTO {table} ({','.join(row)}) VALUES ({','.join('?' * len(row))})", list(row.values()))
+          base.commit()
+          PY
+
+          rm -rf "$group/tauri-handoff"
+          xcrun simctl ui "$DEVICE" appearance dark
+          open_app; packed; shot ready-dark
+          python3 - "$group/tauri-handoff" <<'PY'
+          import json, os, sqlite3, sys
+          root = sys.argv[1]
+          manifest = json.load(open(f"{root}/handoff.json"))
+          print(json.dumps(manifest, indent=1))
+          vault = manifest["vaults"][0]
+          assert (vault["conversations"], vault["messages"], vault["left"]) == (1, 1, 0), vault
+          home = f"{root}/{vault['folder']}"
+          for path in ("notes/Diary.md", "notes/Plan.md", "audio-memos/memo.m4a"):
+              assert os.path.isfile(f"{home}/{path}"), path
+          assert sqlite3.connect(f"{home}/.kore/index.sqlite").execute("SELECT title FROM chat_conversations").fetchall() == [("Plans",)]
+          assert json.load(open(f"{root}/settings.json"))["dateFormat"] == "dmy"
+          PY
+
+          echo '{"createdMs":1,"importedMs":2}' > "$group/tauri-handoff-imported.json"
+          rm -rf "$group/tauri-handoff"
+          open_app; sleep 15; shot moved-dark
+          [ ! -e "$group/tauri-handoff" ] || { echo "::error::it packed again after the move"; exit 1; }
+      - name: Screenshots into the log
+        if: always()
+        run: |
+          mkdir -p shots small
+          for shot in shots/*.png; do
+            [ -f "$shot" ] || continue
+            name=$(basename "$shot" .png)
+            sips -Z 900 -s format jpeg -s formatOptions 60 "$shot" --out "small/$name.jpg" > /dev/null
+            echo "SHOT-BEGIN $name"; base64 -i "small/$name.jpg" | tr -d '\n'; echo; echo "SHOT-END $name"
+          done
+      - name: Errors
+        if: failure()
+        run: |
+          grep -nE "error" "$RUNNER_TEMP/build.log" | head -60 || true
+          find ~/Library/Logs/DiagnosticReports -name "*ore*.ips" -exec head -c 3000 {} \;

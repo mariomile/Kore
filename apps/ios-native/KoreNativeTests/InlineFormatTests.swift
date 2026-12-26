@@ -97,7 +97,7 @@ final class InlineFormatTests: XCTestCase {
             ("9", [.command, .shift], .checklist), ("\r", .command, .toggleDone),
             ("\r", [.command, .shift], .circleTask), ("k", [.command, .shift], .wikiLink),
             ("]", .command, .indent), ("[", .command, .outdent),
-            ("\t", [], .tab), ("\t", .shift, .shiftTab),
+            ("\t", [], .key(.tab)), ("\t", .shift, .key(.backtab)), ("\r", .shift, .key(.lineBreak)),
             (UIKeyCommand.inputUpArrow, .alternate, .moveUp), (UIKeyCommand.inputDownArrow, .alternate, .moveDown),
         ]
         let commands = view.keyCommands ?? []

@@ -3,9 +3,11 @@
 # the end-to-end flows on that build. Unsigned, no secrets. Never merged to
 # master.
 #
-# The owner branch always runs every flow; its green "mac (full)" job is what
-# macos-native-dmg.yml waits for. A feature branch asks for a run by hand and
-# gets the smoke flows plus the ones it changed (scripts/native-ci-plan.mjs):
+# The owner branch is the iPhone app's too: a push takes a Mac only when it
+# changes a file the Mac app is built from, and runs the smoke flows plus the
+# ones it changed (scripts/native-ci-plan.mjs). A [dmg] push runs every flow;
+# its green "mac (full)" job is what macos-native-dmg.yml waits for. A feature
+# branch asks for a run by hand:
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/macos-native-proto.yml/dispatches \
 #     -f ref=<branch> [-f 'inputs[flows]=PickerFlowUITests'] [-f 'inputs[full]=true']
@@ -15,12 +17,15 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb]
+    branches: [claude/project-thread-8mb9ds]
     paths:
       [
         'apps/macos-native/**',
         'apps/ios-native/KoreNative/**',
+        'apps/ios-native/KoreNativeTests/**',
         'scripts/native-ci-plan.mjs',
+        'scripts/native-ci-since.sh',
+        'scripts/whats-new.py',
         '.github/workflows/macos-native-proto.yml',
       ]
   workflow_dispatch:
@@ -32,7 +37,7 @@ on:
         description: Flow classes to add to the smoke and changed ones
         default: ''
       full:
-        description: Run every flow and the screenshots, as the owner branch does
+        description: Run every flow and the screenshots, as a [dmg] push does
         type: boolean
         default: false
       shots:
@@ -42,24 +47,29 @@ on:
 
 # The owner branch tests its pushes in groups: the run under way ends, and the
 # newest push waits for it. [dmg] pushes share a group of their own: only a
-# newer [dmg] replaces the run a release waits for. On a feature branch the
-# newest run is the only one that matters.
+# newer [dmg] replaces the run a release waits for. Full passes by hand queue
+# apart too, or a push would replace the one that waits. On a feature branch
+# the newest run is the only one that matters.
 concurrency:
-  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || '' }}
-  cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-95ndvb' || contains(github.event.head_commit.message, '[dmg]') }}
+  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || inputs.full && '-full' || '' }}
+  cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' || contains(github.event.head_commit.message, '[dmg]') }}
 
 permissions:
   contents: read
 
 env:
-  OWNER_BRANCH: claude/project-thread-95ndvb
+  OWNER_BRANCH: claude/project-thread-8mb9ds
   SMOKE_FLOWS: DailyFlowUITests TypingFlowUITests BlockFlowUITests
 
 jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     outputs:
+      owed: ${{ steps.flows.outputs.owed }}
       full: ${{ steps.flows.outputs.full }}
       scope: ${{ steps.flows.outputs.scope }}
       flows: ${{ steps.flows.outputs.flows }}
@@ -85,20 +95,38 @@ jobs:
         run: |
           node --test scripts/check-native-edges.test.mjs
           node scripts/check-native-edges.mjs apps/macos-native/KoreMac apps/ios-native/KoreNative/Design
+      # A note read, changed and written on its own puts old text over another writer's.
+      - name: Vault writes
+        run: |
+          node --test scripts/check-vault-writes.test.mjs
+          node scripts/check-vault-writes.mjs
+      # A drawing over a control takes its taps, and a page never hears `.onHover`.
+      - name: Taps and pointer
+        run: |
+          node --test scripts/check-native-pointer.test.mjs
+          node scripts/check-native-pointer.mjs apps/macos-native/KoreMac apps/ios-native/KoreNative/Design
+      # Each What's new picture belongs to a highlight, light and dark, on the stage.
+      - name: What's new pictures
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 scripts/whats-new.test.py
+          python3 scripts/whats-new.py check mac
       - name: Pick the flows
         id: flows
         env:
-          # The owner branch, which ships, owes every flow unless a dispatch names
-          # some: that run is "mac (changed)" and never opens the DMG gate.
-          FULL: ${{ inputs.full || (github.ref_name == env.OWNER_BRANCH && !inputs.flows) }}
+          FULL: ${{ inputs.full || contains(github.event.head_commit.message, '[dmg]') }}
           ASK: ${{ inputs.flows }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
           node --test scripts/native-ci-plan.test.mjs
-          node scripts/native-ci-plan.mjs --name flows \
-            --app "apps/macos-native/KoreMac apps/ios-native/KoreNative" --tests apps/macos-native/KoreMacUITests \
-            --owner "$OWNER_BRANCH" --smoke "$SMOKE_FLOWS" --full "$FULL" --ask "$ASK" \
-            | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          since=$(scripts/native-ci-since.sh macos-native-proto.yml)
+          # What the Mac app is built from: its folder and the iPhone app's files its project names.
+          shared=$(sed -n 's|^ *- path: \.\./ios-native/|apps/ios-native/|p' apps/macos-native/project.yml)
+          node scripts/native-ci-plan.mjs --name flows --app "apps/macos-native $shared" \
+            --tests apps/macos-native/KoreMacUITests --owner "$OWNER_BRANCH" --smoke "$SMOKE_FLOWS" \
+            --full "$FULL" --ask "$ASK" --since "$since" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
       - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
         run: apps/macos-native/ci/bundle-worker.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -110,8 +138,10 @@ jobs:
   mac:
     name: mac (${{ needs.plan.outputs.scope }})
     needs: plan
+    if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 120 || 90 }}
+    # A push on the owner branch owes the flows of every merge since its last green one.
+    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 150 || 90 }}
     defaults:
       run:
         working-directory: apps/macos-native
@@ -159,10 +189,9 @@ jobs:
           grep -q "TEST BUILD SUCCEEDED" build.log
       - name: Unit tests
         run: |
-          set -o pipefail
-          xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests \
-            | tee test.log | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
+          ci/watched-tests.py test.log "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
+            xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
       # The DMG is an optimised build, and Swift 6.4's optimiser once settled
       # one batch's sync answers on another batch's notes (2026-12-22): the
@@ -198,16 +227,20 @@ jobs:
           for i in $(seq 1 360); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
           ls -la shots || true
-      # Mario 2026-12-18: no Native release without end-to-end flows on the
-      # real app. XCUITest drives the built app over the CI vault with mouse
-      # and keys; its screenshots join the log below.
+      # No Native release without end-to-end flows on the real app. XCUITest
+      # drives the built app over the CI vault with mouse and keys; its
+      # screenshots join the log below.
       - name: The flows' own notes
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ci/seed-flows.py "$PWD/ci-vault"
       - name: End-to-end flows (real app)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        # Ends before the job does: a job cut at its own limit loses its whole log.
+        # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
+        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 115 || 69 }}
+        env:
+          KORE_TEST_MINUTES: ${{ needs.plan.outputs.full == 'true' && 112 || 66 }}
         run: |
-          set -o pipefail
           # The agent of AgentLiveFlowUITests writes once the test types its word.
           python3 ci/flow-agent.py run "$PWD/ci-vault" &
           agent=$!
@@ -222,12 +255,21 @@ jobs:
           cloud=$!; trap 'kill $agent $capture $cursor $cloud 2>/dev/null || true' EXIT
           only=(-only-testing:KoreMacUITests)
           [ "$FULL" = true ] || only=($(printf -- '-only-testing:KoreMacUITests/%s ' $FLOWS))
-          xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+          ci/watched-tests.py e2e.log "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" -- \
+            xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build "${only[@]}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
-            -resultBundlePath e2e.xcresult \
-            | tee e2e.log | grep -E "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" || true
+            -resultBundlePath e2e.xcresult
           grep -q "TEST EXECUTE SUCCEEDED" e2e.log && grep -qE "Executed [1-9]" e2e.log
+      # Out before any other step can hang: GitHub loses the whole log of a job cut at its limit.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: test-logs
+          path: |
+            apps/macos-native/test.log
+            apps/macos-native/e2e.log
+          if-no-files-found: ignore
       - name: End-to-end screenshots
         if: always()
         run: |
@@ -279,17 +321,6 @@ jobs:
           for report in $(ls -t ~/Library/Logs/DiagnosticReports/Kore*.ips 2>/dev/null | head -3); do
             echo "::group::$(basename "$report")"; head -c 12000 "$report"; echo; echo "::endgroup::"
           done
-      - name: Motion demo (screen recording)
-        if: always()
-        run: |
-          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          [ -n "$app" ] || exit 0
-          mkdir -p shots
-          ls -la shots/motion.mov || exit 0
-          avconvert --source shots/motion.mov --preset Preset960x540 --output shots/motion.mp4 --replace || true
-          f=shots/motion.mp4; [ -s "$f" ] || f=shots/motion.mov
-          ls -la "$f"
-          echo "VIDEO-BEGIN $(basename "$f")"; base64 -i "$f" | tr -d '\n'; echo; echo "VIDEO-END"
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
         run: ../ios-native/ci/log-shots.sh 1400
@@ -299,6 +330,20 @@ jobs:
           name: shots
           path: apps/macos-native/shots
           if-no-files-found: ignore
+      - name: Motion demo (screen recording)
+        if: always()
+        # Only a video to look at: avconvert once hung here until the job's limit.
+        timeout-minutes: 5
+        continue-on-error: true
+        run: |
+          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          [ -n "$app" ] || exit 0
+          mkdir -p shots
+          ls -la shots/motion.mov || exit 0
+          avconvert --source shots/motion.mov --preset Preset960x540 --output shots/motion.mp4 --replace || true
+          f=shots/motion.mp4; [ -s "$f" ] || f=shots/motion.mov
+          ls -la "$f"
+          echo "VIDEO-BEGIN $(basename "$f")"; base64 -i "$f" | tr -d '\n'; echo; echo "VIDEO-END"
       - name: Errors
         if: failure()
         run: |

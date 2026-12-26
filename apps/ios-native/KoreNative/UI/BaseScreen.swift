@@ -46,15 +46,19 @@ struct BaseScreen: View {
         let view = state.current
         let shown = database.view.layout
         let source = page.source(database)
+        let commands = TypeViewCommands(state, filter: { sheet = .options(.field($0.key)) }, failed: writeFailed)
         return PageScroll {
             VStack(alignment: .leading, spacing: 0) {
-                viewBar(view: view, shown: shown, filters: database.view.filters.count + database.view.advanced.count)
+                TypeViewBar(
+                    view: view, layout: shown, properties: type.properties,
+                    filters: database.view.filters.count + database.view.advanced.count,
+                    viewsID: "base-views", optionsID: "base-options", commands: commands, sheet: $sheet)
                     .padding(.horizontal, Tokens.space4)
                     .padding(.top, Tokens.space2)
                     .padding(.bottom, Tokens.space2)
                 switch shown {
-                case .table:
-                    TypeTable(type: type, lens: view, hidden: Set(state.hidden), frozen: state.frozen, source: source, open: open)
+                case .table, .list:
+                    TypeTable(type: type, layout: shown, lens: view, hidden: Set(state.hidden), frozen: state.frozen, source: source, commands: commands, open: open)
                 default:
                     TypeArranged(type: type, layout: shown, lens: view, hidden: Set(state.hidden), source: source, open: open)
                 }
@@ -65,8 +69,8 @@ struct BaseScreen: View {
             switch which {
             case .views:
                 TypeViewsSheet(state: state, available: available(type), failed: writeFailed)
-            case .options:
-                TypeViewOptionsSheet(type: type, state: state, layout: shown, failed: writeFailed, members: source.notes)
+            case .options(let start):
+                TypeViewOptionsSheet(type: type, state: state, layout: shown, failed: writeFailed, members: source.notes, start: start)
             }
         }
     }
@@ -78,12 +82,5 @@ struct BaseScreen: View {
 
     private func open(_ note: NoteSummary) {
         openNote(link: note.path, in: store)
-    }
-
-    private func viewBar(view: SavedView, shown: SavedView.Layout, filters: Int) -> some View {
-        TypeViewBar(
-            viewName: view.name, layoutIcon: shown.icon, filters: filters, lit: view.narrowed || filters > 0,
-            viewsID: "base-views", optionsID: "base-options",
-            openViews: { sheet = .views }, openOptions: { sheet = .options })
     }
 }

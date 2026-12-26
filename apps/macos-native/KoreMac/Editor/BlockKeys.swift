@@ -54,13 +54,9 @@ extension EditorSession {
         guard !lines.isEmpty else { return false }
         if case .nest(let step) = key {
             guard lines.contains(where: { ListItem.parse(text.substring(with: $0)) != nil }) else { return false }
-            view.undoManager?.beginUndoGrouping()
-            let deltas = nest(NSUnionRange(lines[0], lines[lines.count - 1]), by: step)
-            view.undoManager?.endUndoGrouping()
-            let first = deltas.first ?? 0, total = deltas.reduce(0, +)
-            let start = max(lines[0].location, sel.location + first)
-            view.setSelectedRange(NSRange(location: start, length: max(0, sel.length + total - (start - sel.location))))
-            return true
+            guard !blockMode else { nestSelectedBlocks(by: step); return true }
+            // It is Tab: what is under each item moves with it.
+            return view.press(step > 0 ? .tab : .backtab)
         }
         // Lines with words take the marker, or every one loses it when all
         // had it already; a lone line toggles even when empty.
@@ -86,7 +82,8 @@ extension EditorSession {
         view.undoManager?.beginUndoGrouping()
         let edits = filled.map { line in
             let retyped = BlockOps.retyped(line, prefix: prefix, keepIndent: keepIndent, in: text)
-            return BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
+            return sel.length == 0 ? BlockGaps.retyping(retyped.range, with: retyped.replacement, caret: sel.location, in: text)
+                : BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
         }
         var delta = 0
         for edit in edits.reversed() where replace(edit.range, with: edit.text) {
@@ -95,9 +92,7 @@ extension EditorSession {
         renumber(around: edits[0].range.location)
         view.undoManager?.endUndoGrouping()
         if sel.length == 0 {
-            // The caret keeps its place in the words, never inside the marker.
-            let moved = sel.location + (edits[0].text as NSString).length - edits[0].range.length
-            view.setSelectedRange(NSRange(location: max(edits[0].caret, moved), length: 0))
+            view.setSelectedRange(NSRange(location: edits[0].caret, length: 0))
         } else {
             let start = edits[0].range.location
             view.setSelectedRange(NSRange(location: start, length: max(0, NSMaxRange(sel) + delta - start)))

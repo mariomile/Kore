@@ -16,13 +16,14 @@ extension Vault {
         }
     }
 
-    /// Nil when it was stopped (`VaultIndex.cancelSearch`).
-    func search(_ query: ParsedSearchQuery, limit: Int = 100) -> [NoteSummary]? {
+    /// Nil when it was stopped (`VaultIndex.cancelSearch`). One that does not
+    /// wait answers without the writes still on their way to the index.
+    func search(_ query: ParsedSearchQuery, limit: Int = 100, waits: Bool = true) -> [NoteSummary]? {
         guard !query.text.isEmpty || query.filtered else { return [] }
         // A widget's note picker has no index: names and first lines do.
         guard let index else { return Array(listNotes().filter { $0.matches(query.text) }.prefix(limit)) }
         do {
-            return try index.search { db in
+            return try index.search(waits: waits) { db in
                 var search = VaultSearch(query, limit: limit)
                 return try search.run(in: db)
             }
@@ -34,7 +35,7 @@ extension Vault {
 }
 
 /// One search, worded for SQLite.
-private struct VaultSearch {
+struct VaultSearch {
     private let query: ParsedSearchQuery
     private let limit: Int
     private var values: [SQLite.Value] = []
@@ -53,43 +54,58 @@ private struct VaultSearch {
 
     mutating func run(in db: SQLite) throws -> [NoteSummary] {
         guard let conditions = try conditions(in: db) else { return [] }
-        let notes = "SELECT \(NoteSummary.columns), n.title_key, n.id FROM notes n WHERE \(conditions.joined(separator: " AND "))"
+        let kept = conditions.joined(separator: " AND ")
         let terms = Self.terms(query.text), phrases = query.filters.phrases
         guard let match = Self.joined([Self.match(terms), Self.match(phrases: phrases)], "AND") else {
             // No words: what the filters leave, newest first.
-            return try db.rows("\(notes) ORDER BY n.mtime DESC, n.path LIMIT \(limit)", values) { NoteSummary($0) }
+            return try db.rows("SELECT \(NoteSummary.columns) FROM notes n WHERE \(kept) ORDER BY n.mtime DESC, n.path LIMIT \(limit)", values) { NoteSummary($0) }
         }
-        let body = Self.joined([Self.bodyMatch(terms), phrases.isEmpty ? nil : "body : (\(phrases.map(Self.quoted).joined(separator: " OR ")))"], "OR") ?? match
         let titleText = query.text.isEmpty ? phrases.joined(separator: " ") : query.text
-        let matched = bind(match), matchedBody = bind(body), titleKey = bind(TextRules.fold(titleText))
+        let matched = bind(match), titleKey = bind(TextRules.fold(titleText))
         let needles = Self.terms(titleText).map { term in
             let key = TextRules.fold(term)
-            return "instr(' ' || f.title_key, \(bind(key.unicodeScalars.contains(where: Self.isUnsegmented) ? key : " " + key))) > 0"
+            return "instr(' ' || n.title_key, \(bind(key.unicodeScalars.contains(where: Self.isUnsegmented) ? key : " " + key))) > 0"
         }
         let titleSaysAll = needles.isEmpty ? "0" : "(\(needles.joined(separator: " AND ")))"
+        let titleTier = "CASE WHEN n.title_key = \(titleKey) THEN 0 WHEN instr(n.title_key, \(titleKey)) = 1 THEN 1 WHEN \(titleSaysAll) THEN 2"
         // The words as typed, in a row, then the same words close together: a
         // quote from a long note finds it before the short ones that hold
         // those words apart, which bm25 favors.
         let closest = Self.closest(terms)
-        let bodyTiers = closest.enumerated().map { tier, words in
-            "WHEN f.id IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind(words))) THEN \(3 + tier)"
-        }.joined(separator: " ")
+        let bodyTier = closest.isEmpty ? "3" : "CASE " + closest.enumerated().map { tier, words in
+            "WHEN search_fts.rowid IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind(words))) THEN \(3 + tier)"
+        }.joined(separator: " ") + " ELSE \(3 + closest.count) END"
+        // Most notes hold a common word, so what is asked of each counts:
+        // `named`, one read of the titles, has the few a title or a filter
+        // sets apart, and full-text search is walked once for the score. Only
+        // `best` is then read from its notes: the rows shown and every equal
+        // of the last, since days from one template score the same and the
+        // newest goes first. A title
+        // may say words full-text search cannot see, the middle of unspaced
+        // text: with no score it comes last of its tier, so the one note it
+        // could show twice is already in `best`.
         let found = try db.rows("""
-            WITH lexical AS MATERIALIZED (SELECT rowid AS id, bm25(search_fts, 10.0, 1.0) AS rank FROM search_fts WHERE search_fts MATCH \(matched)),
-              body_hits AS MATERIALIZED (SELECT rowid AS id FROM search_fts WHERE search_fts MATCH \(matchedBody)),
-              f AS (\(notes))
-            SELECT f.path, f.title, f.preview, f.mtime, f.is_pinned, f.pinned_order, lexical.id
-            FROM f LEFT JOIN lexical ON lexical.id = f.id LEFT JOIN body_hits ON body_hits.id = lexical.id
-            WHERE lexical.id IS NOT NULL OR \(titleSaysAll)
-            ORDER BY CASE WHEN f.title_key = \(titleKey) THEN 0 WHEN instr(f.title_key, \(titleKey)) = 1 THEN 1 WHEN \(titleSaysAll) THEN 2
-                \(bodyTiers) ELSE \(3 + closest.count) END,
-              CASE WHEN body_hits.id IS NOT NULL OR NOT \(titleSaysAll) THEN coalesce(lexical.rank, 0) ELSE 0 END,
-              f.is_pinned DESC, f.mtime DESC, f.path
-            LIMIT \(limit)
+            WITH named AS MATERIALIZED (
+                SELECT n.id, \(titleTier) END AS tier, (\(kept)) IS 1 AS kept
+                FROM notes n WHERE \(titleSaysAll) OR (\(kept)) IS NOT 1),
+              scored AS MATERIALIZED (
+                SELECT search_fts.rowid AS id, coalesce(named.tier, \(bodyTier)) AS tier,
+                  CASE WHEN named.tier IS NOT NULL AND bm25(search_fts, 0.0, 1.0) = 0 THEN 0 ELSE bm25(search_fts, 10.0, 1.0) END AS score
+                FROM search_fts LEFT JOIN named ON named.id = search_fts.rowid
+                WHERE search_fts MATCH \(matched) AND coalesce(named.kept, 1)),
+              best AS MATERIALIZED (
+                SELECT * FROM scored WHERE (tier, score) <= (
+                    SELECT tier, score FROM (SELECT tier, score FROM scored ORDER BY tier, score LIMIT \(limit))
+                    ORDER BY tier DESC, score DESC LIMIT 1)),
+              shown AS (
+                SELECT id, tier, score, id AS hit FROM best
+                UNION ALL SELECT id, tier, 0, 0 FROM named WHERE tier IS NOT NULL AND kept AND id NOT IN (SELECT id FROM best))
+            SELECT \(NoteSummary.columns), shown.hit FROM shown CROSS JOIN notes n ON n.id = shown.id
+            ORDER BY shown.tier, shown.score, n.is_pinned DESC, n.mtime DESC, n.path LIMIT \(limit)
             """, values) { (note: NoteSummary($0), id: $0.int(6)) }
 
-        // The words around the match. A note shows where it says them
-        // closest, and is read once.
+        // The words around the match, for the first rows alone. A note shows
+        // where it says them closest, and is read once.
         var words: [Int64: String] = [:]
         for (match, cut) in closest.map({ ("body : \($0)", true) }) + [(match, false)] {
             let left = found.prefix(Self.snippetLimit).filter { $0.id != 0 && words[$0.id] == nil }
@@ -140,13 +156,16 @@ private struct VaultSearch {
             }
             // A scalar, a multi-select entry (the stored JSON list), or a relation's [[value]].
             let escaped = value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
-            conditions.append("""
+            let holds = """
                 EXISTS (SELECT 1 FROM note_properties p WHERE p.note_path = n.path AND p.key = \(bind(property.key)) AND (
                     lower(p.value) = lower(\(bind(value)))
                     OR lower(p.value) = lower(\(bind("[[\(value)]]")))
                     OR (p.value_type = 'list' AND lower(p.value) LIKE lower(\(bind("%\"\(escaped)\"%"))) ESCAPE '\\')
                     OR lower(p.value) LIKE lower(\(bind("[[\(escaped)|%"))) ESCAPE '\\'))
-                """)
+                """
+            // A type is a tag in Kore, a `type:` line in other apps: `[type:book]` finds both.
+            let type = property.key.lowercased() == "type" ? TextRules.fold(value.trimmingCharacters(in: CharacterSet(charactersIn: "# "))) : ""
+            conditions.append(type.isEmpty ? holds : "(\(holds) OR EXISTS \(carrying(type, asMember: true)) OR EXISTS \(carrying("type/" + type, asMember: true)))")
         }
 
         let fileName = "replace(n.path_key, rtrim(n.path_key, replace(n.path_key, '/', '')), '')"
@@ -169,8 +188,8 @@ private struct VaultSearch {
 
     /// The tag itself or one nested under it: every `type/…` key sorts
     /// between `type/` and `type0`.
-    private mutating func carrying(_ tag: String) -> String {
-        "(SELECT 1 FROM tags t WHERE t.note_path = n.path AND (t.tag_key = \(bind(tag)) OR (t.tag_key >= \(bind(tag + "/")) AND t.tag_key < \(bind(tag + "0")))))"
+    private mutating func carrying(_ tag: String, asMember: Bool = false) -> String {
+        "(SELECT 1 FROM tags t WHERE t.note_path = n.path\(asMember ? " AND t.member = 1" : "") AND (t.tag_key = \(bind(tag)) OR (t.tag_key >= \(bind(tag + "/")) AND t.tag_key < \(bind(tag + "0")))))"
     }
 
     private static func note(named target: String, in db: SQLite) throws -> String? {
@@ -193,12 +212,6 @@ private struct VaultSearch {
         if terms.isEmpty { return nil }
         guard terms.contains(where: ParsedSearchQuery.isTokenizable) else { return terms.map(quoted).joined(separator: " ") }
         return terms.map { "(title : \(quoted($0))* OR body : \(quoted($0))*)" }.joined(separator: " AND ")
-    }
-
-    private static func bodyMatch(_ terms: [String]) -> String? {
-        if terms.isEmpty { return nil }
-        guard terms.contains(where: ParsedSearchQuery.isTokenizable) else { return "body : (\(terms.map(quoted).joined(separator: " ")))" }
-        return "body : (\(terms.map { quoted($0) + "*" }.joined(separator: " OR ")))"
     }
 
     /// How two words or more may stand in a note, closest first: in a row as
@@ -224,7 +237,7 @@ private struct VaultSearch {
 
     /// Thai, Japanese, Chinese, Korean and their neighbours write no spaces
     /// between words, so a title is searched anywhere in it.
-    private static func isUnsegmented(_ scalar: Unicode.Scalar) -> Bool {
+    static func isUnsegmented(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x0E00...0x0EFF, 0x1000...0x109F, 0x1100...0x11FF, 0x1780...0x17FF, 0x3005...0x3007, 0x3040...0x30FF, 0x3130...0x318F,
              0x31F0...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF66...0xFF9F, 0x20000...0x2FA1F: true
@@ -243,36 +256,46 @@ enum SearchSnippet {
     /// tag alone: the row then keeps its preview, the note's first real
     /// sentence. Matches are marked with U+0001.
     static func bodyWords(_ snippet: String, title: String) -> String? {
-        var text = Substring(snippet.trimmingCharacters(in: .whitespacesAndNewlines))
+        var text = snippet.drop(while: \.isWhitespace)
         // The body opens with the title's heading: step over its characters.
-        if !title.isEmpty, let prefix = ["# " + title, title].first(where: { plain(text).hasPrefix($0) }) {
+        let whole = plain(text)
+        if !title.isEmpty, let prefix = ["# " + title, title].first(where: whole.hasPrefix) {
             var left = prefix.count
             while left > 0, let first = text.first {
-                if first != mark { left -= 1 }
+                if first != "\u{1}" { left -= 1 }
                 text = text.dropFirst()
             }
         }
-        var kept: [Substring] = []
-        for word in text.split(whereSeparator: \.isWhitespace) {
-            guard isFiling(plain(word)) else { kept.append(word); continue }
-            if let label = kept.last, plain(label).hasSuffix(":") { kept.removeLast() }
-            while let marker = kept.last, ["-", "*", "+"].contains(plain(marker)) { kept.removeLast() }
+        var kept: [String] = [], hasMatch: [Bool] = []
+        for word in text.unicodeScalars.split(whereSeparator: isSpace).map(Substring.init) {
+            let said = plain(word)
+            guard isFiling(said) else {
+                kept.append(said)
+                hasMatch.append(word.utf8.contains(mark))
+                continue
+            }
+            if kept.last?.hasSuffix(":") == true { kept.removeLast() }
+            while let marker = kept.last, ["-", "*", "+"].contains(marker) { kept.removeLast() }
+            hasMatch.removeLast(hasMatch.count - kept.count)
         }
-        let words = kept.joined(separator: " ")
-        guard words.contains(mark) else { return nil }
-        return plain(Substring(words))
+        return hasMatch.contains(true) ? kept.joined(separator: " ") : nil
     }
 
     /// A snippet cut to open on its match, which a row one line long would
     /// otherwise push off its end. One that opens the note stays whole, for
     /// `bodyWords` to step over the title.
     static func fromMatch(_ snippet: String) -> String {
-        guard snippet.hasPrefix("…"), let start = snippet.firstIndex(of: mark) else { return snippet }
+        guard snippet.hasPrefix("…"), let start = snippet.utf8.firstIndex(of: mark) else { return snippet }
         return "…" + snippet[start...]
     }
 
-    private static let mark: Character = "\u{1}"
-    private static func plain(_ text: Substring) -> String { String(text.filter { $0 != mark }) }
+    // By byte and by scalar: a search reads a hundred snippets, and finding
+    // where each character ends took a quarter of its time.
+    private static let mark: UInt8 = 1
+    private static func plain(_ text: Substring) -> String { String(decoding: text.utf8.filter { $0 != mark }, as: UTF8.self) }
+    private static func isSpace(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.isASCII ? scalar == " " || (9...13).contains(scalar.value) : scalar.properties.isWhitespace
+    }
 
     /// A tag or a bare link, maybe followed by a comma.
     private static func isFiling(_ word: String) -> Bool {

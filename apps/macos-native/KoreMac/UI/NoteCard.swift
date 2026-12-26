@@ -247,9 +247,11 @@ private final class CardWords {
     private static let hidden = try! NSRegularExpression(pattern: #"==|(?<!\S)\^[A-Za-z0-9-]+\s*$"#)
 
     func styled(_ text: String) -> AttributedString {
-        if let hit = cache.object(forKey: text as NSString) { return hit.words }
+        // Links carry the accent's line: a new accent styles them again.
+        let key = "\(MacInks.shared.version) \(text)" as NSString
+        if let hit = cache.object(forKey: key) { return hit.words }
         let words = Self.style(text)
-        cache.setObject(Box(words), forKey: text as NSString)
+        cache.setObject(Box(words), forKey: key)
         return words
     }
 
@@ -266,6 +268,10 @@ private final class CardWords {
             markdown.replaceSubrange(whole, with: "[\(label)](\(ReplyLinks.address("card")))")
         }
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(text)
+        var out = (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(text)
+        for run in out.runs where run.link != nil {
+            out[run.range].underlineStyle = MacTokens.linkLine
+        }
+        return out
     }
 }

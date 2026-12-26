@@ -50,7 +50,7 @@ struct CollectionTimelineHeader: View {
             .padding(.leading, inset)
             .frame(width: width, height: Self.height / 2, alignment: .leading)
             .clipped()
-            .overlay(alignment: .leading) { Rectangle().fill(MacTokens.border).frame(width: 1) }
+            .decoration(alignment: .leading) { Rectangle().fill(MacTokens.border).frame(width: 1) }
     }
 
     private func tick(_ offset: Int) -> some View {

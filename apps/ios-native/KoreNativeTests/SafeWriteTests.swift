@@ -7,12 +7,12 @@ final class SafeWriteTests: XCTestCase {
     private var root: URL!
     private var vault: Vault { Vault(root: root) }
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("safe-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         VaultIndex.forget(root)
         try FileManager.default.removeItem(at: root)
     }

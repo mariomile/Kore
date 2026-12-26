@@ -31,7 +31,7 @@ import XCTest
         let styler = MacMarkdownStyler()
         styler.titleFromFirstHeading = false
         styler.imageURL = { [folder] in folder?.appendingPathComponent($0) }
-        let view = MacNoteTextView(usingTextLayoutManager: true)
+        let view = MacNoteTextView.make()
         view.frame = NSRect(x: 0, y: 0, width: 700, height: 900)
         view.isRichText = false
         view.allowsUndo = true
@@ -51,6 +51,27 @@ import XCTest
         return view
     }
 
+    /// The card of the post that says `words`, and the bottom of its last line of letters.
+    private func card(_ words: String, in view: MacNoteTextView) throws -> (frame: NSRect, letters: CGFloat) {
+        let text = view.string as NSString, at = text.range(of: words).location
+        let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
+        let place = try XCTUnwrap(content.location(content.documentRange.location, offsetBy: text.lineRange(for: NSRange(location: at, length: 0)).location))
+        let fragment = try XCTUnwrap(manager.textLayoutFragment(for: place)), line = try XCTUnwrap(fragment.ownLines.last)
+        let frame = try XCTUnwrap(PostBlock.at(at, in: text).flatMap { view.postCard($0) })
+        return (frame, fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y + line.typographicBounds.maxY)
+    }
+
+    /// A list's items stand close; a card under one keeps the room it has under words.
+    func testACardStandsAsFarUnderAListItemAsUnderWords() throws {
+        func room(_ above: String) throws -> CGFloat {
+            let view = try editor(above + "\n" + Self.ada + "\n\nBelow\n"), card = try card("First words", in: view)
+            let manager = try XCTUnwrap(view.textLayoutManager)
+            let first = try XCTUnwrap(manager.textLayoutFragment(for: manager.documentRange.location)?.ownLines.last)
+            return card.frame.minY - view.textContainerOrigin.y - first.typographicBounds.maxY
+        }
+        XCTAssertEqual(try room("- An item"), try room("Words"), accuracy: 1)
+    }
+
     private func range(_ needle: String, in view: MacNoteTextView) -> NSRange { (view.string as NSString).range(of: needle) }
 
     private func press(_ view: MacNoteTextView, at point: NSPoint, movedBy distance: CGFloat = 0) throws {
@@ -60,6 +81,35 @@ import XCTest
         }
         view.mouseDown(with: try event(.leftMouseDown, point))
         view.mouseUp(with: try event(.leftMouseUp, NSPoint(x: point.x, y: point.y + distance)))
+    }
+
+    /// Without the keyboard AppKit paints a selection grey, through the card
+    /// of a selected post. The test's window never has the keyboard.
+    func testASelectedPostHasNoHighlightWithoutTheKeyboard() throws {
+        let view = try editor(), post = try card("First words", in: view).frame
+        let inCard = NSRect(x: post.minX + MacBlock.postPad, y: post.minY + MacBlock.postPad, width: post.width - 2 * MacBlock.postPad, height: post.height - 2 * MacBlock.postPad)
+        let below = (view.string as NSString).range(of: "Below")
+        let word = try XCTUnwrap(view.window).convertFromScreen(view.firstRect(forCharacterRange: below, actualRange: nil))
+        let underBelow = view.convert(word, from: nil)
+        let plainCard = try picture(of: inCard, in: view), plainWord = try picture(of: underBelow, in: view)
+
+        let text = view.string as NSString
+        view.setSelectedRange(try XCTUnwrap(PostBlock.at(text.range(of: "First words").location, in: text)).range)
+        view.showBlockSelection([])
+        XCTAssertNotNil(view.selectedPost)
+        XCTAssertEqual(try picture(of: inCard, in: view), plainCard, "nothing shows through the card")
+
+        view.setSelectedRange(below)
+        view.showBlockSelection([])
+        XCTAssertNotEqual(try picture(of: underBelow, in: view), plainWord, "selected words show their highlight again")
+    }
+
+    private func picture(of rect: NSRect, in view: NSView) throws -> Data {
+        view.needsDisplay = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        let map = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: rect))
+        view.cacheDisplay(in: rect, to: map)
+        return try XCTUnwrap(map.tiffRepresentation)
     }
 
     /// Asked again, the text names the same posts: VoiceOver sits on one of them.
@@ -125,6 +175,35 @@ import XCTest
         XCTAssertEqual(view.post(at: NSPoint(x: card.midX, y: card.minY + 12)), post)
     }
 
+    /// X's logo, top right on the card, is a button of its own on each of two
+    /// posts in a row, and is away while Done has its place.
+    func testTheLogoIsOnEachPost() throws {
+        let view = try editor()
+        for words in ["First", "Second"] {
+            let post = try XCTUnwrap(PostBlock.at(range(words, in: view).location, in: view.string as NSString))
+            let card = try XCTUnwrap(view.postCard(post))
+            // 28 across, 16 from the card's edge, in the middle of a byline 48 tall.
+            let center = NSPoint(x: card.maxX - 30, y: card.minY + MacBlock.postPad + 24)
+            XCTAssertEqual(view.postLogo(at: center), post)
+            XCTAssertNil(view.postLogo(at: NSPoint(x: center.x - 16, y: center.y)))
+            XCTAssertNil(view.postLogo(at: NSPoint(x: center.x, y: card.maxY - 8)))
+            view.hoverLogo(at: center)
+            XCTAssertEqual(view.toolTip, "Open on X")
+            view.hoverLogo(at: nil)
+            XCTAssertNil(view.toolTip)
+            view.editWords(ofPostAt: post.range.location)
+            XCTAssertNil(view.postLogo(at: center), "Done stands there")
+            view.postWords?.finish()
+        }
+    }
+
+    /// A post saved without its day has only the handle: "Post on X" is the
+    /// words of its link, not a day.
+    func testAPostWithoutItsDay() throws {
+        let line = "- **Ada** [@ada](https://x.com/ada) [Post on X](https://x.com/ada/status/2001) [[X posts]]"
+        XCTAssertNil(MacXByline(try XCTUnwrap(EditorSyntax.xBylineParts(line)), avatar: nil).date)
+    }
+
     func testAClickBetweenPostsMakesRoom() throws {
         try clickBetweenPosts(-MacBlock.outer)
     }
@@ -165,6 +244,29 @@ import XCTest
         view.deleteBackward(nil)
         XCTAssertEqual(view.string, Self.note)
         XCTAssertEqual(view.selectedRange(), range(Self.ada, in: view))
+    }
+
+    /// Words written on the page under a post, then deleted: Backspace gets
+    /// back to the post and the note is as it was, its empty lines and its
+    /// last newline too.
+    func testWordsUnderAPostDeletedLeaveTheNoteAsItWas() throws {
+        for after in ["", "\n", "\n\n- [ ] Call the harbour\n", "\n- [ ] Call the harbour\n", "\n\n\nBelow\n"] {
+            let view = try editor("Above\n\n\(Self.ada)\(after)"), before = view.string
+            let post = try XCTUnwrap(PostBlock.at(range("Ada", in: view).location, in: before as NSString))
+            func type(_ keys: String) { for key in keys { view.insertText(String(key), replacementRange: NSRange(location: NSNotFound, length: 0)) } }
+            func backspace(_ times: Int) { for _ in 0..<times { view.doCommand(by: #selector(NSResponder.deleteBackward(_:))) } }
+            for keys in ["", "Hi there"] {
+                view.writeUnder(post)
+                type(keys)
+                backspace(keys.count + 1)
+                XCTAssertEqual(view.string, before, "\(keys.debugDescription) typed, before \(after.debugDescription)")
+                XCTAssertEqual(view.selectedRange(), post.range, "the post is selected, before \(after.debugDescription)")
+            }
+            // Typed on the selected post, the words go under it: the same.
+            type("Hi")
+            backspace(3)
+            XCTAssertEqual(view.string, before, "typed on the post, before \(after.debugDescription)")
+        }
     }
 
     func testNothingIsSelectedWhileAPostsWordsAreOpen() throws {

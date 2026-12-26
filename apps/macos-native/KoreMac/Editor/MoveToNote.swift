@@ -47,8 +47,8 @@ extension EditorSession {
     func drop(_ block: NSRange, on day: Date, copying: Bool) {
         guard let view = textView else { return }
         let words = DayMove.words(of: (view.string as NSString).substring(with: block))
-        let target = vault.naming.daily.path(for: day)
-        let seed = NoteTemplates.seed(forPath: target, dailyDate: day, vault: vault)
+        let target = tools.naming.daily.path(for: day)
+        let seed = NoteTemplates.seed(forPath: target, dailyDate: day, vault: tools)
         let session = MainActor.assumeIsolated { MacSession.current }
         guard carry(block, to: target, seed: seed, copying: copying, shaped: { DayMove.block($0, for: day) }) else {
             MainActor.assumeIsolated { session?.notify("Couldn\u{2019}t move the block to that day.", failed: true) }
@@ -77,15 +77,15 @@ extension EditorSession {
         guard let view = textView, let storage = view.textStorage else { return false }
         let text = storage.string as NSString
         let words = text.substring(with: block)
-        let links = BlockMoveLinks.moved(copying ? [] : Self.blockIds(in: words), from: path, to: target, in: vault, waiting: false)
-        let there = try? vault.read(target)
+        let links = BlockMoveLinks.moved(copying ? [] : Self.blockIds(in: words), from: path, to: target, in: tools, waiting: false)
+        let there = try? tools.read(target)
         let piece = BlockOps.landing(shaped(links.landing(words)), after: there ?? seed ?? "")
         // The target's own links to the moving lines become same-note ones first.
         if let there {
             let kept = links.receiving(there)
-            if kept != there { _ = try? vault.save(kept, to: target, base: there) }
+            if kept != there { _ = try? tools.save(kept, to: target, base: there) }
         }
-        guard let landing = try? vault.appendBlock(piece, to: target, seed: seed) else { return false }
+        guard let landing = try? tools.appendBlock(piece, to: target, seed: seed) else { return false }
         changedOnDisk(target)
         view.undoManager?.beginUndoGrouping()
         if !copying {
@@ -109,9 +109,9 @@ extension EditorSession {
         undo.registerUndo(withTarget: self) { session in
             let next: Vault.BlockLanding?
             if added {
-                next = (try? session.vault.removeBlock(landing, from: other)) == true ? landing : nil
+                next = (try? session.tools.removeBlock(landing, from: other)) == true ? landing : nil
             } else {
-                next = try? session.vault.appendBlock(landing.piece, to: other, seed: nil)
+                next = try? session.tools.appendBlock(landing.piece, to: other, seed: nil)
             }
             guard let next else {
                 let name = ((other as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -147,7 +147,7 @@ extension EditorSession {
     /// the files are read off the main thread.
     func follow(_ links: BlockMoveLinks) {
         guard !links.ids.isEmpty else { return }
-        let source = path, vault = vault
+        let source = path, vault = tools
         Task.detached(priority: .utility) {
             var changed: [String] = []
             for note in vault.linkSources(of: source) where note != source {

@@ -154,6 +154,54 @@ enum SlashCommand: Equatable {
 }
 
 extension SlashCommand {
+    /// What it writes, `today` and `now` as a note names them; nil for what
+    /// the app itself has to fetch or make first: a picture, a file, a
+    /// template, a page.
+    func pick(today: String, now: String) -> NotePick? {
+        switch self {
+        case .heading1: .marker("# ")
+        case .heading2: .marker("## ")
+        case .heading3: .marker("### ")
+        case .todo: .marker("- [ ] ")
+        case .bullet: .marker("- ")
+        case .numbered: .number
+        case .quote: .marker("> ")
+        case .link: .words("[[]]", caret: 2)
+        case .date: Self.words("[[\(today)]] ")
+        case .now: Self.words("\(now) ")
+        case .code: .block(.init(text: "```\n\n```", caret: .at(4), isApart: false))
+        // The caret on its body line, as Tauri's formatCalloutBlock.
+        case .callout(let kind): .block(.init(text: "> [!\(kind.uppercased())]\n> ", caret: .at(kind.count + 8), isApart: false))
+        case .table: .block(.init(text: "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |", caret: .selecting(NSRange(location: 2, length: 8))))
+        case .divider: .block(.init(text: "---", caret: .under))
+        case .embedLink: .block(.init(text: EmbedSyntax.urlFence, caret: .at(17), isCard: true))
+        case .embedHTML: .block(.init(text: EmbedSyntax.htmlFence, caret: .at(22), isCard: true))
+        case .collection(let tag, _): .block(.init(text: CollectionFence(selection: .tag(tag)).block, caret: .under))
+        #if os(iOS)
+        case .math: .block(.init(text: "```math\n\n```", caret: .at(8), isApart: false))
+        case .file: nil
+        #endif
+        case .page, .image, .template: nil
+        }
+    }
+
+    private static func words(_ words: String) -> NotePick { .words(words, caret: (words as NSString).length) }
+
+    /// Whether it writes words in the line, all that a table's row can take.
+    private var isInline: Bool {
+        switch self {
+        case .link, .date, .now, .image: true
+        default: false
+        }
+    }
+
+    /// The commands of `all` that `query` finds with the caret where it
+    /// stands: in a table only the ones that write in the row.
+    static func found(_ all: [SlashCommand], by query: String, at caret: Int, in text: NSString) -> [SlashCommand] {
+        let isInTable = EditorSyntax.table(text, BlockModel.line(at: caret, in: text)) != nil
+        return all.filter { $0.matches(query) && (!isInTable || $0.isInline) }
+    }
+
     /// The Solar glyph each callout kind's title shows (callouts.css).
     static let calloutIcons = [
         "note": "Pencil", "abstract": "Notes", "info": "Info", "todo": "CheckCircle", "tip": "Sym-flame", "success": "Check",
@@ -163,7 +211,8 @@ extension SlashCommand {
 
     /// The `/query` the caret is typing on its line: a slash at the line's
     /// start or after a space, then up to 24 letters and digits (one space
-    /// allowed). Its range runs from the slash to the caret.
+    /// allowed). Its range runs from the slash to the caret. Never in code or
+    /// in the properties, where a slash is only a character.
     static func query(in text: NSString, caret: Int) -> (range: NSRange, query: String)? {
         let line = text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0))
         guard caret >= line.location, caret - line.location <= 400 else { return nil }
@@ -172,7 +221,8 @@ extension SlashCommand {
         guard slash.location != NSNotFound else { return nil }
         if slash.location > 0, before.character(at: slash.location - 1) != 0x20 { return nil }
         let query = before.substring(from: slash.location + 1)
-        guard query.count <= 24, query.range(of: #"^([A-Za-z0-9]+ ?[A-Za-z0-9]*)?$"#, options: .regularExpression) != nil else { return nil }
+        guard query.count <= 24, query.range(of: #"^([A-Za-z0-9]+ ?[A-Za-z0-9]*)?$"#, options: .regularExpression) != nil,
+              !NoteLine(at: caret, in: text).isLiteral else { return nil }
         return (NSRange(location: line.location + slash.location, length: caret - line.location - slash.location), query)
     }
 }

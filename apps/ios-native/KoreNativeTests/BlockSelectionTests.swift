@@ -52,6 +52,38 @@ final class BlockSelectionTests: XCTestCase {
         EditorHarness.spin(0.05)
     }
 
+    /// Turn into on every selected block: the note, and what the sheet lights after it.
+    func testTurnIntoTheKindsOfTheMac() {
+        func turned(_ content: String, _ needles: [String], _ kinds: BlockKind..., lit: BlockKind? = nil) -> String {
+            let h = opened(content)
+            defer { h.tearDown() }
+            for needle in needles { h.coordinator.blockSelector?.select(at(h, needle)) }
+            for kind in kinds {
+                h.coordinator.blockSelector?.setKind(kind)
+                XCTAssertEqual(BlockSelectionModel.shared.state.kind, lit ?? kind, "\(kind) in \(h.text)")
+            }
+            EditorHarness.spin(0)
+            return h.text
+        }
+        let list = "First\nSecond\n\nlast"
+        XCTAssertEqual(turned(list, ["First", "Second"], .numbered), "1. First\n2. Second\n\nlast")
+        XCTAssertEqual(turned(list, ["First", "Second"], .numbered, .bullet), "- First\n- Second\n\nlast")
+        XCTAssertEqual(turned(list, ["First"], .heading(1), .heading(3)), "### First\nSecond\n\nlast")
+        XCTAssertEqual(turned(list, ["First", "Second"], .code), "```\nFirst\nSecond\n```\n\nlast")
+        XCTAssertEqual(turned(list, ["First", "Second"], .code, .text), list)
+        // Opened, the last code is a block like any other: its fence is gone from the page too,
+        // and the sheet lights what its lines are.
+        let codes = "```\nA\n```\n```\n1. b\n1. c\n```\n\nlast"
+        XCTAssertEqual(turned(codes, ["1. b"], .text, lit: .numbered), "```\nA\n```\n1. b\n1. c\n\nlast", "its lines as they are")
+        let diagram = "```Mermaid\ngraph TD\n```\n\nlast"
+        let h = opened(diagram)
+        defer { h.tearDown() }
+        h.coordinator.blockSelector?.select(at(h, "graph"))
+        XCTAssertNil(BlockSelectionModel.shared.state.kind, "a diagram is a card, not code")
+        h.coordinator.blockSelector?.setKind(.text)
+        XCTAssertEqual(h.text, diagram)
+    }
+
     /// A hold on `from`, a slide to below `to`, a let go (BlockDrag's own steps).
     private func drag(_ h: EditorHarness, from: String, to: String) -> Bool {
         guard let blocks = h.coordinator.blockDrag else { return false }
@@ -88,6 +120,93 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(shown[0].frame.minX, shown[1].frame.minX, accuracy: 0.5, "both cards share the text's inset")
         XCTAssertEqual(shown[0].frame.width, shown[1].frame.width, accuracy: 0.5, "both cards share the text's inset")
         XCTAssertEqual(shown[0].layer.cornerRadius, Tokens.radiusXl, "one rounded fill from the radius token")
+    }
+
+    /// Every item of a long note, selected: they stay so down to its end, with
+    /// cards and rings only near the screen.
+    func testManySelectedBlocksKeepTheirCardsAllTheWayDown() {
+        let h = opened("# Title\n\n" + (1...400).map { "- item \($0) with a few words" }.joined(separator: "\n"))
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        _ = h.view.becomeFirstResponder()
+        h.view.contentOffset.y = h.view.contentSize.height / 2
+        EditorHarness.spin(0.3)
+        guard let read = h.view.place()?.offset else { return XCTFail("nothing on screen") }
+        let stood = selector.top(of: read, in: h.view)
+        selector.select(read)
+        selector.selectEveryBlock()
+        EditorHarness.spin(1)
+        XCTAssertEqual(selector.top(of: read, in: h.view), stood, accuracy: 1, "what was being read stays where it was")
+        XCTAssertEqual(BlockSelectionModel.shared.state.count, 400, "every item, not the title")
+        XCTAssertFalse(h.view.isFirstResponder, "the keyboard goes")
+        for step in 0...6 {
+            let bottom = h.view.contentSize.height + h.view.adjustedContentInset.bottom - h.view.bounds.height
+            h.view.contentOffset.y = bottom * CGFloat(step) / 6
+            EditorHarness.spin(0.1)
+            XCTAssertEqual(selector.starts.count, 400, "still every item at step \(step)")
+            let shown = cards(h), screen = h.view.bounds
+            XCTAssertLessThan(shown.count, 200, "step \(step): cards only near the screen")
+            for ring in marks(h) where screen.contains(ring.frame) && ring.accessibilityLabel?.contains("item") == true {
+                let on = shown.filter { $0.frame.insetBy(dx: 0, dy: -2).contains(CGPoint(x: $0.frame.midX, y: ring.frame.midY)) }
+                XCTAssertEqual(on.count, 1, "step \(step): one card under \(ring.accessibilityLabel ?? "")")
+                XCTAssertTrue(ring.accessibilityTraits.contains(.selected), "step \(step): its ring is filled")
+            }
+        }
+        selector.clear()
+        EditorHarness.spin(0.4)
+        XCTAssertTrue(cards(h).isEmpty, "no card is left behind")
+    }
+
+    /// The screen around the editor updates while blocks are selected (the
+    /// keyboard leaves Daily's pages): the note does not take typing back.
+    func testTheNoteTakesNoTypingWhileBlocksAreSelected() {
+        let h = opened("First\n\nSecond")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "Second"))
+        h.show(backlinks: [])
+        selector.editable = true
+        EditorHarness.spin(0.1)
+        XCTAssertFalse(h.view.isEditable, "no caret while selecting")
+        selector.clear()
+        XCTAssertTrue(h.view.isEditable, "typing is back after")
+        selector.editable = false
+        selector.select(at(h, "First"))
+        selector.clear()
+        XCTAssertFalse(h.view.isEditable, "a note only read stays so after a selection")
+    }
+
+    /// Another writer adds a line above and rewrites one while blocks are
+    /// selected: the others stay selected where they are now.
+    func testBlocksStaySelectedWhenAnotherWriterChangesTheNote() {
+        let h = opened("- one\n- two\n- three\n- four")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "- two"))
+        selector.select(at(h, "- four"))
+        h.diskChange("- zero\n- one\n- two\n- three\n- four")
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(h.text, "- zero\n- one\n- two\n- three\n- four")
+        XCTAssertEqual(selector.starts, [at(h, "- two"), at(h, "- four")])
+        h.diskChange("- zero\n- one\n- two\n- three\n- five")
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(selector.starts, [at(h, "- two")], "the one rewritten leaves")
+        selector.clear()
+    }
+
+    /// Lines folded away go with everything selected, with no card of their own.
+    func testFoldedLinesHaveNoCard() {
+        let h = opened("## Closed\n\nHidden one\n\nHidden two\n\n## Open\n\nShown")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        guard let mark = h.view.textStorage.attribute(.koreFold, at: at(h, "## Closed"), effectiveRange: nil) as? FoldMark else { return XCTFail("no fold") }
+        h.coordinator.toggleFold(mark.key, in: h.view)
+        EditorHarness.spin(0.6)
+        selector.selectEveryBlock()
+        EditorHarness.spin(0.5)
+        XCTAssertEqual(selector.starts.count, 5, "the closed section comes along")
+        XCTAssertEqual(cards(h).count, 3, "a card on each row that shows")
+        selector.clear()
     }
 
     func testAStartInsideASelectedBlockIsThatBlockAndCountsOnce() {
@@ -135,6 +254,33 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertTrue(other.contains("- [x] Every change") && other.contains("- Links like"), "both blocks moved, got \(other.debugDescription)")
         XCTAssertLessThan((other as NSString).range(of: "Every").location, (other as NSString).range(of: "Links").location, "in their order")
         XCTAssertFalse(h.text.contains("Every change") || h.text.contains("Links like"), "and left this note")
+    }
+
+    // MARK: Indent
+
+    /// Several blocks go in and out together: words among them stay and an item
+    /// carries what is under it once. Items a step in puts under selected words
+    /// are in the words' block, and are blocks again once they come out.
+    func testIndentMovesEverySelectedItemTogether() {
+        let content = "Words\n\n- one\n  - under\n\nMore words\n\n1. two\n2. three\n3. four\n\nlast"
+        let h = opened(content)
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        for block in ["Words", "- one", "More", "2. three", "3. four"] { selector.select(at(h, block)) }
+        XCTAssertTrue(BlockSelectionModel.shared.state.canIndent, "there are items among them")
+        selector.indent(1)
+        let moved = "Words\n\n  - one\n    - under\n\nMore words\n\n1. two\n  1. three\n  2. four\n\nlast"
+        XCTAssertEqual(h.text, moved)
+        XCTAssertEqual(selector.starts, ["Words", "More", "  1. three", "  2. four"].map { at(h, $0) }, "the first item is the words' now")
+        selector.indent(1)
+        XCTAssertEqual(h.text, "Words\n\n    - one\n      - under\n\nMore words\n\n1. two\n    1. three\n    2. four\n\nlast", "and still moves with the rest")
+        XCTAssertTrue(BlockSelectionModel.shared.state.canOutdent)
+        selector.indent(-1)
+        XCTAssertEqual(h.text, moved)
+        selector.indent(-1)
+        XCTAssertEqual(h.text, content)
+        XCTAssertEqual(selector.starts, ["Words", "- one", "More", "2. three", "3. four"].map { at(h, $0) })
+        XCTAssertTrue(BlockSelectionModel.shared.state.canOutdent, "the item under the first can still come out")
     }
 
     // MARK: Toggling
@@ -338,13 +484,52 @@ final class BlockSelectionTests: XCTestCase {
 
     /// A callout on its own card: the selection's corners run beside the
     /// callout's, its radius plus the inset between them.
+    /// Nothing of the callout spills out of it.
     func testACalloutsCardSitsConcentricInItsSelection() {
-        let h = opened("Intro\n\n> [!note] Heads up\n> The body\n\nAfter")
+        for after in ["\n\nAfter", ""] {
+            let h = opened("Intro\n\n> [!note] Heads up\n> The body" + after)
+            defer { h.tearDown() }
+            guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+            selector.select(at(h, "> [!note]"))
+            EditorHarness.spin(0.3)
+            XCTAssertEqual(cards(h).first?.layer.cornerRadius ?? 0, Tokens.radiusMd + Tokens.space2, accuracy: 0.01, "concentric with the callout's own corners")
+            let head = caret(h, at(h, "Heads up")), body = caret(h, at(h, "The body")), frame = cards(h).first?.frame ?? .zero
+            XCTAssertLessThanOrEqual(frame.minY, head.minY - MarkdownStyler.blockMargin, "over the tint's top edge")
+            XCTAssertGreaterThanOrEqual(frame.maxY, body.maxY + MarkdownStyler.blockMargin, "and under its bottom edge")
+        }
+    }
+
+    /// Turn into: Callout goes around the block, which stays selected as one
+    /// card; Text opens it back.
+    func testTurnIntoCalloutAndBack() {
+        let h = opened("Intro\n\n- Plan\n  - one\n\nAfter")
         defer { h.tearDown() }
         guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
-        selector.select(at(h, "> [!note]"))
+        selector.select(at(h, "- Plan"))
+        selector.setKind(.callout)
         EditorHarness.spin(0.3)
-        XCTAssertEqual(cards(h).first?.layer.cornerRadius ?? 0, Tokens.radiusMd + Tokens.space2, accuracy: 0.01, "concentric with the callout's own corners")
+        XCTAssertEqual(h.text, "Intro\n\n> [!NOTE]\n> Plan\n> - one\n\nAfter")
+        XCTAssertEqual(cards(h).count, 1, "the callout is one block")
+        XCTAssertEqual(BlockSelectionModel.shared.state.kind, .callout)
+        XCTAssertNotNil(mark(h, "Callout: Plan"), "VoiceOver reads its words")
+        XCTAssertEqual((h.view.textStorage.attribute(.koreMarker, at: at(h, "> - one"), effectiveRange: nil) as? ListMarker)?.kind, .bullet, "its list keeps its bullets")
+        selector.setKind(.text)
+        XCTAssertEqual(h.text, "Intro\n\nPlan\n- one\n\nAfter")
+        XCTAssertEqual(BlockSelectionModel.shared.state.count, 2, "what it opened into stays selected")
+        selector.setKind(.callout)
+        XCTAssertEqual(h.text, "Intro\n\n> [!NOTE]\n> Plan\n> - one\n\nAfter")
+    }
+
+    /// Neighbours go in one callout, and the selection is that callout.
+    func testSelectedNeighboursShareACallout() {
+        let h = opened("- one\n- two\n\nAfter")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "- one"))
+        selector.select(at(h, "- two"))
+        selector.setKind(.callout)
+        XCTAssertEqual(h.text, "> [!NOTE]\n> - one\n> - two\n\nAfter")
+        XCTAssertEqual(BlockSelectionModel.shared.state.count, 1)
     }
 
     /// A ring fills when its block is selected and empties when it leaves.
@@ -420,6 +605,31 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertNil(word(on("three")), "blocks are selected: the hold carries them")
     }
 
+    /// A hold on a link with a note is the link's preview, every time: the
+    /// block steps aside, and neither press waits for the other in a circle.
+    func testAHeldNoteLinkIsNeverItsBlocks() throws {
+        let text = "one [[Atlas]] three [[Nowhere]]\nlast"
+        let h = EditorHarness(raw: text, selection: NSRange(location: (text as NSString).length, length: 0)) {
+            $0 == "Atlas" ? NoteSummary(path: "notes/Atlas.md", title: "Atlas", preview: "", modified: .now, folder: "notes") : nil
+        }
+        defer { h.tearDown() }
+        let blocks = try XCTUnwrap(h.coordinator.blockDrag)
+        let on = { (needle: String) in
+            let rect = self.caret(h, self.at(h, needle) + 2)
+            return CGPoint(x: rect.minX + 3, y: rect.midY)
+        }
+        XCTAssertEqual(h.coordinator.link(at: on("Atlas"), in: h.view), "Atlas", "the finger is on the link")
+        XCTAssertEqual(h.coordinator.link(at: on("Nowhere"), in: h.view), "Nowhere", "and on the one with no note")
+        XCTAssertEqual(blocks.skip?(on("Atlas")), true, "the link previews its note")
+        XCTAssertEqual(blocks.skip?(on("Nowhere")), false, "nothing to preview: the block's menu")
+        XCTAssertEqual(blocks.skip?(on("three")), false, "a word is its block's")
+        let presses = (h.view.gestureRecognizers ?? []).filter { $0 is UILongPressGestureRecognizer }
+        let press = try XCTUnwrap(presses.first { $0.delegate === blocks })
+        let hold = try XCTUnwrap(presses.first { $0.delegate === h.coordinator })
+        XCTAssertTrue(blocks.gestureRecognizer(press, shouldBeRequiredToFailBy: hold), "the link's hold waits for the block's")
+        XCTAssertFalse(h.coordinator.gestureRecognizer(hold, shouldBeRequiredToFailBy: press), "the block's never waits for the link's")
+    }
+
     /// The hold menu takes taps the moment the finger lets go, while the
     /// lifted card is still settling: the hold must not select a second time.
     func testAnActionTakenAsTheCardSettlesLeavesOnlyItsBlockSelected() {
@@ -462,6 +672,18 @@ final class BlockSelectionTests: XCTestCase {
         }
     }
 
+    /// The page went away with a block selected, and nothing said Done: the
+    /// next note's bar would show it, with no page left for Done to act on.
+    func testAPageThatGoesTakesItsSelectionAlong() {
+        let h = opened("First\n\nSecond\n")
+        defer { h.tearDown() }
+        h.coordinator.blockSelector?.select(at(h, "First"))
+        XCTAssertEqual(BlockSelectionModel.shared.state.count, 1)
+        // What SwiftUI calls when the page goes: a bare window does not unmount it in time.
+        NoteEditor.dismantleUIView(h.view, coordinator: h.coordinator)
+        XCTAssertFalse(BlockSelectionModel.shared.active, "no blocks are selected any more")
+    }
+
     /// A closed editor is released: it would otherwise stay for the app's life.
     func testAClosedEditorIsReleased() {
         weak var coordinator: AnyObject?
@@ -478,5 +700,16 @@ final class BlockSelectionTests: XCTestCase {
         while coordinator != nil || view != nil, Date() < deadline { EditorHarness.spin(0.05) }
         XCTAssertNil(coordinator, "the coordinator")
         XCTAssertNil(view, "the text view")
+    }
+}
+
+extension BlockSelector {
+    /// Selects every block under the note's title, as a drag that carried them all leaves them.
+    func selectEveryBlock() {
+        guard let view, let editor else { return }
+        let text = view.textStorage.string as NSString, top = BlockModel.firstBlock(in: text)
+        moved(to: BlockModel.blocks(in: NSRange(location: top, length: text.length - top), of: text) { line in
+            BlockModel.isBlank(text.substring(with: line)) ? nil : editor.blockRange(at: line.location)
+        }.map(\.location))
     }
 }

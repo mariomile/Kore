@@ -43,7 +43,57 @@ final class TypeEditorTests: XCTestCase {
         (try? String(contentsOfFile: vault + "/tags/person.md", encoding: .utf8)) ?? ""
     }
 
+    /// The next test finds the Person type as the vault came with it.
+    private func putPersonBackAfterwards() {
+        let note = URL(fileURLWithPath: vault + "/tags/person.md"), before = definition
+        addTeardownBlock { try before.write(to: note, atomically: true, encoding: .utf8) }
+    }
+
+    /// The Icon sheet closes with the X on the right and changes nothing;
+    /// Remove icon stands under the search, away from it, only while the
+    /// type has an icon.
+    func testTheIconSheetClosesOnTheRightAndRemovesUnderTheSearch() {
+        row("Person").tap()
+        p(1.2)
+        app.buttons["Person settings"].firstMatch.tap()
+        p(0.6)
+        app.buttons["Edit Person type"].firstMatch.tap()
+        XCTAssertTrue(id("type-icon").waitForExistence(timeout: 4))
+        id("type-icon").tap()
+        let remove = id("type-icon-remove"), search = app.textFields["Search icons"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 4), "Person has an icon to remove")
+        p(0.8)
+        shot("type-icon-set")
+        let bar = app.navigationBars["Icon"], close = bar.buttons["Close"]
+        XCTAssertFalse(bar.buttons["Remove icon"].exists, "the X is alone in the bar")
+        XCTAssertGreaterThan(close.frame.minX, bar.frame.midX, "the X is on the right")
+        XCTAssertGreaterThan(remove.frame.minY, search.frame.maxY, "Remove icon is under the search")
+        XCTAssertGreaterThanOrEqual(remove.frame.height, 44)
+
+        close.tap()
+        p(0.8)
+        id("type-icon").tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 4), "closing kept the icon")
+        remove.tap()
+        p(0.8)
+        id("type-icon").tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        XCTAssertFalse(remove.exists, "nothing left to remove")
+        p(0.8)
+        shot("type-icon-none")
+        app.navigationBars["Icon"].buttons["Close"].tap()
+        p(0.8)
+
+        let before = definition
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Discard"].firstMatch.waitForExistence(timeout: 3))
+        app.buttons["Discard"].firstMatch.tap()
+        p(1)
+        XCTAssertEqual(definition, before, "nothing written")
+    }
+
     func testAddARelationWhoseTargetListsOnlyTypes() {
+        putPersonBackAfterwards()
         XCTAssertTrue(row("Person").waitForExistence(timeout: 4))
         row("Person").tap()
         p(1.2)
@@ -108,9 +158,8 @@ final class TypeEditorTests: XCTestCase {
     /// Views: a type without saved views lists the one its page shows. One
     /// tap adds a missing layout with the property it needs, a tap on a view
     /// opens its page, a deleted one comes back, and Save writes them.
-    func testViewsAreAddedNamedAndDeleted() throws {
-        let note = URL(fileURLWithPath: vault + "/tags/person.md"), before = definition
-        addTeardownBlock { try before.write(to: note, atomically: true, encoding: .utf8) }
+    func testViewsAreAddedNamedAndDeleted() {
+        putPersonBackAfterwards()
         row("Person").tap()
         p(1.2)
         app.buttons["Person settings"].firstMatch.tap()

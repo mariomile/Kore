@@ -2,8 +2,8 @@ import AppKit
 import XCTest
 @testable import Kore_Native
 
-/// A line that is one video or audio file, or one YouTube Preview, is a card
-/// that plays in the note (Tauri's vault-media and youtube-preview plugins).
+/// A line that is one video, audio or PDF file, or one YouTube Preview, is a
+/// card in the note (Tauri's vault-media and youtube-preview plugins).
 @MainActor final class MediaEmbedTests: XCTestCase {
     private let id = "aircAruvnKk"
     private lazy var preview = "![](https://www.youtube.com/watch?v=\(id))<!-- {\"snapshot\":{\"kind\":\"youtube-video\",\"data\":{\"title\":\"Networks\",\"author_name\":\"Flow\"}}} -->"
@@ -24,7 +24,7 @@ import XCTest
     }
 
     func testAFileOnItsOwnLinePlaysInTheNote() throws {
-        let (_, storage) = styled("# Files\n\n![[clip.mp4]]\n\n![Call](assets/memo.m4a)\n\n![[gone.mp4]]\n\nSee ![[inline.mp4]] here.\n\n![[paper.pdf]]\n\n```\n![[code.mp4]]\n```\n")
+        let (_, storage) = styled("# Files\n\n![[clip.mp4]]\n\n![Call](assets/memo.m4a)\n\n![[gone.mp4]]\n\nSee ![[inline.mp4]] here.\n\n![[docs/paper.pdf|Paper]]\n\n![[gone.pdf]]\n\n```\n![[code.mp4]]\n```\n")
         guard case .media(let clip, .video, _) = try XCTUnwrap(block(storage, at: "![[clip")).kind else { return XCTFail("a video card") }
         XCTAssertEqual(clip.path, "/vault/clip.mp4")
         guard case .media(let memo, .audio, let name) = try XCTUnwrap(block(storage, at: "![Call")).kind else { return XCTFail("an audio card") }
@@ -32,7 +32,10 @@ import XCTest
         XCTAssertEqual(name, "Call", "the words its line gives it")
         XCTAssertNil(block(storage, at: "![[gone"), "a file the vault does not hold stays as typed")
         XCTAssertNil(block(storage, at: "![[inline"), "a file inside a sentence stays text")
-        XCTAssertNil(block(storage, at: "![[paper"), "a PDF does not play")
+        guard case .pdf(let paper, let embed) = try XCTUnwrap(block(storage, at: "![[docs/paper")).kind else { return XCTFail("a PDF card") }
+        XCTAssertEqual(paper.path, "/vault/docs/paper.pdf")
+        XCTAssertEqual(embed.name, "Paper")
+        XCTAssertNil(block(storage, at: "![[gone.pdf"), "nor a card for a PDF the vault does not hold")
         XCTAssertNil(block(storage, at: "![[code"), "code stays code")
     }
 

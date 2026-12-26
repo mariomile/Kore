@@ -26,14 +26,6 @@ import WebKit
             }
         }
 
-        var detail: String {
-            switch self {
-            case .duckduckgo: "Private search, the default"
-            case .google: "google.com"
-            case .bing: "bing.com"
-            }
-        }
-
         var home: String {
             switch self {
             case .duckduckgo: "https://duckduckgo.com/"
@@ -229,7 +221,7 @@ struct BrowserPage: View {
                 StripButton(icon: clipped ? "Check" : "Sym-bookmark", size: 14, help: "Clip to note: saves this page to today’s daily note") {
                     Task {
                         let saved = await browser.clip()
-                        MacSession.current?.notify(saved ? "Clipped to today’s daily note" : "Could not clip the page", failed: !saved)
+                        MacSession.current?.notify(saved ? "Clipped to today’s daily note" : "Couldn’t clip the page", failed: !saved)
                         clipped = saved
                         try? await Task.sleep(for: .seconds(1.5))
                         clipped = false
@@ -242,7 +234,7 @@ struct BrowserPage: View {
             }
             .padding(.horizontal, NotesTable.inset - MacTokens.space2)
             .padding(.trailing, 20)
-            .frame(height: 56)
+            .frame(height: MacTokens.pageBar)
             ZStack {
                 BrowserView(view: browser.webView)
                 if let problem = browser.problem {

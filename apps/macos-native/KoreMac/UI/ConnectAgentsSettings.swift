@@ -57,7 +57,6 @@ struct ConnectAgentsSettings: View {
 
     var body: some View {
         DirectionHero(from: ["Kore"], to: ["Logo-claude", "Logo-openai", "MarkGrok"])
-            .padding(.top, -MacTokens.space4)
             .padding(.bottom, MacTokens.space8)
             .task { refreshLocal() }
             .task(id: watch) { if watch.shown { await session.cloud?.watchAgents() } }
@@ -83,16 +82,14 @@ struct ConnectAgentsSettings: View {
                 }
             } else {
                 ForEach(AgentDestination.cloud) { agent in
-                    row(agent.name, "Needs Kore Cloud", mark: agent.mark) { EmptyView() }
+                    LabeledRow(agent.name, "Needs Kore Cloud", tile: { SettingsTile(icon: "Plug", image: agent.mark) }) { EmptyView() }
                 }
                 .opacity(0.5)
             }
             ForEach(MCPClients.Client.allCases.filter { !local.contains($0) }, id: \.self) { client in
                 connectRow(client.rawValue, "On this Mac", mark: client.mark, busy: busy == client, disabled: MCPClients.cliPath == nil || busy != nil) { connect(client) }
                 if let problem, problem.client == client {
-                    Text(problem.text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, MacTokens.space4).padding(.bottom, MacTokens.space2)
+                    SettingsProblem(problem.text)
                 }
             }
             if let link = session.cloud?.connectorURL {
@@ -113,55 +110,33 @@ struct ConnectAgentsSettings: View {
     // MARK: Parts
 
     private var needsCloud: some View {
-        HStack(spacing: MacTokens.space4) {
-            SettingsLabel(title: "Turn on Kore Cloud first", detail: "Claude, ChatGPT and Grok reach your notes through it. Free, in your own Cloudflare.")
-            Spacer(minLength: 0)
-            SettingsButton(title: "Set up", kind: .primary) { settingsPage = SettingsSheet.Page.sync.rawValue }
-                .accessibilityIdentifier("agents-set-up-cloud")
+        SettingsCard {
+            LabeledRow("Turn on Kore Cloud first", "Claude, ChatGPT and Grok reach your notes through it. Free, in your own Cloudflare.") {
+                SettingsButton(title: "Set up", kind: .primary) { settingsPage = SettingsSheet.Page.sync.rawValue }
+                    .accessibilityIdentifier("agents-set-up-cloud")
+            }
         }
-        .padding(MacTokens.space4)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceApp))
-        .padding(.bottom, MacTokens.space8)
+        .padding(.bottom, SettingsMetrics.sectionGap)
     }
 
     /// What keeps this Mac's agents from Kore, or from its latest notes.
     @ViewBuilder private var localNote: some View {
         if MCPClients.cliPath == nil {
-            SettingsNote("The agents on this Mac run the `kore` command, and this build of Kore has none.")
+            SettingsNote("The agents on this Mac run Kore’s command line, and this build of Kore has none.")
         } else if case .failed(let why) = AgentIndex.shared.state {
             SettingsNote("Your agents may miss this vault’s latest changes: the index they read could not be updated (\(why)). Kore tries again in a few minutes.")
         }
     }
 
-    private func row(_ name: String, _ detail: String, mark: String? = nil, icon: String = "Plug", @ViewBuilder trailing: () -> some View) -> some View {
-        HStack(spacing: MacTokens.space3) {
-            SettingsTile(icon: icon, image: mark)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
-                Text(detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-            }
-            Spacer(minLength: MacTokens.space2)
-            trailing()
-        }
-        .padding(.horizontal, MacTokens.space4)
-        .padding(.vertical, 10)
-    }
-
     private func openRow(_ name: String, _ detail: String, mark: String? = nil, icon: String = "Plug", action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            row(name, detail, mark: mark, icon: icon) {
-                KoreIcon(name: "ChevronRight", size: 14).foregroundStyle(MacTokens.textMuted)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.korePlain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("agent-\(name)")
+        SettingsLinkRow(name, detail, action: action) { SettingsTile(icon: icon, image: mark) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("agent-\(name)")
     }
 
     private func connectRow(_ name: String, _ detail: String, mark: String?, busy: Bool = false, disabled: Bool = false, action: @escaping () -> Void) -> some View {
-        row(name, detail, mark: mark) {
+        LabeledRow(name, detail, tile: { SettingsTile(icon: "Plug", image: mark) }) {
             SettingsButton(title: busy ? "Connecting…" : "Connect", disabled: disabled, action: action)
                 .accessibilityLabel("Connect \(name)")
                 .accessibilityIdentifier("connect-\(name)")

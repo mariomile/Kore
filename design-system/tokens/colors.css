@@ -127,6 +127,10 @@
      `--accent-hover` ink would drop the label under 4.5:1 (pink to 3.5:1).
      Accents with a near-black label lift instead (see the label block). */
   --accent-fill-hover: color-mix(in srgb, var(--accent-fill) 85%, #000000);
+  /* The quiet mark: a link's underline, today's ring, the column a card
+     lands in. The accent itself, until the accent is grey: there the ink is
+     the text's own, and a softer line has to say it. */
+  --accent-mark: var(--accent);
 
   /* Status. One ink per tone (text, icons, dots) and one soft wash for a
      background. Every ink holds 4.5:1 on --surface, on --surface-app and on
@@ -415,12 +419,30 @@
 
 /* ============================================================
    ACCENT COLOR OVERRIDES — data-accent on the document root.
-   `indigo` (the default) declares nothing, so each theme keeps
+   `indigo` (the web app's default) declares nothing, so each theme keeps
    its own stock accent (space stays purple). Any other id
    remaps the accent tokens in both families; the `.dark`
    compound out-specifies the theme-variant scopes above, so a
    chosen accent wins everywhere, space included.
    ============================================================ */
+
+/* Kore's own: black, white and what is in between. Its ink is the theme's
+   text, so it is warm on paper and ink; space keeps its purple. */
+:root[data-accent='gray']:not([data-theme='space']) {
+  --accent: var(--text);
+  --accent-hover: color-mix(in srgb, var(--text) 80%, var(--surface));
+  --accent-soft: color-mix(in srgb, var(--text) 13%, transparent);
+  --accent-soft-text: var(--text);
+  --accent-fill: var(--text);
+  --accent-fill-hover: color-mix(in srgb, var(--text) 85%, var(--surface));
+  --accent-mark: color-mix(in srgb, var(--text-muted) 88%, var(--text));
+  --focus-ring: var(--text);
+}
+:root.dark[data-accent='gray']:not([data-theme='space']) {
+  --accent-soft: color-mix(in srgb, var(--text) 17%, transparent);
+  --accent-mark: color-mix(in srgb, var(--text-muted) 81%, var(--text));
+  --text-on-brand: var(--surface-app);
+}
 
 :root[data-accent='purple'] {
   --accent: #9333ea;
@@ -686,7 +708,7 @@
 :root[data-accent='sky'] {
   --accent-fill-hover: var(--accent-hover);
 }
-:root.dark[data-accent]:not([data-accent='indigo']) {
+:root.dark[data-accent]:not([data-accent='indigo']):not([data-accent='gray']) {
   --accent-fill: var(--accent);
   --accent-fill-hover: var(--accent-hover);
 }

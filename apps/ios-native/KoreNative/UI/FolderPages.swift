@@ -119,6 +119,7 @@ private struct FolderPageBody<Content: View>: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done", action: done)
+                    .tint(Color(token: Tokens.controlTint))
                     .font(.kore(.row, .semibold))
                     .accessibilityIdentifier("folder-done")
             }

@@ -108,6 +108,9 @@ import XCTest
         XCTAssertEqual(SavedSearches.load(defaults), [SavedSearch(id: "s1", query: "#book is:pinned")], "a damaged entry stays out")
         XCTAssertEqual(defaults.string(forKey: QuickEntry.shortcutKey).flatMap(QuickEntryShortcut.init(stored:))?.label, "⌃⌥K")
         XCTAssertEqual(count, 5)
+        let stock = try XCTUnwrap(UserDefaults(suiteName: "kore.tests.\(UUID().uuidString)"))
+        _ = TauriSettingsImport.scalars(["accentColor": "indigo"], stock)
+        XCTAssertNil(stock.string(forKey: MacAppearance.accentKey), "Tauri stores indigo for whoever never chose")
         for (settled, hidden) in [(true, []), (false, ["library"])] as [(Bool, [String])] {
             let fresh = try XCTUnwrap(UserDefaults(suiteName: "kore.tests.\(UUID().uuidString)"))
             _ = TauriSettingsImport.scalars(["sidebarNav": ["tasks", "today"], "hiddenSidebarItems": [String](), "libraryShelfDefaulted": settled], fresh)

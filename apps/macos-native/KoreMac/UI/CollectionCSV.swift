@@ -130,7 +130,7 @@ enum CollectionCSV {
         do {
             try text(rows, properties: type.properties).write(to: url, atomically: true, encoding: .utf8)
             session.notify("Exported \(rows.count) note\(rows.count == 1 ? "" : "s") to \(url.lastPathComponent)")
-        } catch { session.notify("Could not export the table", failed: true) }
+        } catch { session.notify("Couldn’t export the table", failed: true) }
     }
 
     /// Import CSV: the open panel, then one new note per row.

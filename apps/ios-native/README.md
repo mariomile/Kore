@@ -1,4 +1,4 @@
-# Kore Native (prototype)
+# Kore for iPhone
 
 A throwaway, fully native iPhone Kore (SwiftUI shell, TextKit 2 editor) built
 to compare feel and timings with the Tauri iOS app. Not in CI; lives on its

@@ -71,7 +71,7 @@ final class NoteAboutTests: XCTestCase {
         let ask = app.buttons["ask-about-note"].firstMatch
         XCTAssertTrue(ask.waitForExistence(timeout: 3))
         ask.tap()
-        let chip = app.buttons["Remove Project Atlas"].firstMatch
+        let chip = app.buttons.matching(identifier: "chat-scope").matching(NSPredicate(format: "label CONTAINS 'Project Atlas'")).firstMatch
         let opened = chip.waitForExistence(timeout: 5)
         Thread.sleep(forTimeInterval: 0.6)
         shot("note-about-ask")

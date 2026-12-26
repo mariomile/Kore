@@ -56,10 +56,19 @@ struct CloudAccess: Codable, Equatable, Sendable {
         #endif
     }
 
+    /// Nil too when the Keychain can't be read now (an iPhone not unlocked
+    /// since it restarted): not a reason to forget the pairing.
     static var saved: CloudAccess? {
         get { demo ?? Keychain.string(account).flatMap { try? JSONDecoder().decode(CloudAccess.self, from: Data($0.utf8)) } }
-        set { if demo == nil { Keychain.setString(newValue.flatMap { try? String(decoding: JSONEncoder().encode($0), as: UTF8.self) }, account) } }
+        set { if demo == nil { Keychain.setString(newValue.flatMap { try? String(decoding: JSONEncoder().encode($0), as: UTF8.self) }, account, whileLocked: true) } }
     }
+
+    #if !os(macOS)
+    /// A key filed before 0.3.54 could be read only with the iPhone unlocked,
+    /// so a wake in the background found none. Moved over once per launch,
+    /// the first time this is read.
+    static let allowedWhileLocked = Keychain.allowWhileLocked(account)
+    #endif
 }
 
 /// One entry of the change feed; `source == nil` is a deletion.
@@ -231,10 +240,12 @@ struct CloudClient: Sendable {
     /// The mass-deletion reason the Worker sends back (`MASS_DELETION_REASON`).
     static let massDeletion = "massDeletion"
 
+    /// Nothing it fetches goes to the shared cache on disk: a photo is saved in
+    /// the vault, and notes stay out of the app's caches.
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
-        config.waitsForConnectivity = false
+        config.urlCache = nil
         return URLSession(configuration: config)
     }()
 

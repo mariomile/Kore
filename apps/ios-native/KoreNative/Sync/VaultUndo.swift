@@ -9,14 +9,16 @@ extension Vault {
     func undo(_ edits: [NoteUndo.Edit], at path: String) throws -> NoteUndo.Plan {
         struct NothingToWrite: Error {}
         var plan = NoteUndo.Plan(change: .none, stayed: 0, left: nil)
-        do {
-            try change(path) { onDisk in
-                plan = NoteUndo.plan(edits, now: onDisk)
-                guard case .write(let text) = plan.change else { throw NothingToWrite() }
-                return text
+        try writing(path) {
+            do {
+                try change(path) { onDisk in
+                    plan = NoteUndo.plan(edits, now: onDisk)
+                    guard case .write(let text) = plan.change else { throw NothingToWrite() }
+                    return text
+                }
+            } catch is NothingToWrite {
+                if plan.change == .remove { _ = try trash(path) }
             }
-        } catch is NothingToWrite {
-            if plan.change == .remove { _ = try trash(path) }
         }
         return plan
     }

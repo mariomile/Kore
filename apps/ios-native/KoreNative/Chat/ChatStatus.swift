@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// One thing the AI does while a reply is on its way.
 enum ChatNow: Equatable, Sendable {
@@ -69,19 +70,33 @@ struct ChatProgress: Equatable, Sendable {
     private var lastTool = ChatNow.thinking
     /// How many tools have begun: tells the line one it hasn't said yet.
     private(set) var begun = 0
+    /// Calls the line knows from `calling`, still to begin.
+    private var called: [String] = []
 
     mutating func take(_ event: ChatEvent) {
         switch event {
         case .reasoning, .ended: now = .thinking
         // An empty piece opens a block; its words are still to come.
         case .text(let words): if !words.isEmpty { now = .writing }
+        case .calling(let tool):
+            say(tool, notes: [])
+            called.append(tool)
         case .began(let tool, let notes):
-            now = .using(tool, notes: notes)
-            lastTool = now
-            begun += 1
-        case .again: now = .reconnecting
+            let known = called.firstIndex(of: tool).map { called.remove(at: $0) } != nil
+            // A call said while it was written is said again only by its note.
+            if known, notes.isEmpty { now = .using(tool, notes: []) } else { say(tool, notes: notes) }
+        case .again:
+            now = .reconnecting
+            // A call cut short is written anew.
+            called = []
         case .activity, .wrote, .checkpoint: break
         }
+    }
+
+    private mutating func say(_ tool: String, notes: [String]) {
+        now = .using(tool, notes: notes)
+        lastTool = now
+        begun += 1
     }
 
     /// What the line says next, having said the tools up to `said`.
@@ -104,5 +119,27 @@ extension ChatEvent {
     /// A tool call starts, with the notes its input names.
     static func began(_ tool: String, input: [String: Any]) -> ChatEvent {
         .began(tool, notes: input["paths"] as? [String] ?? (input["path"] as? String).map { [$0] } ?? [])
+    }
+}
+
+/// The words for what the AI does now, each on screen long enough to be read.
+@MainActor
+@Observable
+final class ChatPhrase {
+    private(set) var shown: ChatStatus?
+    @ObservationIgnored private var since = Date.distantPast
+    /// The tools said so far, or skipped for a newer one.
+    @ObservationIgnored private var said = 0
+
+    /// Says a tool not yet said, then what goes on now, each in its turn.
+    func follow(_ progress: ChatProgress, name: (String) -> String) async {
+        while true {
+            try? await Task.sleep(for: .seconds(ChatStatus.wait(since: since, now: Date())))
+            guard !Task.isCancelled else { return }
+            let next = progress.next(said: said).status(name: name)
+            if next != shown { (shown, since) = (next, Date()) }
+            guard said != progress.begun else { return }
+            said = progress.begun
+        }
     }
 }

@@ -9,8 +9,9 @@ extension EditorSession {
     static var all: [EditorSession] { alive.allObjects }
 
     /// The notes open in an editor that have a file, or had one when last
-    /// looked at: a new day still empty never had one.
-    static var openPaths: Set<String> { Set(all.filter(\.hasFile).map(\.place)) }
+    /// looked at: a new day still empty never had one. A file outside the
+    /// vault is none of its notes, so it never counts as gone from there.
+    static var openPaths: Set<String> { Set(all.filter { $0.hasFile && $0.outside == nil }.map(\.place)) }
 
     /// Words typed at `path`, or in the folder there, that are not on their way to disk yet.
     static func hasWords(at path: String) -> Bool { all.contains { VaultPath.holds(path, $0.place) && $0.hasWords } }

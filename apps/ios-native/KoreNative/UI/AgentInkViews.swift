@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Agent ink's faces (Tauri's agent-ink/away-card.tsx and the line mark of
 /// line-author-shading.tsx): the "While you were away" card on today's page,
-/// the mark under the lines a run wrote, and the list behind See changes.
+/// the bar an open mark brings (AgentInkMarks), and the list behind See changes.
 
 /// What agents did since you last worked, one sentence per agent, with the
 /// ways to look, to keep it all, or (for a single run) to undo it. Nothing
@@ -16,37 +16,44 @@ struct AwayCard: View {
         let away = ink.away
         if !away.isEmpty {
             let agents = away.map(\.agent).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-            VStack(alignment: .leading, spacing: Tokens.space2) {
-                HStack(spacing: Tokens.space2) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: Tokens.space3) {
                     HStack(spacing: -4) {
-                        ForEach(agents, id: \.self) { AgentTile(agent: $0.lowercased(), size: 20) }
+                        ForEach(agents, id: \.self) { agent in
+                            AgentTile(agent: agent.lowercased(), size: 24)
+                                .clipShape(Circle())
+                                // Side by side, each keeps its own edge.
+                                .decoration(Circle().stroke(Color(token: Tokens.surface), lineWidth: 1.5))
+                        }
                     }
-                    Text("While you were away · since \(Self.since(away))")
-                        .font(.inter(13))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .lineLimit(1)
-                }
-                Text(AgentInk.summary(away).joined(separator: " "))
-                    .font(.inter(15))
-                    .foregroundStyle(Color(token: Tokens.text))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(AgentInk.summary(away).joined(separator: " "))
+                            .font(.kore(.control))
+                            .foregroundStyle(Color(token: Tokens.text))
+                        Text("Since \(Self.since(away)), while you were away")
+                            .font(.kore(.secondary))
+                            .foregroundStyle(Color(token: Tokens.textSecondary))
+                    }
                     .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: Tokens.space2) {
-                    InkButton(title: "See changes", icon: "History") { seeing = true }
-                    InkButton(title: "Keep", icon: "CheckCircle") {
+                    InkButton(title: "See changes", look: .filled) { seeing = true }
+                    InkButton(title: "Keep", look: .quiet) {
                         Haptics.selection()
                         withAnimation(.koreSnappy) { ink.keep(away.map(\.id)) }
                     }
                     if away.count == 1 {
-                        InkButton(title: "Undo", icon: "Undo") {
+                        InkButton(title: "Undo", look: .quiet) {
                             withAnimation(.koreSnappy) { ink.undo(away, in: store.vault).announce() }
                         }
                     }
                 }
-                .padding(.top, Tokens.space1)
+                // The buttons' 44 targets reach into the card's inset.
+                .padding(.vertical, -4)
             }
             .padding(Tokens.space4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(token: Tokens.surfaceHover), in: RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
+            .background(Color(token: Tokens.surface), in: RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
             .padding(.horizontal, Tokens.space4)
             .padding(.bottom, Tokens.space5)
             .accessibilityElement(children: .contain)
@@ -73,75 +80,110 @@ extension InkUndo {
     }
 }
 
-/// A small pill on agent ink: the label and its icon, a 44 pt target.
+/// A small pill on agent ink, a 44 pt target: `line` under a line of the
+/// note; on the away card `filled` is the one to look at first and `quiet`
+/// only its words.
 struct InkButton: View {
+    enum Look {
+        /// Under a line of the note; the one to look at first on a card; the others there.
+        case line, filled, quiet
+
+        var font: Font { self == .line ? .inter(14, .medium) : .kore(.control) }
+        var inset: CGFloat { self == .line ? Tokens.space3 : Tokens.space4 }
+        var height: CGFloat { self == .line ? 32 : 36 }
+    }
     let title: String
-    var icon: String?
+    var look = Look.line
     var selected = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon { KoreIcon(name: icon, size: 16) }
-                Text(title).font(.inter(14, .medium))
-            }
-            .foregroundStyle(Color(token: Tokens.text))
-            .padding(.horizontal, Tokens.space3)
-            .frame(height: 32)
-            .background(Color(token: selected ? Tokens.surfaceActive : Tokens.surface), in: Capsule())
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            Text(title)
+                .font(look.font)
+                .foregroundStyle(Color(token: look == .quiet ? Tokens.textSecondary : Tokens.text))
+                .padding(.horizontal, look.inset)
+                .frame(height: look.height)
+                .background(Color(token: fill), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityIdentifier("ink-\(title.lowercased().replacingOccurrences(of: " ", with: "-"))")
     }
+
+    private var fill: UIColor {
+        switch look {
+        case .line, .filled: selected ? Tokens.surfaceActive : Tokens.surfaceHover
+        case .quiet: .clear
+        }
+    }
 }
 
-/// The mark under the lines an agent run wrote in a note: who and when, and
-/// Keep, Undo, Why. Why swaps the byline for the run's reasons.
-struct InkMark: View {
-    let run: AgentRun
-    var onKeep: () -> Void
-    var onUndo: () -> Void
-    @State private var why = false
+/// What an open mark says and does, at the page's foot: who and when, Keep and
+/// Undo while its runs can still go back, and Why, which shows the reasons.
+struct AgentInkBar: View {
+    let open: OpenInk
+    @Environment(\.tabBarClearance) private var tabBarClearance
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var reading = false
 
     var body: some View {
-        HStack(spacing: Tokens.space2) {
-            AgentTile(agent: run.agent.lowercased(), size: 22)
-            Group {
-                if why, !run.why.isEmpty {
-                    Text("\u{201C}\(run.why.joined(separator: " · "))\u{201D}")
-                } else {
-                    Text("\(run.agent) · \(DatePrefs.time(Date(timeIntervalSince1970: Double(run.endMs) / 1000)))")
-                }
+        let block = open.block, why = block.why
+        VStack(alignment: .leading, spacing: 0) {
+            // The buttons go under the name where they do not fit beside it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Tokens.space3) { who(block).frame(maxWidth: .infinity, alignment: .leading); actions(block, why: why) }
+                VStack(alignment: .leading, spacing: 0) { who(block).padding(.top, Tokens.space2); actions(block, why: why) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.inter(13))
-            .foregroundStyle(Color(token: Tokens.textMuted))
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
-            .layoutPriority(1)
-            // The reason takes the room Keep and Undo leave while it shows.
-            if !why {
-                InkButton(title: "Keep", action: onKeep).fixedSize()
-                InkButton(title: "Undo", action: onUndo).fixedSize()
-            }
-            if !run.why.isEmpty {
-                InkButton(title: "Why", selected: why) {
-                    Haptics.selection()
-                    withAnimation(.koreSnappy) { why.toggle() }
-                }
-                .fixedSize()
+            .frame(minHeight: 44)
+            if reading, let why {
+                Text("\u{201C}\(why)\u{201D}")
+                    .font(.inter(15))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.trailing, Tokens.space2)
+                    .padding(.bottom, Tokens.space2)
+                    .transition(.opacity)
             }
         }
-        .padding(.leading, 5)
-        .padding(.trailing, Tokens.space1)
-        .frame(minHeight: 36)
-        .background(Color(token: Tokens.surfaceHover), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        // The room is the line's width: the mark hugs its words from the left.
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, Tokens.space4)
+        .padding(.trailing, Tokens.space2)
+        .padding(.vertical, Tokens.space1)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("agent-ink-mark")
+        .accessibilityIdentifier("agent-ink-bar")
+        .padding(.horizontal, Tokens.space4)
+        .padding(.bottom, Tokens.space3 + tabBarClearance)
+        .transition(reduceMotion ? .opacity : .offset(y: Tokens.space6).combined(with: .opacity))
+    }
+
+    private func who(_ block: AgentBlock) -> some View {
+        HStack(spacing: Tokens.space2) {
+            AgentGlyph(agent: block.agent.lowercased(), size: 16, ink: Tokens.textSecondary)
+            Text(block.who())
+                .font(.inter(15))
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .lineLimit(1)
+                .accessibilityIdentifier("agent-ink-who")
+        }
+    }
+
+    private func actions(_ block: AgentBlock, why: String?) -> some View {
+        HStack(spacing: Tokens.space2) {
+            if !block.runIds.isEmpty {
+                InkButton(title: "Keep", action: open.keep)
+                InkButton(title: "Undo", action: open.undo)
+            }
+            if why != nil {
+                InkButton(title: "Why", selected: reading) {
+                    Haptics.selection()
+                    withAnimation(.koreSnappy) { reading.toggle() }
+                }
+            }
+        }
+        .fixedSize()
     }
 }
 
@@ -194,12 +236,14 @@ struct InkChanges: View {
                         }
                         .textCase(nil)
                     }
+                    .listRowBackground(Color(token: Tokens.surface))
                 }
             }
+            .koreList()
             .navigationTitle("Changes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Color(token: Tokens.controlTint)) }
             }
         }
         .presentationDetents([.medium, .large])

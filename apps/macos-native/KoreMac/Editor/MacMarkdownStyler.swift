@@ -82,6 +82,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The columns of the table styled last, kept from one pass to the next:
     /// a long table styles over many, and each would measure all of it.
     private var tables = EditorSyntax.TableLayout()
+    /// The room of the wrapped table rows being styled, as they were before.
+    private var rowRooms: [Int: TableRowRoom] = [:]
     private var tablePage: EditorSyntax.TablePage {
         EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [body, marks] in
             Self.cellWidth($0, header: $1, body: body, commentsShow: marks == .show)
@@ -819,6 +821,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = s.string as NSString
         guard text.length > 0 else { return }
         let whole = text.paragraphRange(for: NSRange(location: min(range.location, text.length), length: min(range.length, text.length - min(range.location, text.length))))
+        rowRooms = TableRowRoom.kept(in: whole, of: s, key: .macTable, column: columnWidth, textSize: Self.bodySize) { ($0 as? MacTableRow)?.room }
         s.setAttributes(baseAttributes, range: whole)
         s.removeAttribute(.macMarker, range: whole)
         xWalks = LazyWalks()
@@ -898,7 +901,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: at(NSRange(location: $0, length: 1))) } }
         // Wrapped cells are drawn over a folded line, where the caret would have
         // no height: its row lies as text, whatever the syntax setting.
-        guard !active, !table.edges.isEmpty, !(table.wraps && editingLine) else { muted(); return }
+        guard !active, !table.edges.isEmpty, !(table.wraps && editingLine) else { muted(); keepRoom(s, content, line, table, style: p); return }
         if table.wraps { wrapCells(s, text, content, line, table, cells); return }
         // The columns fit the line to the point, and hidden marks still take a
         // hair each: after an empty last column they would wrap to a row of
@@ -933,6 +936,17 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// The caret's row in a table that wraps is no lower than its cells were:
+    /// the rows under it stay where they are.
+    private func keepRoom(_ s: NSTextStorage, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, style p: NSMutableParagraphStyle) {
+        guard let room = rowRooms[line.location], table.wraps || table.edges.isEmpty else { return }
+        let markdown = NSMutableAttributedString(attributedString: s.attributedSubstring(from: content))
+        markdown.removeAttribute(.macTable, range: NSRange(location: 0, length: markdown.length))
+        p.paragraphSpacing = table.below + TableCells.spare(in: room, under: markdown, style: p)
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, room: room), range: line)
+    }
+
     /// A row whose words wrap inside their columns: each cell taken as it is
     /// styled, the line itself folded away under the room they need
     /// (`TableCells`, the iPhone's too).
@@ -960,7 +974,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         folded.paragraphSpacingBefore = table.above + row.height
         folded.paragraphSpacing = table.below
         s.addAttribute(.paragraphStyle, value: folded, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, cells: row), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, cells: row,
+                                                     room: TableRowRoom(height: row.height, column: columnWidth, textSize: Self.bodySize)), range: line)
     }
 
     /// A cell's width as it reads: its Markdown syntax left out.
@@ -1983,7 +1998,11 @@ final class MacTableRow: NSObject {
     let last: Bool
     /// The row's words, when they wrap inside their columns.
     let cells: TableCells?
-    init(first: Bool, last: Bool, cells: TableCells? = nil) { self.first = first; self.last = last; self.cells = cells }
+    /// The room those words take, or took before the caret came to the row.
+    let room: TableRowRoom?
+    init(first: Bool, last: Bool, cells: TableCells? = nil, room: TableRowRoom? = nil) {
+        self.first = first; self.last = last; self.cells = cells; self.room = room
+    }
 }
 
 final class MacBlock: NSObject {

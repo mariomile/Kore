@@ -100,6 +100,8 @@ struct NoteListScreen: View {
     @State private var typeSearching = false
     @State private var typeQuery = ""
     @FocusState private var typeSearchFocused: Bool
+    /// The last answer to the search field; nil until the first one.
+    @State private var found: FoundNotes?
     /// Notes close in meaning to the query that the words alone missed.
     @State private var related: [NoteSummary] = []
     @FocusState private var searchFocused: Bool
@@ -297,9 +299,19 @@ struct NoteListScreen: View {
         .navigationTitle(pageTitle)
         .modifier(NotesDestinations(active: isRoot, path: $path, zoom: zoom))
         .quickLookPreview($preview)
-        .onChange(of: SearchKey(query: query, chips: chipFilters)) { _, key in store.search(searchText(key.query), chips: key.chips) }
-        // Until the first read ends a search finds what is read so far.
-        .onChange(of: store.loaded) { store.search(searchText(query), chips: chipFilters) }
+        // A new keystroke stops the query in flight inside SQLite, so queries
+        // never queue up. Asked again once the first read ends: until then it
+        // finds what is read so far.
+        .task(id: Asked(words: searched, chips: chipFilters, isReading: !store.loaded)) {
+            store.cancelSearch()
+            let words = searched
+            guard !words.isEmpty else { found = nil; return }
+            Perf.shared.begin("search")
+            await store.lookup(words, chips: chipFilters) { notes in
+                found = FoundNotes(words: words, notes: notes)
+                Perf.shared.end("search")
+            }
+        }
         .onAppear {
             guard !placed else { return }
             placed = true
@@ -971,7 +983,7 @@ struct NoteListScreen: View {
         case .title: sort.ascending ? .title : .titleDescending
         case .opened: nil
         }
-        let merges = searching ? nil : order
+        let merges = answer == nil ? order : nil
         return cardsOnce(CardsKey(notes: notes, files: files, order: merges)) {
             guard let merges else { return notes.map(CardItem.note) + files.map(CardItem.file) }
             return CardItem.merged(notes, files, by: merges, pinnedOnTop: true)
@@ -987,9 +999,9 @@ struct NoteListScreen: View {
     /// run under a search or any other sort.
     private func rows(_ items: [CardItem], notes: [NoteSummary]) -> some View {
         // Two notes with one name read the same: their folder tells them apart.
-        let hints = hintsOnce(notes) { NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) }) }, words = SearchHelp.words(query)
+        let hints = hintsOnce(notes) { NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) }) }, words = SearchHelp.words(answer?.words ?? "")
         return LazyVStack(alignment: .leading, spacing: 0) {
-            if searching || sort.field != .updated {
+            if answer != nil || sort.field != .updated {
                 ForEach(items) { row($0, hints: hints, words: words) }
             } else {
                 let groups = groupsOnce(GroupsKey(items: items, day: Calendar.current.startOfDay(for: .now))) {
@@ -1028,11 +1040,11 @@ struct NoteListScreen: View {
         if file.kind == .canvas || file.kind == .base { go(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
     }
 
-    /// Close in meaning and not already among the matches, whichever of the
-    /// two searches answered first.
+    /// Close in meaning and not already among the matches; they join the
+    /// matches, never the rows still waiting for them.
     private var relatedShown: [NoteSummary] {
-        guard !related.isEmpty else { return [] }
-        let found = Set((store.searchResults ?? []).map(\.path))
+        guard !related.isEmpty, let answer else { return [] }
+        let found = Set(answer.notes.map(\.path))
         return Array(related.filter { !found.contains($0.path) }.prefix(6))
     }
 
@@ -1095,7 +1107,12 @@ struct NoteListScreen: View {
 
     // MARK: Data
 
-    private var searching: Bool { !searchText(query).trimmingCharacters(in: .whitespaces).isEmpty }
+    /// The words the index is asked for.
+    private var searched: String { searchText(query).trimmingCharacters(in: .whitespaces) }
+    private var searching: Bool { !searched.isEmpty }
+    /// The answer the list shows; nil while it lists everything: no search,
+    /// or the first letter still waiting for its answer.
+    private var answer: FoundNotes? { searching ? found : nil }
 
     /// A folder page lists its files with its notes; All notes, only notes.
     private var defaultShow: Show { folder == nil ? .notes : .both }
@@ -1155,7 +1172,7 @@ struct NoteListScreen: View {
 
     /// What `listed` reads.
     private struct ShownKey: Equatable {
-        let notes: Int, found: [NoteSummary]?, searching: Bool
+        let notes: Int, answer: FoundNotes?
         let folder: String?, below: Bool, show: Show, ofType: String?
         let types: [String: [String]]?, known: [NoteType]?
         let tagged, withProperty, linked, linkedFrom: Set<String>?
@@ -1164,7 +1181,7 @@ struct NoteListScreen: View {
 
     private var shown: [NoteSummary] {
         let key = ShownKey(
-            notes: store.notesVersion, found: searching ? store.searchResults : nil, searching: searching,
+            notes: store.notesVersion, answer: answer,
             folder: folder, below: includeSubfolders.wrappedValue, show: show ?? defaultShow, ofType: ofType,
             types: ofType == nil ? nil : store.noteTags, known: ofType == nil ? nil : store.types,
             tagged: tagged, withProperty: withProperty, linked: linked, linkedFrom: linkedFrom,
@@ -1174,11 +1191,11 @@ struct NoteListScreen: View {
 
     private var listed: [NoteSummary] {
         guard !(show ?? defaultShow).onlyFiles else { return [] }
-        var notes = searching ? (store.searchResults ?? []) : folder == nil ? store.notes : Array(store.filed)
+        var notes = answer?.notes ?? (folder == nil ? store.notes : Array(store.filed))
         // A folder page lists its own notes, and its subfolders' only when
         // its settings say so; search looks through the folder and below.
         if let folder {
-            let below = searching || (!folder.isEmpty && includeSubfolders.wrappedValue)
+            let below = answer != nil || (!folder.isEmpty && includeSubfolders.wrappedValue)
             notes = notes.filter { below ? folder.isEmpty || $0.folder == folder || $0.folder.hasPrefix(folder + "/") : $0.folder == folder }
         }
         if let ofType { notes = notes.filter { ofType.isEmpty ? store.types(of: $0.path).isEmpty : store.isMember($0.path, of: ofType) } }
@@ -1188,7 +1205,7 @@ struct NoteListScreen: View {
         if let linkedFrom { notes = notes.filter { linkedFrom.contains($0.path) } }
         if let updated { notes = notes.filter { updated.contains($0.modified) } }
         // Search keeps the index's ranking; the list follows the sort, pinned notes on top.
-        if !searching {
+        if answer == nil {
             switch sort.field {
             case .updated:
                 // The notes come newest first; a folder's days follow its notes.
@@ -1213,7 +1230,8 @@ struct NoteListScreen: View {
     /// Files for the Show filter, or the folder page's own files.
     private var filesShown: [VaultFile] {
         guard !home || folder != nil, typeKey == nil, !filtersNotes, (show ?? defaultShow).withFiles else { return [] }
-        let typed = query.trimmingCharacters(in: .whitespaces)
+        // The files narrow with the notes, as each answer lands.
+        let typed = searching ? answer?.words ?? "" : query.trimmingCharacters(in: .whitespaces)
         let key = FilesKey(files: files, folder: folder, show: show ?? defaultShow, typed: typed, updated: updated, sort: sort,
                            opens: sort.field == .opened ? store.opens : nil)
         return filesOnce(key) { listedFiles(typed) }
@@ -1264,12 +1282,12 @@ struct NoteListScreen: View {
         let typed = query.trimmingCharacters(in: .whitespaces)
         // While a first read runs, a miss only means "not read yet" (Tauri #975).
         let reading = store.firstReadShown
-        guard store.loaded || (reading != nil && !typed.isEmpty), typeKey == nil, !(home && folder == nil && !searching), segment == .notes || folder != nil else { return nil }
+        guard store.loaded || (reading != nil && answer != nil), typeKey == nil, !(home && folder == nil && !searching), segment == .notes || folder != nil else { return nil }
         if let folder, store.type(homedIn: folder) != nil { return nil }
         guard notes.isEmpty, files.isEmpty else { return nil }
-        if !typed.isEmpty {
+        if answer != nil {
             // No word matches, but notes close in meaning: those show instead.
-            guard store.searchResults != nil, relatedShown.isEmpty else { return nil }
+            guard relatedShown.isEmpty else { return nil }
             return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))
@@ -1289,6 +1307,7 @@ struct NoteListScreen: View {
 }
 
 private struct SearchKey: Equatable { let query: String; let chips: SearchFilters }
+private struct Asked: Equatable { let words: String; let chips: SearchFilters; let isReading: Bool }
 private struct FileReload: Equatable { let revision: Int; let wanted: Bool }
 
 /// Kore's list/cards switch (mobile/layout-toggle.tsx): an icon-only

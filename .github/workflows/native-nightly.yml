@@ -1,7 +1,7 @@
 # The Native runs too long for the day: the Mac bench with its frame budgets,
 # and every iPhone suite and flow in light and dark. Lives on master because
 # GitHub schedules nothing from another branch; the runs themselves happen on
-# the owner branches.
+# the Native owner branch.
 name: Native nightly
 
 on:

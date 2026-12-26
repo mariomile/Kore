@@ -134,10 +134,10 @@ invisible to it.
 
 ## Build from source
 
-The Mac and iPhone apps need Xcode 27. They are not on `master` yet, and each
-has its own instructions:
+The Mac and iPhone apps need Xcode 27. They are on their own branch, not on `master`
+yet, and each has its own instructions:
 
-- [Kore for Mac](https://github.com/mariomile/Kore/tree/claude/project-thread-95ndvb/apps/macos-native)
+- [Kore for Mac](https://github.com/mariomile/Kore/tree/claude/project-thread-8mb9ds/apps/macos-native)
 - [Kore for iPhone](https://github.com/mariomile/Kore/tree/claude/project-thread-8mb9ds/apps/ios-native)
 
 `master` holds the older Tauri app, Kore Cloud and the `kore` command. You need

@@ -11,6 +11,9 @@ on:
       parts:
         description: '[mac], [iphone], or both'
         default: '[mac] [iphone]'
+      mac:
+        description: The release tag of the published Mac app
+        required: true
       iphone:
         description: The commit of the released iPhone app
         required: true
@@ -23,8 +26,9 @@ concurrency:
 permissions:
   contents: read
 env:
-  # On a push: iPhone 0.3.52, as uploaded.
-  IPHONE_REF: ${{ inputs.iphone || '957b3d800ef6ed3661079c7b51130b88cd9e0c76' }}
+  # On a push: Mac 0.2.55 and iPhone 0.3.54. A newer release may be held back.
+  MAC_TAG: ${{ inputs.mac || 'native-mac-v0.2.55-202612252254' }}
+  IPHONE_REF: ${{ inputs.iphone || '004d32e9589261ee7dd4a1091e2de9eab118064e' }}
   PARTS: ${{ inputs.parts || github.event.head_commit.message }}
 jobs:
   shots:
@@ -42,14 +46,13 @@ jobs:
           echo "TZ=$zone" >> "$GITHUB_ENV"
           python3 -m venv venv && venv/bin/pip -q install pillow numpy
           TZ=$zone date; TZ=$zone venv/bin/python scripts/site-shots/make-vault.py "$HOME/Studio Notes"
-      - name: Mac pictures (the newest release)
+      - name: Mac pictures (a published release)
         if: contains(env.PARTS, '[mac]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh api 'repos/mariomile/Kore/releases?per_page=100' --jq '[.[].tag_name | select(startswith("native-mac-v"))] | sort_by(split("-") | last) | last')
-          echo "$tag"
-          gh release download "$tag" -R mariomile/Kore -p '*.dmg' -O kore.dmg
+          echo "$MAC_TAG"
+          gh release download "$MAC_TAG" -R mariomile/Kore -p '*.dmg' -O kore.dmg
           hdiutil attach -nobrowse -mountpoint /tmp/kore kore.dmg > /dev/null
           cp -R "/tmp/kore/Kore Native.app" .
           scripts/site-shots/mac.sh "$PWD/Kore Native.app" "$HOME/Studio Notes"

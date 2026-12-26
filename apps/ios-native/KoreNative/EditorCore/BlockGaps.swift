@@ -206,7 +206,7 @@ enum BlockGaps {
     private static let ownBlock = #"^(?:#{1,6}[ \t]|>|```|~~~|(?:[-*+]|1[.)])[ \t]+\S|([*_])(?:[ \t]*\1){2,}$)"#
 
     /// How many plain lines down an item still counts as theirs, as the
-    /// editors draw it (`MarkdownStyler.lazyDepth`).
+    /// editors draw it (`MarkdownStyler.lazyItem`).
     private static let lazyReach = 30
 
     /// The space that makes an item of what the line starts with (`-`, `1.`,
@@ -319,6 +319,24 @@ enum BlockGaps {
         [line, text.lineRange(for: NSRange(location: next, length: 0))].allSatisfy {
             BlockModel.isItem(text.substring(with: $0))
         }
+    }
+
+    // MARK: Written over whole lines
+
+    /// The break words need over them in place of the block on `line`, which
+    /// kept itself apart from an item, a quote or a table right above it.
+    static func breakOver(_ typed: String, inPlaceOf line: NSRange, in text: NSString) -> String {
+        !isWords(line, in: text) && BlockModel.fenceMark(typed) == nil && isTakenIn(typed, under: line, in: text) ? "\n" : ""
+    }
+
+    /// The break `typed` needs under it in place of the block that ends with
+    /// `last`, when that one took nothing in, `typed` does and the line under
+    /// it runs on.
+    static func breakUnder(_ typed: String, inPlaceOf last: NoteLine, in text: NSString) -> String {
+        let note = typed as NSString, end = NoteLine(at: note.length, in: note)
+        guard end.heading == nil, !EditorSyntax.isRule(note.substring(with: end.range)),
+              !BlockModel.fences(in: note).contains(where: { BlockModel.holds($0, end.range, in: note) }) else { return "" }
+        return last.item == nil && !isWords(last.range, in: text) && below(last.range, in: text) == .block && takesIn(NSMaxRange(last.range), in: text) ? "\n" : ""
     }
 
     // MARK: Blocks taken out

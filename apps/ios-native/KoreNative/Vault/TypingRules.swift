@@ -102,8 +102,9 @@ enum TypingRules {
     /// Several lines pasted at `caret` on the list item `line` (Meowdown's
     /// plainTextToSlice): plain lines stay in that item, each indented to
     /// its text; list lines keep their nesting under the item's indent, in
-    /// place of an empty item (`replacesItem`). Nil when `line` is no list
-    /// item or the paste is one line.
+    /// place of an empty item (`replacesItem`). A line copied whole, its end
+    /// with it, doesn't break the item's words in two. Nil when `line` is no
+    /// list item or the paste has no line end.
     static func pasteInItem(_ pasted: String, line: String, caret: Int) -> (text: String, replacesItem: Bool)? {
         let ns = line as NSString
         // Before the item's text (its marker is hidden there) the paste is a plain one.
@@ -112,7 +113,7 @@ enum TypingRules {
         var lines = pasted.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         while lines.count > 1, isBlank(lines[lines.count - 1]) { lines.removeLast() }
         while lines.count > 1, isBlank(lines[0]) { lines.removeFirst() }
-        guard lines.count > 1 else { return nil }
+        guard pasted.contains(where: \.isNewline), !isBlank(lines[0]) else { return nil }
         let indent = ns.substring(with: item.range(at: 1))
         let indented = { (by: String, l: String) in isBlank(l) ? "" : by + l }
         let isListLine = { (l: String) in listLine.firstMatch(in: l, range: NSRange(location: 0, length: (l as NSString).length)) != nil }

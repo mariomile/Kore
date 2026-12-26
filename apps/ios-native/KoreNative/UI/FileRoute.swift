@@ -10,8 +10,6 @@ enum FileRoute: Hashable {
     case canvases
     /// Notes Kore Cloud keeps after they were deleted anywhere.
     case recentlyDeleted
-    /// The Graph around a note.
-    case graph(String)
     /// A file opened from Files or another app, where it is.
     case outside(OutsideGrant)
 
@@ -35,7 +33,6 @@ enum FileRoute: Hashable {
         case .base(let path, let view): BaseScreen(path: path, view: view)
         case .canvases: CanvasesScreen()
         case .recentlyDeleted: RecentlyDeletedScreen()
-        case .graph(let path): NearGraphScreen(path: path)
         case .outside(let grant): OutsideScreen(grant: grant)
         }
     }

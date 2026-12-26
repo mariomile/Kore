@@ -509,7 +509,9 @@ struct KoreNativeApp: App {
 
     /// Search by meaning: embeds new and changed notes in the background.
     private func indexMeanings() {
-        Task(priority: .utility) { await store.readForMeaning() }
+        let notes = store.notes, root = store.vault.root
+        // Tauri's semantic.excludeFolders stays out, as on the Mac.
+        Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
     }
 
     private func fillSourceNotes() {

@@ -77,10 +77,17 @@ struct Bench {
         // `-KoreBenchFocus YES`: only the key actions and the media note
         // (backlinks), for ci/ab-compare.mjs's runs of two builds side by side.
         // `-KoreBenchFocus store`: only the saves, the searches and a sync.
-        if UserDefaults.standard.string(forKey: "KoreBenchFocus") == "store" { return await storeWork(profiled: true) }
+        // `-KoreBenchFocus hub`: only the note 150 others link to (with
+        // `-KoreBenchProfile YES`, where its time goes too).
+        switch UserDefaults.standard.string(forKey: "KoreBenchFocus") {
+        case "store": return await storeWork(profiled: true)
+        case "hub": return await hub(profiled: UserDefaults.standard.bool(forKey: "KoreBenchProfile"))
+        default: break
+        }
         if UserDefaults.standard.bool(forKey: "KoreBenchFocus") {
             await actions()
             await media()
+            await hub()
             return
         }
         // `-KoreBenchProfile YES`: only where the slow actions spend their time.
@@ -140,6 +147,7 @@ struct Bench {
         await settingsScroll()
         await actions()
         await media()
+        await hub()
         await storeWork()
         // After the numbers (a sample pauses the app): where the main
         // thread's time goes after a save and in the list scroll.
@@ -592,11 +600,10 @@ struct Bench {
     }
 
     /// Notes heavy with pictures (ci/seed-media.py, shaped like Mario's
-    /// saved X posts): a day of posts with 8 to 11 pictures each, and a note
-    /// 150 posts link to, its backlinks folded then opened. Each open, the
-    /// longest main-thread turn while its pictures arrive, and the scroll.
+    /// saved X posts): a day of posts with 8 to 11 pictures each. Each open,
+    /// the longest main-thread turn while its pictures arrive, and the scroll.
     private mutating func media() async {
-        let day = "Media/X day.md", hub = "Media/X posts.md"
+        let day = "Media/X day.md"
         guard FileManager.default.fileExists(atPath: store.vault.url(for: day).path) else { return }
         let away = Self.markdown(in: store.vault.root).first { $0.path.hasPrefix("Knowledge/") }?.path ?? day
         for _ in 0..<3 {
@@ -611,6 +618,25 @@ struct Bench {
             let sampler = Self.startSample(seconds: 4)
             await scrollPasses(scroll, metric: "mediaNoteScrollFrame", step: 120, turn: true)
             Self.printMain(await Self.finish(sampler), label: "media note scroll")
+        }
+    }
+
+    /// A note 150 posts link to: its open, its backlinks folded then opened,
+    /// the scroll over them and the keys above them. `profiled` also prints
+    /// where the scroll, the keys and the rest after them spend their time.
+    private mutating func hub(profiled: Bool = false) async {
+        let hub = "Media/X posts.md"
+        guard FileManager.default.fileExists(atPath: store.vault.url(for: hub).path) else { return }
+        let away = Self.markdown(in: store.vault.root).first { $0.path.hasPrefix("Knowledge/") }?.path ?? hub
+        // Attaching the sampler holds the process for a moment: it goes first.
+        func start(_ seconds: Int) async -> (Process, URL)? {
+            guard profiled else { return nil }
+            let sampler = Self.startSample(seconds: seconds)
+            try? await Task.sleep(for: .milliseconds(800))
+            return sampler
+        }
+        func finish(_ sampler: (Process, URL)?, _ label: String) async {
+            if let sampler { Self.printMain(await Self.finish(sampler), label: label, minimum: 10) }
         }
         session.backlinksOpen = false
         for _ in 0..<3 {
@@ -648,12 +674,15 @@ struct Bench {
         }
         Self.printMain(await Self.finish(sampler), label: "backlinks expand")
         if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {
+            let scrolled = await start(6)
             await scrollPasses(scroll, metric: "backlinkHubScrollFrame", step: 120, turn: true)
+            await finish(scrolled, "hub scroll")
             let typed = "abc"
             window.makeFirstResponder(text)
             text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
             var keys: [Double] = []
             let updates = EditorUpdates.count
+            let pressed = await start(3)
             for _ in 0..<4 {
                 for character in typed {
                     let t = CACurrentMediaTime()
@@ -666,8 +695,12 @@ struct Bench {
             record("backlinkHubEditorUpdatesPerKey", Double(EditorUpdates.count - updates) / Double(max(1, keys.count)))
             record("backlinkHubKeystroke", Self.median(keys))
             record("backlinkHubKeystrokeP95", Self.percentile(keys, 0.95))
+            await finish(pressed, "hub keys")
         }
         session.backlinksOpen = false
+        guard profiled else { return }
+        await settle()
+        await finish(start(5), "hub at rest")
     }
 
     // MARK: Probes

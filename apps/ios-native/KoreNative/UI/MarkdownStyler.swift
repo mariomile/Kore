@@ -1881,10 +1881,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         } else if let frame = EmbedSyntax.iframe(lineText) {
             let key = "i:\(frame.url)"
+            let host = URL(string: frame.url)?.host?.replacingOccurrences(of: "www.", with: "") ?? frame.url
             if embeds.isShown(key) {
-                block = EmbedBlock(.web(WebSpec(key: key, source: .page(frame.url), height: frame.height(in: contentWidth))), width: contentWidth)
+                block = EmbedBlock(.web(WebSpec(key: key, source: .page(frame.url), height: frame.height ?? (contentWidth * 9 / 16).rounded())), width: contentWidth)
             } else {
-                block = EmbedBlock(.placeholder(icon: "Globe", title: frame.name, caption: "Embedded page. Nothing loads until you open it.", tap: .show(key)), width: contentWidth)
+                block = EmbedBlock(.placeholder(icon: "Globe", title: frame.title ?? host, caption: "Embedded page. Nothing loads until you open it.", tap: .show(key)), width: contentWidth)
             }
         } else {
             return false

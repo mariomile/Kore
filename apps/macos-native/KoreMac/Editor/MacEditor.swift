@@ -138,8 +138,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                     return NSHostingView(rootView: card.environment(store).environment(current))
                 case .diagram, .math:
                     return MacWebCard(block: block, edit: actions.edit, onHeight: grow)
-                case .html, .page:
-                    return MacFrameCard(block: block, edit: actions.edit, onShow: grow)
+                case .html:
+                    return MacHTMLEmbedCard(block: block, edit: actions.edit, onShow: grow)
                 case .locked:
                     return NSHostingView(rootView: MacEmbedNotice.locked(edit: actions.edit))
                 case .media(let file, let kind, let name):

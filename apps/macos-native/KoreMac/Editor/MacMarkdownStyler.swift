@@ -219,7 +219,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
         // An equal embed typed or pasted above another shifts which is which.
-        let twinned = touched.components(separatedBy: "\n").contains {
+        let twinned = touched.contains("![") && touched.components(separatedBy: "\n").contains {
             LineEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
         }
         var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
@@ -338,16 +338,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// The column changed width (the window, a split, Full width): the
-    /// lines sized to it, tables, images and iframes, style again; the rest reflows.
+    /// lines sized to it, tables and images, style again; the rest reflows.
     func setColumnWidth(_ width: CGFloat, in storage: NSTextStorage) {
         guard abs(width - columnWidth) >= 0.5, width > 0 else { return }
         columnWidth = width
         let text = storage.string as NSString
         var lines = IndexSet()
-        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage, .macCardPicture, .macEmbed] {
+        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage, .macCardPicture] {
             storage.enumerateAttribute(key, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-                // A card in the note measures itself, but for an iframe's page.
-                if let card = value as? MacEmbedBlock, !card.isShownPage { return }
                 if value != nil, let span = Range(text.paragraphRange(for: range)) { lines.insert(integersIn: span) }
             }
         }
@@ -598,18 +596,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         case media(EmbedSyntax.FileEmbed, VaultMedia.Kind)
         /// A YouTube Preview, by the video's id.
         case video(String)
-        /// A pasted `<iframe>` of an https page.
-        case page(EmbedSyntax.Iframe)
-
-        /// What every line that shows it holds.
-        var mark: String { if case .page = self { "<" } else { "![" } }
 
         init?(_ raw: String) {
-            guard raw.contains("![") || raw.contains("<") else { return nil }
+            guard raw.contains("![") else { return nil }
             let words = MacMarkdownStyler.words(of: raw)
-            if let frame = EmbedSyntax.iframe(words) {
-                self = .page(frame)
-            } else if let embed = EmbedSyntax.noteEmbed(raw) {
+            if let embed = EmbedSyntax.noteEmbed(raw) {
                 self = .note(embed)
             } else if let file = EmbedSyntax.fileEmbed(words), let kind = VaultMedia.kind(file.path) {
                 self = .media(file, kind)
@@ -637,7 +628,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private func twins(of embed: LineEmbed, before end: Int, in text: NSString) -> Int {
         var count = 0, from = 0
         while from < end {
-            let found = text.range(of: embed.mark, options: .literal, range: NSRange(location: from, length: end - from))
+            let found = text.range(of: "![", options: .literal, range: NSRange(location: from, length: end - from))
             guard found.location != NSNotFound else { break }
             let line = text.paragraphRange(for: found)
             if LineEmbed(text.substring(with: Self.trimmingNewline(line, text))) == embed { count += 1 }
@@ -664,7 +655,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         return block
     }
 
-    /// The card of a line's file, video or iframe, made once and kept.
+    /// The card of a line's file or video, made once and kept.
     private func player(_ embed: LineEmbed, _ words: String, width: CGFloat, twin: Int, in text: NSString) -> MacEmbedBlock? {
         switch embed {
         case .note:
@@ -680,11 +671,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let block = card(.video(made), id, twin: twin) { MacVideoCard.startHeight(width: width) }
             // One already drawn hears of its moments a beat after typing (`refreshMoments`).
             if block.video === made { made.moments = LinkLooks.moments(in: text as String, id: id) } else { block.video?.source = source }
-            return block
-        case .page(let frame):
-            // Nothing is asked before Show, so a private note has it too (iframe-cards.tsx).
-            let block = card(.page(frame), words, twin: twin) { MacEmbedBlock.noticeHeight }
-            if block.isShownPage { block.height = frame.height(in: width) }
             return block
         }
     }
@@ -1221,8 +1207,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
         // A line that is one embed reads as its card, in place: the note it
         // names, a video or audio file's player, a YouTube video that plays
-        // in the note, an iframe behind Show. The caret on it (or the syntax
-        // always shown) shows the line as typed, small and muted, over the card.
+        // in the note. The caret on it (or the syntax always shown) shows
+        // the line as typed, small and muted, over the card.
         if drawsCards, let block = lineCard(raw, at: line, in: text) {
             let p = NSMutableParagraphStyle()
             p.paragraphSpacingBefore = blockGap

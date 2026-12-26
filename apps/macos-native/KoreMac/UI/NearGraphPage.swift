@@ -38,6 +38,7 @@ struct NearGraphPage: View {
             await model.load(request, vault: store.vault)
             colors = GraphColors(noteTags: store.noteTags)
         }
+        .onChange(of: store.noteTags) { colors = GraphColors(noteTags: store.noteTags) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("graph.page")
     }

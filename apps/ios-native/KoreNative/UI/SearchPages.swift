@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// A page that global search opens by name: Kore's own, or one of Settings.
-enum SearchPage: Hashable {
+enum SearchPage: Hashable, NamedPage {
     case daily, allNotes, tasks, chat, canvases, memory, recentlyDeleted, settings
     case settingsPage(SettingsPage)
 
     static let all: [SearchPage] = [.daily, .allNotes, .tasks, .chat, .canvases, .memory, .recentlyDeleted, .settings]
-        + SettingsPage.clusters.flatMap { $0 }.map(SearchPage.settingsPage) + [.settingsPage(.vault)]
+        + SettingsPage.allCases.map(SearchPage.settingsPage)
 
     var title: String {
         switch self {
@@ -40,8 +40,7 @@ enum SearchPage: Hashable {
     /// Where it is, beside its name.
     var detail: String? { if case .settingsPage = self { "Settings" } else { nil } }
 
-    /// Other words people look for it with.
-    private var keywords: [String] {
+    var keywords: [String] {
         switch self {
         case .daily: ["today", "journal"]
         case .allNotes: ["notes", "list"]
@@ -60,22 +59,6 @@ enum SearchPage: Hashable {
         case .settingsPage(.vault): ["storage", "folder", "backup"]
         case .settingsPage(.about): ["version", "update"]
         }
-    }
-
-    /// The pages `words` name, best first, as the Mac's Quick Open ranks them:
-    /// the name begins with the words, then a word of it, then a keyword.
-    /// Three at most, so the notes stay in sight under them.
-    static func matching(_ words: String, in pages: [SearchPage] = all) -> [SearchPage] {
-        let words = words.lowercased()
-        guard !words.isEmpty else { return [] }
-        func rank(_ page: SearchPage) -> Int? {
-            let title = page.title.lowercased()
-            if title.hasPrefix(words) { return 0 }
-            if title.contains(" " + words) { return 1 }
-            return page.keywords.contains { $0.hasPrefix(words) } ? 2 : nil
-        }
-        let ranked = pages.map { ($0, rank($0)) }
-        return Array((0...2).flatMap { wanted in ranked.filter { $0.1 == wanted }.map(\.0) }.prefix(3))
     }
 }
 

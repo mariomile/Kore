@@ -162,7 +162,7 @@ struct GlobalSearchSheet: View {
             // this task and interrupts its query inside SQLite.
             await store.lookup(typed) { found in
                 PerfBench.lap("looked_up", of: "search_results")
-                results = Found(words: typed, notes: found, pages: SearchPage.matching(typed, in: pagesHere))
+                results = Found(words: typed, notes: found, pages: pagesHere.named(by: typed))
                 PerfBench.afterNextFrame { Perf.shared.end("search_results") }
             }
         }

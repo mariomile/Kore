@@ -376,7 +376,7 @@ struct QuickOpen: View {
 
 /// One palette command (Tauri lib/commands/app-commands.ts): a title, its
 /// search words, an icon, and what it does.
-enum PaletteCommand: String, CaseIterable, Hashable {
+enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
     case today, allNotes, tasks, chat, graph, canvases, memory, bases, insights, activity, browser, trash
     case settings, syncSettings, aiSettings, connectAgents, connectedApps, appearance, writingSettings, vaultSettings, about
     case newNote, newCanvas, newType, randomNote, newTab, closeTab, back, forward, nextDay, previousDay
@@ -440,23 +440,9 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         }
     }
 
-    /// The pages of Kore and of Settings a search names, best first: the name
-    /// begins with the words, then a word of it, then one of its search words.
-    /// Three at most, so the notes stay in sight under them.
+    /// The pages of Kore and of Settings a search names.
     static func pages(matching words: String) -> [PaletteCommand] {
-        let words = words.lowercased()
-        guard !words.isEmpty else { return [] }
-        func fits(_ page: PaletteCommand, _ rank: Int) -> Bool {
-            let title = page.title.lowercased()
-            return switch rank {
-            case 0: title.hasPrefix(words)
-            case 1: title.contains(" " + words)
-            default: page.keywords.contains { $0.hasPrefix(words) }
-            }
-        }
-        var found: [PaletteCommand] = []
-        for rank in 0...2 { found += all.filter { $0.group != .commands && !found.contains($0) && fits($0, rank) } }
-        return Array(found.prefix(3))
+        all.filter { $0.group != .commands }.named(by: words)
     }
 
     /// The page whose whole name was typed, unless one of the `notes` found

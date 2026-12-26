@@ -47,7 +47,16 @@ import WebKit
     @ObservationIgnored private var theme: LivePageFrame.Theme
     @ObservationIgnored private let asks = DispatchQueue(label: "app.kore.live-page", qos: .userInitiated)
     @ObservationIgnored private var asking = 0
-    @ObservationIgnored private var stamp: String?
+    @ObservationIgnored private var stamp: String? {
+        didSet {
+            let isReading = stamp?.hasSuffix("true") != false
+            if isReading != self.isReading { self.isReading = isReading }
+        }
+    }
+    /// The vault is still being read: what stands is not all of it.
+    private(set) var isReading = true
+    /// Longer than an image can show (`LivePageFormat.longestImage`).
+    private(set) var isLong = false
     @ObservationIgnored private var today = NoteTemplates.isoDay(Date())
     @ObservationIgnored private var isChecking = false
     @ObservationIgnored private var changedMeanwhile = false
@@ -232,23 +241,28 @@ import WebKit
     /// answers and stands well is kept, with its picture.
     func beat() {
         guard phase != .stopped, !isCovered else { return }
-        let isBusy = (answers > Self.answersPerBeat || answering > Self.answeringPerBeat) && stamp?.hasSuffix("true") != true
+        let isBusy = (answers > Self.answersPerBeat || answering > Self.answeringPerBeat) && !(stamp != nil && isReading)
         runaway = isBusy ? runaway + 1 : 0
         (answers, answering) = (0, 0)
         guard silent < 4, runaway < 4 else { stop(); return }
         if hasBegun { silent += 1 }
-        view.evaluateJavaScript("scrollY", in: nil, in: Self.world) { [weak self] result in
+        view.evaluateJavaScript(LivePageFrame.place, in: nil, in: Self.world) { [weak self] result in
             guard let self else { return }
             silent = 0
+            let place = (try? result.get()) as? [Double]
+            if let length = place?.last {
+                let isLong = length > LivePageFormat.longestImage
+                if isLong != self.isLong { self.isLong = isLong }
+            }
             guard phase == .shown, failure == nil, asking == 0 else { return }
             if !isKept {
                 isKept = true
                 asks.async { [memory, html] in memory.opened(html) }
             }
             // Only its top: that is where the page opens.
-            if case .success(let scroll) = result, (scroll as? Double) == 0 { takePicture() }
+            if place?.first == 0 { takePicture() }
         }
-        if changedMeanwhile || stamp == nil || stamp?.hasSuffix("true") == true || today != NoteTemplates.isoDay(Date()) { notesChanged() }
+        if changedMeanwhile || isReading || today != NoteTemplates.isoDay(Date()) { notesChanged() }
     }
 
     /// Its window is minimised or under others, or Kore is not on screen:
@@ -339,6 +353,39 @@ import WebKit
                 let kept = (try? door.privacy()).flatMap { memory.picture(LivePageMemory.Frame(isDark: isDark, width: width, privacy: $0)) }
                 done.resume(returning: kept.flatMap(LivePagePicture.image))
             }
+        }
+    }
+
+    // MARK: Its files
+
+    private static let snapshot = Bundle.main.url(forResource: "live-page-snapshot", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+
+    /// The page as it is drawn, from the notes as they are: one that changed
+    /// or was made private since is drawn again first. Fails when the page
+    /// does not come to rest within some seconds.
+    func snapshot(title: String, line: String, light: LivePageFrame.Theme, dark: LivePageFrame.Theme) async throws -> LivePageSnapshot {
+        let words: [String: Any] = ["title": title, "line": line, "light": light.declarations, "dark": dark.declarations, "isDark": theme.isDark]
+        let end = Date(timeIntervalSinceNow: 8)
+        while Date() < end, phase == .shown, failure == nil {
+            try Task.checkCancellation()
+            await paint()
+            if asking == 0, !isReading, let drawn = stamp {
+                let made = try await view.callAsyncJavaScript(Self.snapshot, arguments: words, in: nil, contentWorld: Self.world)
+                let (now, privacy) = await standing()
+                if let privacy, now == drawn, stamp == drawn { return try LivePageSnapshot(made, privacy: privacy) }
+                notesChanged()
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw LivePageSnapshot.Failure.notStill
+    }
+
+    /// No note was made private since `snapshot` was drawn.
+    func stillStands(_ snapshot: LivePageSnapshot) async -> Bool { await standing().privacy == snapshot.privacy }
+
+    private func standing() async -> (stamp: String?, privacy: String?) {
+        await withCheckedContinuation { [door, asks] done in
+            asks.async { done.resume(returning: (try? door.stamp(), try? door.privacy())) }
         }
     }
 

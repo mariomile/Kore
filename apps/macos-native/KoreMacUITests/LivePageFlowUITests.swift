@@ -78,6 +78,46 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         unpin.click()
     }
 
+    /// The page as a file: from its menu to the system's share sheet and the
+    /// panel that keeps it on this Mac, and the same from the File menu.
+    func testAPageIsSentAsAFile() {
+        let app = launch()
+        quickOpen(app, "People to get back")
+        letIn(app)
+        XCTAssertTrue(words(app, "Nadia Flow").waitForExistence(timeout: 20))
+        sendFromMenu(app, as: "PDF")
+        let save = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Save…' OR title == 'Save…' OR value == 'Save…'")).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 20), "the system's share sheet, with Kore's Save…")
+        sleep(1)
+        shot(app, "live-page-share-sheet")
+        save.click()
+        let name = app.textFields.matching(NSPredicate(format: "value BEGINSWITH 'People to get back to'")).firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 15), "the panel names the file after the page")
+        shot(app, "live-page-share-save")
+        app.typeKey(.escape, modifierFlags: [])
+
+        app.menuBars.menuBarItems["File"].click()
+        let share = app.menuBars.menuItems["Share"]
+        XCTAssertTrue(share.waitForExistence(timeout: 5), "and from the keyboard, in File")
+        share.hover()
+        XCTAssertTrue(app.menuBars.menuItems["Web page"].waitForExistence(timeout: 5))
+        shot(app, "live-page-share-file-menu")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    private func sendFromMenu(_ app: XCUIApplication, as format: String) {
+        named(app, "More").click()
+        let share = app.popovers.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Share' OR title BEGINSWITH 'Share'")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "a page that stands can be sent")
+        share.click()
+        let item = app.menuItems[format].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        sleep(1)
+        shot(app, "live-page-share-menu")
+        item.click()
+    }
+
     /// Asked for in the chat, opened beside it, corrected in words, put back,
     /// and found again by "Ask to change it".
     func testAPageIsMadeAndCorrectedInTheChat() {

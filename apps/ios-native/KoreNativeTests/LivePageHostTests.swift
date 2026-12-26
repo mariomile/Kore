@@ -1,4 +1,5 @@
 import Network
+import PDFKit
 import WebKit
 import XCTest
 @testable import Kore_Native
@@ -304,6 +305,113 @@ import XCTest
 
     /// A page that was let go leaves the processor to the rest of the app: to
     /// this process, and on the Mac to every web process too.
+    // MARK: Its files
+
+    /// Taller than any screen, with a row for each person, a part that is
+    /// closed, a box that scrolls and a red picture at the very end.
+    private func long(rows: Int = 90) -> String {
+        page("""
+            const canvas = document.createElement('canvas')
+            canvas.width = canvas.height = 60
+            Object.assign(canvas.getContext('2d'), { fillStyle: '#f00' }).fillRect(0, 0, 60, 60)
+            const draw = async () => {
+              const { items } = await kore.notes({ type: 'person' })
+              document.querySelector('main').innerHTML = items.map((note) => `<p data-id="${note.id}">${note.title}</p>`).join('') + '<p style="height:40px">Row</p>'.repeat(\(rows))
+                + '<details><summary>More</summary>Closed words</details><div style="height:50px;overflow:auto"><p style="height:400px">Top</p>Scrolled words</div><p>Last words</p><img width="60" height="60" src="' + canvas.toDataURL() + '">'
+            }
+            kore.onchange = draw
+            draw()
+            """).replacingOccurrences(of: "<h1>Test</h1>", with: "<h1>Test</h1><main></main>")
+    }
+
+    private func file(_ format: LivePageFormat, of seat: LivePageSeat) async throws -> URL {
+        let ink: (LivePageFrame.Theme.Ink) -> LivePageFrame.Theme.Parts = { $0 == .surface ? (1, 1, 1, 1) : (0, 0, 0, 1) }
+        let began = Date()
+        defer { print("[live-page] a file as \(format) took \(String(format: "%.2f", Date().timeIntervalSince(began))) s") }
+        return try await seat.file(format, light: .init(isDark: false, size: 15, color: ink), dark: .init(isDark: true, size: 15, color: ink))
+    }
+
+    private func open(_ seat: LivePageSeat) async throws -> LivePageHost {
+        seat.resume()
+        seat.seen(true, width: 400)
+        let host = try XCTUnwrap(seat.host)
+        stage.add(host.view)
+        await until("the page can be sent") { seat.sharing == .ready(isTooLong: false) }
+        return host
+    }
+
+    func testAPageIsSentWholeInEachOfItsForms() async throws {
+        let seat = stage.seat(long(), in: try PageVault(people))
+        _ = try await open(seat)
+
+        let sheet = try await file(.pdf, of: seat), paper = try XCTUnwrap(PDFDocument(url: sheet))
+        XCTAssertEqual(sheet.lastPathComponent, "Test.pdf")
+        XCTAssertEqual(paper.pageCount, 1, "one long sheet")
+        let words = try XCTUnwrap(paper.string), box = try XCTUnwrap(paper.page(at: 0)).bounds(for: .mediaBox)
+        for word in ["Ada", "Leo", "Scrolled words", "Last words", "Snapshot from Kore"] { XCTAssertTrue(words.contains(word), "\(word) in \(words.suffix(200))") }
+        XCTAssertFalse(words.contains("Closed words"), "what is closed is not in the file")
+        XCTAssertEqual(box.width, 400, accuracy: 1)
+        XCTAssertGreaterThan(box.height, 4000, "the box that scrolled is unrolled too")
+
+        let picture = try XCTUnwrap(LivePagePicture.image(Data(contentsOf: try await file(.image, of: seat))))
+        XCTAssertEqual(CGFloat(picture.width), box.width * 3, accuracy: 2)
+        XCTAssertEqual(CGFloat(picture.height), box.height * 3, accuracy: 3)
+        XCTAssertGreaterThan(redRows(in: picture), 150, "its own pictures are drawn, down to the last")
+
+        let web = try String(contentsOf: try await file(.web, of: seat), encoding: .utf8)
+        XCTAssertEqual(LivePageFile(html: web), .sealed, "it knows nothing of any vault")
+        for word in ["<script", "People/Ada", "data-id", "Closed words"] { XCTAssertFalse(web.contains(word), word) }
+        XCTAssertTrue(web.contains("Last words"))
+    }
+
+    /// How many of a picture's rows have red in their first dots.
+    private func redRows(in picture: CGImage) -> Int {
+        let width = 200
+        guard let context = CGContext(data: nil, width: width, height: picture.height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return 0 }
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        guard let dots = context.data?.bindMemory(to: UInt8.self, capacity: width * picture.height * 4) else { return 0 }
+        return (0..<picture.height).count { row in
+            (0..<width).contains { column in
+                let at = (row * width + column) * 4
+                return dots[at] > 200 && dots[at + 1] < 60 && dots[at + 2] < 60
+            }
+        }
+    }
+
+    func testANoteMadePrivateIsInNoFile() async throws {
+        let vault = try PageVault(people), seat = stage.seat(long(rows: 1), in: vault)
+        _ = try await open(seat)
+        // Sent before the page has heard of it.
+        try vault.write("People/Leo.md", PageVault.person("Leo", "private: true\n"))
+        let web = try String(contentsOf: try await file(.web, of: seat), encoding: .utf8)
+        XCTAssertTrue(web.contains("Ada"))
+        XCTAssertFalse(web.contains("Leo"))
+    }
+
+    func testAPageTooLongForAnImageSaysSoAndOneWithAProblemIsNotSent() async throws {
+        let vault = try PageVault(people), seat = stage.seat(long(rows: 400), in: vault)
+        seat.resume()
+        seat.seen(true, width: 400)
+        stage.add(try XCTUnwrap(seat.host).view)
+        await until("it is too long", within: 20) { seat.sharing == .ready(isTooLong: true) }
+        let paper = try XCTUnwrap(PDFDocument(url: try await file(.pdf, of: seat))), box = try XCTUnwrap(paper.page(at: 0)).bounds(for: .mediaBox)
+        XCTAssertEqual(box.height, 14_400, accuracy: 1, "no longer than a reader of PDFs takes")
+        XCTAssertEqual(paper.string?.contains("Last words"), true)
+
+        stage.clear()
+        let broken = stage.seat(page("drawTheRest()"), in: vault)
+        broken.resume()
+        broken.seen(true, width: 400)
+        stage.add(try XCTUnwrap(broken.host).view)
+        await until("its problem shows") { broken.failure != nil }
+        XCTAssertEqual(broken.sharing, .no)
+        do {
+            _ = try await file(.web, of: broken)
+            XCTFail("a page with a problem was sent")
+        } catch {}
+    }
+
     private func nothingRunsOn(line: UInt = #line) async {
         var busy: [String] = []
         await until("what was let go is at rest", within: 40, every: 1, {

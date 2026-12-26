@@ -152,6 +152,11 @@ final class MacSession {
     var showsMonth = false {
         didSet { if showsMonth != oldValue { ActionSignpost.begin(showsMonth ? "monthOpen" : "monthClose") } }
     }
+    /// The live pages on screen, by the pane they are in.
+    var livePages: [MacPane.ID: OpenLivePage] = [:]
+    /// The live page in front, when it is one.
+    var livePage: OpenLivePage? { livePages[tabs[active].focus] }
+
     /// The open page's text as typed, read on demand (the ••• menu). No view
     /// observes it: a view that did would redraw on every key.
     @ObservationIgnored var liveText = ""
@@ -772,6 +777,8 @@ final class MacSession {
         let text: String
         var failed = false
         var undo: (@MainActor () -> Void)?
+        /// What failed can be tried again from here.
+        var again: (@MainActor () -> Void)?
 
         static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
     }
@@ -781,14 +788,14 @@ final class MacSession {
     /// The AI app asking to use the notes, while its dialog is open.
     var approving: ApprovalLink?
 
-    /// `seconds`: how long it stays; by default 8 with an Undo, 5 for a failure, 2.5 for a result.
+    /// `seconds`: how long it stays; by default 8 with something to press, 5 for a failure, 2.5 for a result.
     @discardableResult
-    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) -> Notice.ID {
+    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil, again: (@MainActor () -> Void)? = nil) -> Notice.ID {
         if failed { print("[kore-mac] notice \(text)") }
-        let notice = Notice(text: text, failed: failed, undo: undo)
+        let notice = Notice(text: text, failed: failed, undo: undo, again: again)
         self.notice = notice
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(seconds ?? (undo != nil ? 8 : failed ? 5 : 2.5)))
+            try? await Task.sleep(for: .seconds(seconds ?? (undo != nil || again != nil ? 8 : failed ? 5 : 2.5)))
             self?.forgetNotice(notice.id)
         }
         return notice.id

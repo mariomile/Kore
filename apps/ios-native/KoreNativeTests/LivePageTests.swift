@@ -165,9 +165,55 @@ final class LivePageFrameTests: XCTestCase {
         XCTAssertTrue(theme.script.contains("s.setProperty('--kore-text-muted','rgb(255 128 0 / 0.25)')"), theme.script)
     }
 
+    func testAPageOutOfTheAppHasTheSameColoursAndNothingOverItsTop() {
+        let css = LivePageFrame.Theme(isDark: true, size: 15, top: 98) { $0 == .surface ? (1, 1, 1, 1) : (0, 0, 0, 1) }.declarations
+        XCTAssertTrue(css.hasPrefix("color-scheme:dark;--kore-accent:rgb(0 0 0 / 1.0);"), css)
+        XCTAssertTrue(css.contains("--kore-surface:rgb(255 255 255 / 1.0);"), css)
+        XCTAssertTrue(css.contains("--kore-top:0px;"), css)
+    }
+
     func testTheBlockListIsJSON() throws {
         let rules = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(LivePageFrame.blockList.utf8)) as? [[String: Any]])
         XCTAssertEqual(rules.count, 2)
+    }
+}
+
+final class LivePageShareTests: XCTestCase {
+    func testTheFootOfTheMenuPromisesOnlyWhatIsTrue() throws {
+        let reads = #""reads":{"types":["project"]}"#
+        let reader = try LivePageManifest(json: #"{"name":"Desk","author":"Claude",\#(reads)}"#)
+        XCTAssertEqual(reader.about(acts: false), ["Made by Claude", "Reads project notes. It can’t change them, and sends nothing on its own."])
+        let desk = try LivePageManifest(json: #"{"name":"Desk",\#(reads),"changes":{"tasks":true}}"#)
+        XCTAssertEqual(desk.about(acts: true), ["Reads project notes. When you \(LivePageActs.press), it can tick tasks. It sends nothing on its own."])
+    }
+
+    func testTheLineUnderAPageSaysWhen() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Europe/Rome")), moment = Date(timeIntervalSince1970: 1_798_313_400)
+        XCTAssertEqual(LivePageFormat.line(at: moment, hours: .zeroToTwentyThree, in: zone), "Snapshot from Kore, December 26, 2026 at 20:30")
+        let twelve = LivePageFormat.line(at: moment, hours: .oneToTwelve, in: zone)
+        XCTAssertTrue(twelve.hasSuffix("at 8:30\u{202F}PM") || twelve.hasSuffix("at 8:30 PM"), twelve)
+    }
+
+    func testAPageGivesItsNameToItsFiles() {
+        XCTAssertEqual(LivePageFormat.allCases.map { $0.fileName(of: "Q1/Q2: plan") }, ["Q1-Q2- plan.pdf", "Q1-Q2- plan.html", "Q1-Q2- plan.png"])
+    }
+
+    func testWhatAPageCanBeSentAs() {
+        XCTAssertEqual(LivePageFormat.allCases.filter(LivePageSharing.ready(isTooLong: false).takes), [.pdf, .web, .image])
+        XCTAssertEqual(LivePageFormat.allCases.filter(LivePageSharing.ready(isTooLong: true).takes), [.pdf, .web])
+        XCTAssertEqual(LivePageFormat.allCases.filter(LivePageSharing.reading.takes), [])
+    }
+
+    func testAFileToSendIsGoneWithinTheHour() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sent-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try SentFile.write(Data("one".utf8), named: "Desk.html", in: folder)
+        let second = try SentFile.write(Data("two".utf8), named: "Desk.html", in: folder)
+        XCTAssertEqual(try String(contentsOf: first, encoding: .utf8), "one", "the one before may still be on its way")
+        SentFile.remove(first)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [second.deletingLastPathComponent().lastPathComponent])
+        SentFile.sweep(folder, now: Date(timeIntervalSinceNow: 3700))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
     }
 }
 

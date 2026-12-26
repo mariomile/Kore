@@ -139,7 +139,7 @@ struct LivePageManifest: Equatable, Sendable {
     /// What the foot of its menu says of it, by whether the person lets it
     /// change notes.
     func about(acts: Bool) -> [String] {
-        let limits = acts ? "When you \(LivePageActs.press), it can \(changesInWords). It can’t send them anywhere." : "It can’t change them or send them anywhere."
+        let limits = acts ? "When you \(LivePageActs.press), it can \(changesInWords). It sends nothing on its own." : "It can’t change them, and sends nothing on its own."
         return (author.map { ["Made by \($0)"] } ?? []) + ["Reads \(readsInWords). \(limits)"]
     }
 

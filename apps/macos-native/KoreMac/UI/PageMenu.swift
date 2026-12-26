@@ -36,6 +36,7 @@ struct PageMenuButton: View {
         .onPointer { hovering = $0 }
         .iconHelp("More")
         .accessibilityIdentifier("page.more")
+        .background { if let page = session.livePages[pane] { MenuAnchor(spot: page.corner).id(ObjectIdentifier(page)) } }
         .popover(isPresented: $open, arrowEdge: .bottom) {
             Group {
                 if case .file(let path) = route {
@@ -347,6 +348,9 @@ private struct LivePageMenu: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var file: LivePageDocument?
+    @State private var shareRow = MenuAnchor.Spot()
+    /// The menu of what it can be sent as is open beside this one.
+    @State private var isSharing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -355,6 +359,14 @@ private struct LivePageMenu: View {
             }
             let pin = VaultPin(kind: .page, target: path), pinned = store.isPinned(page: path)
             MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) { run { store.togglePin(pin) } }
+            if let page = session.livePages[pane], let sharing = page.seat?.sharing, sharing != .no {
+                MenuRow(icon: "Share", title: "Share", hint: "PDF, web, image", isOpen: isSharing, off: sharing == .reading ? "still reading" : nil) {
+                    isSharing = true
+                    let menu = OpenLivePage.menu(sharing) { format in run { page.share(format, in: session) } }
+                    shareRow.popBeside(menu) { isSharing = false }
+                }
+                .background(MenuAnchor(spot: shareRow))
+            }
             if let file, file.before != nil {
                 MenuRow(icon: "History", title: "Previous version") { run { LivePageActions.bringBack(file, store: store) } }
             }
@@ -395,6 +407,10 @@ struct MenuRow: View {
     var hint: String? = nil
     var active = false
     var destructive = false
+    /// A menu of its own stands open beside it.
+    var isOpen = false
+    /// Why it can't be picked now, in the hint's place.
+    var off: String? = nil
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
@@ -403,24 +419,25 @@ struct MenuRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 KoreIcon(name: icon, size: 16)
-                    .foregroundStyle(destructive ? MacTokens.destructive : active ? MacTokens.accent : MacTokens.textSecondary)
+                    .foregroundStyle(off != nil ? MacTokens.textMuted : destructive ? MacTokens.destructive : active ? MacTokens.accent : MacTokens.textSecondary)
                 Text(title)
                     .font(MacTokens.row)
-                    .foregroundStyle(destructive ? MacTokens.destructive : MacTokens.text)
+                    .foregroundStyle(off != nil ? MacTokens.textMuted : destructive ? MacTokens.destructive : MacTokens.text)
                     .lineLimit(1)
                 Spacer(minLength: MacTokens.space2)
-                if let hint {
-                    Text(hint).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted)
+                if let hint = off ?? hint {
+                    Text(hint).font(MacTokens.meta).foregroundStyle(off != nil ? MacTokens.textSecondary : MacTokens.textMuted)
                 }
             }
             .padding(.horizontal, MacTokens.space2)
             .frame(height: MacTokens.rowSingle)
             .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-                .fill(hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+                .fill(isOpen || (hovering && enabled && off == nil) ? MacTokens.surfaceHover : .clear).toneFade(hovering))
             .contentShape(Rectangle())
             .opacity(enabled ? 1 : 0.5)
         }
         .buttonStyle(.korePlain)
+        .disabled(off != nil)
         .rowFocusRing()
         .onPointer { hovering = $0 }
     }

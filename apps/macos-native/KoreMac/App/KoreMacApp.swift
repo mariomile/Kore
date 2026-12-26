@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainThreadWatch.shared.install()
         SystemReports.shared.start()
         KoreLinks.claimOnce()
+        SentFile.clear()
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity,

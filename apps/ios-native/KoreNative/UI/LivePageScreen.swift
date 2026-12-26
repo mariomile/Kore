@@ -12,6 +12,11 @@ struct LivePageScreen: View {
     @State private var confirmDelete = false
     /// The person lets it change notes.
     @State private var acts = false
+    /// The page while it is open, and the line over it.
+    @State private var seat: LivePageSeat?
+    @State private var news: LivePageNews?
+    @State private var isMaking = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var entry: LivePageEntry {
         if case .live(let manifest)? = file?.kind { return LivePageEntry(path: path, manifest) }
@@ -56,7 +61,7 @@ struct LivePageScreen: View {
     @ViewBuilder private var content: some View {
         if let file {
             switch file.kind {
-            case .live(let manifest): LivePage(file: file, manifest: manifest, decline: { dismiss() })
+            case .live(let manifest): LivePage(file: file, manifest: manifest, decline: { dismiss() }, seat: $seat, news: $news)
             case .broken(let problem):
                 EmptyState(title: "This page has a problem", icon: "AlertTriangle", message: problem,
                            action: ("Ask to fix it", { ChatArrival.page(entry, words: PageTools.fix(problem)).open() }), second: file.wayBack("Use previous version", in: store))
@@ -70,7 +75,7 @@ struct LivePageScreen: View {
     private var menu: some View {
         Menu {
             if case .live(let manifest)? = file?.kind {
-                Section(manifest.about(acts: acts).joined(separator: "\n")) { ask; pin }
+                Section(manifest.about(acts: acts).joined(separator: "\n")) { ask; pin; share }
             } else {
                 ask
                 pin
@@ -99,6 +104,49 @@ struct LivePageScreen: View {
         let isPinned = store.isPinned(page: path)
         return Button { store.togglePin(VaultPin(kind: .page, target: path)) } label: {
             Label(isPinned ? "Unpin" : "Pin", image: isPinned ? "PinOff" : "Pin")
+        }
+    }
+
+    @ViewBuilder private var share: some View {
+        switch seat?.sharing ?? .no {
+        case .no: EmptyView()
+        case .reading: item("Share", icon: "Share", why: "Still reading your notes") {}
+        case .ready(let isTooLong):
+            Menu {
+                Section(LivePageFormat.heading) {
+                    ForEach(LivePageFormat.allCases, id: \.self) { format in
+                        item(format.title, icon: format.icon, why: isTooLong && format == .image ? "Too long for an image" : nil) { send(format) }
+                    }
+                }
+            } label: { Label("Share", image: "Share") }
+        }
+    }
+
+    /// A menu's item; one that can't be picked says why under its name.
+    private func item(_ title: String, icon: String, why: String?, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Text(title)
+            if let why { Text(why) }
+            Image(icon)
+        }
+        .disabled(why != nil)
+    }
+
+    /// The page as it stands now, as a file for the system's share sheet.
+    private func send(_ format: LivePageFormat) {
+        guard !isMaking, let seat else { return }
+        isMaking = true
+        Task {
+            defer { isMaking = false }
+            do {
+                let file = try await seat.file(format, light: .phone(isDark: false, typeSize: typeSize, top: 0), dark: .phone(isDark: true, typeSize: typeSize, top: 0))
+                // Left meanwhile: a sheet over another screen is about nothing on it.
+                guard seat.isSeen else { SentFile.remove(file); return }
+                NoteShare.show([file]) { wasSent in if !wasSent { SentFile.remove(file) } }
+            } catch {
+                Haptics.notify(.warning)
+                news = LivePageNews(words: "Couldn’t share the page", icon: "AlertTriangle", action: ("Try again", { send(format) }))
+            }
         }
     }
 
@@ -153,11 +201,11 @@ private struct LivePage: View {
     @Environment(\.tabFront) private var tabFront
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var seat: LivePageSeat?
+    @Binding var seat: LivePageSeat?
+    @Binding var news: LivePageNews?
     /// On top of its stack: not under a note it opened.
     @State private var isOnTop = false
     @State private var isScrolled = false
-    @State private var news: LivePageNews?
 
     /// In the tab on screen and on top of it.
     private var isInSight: Bool { isOnTop && isTabInFront }
@@ -240,7 +288,7 @@ private struct LivePage: View {
 
     @ViewBuilder private var notice: some View {
         if let news {
-            GlassToast(text: news.words, action: news.undo.map { undo in ("Undo", { self.news = nil; undo() }) })
+            GlassToast(text: news.words, icon: news.icon, action: news.action.map { action in (action.label, { self.news = nil; action.run() }) })
                 .environment(\.tabBarClearance, KoreTabBar.clearance)
                 .id(news.id)
                 .task(id: news.id) {
@@ -268,7 +316,7 @@ private struct LivePage: View {
         }
         made.acts.tell = { [news = $news] words, undo in
             Haptics.notify(undo == nil ? .warning : .success)
-            news.wrappedValue = LivePageNews(words: words, undo: undo)
+            news.wrappedValue = LivePageNews(words: words, action: undo.map { ("Undo", $0) })
         }
         made.acts.remember = { [weak made] undo in
             made?.host?.view.window?.undoManager?.remember("Change from \(manifest.name)", undo) ?? {}

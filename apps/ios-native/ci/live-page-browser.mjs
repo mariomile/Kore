@@ -16,7 +16,7 @@ const policy = [
   .map((match) => match[1])
   .join('; ')
 
-const light = {
+export const light = {
   surface: '#fff',
   text: '#17181c',
   'text-secondary': '#6b6f76',
@@ -71,6 +71,51 @@ export async function finish() {
   await browser.close()
   server.close()
   if (failures) process.exit(1)
+}
+
+/** A file as any browser opens it: nothing of Kore's around it. */
+export async function show(file, { width = 390, height = 844, theme = light } = {}) {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    deviceScaleFactor: 2,
+    javaScriptEnabled: false,
+    colorScheme: theme === dark ? 'dark' : 'light',
+  })
+  const page = await context.newPage()
+  await page.setContent(file)
+  return { page, close: () => context.close() }
+}
+
+/** The part of two pictures of one size that is not the same, 0 to 1. */
+export async function differing(one, other) {
+  const page = await browser.newPage()
+  const part = await page.evaluate(
+    async (pictures) => {
+      const [a, b] = await Promise.all(
+        pictures.map(async (data) => {
+          const image = new Image()
+          image.src = 'data:image/png;base64,' + data
+          await image.decode()
+          const canvas = new OffscreenCanvas(image.width, image.height),
+            context = canvas.getContext('2d')
+          context.drawImage(image, 0, 0)
+          return context.getImageData(0, 0, image.width, image.height).data
+        }),
+      )
+      if (a.length !== b.length) return 1
+      let moved = 0
+      for (let i = 0; i < a.length; i += 4)
+        if (
+          Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) >
+          48
+        )
+          moved++
+      return moved / (a.length / 4)
+    },
+    [one, other].map((picture) => picture.toString('base64')),
+  )
+  await page.close()
+  return part
 }
 
 /** `items` answers every question, or those of one kind each by its name. */

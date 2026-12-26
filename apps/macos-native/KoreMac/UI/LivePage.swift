@@ -125,11 +125,15 @@ private struct LivePage: View {
                 return await LivePageActions.pick(choice, on: host.view, at: host.touchedBox)
             }
             seat = made
+            if let pane { session.livePages[pane] = OpenLivePage(made) }
             // Not from the view's own updates: out of the window it has none, and
             // hidden in it, it must not wait for one.
             for await isFront in Observations({ visibility.front }) { made.seen(isFront, width: width) }
         }
-        .onDisappear { seat?.seen(false, width: 0) }
+        .onDisappear {
+            seat?.seen(false, width: 0)
+            if let pane, session.livePages[pane]?.seat === seat { session.livePages[pane] = nil }
+        }
     }
 }
 

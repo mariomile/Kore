@@ -1120,7 +1120,7 @@ final class MacNoteTextView: NSTextView {
 
     private func followTextEnd() {
         followQueued = false
-        if !columnQueued, hasMoved(laidOutTextHeight()) { columnQueued = true }
+        if hasMoved(laidOutTextHeight()) { columnQueued = true }
         layoutQueuedColumn()
     }
 

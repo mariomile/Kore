@@ -208,10 +208,11 @@ private struct NearDotView: View {
 
 /// While the first read runs, once it has taken long enough to be noticed.
 struct GraphLoading: View {
+    var title = "Loading graph\u{2026}"
     @State private var isShown = false
 
     var body: some View {
-        ProgressView("Loading graph\u{2026}")
+        ProgressView(title)
             .controlSize(.small)
             .opacity(isShown ? 1 : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -8,19 +8,22 @@ import SwiftUI
 final class MapPainter {
     private var grounds: [Ground: Path] = [:]
     private var strands: [Strand: [Path]] = [:]
-    private var dots: (key: Dots, isLit: Set<Int>?, isFull: [Bool], paths: [DotSet: Path])?
-    private var crossings: (key: Pair, paths: [Path])?
+    private var dots: (key: Dots, paths: [DotSet: Path])?
+    private var lit: (key: Dots, notes: Set<Int>, isFull: [Bool], paths: [Int: Path])?
+    private var crossing: (links: [VaultLinks.Link], paths: [Path])?
     private var map: UUID?
+    /// The smallest note of the map, in its units.
+    private var least = 0.0
 
     private struct Ground: Hashable { let group: Int, pad: Double }
     private struct Strand: Hashable { let group: Int, isAll: Bool }
-    private struct Pair: Hashable { let first: Int, second: Int }
-    private struct Dots: Hashable { let palette: UUID, share: Double, smallest: Double, isPointed: Bool }
-    private struct DotSet: Hashable { let slot: Int, isFull: Bool }
+    private struct Dots: Hashable { let palette: UUID, share: Double, smallest: Double }
+    private struct DotSet: Hashable { let slot: Int, group: Int }
 
     func draw(_ scene: MapScene, palette: MapPalette, in context: GraphicsContext) {
         if map != scene.map.id {
-            (map, grounds, strands, dots, crossings) = (scene.map.id, [:], [:], nil, nil)
+            (map, grounds, strands, dots, lit, crossing) = (scene.map.id, [:], [:], nil, nil, nil)
+            least = scene.map.radii.min() ?? 0
         }
         let isDark = context.environment.colorScheme == .dark
         for line in scene.lines {
@@ -51,8 +54,8 @@ final class MapPainter {
             grounds[key] = path
             // Over the lines that end in it.
             world.fill(path, with: .color(MacTokens.surface))
-            let tone = group == scene.pointedGroup ? MacTokens.surfaceActive : MacTokens.surfaceHover
-            world.fill(path, with: .color(tone.opacity(scene.full[group] ? 1 : 0.45)))
+            world.fill(path, with: .color(MacTokens.surfaceHover.opacity(scene.full[group] ? 1 : 0.45)))
+            if group == scene.pointedGroup { world.fill(path, with: .color(MacTokens.surfaceActive)) }
         }
         // The sizes passed through on the way are not kept.
         if grounds.count > scene.map.groups.count * 4 { grounds = grounds.filter { $0.key.pad == pad } }
@@ -77,8 +80,9 @@ final class MapPainter {
         let scale = scene.camera.scale, zoom = scene.zoom, map = scene.map
         let rest = scene.pointedNote != nil || scene.state.lit != nil ? 0.35 : 1
         let shown = map.groups.indices.filter { scene.full[$0] && scene.isOnScreen($0) }
-        stroke(shown.flatMap { strand($0, isAll: false, on: map) }, opacity: (isDark ? 0.2 : 0.17) * rest * (zoom > 1.4 ? 1.7 : 1), width: min(1, 0.5 + scale * 0.3) / scale, in: world)
-        if zoom > 1.7 {
+        // A small vault shows all its links from the start.
+        stroke(shown.flatMap { strand($0, isAll: !map.isGrouped, on: map) }, opacity: (isDark ? 0.2 : 0.17) * rest * (zoom > 1.4 ? 1.7 : 1), width: min(1, 0.5 + scale * 0.3) / scale, in: world)
+        if map.isGrouped, zoom > 1.7 {
             stroke(shown.flatMap { strand($0, isAll: true, on: map) }, opacity: (isDark ? 0.15 : 0.13) * min(1, zoom - 1.7) * rest, width: 0.75 / scale, in: world)
         }
         if let note = scene.pointedNote {
@@ -86,10 +90,9 @@ final class MapPainter {
                 let links = map.linked(with: note).filter { (map.group(of: $0) == map.group(of: note)) == isInside }.map { VaultLinks.Link(note, $0) }
                 stroke(Self.lines(links, on: map), opacity: opacity, width: width / scale, in: world)
             }
-        } else if case .pair(let first, let second) = scene.state.scope {
-            let key = Pair(first: first, second: second)
-            if crossings?.key != key { crossings = (key, Self.lines(map.crossings(first, second), on: map)) }
-            stroke(crossings?.paths ?? [], opacity: isDark ? 0.4 : 0.3, width: 0.8 / scale, in: world)
+        } else if let links = scene.state.crossing?.links {
+            if crossing?.links != links { crossing = (links, Self.lines(links, on: map)) }
+            stroke(crossing?.paths ?? [], opacity: isDark ? 0.4 : 0.3, width: 0.8 / scale, in: world)
         }
     }
 
@@ -125,14 +128,22 @@ final class MapPainter {
 
     // MARK: Dots
 
+    /// Every note faded or in full with its group, then those lit over them:
+    /// what the pointer lights costs only its own notes.
     private func drawDots(_ scene: MapScene, palette: MapPalette, in world: GraphicsContext) {
-        let paths = dotPaths(scene, palette: palette)
+        let share = MapScene.dotShare(at: scene.zoom), smallest = MapScene.smallestDot / scene.camera.scale
+        // Close enough for every dot to have its own size, one path does for every scale.
+        let key = Dots(palette: palette.id, share: share, smallest: smallest < least * share ? 0 : Self.step(smallest))
+        let paths = dotPaths(key, scene, palette)
         for isFull in [false, true] {
-            for (slot, entry) in palette.entries.enumerated() {
-                guard let path = paths[DotSet(slot: slot, isFull: isFull)] else { continue }
-                world.fill(path, with: .color(Color.graph(entry.color).opacity(isFull ? 1 : 0.2)))
+            for group in scene.map.groups.indices where (scene.state.lit == nil && scene.full[group]) == isFull && scene.isOnScreen(group) {
+                for (slot, entry) in palette.entries.enumerated() {
+                    guard let path = paths[DotSet(slot: slot, group: group)] else { continue }
+                    world.fill(path, with: .color(Color.graph(entry.color).opacity(isFull ? 1 : 0.2)))
+                }
             }
         }
+        for (slot, path) in litPaths(key, scene, palette) { world.fill(path, with: .color(Color.graph(palette.entries[slot].color))) }
         guard let note = scene.pointedNote else { return }
         let at = scene.map.point(of: note), scale = scene.camera.scale
         let circle = { (radius: Double) in Path(ellipseIn: CGRect(x: at.x - radius / scale, y: at.y - radius / scale, width: 2 * radius / scale, height: 2 * radius / scale)) }
@@ -140,14 +151,28 @@ final class MapPainter {
         world.stroke(circle(scene.dot(note) + 5), with: .color(MacTokens.text), lineWidth: 1.5 / scale)
     }
 
-    private func dotPaths(_ scene: MapScene, palette: MapPalette) -> [DotSet: Path] {
-        let share = MapScene.dotShare(at: scene.zoom)
-        let key = Dots(palette: palette.id, share: share, smallest: Self.step(MapScene.smallestDot / scene.camera.scale), isPointed: scene.pointedNote != nil)
-        if let dots, dots.key == key, dots.isFull == scene.full, dots.isLit == scene.state.lit { return dots.paths }
-        let sets = Dictionary(grouping: scene.map.notes.indices) { DotSet(slot: palette.slots[$0], isFull: scene.isFull(note: $0)) }
-        let paths = sets.mapValues { circles($0, on: scene.map) { max(key.smallest, $0 * share) } }
-        dots = (key, scene.state.lit, scene.full, paths)
+    private func dotPaths(_ key: Dots, _ scene: MapScene, _ palette: MapPalette) -> [DotSet: Path] {
+        if let dots, dots.key == key { return dots.paths }
+        let sets = Dictionary(grouping: scene.map.notes.indices) { DotSet(slot: palette.slots[$0], group: scene.map.group(of: $0)) }
+        let paths = sets.mapValues { dotCircles($0, key, on: scene.map) }
+        dots = (key, paths)
         return paths
+    }
+
+    /// The notes in full while the others fade, by colour.
+    private func litPaths(_ key: Dots, _ scene: MapScene, _ palette: MapPalette) -> [Int: Path] {
+        guard let notes = scene.state.lit else { return [:] }
+        // Pointed at, a note lights those it is linked with in every group.
+        let isFull = scene.pointedNote == nil ? scene.full : []
+        if let lit, lit.key == key, lit.isFull == isFull, lit.notes == notes { return lit.paths }
+        let sets = Dictionary(grouping: notes.filter(scene.isFull)) { palette.slots[$0] }
+        let paths = sets.mapValues { dotCircles($0, key, on: scene.map) }
+        lit = (key, notes, isFull, paths)
+        return paths
+    }
+
+    private func dotCircles(_ notes: [Int], _ key: Dots, on map: VaultMap) -> Path {
+        circles(notes, on: map) { max(key.smallest, $0 * key.share) }
     }
 
     // MARK: Names

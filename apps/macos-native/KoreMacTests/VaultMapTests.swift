@@ -134,6 +134,23 @@ final class VaultMapTests: XCTestCase {
         XCTAssertEqual(vault.vault.mostLinked(1).map(\.path), ["Harbor.md"])
     }
 
+    func testFoldersWithTheSameNameSayWhereTheyAre() throws {
+        let map = try map(MapFixture.vault())
+        XCTAssertEqual(["Work/Notes", "Home/Notes", "Work/Museum"].map(map.folderTitle), ["Work/Notes", "Home/Notes", "Museum"])
+    }
+
+    func testTheMapWithDaysKeepsThePlacesOfTheOneWithout() throws {
+        let vault = try TestVault()
+        defer { vault.remove() }
+        for number in 0..<70 { try vault.write("Notes/Note \(number).md", "# Note \(number)\n\n[[Note \(number / 7)]]\n") }
+        try vault.write("daily/2026-02-03.md", "Rain.\n")
+        let without = try XCTUnwrap(VaultMap.read(vault.vault, daily: false)), with = try XCTUnwrap(VaultMap.read(vault.vault, daily: true, or: without))
+        XCTAssertEqual(with.notes.count, 71)
+        for (place, note) in without.notes.enumerated() {
+            XCTAssertEqual(without.arrangement.x[place], with.arrangement.x[try XCTUnwrap(with.place(of: note.path))], accuracy: 1e-9, note.title)
+        }
+    }
+
     func testTheNextLaunchFindsEveryNoteInItsPlace() throws {
         let vault = try TestVault()
         defer { vault.remove() }

@@ -26,7 +26,7 @@ import XCTest
     func testOpeningAGroupBringsItCloserAndTheWholeVaultComesBack() {
         let map = map(), board = board(map), whole = board.camera
         board.show(board.part(for: .group(1)))
-        XCTAssertEqual(board.state.scope, .group(1))
+        XCTAssertEqual(board.scope, .group(1))
         XCTAssertGreaterThan(board.camera.scale, whole.scale)
         XCTAssertLessThan(board.camera.screen(map.geometry.boxes[1]).maxX, frame.open.width, "clear of the panel")
         board.show(nil)
@@ -49,23 +49,65 @@ import XCTest
     func testUnlinkedNotesStayLitWhileTheyAreOpen() {
         let board = board(map())
         board.show(.unlinked)
-        XCTAssertEqual(board.state.lit, [80])
+        XCTAssertEqual(board.lit, [80])
         board.toggle(.tag(nil))
-        XCTAssertEqual(board.state.lit?.count, 81)
+        XCTAssertEqual(board.lit?.count, 81)
         board.clearLens()
-        XCTAssertEqual(board.state.lit, [80])
+        XCTAssertEqual(board.lit, [80])
         board.show(nil)
-        XCTAssertNil(board.state.lit)
+        XCTAssertNil(board.lit)
     }
 
     func testAPointedNoteLightsWhatItIsLinkedWithOverALens() {
         let board = board(map())
         board.light(words: "note 4")
-        XCTAssertEqual(board.state.lit?.count, 11)
+        XCTAssertEqual(board.lit?.count, 11)
         board.light(.note(3))
-        XCTAssertEqual(board.state.lit, [0, 3, 43])
+        XCTAssertEqual(board.lit, [0, 3, 43])
         XCTAssertEqual(board.spoken, "Note 3, 2 links")
         board.light(nil)
-        XCTAssertEqual(board.state.lit?.count, 11)
+        XCTAssertEqual(board.lit?.count, 11)
+    }
+
+    func testUnlinkedNotesAreLitWhenTheyOpenBeforeTheMap() {
+        let map = map(), board = GraphBoard { text, _ in Double(text.count) * 7 }
+        board.show(.unlinked)
+        board.resize(frame)
+        board.take(map, palette: MapPalette(map, by: .type, noteTags: [:]))
+        XCTAssertEqual(board.lens, .unlinked)
+        XCTAssertEqual(board.lit, [80])
+    }
+
+    func testAPickedFolderStaysUntilTheColoursStandForSomethingElse() {
+        let map = map(), board = board(map), folder = MapLens.folder("")
+        board.toggle(folder)
+        let next = self.map(extra: [VaultLinks.Link(5, 6)])
+        board.take(next, palette: MapPalette(next, by: .type, noteTags: [:]))
+        XCTAssertEqual(board.lens, folder)
+        board.tint(MapPalette(next, by: .folder, noteTags: [:]))
+        XCTAssertNil(board.lens)
+        XCTAssertNil(board.lit)
+    }
+
+    func testGoingBackFindsTheMapAsItWasLeft() {
+        let board = board(map()), whole = board.camera
+        board.zoom(by: 2)
+        let closer = board.camera, group = board.part(for: .group(1))
+        board.show(group)
+        board.show(nil)
+        XCTAssertEqual(board.camera, closer)
+        board.show(group)
+        board.forgetView(of: nil)
+        board.show(nil)
+        XCTAssertEqual(board.camera, whole)
+    }
+
+    func testTwoOpenGroupsCarryWhatTiesThem() {
+        let board = board(map())
+        board.show(board.part(for: .bond(0, 1)))
+        XCTAssertEqual(board.crossing?.notes, [3, 43])
+        XCTAssertEqual(board.crossing?.first.map(\.note), [3])
+        board.show(nil)
+        XCTAssertNil(board.crossing)
     }
 }

@@ -11,11 +11,11 @@ extension Color {
 
 extension MapLens {
     /// Its name on the page: a type's own, else the tag as it is written.
-    @MainActor func name(in store: VaultStore) -> String {
+    @MainActor func name(on map: VaultMap, in store: VaultStore) -> String {
         switch self {
         case .tag(let tag?): store.types.first { $0.key == tag }?.name ?? "#" + tag
         case .tag(nil): "Everything else"
-        case .folder(let folder?): folder.isEmpty ? "No folder" : VaultMap.folderName(folder)
+        case .folder(let folder?): folder.isEmpty ? "No folder" : map.folderTitle(folder)
         case .folder(nil): "Other folders"
         case .words(let words): words
         case .unlinked: "Unlinked notes"
@@ -27,12 +27,14 @@ extension MapLens {
 /// keeps only its notes in full, another click brings back the rest.
 struct GraphLegend: View {
     let board: GraphBoard
+    let map: VaultMap
+    let palette: MapPalette
     @Environment(VaultStore.self) private var store
 
     var body: some View {
         ChipFlow(spacing: 2) {
-            ForEach(board.palette?.entries ?? []) { entry in
-                GraphLegendButton(label: entry.lens.name(in: store), color: .graph(entry.color), isPicked: board.lens == entry.lens) { board.toggle(entry.lens) }
+            ForEach(palette.entries) { entry in
+                GraphLegendButton(label: entry.lens.name(on: map, in: store), color: .graph(entry.color), isPicked: board.lens == entry.lens) { board.toggle(entry.lens) }
             }
         }
         .font(MacTokens.meta)

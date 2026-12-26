@@ -15,10 +15,15 @@ final class GraphBoard {
 
     private(set) var map: VaultMap?
     private(set) var palette: MapPalette?
-    private(set) var state = MapScene.State() { didSet { drawn = nil } }
-    /// What is open. On its own, so what is written about it is not made again for every move of the pointer.
     private(set) var scope = MapScope.whole
-    private(set) var lens: MapLens?
+    /// What ties the two groups that are open.
+    private(set) var crossing: VaultMap.Crossing?
+    private(set) var spot: MapSpot?
+    /// The notes in full while the others fade.
+    private(set) var lit: Set<Int>?
+    /// The lens someone picked; without one, what is open has its own.
+    private var picked: MapLens?
+    private var frame = Frame()
     /// Where the camera is, or where its flight ends.
     private(set) var camera = MapCamera()
     private(set) var flight: MapFlight?
@@ -28,7 +33,8 @@ final class GraphBoard {
     /// Views change at once, for who asked the system for less motion.
     @ObservationIgnored var isStill = false
     @ObservationIgnored private var part: GraphPart?
-    @ObservationIgnored private var frame = Frame()
+    /// Where the camera was put in each part that was left.
+    @ObservationIgnored private var views: [GraphPart?: MapCamera] = [:]
     @ObservationIgnored private var lensNotes: Set<Int>?
     @ObservationIgnored private var drawn: MapScene?
     @ObservationIgnored private var landing: Task<Void, Never>?
@@ -38,56 +44,58 @@ final class GraphBoard {
     init(measure: @escaping (String, MapScene.Lettering) -> Double) { self.measure = measure }
 
     var isOpen: Bool { scope != .whole }
-    var spot: MapSpot? { state.spot }
+    var lens: MapLens? { picked ?? (scope == .unlinked ? .unlinked : nil) }
     var isFlying: Bool { flight != nil }
 
     // MARK: What it shows
 
-    /// Takes a new map. What changed moves; the camera stays where it was
-    /// put, unless it showed the whole of what is open.
+    /// Takes a new map. The camera stays where it was put, unless it showed
+    /// the whole of what is open.
     func take(_ map: VaultMap, palette: MapPalette) {
         guard map.id != self.map?.id else { return tint(palette) }
         let isFirst = self.map == nil, isFitted = isFirst || camera.isNear(target)
         self.map = map
-        state.spot = nil
+        spot = nil
         open(part, on: map)
         tint(palette)
-        fitScales()
         if isFirst { stand(at: target) } else if isFitted { fly(to: target) }
     }
 
     func tint(_ palette: MapPalette) {
+        // Colours that stand for something else start with nothing picked.
+        if let former = self.palette, former.kind != palette.kind { picked = nil }
         self.palette = palette
-        // A lens the new legend doesn't have would light nothing it names.
-        if case .words = lens {} else if lens != .unlinked, let lens, !palette.entries.contains(where: { $0.lens == lens }) { self.lens = nil }
         relight()
     }
 
-    /// Goes to a part of the map, or to the whole of it.
+    /// Goes to a part of the map, or to the whole of it: as it was left, or
+    /// all of it when it was not open before.
     func show(_ part: GraphPart?) {
         guard part != self.part else { return }
         let left = self.part
         self.part = part
         guard let map else { return }
-        state.spot = nil
+        views[left] = camera.isNear(target) ? nil : camera
+        spot = nil
         open(part, on: map)
-        if part == .unlinked { lens = .unlinked } else if part == nil || left == .unlinked { lens = nil }
+        if part == nil || part == .unlinked || left == .unlinked { picked = nil }
         relight()
-        fitScales()
-        fly(to: target)
+        fly(to: views[part] ?? target)
     }
+
+    /// The next time `part` opens, all of it shows.
+    func forgetView(of part: GraphPart?) { views[part] = nil }
 
     private func open(_ part: GraphPart?, on map: VaultMap) {
         let next = MapScope(part, on: map)
         if next != scope { scope = next }
-        state.scope = next
+        crossing = if case .pair(let first, let second) = next { map.crossing(first, second) } else { nil }
     }
 
     func resize(_ frame: Frame) {
         guard frame != self.frame else { return }
         let isFitted = camera.isNear(target) || self.frame.size == .zero
         self.frame = frame
-        fitScales()
         if isFitted { stand(at: target) }
     }
 
@@ -98,13 +106,8 @@ final class GraphBoard {
         return MapCamera(fitting: map.geometry.box(of: scope.groups), in: room)
     }
 
-    private func fitScales() {
-        guard let map, room.width > 0 else { return }
-        state.size = frame.size
-        state.room = room
-        state.fitted = MapCamera(fitting: map.geometry.box(of: []), in: frame.whole).scale
-        state.scopeFitted = target.scale
-    }
+    /// The scale that shows the whole map.
+    private func fitted(_ map: VaultMap) -> Double { MapCamera(fitting: map.geometry.box(of: []), in: frame.whole).scale }
 
     // MARK: Camera
 
@@ -112,8 +115,9 @@ final class GraphBoard {
 
     /// What is on screen from `camera`; the same one until something changes.
     func scene(from camera: MapCamera) -> MapScene? {
-        if let drawn, drawn.camera == camera { return drawn }
-        guard let map, state.size.width > 0 else { return nil }
+        guard let map, frame.size.width > 0 else { return nil }
+        let state = MapScene.State(scope: scope, crossing: crossing, spot: spot, lit: lit, size: frame.size, room: room, fitted: fitted(map), scopeFitted: target.scale)
+        if let drawn, drawn.camera == camera, drawn.map.id == map.id, drawn.state == state { return drawn }
         drawn = MapScene(map, camera: camera, state: state, measure: measure)
         return drawn
     }
@@ -143,9 +147,9 @@ final class GraphBoard {
 
     /// Closer by `factor` about `point`, or about the middle of what is free.
     func zoom(by factor: Double, about point: CGPoint? = nil) {
-        guard map != nil else { return }
+        guard let map else { return }
         let middle = CGPoint(x: room.width / 2, y: room.height / 2)
-        stand(at: camera(at: .now).zoomed(by: factor, about: point ?? middle, fitted: state.fitted))
+        stand(at: camera(at: .now).zoomed(by: factor, about: point ?? middle, fitted: fitted(map)))
     }
 
     /// Shows all of what is open again. False when it already does.
@@ -162,8 +166,8 @@ final class GraphBoard {
 
     /// Lights what the pointer or a key is on, or nothing.
     func light(_ spot: MapSpot?) {
-        guard spot != state.spot else { return }
-        state.spot = spot
+        guard spot != self.spot else { return }
+        self.spot = spot
         relight()
     }
 
@@ -182,7 +186,7 @@ final class GraphBoard {
     /// Where each note on screen is, by path: a note's own map starts from there.
     func places() -> [String: CGPoint] {
         guard let map else { return [:] }
-        let camera = camera(at: .now), view = CGRect(origin: .zero, size: state.size)
+        let camera = camera(at: .now), view = CGRect(origin: .zero, size: frame.size)
         var places: [String: CGPoint] = [:]
         for note in map.notes.indices {
             let at = camera.screen(map.point(of: note))
@@ -193,7 +197,7 @@ final class GraphBoard {
 
     /// What is lit, in words.
     var spoken: String {
-        guard let map, let spot = state.spot else { return "" }
+        guard let map, let spot else { return "" }
         return switch spot {
         case .note(let note): "\(map.notes[note].title), \(MapScene.links(map.degrees[note]))"
         case .group(let group): "\(map.groups[group].name), \(map.groups[group].members.count.formatted()) notes"
@@ -205,31 +209,28 @@ final class GraphBoard {
 
     /// Keeps only the lens's notes in full, or all of them again.
     func toggle(_ lens: MapLens) {
-        self.lens = self.lens == lens ? resting : lens
+        picked = self.lens == lens ? nil : lens
         relight()
     }
 
     func clearLens() {
-        guard lens != resting else { return }
-        lens = resting
+        guard picked != nil else { return }
+        picked = nil
         relight()
     }
 
     /// Lights the notes with `words` in their title.
     func light(words: String) {
-        lens = .words(VaultMap.fold(words.trimmingCharacters(in: .whitespaces)))
+        picked = .words(VaultMap.fold(words.trimmingCharacters(in: .whitespaces)))
         relight()
         let count = lensNotes?.count ?? 0
         say("\(count.formatted()) \(count == 1 ? "note" : "notes") lit")
     }
 
-    /// The notes with no links stay lit where they are what is open.
-    private var resting: MapLens? { scope == .unlinked ? .unlinked : nil }
-
     private func relight() {
         guard let map, let palette else { return }
         lensNotes = lens.map { palette.lit(by: $0, on: map) }
-        state.lit = if case .note(let note) = state.spot { Set(map.linked(with: note)).union([note]) } else { lensNotes }
+        lit = if case .note(let note) = spot { Set(map.linked(with: note)).union([note]) } else { lensNotes }
     }
 
     private func say(_ words: String) {

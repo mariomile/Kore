@@ -32,9 +32,10 @@ enum MapScope: Equatable, Sendable {
     /// Two groups that are one now show as that one; a note that is gone, the whole vault.
     init(_ part: GraphPart?, on map: VaultMap) {
         self = .whole
-        guard map.isGrouped, let part else { return }
+        guard let part else { return }
         switch part {
         case .unlinked: self = .unlinked
+        case .group where !map.isGrouped, .pair where !map.isGrouped: return
         case .group(let hub): if let group = map.group(at: hub) { self = .group(group) }
         case .pair(let first, let second):
             guard let one = map.group(at: first), let other = map.group(at: second) else { return }

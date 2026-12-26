@@ -10,7 +10,8 @@ final class MapSceneTests: XCTestCase {
 
     private func scene(_ scope: MapScope = .whole, spot: MapSpot? = nil, lit: Set<Int>? = nil, closer: Double = 1) -> MapScene {
         let whole = MapCamera(fitting: map.geometry.box(of: []), in: room), camera = MapCamera(fitting: map.geometry.box(of: scope.groups), in: room)
-        let state = MapScene.State(scope: scope, spot: spot, lit: lit, size: size, room: room, fitted: whole.scale, scopeFitted: camera.scale)
+        let crossing: VaultMap.Crossing? = if case .pair(let first, let second) = scope { map.crossing(first, second) } else { nil }
+        let state = MapScene.State(scope: scope, crossing: crossing, spot: spot, lit: lit, size: size, room: room, fitted: whole.scale, scopeFitted: camera.scale)
         return MapScene(map, camera: camera.zoomed(by: closer, about: CGPoint(x: 550, y: 324), fitted: whole.scale), state: state) { text, _ in Double(text.count) * 7 }
     }
 
@@ -65,8 +66,8 @@ final class MapSceneTests: XCTestCase {
     func testTwoOpenGroupsNameOnlyTheNotesThatTieThem() throws {
         let harbor = try group("Harbor"), orchard = try group("Orchard"), scene = scene(.pair(harbor, orchard))
         XCTAssertFalse(scene.names.isEmpty)
-        XCTAssertTrue(scene.names.allSatisfy { map.tied(harbor, orchard).contains($0.note) })
-        let ties = map.ties(harbor, orchard)
+        XCTAssertTrue(scene.names.allSatisfy { map.crossing(harbor, orchard).notes.contains($0.note) })
+        let ties = map.crossing(harbor, orchard)
         XCTAssertEqual(ties.first.count, 6)
         XCTAssertTrue(ties.first.allSatisfy { map.group(of: $0.note) == harbor && $0.links == 1 })
     }
@@ -84,6 +85,25 @@ final class MapSceneTests: XCTestCase {
         XCTAssertGreaterThan(centres[next].x, centres[left].x)
         XCTAssertNil(scene(spot: .group(left)).next(toward: CGSize(width: -1, height: 0)))
         XCTAssertNotNil(scene().next(toward: CGSize(width: 1, height: 0)))
+    }
+
+    // MARK: A small vault
+
+    func testASmallVaultNamesNearlyEveryNote() throws {
+        for (count, fewest) in [(20, 20), (59, 56)] {
+            let notes = (0..<count).map { VaultLinks.Note(path: "Note \($0).md", title: "Quiet note \($0)") }
+            map = try MapFixture.map(VaultLinks(notes: notes, links: (1..<count).filter { $0 % 5 > 0 }.map { VaultLinks.Link($0, $0 / 4) }))
+            let camera = MapCamera(fitting: map.geometry.box(of: []), in: CGSize(width: 900, height: 600))
+            let state = MapScene.State(size: CGSize(width: 900, height: 652), room: CGSize(width: 900, height: 600), fitted: camera.scale, scopeFitted: camera.scale)
+            let scene = MapScene(map, camera: camera, state: state) { text, _ in Double(text.count) * 6 }
+            XCTAssertGreaterThanOrEqual(scene.names.count, fewest, "of \(count)")
+        }
+    }
+
+    func testASmallVaultOpensItsUnlinkedNotesAndNoGroup() throws {
+        map = try MapFixture.map(VaultLinks(notes: [.init(path: "A.md", title: "A"), .init(path: "B.md", title: "B")], links: []))
+        XCTAssertEqual(MapScope(.unlinked, on: map), .unlinked)
+        XCTAssertEqual(MapScope(.group("A.md"), on: map), .whole)
     }
 
     // MARK: Where the page is

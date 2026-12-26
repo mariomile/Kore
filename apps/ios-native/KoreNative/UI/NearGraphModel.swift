@@ -172,7 +172,7 @@ extension RelationSuggestion {
     /// Why it is offered, under its name.
     var why: String {
         switch reason {
-        case .named(let quote): quote.around(24)
+        case .named(let quote), .namedBy(let quote): quote.around(24)
         case .similar: "Similar in meaning"
         }
     }

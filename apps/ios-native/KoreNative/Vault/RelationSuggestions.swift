@@ -5,8 +5,10 @@ import Foundation
 /// and the relation Kore would write.
 struct RelationSuggestion: Identifiable, Hashable, Sendable {
     enum Reason: Hashable, Sendable {
-        /// One names the other in its text: the line that does.
+        /// The one at the centre names it in its text: the line that does.
         case named(SourceQuote)
+        /// It names the one at the centre.
+        case namedBy(SourceQuote)
         case similar
     }
 
@@ -29,7 +31,7 @@ extension Vault {
         let reasons = namedNotes(in: text).map { (path: $0.path, reason: RelationSuggestion.Reason.named($0.quote)) }
             + unlinkedMentions(to: around.center.id)
             .filter { UnlinkedMentions.isName($0.targetTitle, in: $0.quote) }
-            .map { (path: $0.note.path, reason: .named($0.quote)) }
+            .map { (path: $0.note.path, reason: .namedBy($0.quote)) }
         return suggestions(around: around, text: text, for: reasons, after: [])
     }
 

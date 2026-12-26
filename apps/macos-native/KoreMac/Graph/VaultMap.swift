@@ -46,6 +46,7 @@ struct VaultMap: Sendable {
     let folded: [String]
     private let neighbours: Neighbours
     private let places: [String: Int]
+    private let folderTitles: [String: String]
 
     var notes: [Note] { links.notes }
     var isGrouped: Bool { groups.count > 1 }
@@ -75,6 +76,7 @@ struct VaultMap: Sendable {
         bonds = between.map { Bond(first: $0.first, second: $0.second, links: $1) }.sorted { ($1.links, $0.first, $0.second) < ($0.links, $1.first, $1.second) }
         groups = Self.named(members, notes: links.notes, inside: inside)
         geometry = MapGeometry(notes: count, links: links.links, groups: members, arrangement: arrangement, radii: radii, degrees: degrees, bonds: bonds)
+        folderTitles = Self.titles(of: Set(links.notes.map(\.folder)))
         folded = links.notes.map { Self.fold($0.title) }
         places = Dictionary(uniqueKeysWithValues: links.notes.indices.map { (links.notes[$0].path, $0) })
     }
@@ -117,6 +119,17 @@ struct VaultMap: Sendable {
 
     static func fold(_ words: String) -> String {
         words.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    /// The name of a folder in a list: with the folder it is in when another has the same.
+    func folderTitle(_ folder: String) -> String { folderTitles[folder] ?? Self.folderName(folder) }
+
+    private static func titles(of folders: Set<String>) -> [String: String] {
+        let named = Dictionary(grouping: folders) { folderName($0) }
+        return Dictionary(uniqueKeysWithValues: folders.map { folder in
+            let name = folderName(folder)
+            return (folder, named[name]?.count == 1 ? name : folder.split(separator: "/").suffix(2).joined(separator: "/"))
+        })
     }
 
     static func folderName(_ folder: String) -> String { folder.split(separator: "/").last.map(String.init) ?? "" }

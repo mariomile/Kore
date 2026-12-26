@@ -125,15 +125,14 @@ private struct NearGraphHeader: View {
     var body: some View {
         GraphHeader(steps: steps, title: model.near?.center.note.displayTitle ?? NoteNaming.stem(path), count: model.near.map(count),
                     search: .init(prompt: "Go to a note", empty: "No note with that name.",
-                                  rows: { query in PickerChoice.notes(query, limit: RelationPicker.shown, in: store, without: [path]) { walk($0.path) } }),
-                    isNear: true)
+                                  rows: { query in PickerChoice.notes(query, limit: RelationPicker.shown, in: store, without: [path]) { walk($0.path) } })) { NearGraphOptions() }
     }
 
     /// The whole vault, and in it the note's group once the vault's map is known.
-    private var steps: [GraphHeader.Step] {
-        let whole = GraphHeader.Step(title: "Whole vault") { session.go(.graph, in: pane) }
+    private var steps: [GraphStep] {
+        let whole = GraphStep(id: .whole, title: "Whole vault") { session.go(.graph, in: pane) }
         guard let group = session.vaultMaps.group(of: path, in: store) else { return [whole] }
-        return [whole, GraphHeader.Step(title: group.name) { session.go(.graphPart(group.part), in: pane) }]
+        return [whole, GraphStep(id: .group, title: group.name) { session.go(.graphPart(group.part), in: pane) }]
     }
 
     private func count(_ near: Nearby) -> String {

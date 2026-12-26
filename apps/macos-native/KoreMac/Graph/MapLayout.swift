@@ -9,20 +9,26 @@ struct MapLayout {
     private static let groupGap = 30.0, nameRoom = 34.0
     /// The map is wider than tall, as the window is.
     private static let aspect = 1.55
+    /// A vault with no groups has room for the name of every note, wide more than tall.
+    private static let named = SIMD2(3.4, 2.0)
     /// The angle that spreads things evenly around a centre.
     private static let turn = 2.4
 
     private let links: VaultLinks
     private let groups: [Int]
     private let pull: Pull
-    private let before: [SavedArrangement.Place?]?
+    private let before: [SIMD2<Double>?]?
     private let radii: [Double]
+    /// How far the notes are drawn from one another, against how they are packed.
+    private let spread: SIMD2<Double>
 
     init(_ links: VaultLinks, groups: [Int], pull: Pull, before: [SavedArrangement.Place?]? = nil) {
         self.links = links
         self.groups = groups
         self.pull = pull
-        self.before = before
+        let spread = links.notes.count < VaultMap.ungrouped ? Self.named : SIMD2(1, 1)
+        self.spread = spread
+        self.before = before?.map { place in place.map { SIMD2($0.x, $0.y) / spread } }
         radii = pull.degrees.map(VaultMap.radius)
     }
 
@@ -47,16 +53,19 @@ struct MapLayout {
         let bonds = between.map { (link: $0.key, count: $0.value) }.sorted { ($1.count, $0.link.first, $0.link.second) < ($0.count, $1.link.first, $1.link.second) }
         let centres = centres(members, sizes: sizes, bonds: bonds)
 
-        var x = [Double](repeating: 0, count: groups.count), y = x
+        var places = [SIMD2<Double>](repeating: .zero, count: groups.count)
         for (group, notes) in members.enumerated() {
             guard !Task.isCancelled else { return nil }
             let inner = GroupLayout(notes.map { radii[$0] }, degrees: notes.map { pull.degrees[$0] }, links: inside[group], within: sizes[group]).places()
             for (place, note) in notes.enumerated() {
-                x[note] = centres[group].x + inner[place].x
-                y[note] = centres[group].y + inner[place].y
+                places[note] = centres[group] + inner[place]
             }
         }
-        return VaultArrangement(groups: groups, x: x, y: y)
+        return arrangement(places)
+    }
+
+    private func arrangement(_ places: [SIMD2<Double>], drift: Int = 0) -> VaultArrangement {
+        VaultArrangement(groups: groups, x: places.map { $0.x * spread.x }, y: places.map { $0.y * spread.y }, drift: drift)
     }
 
     /// Groups with links between them end up near, and none touches another.
@@ -64,7 +73,7 @@ struct MapLayout {
     private func centres(_ members: [[Int]], sizes: [Double], bonds: [(link: VaultLinks.Link, count: Int)]) -> [SIMD2<Double>] {
         var centres = members.enumerated().map { group, notes -> SIMD2<Double> in
             let known = notes.compactMap { before?[$0] }
-            if !known.isEmpty { return known.reduce(.zero) { $0 + SIMD2($1.x, $1.y) } / Double(known.count) }
+            if !known.isEmpty { return known.reduce(.zero, +) / Double(known.count) }
             let angle = Double(group) * Self.turn + 0.6, distance = (Double(group) + 0.3).squareRoot() * 170
             return SIMD2(cos(angle) * distance * Self.aspect, sin(angle) * distance)
         }
@@ -105,7 +114,7 @@ struct MapLayout {
     /// Every note that has a place keeps it; each other one takes the free
     /// place nearest to a note of its group that it is linked with, or that shares its folder.
     func settled(drift: Int) -> VaultArrangement {
-        var places = groups.indices.map { note in before?[note].map { SIMD2($0.x, $0.y) } }
+        var places = before ?? Array(repeating: nil, count: groups.count)
         var taken: [SIMD2<Int>: [Int]] = [:]
         let cell = 48.0
         func square(_ place: SIMD2<Double>) -> SIMD2<Int> { SIMD2(Int((place.x / cell).rounded(.down)), Int((place.y / cell).rounded(.down))) }
@@ -144,7 +153,7 @@ struct MapLayout {
             places[note] = place
             taken[square(place), default: []].append(note)
         }
-        return VaultArrangement(groups: groups, x: places.map { $0?.x ?? 0 }, y: places.map { $0?.y ?? 0 }, drift: drift)
+        return arrangement(places.map { $0 ?? .zero }, drift: drift)
     }
 
     // MARK: Inside a group

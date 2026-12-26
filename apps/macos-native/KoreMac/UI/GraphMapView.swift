@@ -39,7 +39,13 @@ struct GraphMapView: View {
             .onTapGesture { at in
                 hasKeys = true
                 guard !board.isFlying else { return }
-                if let spot = board.spot(at: at, anyNote: Self.isCommanded) { enter(spot, false) } else { board.clearLens() }
+                if let spot = board.spot(at: at, anyNote: Self.isCommanded) {
+                    enter(spot, false)
+                } else if NSApp.currentEvent?.clickCount == 2 {
+                    _ = board.refit()
+                } else {
+                    board.clearLens()
+                }
             }
             .gesture(DragGesture(minimumDistance: 4)
                 .onChanged { drag in

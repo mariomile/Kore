@@ -22,7 +22,8 @@ struct GraphPanel: View {
                 switch board.scope {
                 case .whole: EmptyView()
                 case .group(let group): GroupSections(board: board, map: map, palette: palette, group: group, actions: actions)
-                case .pair(let first, let second): PairSections(board: board, map: map, palette: palette, first: first, second: second, actions: actions)
+                case .pair(let first, let second):
+                    if let crossing = board.crossing { PairSections(board: board, map: map, palette: palette, names: [first, second].map { map.groups[$0].name }, crossing: crossing, actions: actions) }
                 case .unlinked: UnlinkedSections(board: board, map: map, palette: palette, actions: actions)
                 }
             }
@@ -53,7 +54,6 @@ private struct GroupSections: View {
     let group: Int
     let actions: GraphPanel.Actions
     @Environment(VaultStore.self) private var store
-    @AppStorage(GraphPrefs.color) private var color = MapPalette.Kind.type.rawValue
 
     var body: some View {
         let about = map.groups[group], linked = map.mostLinked(in: group), bonds = map.bonds(of: group)
@@ -66,8 +66,7 @@ private struct GroupSections: View {
         GraphSection(title: "Linked groups") {
             if bonds.isEmpty { GraphWords("No links to other groups.") }
             ShortList(items: bonds.map { Tie(group: $0.other(than: group) ?? group, bond: $0) }, first: 4) { tie in
-                let spot = MapSpot.bond(tie.bond.first, tie.bond.second)
-                GraphRow(title: map.groups[tie.group].name, face: .icon("Link"), trailing: tie.bond.links.formatted(), light: board.light(for: spot)) {
+                GraphRow(title: map.groups[tie.group].name, face: .icon("Link"), trailing: tie.bond.links.formatted(), light: board.light(for: .bond(tie.bond.first, tie.bond.second), or: .group(tie.group))) {
                     actions.open(.pair(map.hub(of: group), map.hub(of: tie.group)))
                 }
             }
@@ -78,7 +77,7 @@ private struct GroupSections: View {
         }
         GraphSection(title: "Types in here") {
             let types = palette.types(of: about.members).map { Share(lens: $0.entry.lens, color: $0.entry.color, count: $0.count) }
-            ShortList(items: types, first: 3) { row($0, face: color == MapPalette.Kind.type.rawValue ? .dot(.graph($0.color)) : .icon("Hash")) }
+            ShortList(items: types, first: 3) { row($0, face: palette.kind == .type ? .dot(.graph($0.color)) : .icon("Hash")) }
         }
     }
 
@@ -89,7 +88,7 @@ private struct GroupSections: View {
     }
 
     private func row(_ share: Share, face: GraphRow.Face) -> some View {
-        GraphRow(title: share.lens.name(in: store), face: face, trailing: share.count.formatted(), isPicked: board.lens == share.lens) { board.toggle(share.lens) }
+        GraphRow(title: share.lens.name(on: map, in: store), face: face, trailing: share.count.formatted(), isPicked: board.lens == share.lens) { board.toggle(share.lens) }
     }
 }
 
@@ -97,14 +96,14 @@ private struct PairSections: View {
     let board: GraphBoard
     let map: VaultMap
     let palette: MapPalette
-    let first: Int, second: Int
+    let names: [String]
+    let crossing: VaultMap.Crossing
     let actions: GraphPanel.Actions
 
     var body: some View {
-        let ties = map.ties(first, second), names = [first, second].map { map.groups[$0].name }
-        PanelHead(title: names.joined(separator: " and "), detail: "\(MapScene.links(map.crossings(first, second).count)) between them. These notes hold them together.")
-        side(names[0], ties.first)
-        side(names[1], ties.second)
+        PanelHead(title: names.joined(separator: " and "), detail: "\(MapScene.links(crossing.links.count)) between them. These notes hold them together.")
+        side(names[0], crossing.first)
+        side(names[1], crossing.second)
     }
 
     private func side(_ name: String, _ notes: [VaultMap.Linked]) -> some View {
@@ -123,17 +122,11 @@ private struct UnlinkedSections: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @AppStorage(SemanticPrefs.key) private var semantic = true
-    @State private var model = UnlinkedIdeas()
-
-    private struct Lone: Identifiable {
-        let note: Int
-        let summary: NoteSummary?
-        var id: Int { note }
-    }
 
     var body: some View {
-        let lone = lone, offered = Set(model.ideas.map(\.id))
-        PanelHead(title: "Unlinked notes", detail: detail(lone.count))
+        let model = session.vaultMaps.ideas, count = map.unlinked.count
+        let offered = Set(model.ideas.map(\.id)), others = model.lone.filter { !offered.contains($0) }.compactMap(map.place).filter { map.degrees[$0] == 0 }.map(Lone.init)
+        PanelHead(title: "Unlinked notes", detail: detail(count, missing: model.missing.count))
         if !model.ideas.isEmpty {
             GraphSection(title: "Kore has an idea") {
                 ForEach(model.ideas) { idea in IdeaRow(idea: idea, light: map.place(of: idea.id).map { board.light(for: .note($0)) }, center: actions.center) }
@@ -147,18 +140,15 @@ private struct UnlinkedSections: View {
                 }
             }
         }
-        if lone.count > offered.count {
+        if !others.isEmpty {
             GraphSection(title: offered.isEmpty ? "Notes with no links" : "Other notes with no links") {
-                ShortList(items: lone.filter { !offered.contains(map.notes[$0.note].path) }, first: 6) {
-                    MapNoteRow(board: board, map: map, palette: palette, note: $0.note, trailing: VaultMap.folderName(map.notes[$0.note].folder), center: actions.center)
+                ShortList(items: others, first: 6) {
+                    MapNoteRow(board: board, map: map, palette: palette, note: $0.id, trailing: map.folderTitle(map.notes[$0.id].folder), center: actions.center)
                 }
             }
         }
         // Last, so it draws nothing over the rows: the ideas are asked for once per map.
-        Color.clear.frame(height: 0).task(id: map.id) {
-            let known = lone.filter { !map.notes[$0.note].isPrivate && !map.notes[$0.note].isDay }.compactMap(\.summary)
-            await model.load(known, in: store.vault, byMeaning: semantic)
-        }
+        Color.clear.frame(height: 0).task(id: map.id) { await model.load(map, in: store, byMeaning: semantic) }
     }
 
     private struct Named: Identifiable {
@@ -166,17 +156,13 @@ private struct UnlinkedSections: View {
         var id: String { name.name }
     }
 
-    /// The last changed first.
-    private var lone: [Lone] {
-        let alone = map.unlinked, summaries = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        return alone.map { Lone(note: $0, summary: summaries[map.notes[$0].path]) }
-            .sorted { ($0.summary?.modified ?? .distantPast) > ($1.summary?.modified ?? .distantPast) }
-    }
+    /// A note by its place on the map.
+    private struct Lone: Identifiable { let id: Int }
 
-    private func detail(_ count: Int) -> String {
+    private func detail(_ count: Int, missing: Int) -> String {
         let notes = count == 0 ? "Every note has a link." : "\(ContextSources.count(count)) with no links, lit on the map."
-        guard model.missing.count > 0 else { return notes }
-        return notes + (model.missing.count == 1 ? " And 1 name that is linked but has no note yet." : " And \(model.missing.count.formatted()) names that are linked but have no note yet.")
+        guard missing > 0 else { return notes }
+        return notes + (missing == 1 ? " And 1 name that is linked but has no note yet." : " And \(missing.formatted()) names that are linked but have no note yet.")
     }
 
     private func create(_ name: String) {
@@ -260,8 +246,9 @@ private struct ShortList<Item: Identifiable, Row: View>: View {
 }
 
 private extension GraphBoard {
-    func light(for spot: MapSpot) -> GraphLight {
-        GraphLight(isLit: { self.spot == spot }, set: { isOn in
+    /// `other` lights the row too, and the row lights only `spot`.
+    func light(for spot: MapSpot, or other: MapSpot? = nil) -> GraphLight {
+        GraphLight(isLit: { self.spot.map { $0 == spot || $0 == other } ?? false }, set: { isOn in
             if isOn { self.light(spot) } else if self.spot == spot { self.light(nil) }
         })
     }

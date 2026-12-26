@@ -17,6 +17,7 @@ struct MapPalette: Sendable {
 
     /// A new one for every change, so what is drawn with it is known by it.
     let id = UUID()
+    let kind: Kind
     /// The legend, everything else last.
     let entries: [Entry]
     /// By note, the place of its colour in `entries`.
@@ -30,6 +31,7 @@ struct MapPalette: Sendable {
 
     /// The tags are today's: the map can be older than them.
     init(_ map: VaultMap, by kind: Kind, noteTags: [String: [String]]) {
+        self.kind = kind
         tags = GraphColors(noteTags: noteTags).entries.map { Entry(lens: .tag($0.tag), color: $0.color) } + [Entry(lens: .tag(nil), color: nil)]
         folders = zip(map.largestFolders(Self.folderColors.count), Self.folderColors).map { Entry(lens: .folder($0), color: $1) } + [Entry(lens: .folder(nil), color: nil)]
         tagSlots = Self.places(map.notes.map { noteTags[$0.path]?.first.map { .tag($0) } }, in: tags)

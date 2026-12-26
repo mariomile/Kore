@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// What ties a row to the map beside it: each lights the other. Read in the
-/// row, so a pointer on the map redraws the rows it changes and not the list.
+/// row, so a pointer on the map redraws rows and never works out their list.
 struct GraphLight {
     let isLit: () -> Bool
     let set: (Bool) -> Void

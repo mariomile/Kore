@@ -27,7 +27,7 @@ struct GraphPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            VaultGraphHeader(board: board, go: go, center: { center($0) })
             ZStack(alignment: .topLeading) {
                 Color.clear
                 content
@@ -72,47 +72,6 @@ struct GraphPage: View {
         board.resize(.init(size: size, whole: whole, open: isWide ? CGSize(width: size.width - GraphPanel.width, height: whole.height) : CGSize(width: size.width, height: narrowHeight - 10)))
     }
 
-    // MARK: Header
-
-    private var header: some View {
-        GraphHeader(steps: board.isOpen ? [.init(title: "Whole vault") { go(nil) }] : [], title: title, count: count,
-                    search: .init(prompt: "Go to a note or group", empty: "No note or group with that name.", rows: found), isNear: false)
-    }
-
-    private var title: String {
-        guard let map = board.map else { return "Graph" }
-        return switch board.scope {
-        case .whole: "Graph"
-        case .group(let group): map.groups[group].name
-        case .pair(let first, let second): "\(map.groups[first].name) and \(map.groups[second].name)"
-        case .unlinked: "Unlinked notes"
-        }
-    }
-
-    private var count: String? {
-        guard let map = board.map, !board.isOpen else { return nil }
-        return "\(ContextSources.count(map.notes.count)), \(MapScene.links(map.links.links.count))"
-    }
-
-    /// Groups first, then notes; the newest notes until something is typed.
-    private func found(_ query: String) -> [PickerChoice] {
-        guard let map = board.map, !query.isEmpty else { return PickerChoice.notes(query, limit: RelationPicker.shown, in: store) { center($0.path) } }
-        let groups = map.groups(named: query).prefix(3), notes = map.notes(named: query)
-        var rows = groups.map { group in
-            PickerChoice(id: "group:\(group)", section: "Groups", title: map.groups[group].name, face: .icon("Graph"), trailing: map.groups[group].members.count.formatted()) {
-                go(.group(map.hub(of: group)))
-            }
-        }
-        rows += notes.prefix(groups.isEmpty ? 6 : 4).map { note in
-            let about = map.notes[note], folder = VaultMap.folderName(about.folder)
-            return PickerChoice(id: about.path, section: groups.isEmpty ? nil : "Notes", title: about.title, face: .icon("Note"), trailing: folder.isEmpty ? nil : folder) { center(about.path) }
-        }
-        if notes.count > 1 {
-            rows.append(PickerChoice(id: "light", title: "Light all \(notes.count.formatted()) on the map", face: .icon("Search")) { board.light(words: query) })
-        }
-        return rows
-    }
-
     // MARK: Map
 
     @ViewBuilder private var content: some View {
@@ -121,13 +80,13 @@ struct GraphPage: View {
                 EmptyState(icon: "Graph", title: "No notes yet", detail: "Notes show here as you write them, closer the more they are linked.").frame(maxHeight: .infinity)
             } else {
                 GraphMapView(board: board, covered: covered, enter: enter, leave: leave)
-                controls(map).padding(covered)
+                GraphControls(board: board, map: map, palette: palette, isWide: isWide, isArranging: isArranging, go: go).padding(covered)
                 if board.isOpen { panel(map, palette) }
             }
         } else if isUnreadable {
             EmptyState(icon: "Graph", title: "The map isn’t ready", detail: "Kore is still reading your notes. It shows here as soon as it is done.").frame(maxHeight: .infinity)
         } else {
-            GraphLoading()
+            GraphLoading(title: "Arranging\u{2026}")
         }
     }
 
@@ -141,32 +100,6 @@ struct GraphPage: View {
 
     /// Another part starts at its top, with its lists short again.
     private struct PanelID: Hashable { let scope: MacRoute }
-
-    private func controls(_ map: VaultMap) -> some View {
-        let isBare = board.isOpen && !isWide
-        return VStack(spacing: 0) {
-            GraphNotice(words: board.notice, isArranging: isArranging)
-            Spacer(minLength: 0)
-            HStack(alignment: .bottom, spacing: MacTokens.space3) {
-                if isBare { Spacer() } else { GraphLegend(board: board).padding(.bottom, MacTokens.space1) }
-                if !board.isOpen, map.isGrouped { GraphUnlinkedButton(isShort: !isWide) { go(.unlinked) } }
-                StripButton(icon: "Locate", help: "Show everything") { if !board.refit(), board.isOpen { go(nil) } }
-                    .floatingPill()
-                    .accessibilityIdentifier("graph.fit")
-            }
-            .padding(.leading, MacTokens.space6)
-            .padding(.trailing, MacTokens.space5)
-            .padding(.bottom, MacTokens.space4)
-            .background(alignment: .bottom) {
-                // The dots go out under the words instead of crossing them.
-                if !isBare {
-                    LinearGradient(colors: [MacTokens.surface.opacity(0), MacTokens.surface], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 72)
-                        .allowsHitTesting(false)
-                }
-            }
-        }
-    }
 
     // MARK: Going
 
@@ -183,7 +116,10 @@ struct GraphPage: View {
 
     private func go(_ part: GraphPart?) {
         let from = session.route(in: pane), to = part.map(MacRoute.graphPart) ?? .graph
-        if from != to { session.go(to, in: pane, from: from) }
+        guard from != to else { return }
+        // Only going back and forward finds a part as it was left.
+        board.forgetView(of: part)
+        session.go(to, in: pane, from: from)
     }
 
     private func enter(_ spot: MapSpot, keyed: Bool) {
@@ -233,6 +169,90 @@ struct GraphPage: View {
     private func tint() { if let map = board.map { board.tint(palette(for: map)) } }
 
     private func palette(for map: VaultMap) -> MapPalette { MapPalette(map, by: MapPalette.Kind(rawValue: color) ?? .type, noteTags: store.noteTags) }
+}
+
+/// What is open on the vault's map, and the way to anywhere in it.
+private struct VaultGraphHeader: View {
+    let board: GraphBoard
+    let go: (GraphPart?) -> Void
+    let center: (String) -> Void
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        GraphHeader(steps: board.isOpen ? [.init(id: .whole, title: "Whole vault") { go(nil) }] : [], title: title, count: count,
+                    search: .init(prompt: "Go to a note or group", empty: "No note or group with that name.", rows: found)) { VaultGraphOptions() }
+    }
+
+    private var title: String {
+        guard let map = board.map else { return "Graph" }
+        return switch board.scope {
+        case .whole: "Graph"
+        case .group(let group): map.groups[group].name
+        case .pair(let first, let second): "\(map.groups[first].name) and \(map.groups[second].name)"
+        case .unlinked: "Unlinked notes"
+        }
+    }
+
+    private var count: String? {
+        guard let map = board.map, !board.isOpen else { return nil }
+        return "\(ContextSources.count(map.notes.count)), \(MapScene.links(map.links.links.count))"
+    }
+
+    /// Groups first, then notes; the newest notes until something is typed.
+    private func found(_ query: String) -> [PickerChoice] {
+        guard let map = board.map, !query.isEmpty else { return PickerChoice.notes(query, limit: RelationPicker.shown, in: store) { center($0.path) } }
+        let groups = map.groups(named: query).prefix(3), notes = map.notes(named: query)
+        var rows = groups.map { group in
+            PickerChoice(id: "group:\(group)", section: "Groups", title: map.groups[group].name, face: .icon("Graph"), trailing: map.groups[group].members.count.formatted()) {
+                go(.group(map.hub(of: group)))
+            }
+        }
+        rows += notes.prefix(groups.isEmpty ? 6 : 4).map { note in
+            let about = map.notes[note], folder = map.folderTitle(about.folder)
+            return PickerChoice(id: about.path, section: groups.isEmpty ? nil : "Notes", title: about.title, face: .icon("Note"), trailing: folder.isEmpty ? nil : folder) { center(about.path) }
+        }
+        if notes.count > 1 {
+            rows.append(PickerChoice(id: "light", title: "Light all \(notes.count.formatted()) on the map", face: .icon("Search")) { board.light(words: query) })
+        }
+        return rows
+    }
+}
+
+/// Along the bottom of the map: what the colours are, the notes with no
+/// links and the way back to all of it; at the top, what just happened.
+private struct GraphControls: View {
+    let board: GraphBoard
+    let map: VaultMap
+    let palette: MapPalette
+    let isWide: Bool
+    let isArranging: Bool
+    let go: (GraphPart?) -> Void
+
+    var body: some View {
+        let isBare = board.isOpen && !isWide
+        VStack(spacing: 0) {
+            GraphNotice(words: board.notice, isArranging: isArranging)
+            Spacer(minLength: 0)
+            HStack(alignment: .bottom, spacing: MacTokens.space3) {
+                if isBare { Spacer() } else { GraphLegend(board: board, map: map, palette: palette).padding(.bottom, MacTokens.space1) }
+                if !board.isOpen { GraphUnlinkedButton(isShort: !isWide) { go(.unlinked) } }
+                StripButton(icon: "Locate", help: "Show everything") { if !board.refit(), board.isOpen { go(nil) } }
+                    .floatingPill()
+                    .accessibilityIdentifier("graph.fit")
+            }
+            .padding(.leading, MacTokens.space6)
+            .padding(.trailing, MacTokens.space5)
+            .padding(.bottom, MacTokens.space4)
+            .background(alignment: .bottom) {
+                // The dots go out under the words instead of crossing them.
+                if !isBare {
+                    LinearGradient(colors: [MacTokens.surface.opacity(0), MacTokens.surface], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 72)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+    }
 }
 
 /// The way to the notes nothing leads to.

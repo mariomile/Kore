@@ -1,35 +1,23 @@
 import SwiftUI
 
 /// The top line of the Graph, the same over the vault's map and a note's
-/// own: where the page is, a way to anywhere else, and what the map shows.
-struct GraphHeader: View {
-    /// A place the page is inside of, a click away.
-    struct Step {
-        let title: String
-        let action: () -> Void
-    }
-
-    let steps: [Step]
+/// own: where the page is, a way to anywhere else, and `options` for what
+/// the map shows.
+struct GraphHeader<Options: View>: View {
+    let steps: [GraphStep]
     let title: String
     var count: String? = nil
-    let search: Search
-    /// The map around a note has options of its own.
-    let isNear: Bool
+    let search: GraphSearch
+    @ViewBuilder let options: () -> Options
     @Environment(\.pageVisibility) private var visibility
     @State private var isFinding = false
 
-    struct Search {
-        let prompt: String
-        let empty: String
-        let rows: (String) -> [PickerChoice]
-    }
-
     var body: some View {
         HStack(spacing: MacTokens.space2) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { place, step in
-                if place > 0 { chevron }
+            ForEach(steps) { step in
+                if step.id != steps.first?.id { chevron }
                 GraphCrumb(title: step.title, action: step.action)
-                    .accessibilityIdentifier(place == 0 ? "graph.whole" : "graph.group")
+                    .accessibilityIdentifier("graph." + step.id.rawValue)
             }
             // A split pane's bar has the name already.
             if !visibility.split {
@@ -42,11 +30,11 @@ struct GraphHeader: View {
                 Text(count).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().lineLimit(1).layoutPriority(-1)
             }
             Spacer(minLength: MacTokens.space2)
-            GraphSearchButton(title: search.prompt) { isFinding = true }
+            GraphSearchButton(title: visibility.split ? "Find" : search.prompt) { isFinding = true }
                 .popover(isPresented: $isFinding, arrowEdge: .bottom) {
                     ChoicePicker(prompt: search.prompt, empty: search.empty, rows: search.rows, close: { isFinding = false })
                 }
-            GraphOptionsButton(isNear: isNear)
+            GraphOptionsButton(options: options)
         }
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, visibility.split ? MacTokens.space4 : PaneCorner.room)
@@ -54,6 +42,22 @@ struct GraphHeader: View {
     }
 
     private var chevron: some View { KoreIcon(name: "ChevronRight", size: 12).foregroundStyle(MacTokens.textMuted) }
+}
+
+/// A place a page of the Graph is inside of, a click away.
+struct GraphStep: Identifiable {
+    enum ID: String { case whole, group }
+
+    let id: ID
+    let title: String
+    let action: () -> Void
+}
+
+/// What the Graph's search field looks through.
+struct GraphSearch {
+    let prompt: String
+    let empty: String
+    let rows: (String) -> [PickerChoice]
 }
 
 private struct GraphCrumb: View {
@@ -110,37 +114,55 @@ enum GraphPrefs {
 }
 
 /// What a map of the Graph shows, behind one button on both.
-private struct GraphOptionsButton: View {
-    let isNear: Bool
-    @AppStorage(GraphPrefs.depth) private var depth = 1
-    @AppStorage(GraphPrefs.tags) private var tags = false
-    @AppStorage(GraphPrefs.daily) private var daily = false
-    @AppStorage(GraphPrefs.color) private var color = MapPalette.Kind.type.rawValue
+private struct GraphOptionsButton<Options: View>: View {
+    @ViewBuilder let options: () -> Options
     @State private var isOpen = false
 
     var body: some View {
         StripButton(icon: "Sliders", help: "View options") { isOpen.toggle() }
-            .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: MacTokens.space3) {
-                    if isNear {
-                        row("Two steps", Binding { depth > 1 } set: { depth = $0 ? 2 : 1 })
-                        row("Tags", $tags)
-                    } else {
-                        HStack {
-                            Text("Color notes by").font(MacTokens.control).foregroundStyle(MacTokens.text)
-                            Spacer(minLength: MacTokens.space2)
-                            SegmentedPicker(MapPalette.Kind.allCases, selected: $color, label: { $0.rawValue.capitalized })
-                        }
-                    }
-                    row("Daily notes", $daily)
-                }
-                .popoverCard(width: isNear ? 200 : 264)
-            }
+            .popover(isPresented: $isOpen, arrowEdge: .bottom, content: options)
             .accessibilityIdentifier("graph.options")
     }
+}
 
-    private func row(_ title: String, _ isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
+struct NearGraphOptions: View {
+    @AppStorage(GraphPrefs.depth) private var depth = 1
+    @AppStorage(GraphPrefs.tags) private var tags = false
+    @AppStorage(GraphPrefs.daily) private var daily = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space3) {
+            GraphOptionToggle(title: "Two steps", isOn: Binding { depth > 1 } set: { depth = $0 ? 2 : 1 })
+            GraphOptionToggle(title: "Tags", isOn: $tags)
+            GraphOptionToggle(title: "Daily notes", isOn: $daily)
+        }
+        .popoverCard(width: 200)
+    }
+}
+
+struct VaultGraphOptions: View {
+    @AppStorage(GraphPrefs.daily) private var daily = false
+    @AppStorage(GraphPrefs.color) private var color = MapPalette.Kind.type.rawValue
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space3) {
+            HStack {
+                Text("Color notes by").font(MacTokens.control).foregroundStyle(MacTokens.text)
+                Spacer(minLength: MacTokens.space2)
+                SegmentedPicker(MapPalette.Kind.allCases, selected: $color, label: { $0.rawValue.capitalized })
+            }
+            GraphOptionToggle(title: "Daily notes", isOn: $daily)
+        }
+        .popoverCard(width: 264)
+    }
+}
+
+private struct GraphOptionToggle: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
             Text(title).font(MacTokens.control).foregroundStyle(MacTokens.text).frame(maxWidth: .infinity, alignment: .leading)
         }
         .toggleStyle(.kore)

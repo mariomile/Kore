@@ -22,6 +22,8 @@ struct SavedArrangement: Codable, Sendable {
         drift = arrangement.drift
     }
 
+    init(_ map: VaultMap) { self.init(map.arrangement, of: map.links) }
+
     /// The place each note of `links` keeps; nil for one that is new or tied otherwise.
     func kept(in links: VaultLinks) -> [Place?] {
         zip(links.notes, Self.ties(links)).map { note, ties in places[note.path].flatMap { $0.ties == ties ? $0 : nil } }

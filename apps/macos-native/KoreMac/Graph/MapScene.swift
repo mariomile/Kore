@@ -10,6 +10,8 @@ struct MapScene {
     /// What the page is doing with the map.
     struct State: Equatable {
         var scope = MapScope.whole
+        /// What ties the two groups that are open.
+        var crossing: VaultMap.Crossing?
         var spot: MapSpot?
         /// The notes in full while the others fade: a lens, or what the pointed note is linked with.
         var lit: Set<Int>?
@@ -228,10 +230,11 @@ struct MapScene {
 
     // MARK: Names of notes
 
+    private static let nameHeight = 16.0
+
     private mutating func addNames(_ taken: inout Taken) {
         let open = state.scope.groups, pointed = pointedNote
         guard pointed != nil || zoom > 1.6 || open.count == 2 || !map.isGrouped else { return }
-        let tied: Set<Int>? = if case .pair(let first, let second) = state.scope { map.tied(first, second) } else { nil }
         let share = min(1, state.room.width * state.room.height / 300_000)
         let most: Double = if pointed != nil {
             24
@@ -248,13 +251,19 @@ struct MapScene {
             guard names.count < limit else { return }
             let isPointed = note == pointed
             if isPointed, !names.isEmpty { continue }
-            guard isPointed || isFull(note: note) && tied?.contains(note) != false else { continue }
+            guard isPointed || isFull(note: note) && state.crossing?.notes.contains(note) != false else { continue }
             let at = camera.screen(map.point(of: note))
             guard area.contains(at) else { continue }
             let lettering = isPointed ? Lettering.pointed : .note, text = Self.cut(map.notes[note].title, isPointed ? 44 : 24)
             let width = measure(text, lettering), radius = dot(note)
             let middle = max(width / 2 + 6, min(state.room.width - width / 2 - 6, at.x))
-            let box = CGRect(x: middle - width / 2, y: at.y + radius + (isPointed ? 5 : 2), width: width, height: 16), clear = box.insetBy(dx: -3, dy: 0)
+            var box = CGRect(x: middle - width / 2, y: at.y + radius + (isPointed ? 5 : 2), width: width, height: Self.nameHeight)
+            // Every note of a small vault has its name: over the dot or beside it where there is no room under it.
+            if !map.isGrouped, !isPointed, !taken.isFree(box) {
+                let others = [CGPoint(x: box.minX, y: at.y - radius - 2 - Self.nameHeight), CGPoint(x: at.x + radius + 4, y: at.y - 8), CGPoint(x: at.x - radius - 4 - width, y: at.y - 8)]
+                box = others.lazy.map { CGRect(origin: $0, size: box.size) }.first { taken.isFree($0) && $0.minX > 4 && $0.maxX < state.room.width - 4 } ?? box
+            }
+            let clear = box.insetBy(dx: -3, dy: 0)
             guard isPointed || taken.isFree(clear) else { continue }
             taken.add(clear)
             taken.add(CGRect(x: at.x - radius, y: at.y - radius, width: 2 * radius, height: 2 * radius))

@@ -618,6 +618,92 @@ import XCTest
         }
     }
 
+    /// The marks of bold, a link and the like take no press of an arrow, and
+    /// what is typed after any press leaves them whole: a letter lands in the
+    /// words or beside the marks, never inside them.
+    func testTheArrowsGoOverMarksOutOfSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let wordRight = #selector(NSResponder.moveWordRight(_:)), wordLeft = #selector(NSResponder.moveWordLeft(_:))
+        let marks = [("**", "**"), ("*", "*"), ("_", "_"), ("`", "`"), ("~~", "~~"), ("==", "=="), ("[[", "]]"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)"), ("**[[", "]]**")]
+        for (open, close) in marks {
+            let leads = [("", "- "), ("Tide\n", ""), ("Tide\n", "By ")]
+            for (above, marker) in open == "**" ? leads + [("Tide\n", "- [ ] "), ("Tide\n", "## ")] : leads {
+                let lead = above + marker, line = open + "Dawn" + close + " watch", note = lead + line + "\nReef"
+                let view = try page(note).text, first = (lead as NSString).length, words = first + (open as NSString).length
+                let end = words + 4 + (close as NSString).length, context = note.debugDescription
+                func walk(_ key: Selector, from start: Int, over places: [Int]) {
+                    view.setSelectedRange(NSRange(location: start, length: 0))
+                    for place in places {
+                        view.doCommand(by: key)
+                        XCTAssertEqual(view.selectedRange(), NSRange(location: place, length: 0), "\(key) in \(context)")
+                    }
+                }
+                walk(right, from: first, over: [words + 1, words + 2, words + 3, words + 4, end + 1, end + 2])
+                walk(left, from: end + 1, over: [end, words + 3, words + 2, words + 1, words])
+                walk(wordRight, from: first, over: [words + 4, end + 6])
+                walk(wordLeft, from: end + 6, over: [end + 1, words])
+                if marker != "By " {
+                    // From the first letter on to the line above, or nowhere.
+                    walk(left, from: words, over: [above.isEmpty ? words : first - (marker as NSString).length - 1])
+                }
+                // Typed after each press, forward and back.
+                for (key, start) in [(right, first), (left, end + 1)] {
+                    for presses in 1...5 {
+                        view.setSelectedRange(NSRange(location: start, length: 0))
+                        for _ in 0..<presses { view.doCommand(by: key) }
+                        let place = view.selectedRange().location
+                        XCTAssertFalse((first + 1..<words).contains(place) || (words + 5..<end).contains(place), "\(place) is inside a mark, \(presses) presses in \(context)")
+                        view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+                        XCTAssertEqual(view.string, (note as NSString).replacingCharacters(in: NSRange(location: place, length: 0), with: "x"))
+                        view.insertText("", replacementRange: NSRange(location: place, length: 1))
+                        XCTAssertEqual(view.string, note)
+                    }
+                }
+            }
+        }
+        // At a line's end the next press goes on to the line below, past its id too.
+        for tail in ["", " ^b1"] {
+            let note = "- **Dawn**" + tail + "\n- Leo", view = try page(note).text
+            view.setSelectedRange(NSRange(location: 8, length: 0))
+            view.doCommand(by: right)
+            XCTAssertEqual(view.selectedRange().location, (note as NSString).range(of: "Leo").location, note.debugDescription)
+        }
+        let view = try page("- **Dawn**").text
+        view.setSelectedRange(NSRange(location: 8, length: 0))
+        for _ in 0..<2 { view.doCommand(by: right) }
+        XCTAssertEqual(view.selectedRange().location, 10, "the note's end")
+    }
+
+    /// Shift goes over the marks with the letters beside them, and leaves
+    /// nothing selected when only marks are left between the two ends.
+    func testShiftGoesOverMarksOutOfSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let shiftRight = #selector(NSResponder.moveRightAndModifySelection(_:)), shiftLeft = #selector(NSResponder.moveLeftAndModifySelection(_:))
+        let wordRight = #selector(NSResponder.moveWordRightAndModifySelection(_:)), wordLeft = #selector(NSResponder.moveWordLeftAndModifySelection(_:))
+        for (open, close) in [("**", "**"), ("[[", "]]"), ("[", "](https://kore.example/quay)")] {
+            for lead in ["- ", "By "] {
+                let note = lead + open + "Dawn" + close + " watch", view = try page(note).text
+                let first = (lead as NSString).length, words = first + (open as NSString).length, end = words + 4 + (close as NSString).length
+                func expect(_ start: Int, _ keys: [Selector], _ ends: Range<Int>, line: UInt = #line) {
+                    view.setSelectedRange(NSRange(location: start, length: 0))
+                    for key in keys { view.doCommand(by: key) }
+                    XCTAssertEqual(view.selectedRange(), NSRange(ends), "\(keys) in \(note.debugDescription)", line: line)
+                }
+                expect(first, [shiftRight], first..<(words + 1))
+                expect(first, [shiftRight, shiftRight, shiftLeft], first..<(words + 1))
+                expect(first, [shiftRight, shiftLeft], first..<first)
+                expect(first, [wordRight], first..<(words + 4))
+                expect(first, [wordRight, wordLeft], first..<first)
+                expect(end + 1, [shiftLeft, shiftLeft], (words + 3)..<(end + 1))
+                expect(end + 1, [shiftLeft, shiftLeft, shiftRight], (words + 4)..<(end + 1))
+                expect(end, [shiftLeft, shiftRight], end..<end)
+            }
+        }
+    }
+
     /// Shift moves one end by the same steps, never into a marker out of sight,
     /// and leaves the other where it was, also when the way turns. A step into
     /// another block takes both whole, as from any line (`snappedToBlocks`).

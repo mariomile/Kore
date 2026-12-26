@@ -4,10 +4,11 @@ import AppKit
 /// row, and the other stays (`fixedEnd`).
 ///
 /// These steps never leave the end that moves where nobody sees it, and from a
-/// line's first word it steps as the caret does (`FirstWordSteps`). Next to a
-/// hidden marker AppKit can also lose the end that stays; the step is then
-/// made again from the end that moves. Whole blocks are left to `BlockSelect`,
-/// and a selection whose fixed end Kore never saw to AppKit.
+/// line's first word, or over marks out of sight, it steps as the caret does
+/// (`FirstWordSteps`). Next to a hidden marker AppKit can also lose the end
+/// that stays; the step is then made again from the end that moves. Whole
+/// blocks are left to `BlockSelect`, and a selection whose fixed end Kore never
+/// saw to AppKit.
 extension MacNoteTextView {
     private typealias Direction = NSTextSelectionNavigation.Direction
 
@@ -57,9 +58,12 @@ extension MacNoteTextView {
         guard arrow?.extends == true, session?.blockMode != true,
               let fixed = selected.length == 0 ? selected.location : fixedEnd, ends.contains(fixed) else { return appKitStep() }
         let moving = selected.location == fixed ? NSMaxRange(selected) : selected.location
-        if direction != .up, direction != .down, isFirstWord(moving) {
-            guard let next = place(forward: isForward(direction, at: moving), from: moving, by: reach) else { return }
-            return select(from: fixed, to: shown(held(next, by: reach, at: fixed, from: moving), from: moving))
+        if direction != .up, direction != .down {
+            let forward = isForward(direction, at: moving), next = place(forward: forward, from: moving, by: reach)
+            if isOwnStep(forward: forward, from: moving, to: next) {
+                guard let next else { return }
+                return select(from: fixed, to: settled(held(next, by: reach, at: fixed, from: moving), from: moving, fixed: fixed))
+            }
         }
         func ownStep() -> Int { held(step(direction, by: reach, from: moving), by: reach, at: fixed, from: moving) }
         var isAsked = false
@@ -69,11 +73,11 @@ extension MacNoteTextView {
             isAsked = true
             let isLost = found == selected || (found.location != fixed && NSMaxRange(found) != fixed)
             let end = isLost ? ownStep() : found.location == fixed ? NSMaxRange(found) : found.location
-            return self.range(from: fixed, to: self.shown(end, from: moving))
+            return self.range(from: fixed, to: self.settled(end, from: moving, fixed: fixed))
         }
         appKitStep()
         extending = nil
-        if !isAsked { select(from: fixed, to: shown(ownStep(), from: moving)) }
+        if !isAsked { select(from: fixed, to: settled(ownStep(), from: moving, fixed: fixed)) }
     }
 
     /// A word's step stops at the end that stays, as AppKit's does, and turns
@@ -82,8 +86,15 @@ extension MacNoteTextView {
         reach == .word && min(moving, end) < fixed && fixed < max(moving, end) ? fixed : end
     }
 
+    /// Where the end that moves goes (`shown`): back to the one that stays when
+    /// only marks out of sight are left between them.
+    private func settled(_ proposed: Int, from moving: Int, fixed: Int) -> Int {
+        let end = shown(proposed, from: moving)
+        return withoutMarks(range(from: fixed, to: end)).length == 0 ? fixed : end
+    }
+
     /// Where the end that moves can be seen: past a folded section and a line
-    /// out of sight, the way it goes, and out of a marker.
+    /// out of sight, the way it goes, and out of a marker or of marks.
     private func shown(_ proposed: Int, from moving: Int) -> Int {
         guard proposed != moving else { return proposed }
         let back = proposed < moving
@@ -93,7 +104,7 @@ extension MacNoteTextView {
             guard next >= 0, next != end else { break }
             end = pastFolds(next, back: back)
         }
-        return firstWord(after: end) ?? end
+        return firstWord(after: end) ?? outOfMarks(end, back: back)
     }
 
     private func isForward(_ direction: Direction, at offset: Int) -> Bool {

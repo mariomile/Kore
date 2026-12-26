@@ -1531,7 +1531,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         func free(_ r: NSRange) -> Bool { !taken.contains { NSIntersectionRange($0, r).length > 0 } }
         func hide(_ r: NSRange) {
             guard r.length > 0 else { return }
-            if active { s.addAttributes(muted, range: r) } else { s.addAttributes(Self.hidden, range: r) }
+            if active { return s.addAttributes(muted, range: r) }
+            s.addAttributes(Self.hidden, range: r)
+            s.addAttribute(.macHiddenMark, value: true, range: r)
         }
         // A chip's side padding: kern on the character before it and on its
         // last character, so the drawn pill never touches its neighbours.
@@ -1610,6 +1612,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     let shown = pipe.location == NSNotFound ? inner : NSRange(location: inner.location + pipe.location + 1, length: inner.length - pipe.location - 1)
                     hide(NSRange(location: r.location, length: shown.location - r.location))
                     hide(NSRange(location: NSMaxRange(shown), length: NSMaxRange(r) - NSMaxRange(shown)))
+                    // An embed is one block, with its own steps (`ImageAtoms`).
+                    if text.character(at: r.location) == 33 { s.removeAttribute(.macHiddenMark, range: r) }
                     if !active, pipe.location == NSNotFound, let day = Self.isoDay(target) {
                         // A linked day reads as Tauri's date chip, `Sun, Dec 13`.
                         dayChip(s, shown, label: Self.chipLabel(day), target: target, base: base)
@@ -1981,6 +1985,8 @@ extension NSAttributedString.Key {
     static let macTask = NSAttributedString.Key("app.kore.mac.task")
     /// A footnote reference's id: its words show on hover.
     static let macFootnote = NSAttributedString.Key("app.kore.mac.footnote")
+    /// Marks out of sight among a line's words (`**`, `[[`, a link's address): the caret never stops inside a run of them (`HiddenMarks`).
+    static let macHiddenMark = NSAttributedString.Key("app.kore.mac.hiddenMark")
 }
 
 /// The pill drawn behind a tag or a date (Tauri's tag and date chips).

@@ -1,6 +1,7 @@
 import AppKit
 
-/// A step left or right from a line's first word, a letter or a word long.
+/// A step left or right from a line's first word, or over marks out of sight
+/// (`HiddenMarks`), a letter or a word long.
 ///
 /// The characters of a marker out of sight stand on top of the line's first
 /// letters, so the place AppKit finds next to that word, by where it is drawn,
@@ -49,29 +50,51 @@ extension MacNoteTextView {
     /// Whether `offset` is where the words start after a marker out of sight.
     func isFirstWord(_ offset: Int) -> Bool { offset > 0 && firstWord(after: offset - 1) == offset }
 
-    /// False when the caret is not at the first word after a marker out of
-    /// sight: AppKit takes that step.
+    /// False when nothing is out of sight where the caret goes: AppKit takes
+    /// that step.
     private func step(forward: Bool, by reach: Reach) -> Bool {
         let caret = selectedRange()
-        guard caret.length == 0, isFirstWord(caret.location) else { return false }
-        if let next = place(forward: forward, from: caret.location, by: reach) {
+        guard caret.length == 0 else { return false }
+        let next = place(forward: forward, from: caret.location, by: reach)
+        guard isOwnStep(forward: forward, from: caret.location, to: next) else { return false }
+        if let next {
             setSelectedRange(NSRange(location: next, length: 0))
             scrollRangeToVisible(selectedRange())
         }
         return true
     }
 
-    /// Where a step from the first word at `offset` goes; none where the
-    /// text ends, or before the first line of the note or of its zoom.
+    /// Whether the step from `offset` to `next` (`place`) follows the text,
+    /// not what is drawn.
+    func isOwnStep(forward: Bool, from offset: Int, to next: Int?) -> Bool {
+        isFirstWord(offset) || isFirstWord(beforeMarks(offset)) || passesMarks(forward: forward, from: offset, to: next)
+    }
+
+    /// Where a step from `offset` goes by the text; none where the text ends,
+    /// or before the first line of the note or of its zoom.
     func place(forward: Bool, from offset: Int, by reach: Reach) -> Int? {
-        forward ? place(after: offset, by: reach) : place(above: offset, by: reach)
+        forward ? place(after: offset, by: reach) : place(before: offset, by: reach)
     }
 
     private func place(after offset: Int, by reach: Reach) -> Int? {
         let text = string as NSString
         guard offset < text.length else { return nil }
-        guard reach == .word else { return NSMaxRange(text.rangeOfComposedCharacterSequence(at: offset)) }
-        return word(in: NSRange(location: offset, length: text.length - offset)).map(NSMaxRange) ?? text.length
+        if reach == .word { return word(in: NSRange(location: offset, length: text.length - offset)).map(NSMaxRange) ?? text.length }
+        var letter = afterMarks(offset)
+        // A line's `^id` is out of sight too: its words end before it.
+        if letter > offset, let id = styler?.hiddenIdTail(at: letter, in: text), id.location == letter {
+            guard NSMaxRange(id) < text.length else { return letter }
+            letter = NSMaxRange(id)
+        }
+        return letter < text.length ? NSMaxRange(text.rangeOfComposedCharacterSequence(at: letter)) : letter
+    }
+
+    private func place(before offset: Int, by reach: Reach) -> Int? {
+        let text = string as NSString, line = BlockModel.line(at: offset, in: text)
+        let words = firstWord(after: line.location) ?? line.location, end = beforeMarks(offset)
+        guard end > words else { return place(above: offset, by: reach) }
+        guard reach == .word else { return text.rangeOfComposedCharacterSequence(at: end - 1).location }
+        return word(in: NSRange(location: words, length: end - words), last: true)?.location ?? place(above: offset, by: reach) ?? words
     }
 
     /// None on the first line of the note, or of the block it is zoomed into.
@@ -83,11 +106,14 @@ extension MacNoteTextView {
         return word(in: NSRange(location: first, length: line.location - first), last: true)?.location ?? first
     }
 
-    /// The first word in `range`, or its last.
+    /// The first word in `range`, or its last: one that can be seen, without
+    /// the marks around it.
     private func word(in range: NSRange, last: Bool = false) -> NSRange? {
         var found: NSRange?
         (string as NSString).enumerateSubstrings(in: range, options: last ? [.byWords, .substringNotRequired, .reverse] : [.byWords, .substringNotRequired]) { _, word, _, stop in
-            found = word
+            let seen = self.withoutMarks(word)
+            guard seen.length > 0 else { return }
+            found = seen
             stop.pointee = true
         }
         return found

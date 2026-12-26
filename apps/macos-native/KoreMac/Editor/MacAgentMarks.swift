@@ -489,7 +489,9 @@ private extension NSRange {
 extension MacNoteTextView {
     /// Whether any letter of `line` shows: a fold makes them too small to see.
     /// So does a table's row drawn in cells, whose words show in those.
-    fileprivate func shows(_ line: NSRange) -> Bool { shownFont(in: words(of: line)) != nil || cellBoxes(for: line)?.isEmpty == false }
+    fileprivate func shows(_ line: NSRange) -> Bool {
+        textStorage?.shownFont(in: words(of: line)) != nil || tableCells(at: line.location)?.hasWords == true
+    }
 
     /// `range` without the line breaks at its end.
     private func words(of range: NSRange) -> NSRange {
@@ -497,14 +499,6 @@ extension MacNoteTextView {
         var words = NSIntersectionRange(range, NSRange(location: 0, length: storage.length))
         while words.length > 0, storage.mutableString.character(at: NSMaxRange(words) - 1) == 10 { words.length -= 1 }
         return words
-    }
-
-    private func shownFont(in range: NSRange) -> NSFont? {
-        var font: NSFont?
-        textStorage?.enumerateAttribute(.font, in: range) { value, _, _ in
-            if let value = value as? NSFont, value.pointSize > font?.pointSize ?? 1 { font = value }
-        }
-        return font
     }
 
     /// The words of `range`, one box per line it runs over, in view
@@ -520,7 +514,7 @@ extension MacNoteTextView {
 
     private func lineBoxes(for words: NSRange) -> [NSRect] {
         guard let layout = textLayoutManager, let content = layout.textContentManager,
-              let font = shownFont(in: words), let start = content.location(content.documentRange.location, offsetBy: words.location),
+              let font = textStorage?.shownFont(in: words), let start = content.location(content.documentRange.location, offsetBy: words.location),
               let end = content.location(start, offsetBy: words.length), let span = NSTextRange(location: start, end: end) else { return [] }
         var boxes: [NSRect] = []
         layout.enumerateTextSegments(in: span, type: .standard, options: [.rangeNotRequired]) { _, frame, baseline, _ in

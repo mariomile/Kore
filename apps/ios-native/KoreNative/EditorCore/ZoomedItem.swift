@@ -148,16 +148,14 @@ struct ZoomedItem: Equatable {
     /// stays on the first of them (it names that line, and makes a page one).
     /// Nil when the plain replacement is right.
     static func pasted(_ string: String, over selection: NSRange, in text: NSString) -> Edit? {
-        guard let cut = string.firstIndex(of: "\n") else { return nil }
+        guard string.contains("\n") else { return nil }
         let line = BlockModel.line(at: selection.location, in: text)
         let content = ImageAtoms.content(of: line, in: text)
         guard let tail = BlockIds.tail(of: text.substring(with: content)) else { return nil }
         let id = NSRange(location: content.location + tail.location, length: tail.length)
         guard NSMaxRange(selection) <= id.location else { return nil }
         let after = text.substring(with: NSRange(location: NSMaxRange(selection), length: id.location - NSMaxRange(selection)))
-        let first = String(string[..<cut]), rest = String(string[cut...])
-        let mark = text.substring(with: id)
-        let head = first + (mark.hasPrefix("^") && !first.isEmpty ? " " : "") + mark + rest
+        let head = BlockIds.named(string, by: text.substring(with: id))
         return Edit(range: NSRange(location: selection.location, length: NSMaxRange(content) - selection.location),
                     replacement: head + after, caret: selection.location + (head as NSString).length)
     }

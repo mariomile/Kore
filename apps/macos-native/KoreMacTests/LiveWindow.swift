@@ -4,8 +4,16 @@ import XCTest
 
 /// A window that takes real keys in a unit test, through the app's own queue.
 @MainActor enum LiveWindow {
-    static func make(_ content: some View, size: NSSize, in test: XCTestCase) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: 80, y: 200), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+    /// Says it is the key window also on a Mac that gives a test none, for
+    /// what only shows there. It gets no real keys for it.
+    private final class AlwaysKey: NSWindow {
+        override var isKeyWindow: Bool { true }
+    }
+
+    static func make(_ content: some View, size: NSSize, isAlwaysKey: Bool = false, in test: XCTestCase) -> NSWindow {
+        let frame = NSRect(origin: NSPoint(x: 80, y: 200), size: size)
+        let window = isAlwaysKey ? AlwaysKey(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+            : NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: content)
         NSApp.activate()

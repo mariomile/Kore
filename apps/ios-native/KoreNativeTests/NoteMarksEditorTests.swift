@@ -120,7 +120,7 @@ import XCTest
         let d = try XCTUnwrap(all.first { $0.text == "D" })
         XCTAssertTrue(try vault.toggleTask(d).contains("- [ ] D"), "a dropped one reopens")
         XCTAssertTrue(try vault.toggleTask(d).contains("- [-] D"), "undoing that drops it again")
-        XCTAssertTrue(try vault.toggleTask(d, to: true).contains("- [-] D"), "mark done never reopens it")
+        XCTAssertTrue(try vault.toggleTask(d, onlyComplete: true).contains("- [-] D"), "mark done never reopens it")
 
         try "- [x] Water @repeat(weekly) [[2030-01-07]]\n".write(to: file, atomically: true, encoding: .utf8)
         let done = try XCTUnwrap(TaskText.extract(try vault.read("Plan.md"), path: "Plan.md", title: "", modified: .now, openOnly: false).first)

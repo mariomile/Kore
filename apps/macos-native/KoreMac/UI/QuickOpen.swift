@@ -50,7 +50,6 @@ struct QuickOpen: View {
         .onAppear {
             front = PaletteCommand.FrontNote(in: session)
             if let seed = session.quickOpenSeed { query = seed; session.quickOpenSeed = nil }
-            store.pages.list()
             refresh()
             withAnimation(MacTokens.smooth) { lifted = true }
         }
@@ -166,7 +165,6 @@ struct QuickOpen: View {
 
     enum Row: Hashable {
         case note(NoteSummary)
-        case page(LivePageEntry)
         case command(PaletteCommand)
         /// A saved search, on the empty palette: picking it types it.
         case saved(SavedSearch)
@@ -179,7 +177,7 @@ struct QuickOpen: View {
         /// What Return does to it, as the foot says.
         var verb: String {
             switch self {
-            case .note, .page: "Open"
+            case .note: "Open"
             case .command: "Run"
             case .saved: "Search"
             case .choice: "Add filter"
@@ -230,15 +228,11 @@ struct QuickOpen: View {
         let words = asked
         return [
             some("Saved searches", trimmed.isEmpty ? saved.map(Row.saved) : []),
-            // The few pages of the vault, by name, before its many notes.
-            some("Live pages", pages.map(Row.page)),
             some(words.isEmpty ? "Recent" : "Notes", results.map(Row.note)),
             some("Related by meaning", related.map(Row.note)),
             some("Commands", words.isEmpty ? [] : commands.filter { $0.matches(words.lowercased()) }.map(Row.command)),
         ].compactMap(\.self)
     }
-
-    private var pages: [LivePageEntry] { SearchHelp.isPlain(query) ? store.pages.named(trimmed) : [] }
 
     private var commands: [PaletteCommand] { PaletteCommand.all.filter { $0.applies(in: session) } }
 
@@ -250,13 +244,12 @@ struct QuickOpen: View {
         return choices.isEmpty && !commandMode && SavedSearches.offers(words, saved: saved) ? .save(words) : nil
     }
 
-    /// The row Return opens before an arrow is pressed: the first page or note that
+    /// The row Return opens before an arrow is pressed: the first note that
     /// says the words, with the saved searches above it, else a new note.
     /// One only close in meaning is never opened for a name just typed.
     private func selected(in sections: [Section]) -> Row? {
         let pinned = self.pinned, rows = sections.flatMap(\.rows) + [pinned].compactMap(\.self)
         if let picked, rows.contains(picked) { return picked }
-        if let first = pages.first { return .page(first) }
         if let first = results.first, rows.contains(.note(first)) { return .note(first) }
         if case .create? = pinned { return pinned }
         return rows.first
@@ -341,7 +334,6 @@ struct QuickOpen: View {
     private func open(_ row: Row) {
         switch row {
         case .note(let note): session.go(.note(note.path))
-        case .page(let page): session.go(.file(page.path))
         case .create(let title):
             if let note = store.createLinkedNote(title) { session.go(.note(note.path)) }
         case .command(let command): command.run(session, store)

@@ -1533,11 +1533,19 @@ final class MacNoteTextView: NSTextView {
         RichText.copy(session?.blockMode == true ? PageBlocks.copied(markdown, in: text) : markdown, to: clipboard)
     }
 
+    /// Edit > Delete.
+    override func delete(_ sender: Any?) {
+        if !takeMarks(toDelete: "delete:") { super.delete(sender) }
+    }
+
     override func cut(_ sender: Any?) {
-        let selection = selectedRange()
+        var selection = selectedRange()
         guard selection.length > 0, isEditable else { return }
+        let removal = markRemoval(of: selection)
+        if let removal, removal.kept.isEmpty { selection = removal.range }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection), to: clipboard)
+        if let removal, !removal.kept.isEmpty { return type(removal.kept, in: removal.range, caret: removal.caret) }
         if !deleteSelected(selection), !press(.delete(selection)) {
             type("", in: selection, caret: selection.location)
         }
@@ -1797,8 +1805,9 @@ final class MacNoteTextView: NSTextView {
 
     private func keepFixedEnd(from before: NSRange) {
         let now = selectedRange(), kept = before.length == 0 ? before.location : fixedEnd
-        let stays = (arrow?.extends == true || isDragging) && (kept == now.location || kept == NSMaxRange(now))
-        fixedEnd = stays ? kept : nil
+        guard let kept, arrow?.extends == true || isDragging else { return fixedEnd = nil }
+        // Marks beside it may have come into the selection, or gone.
+        fixedEnd = [now.location, NSMaxRange(now)].first { $0 == kept || seenPlace($0) == seenPlace(kept) }
     }
 
     override func resignFirstResponder() -> Bool {
@@ -1820,12 +1829,15 @@ final class MacNoteTextView: NSTextView {
 
     override func insertNewline(_ sender: Any?) {
         if changeAtPost(selectedRange(), "\n") || openSelectedPicture() || openSelectedPage() { return }
+        leaveMarks()
         if !press(.enter) { super.insertNewline(sender) }
     }
 
     /// Shift-Return: a new line in the same block, never U+2028 in the file.
     override func insertLineBreak(_ sender: Any?) {
-        if !changeAtPost(selectedRange(), "\n"), !press(.lineBreak) { super.insertNewline(sender) }
+        if changeAtPost(selectedRange(), "\n") { return }
+        leaveMarks()
+        if !press(.lineBreak) { super.insertNewline(sender) }
     }
 
     /// A delete key is being carried out, not an edit of the app's own: every
@@ -1851,6 +1863,7 @@ final class MacNoteTextView: NSTextView {
         arrowColumn = nil
         arrow = name.hasPrefix("move") ? Arrow(column: column, extends: name.hasSuffix("AndModifySelection:")) : nil
         defer { arrow = nil }
+        if takeMarks(toDelete: name) { return }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
         if let column { arrowColumn = (selectedRange().location, column) }
@@ -1920,6 +1933,7 @@ final class MacNoteTextView: NSTextView {
             setSelectedRange(NSRange(location: outer.location, length: sel.length))
             return
         }
+        if sel.length == 0, stepOut(of: mark) { return }
         insertText(mark + inner + mark, replacementRange: sel)
         selectBeforeCaret(sel.length, skipping: m)
     }

@@ -1162,6 +1162,7 @@ final class NoteTextView: HistoryTextView {
         }
         updateCaret()
         followOutline()
+        if became { selectionDisplay.cameBack() }
         return became
     }
 

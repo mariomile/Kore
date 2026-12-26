@@ -1,78 +1,81 @@
 # A Developer ID signed, notarized DMG of the native Mac prototype
-# (apps/macos-native), published as a GitHub pre-release so Mario can install
-# it. Runs on the prototype branch only, when the head commit message carries
-# "[dmg]". Pre-release + make_latest false: Tauri's updater and the site's
-# "latest" download never see it. Never merged to master.
+# (apps/macos-native), published as a GitHub pre-release. Runs on the owner
+# branch only, when the head commit message carries "[dmg]" and the version in
+# project.yml is not out yet, so an iPhone commit never ships the Mac app
+# again. It builds the commit it started on: the branch may move on meanwhile.
+# Pre-release + make_latest false: Tauri's updater and the site's "latest"
+# download never see it. Never merged to master.
 name: macOS native DMG
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb]
-
-# A push without [dmg] gets its own group, so it never cancels a DMG being built.
-concurrency:
-  group: macos-native-dmg-${{ contains(github.event.head_commit.message, '[dmg]') && 'release' || github.sha }}
-  cancel-in-progress: false
+    branches: [claude/project-thread-8mb9ds]
 
 permissions:
   contents: write
 
 jobs:
-  # No Native release without the end-to-end flows on the real app (Mario,
-  # 2026-12-18): the prototype build of this same commit, which runs them,
-  # must pass first. It waits on Linux so no Mac runner sits idle.
-  e2e-gate:
+  # GitHub refuses GITHUB_TOKEN a new tag on a commit that changes a workflow
+  # unless a ref already points at it (changelog 2023-11-02), and every commit
+  # here carries workflows master lacks. Tagged at once, while the branch head
+  # is this commit, the release keeps its tag however far the branch moves on.
+  tag:
     if: contains(github.event.head_commit.message, '[dmg]')
     runs-on: ubuntu-latest
-    timeout-minutes: 150
-    permissions:
-      actions: read
-    steps:
-      - name: Wait for the end-to-end build of this commit
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          for i in $(seq 1 140); do
-            r=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/macos-native-proto.yml/runs?head_sha=$GITHUB_SHA&per_page=1" \
-              --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"' 2>/dev/null || echo "none")
-            echo "$r"
-            case "$r" in
-              "completed success") exit 0 ;;
-              completed*) echo "::error::the end-to-end flows did not pass on this commit: no DMG"; exit 1 ;;
-            esac
-            sleep 60
-          done
-          echo "::error::no end-to-end result in time: no DMG"; exit 1
-  dmg:
-    needs: e2e-gate
-    if: contains(github.event.head_commit.message, '[dmg]')
-    runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # GitHub refuses GITHUB_TOKEN a new tag on a commit that changes a
-      # workflow unless a ref already points at it (changelog 2023-11-02),
-      # and every commit here carries workflows master lacks. Tagged first,
-      # while the branch head is most likely this commit, the release at the
-      # end keeps its tag even when the branch has moved on meanwhile.
       - name: Tag the commit for its release
+        id: tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           version=$(sed -n "s/^ *MARKETING_VERSION: '\(.*\)'/\1/p" apps/macos-native/project.yml | head -1)
+          # Out is what the installed apps are offered; a held build can be made again.
+          feed=$(curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/native-mac-updates/appcast.xml")
+          if grep -qF "/native-mac-v$version-" <<< "$feed"; then echo "::notice::$version is out already: no DMG"; exit 0; fi
           tag="native-mac-v$version-$(date -u +%Y%m%d%H%M)"
-          if gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null; then
-            echo "TAG=$tag" >> "$GITHUB_ENV"
-          else
-            echo "::warning::the branch moved on before the tag: the release needs it to stay put until it is out"
-          fi
-      - name: Pick the newest Xcode
-        run: |
-          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$latest"
-          xcodebuild -version
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  # No Native release without the end-to-end flows on the real app: the
+  # prototype build of this same commit, which runs them, must pass first. It
+  # waits on Linux so no Mac runner sits idle.
+  e2e-gate:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for the full end-to-end pass of this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: apps/macos-native/ci/e2e-gate.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+  dmg:
+    needs: [tag, e2e-gate]
+    # One release at a time. Only this job waits: a tag must land at once.
+    concurrency:
+      group: macos-native-dmg-release
+      cancel-in-progress: false
+    # The runner of the end-to-end pass: what the gate tested is what ships.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      TAG: ${{ needs.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install pnpm
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
       - name: Install Node
@@ -82,6 +85,15 @@ jobs:
           cache: pnpm
       - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
         run: apps/macos-native/ci/bundle-worker.sh
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+          key: native-mac-cli
+      - name: The kore CLI and capture host from master (what the agents run)
+        run: apps/macos-native/ci/bundle-cli.sh
       - name: Signing keychain
         env:
           CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -107,12 +119,9 @@ jobs:
         working-directory: apps/macos-native
         run: |
           set -o pipefail
-          brew install xcodegen
-          # The runner has no macOS 27 SDK yet: build for 26 here.
-          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
           # The build number is the run's: each DMG installs over the last.
           sed -i '' "s/CURRENT_PROJECT_VERSION: '[0-9]*'/CURRENT_PROJECT_VERSION: '$(date -u +%Y%m%d%H%M)'/" project.yml
-          xcodegen
+          ci/generate.sh
           xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 \
             | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
@@ -164,9 +173,10 @@ jobs:
           </dict></plist>
           PLIST
           # Nested code first, deepest first (Sparkle's XPC services, its
-          # Updater.app and Autoupdate, then the frameworks), then the app.
+          # Updater.app and Autoupdate, then the frameworks, and the `kore`
+          # CLI and capture host beside the executable), then the app.
           find "$APP/Contents" -depth \( -name "*.framework" -o -name "*.dylib" -o -name "*.appex" -o -name "*.xpc" \
-            -o -name "*.app" -o \( -name Autoupdate -type f \) \) -print0 |
+            -o -name "*.app" -o \( -name Autoupdate -type f \) -o \( -path "$APP/Contents/MacOS/kore*" -type f \) \) -print0 |
             xargs -0 -I{} codesign --force --timestamp --options runtime --preserve-metadata=entitlements \
               --keychain "$KC" --sign "$IDENTITY" {}
           codesign --force --timestamp --options runtime --entitlements "$RUNNER_TEMP/app.entitlements" \
@@ -181,8 +191,9 @@ jobs:
           stage="$RUNNER_TEMP/dmg"; mkdir -p "$stage"
           cp -R "$APP" "$stage/"
           ln -s /Applications "$stage/Applications"
-          dmg="$RUNNER_TEMP/Kore-Native-$VERSION.dmg"
-          hdiutil create -volname "Kore Native" -srcfolder "$stage" -ov -format UDZO "$dmg"
+          # getkore.xyz finds the newest DMG by this exact file name.
+          dmg="$RUNNER_TEMP/Kore-$VERSION.dmg"
+          hdiutil create -volname "Kore" -srcfolder "$stage" -ov -format UDZO "$dmg"
           codesign --force --timestamp --keychain "$KC" --sign "$IDENTITY" "$dmg"
           xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/api-key.p8" \
             --key-id "$(printf '%s' "$API_KEY" | tr -d '\n\r ')" --issuer "$(printf '%s' "$API_ISSUER" | tr -d '\n\r ')" \
@@ -199,15 +210,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tag=${TAG:-native-mac-v$VERSION-$(date -u +%Y%m%d%H%M)}
-          notes="Kore Native for Mac (SwiftUI prototype), signed and notarized. Apple Silicon. Installs next to Kore; both open the same vault. Built from ${GITHUB_SHA::8}."
-          gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
-            -f name="Kore Native for Mac $VERSION ($(date -u +%Y-%m-%d))" -f body="$notes" \
+          notes="Kore for Mac, signed and notarized. Apple Silicon. Installs next to Kore T, the older app; both open the same vault. Built from ${GITHUB_SHA::8}."
+          gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+            -f name="Kore for Mac $VERSION ($(date -u +%Y-%m-%d))" -f body="$notes" \
             -F prerelease=true -f make_latest=false --jq .id > release.id
           url=$(gh api -X POST -H "Content-Type: application/octet-stream" --input "$DMG" \
             "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=$(basename "$DMG")" --jq .browser_download_url)
           echo "$url"
-          { echo "DMG_URL=$url"; echo "TAG=$tag"; echo "RELEASED=1"; } >> "$GITHUB_ENV"
+          echo "DMG_URL=$url" >> "$GITHUB_ENV"
           # The release's picture, for the update card of apps that don't have
           # this version yet (App/ReleaseStory.swift reads its URL).
           hero="apps/macos-native/WhatsNew/$VERSION.jpg"
@@ -219,6 +229,7 @@ jobs:
       - name: Appcast
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOLD: ${{ contains(github.event.head_commit.message, '[hold]') && '1' || '' }}
         run: |
           set -euo pipefail
           # The feed the installed apps check (SUFeedURL in project.yml): one
@@ -226,23 +237,25 @@ jobs:
           # on every DMG. Pre-release + make_latest false, like the DMGs.
           sig=$("$SPARKLE_BIN/sign_update" --ed-key-file "$RUNNER_TEMP/sparkle.key" "$DMG")
           build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Contents/Info.plist")
+          minimum=$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$APP/Contents/Info.plist")
           when=$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')
-          # The version's CHANGELOG.md section rides in the item, with its
-          # picture's URL: the update card and What's new read it before the
-          # version is installed (App/Updates.swift, App/ReleaseStory.swift).
-          notes=$(awk -v v="## $VERSION " 'index($0, v) == 1 {on=1; print; next} /^## / {on=0} on' apps/macos-native/CHANGELOG.md | sed 's/]]>/]]]]><![CDATA[>/g')
-          if [ -n "${HERO_URL:-}" ]; then notes=$(printf '%s\n\n![](%s)' "$notes" "$HERO_URL"); fi
+          # The changelog's newest sections ride in the item, this version
+          # first, with their pictures' addresses: the update card and What's
+          # new read them before the version is installed (App/Updates.swift).
+          notes=$(python3 scripts/whats-new.py feed "$VERSION" \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/apps/macos-native/WhatsNew" "${HERO_URL:-}" \
+            | sed 's/]]>/]]]]><![CDATA[>/g')
           cat > appcast.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
             <channel>
-              <title>Kore Native for Mac</title>
+              <title>Kore for Mac</title>
               <item>
-                <title>Kore Native for Mac $VERSION</title>
+                <title>Kore for Mac $VERSION</title>
                 <pubDate>$when</pubDate>
                 <sparkle:version>$build</sparkle:version>
                 <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
-                <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+                <sparkle:minimumSystemVersion>$minimum</sparkle:minimumSystemVersion>
                 <description><![CDATA[$notes]]></description>
                 <sparkle:releaseNotesLink>https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG</sparkle:releaseNotesLink>
                 <enclosure url="$DMG_URL" type="application/octet-stream" $sig />
@@ -251,14 +264,22 @@ jobs:
           </rss>
           XML
           cat appcast.xml
+          # "[hold]" beside "[dmg]": a signed build to check by hand first. Its
+          # feed waits on its own release, where no installed app looks;
+          # ci/offer-update.sh puts that same file in the real one.
+          if [ -n "$HOLD" ]; then
+            gh api -X POST -H "Content-Type: application/xml" --input appcast.xml \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=appcast.xml" --jq .browser_download_url
+            exit 0
+          fi
           feed=native-mac-updates
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$feed" --jq .id 2>/dev/null || true)
           # A 404 prints its JSON body: only a number is a release id.
           [[ "$id" =~ ^[0-9]+$ ]] || id=""
           if [ -z "$id" ]; then
             id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$feed" -f target_commitish="$GITHUB_SHA" \
-              -f name="Kore Native for Mac updates" \
-              -f body="The update feed Kore Native for Mac checks. Not an install: download the DMG from the newest native-mac release." \
+              -f name="Kore for Mac updates" \
+              -f body="The update feed Kore for Mac checks. Not an install: download the DMG from the newest native-mac release." \
               -F prerelease=true -f make_latest=false --jq .id)
           fi
           for old in $(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | select(.name=="appcast.xml") | .id'); do
@@ -266,11 +287,17 @@ jobs:
           done
           gh api -X POST -H "Content-Type: application/xml" --input appcast.xml \
             "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=appcast.xml" --jq .browser_download_url
-      - name: Drop the tag of a release that never came out
-        if: failure() && env.TAG != '' && env.RELEASED != '1'
+      # A red run keeps its tag, so rerunning it still releases that commit.
+      # Once the version is out, the tags of its red runs go.
+      - name: Drop the tags of this version that released nothing
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" || true
+        run: |
+          set -euo pipefail
+          released=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          for old in $(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/native-mac-v$VERSION-" --jq '.[].ref'); do
+            grep -qxF "${old#refs/tags/}" <<< "$released" || gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$old"
+          done
       - name: Clean up the keychain
         if: always()
         run: |

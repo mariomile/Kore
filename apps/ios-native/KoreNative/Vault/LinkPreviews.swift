@@ -103,7 +103,7 @@ final class LinkPreviews {
     // MARK: Fetch
 
     /// Nil for a page that names itself nothing; throws when it was not reached.
-    private static func fetch(_ url: URL) async throws -> LinkPreview? {
+    static func fetch(_ url: URL) async throws -> LinkPreview? {
         // A `lnkd.in` short link that leaves LinkedIn is a card for the page
         // it points to: a video, a post or a page like any pasted link.
         if url.host?.lowercased() == "lnkd.in", let target = try await shortLinkTarget(url) {

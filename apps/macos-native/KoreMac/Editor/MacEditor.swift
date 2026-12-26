@@ -1284,12 +1284,19 @@ final class PassthroughClipView: PageClipView {
 /// Content laid out at the column's width, so a hosting view's fitting
 /// size is its height at that width, not at its one-line ideal width (a
 /// long property list measured on one line, then wrapped, ran over the text).
-/// It hangs from the host's top: until the host has its new height, SwiftUI
-/// would centre it there, half above its place and half below.
+///
+/// Nothing in it moves with the host's height, which comes a moment after the
+/// content's while a section folds: it keeps its own height, or its lines
+/// would share out the host's and the title slide; and it hangs from the top,
+/// or SwiftUI would centre it, half above its place and half below.
 struct ColumnFrame<Content: View>: View {
     let column: ColumnWidth
     let content: Content
-    var body: some View { content.frame(width: column.width, alignment: .topLeading).frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading) }
+    var body: some View {
+        content.frame(width: column.width, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+    }
 }
 
 extension NSView {

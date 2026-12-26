@@ -30,7 +30,7 @@ extension MacNoteTextView {
 
     /// The place nearest to `column` on the last row of the line ending at
     /// `edge`, or on the first row of the one starting there.
-    private func place(at column: CGFloat, _ edge: Int) -> Int {
+    func place(at column: CGFloat, _ edge: Int) -> Int {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: edge) else { return edge }
         manager.ensureLayout(for: NSTextRange(location: start))

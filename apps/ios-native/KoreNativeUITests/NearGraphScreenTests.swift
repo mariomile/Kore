@@ -83,7 +83,7 @@ final class NearGraphScreenTests: XCTestCase {
         shot("alone")
         let before = text(of: "Lonely rock")
         app.buttons["graph.add"].firstMatch.tap()
-        let field = app.textFields.firstMatch
+        let field = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Relation name'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "Add relation asks its name")
         shot("relation")
         field.typeText("owner")

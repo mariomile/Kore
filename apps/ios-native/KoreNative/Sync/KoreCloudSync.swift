@@ -489,6 +489,8 @@ final class KoreCloudSync {
             AgentInk.shared.record(await engine.takeAgentWrites())
             await self.show(engine.takeDiskChanges())
             if case .paused = self.status {} else { self.status = .synced(Date()) }
+            // iOS may put the app away right after this wake.
+            await AgentInkFile.settled()
             return true
         }
         unsent = false

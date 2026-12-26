@@ -546,6 +546,22 @@ final class PaneBox: NSView {
         didSet { if sliding != oldValue { needsDisplay = true } }
     }
 
+    /// A live page runs in here. WebKit holds the main thread, when a web view
+    /// comes back to a window, until the page has drawn: out of sight it
+    /// waits hidden in the window, for as long as the page is kept.
+    var staysInWindow = false {
+        didSet {
+            guard !staysInWindow, isHidden else { return }
+            removeFromSuperview()
+            isHidden = false
+        }
+    }
+    var isOutOfSight: Bool { superview == nil || isHidden }
+
+    func leaveSight() {
+        if staysInWindow { isHidden = true } else { removeFromSuperview() }
+    }
+
     init(content: NSView, pane: MacPane.ID) {
         self.pane = pane
         super.init(frame: .zero)

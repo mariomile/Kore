@@ -4,20 +4,6 @@ import XCTest
 /// an unlinked mention linked from the note's foot, a task moved to a
 /// project's section, and the notes a chat reply read.
 final class MissingFlowsUITests: KoreFlowTestCase {
-    private var vault: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "") }
-
-    /// Waits until the note on disk passes `check` (the app writes, the runner reads).
-    private func waitForFile(_ rel: String, timeout: TimeInterval = 15, _ check: (String) -> Bool) -> String {
-        let end = Date().addingTimeInterval(timeout)
-        var text = ""
-        repeat {
-            text = (try? String(contentsOf: vault.appendingPathComponent(rel), encoding: .utf8)) ?? ""
-            if check(text) { return text }
-            usleep(300_000)
-        } while Date() < end
-        return text
-    }
-
     /// Lighthouseflow is named in Harbor flow's prose: the row shows under the
     /// backlinks, Link writes `[[Lighthouseflow|lighthouseflow]]` and the row goes.
     func testAnUnlinkedMentionLinksFromTheNotesFoot() {
@@ -229,7 +215,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         sleep(1)
         menu(app, "Today")
         XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "back on the day")
-        let days = try FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent("daily").path)
+        let days = try FileManager.default.contentsOfDirectory(atPath: testVault.appendingPathComponent("daily").path)
         let stamp = DateFormatter()
         stamp.locale = Locale(identifier: "en_US_POSIX")
         stamp.dateFormat = "yyyy-MM-dd"

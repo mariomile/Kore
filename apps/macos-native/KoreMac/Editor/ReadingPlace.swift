@@ -11,6 +11,8 @@ struct ReadingPlace {
     fileprivate var length: Int
     /// Where the page is scrolled to keep it.
     fileprivate var scroll: CGFloat
+    /// The note is laid out whole to keep it, which no key has time for.
+    fileprivate(set) var isWhole = true
 
     /// An edit over the line moves it along.
     mutating func move(withEditAt location: Int, removed: Int, by delta: Int) {
@@ -64,13 +66,17 @@ extension MacNoteTextView {
     func settleLines() {
         guard let styler, let textStorage, let moved = styler.movedLines else { return }
         styler.settle(in: textStorage)
-        guard let place = placeBeforeEdit, place.length == textStorage.length, moved.location < place.line,
+        guard var place = placeBeforeEdit, place.length == textStorage.length, moved.location < place.line,
               let clip = enclosingScrollView?.contentView, let layout = textLayoutManager,
               let first = layout.location(layout.documentRange.location, offsetBy: max(moved.location, place.line - Self.settledLength)),
               let line = layout.location(layout.documentRange.location, offsetBy: place.line),
               let over = NSTextRange(location: first, end: line) else { return }
         let hasScrolled = abs(clip.bounds.minY - place.scroll) > 0.5
         bring(place, back: over)
+        // The lines further up are guessed again as TextKit learns of others.
+        place.scroll = clip.bounds.minY
+        place.isWhole = false
+        heldPlace = place
         // An undo had already gone to its caret.
         if hasScrolled { scrollRangeToVisible(selectedRange()) }
     }
@@ -93,24 +99,25 @@ extension MacNoteTextView {
     }
 
     /// Scrolls the page so the line it holds is back at its place. The note is
-    /// laid out whole first. TextKit only guesses the height of lines it has
-    /// not laid out: guessed above, the page slides under the reader once it
-    /// learns it; guessed below, a scroll can jump over hundreds of lines.
+    /// laid out whole first, but for a key. TextKit only guesses the height of
+    /// lines it has not laid out: guessed above, the page slides under the
+    /// reader once it learns it; guessed below, a scroll can jump over
+    /// hundreds of lines.
     func keepPlace() {
         guard var place = heldPlace, !isLayingOut, let scroll = enclosingScrollView, let layout = textLayoutManager else { return }
         guard textStorage?.length == place.length else { heldPlace = nil; return }
-        bring(place, back: layout.documentRange)
+        bring(place, back: place.isWhole ? layout.documentRange : nil)
         place.scroll = scroll.contentView.bounds.minY
         heldPlace = place
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     /// Scrolls the page so the line is at its place, once `lines` are laid out.
-    private func bring(_ place: ReadingPlace, back lines: NSTextRange) {
+    private func bring(_ place: ReadingPlace, back lines: NSTextRange?) {
         guard let clip = enclosingScrollView?.contentView, let layout = textLayoutManager else { return }
         layingOut {
             for _ in 0..<4 {
-                layout.ensureLayout(for: lines)
+                if let lines { layout.ensureLayout(for: lines) }
                 guard let away = distance(from: place), abs(away) > 0.5 else { break }
                 clip.setBoundsOrigin(NSPoint(x: clip.bounds.minX, y: max(0, clip.bounds.minY + away)))
                 // First as tall as the text, or the scroll is cut short.

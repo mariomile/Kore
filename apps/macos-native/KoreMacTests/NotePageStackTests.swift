@@ -405,29 +405,38 @@ import XCTest
         }
     }
 
-    /// The 100th number sets every item of its list further in, also those
-    /// over the screen: the page keeps its order, and the lines over the caret
-    /// stay under the reader's eyes.
-    func testTheHundredthNumberKeepsTheOrder() throws {
-        let list = "# Harbour plan\n" + (1..<99).map { "\($0). item\n" }.joined() + "99. last", text = list as NSString
-        for item in ["99. last", "60. item"] {
+    /// A number with one more digit sets every item of its list further in,
+    /// also those over the screen: the page keeps its order, and the line
+    /// being read stays, in Undo too. In a long list too, where the height of
+    /// the first items stays a guess.
+    func testOneMoreDigitKeepsTheLineBeingRead() throws {
+        let rows = String(repeating: "Boats leave at high water. ", count: 8)
+        for (count, item, after, isLong) in [(99, "item", 99, false), (99, "item", 60, false), (99, rows, 99, true), (999, "item", 999, true)] {
+            let list = "# Harbour plan\n" + (1...count).map { "\($0). \(item)" }.joined(separator: "\n"), text = list as NSString
             let page = try page(list, properties: 2, links: 3), view = page.text, clip = try XCTUnwrap(view.enclosingScrollView?.contentView)
-            let caret = NSRange(location: NSMaxRange(text.range(of: item)), length: 0), read = text.range(of: item == "99. last" ? "90. item" : "55. item")
-            func place() throws -> CGFloat { try XCTUnwrap(view.firstRectForLine(read)).minY - clip.bounds.minY }
+            let caret = NSRange(location: NSMaxRange(text.range(of: "\n\(after). " + item)), length: 0)
             view.setSelectedRange(caret)
             view.scrollRangeToVisible(caret)
             wait(0.4)
-            let before = try place()
+            let read = text.range(of: "\(after - 3). ")
+            func place() throws -> CGFloat { try XCTUnwrap(view.firstRectForLine(read)).minY - clip.bounds.minY }
+            func check(_ step: String) throws {
+                XCTAssertEqual(try place(), before, accuracy: 1, "\(step): the line being read stays")
+                // A long list is never laid out whole: only its end is asked for.
+                guard isLong else { return try expectStacked(page, step) }
+                let end = try XCTUnwrap(view.caretRect()).maxY, footer = try XCTUnwrap(view.footer).frame
+                XCTAssertEqual(footer.minY, end + MacTokens.space6, accuracy: 16, "\(step): the backlinks are right under the text")
+                XCTAssertGreaterThanOrEqual(view.frame.height, footer.maxY + MacTokens.space6 - 1, "\(step): the page scrolls to its end")
+            }
+            let before = try place(), step = "\(count) of \(item.count) letters, after \(after)"
             view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
             wait(0.1)
-            XCTAssertTrue(view.string.contains("\n100. "), "after \(item): the list counts on")
-            XCTAssertEqual(try place(), before, accuracy: 1, "after \(item): the line being read stays")
-            try expectStacked(page, "after \(item)")
+            XCTAssertTrue(view.string.contains("\n\(count + 1). "), "\(step): the list counts on")
+            try check(step)
             view.undoManager?.undo()
             wait(0.1)
-            XCTAssertEqual(view.string, list, "after \(item): undone")
-            XCTAssertEqual(try place(), before, accuracy: 1, "after \(item), undone: the line being read stays")
-            try expectStacked(page, "after \(item), undone")
+            XCTAssertEqual(view.string, list, "\(step), undone")
+            try check(step + ", undone")
         }
     }
 

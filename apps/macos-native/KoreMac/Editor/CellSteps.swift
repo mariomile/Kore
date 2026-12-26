@@ -7,16 +7,17 @@ import AppKit
 extension MacNoteTextView {
     /// Where a letter's step from `offset` goes; nil where it stays among the
     /// words of a cell, in a row whose Markdown is in sight and outside a table.
+    /// With no line under the last cell, or above the first, the caret stays.
     func placeInCells(forward: Bool, from offset: Int) -> Int? {
         let line = BlockModel.line(at: offset, in: string as NSString)
         guard let cells = cellWords(in: line), let cell = cells.lastIndex(where: { $0.cell.location <= offset }) ?? cells.indices.first else { return nil }
         // A caret between a cell's words and its pipe is drawn at the words.
         let words = cells[cell].words, caret = min(max(offset, words.location), NSMaxRange(words))
         if forward, afterMarks(caret) >= NSMaxRange(words) {
-            return cells.indices.contains(cell + 1) ? cells[cell + 1].words.location : placeUnder(line)
+            return cells.indices.contains(cell + 1) ? cells[cell + 1].words.location : placeUnder(line) ?? caret
         }
         if !forward, beforeMarks(caret) <= words.location {
-            return cell > 0 ? NSMaxRange(cells[cell - 1].words) : placeAbove(line)
+            return cell > 0 ? NSMaxRange(cells[cell - 1].words) : placeAbove(line) ?? caret
         }
         return caret == offset ? nil : place(forward: forward, from: caret, by: .letter)
     }

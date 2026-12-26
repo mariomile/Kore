@@ -786,6 +786,15 @@ import XCTest
                 XCTAssertEqual(view.selectedRange(), NSRange(location: place, length: 0), "\(key) from \(from) in \(text.debugDescription)")
             }
             XCTAssertEqual(view.string, text)
+            // A table that is the whole note: the caret stays in its last cell, and in its first.
+            let whole = "| Ed | Reef |\n| --- | --- |\n| Io | \(word) |", table = try page(whole).text
+            for (key, place) in [(right, (whole as NSString).length - 2), (left, 2)] {
+                table.setSelectedRange(NSRange(location: place, length: 0))
+                for _ in 0..<3 {
+                    table.doCommand(by: key)
+                    XCTAssertEqual(table.selectedRange(), NSRange(location: place, length: 0), "\(key) in \(whole.debugDescription)")
+                }
+            }
         }
     }
 

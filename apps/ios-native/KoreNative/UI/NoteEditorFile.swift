@@ -29,6 +29,7 @@ extension NoteEditor.Coordinator {
     @discardableResult
     func load() -> TextChange? {
         guard let view = textView else { return nil }
+        CaretLog.say("load \(path) at=\(view.selectedRange) focused=\(view.isFirstResponder)")
         ScrollProbe.log("note_load \(path) offset=\(view.contentOffset.y)")
         let disk = (try? vault.read(path)) ?? ""
         PerfBench.lap("read")

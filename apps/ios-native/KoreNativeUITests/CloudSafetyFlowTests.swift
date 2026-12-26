@@ -107,6 +107,11 @@ final class CloudSafetyFlowTests: XCTestCase {
         app.launchArguments = ["-KoreVaultPath", vault.path, "-KoreDemoKoreCloud", "device",
                                "-KoreDemoKoreCloudURL", cloud, "-KoreDemoKoreCloudKey", key,
                                "-list.openOnFolders", "NO", "-editor.smoothCaret", "YES"]
+        if let dir = env["KORE_SHOTS"] {
+            let log = "\(dir)/caret-log-cloud-\(suffix).txt"
+            if !FileManager.default.fileExists(atPath: log) { FileManager.default.createFile(atPath: log, contents: nil) }
+            app.launchArguments += ["-KoreCaretLog", log]
+        }
         if let start { app.launchArguments += ["-KoreStartURL", start] }
         XCUIDevice.shared.appearance = suffix == "dark" ? .dark : .light
         app.launch()

@@ -141,6 +141,17 @@ jobs:
             [ $red = 0 ] || break
           done
           exit $red
+      - name: Where the caret goes (throwaway)
+        if: always()
+        working-directory: apps/ios-native
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          TEST_RUNNER_KORE_VAULT="$RUNNER_TEMP/vault-probe" TEST_RUNNER_KORE_SHOTS="$RUNNER_TEMP/shots" \
+            xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration Debug \
+            -destination "id=$DEVICE" -derivedDataPath build \
+            -only-testing:KoreNativeUITests/CaretProbeTests > e2e-probe.log 2>&1 || true
+          grep -E "error:|Test Case .*(passed|failed)|Executed" e2e-probe.log || true
+          for log in "$RUNNER_TEMP"/shots/caret-log*.txt; do echo "CARET-LOG $log"; cat "$log"; done
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
         working-directory: ${{ runner.temp }}

@@ -101,6 +101,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/WholeLines.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TextChange.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift

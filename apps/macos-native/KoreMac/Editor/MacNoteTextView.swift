@@ -1603,15 +1603,17 @@ final class MacNoteTextView: NSTextView {
                     if web { onPostCardHead?(address, written, item.location) }
                     return true
                 }
-            } else {
-                let words = text.substring(with: selection)
-                if !words.contains("\n"), !words.contains("]") {
-                    let link = "[\(words)](\(address))"
-                    type(link, in: selection, caret: selection.location + (link as NSString).length)
-                    return true
-                }
+            } else if let link = InlineFormat.pastedLink(address, over: selection, in: text) {
+                type(link.text, in: selection, caret: link.selection.location)
+                return true
             }
         }
+        // Kore's own copy (or Obsidian's) brings its Markdown; rich text
+        // from Safari, Mail, Notes or Pages arrives as Markdown.
+        let own = board.data(RichText.markdownType).map { String(decoding: $0, as: UTF8.self) }
+        let copied = own ?? RichText.markdown(from: board) ?? plain
+        // Over whole blocks it takes their place.
+        if let copied, WholeLines(selection, in: text) != nil, writeInPlace(copied, over: selection) { return true }
         if inFence?(selection.location) == true {
             guard let plain else { return false }
             let item = styler?.zoomedItem(in: text).flatMap { selection.location >= NSMaxRange($0.root) ? $0 : nil }
@@ -1619,10 +1621,7 @@ final class MacNoteTextView: NSTextView {
             type(nested, in: selection, caret: selection.location + (nested as NSString).length)
             return true
         }
-        // Kore's own copy (or Obsidian's) brings its Markdown; rich text
-        // from Safari, Mail, Notes or Pages arrives as Markdown.
-        let own = board.data(RichText.markdownType).map { String(decoding: $0, as: UTF8.self) }
-        guard var pasted = own ?? RichText.markdown(from: board) ?? plain else { return false }
+        guard var pasted = copied else { return false }
         // Lines pasted into a list item stay in it, under its text (Tauri:
         // `- a` + `x⏎y` is `- ax` and `  y`), never new items.
         let line = text.paragraphRange(for: NSRange(location: selection.location, length: 0))
@@ -1640,17 +1639,23 @@ final class MacNoteTextView: NSTextView {
     /// Pasted lines at `selection`, the caret after them; a hidden `^id`
     /// stays on the line it names (`ZoomedItem.pasted`).
     private func typePasted(_ pasted: String, in selection: NSRange) {
-        // Beside a post, the line break between them stays.
-        if case .edit(let edit) = PostBlock.change(selection, typing: pasted, caret: selection, in: string as NSString) {
-            return type(edit.text, in: edit.range, caret: edit.caret)
-        }
-        // On an empty line, as typed words: the lines around stay put.
-        if selection.length == 0, selection == selectedRange(), press(.type(pasted)) { return }
+        if writeInPlace(pasted, over: selection) { return }
         if let edit = ZoomedItem.pasted(pasted, over: selection, in: string as NSString) {
             type(edit.replacement, in: edit.range, caret: edit.caret)
         } else {
             type(pasted, in: selection, caret: selection.location + (pasted as NSString).length)
         }
+    }
+
+    /// On an empty line or over whole blocks pasted words go in as typed ones
+    /// do, and beside a post the line break between them stays: the lines
+    /// around stay put. False anywhere else.
+    private func writeInPlace(_ pasted: String, over selection: NSRange) -> Bool {
+        if case .edit(let edit) = PostBlock.change(selection, typing: pasted, caret: selection, in: string as NSString) {
+            type(edit.text, in: edit.range, caret: edit.caret)
+            return true
+        }
+        return selection == selectedRange() && press(.type(pasted))
     }
 
     /// The files on a pasteboard: those copied or dragged from Finder (any
@@ -1704,13 +1709,14 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// A typed space or tab runs Meowdown's typing rules (substitutions,
-    /// `[] ` tasks); Backspace right after a substitution undoes it.
+    /// `[] ` tasks); Backspace right after a substitution undoes it. Over
+    /// whole blocks the first of them stays, with what is typed in it.
     override func insertText(_ string: Any, replacementRange: NSRange) {
         defer { flushComposition() }
         let range = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
         if let typed = (string as? String) ?? (string as? NSAttributedString)?.string {
             if changeAtPost(range, typed) || typeBesidePictures(typed, replacementRange: replacementRange) { return }
-            if range.length == 0, range == selectedRange(), press(.type(typed)) { return }
+            if range == selectedRange(), press(.type(typed)) { return }
         }
         endTyping(before: replacementRange)
         super.insertText(string, replacementRange: replacementRange)
@@ -1734,6 +1740,8 @@ final class MacNoteTextView: NSTextView {
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         if closesPosts, isEditable, let post = selectedPost { writeUnder(post) }
+        // Over whole blocks a composed word goes where a typed one does.
+        if replacementRange.location == NSNotFound, self.selectedRange().length > 0 { press(.type("")) }
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         flushComposition()
     }

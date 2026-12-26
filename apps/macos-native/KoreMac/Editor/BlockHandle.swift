@@ -220,6 +220,10 @@ extension MacNoteTextView {
         if let row = (fragment as? MacPageFragment)?.titleRow {
             // A page's card: the row of its title.
             frame = NSRect(x: frame.minX, y: frame.minY + row.minY, width: frame.width, height: row.height)
+        } else if let row = fragment as? MacMarkerFragment, let cells = row.cells, let origin = row.cellsOrigin {
+            // A table's row in cells: their first line, not the folded one.
+            let words = cells.cells.lazy.compactMap { cells.rects(of: $0.range).first }.first
+            frame = NSRect(x: frame.minX, y: frame.minY + origin.y, width: frame.width, height: words?.height ?? cells.height)
         } else if let first = fragment.textLineFragments.first {
             let bounds = first.typographicBounds
             frame = NSRect(x: frame.minX, y: frame.minY + bounds.minY, width: frame.width, height: bounds.height)

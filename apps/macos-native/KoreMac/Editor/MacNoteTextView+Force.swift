@@ -17,23 +17,9 @@ extension MacNoteTextView {
             releasePost(press, event)
             return
         }
-        if let press = pressedLink {
+        if let target = pressedLink {
             pressedLink = nil
-            guard !forceTaken else { return }
-            let up = event.timestamp
-            let released = CACurrentMediaTime()
-            onLink?(press.target)
-            let routed = CACurrentMediaTime()
-            // The navigation timer starts inside go(), after resolution.
-            // Keep the hold separate so a long press is not a slow lookup.
-            ActionSignpost.afterCommit {
-                let committed = CACurrentMediaTime()
-                Perf.shared.record("link.hit", ms: (press.hit - press.received) * 1000)
-                Perf.shared.record("link.hold", ms: max(0, up - press.down) * 1000)
-                Perf.shared.record("link.queue", ms: max(0, released - up) * 1000)
-                Perf.shared.record("link.route", ms: (routed - released) * 1000)
-                Perf.shared.record("link.releaseToCommit", ms: (committed - up) * 1000)
-            }
+            if !forceTaken { onLink?(target) }
             return
         }
         if let tag = pressedTag {

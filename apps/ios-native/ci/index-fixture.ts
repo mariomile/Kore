@@ -267,7 +267,7 @@ const obsidian: Vault = {
   },
   queries: [
     'mario',
-    'cohere',
+    'adatum',
     'cv',
     '#cv',
     'sunday',

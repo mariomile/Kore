@@ -149,24 +149,17 @@ private struct WeekDay: View {
 struct MonthOverlay: View {
     let day: Date
     @Environment(MacSession.self) private var session
-    @Environment(VaultStore.self) private var store
-    @Environment(\.pageVisibility) private var visibility
-    @State private var built = false
 
     var body: some View {
-        // Only the page in front builds its month; it then stays, on the month
-        // it was turned to, while other tabs are in front.
-        let presented = session.showsMonth && (visibility.front || built)
         ZStack {
-            if presented {
-                MonthZoom(origin: day, store: store) { session.showsMonth = false }
+            if session.showsMonth {
+                MonthZoom(origin: day) { session.showsMonth = false }
                     .compositingGroup()
                     // Tauri's kore-month-zoom-in: the month grows out of the day, 1.12 to 1.
                     .transition(.scale(scale: 1.12).combined(with: .opacity))
             }
         }
         .animation(MacTokens.smooth, value: session.showsMonth)
-        .onChange(of: presented, initial: true) { built = presented }
     }
 }
 
@@ -174,20 +167,27 @@ struct MonthZoom: View {
     let origin: Date
     let close: () -> Void
     @Environment(MacSession.self) private var session
-    let store: VaultStore
+    @Environment(VaultStore.self) private var store
     @State private var month: Date
-    @State private var digests: [Date: DayDigest]
-    @State private var hover = MonthHover()
-    private static let cache = MonthDigestCache()
+    @State private var digests: [Date: DayDigest] = [:]
+    /// Tiles narrower than this show the day and its marks only: words cut
+    /// to "Co…" read as noise, never as a preview.
+    @State private var roomy = true
 
-    init(origin: Date, store: VaultStore, close: @escaping () -> Void) {
+    init(origin: Date, close: @escaping () -> Void) {
         self.origin = origin
-        self.store = store
         self.close = close
         let month = Calendar.current.dateInterval(of: .month, for: origin)?.start ?? origin
         _month = State(initialValue: month)
-        _digests = State(initialValue: Self.cache.cached(month, in: store) ?? [:])
+        // The month seen last time shows at once; the fresh read only
+        // replaces it when something changed, so the grid never pops while
+        // it zooms in.
+        _digests = State(initialValue: Self.cache[month] ?? [:])
     }
+
+    /// The last digests of each month opened this session.
+    @MainActor private static var cache: [Date: [Date: DayDigest]] = [:]
+
 
     var body: some View {
         let calendar = DateDisplay.calendar
@@ -205,7 +205,7 @@ struct MonthZoom: View {
                     Spacer(minLength: 0)
                     PeriodPill(label: thisMonth ? "This month" : month.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "en_US"))),
                                labelHelp: "Jump to this month", labelDisabled: thisMonth,
-                               onLabel: { month = calendar.dateInterval(of: .month, for: .now)?.start ?? month; digests = Self.cache.cached(month, in: store) ?? [:] },
+                               onLabel: { month = calendar.dateInterval(of: .month, for: .now)?.start ?? month; digests = Self.cache[month] ?? [:] },
                                previousHelp: "Previous month", nextHelp: "Next month",
                                onPrevious: { step(-1) }, onNext: { step(1) })
                         .layoutPriority(1)
@@ -249,31 +249,22 @@ struct MonthZoom: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, MacTokens.space2)
                 }
             }
-            // Every day gets an equal share. Give SwiftUI the exact sizes
-            // up front so it needn't measure every preview to lay out a row.
-            GeometryReader { proxy in
-                let grid = MonthTileGrid(size: proxy.size, rows: weeks.count)
-                let days = weeks.flatMap { $0 }
-                VStack(spacing: MacTokens.space2) {
-                    ForEach(weeks, id: \.first) { week in
-                        HStack(spacing: MacTokens.space2) {
-                            ForEach(week, id: \.self) { day in
-                                tile(day, roomy: grid.tile.width >= DayTile.roomyWidth, previewLines: weeks.count > 5 ? 1 : 2)
-                                    .frame(width: grid.tile.width, height: grid.tile.height)
-                            }
+            // Six plain rows that share the height: no lazy grid to measure
+            // while the month zooms in.
+            VStack(spacing: MacTokens.space2) {
+                ForEach(weeks, id: \.first) { week in
+                    HStack(spacing: MacTokens.space2) {
+                        ForEach(week, id: \.self) { day in
+                            tile(day, previewLines: weeks.count > 5 ? 1 : 2)
+                                .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
                         }
                     }
                 }
-                // One AppKit tracking area for the month, not one per date.
-                .onPointerMove { point in
-                    let index = point.flatMap { grid.index(at: $0) }
-                    let day = index.flatMap { days.indices.contains($0) ? days[$0] : nil }
-                    if hover.day != day { hover.day = day }
-                }
             }
-            .frame(minHeight: MonthTileGrid.minimumHeight(rows: weeks.count))
+            .frame(maxHeight: .infinity)
             // A block carried from the note beside: each day takes it.
             .overlay { if MacDayDrop.shared.active { DayCatcher(weeks: weeks) } }
+            .onGeometryChange(for: Bool.self) { ($0.size.width - 6 * MacTokens.space2) / 7 >= DayTile.roomyWidth } action: { roomy = $0 }
         }
     }
 
@@ -285,11 +276,11 @@ struct MonthZoom: View {
 
     private func step(_ delta: Int) {
         month = Calendar.current.date(byAdding: .month, value: delta, to: month) ?? month
-        digests = Self.cache.cached(month, in: store) ?? [:]
+        digests = Self.cache[month] ?? [:]
     }
 
-    private func tile(_ day: Date, roomy: Bool, previewLines: Int) -> some View {
-        DayTile(day: day, digest: digests[day], roomy: roomy, previewLines: previewLines, hover: hover,
+    private func tile(_ day: Date, previewLines: Int) -> some View {
+        DayTile(day: day, digest: digests[day], roomy: roomy, previewLines: previewLines,
                 inMonth: Calendar.current.isDate(day, equalTo: month, toGranularity: .month),
                 isOrigin: Calendar.current.isDate(day, inSameDayAs: origin),
                 hot: MacDayDrop.shared.hover == day && MacDayDrop.shared.takes(day)) {
@@ -299,37 +290,15 @@ struct MonthZoom: View {
     }
 
     private func load() async {
-        let requested = month
+        let days = MonthGrid.weeks(of: month, calendar: DateDisplay.calendar).flatMap { $0 }
         if store.tasks == nil { await store.loadTasks() }
-        guard !Task.isCancelled, requested == month else { return }
-        let fresh = await Self.cache.read(requested, in: store)
-        guard !Task.isCancelled, requested == month else { return }
-        if fresh != digests { digests = fresh }
-    }
-}
-
-@Observable private final class MonthHover {
-    var day: Date?
-}
-
-/// The hover changes only the background, leaving all preview text alone.
-private struct DayTileSurface: View {
-    let day: Date
-    let hover: MonthHover
-    let hot: Bool
-    let hasContent: Bool
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
-            .fill(tone).toneFade(hovering)
-    }
-
-    private var hovering: Bool { hover.day == day }
-
-    /// A day with something in it stands on a tone; the pointer goes one step up.
-    private var tone: Color {
-        if hot { return MacTokens.accentSoft }
-        return hovering ? (hasContent ? MacTokens.surfaceActive : MacTokens.surfaceHover) : hasContent ? MacTokens.surfaceHover : .clear
+        let vault = store.vault, layout = store.daily, tasks = store.tasks ?? [], notes = store.notes
+        let month = self.month
+        let fresh = await Task.detached(priority: .userInitiated) {
+            vault.dayDigests(days, layout: layout, openTasks: tasks, notes: notes)
+        }.value
+        Self.cache[month] = fresh
+        if fresh != digests, month == self.month { digests = fresh }
     }
 }
 
@@ -369,19 +338,19 @@ private struct DayTile: View {
         .lineLimit(1)
     }
 
-    /// Tiles narrower than this show the day and its marks only. The preview and month name need more room.
+    /// The tile width from which the preview and the month name fit.
     static let roomyWidth: CGFloat = 104
 
     let day: Date
     let digest: DayDigest?
     let roomy: Bool
     let previewLines: Int
-    let hover: MonthHover
     let inMonth: Bool
     let isOrigin: Bool
     /// A carried block would land here.
     let hot: Bool
     let open: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         let calendar = Calendar.current
@@ -422,7 +391,8 @@ private struct DayTile: View {
             .padding(MacTokens.space2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
-            .background(DayTileSurface(day: day, hover: hover, hot: hot, hasContent: digest?.isEmpty == false))
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
+                .fill(tone).toneFade(hovering))
             .decoration {
                 if hot {
                     RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.accent, lineWidth: 2)
@@ -433,7 +403,15 @@ private struct DayTile: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         }
         .buttonStyle(.korePlain)
+        .onPointer { hovering = $0 }
         .help(Self.longDay.string(from: day))
+    }
+
+    /// A day with something in it stands on a tone; the pointer goes one step up.
+    private var tone: Color {
+        if hot { return MacTokens.accentSoft }
+        let filled = digest.map { !$0.isEmpty } ?? false
+        return hovering ? (filled ? MacTokens.surfaceActive : MacTokens.surfaceHover) : filled ? MacTokens.surfaceHover : .clear
     }
 }
 

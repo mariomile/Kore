@@ -17,7 +17,7 @@ final class CaretTests: XCTestCase {
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
     private var today: String {
-        "\(vault)/daily/\(Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)).md"
+        "\(vault)/daily/\(Date.now.localDay).md"
     }
     private func write(_ text: String) { try? text.write(toFile: today, atomically: true, encoding: .utf8) }
 
@@ -109,7 +109,8 @@ final class CaretTests: XCTestCase {
     func testTypingGoesToTheEmptyBulletTapped() throws {
         write("- Water the plants on the balcony\n- \n\n")
         let below = caretAfterTapping(below: "under-empty-bullet", y: 420)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: below.midY - 60)).tap()
+        // The bullet is one row up: the blank line between them is only a gap.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: below.midY - 30)).tap()
         p(1)
         let caret = try XCTUnwrap(caretOnScreen())
         XCTAssertLessThan(caret.midY, below.minY, "the caret went up to the bullet")
@@ -147,6 +148,15 @@ final class CaretTests: XCTestCase {
         p(2)
     }
 
+    private var episode: String { (try? String(contentsOfFile: vault + "/Episode.md", encoding: .utf8)) ?? "" }
+
+    /// Types where the caret stands and returns the note's file, which says where that was.
+    private func typeHere() -> String {
+        app.typeText("zq")
+        for _ in 0..<20 where !episode.contains("zq") { p(0.25) }
+        return episode
+    }
+
     /// A tap low on a long note brings its line just above the keyboard. The
     /// page went to the end of the note and back, and left the line under the
     /// bar at the top.
@@ -178,27 +188,54 @@ final class CaretTests: XCTestCase {
     }
 
     /// A tap shows the caret once, where it stays. It drew first where the
-    /// note was last left, then jumped under the finger.
+    /// note was last left, then jumped under the finger. A second tap in the
+    /// same spot, now that the note is being edited, finds the same place.
     func testATapPlacesTheCaretOnce() throws {
         for tail in ["", "\n\n"] {
-            for (x, y) in [(200.0, 620.0), (60.0, 145.0), (330.0, 145.0), (120.0, 388.0), (300.0, 410.0)] {
-                try openEpisode(ending: tail)
-                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
-                let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
-                XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after a tap at \(x), \(y), ending \(tail.debugDescription)")
-                p(1.2)
-                let place = caret.frame
-                let title = y == 145
-                XCTAssertEqual(title, place.midY < 170, "the caret is on the line tapped, at \(x), \(y): \(place)")
-                XCTAssertFalse((caret.value as? String ?? ">").contains(">"), "places \(caret.value ?? "") the caret stood after a tap at \(x), \(y), ending \(tail.debugDescription): now \(caret.frame)")
-                // Again in the same spot, now that it is being edited: it stays.
-                p(0.6)
-                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
+            // Under the words: the note's end. The keyboard then covers the spot.
+            _ = try openAndTap(at(200, 620), ending: tail)
+            XCTAssertTrue(typeHere().contains("nobody was told.\(tail)zq"), "typed at the note's end:\n\(episode)")
+            app.terminate()
+
+            for (x, typed) in [(60.0, ["# Eveningzq check\n", "# zqEvening check\n"]), (330.0, ["# Evening checkzq\n"])] {
+                let caret = try openAndTap(at(x, 145), ending: tail)
+                XCTAssertLessThan(caret.frame.midY, 170, "the caret is on the title, tapped at \(x)")
+                at(x, 145).tap()
                 p(1)
-                if !title, y < 600 || tail.isEmpty { XCTAssertEqual(caret.frame.minY, place.minY, accuracy: 1, "a second tap at \(x), \(y)") }
-                if title { XCTAssertLessThan(caret.frame.midY, 170, "a second tap on the title, at \(x): \(caret.frame)") }
+                XCTAssertLessThan(caret.frame.midY, 170, "and again, at \(x)")
+                let text = typeHere()
+                XCTAssertTrue(typed.contains { text.contains($0) }, "typed in the title at \(x):\n\(text)")
+                app.terminate()
+            }
+
+            // On a word, and past the end of the last line, which stops at 143.
+            for (x, y, beside) in [(120.0, 388.0, 60.0...180.0), (300.0, 410.0, 135.0...151.0)] {
+                let caret = try openAndTap(at(x, y), ending: tail)
+                for tap in ["first", "second"] {
+                    if tap == "second" { at(x, y).tap(); p(1) }
+                    // The caret stands on the foot of its 26 pt line.
+                    let place = caret.frame
+                    XCTAssertTrue((place.maxY - 29 ... place.maxY + 3).contains(y), "the caret is on the line of the \(tap) tap at \(x), \(y): \(place)")
+                    XCTAssertTrue(beside.contains(place.midX), "beside the words of the \(tap) tap at \(x), \(y): \(place)")
+                }
                 app.terminate()
             }
         }
+    }
+
+    private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+    }
+
+    /// Opens the note, taps it there and returns the caret, which stood in one place only.
+    private func openAndTap(_ finger: XCUICoordinate, ending tail: String) throws -> XCUIElement {
+        try openEpisode(ending: tail)
+        finger.tap()
+        let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
+        XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after a tap at \(finger.screenPoint), ending \(tail.debugDescription)")
+        p(1.2)
+        XCTAssertFalse((caret.value as? String ?? ">").contains(">"), "places \(caret.value ?? "") the caret stood after a tap at \(finger.screenPoint), ending \(tail.debugDescription): now \(caret.frame)")
+        p(0.6)
+        return caret
     }
 }

@@ -8,7 +8,7 @@ extension NoteEditor.Coordinator {
         let caret = view.selectedRange.location
         let text = view.textStorage.string as NSString
         if let title = styler.titleLineRange(in: text), NSLocationInRange(caret, title), styler.titleFold != nil { toggleFold(HeadingFolds.properties, in: view); return }
-        let sections = styler.sections(text)
+        let sections = styler.foldableSections(text)
             .filter { NSLocationInRange(caret, $0.line) || NSLocationInRange(caret, $0.body) || caret == NSMaxRange($0.body) && caret == view.textStorage.length }
         guard let inner = sections.max(by: { $0.line.location < $1.line.location }) else { Haptics.notify(.warning); return }
         toggleFold(inner.key, in: view)
@@ -67,10 +67,11 @@ extension NoteEditor.Coordinator {
         view.textStorage.beginEditing()
         styler.restyleAll(view.textStorage)
         view.textStorage.endEditing()
+        inkMarks?.shownChanged()
     }
 
     func apply(_ action: FormatBar.Action) {
-        guard let view = textView else { return }
+        guard let view = textView, !applyToPost(action, in: view) else { return }
         switch action {
         case .slash: insertTrigger("/", in: view)
         case .list: cycleList(in: view)
@@ -79,8 +80,8 @@ extension NoteEditor.Coordinator {
         case .tag:
             if let onTag { onTag(); return }
             insertTrigger("#", in: view)
-        case .outdent: shiftIndent(by: -1, in: view); renumber(around: view.selectedRange.location, in: view)
-        case .indent: shiftIndent(by: 1, in: view); renumber(around: view.selectedRange.location, in: view)
+        case .outdent: indentSelection(by: -1, in: view); return
+        case .indent: indentSelection(by: 1, in: view); return
         case .moveUp: moveBlock(up: true, in: view)
         case .moveDown: moveBlock(up: false, in: view)
         case .image:
@@ -101,16 +102,18 @@ extension NoteEditor.Coordinator {
 
     /// A hardware shortcut, through the bar's own code.
     func run(_ command: NoteTextView.Command) {
-        guard let view = textView else { return }
+        guard let view = textView, !runOnPost(command, in: view) else { return }
         switch command {
-        case .tab: handleTab(shift: false, in: view); return
-        case .shiftTab: handleTab(shift: true, in: view); return
         case .bullets, .numbers, .checklist:
             if prefixLines(command, in: view) { Haptics.selection(); textViewDidChange(view); return }
         default: break
         }
         switch command {
-        case .tab, .shiftTab: return
+        case .key(let key):
+            guard view.isEditable else { return }
+            press(key, in: view)
+            updateCapabilities(in: view)
+            return
         case .askAI: askAIOnSelection(in: view); return
         case .zoomIn: zoomBlock(at: view.selectedRange.location); return
         case .zoomOut: zoomUp(); return
@@ -135,8 +138,8 @@ extension NoteEditor.Coordinator {
             let before = view.textStorage.string
             setBlockPrefix(TypingRules.circled(lineParts(view).marker), in: view)
             addOccurrences(since: before, in: view)
-        case .indent: shiftIndent(by: 1, in: view); renumber(around: view.selectedRange.location, in: view)
-        case .outdent: shiftIndent(by: -1, in: view); renumber(around: view.selectedRange.location, in: view)
+        case .indent: Haptics.selection(); indentSelection(by: 1, in: view); return
+        case .outdent: Haptics.selection(); indentSelection(by: -1, in: view); return
         case .moveUp: moveBlock(up: true, in: view)
         case .moveDown: moveBlock(up: false, in: view)
         }
@@ -230,7 +233,7 @@ extension NoteEditor.Coordinator {
     /// frontmatter or code fence, and not a link to this note's own name.
     func linkable(_ range: NSRange, in view: UITextView) -> Bool {
         let text = view.textStorage.string as NSString
-        guard NSMaxRange(range) <= text.length else { return false }
+        guard NSMaxRange(range) <= text.length, PostBlock.at(range.location, in: text) == nil else { return false }
         let protected = BlockModel.protectedRanges(text)
         if let frontmatter = protected.frontmatter, NSIntersectionRange(frontmatter, range).length > 0 { return false }
         if protected.fences.contains(where: { NSIntersectionRange($0, range).length > 0 }) { return false }
@@ -261,7 +264,7 @@ extension NoteEditor.Coordinator {
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
             markdown = NotePickerRows.wikiLink(stem: stem, title: note.title, text: words)
         } else {
-            guard let created = try? vault.createLinkedNote(titled: words) else { return Haptics.notify(.error) }
+            guard let created = try? tools.createLinkedNote(titled: words) else { return Haptics.notify(.error) }
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
             let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension
             let free = stem == Vault.slug(words) || stem == Vault.titleStem(words)
@@ -302,8 +305,8 @@ extension NoteEditor.Coordinator {
 
     func commit(_ edit: InlineFormat.Edit, in view: UITextView) {
         Haptics.selection()
-        view.edit(edit.range, edit.text)
-        view.selectedRange = edit.selection
+        write(edit.text, over: edit.range,
+              selecting: NSRange(location: edit.selection.location - edit.range.location, length: edit.selection.length), in: view)
         textViewDidChange(view)
         textViewDidChangeSelection(view)
     }
@@ -351,34 +354,37 @@ extension NoteEditor.Coordinator {
         setBlockPrefix(marker.contains("[") ? "" : "- [ ] ", in: view)
     }
 
-    /// The note's own indent step: a tab when its lists nest with tabs
-    /// (Obsidian), four spaces when they only use four, else two spaces,
-    /// what Kore's editor writes.
-    func indentUnit(_ text: NSString) -> String {
-        let s = text as String
-        if s.range(of: #"(^|\n)\t+([-*+]|\d+\.) "#, options: .regularExpression) != nil { return "\t" }
-        if s.range(of: #"(^|\n) {4}([-*+]|\d+\.) "#, options: .regularExpression) != nil,
-           s.range(of: #"(^|\n) {2}([-*+]|\d+\.) "#, options: .regularExpression) == nil { return "    " }
-        return "  "
+    /// Indent and Outdent: the caret's block, or over several lines what Tab
+    /// and Shift-Tab do.
+    private func indentSelection(by step: Int, in view: UITextView) {
+        if FormatBar.Target(view.selectedRange, in: view.textStorage.string as NSString) == .lines {
+            press(step > 0 ? .tab : .backtab, in: view)
+        } else {
+            shiftIndent(by: step, in: view)
+            textViewDidChange(view)
+        }
+        updateCapabilities(in: view)
     }
 
-    /// Indents or outdents the caret's block, children included (BlockOps.indent).
+    /// Indents or outdents the caret's block, children included
+    /// (BlockOps.indent); its list counts again.
     func shiftIndent(by step: Int, in view: UITextView) {
         let text = view.textStorage.string as NSString
         let caret = view.selectedRange.location
         let line = caretLine(text, caret)
         guard line.length > 0 else {
-            if step > 0 { insert(indentUnit(text), caretAfter: nil, in: view) }
+            if step > 0 { insert(BlockModel.indentUnit(text), caretAfter: nil, in: view) }
             return
         }
         let block = BlockModel.block(at: line, in: text, fences: styler.fences(in: text))
-        let edit = BlockOps.indent(block, by: step, unit: indentUnit(text), caret: caret, in: text)
+        let edit = BlockOps.indent(block, by: step, unit: BlockModel.indentUnit(text), caret: caret, in: text)
         view.edit(edit.range, edit.replacement)
         view.selectedRange = NSRange(location: edit.caret, length: 0)
+        renumber(around: edit.caret, in: view)
     }
 
     /// Swaps the caret's block with the sibling block above or below (BlockOps.move).
-    private func moveBlock(up: Bool, in view: UITextView) {
+    func moveBlock(up: Bool, in view: UITextView) {
         let text = view.textStorage.string as NSString
         guard let move = BlockOps.move(at: view.selectedRange.location, up: up, in: text, fences: styler.fences(in: text)) else { return }
         view.edit(move.range, move.replacement)
@@ -391,6 +397,12 @@ extension NoteEditor.Coordinator {
     func updateCapabilities(in view: UITextView) {
         guard let bar else { return }
         let text = view.textStorage.string as NSString
+        if FormatBar.Target(view.selectedRange, in: text) == .lines {
+            let lines = text.lineRange(for: view.selectedRange), fences = self.fences
+            bar.update(.init(outdent: BlockOps.canShift(lines, by: -1, in: text, fences: fences),
+                             indent: BlockOps.canShift(lines, by: 1, in: text, fences: fences), moveUp: false, moveDown: false))
+            return
+        }
         let line = caretLine(text, view.selectedRange.location)
         guard line.length > 0 else { bar.update(.init(outdent: false, indent: false, moveUp: false, moveDown: false)); return }
         let lineText = text.substring(with: line)

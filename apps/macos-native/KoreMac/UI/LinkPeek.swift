@@ -10,46 +10,23 @@ final class LinkPeek {
     private var popover: NSPopover?
     private var anchor: NSView?
     private var watch: Timer?
-    private var pending: Task<Void, Never>?
-    private weak var source: NSView?
-
-    /// Stop just the in-flight read when the pointer leaves a link. A card
-    /// already on screen still has its own grace period for entering it.
-    func cancelRead(from view: NSView) {
-        guard view === source else { return }
-        pending?.cancel()
-        pending = nil
-        source = nil
-    }
-
     private var linkOnScreen: NSRect = .zero
     /// CI screenshots keep the card up with no pointer on it.
     var holdOpen = false
 
     func show(_ target: String, at rect: NSRect, in view: NSView) {
-        pending?.cancel()
         guard let session = MacSession.current, let store = session.store,
               let note = session.linkedNote(target) else { return }
-        source = view
-        let vault = store.vault
-        pending = Task { [weak self, weak view, weak session, weak store] in
-            let body = await Task.detached(priority: .userInitiated) {
-                (try? vault.read(note.path)).map(LinkPeek.opening) ?? note.preview
-            }.value
-            guard !Task.isCancelled, let self, let session, let store, session.store === store,
-                  let view, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return }
-            self.pending = nil
-            let card = LinkPeekCard(note: note, body: body) { [weak self] in
-                self?.close()
-                session.go(.note(note.path))
-            }
-            self.present(card, at: rect, in: view)
+        let body = (try? store.vault.read(note.path)).map(Self.opening) ?? note.preview
+        let card = LinkPeekCard(note: note, body: body) { [weak self] in
+            self?.close()
+            session.go(.note(note.path))
         }
+        present(card, at: rect, in: view)
     }
 
     /// A footnote's words beside its number, read from the note as it is now.
     func show(footnote id: String, at rect: NSRect, in view: NSTextView) {
-        pending?.cancel()
         guard let words = NoteMarks.definitions(in: view.string)[id], !words.isEmpty else { return }
         present(FootnotePeekCard(words: Self.plain(NoteMarks.reading(words))), at: rect, in: view)
     }
@@ -84,9 +61,6 @@ final class LinkPeek {
     }
 
     func close() {
-        pending?.cancel()
-        pending = nil
-        source = nil
         watch?.invalidate()
         watch = nil
         popover?.performClose(nil)
@@ -101,17 +75,17 @@ final class LinkPeek {
     }
 
     /// The note's first lines, frontmatter and title heading left out.
-    nonisolated static func opening(_ source: String) -> String {
+    static func opening(_ source: String) -> String {
         let body = NoteMarks.reading(String(NoteText.splitFrontmatter(source).1))
-        let lines = body.split(separator: "\n", omittingEmptySubsequences: true).lazy
+        let lines = body.split(separator: "\n", omittingEmptySubsequences: true)
             .map { InlineEmbeds.reading(String($0)).trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-        let kept = lines.dropFirst(lines.first?.hasPrefix("# ") == true ? 1 : 0).prefix(8)
+        let kept = (lines.first?.hasPrefix("# ") == true ? Array(lines.dropFirst()) : lines).prefix(8)
         return kept.map(plain).joined(separator: "\n")
     }
 
     /// A line as a reader sees it: no list, quote or heading markers, links by their label.
-    nonisolated static func plain(_ line: String) -> String {
+    static func plain(_ line: String) -> String {
         var s = line
         if let marker = s.range(of: "^([-*+] (" + TaskMarks.box + " )?|> )", options: .regularExpression) { s.removeSubrange(marker) }
         while s.hasPrefix("#"), let space = s.firstIndex(of: " "), s[..<space].allSatisfy({ $0 == "#" }) {
@@ -119,7 +93,7 @@ final class LinkPeek {
         }
         s = s.replacingOccurrences(of: #"\[\[([^\]|]+)\|([^\]]+)\]\]"#, with: "$2", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
-        s = InlineLinks.rule.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "$2")
+        s = s.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         for mark in ["**", "__", "`", "=="] { s = s.replacingOccurrences(of: mark, with: "") }
         return s
     }

@@ -81,7 +81,7 @@ jobs:
       - name: Editor suites
         working-directory: apps/ios-native
         env:
-          SUITES: ${{ inputs.suites || 'EditorContentTests,EditorKeysTests,EditorParityTests,ParityTests,EditorUIRowsATests,EditorUIRowsBTests,CaretRectTests,EditorIMETests,NoteSaveTests,SaveShapeTests,ImageAtomsTests,LongNoteTests,OutlineRailTests,NotePlaceTests,EditorImagesTests,RichTextTests,CodeHighlightTests,TableEditTests,BlockModelTests,BlockSelectionTests,StylerShapeTests,SelectionRectTests,SelectionHandleTests' }}
+          SUITES: ${{ inputs.suites || 'EditorContentTests,EditorKeysTests,EditorParityTests,ParityTests,EditorUIRowsATests,EditorUIRowsBTests,CaretRectTests,EditorIMETests,NoteSaveTests,SaveShapeTests,ImageAtomsTests,LongNoteTests,NoteOutlineTests,NotePlaceTests,EditorImagesTests,RichTextTests,CodeHighlightTests,TableEditTests,BlockModelTests,BlockSelectionTests,StylerShapeTests,SelectionRectTests,SelectionHandleTests' }}
         run: |
           ONLY=$(echo "$SUITES" | tr ',' '\n' | sed 's/^/-only-testing:KoreNativeTests\//' | tr '\n' ' ')
           xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \

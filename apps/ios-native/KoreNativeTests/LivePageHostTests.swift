@@ -349,7 +349,7 @@ import XCTest
         XCTAssertEqual(box.width, 400, accuracy: 1)
         XCTAssertGreaterThan(box.height, 4000, "below the screen too")
 
-        let picture = try XCTUnwrap(LivePagePicture.image(Data(contentsOf: try await file(.image, of: seat))))
+        let image = try await file(.image, of: seat), picture = try XCTUnwrap(LivePagePicture.image(Data(contentsOf: image)))
         XCTAssertEqual(CGFloat(picture.width), box.width * 3, accuracy: 2)
         XCTAssertEqual(CGFloat(picture.height), box.height * 3, accuracy: 3)
         XCTAssertGreaterThan(redRows(in: picture), 150, "its own pictures are drawn, down to the last")
@@ -401,7 +401,7 @@ import XCTest
         seat.seen(true, width: 400)
         stage.add(try XCTUnwrap(seat.host).view)
         await until("it is too long", within: 20) { seat.sharing == .ready(isTooLong: true) }
-        let paper = try XCTUnwrap(PDFDocument(url: try await file(.pdf, of: seat))), box = try XCTUnwrap(paper.page(at: 0)).bounds(for: .mediaBox)
+        let sheet = try await file(.pdf, of: seat), paper = try XCTUnwrap(PDFDocument(url: sheet)), box = try XCTUnwrap(paper.page(at: 0)).bounds(for: .mediaBox)
         XCTAssertEqual(box.height, 14_400, accuracy: 1, "no longer than a reader of PDFs takes")
         XCTAssertEqual(paper.string?.contains("Last words"), true)
 

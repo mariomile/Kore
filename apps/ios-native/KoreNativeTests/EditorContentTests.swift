@@ -1,8 +1,8 @@
-import WebKit
 import XCTest
 import UIKit
 import SwiftUI
 import UniformTypeIdentifiers
+import WebKit
 @testable import Kore_Native
 
 /// Matrix rows (bench/editor-use-cases.md) of the content areas, run on a

@@ -2057,7 +2057,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         } else if let frame = EmbedSyntax.iframe(lineText) {
             let key = "i:\(frame.url)"
             if embeds.isShown(key) {
-                block = EmbedBlock(.web(WebSpec(key: key, source: .page(frame.url), height: frame.height(in: contentWidth))), width: contentWidth)
+                block = EmbedBlock(.web(WebSpec(key: key, source: .page(frame), height: frame.height(in: contentWidth))), width: contentWidth)
             } else {
                 block = EmbedBlock(.placeholder(icon: "Globe", title: frame.name, caption: "Embedded page. Nothing loads until you open it.", tap: .show(key)), width: contentWidth)
             }

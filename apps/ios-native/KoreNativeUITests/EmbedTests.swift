@@ -73,6 +73,8 @@ final class EmbedTests: XCTestCase {
         shot("diagrams")
         // The framed page's first: the HTML card grows when shown.
         press("Show Example")
+        let words = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'example'")).firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 30), "Show loads the page in its frame")
         press("Show HTML embed")
         XCTAssertTrue(app.staticTexts["Hello widget"].waitForExistence(timeout: 20), "Show draws the markup")
         p(1.0)

@@ -200,6 +200,26 @@ import XCTest
         try expectPlaceKept(paragraphs: 160, laidOut: false)
     }
 
+    /// Into a block and out again: the note is where it was read, not near its
+    /// top or some lines away once TextKit has laid it out again.
+    func testTheWayOutOfAZoomIsWhereTheNoteWasRead() throws {
+        for paragraphs in [160, 1_600] {
+            let page = try page(paragraphs: paragraphs), session = try XCTUnwrap(page.text.session)
+            let line = try readHalfway(page, paragraphs: paragraphs), start = try place(line, on: page)
+            session.zoom(into: line)
+            wait(1)
+            XCTAssertLessThan(page.clip.bounds.minY, 100, "\(paragraphs) paragraphs: the block is its own page")
+            session.zoom(into: nil)
+            let now = try place(line, on: page)
+            wait(1)
+            let after = try place(line, on: page)
+            print("[e2e] out of a zoom, \(paragraphs) paragraphs: the line at \(start), then \(now), then \(after)")
+            XCTAssertEqual(now, start, accuracy: 2, "\(paragraphs) paragraphs: at once")
+            XCTAssertEqual(after, start, accuracy: 2, "\(paragraphs) paragraphs: and once the page has settled")
+            try expectWhole(page, "\(paragraphs) paragraphs, out of the zoom")
+        }
+    }
+
     /// Some 20 pages of text, the longest that is held.
     func testTheLongestHeldNoteKeepsItsPlace() throws {
         try expectPlaceKept(paragraphs: 400, laidOut: false)

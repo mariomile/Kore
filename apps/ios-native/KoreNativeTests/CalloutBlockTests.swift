@@ -155,19 +155,7 @@ final class CalloutBlockTests: XCTestCase {
         XCTAssertEqual(counted("A", "B", in: "A\n\nTop\n\nB\n"), "1. A\n\nTop\n\n1. B\n", "apart, each counts from 1")
         XCTAssertEqual(counted("Run", in: "- Run\n  ```\n  1. x\n  1. y\n  ```\n"), "1. Run\n  ```\n  1. x\n  1. y\n  ```\n", "code keeps its numbers")
         XCTAssertEqual(counted("x", in: "```\nx\n```\n"), "```\nx\n```\n")
-        XCTAssertEqual(counted("A", in: "- A\n\n  text\n  - x\n"), "1. A\n\n   text\n   - x\n", "its text stays under its words")
-        XCTAssertEqual(counted("A", "text", "B", in: "**1. A**\n\ntext\n\n**2. B**\n\nmore\n"), "1. **A**\n\n   text\n\n2. **B**\n\nmore\n", "numbers written in the words")
-        XCTAssertEqual(counted("A", in: "- A\n  - 1) x\n"), "1. A\n  - 1) x\n", "what a block holds is not picked")
         XCTAssertEqual(counted("e", in: "5. e\n6. f\n"), "5. e\n6. f\n", "numbered already")
-    }
-
-    /// A block moved in a list with text between its items: the numbers go by place.
-    func testAMoveCountsOverAnItemsText() throws {
-        let text = "1. a\n\n   text\n\n2. b\n\n   more\n\n3. c\n" as NSString
-        let move = try XCTUnwrap(BlockOps.move(at: text.range(of: "b").location, up: true, in: text))
-        let moved = text.replacingCharacters(in: move.range, with: move.replacement) as NSString
-        let numbers = BlockOps.renumbered(around: move.range.location, in: moved, start: move.firstNumber)
-        XCTAssertEqual(applied(numbers.map { ($0.range, $0.number) }, to: moved as String), "1. b\n\n   more\n\n2. a\n\n   text\n\n3. c\n")
     }
 
     /// A link to a callout names its last line: an id on its head would be its title.

@@ -59,7 +59,7 @@ done
 for scheme in light dark; do
   run_flows screens "$scheme" -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
     -only-testing:KoreNativeUITests/KeptNotesTests -only-testing:KoreNativeUITests/BlockZoomFlowTests \
-    -only-testing:KoreNativeUITests/LongSelectionFlowTests -only-testing:KoreNativeUITests/NestedNumbersFlowTests \
+    -only-testing:KoreNativeUITests/LongSelectionFlowTests \
     -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnADaySelectsWithTheKeyboardDown \
     -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnALongDaySelectsWhileTyping \
     -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \

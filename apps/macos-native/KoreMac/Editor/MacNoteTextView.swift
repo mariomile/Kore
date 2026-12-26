@@ -1623,34 +1623,18 @@ final class MacNoteTextView: NSTextView {
         // from Safari, Mail, Notes or Pages arrives as Markdown.
         let own = board.data(RichText.markdownType).map { String(decoding: $0, as: UTF8.self) }
         guard var pasted = own ?? RichText.markdown(from: board) ?? plain else { return false }
-        // Lines pasted into a list item stay in that item.
-        let line = MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: selection.location, length: 0)), text)
-        var replaced = selection
-        if let paste = TypingRules.pasteInItem(pasted, line: text.substring(with: line), caret: selection.location - line.location) {
-            pasted = paste.text
-            if paste.replacesItem { replaced = line }
+        // Lines pasted into a list item stay in it, under its text (Tauri:
+        // `- a` + `x⏎y` is `- ax` and `  y`), never new items.
+        let line = text.paragraphRange(for: NSRange(location: selection.location, length: 0))
+        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
+        if pasted.contains("\n"), let item = ListItem.parse(raw) {
+            let marker = (raw as NSString).substring(to: item.markerLength)
+            let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
+            let hang = indent + String(repeating: " ", count: (marker as NSString).length - (indent as NSString).length)
+            pasted = pasted.trimmingCharacters(in: .newlines).replacingOccurrences(of: "\n", with: "\n" + hang)
         }
-        let start = BlockOps.pasteStart(selection, in: text)
-        typePasted(pasted, in: replaced)
-        // Kore's own copy goes back as it was.
-        if own == nil { countPasted(from: start) }
+        typePasted(pasted, in: selection)
         return true
-    }
-
-    /// Makes real items of the numbers written in what was pasted from
-    /// `start` to the caret (`BlockOps.pastedNumbers`): a step of Undo of its
-    /// own, which gives back the words as they came.
-    private func countPasted(from start: Int) {
-        guard let counted = BlockOps.pastedNumbers(from: start, to: selectedRange().location, in: string as NSString) else { return }
-        breakUndoCoalescing()
-        defer { breakUndoCoalescing() }
-        // All that one event writes is one step: this ends the paste's. AppKit
-        // opens one group an event, and closes the one it finds at its end.
-        if let undoManager, undoManager.groupsByEvent, undoManager.groupingLevel == 1 {
-            undoManager.endUndoGrouping()
-            undoManager.beginUndoGrouping()
-        }
-        type(counted.edit.replacement, in: counted.edit.range, caret: counted.caret)
     }
 
     /// Pasted lines at `selection`, the caret after them; a hidden `^id`
@@ -1991,6 +1975,8 @@ final class MacNoteTextView: NSTextView {
     var onDuplicateBlock: (() -> Void)?
     /// The block line a pointer at a point shows the grip for (BlockHandle).
     var onGripLine: ((NSPoint) -> NSRange?)?
+    /// A list level's width (the styler's listStep), for the marker column.
+    var onGripStep: (() -> CGFloat)?
     /// A block from another note's grip, as it lands here (BlockDragOut).
     var onLandBlock: ((String, any NSDraggingInfo) -> String)?
     /// The words an empty note shows (MacNoteTextView+Prompt).

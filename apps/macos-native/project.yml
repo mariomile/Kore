@@ -97,14 +97,6 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
         group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/TypedNumbers.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/ListColumns.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/HiddenMarks.swift
-        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
@@ -391,10 +383,6 @@ targets:
       - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
-        group: Shared
-      - path: ../ios-native/KoreNativeTests/ListColumnsTests.swift
-        group: Shared
-      - path: ../ios-native/KoreNativeTests/ListLook.swift
         group: Shared
       # What must stay still while writing is one list for both editors.
       - path: ../ios-native/KoreNativeTests/EditorStillness.swift

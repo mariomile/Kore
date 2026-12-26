@@ -33,9 +33,7 @@ final class CalloutTests: XCTestCase {
         let styler = MacMarkdownStyler()
         storage.delegate = styler
         styler.restyleAll(storage)
-        let text = storage.string as NSString, one = text.range(of: "\t> one")
-        let title = storage.attribute(.macBlock, at: text.range(of: "\t> [!NOTE]").location, effectiveRange: nil) as? MacBlock
-        XCTAssertEqual(title?.first, true, "its first line is the title, with the icon")
+        let one = (storage.string as NSString).range(of: "\t> one")
         let block = storage.attribute(.macBlock, at: one.location, effectiveRange: nil) as? MacBlock
         XCTAssertEqual(block?.kind, "note")
         XCTAssertEqual(block?.last, true)

@@ -11,7 +11,7 @@ final class EmbedServices {
 
 /// What a live card loads: a diagram's or a formula's source, a snippet of HTML, or a page.
 struct WebSpec: Equatable {
-    enum Source: Equatable { case media(URL, video: Bool, title: String), mermaid(String), math(String), html(String), page(String), collection(CollectionFence), base(String, view: String?) }
+    enum Source: Equatable { case media(URL, video: Bool, title: String), mermaid(String), math(String), html(String), page(EmbedSyntax.Iframe), collection(CollectionFence), base(String, view: String?) }
     let key: String
     let source: Source
     let height: CGFloat

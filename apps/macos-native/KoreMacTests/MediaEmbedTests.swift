@@ -39,6 +39,41 @@ import XCTest
         XCTAssertNil(block(storage, at: "![[code"), "code stays code")
     }
 
+    /// Tauri's iframe-card-plugin.ts: only a line that is one https iframe,
+    /// a private note's too, since nothing is asked before Show.
+    func testAPastedIframeIsARowUntilShow() throws {
+        let tag = #"<iframe src="https://www.maps.test/a?b=1&amp;c=2" title="Ada&#39;s map" height="320"></iframe>"#
+        let (styler, storage) = styled("---\nprivate: true\n---\n# Pages\n\n\(tag)\n\n<iframe src='https://www.charts.test/x'></iframe>\n\n<iframe src=\"http://plain.test\"></iframe>\n\nSee <iframe src=\"https://inline.test\"></iframe> here.\n\n- \(tag)\n")
+        let map = try XCTUnwrap(block(storage, at: tag))
+        guard case .page(let frame) = map.kind else { return XCTFail("an iframe card") }
+        XCTAssertEqual(frame.url, "https://www.maps.test/a?b=1&c=2")
+        XCTAssertEqual(frame.name, "Ada's map")
+        XCTAssertEqual(frame.height, 320)
+        XCTAssertEqual(map.height, MacEmbedBlock.noticeHeight, "a row, not a frame, until Show")
+        guard case .page(let chart) = try XCTUnwrap(block(storage, at: "<iframe src='")).kind else { return XCTFail("single quotes do too") }
+        XCTAssertEqual(chart.name, "charts.test", "a frame with no title goes by its site")
+        XCTAssertNil(block(storage, at: "<iframe src=\"http:"), "only an https page")
+        XCTAssertNil(block(storage, at: "See <iframe"), "one inside a sentence stays text")
+        let item = try XCTUnwrap(block(storage, at: "- <iframe"))
+        XCTAssertGreaterThan(item.indent, 0, "under the item's words")
+        styler.embedMeasured(map, height: 320, in: storage)
+        XCTAssertEqual(item.height, MacEmbedBlock.noticeHeight, "Show on one leaves its twin a row")
+        let page = try XCTUnwrap(block(storage, at: "<iframe src='"))
+        page.show()
+        for width in [512.0, 400.0] {
+            styler.setColumnWidth(width, in: storage)
+            XCTAssertEqual(page.height, width * 9 / 16, "one with no height is 16:9, whatever the window is resized to")
+        }
+    }
+
+    /// The page can't leave its frame, nor its address the attribute it is in.
+    func testAnIframesPageIsSandboxed() {
+        let page = WebEmbedPage.frame(url: "https://maps.test/?a=1&copy=2", title: "\"><script>x</script>")
+        XCTAssertTrue(page.contains(#"src="https://maps.test/?a=1&amp;copy=2" title="&quot;>&lt;script>x&lt;/script>""#))
+        XCTAssertTrue(page.contains(#"sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms""#))
+        XCTAssertFalse(page.contains("top-navigation"))
+    }
+
     /// Tauri draws a player in every block: a bullet's, a task's, a quote's,
     /// and with the syntax always shown.
     func testAPlayerSitsInAListItem() throws {

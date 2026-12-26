@@ -245,8 +245,8 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
 
     private func load() {
         switch spec.source {
-        case .page(let address):
-            if let url = URL(string: address) { web.load(URLRequest(url: url)) }
+        case .page(let frame):
+            web.loadHTMLString(WebEmbedPage.frame(url: frame.url, title: frame.name), baseURL: WebEmbedPage.videoOrigin)
         case .html(let html):
             web.loadHTMLString(WebEmbedPage.html(html, fontSize: 15, text: Self.hex(Tokens.text, traitCollection)), baseURL: nil)
         case .mermaid(let source):

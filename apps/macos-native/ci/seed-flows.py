@@ -65,6 +65,7 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
 (root / "Web embed flow.md").write_text("# Web embed flow\n\nA link:\n\n```embed\nhttps://example.com\n```\n\nSome markup:\n\n```embed\n<div style=\"padding:16px\"><h3>Hello widget</h3><p>Raw HTML in a frame.</p></div>\n```\n\nThe end.\n")
+(root / "Iframe flow.md").write_text("# Iframe flow\n\nThe harbour, from its site:\n\n<iframe src=\"https://example.com/\" title=\"Harbour map\" width=\"600\" height=\"320\"></iframe>\n\nNot over https, so it stays as typed:\n\n<iframe src=\"http://example.com/\"></iframe>\n\nThe end.\n")
 (root / "Private embed flow.md").write_text("---\nprivate: true\n---\n# Private embed flow\n\n```embed\n<div>secret widget</div>\n```\n\nThe end.\n")
 # A type whose notes hold fields it does not declare (FieldsOutsideTypeFlowUITests):
 # an open note per theme, and three more that give `status` its few values.

@@ -13,16 +13,14 @@ enum CanvasFollow {
         var changed: [String] = []
         for case let url as URL in walker where url.pathExtension.lowercased() == "canvas" {
             // Asked again when another app saved the board meanwhile: both edits stay.
-            Vault.writing(url) {
-                for _ in 0..<3 {
-                    guard let before = try? Data(contentsOf: url), let text = String(data: before, encoding: .utf8), let next = rewritten(text, place) else { break }
-                    guard (try? Data(contentsOf: url)) == before else { continue }
-                    guard (try? Data(next.utf8).write(to: url, options: .atomic)) != nil else { break }
-                    Vault.wrote(url)
-                    changed.append(VaultPath.of(url, under: root))
-                    break
-                }
+            let isWritten = try? Vault.deciding(url) {
+                let before = try Data(contentsOf: url)
+                guard let text = String(data: before, encoding: .utf8), let next = rewritten(text, place) else { return false }
+                try Vault.put(Data(next.utf8), at: url, over: before)
+                Vault.wrote(url)
+                return true
             }
+            if isWritten == true { changed.append(VaultPath.of(url, under: root)) }
         }
         return changed
     }

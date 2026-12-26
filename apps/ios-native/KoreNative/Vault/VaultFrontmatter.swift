@@ -37,23 +37,11 @@ extension Vault {
         var found = Set<String>()
         let lock = NSLock()
         DispatchQueue.concurrentPerform(iterations: paths.count) { i in
-            guard let head = frontmatterHead(of: paths[i]), let value = NoteText.frontmatterValues(head).first(where: { $0.key == key })?.value,
+            guard let head = try? NoteText.frontmatterHead(of: url(for: paths[i])), let value = NoteText.frontmatterValues(head).first(where: { $0.key == key })?.value,
                   !value.items.isEmpty else { return }
             lock.lock(); found.insert(paths[i]); lock.unlock()
         }
         return found
-    }
-
-    /// A note's first 4 KB, or all of it when its frontmatter runs on past
-    /// them; nil when it has none.
-    private func frontmatterHead(of path: String) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: url(for: path)) else { return nil }
-        defer { try? handle.close() }
-        let data = (try? handle.read(upToCount: NoteText.headLength)) ?? Data()
-        let head = String(decoding: data, as: UTF8.self)
-        guard head.hasPrefix("---") else { return nil }
-        guard data.count == NoteText.headLength, NoteText.splitFrontmatter(head).0 == nil else { return head }
-        return try? read(path)
     }
 
     /// The frontmatter of each note among `paths`.
@@ -61,7 +49,7 @@ extension Vault {
         var out: [String: [String: FrontmatterValue]] = [:]
         let lock = NSLock()
         DispatchQueue.concurrentPerform(iterations: paths.count) { i in
-            guard let head = frontmatterHead(of: paths[i]) else { return }
+            guard let head = try? NoteText.frontmatterHead(of: url(for: paths[i])), !head.isEmpty else { return }
             let values = Dictionary(NoteText.frontmatterValues(head).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
             lock.lock(); out[paths[i]] = values; lock.unlock()
         }

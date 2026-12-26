@@ -1,14 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Liquid Glass, Kore's way (a mock for Mario's look, off by default): the
+/// Liquid Glass, Kore's way (`MacLook.liquidGlass`, off by default): the
 /// window's ground is the desktop seen through Kore's own sunken tone, the
 /// floating controls (tabs, round buttons, the search pill, the palette)
 /// are glass tinted with Kore's surface, and the pages stay solid
 /// cards, so reading never sits on glass. Tokens, radii and Inter as ever.
 enum MacGlass {
-    static let key = "kore.mac.glass"
-    static var on: Bool { UserDefaults.standard.bool(forKey: key) }
+    static var on: Bool { MacLook.current.isGlass }
 }
 
 /// Settings > Appearance > Glass intensity (Tauri's `data-glass-level`):
@@ -42,10 +41,10 @@ private struct KoreGlass<S: Shape>: ViewModifier {
     let shape: S
     let tint: Color?
     let interactive: Bool
-    @AppStorage(MacGlass.key) private var on = false
+    @AppStorage(MacLook.key) private var look = MacLook.standard
 
     func body(content: Content) -> some View {
-        if on {
+        if look.isGlass {
             content.glassEffect(glass, in: shape)
         } else {
             content
@@ -62,12 +61,12 @@ private struct KoreGlass<S: Shape>: ViewModifier {
 /// The window's ground: Kore's sunken tone, or with glass on, the desktop
 /// blurred behind the window under that same tone.
 struct WindowGround: View {
-    @AppStorage(MacGlass.key) private var on = false
+    @AppStorage(MacLook.key) private var look = MacLook.standard
     @AppStorage(GlassIntensity.key) private var intensity = GlassIntensity.regular.rawValue
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if on {
+        if look.isGlass {
             ZStack {
                 BehindWindow()
                 // The ground stays a step below the page card: in dark a
@@ -95,9 +94,9 @@ private struct BehindWindow: NSViewRepresentable {
 
 /// A card floating on glass gets a soft lift; on the solid ground it needs none.
 struct CardLift: ViewModifier {
-    @AppStorage(MacGlass.key) private var on = false
+    @AppStorage(MacLook.key) private var look = MacLook.standard
 
     func body(content: Content) -> some View {
-        content.shadow(color: .black.opacity(on ? 0.10 : 0), radius: on ? 14 : 0, y: on ? 3 : 0)
+        content.shadow(color: .black.opacity(look.isGlass ? 0.10 : 0), radius: look.isGlass ? 14 : 0, y: look.isGlass ? 3 : 0)
     }
 }

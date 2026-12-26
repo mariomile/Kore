@@ -137,7 +137,7 @@ private struct Draft {
     // MARK: Return
 
     mutating func enter() -> Bool {
-        if selection.length > 0 { write("", over: selection) }
+        clearSelection()
         substitute(TypingRules.atReturn, typing: "")
         // A caret in a link's hidden end never splits the link.
         let end = BlockGaps.returnCaret(at: caret, in: text)
@@ -149,7 +149,7 @@ private struct Draft {
             select(NSRange(location: line.end, length: 0))
             line = NoteLine(at: caret, in: text)
         }
-        if !line.isLiteral, leaveTable(line) || leaveHeading(line) || nextItem(line) { return true }
+        if !line.isLiteral, leaveTable(line) || moveHeadingDown(line) || leaveHeading(line) || nextItem(line) { return true }
         apply(BlockGaps.returning(at: caret, in: text))
         return true
     }
@@ -181,6 +181,15 @@ private struct Draft {
         // The note's empty last line, right under the table, is that line.
         if NSMaxRange(last) == text.length, row.end < text.length { select(NSRange(location: text.length, length: 0)) }
         else { apply(BlockGaps.returning(at: row.end, in: text)) }
+        return true
+    }
+
+    /// Before a heading's first word the whole heading goes down, a line of
+    /// words above it. Cut there, the title of a note was left empty.
+    private mutating func moveHeadingDown(_ line: NoteLine) -> Bool {
+        guard let marker = line.heading, caret <= NSMaxRange(marker), line.end > NSMaxRange(marker) else { return false }
+        let edit = BlockGaps.returning(at: line.range.location, in: text)
+        apply(Edit(range: edit.range, text: edit.text, caret: edit.caret + caret - line.range.location))
         return true
     }
 
@@ -217,8 +226,9 @@ private struct Draft {
     }
 
     mutating func lineBreak() -> Bool {
-        if selection.length > 0 { write("", over: selection) }
+        clearSelection()
         let line = NoteLine(at: caret, in: text)
+        if !line.isLiteral, moveHeadingDown(line) { return true }
         let isInItem = line.item.map { caret >= NSMaxRange($0.marker) } ?? false
         let lead = isInItem && !line.isLiteral ? line.item?.hang ?? "" : line.indent(upTo: caret)
         write("\n" + lead, over: selection)
@@ -228,10 +238,26 @@ private struct Draft {
     // MARK: Typing
 
     mutating func type(_ typed: String) -> Bool {
-        let joined = selection.length > 0 ? nil : BlockGaps.change(selection, typing: typed, selection: selection, in: text)
+        guard selection.length == 0 else { return overwrite(with: typed) }
+        let joined = BlockGaps.change(selection, typing: typed, selection: selection, in: text)
         if let joined { apply(joined) }
-        guard typed == " " || typed == "\t", selection.length == 0 else { return joined != nil }
+        guard typed == " " || typed == "\t" else { return joined != nil }
         return substitute(TypingRules.afterSpace, typing: joined == nil ? typed : "") || joined != nil
+    }
+
+    /// The selected words go; of whole lines the first keeps its marker.
+    private mutating func clearSelection() {
+        if selection.length > 0, !overwrite(with: "") { write("", over: selection) }
+    }
+
+    /// Whole lines written over (`WholeLines`); false for any other selection,
+    /// and for words alone, which the text view replaces by itself.
+    private mutating func overwrite(with typed: String) -> Bool {
+        guard let edit = WholeLines(selection, in: text)?.writing(typed),
+              edit.range != selection || edit.text != typed else { return false }
+        isCounted = isNumbered(text.lineRange(for: selection))
+        apply(edit)
+        return true
     }
 
     /// One of the typing rules on the caret's line, with `typed` at its end;

@@ -34,8 +34,8 @@ enum BlockKey {
     var pattern: String {
         switch self {
         case .numbers: #"^[ \t]*\d+\. "#
-        case .checklist: #"^[ \t]*[-*+] \[[ xX]\] "#
-        default: #"^[ \t]*[-*+] (?!\[[ xX]\] )"#
+        case .checklist: #"^[ \t]*[-*+] "# + TaskMarks.box + " "
+        default: #"^[ \t]*[-*+] (?!"# + TaskMarks.box + " )"
         }
     }
 }
@@ -54,17 +54,16 @@ extension EditorSession {
         guard !lines.isEmpty else { return false }
         if case .nest(let step) = key {
             guard lines.contains(where: { ListItem.parse(text.substring(with: $0)) != nil }) else { return false }
-            view.undoManager?.beginUndoGrouping()
-            let deltas = nest(NSUnionRange(lines[0], lines[lines.count - 1]), by: step)
-            view.undoManager?.endUndoGrouping()
-            let first = deltas.first ?? 0, total = deltas.reduce(0, +)
-            let start = max(lines[0].location, sel.location + first)
-            view.setSelectedRange(NSRange(location: start, length: max(0, sel.length + total - (start - sel.location))))
-            return true
+            guard !blockMode else { nestSelectedBlocks(by: step); return true }
+            // It is Tab: what is under each item moves with it.
+            return view.press(step > 0 ? .tab : .backtab)
         }
         // Lines with words take the marker, or every one loses it when all
         // had it already; a lone line toggles even when empty.
-        let filled = lines.count == 1 ? lines : lines.filter { !text.substring(with: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        // A page keeps its kind, closed (its card) or open (its title).
+        let own = lines.filter { line in !isOpenPageTitle(line, in: text) && !styler.pages.contains { NSLocationInRange(line.location, $0.block) } }
+        let filled = own.count == 1 ? own : own.filter { !text.substring(with: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard !filled.isEmpty else { return true }
         let prefix: String
         var keepIndent = true
         switch key {
@@ -81,20 +80,21 @@ extension EditorSession {
             }
         }
         view.undoManager?.beginUndoGrouping()
-        let edits = filled.map { BlockOps.retyped($0, prefix: prefix, keepIndent: keepIndent, in: text) }
-        var delta = 0
-        for edit in edits.reversed() where replace(edit.range, with: edit.replacement) {
-            delta += (edit.replacement as NSString).length - edit.range.length
+        let edits = filled.map { line in
+            let retyped = BlockOps.retyped(line, prefix: prefix, keepIndent: keepIndent, in: text)
+            return sel.length == 0 ? BlockGaps.retyping(retyped.range, with: retyped.replacement, caret: sel.location, in: text)
+                : BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
         }
-        renumber(around: filled[0].location)
+        var delta = 0
+        for edit in edits.reversed() where replace(edit.range, with: edit.text) {
+            delta += (edit.text as NSString).length - edit.range.length
+        }
+        renumber(around: edits[0].range.location)
         view.undoManager?.endUndoGrouping()
         if sel.length == 0 {
-            // The caret keeps its place in the words, never inside the marker.
-            let marker = (edits[0].replacement as NSString).length
-            let moved = sel.location + marker - edits[0].range.length
-            view.setSelectedRange(NSRange(location: max(edits[0].range.location + marker, moved), length: 0))
+            view.setSelectedRange(NSRange(location: edits[0].caret, length: 0))
         } else {
-            let start = filled[0].location
+            let start = edits[0].range.location
             view.setSelectedRange(NSRange(location: start, length: max(0, NSMaxRange(sel) + delta - start)))
         }
         return true

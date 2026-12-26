@@ -1,3 +1,7 @@
+import { readVaultSettings } from '../connectors/vault-settings'
+import { embedStatus } from '../embeddings/commands'
+import { semanticExcludedFolders } from '../embeddings/exclusions'
+import { backfillEmbeddings } from '../embeddings/pipeline'
 import { errorMessage } from '../errors'
 import { setBridge } from '../ipc/bridge'
 import { openIndex } from '../indexing/commands'
@@ -14,6 +18,10 @@ import { planSources, syncSources } from './sync-sources'
  * With `--sources` (`kore sources`), the pass then pulls the configured
  * connectors into the graph and indexes again, so what they wrote is
  * searchable at once.
+ *
+ * When the host serves a loaded embedding model (`kore index --embed`), the
+ * pass ends with the app's own incremental embedding backfill, so semantic
+ * search stays current with no app open.
  *
  * Stdout carries the bridge protocol, so every log goes to stderr. Exits 0
  * when the index is current, 1 on failure, 2 when some notes were skipped
@@ -55,10 +63,21 @@ async function main(argv: readonly string[]): Promise<number> {
         await syncIndex(options)
       }
     }
+    await embedIndexedNotes(generation)
   } finally {
     bridge.close()
   }
   return skipped > 0 ? 2 : 0
+}
+
+/** The app's embedding backfill; a host without a model reports none. */
+async function embedIndexedNotes(generation: number): Promise<void> {
+  const status = await embedStatus()
+  if (status.status !== 'ready') {
+    return
+  }
+  const excludedFolders = semanticExcludedFolders(await readVaultSettings(generation))
+  await backfillEmbeddings({ generation, modelId: status.model, excludedFolders })
 }
 
 main(process.argv.slice(2)).then(

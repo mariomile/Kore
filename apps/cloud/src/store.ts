@@ -318,6 +318,29 @@ export class NoteStore {
     return row === null ? null : toStored(row)
   }
 
+  /**
+   * The live note that was at `path` before one or more moves, following
+   * each tombstone's `moved_to`; null when it was deleted or never moved.
+   */
+  async followMoves(path: string): Promise<StoredNote | null> {
+    let at = path
+    for (let hop = 0; hop < 5; hop += 1) {
+      const row = await this.#db
+        .prepare('SELECT moved_to FROM notes WHERE path = ?1 AND deleted = 1')
+        .bind(at)
+        .first<{ moved_to: string | null }>()
+      if (row?.moved_to == null) {
+        return null
+      }
+      const live = await this.get(row.moved_to)
+      if (live !== null) {
+        return live
+      }
+      at = row.moved_to
+    }
+    return null
+  }
+
   /** The newest live note titled `title` (case-insensitive), or null. */
   async byTitle(title: string): Promise<StoredNote | null> {
     const row = await this.#db

@@ -591,8 +591,10 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
         view.willInsert = { [weak c, weak view] in
-            guard let c, let view, let post = c.selectedPost(in: view) else { return }
-            c.writeUnder(post, in: view)
+            guard let c, let view else { return }
+            if let post = c.selectedPost(in: view) { return c.writeUnder(post, in: view) }
+            // Over whole blocks a composed word goes where a typed one does.
+            if view.selectedRange.length > 0, view.markedTextRange == nil { c.press(.type(""), in: view) }
         }
         c.blockDrag?.skip = { [weak c, weak view] point in
             guard let c, let view else { return false }

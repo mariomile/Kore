@@ -42,14 +42,18 @@ enum NoteMerge {
     /// of either stays, the shared ones once. No line can be told deleted from
     /// one never there, so none is dropped.
     static func union(ours: String, theirs: String, newer: Newer) -> String {
-        let mine = lines(ours)
-        var shared: [String] = [], cursor = 0
-        for hunk in LineDiff.hunks(mine, lines(theirs)) {
-            shared += mine[cursor..<hunk.start]
+        keepBoth(base: common(ours, theirs), ours: ours, theirs: theirs, newer: newer)
+    }
+
+    /// The lines both texts hold, in their order.
+    static func common(_ one: String, _ other: String) -> String {
+        let all = lines(one)
+        var kept: [String] = [], cursor = 0
+        for hunk in LineDiff.hunks(all, lines(other)) {
+            kept += all[cursor..<hunk.start]
             cursor = hunk.end
         }
-        shared += mine[cursor...]
-        return keepBoth(base: shared.joined(separator: "\n"), ours: ours, theirs: theirs, newer: newer)
+        return (kept + all[cursor...]).joined(separator: "\n")
     }
 
     /// The same lines of the body changed two ways: the clash a person

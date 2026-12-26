@@ -78,7 +78,7 @@ struct RoundIconButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .iconHelp(help)
     }
 }

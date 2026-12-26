@@ -32,6 +32,8 @@ final class ChatReplyPartsTests: XCTestCase {
     func testContextSourcePathsComeFromTheAttachedLine() {
         let q = "What is in these?\n\n(Attached notes: [[Atlas]] (path: Projects/Atlas.md), [[Ada (draft)]] (path: People/Ada.md), [[Atlas]] (path: Projects/Atlas.md))"
         XCTAssertEqual(ContextSources.paths(in: q), ["Projects/Atlas.md", "People/Ada.md"])
+        XCTAssertEqual(ContextSources.paths(in: "Q\n\n(Attached notes: [[Plan (2026)]] (path: Work/Plan (2026).md), [[Ada (x)]] (path: Ada (x).md))"),
+                       ["Work/Plan (2026).md", "Ada (x).md"])
         XCTAssertEqual(ContextSources.paths(in: "plain question"), [])
         XCTAssertEqual(ContextSources.count(1), "1 note")
         XCTAssertEqual(ContextSources.count(3), "3 notes")

@@ -99,7 +99,8 @@ enum ObsidianImport {
         return folders.sorted()
     }
 
-    private static func fold(_ path: String) -> String { path.precomposedStringWithCanonicalMapping.lowercased() }
+    /// A path as APFS compares it: composed and case-folded.
+    static func fold(_ path: String) -> String { path.precomposedStringWithCanonicalMapping.lowercased() }
 
     private static func underFolder(_ path: String, _ folder: String?) -> String? {
         // A role on the vault root would sweep in every file: never a real mapping.

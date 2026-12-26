@@ -114,6 +114,14 @@ enum InlineFormat: String, CaseIterable {
         return Edit(range: sel, text: made, selection: NSRange(location: sel.location + (made as NSString).length - 1, length: 0))
     }
 
+    /// The link an address pasted over selected words makes of them. Nil over a
+    /// line's marker or more lines: there it takes their place.
+    static func pastedLink(_ address: String, over selection: NSRange, in text: NSString) -> Edit? {
+        guard selection.length > 0, selection.location >= NoteLine(at: selection.location, in: text).words else { return nil }
+        let words = text.substring(with: selection)
+        return words.contains("\n") || words.contains("]") ? nil : link(in: text, selection: selection, address: address)
+    }
+
     /// The word the caret touches, if any (letters, digits, `'`, `-`).
     static func word(in text: NSString, at offset: Int) -> NSRange? {
         func isWord(_ i: Int) -> Bool {

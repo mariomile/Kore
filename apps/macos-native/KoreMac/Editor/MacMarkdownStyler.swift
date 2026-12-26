@@ -1616,6 +1616,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     // In a table's cell the pipe before the alias is escaped: `[[target\|alias]]`.
                     if pipe.location != NSNotFound, target.hasSuffix("\\") { target.removeLast() }
                     let shown = pipe.location == NSNotFound ? inner : NSRange(location: inner.location + pipe.location + 1, length: inner.length - pipe.location - 1)
+                    // A link that shows no name would be out of sight and yet in the file.
+                    guard shown.length > 0 else { continue }
                     hide(r, open: shown.location - r.location, close: NSMaxRange(r) - NSMaxRange(shown))
                     // An embed is one block, with its own steps (`ImageAtoms`).
                     if text.character(at: r.location) == 33 {

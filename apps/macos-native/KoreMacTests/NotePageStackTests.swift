@@ -750,6 +750,37 @@ import XCTest
         }
     }
 
+    /// What a key deletes is the letter seen beside the caret, never half a
+    /// mark, and marks with no letter left go with the last one.
+    func testDeletesTakeTheLetterSeen() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let back = #selector(NSResponder.deleteBackward(_:)), forward = #selector(NSResponder.deleteForward(_:))
+        let wordBack = #selector(NSResponder.deleteWordBackward(_:)), wordForward = #selector(NSResponder.deleteWordForward(_:))
+        let enter = #selector(NSResponder.insertNewline(_:)), shiftWord = #selector(NSResponder.moveWordRightAndModifySelection(_:))
+        for (open, close) in [("**", "**"), ("_", "_"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)")] {
+            let item = "- " + open + "Dawn" + close, text = item + " watch", end = (item as NSString).length
+            for (from, keys, left) in [
+                (end, [back], text.replacingOccurrences(of: "Dawn", with: "Daw")), (2, [forward], text.replacingOccurrences(of: "Dawn", with: "awn")),
+                (end, [forward], item + "watch"), (end, [back, back, back, back], "-  watch"),
+                (end, [wordBack], "-  watch"), (2, [wordForward], "-  watch"), (2, [shiftWord, back], "-  watch"),
+            ] as [(Int, [Selector], String)] {
+                let view = try page(text).text
+                view.setSelectedRange(NSRange(location: from, length: 0))
+                for key in keys { view.doCommand(by: key) }
+                XCTAssertEqual(view.string, left, "\(keys) at \(from) of \(text.debugDescription)")
+            }
+            // Return and Shift-Return right after a Backspace leave the pair whole.
+            for key in [enter, #selector(NSResponder.insertLineBreak(_:))] {
+                let view = try page(text).text
+                view.setSelectedRange(NSRange(location: end, length: 0))
+                view.doCommand(by: back)
+                view.doCommand(by: key)
+                XCTAssertTrue(view.string.hasPrefix("- " + open + "Daw" + close + "\n"), "\(key) in \(view.string.debugDescription)")
+            }
+        }
+    }
+
     /// Shift goes over the marks with the letters beside them, and leaves
     /// nothing selected when only marks are left between the two ends.
     func testShiftGoesOverMarksOutOfSight() throws {

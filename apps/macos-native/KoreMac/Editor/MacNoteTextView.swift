@@ -1821,12 +1821,15 @@ final class MacNoteTextView: NSTextView {
 
     override func insertNewline(_ sender: Any?) {
         if changeAtPost(selectedRange(), "\n") || openSelectedPicture() || openSelectedPage() { return }
+        leaveMarks()
         if !press(.enter) { super.insertNewline(sender) }
     }
 
     /// Shift-Return: a new line in the same block, never U+2028 in the file.
     override func insertLineBreak(_ sender: Any?) {
-        if !changeAtPost(selectedRange(), "\n"), !press(.lineBreak) { super.insertNewline(sender) }
+        if changeAtPost(selectedRange(), "\n") { return }
+        leaveMarks()
+        if !press(.lineBreak) { super.insertNewline(sender) }
     }
 
     /// A delete key is being carried out, not an edit of the app's own: every
@@ -1852,6 +1855,7 @@ final class MacNoteTextView: NSTextView {
         arrowColumn = nil
         arrow = name.hasPrefix("move") ? Arrow(column: column, extends: name.hasSuffix("AndModifySelection:")) : nil
         defer { arrow = nil }
+        takeMarks(toDelete: name)
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
         if let column { arrowColumn = (selectedRange().location, column) }

@@ -15,8 +15,8 @@ struct FileCard: View {
             .buttonStyle(RowPressStyle())
             .contextMenu {
                 Section("\(file.name)\n\(day)") {
-                    Button(action: open) { MenuLabel("Open", icon: "ArrowRight") }
-                    ShareLink(item: card.url) { MenuLabel("Send a copy…", icon: "Share") }
+                    Button(action: open) { Label("Open", image: "ExternalLink") }
+                    ShareLink(item: card.url) { Label("Share", image: "Share") }
                 }
             }
             .accessibilityLabel("\(file.kindName), \(file.title), \(day)")

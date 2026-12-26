@@ -3,11 +3,9 @@
 # the end-to-end flows on that build. Unsigned, no secrets. Never merged to
 # master.
 #
-# The owner branch is the iPhone app's too: a push takes a Mac only when it
-# changes a file the Mac app is built from, and runs the smoke flows plus the
-# ones it changed (scripts/native-ci-plan.mjs). A [dmg] push runs every flow;
-# its green "mac (full)" job is what macos-native-dmg.yml waits for. A feature
-# branch asks for a run by hand:
+# The owner branch always runs every flow; its green "mac (full)" job is what
+# macos-native-dmg.yml waits for. A feature branch asks for a run by hand and
+# gets the smoke flows plus the ones it changed (scripts/native-ci-plan.mjs):
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/macos-native-proto.yml/dispatches \
 #     -f ref=<branch> [-f 'inputs[flows]=PickerFlowUITests'] [-f 'inputs[full]=true']
@@ -17,14 +15,12 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-8mb9ds]
+    branches: [claude/project-thread-95ndvb]
     paths:
       [
         'apps/macos-native/**',
         'apps/ios-native/KoreNative/**',
-        'apps/ios-native/KoreNativeTests/**',
         'scripts/native-ci-plan.mjs',
-        'scripts/native-ci-since.sh',
         'scripts/whats-new.py',
         '.github/workflows/macos-native-proto.yml',
       ]
@@ -37,7 +33,7 @@ on:
         description: Flow classes to add to the smoke and changed ones
         default: ''
       full:
-        description: Run every flow and the screenshots, as a [dmg] push does
+        description: Run every flow and the screenshots, as the owner branch does
         type: boolean
         default: false
       shots:
@@ -47,29 +43,24 @@ on:
 
 # The owner branch tests its pushes in groups: the run under way ends, and the
 # newest push waits for it. [dmg] pushes share a group of their own: only a
-# newer [dmg] replaces the run a release waits for. Full passes by hand queue
-# apart too, or a push would replace the one that waits. On a feature branch
-# the newest run is the only one that matters.
+# newer [dmg] replaces the run a release waits for. On a feature branch the
+# newest run is the only one that matters.
 concurrency:
-  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || inputs.full && '-full' || '' }}-${{ github.run_id }}
-  cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' || contains(github.event.head_commit.message, '[dmg]') }}
+  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || '' }}-${{ github.run_id }}
+  cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-95ndvb' || contains(github.event.head_commit.message, '[dmg]') }}
 
 permissions:
   contents: read
 
 env:
-  OWNER_BRANCH: claude/project-thread-8mb9ds
+  OWNER_BRANCH: claude/project-thread-95ndvb
   SMOKE_FLOWS: DailyFlowUITests TypingFlowUITests BlockFlowUITests
 
 jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: read
     outputs:
-      owed: ${{ steps.flows.outputs.owed }}
       full: ${{ steps.flows.outputs.full }}
       scope: ${{ steps.flows.outputs.scope }}
       flows: ${{ steps.flows.outputs.flows }}
@@ -114,19 +105,17 @@ jobs:
       - name: Pick the flows
         id: flows
         env:
-          FULL: ${{ inputs.full || contains(github.event.head_commit.message, '[dmg]') }}
+          # The owner branch, which ships, owes every flow unless a dispatch names
+          # some: that run is "mac (changed)" and never opens the DMG gate.
+          FULL: ${{ inputs.full || (github.ref_name == env.OWNER_BRANCH && !inputs.flows) }}
           ASK: ${{ inputs.flows }}
-          BEFORE: ${{ github.event.before }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
           node --test scripts/native-ci-plan.test.mjs
-          since=$(scripts/native-ci-since.sh macos-native-proto.yml)
-          # What the Mac app is built from: its folder and the iPhone app's files its project names.
-          shared=$(sed -n 's|^ *- path: \.\./ios-native/|apps/ios-native/|p' apps/macos-native/project.yml)
-          node scripts/native-ci-plan.mjs --name flows --app "apps/macos-native $shared" \
-            --tests apps/macos-native/KoreMacUITests --owner "$OWNER_BRANCH" --smoke "$SMOKE_FLOWS" \
-            --full "$FULL" --ask "$ASK" --since "$since" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          node scripts/native-ci-plan.mjs --name flows \
+            --app "apps/macos-native/KoreMac apps/ios-native/KoreNative" --tests apps/macos-native/KoreMacUITests \
+            --owner "$OWNER_BRANCH" --smoke "$SMOKE_FLOWS" --full "$FULL" --ask "$ASK" \
+            | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
       - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
         run: apps/macos-native/ci/bundle-worker.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -138,16 +127,14 @@ jobs:
   mac:
     name: mac (${{ needs.plan.outputs.scope }})
     needs: plan
-    if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    # A push on the owner branch owes the flows of every merge since its last green one.
-    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 150 || 150 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 150 || 150 }}
     defaults:
       run:
         working-directory: apps/macos-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
-      FLOWS: BulletFoldFlowUITests PageFlowUITests
+      FLOWS: MonthFlowUITests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -227,9 +214,9 @@ jobs:
           for i in $(seq 1 360); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
           ls -la shots || true
-      # No Native release without end-to-end flows on the real app. XCUITest
-      # drives the built app over the CI vault with mouse and keys; its
-      # screenshots join the log below.
+      # Mario 2026-12-18: no Native release without end-to-end flows on the
+      # real app. XCUITest drives the built app over the CI vault with mouse
+      # and keys; its screenshots join the log below.
       - name: The flows' own notes
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ci/seed-flows.py "$PWD/ci-vault"

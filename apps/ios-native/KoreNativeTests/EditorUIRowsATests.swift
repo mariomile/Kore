@@ -274,28 +274,6 @@ final class EditorUIRowsATests: XCTestCase {
         }
     }
 
-    /// A double tap on a word selected the note's last one: the first tap
-    /// gives the note the keyboard, and the second touch can come before the
-    /// next layout pass.
-    func testSEL30_aTapIsFoundWhereItWasAsTheNoteTakesTheKeyboard() throws {
-        final class Touch: UIEvent { override var type: UIEvent.EventType { .touches } }
-        let h = EditorHarness("Ship the beta to early readers.\n\nThe launch date moves if a test finds a blocker.\n|")
-        defer { h.tearDown() }
-        _ = h.view.resignFirstResponder()
-        EditorHarness.spin(0.5)
-        let word = (h.text as NSString).range(of: "beta")
-        let inside = try XCTUnwrap(h.view.position(from: h.view.beginningOfDocument, offset: word.location + 2))
-        let caret = h.view.caretRect(for: inside), point = CGPoint(x: caret.midX, y: caret.midY)
-        func found() throws -> Int {
-            h.view.offset(from: h.view.beginningOfDocument, to: try XCTUnwrap(h.view.closestPosition(to: point)))
-        }
-        XCTAssertEqual(try found(), word.location + 2, "SEL-30: with the keyboard down")
-        _ = h.view.hitTest(point, with: Touch())
-        XCTAssertTrue(h.view.becomeFirstResponder())
-        _ = h.view.hitTest(point, with: Touch())
-        XCTAssertEqual(try found(), word.location + 2, "SEL-30: the second touch, as the note takes the keyboard")
-    }
-
     func testCAR29_caretAndScrollSurviveTheKeyboardHidingAndReturning() {
         let text = longNote(lines: 200)
         let h = EditorHarness(raw: text, selection: NSRange(location: 4000, length: 0))
@@ -1024,27 +1002,14 @@ final class EditorUIRowsATests: XCTestCase {
         defer { h.tearDown() }
         h.view.layoutIfNeeded()
         let target = (text as NSString).range(of: "## Section 6").location
-        h.view.reveal(target)
+        guard let jump = h.view.outline?.onJump else { return XCTFail("KBD-23: the outline rail has no jump") }
+        jump(target)
         EditorHarness.spin(0.7)
         let r = rect(h, at: target + 3)
         XCTAssertTrue(r.minY >= h.view.contentOffset.y - 2 && r.maxY <= h.view.contentOffset.y + h.view.bounds.height, "KBD-23: the heading is on screen after the jump, rect \(r) offset \(h.view.contentOffset.y)")
         XCTAssertGreaterThan(h.view.contentOffset.y, 500, "KBD-23: the page scrolled")
         let caret = h.view.selectedRange.location
         XCTAssertFalse(isHidden(h, at: min(caret, (text as NSString).length - 1)) && caret < (text as NSString).length, "KBD-23: the caret is not left inside hidden syntax, at \(caret)")
-    }
-
-    func testKBD28_theBarNamesTheSectionOnScreen() {
-        let text = longNote(lines: 60) + (0..<4).map { "## Section \($0)\n" + longNote(lines: 40) }.joined()
-        let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0))
-        defer { h.tearDown() }
-        let chrome = h.coordinator.chrome
-        XCTAssertNil(chrome.section, "KBD-28: none while the keyboard is up")
-        _ = h.view.resignFirstResponder()
-        EditorHarness.spin(0.1)
-        XCTAssertEqual(chrome.section, "Outline", "KBD-28: above the first section")
-        h.view.reveal((text as NSString).range(of: "## Section 2").location)
-        EditorHarness.spin(0.7)
-        XCTAssertEqual(chrome.section, "Section 2", "KBD-28: the section jumped to")
     }
 
     func testKBD24_headingFoldHidesTheSectionAndUnfoldsWhenTheCaretEntersIt() {

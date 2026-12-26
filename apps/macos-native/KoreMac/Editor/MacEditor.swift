@@ -188,7 +188,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.layout.host = text
         text.textStorage?.delegate = session.styler
         session.styler.composing = { [weak text] in text?.hasMarkedText() ?? false }
-        session.styler.screenEnd = { [weak text] in text?.embedRange.map(NSMaxRange) }
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.prompt = placeholder
@@ -402,8 +401,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var movedTo: String?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
-    /// Where the note was read before a zoom, to come back to.
-    var beforeZoom: BeforeZoom?
+    /// Where the note was scrolled before a zoom, to come back to.
+    var zoomScroll: CGFloat?
     /// The caret goes where it is put, into text the page hides too: after a
     /// hidden `^id` (Return at its line's end), on a card's line (a block verb).
     private(set) var caretRulesOff = false

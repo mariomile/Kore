@@ -9,17 +9,6 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.56 (2026-12-26)
-
-> Wide tables keep their columns
-
-### Faster
-- Typing in a long table restyles the row you are on, not the whole table.
-
-### Fixed
-- **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
-- Rename and the other small windows that ask for words always have the keyboard as they open.
-
 ## 0.2.55 (2026-12-25)
 
 > What you type goes where you see the caret

@@ -8,8 +8,7 @@ import XCTest
 /// everything gives back the original exactly.
 ///
 /// Reproducible: a failure prints its seed; `KORE_FUZZ_SEED=<n>` replays
-/// that sequence alone, `KORE_FUZZ_SEQUENCES` sets how many each half runs
-/// (default 1000).
+/// that sequence alone, `KORE_FUZZ_SEQUENCES` sets how many run (default 2000).
 @MainActor
 final class EditorFuzzTests: XCTestCase {
     /// SplitMix64: the same seed, the same sequence, on every machine.
@@ -41,42 +40,17 @@ final class EditorFuzzTests: XCTestCase {
 
     enum Op: CaseIterable { case type, ret, backspace, move, selectType, selectDelete, tab, shiftTab, toggle, checklist, bullets, numbers, heading, bold, paste, cut, undo, redo, moveUp, moveDown }
 
-    /// The simulator's pasteboard keeps a file open for each text cut or
-    /// pasted: a thousand sequences need more than a process starts with, two
-    /// thousand more than it can ask for. So each half gets a launch of its
-    /// own (ci/unit-tests.sh, scripts/release-gate.sh).
-    override func setUp() {
-        super.setUp()
-        var limit = rlimit()
-        guard getrlimit(RLIMIT_NOFILE, &limit) == 0 else { return }
-        limit.rlim_cur = min(rlim_t(OPEN_MAX), limit.rlim_max)
-        setrlimit(RLIMIT_NOFILE, &limit)
-    }
-
-    func testRandomEditSequences() { runHalf(0) }
-
-    func testRandomEditSequencesSecondHalf() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["KORE_FUZZ_SEED"] != nil, "the first half replays the seed")
-        runHalf(1)
-    }
-
-    private func runHalf(_ half: Int) {
+    func testRandomEditSequences() {
         let env = ProcessInfo.processInfo.environment
-        let count = Int(env["KORE_FUZZ_SEQUENCES"] ?? "") ?? 1000
+        let count = Int(env["KORE_FUZZ_SEQUENCES"] ?? "") ?? 2000
         let steps = Int(env["KORE_FUZZ_STEPS"] ?? "") ?? 25
-        let numbers = half * count..<(half + 1) * count
-        let sequences: [(Int, UInt64)] = env["KORE_FUZZ_SEED"].flatMap(UInt64.init).map { [(0, $0)] }
-            ?? numbers.map { ($0, UInt64($0) &* 7919 &+ 17) }
+        let seeds: [UInt64] = env["KORE_FUZZ_SEED"].flatMap(UInt64.init).map { [$0] } ?? (0..<count).map { UInt64($0) &* 7919 &+ 17 }
         var failures = 0
         let body = Tokens.prose(Tokens.bodySize).lineHeight
-        for (n, seed) in sequences {
-            // An exception ends the run with no message of ours: the last seed printed is the one it stopped on.
-            print("fuzz sequence \(n) seed \(seed)")
+        for (n, seed) in seeds.enumerated() {
             var rng = Rng(state: seed)
             let original = rng.pick(Self.fixtures)
             let h = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
-            // Half with each keyboard, the one on screen and the one with real keys.
-            h.isOnScreen = seed.isMultiple(of: 2)
             h.caret(rng.int((original as NSString).length + 1))
             var log: [String] = []
             var bad: String?
@@ -114,7 +88,6 @@ final class EditorFuzzTests: XCTestCase {
                         var replay = Rng(state: seed)
                         _ = replay.pick(Self.fixtures)
                         let r = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
-                        r.isOnScreen = seed.isMultiple(of: 2)
                         r.caret(replay.int((original as NSString).length + 1))
                         var log2: [String] = []
                         for i in 0..<k {
@@ -136,10 +109,7 @@ final class EditorFuzzTests: XCTestCase {
             h.tearDown()
             if let bad {
                 failures += 1
-                let failure = "seed \(seed) (sequence \(n)) fixture \(original.debugDescription): \(bad)\nsteps: \(log.joined(separator: ", "))"
-                // Unbuffered, before XCTFail: recording a failure can crash the process and lose its message.
-                FileHandle.standardError.write(Data("fuzz failure \(failure)\n".utf8))
-                XCTFail(failure)
+                XCTFail("seed \(seed) (sequence \(n)) fixture \(original.debugDescription): \(bad)\nsteps: \(log.joined(separator: ", "))")
                 if failures >= 20 { break }
             }
         }
@@ -152,7 +122,6 @@ final class EditorFuzzTests: XCTestCase {
         var replay = Rng(state: seed)
         _ = replay.pick(Self.fixtures)
         let r = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
-        r.isOnScreen = seed.isMultiple(of: 2)
         defer { r.tearDown() }
         r.caret(replay.int((original as NSString).length + 1))
         var ops: [String] = []

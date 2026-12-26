@@ -20,8 +20,8 @@ item Tauri no longer has, or when a cited Native file, symbol or test is gone.
 It does not fail on red capabilities: those are the work left. Tauri can be
 dropped when `--json` reports `retire_ready: true` (every capability green).
 
-Native code is read from a checkout of the owner branch, passed with
---mac and --ios (CI fetches it; locally use `git worktree add`). UI text is
+Native code is read from checkouts of the two owner branches, passed with
+--mac and --ios (CI fetches them; locally use `git worktree add`). UI text is
 delegated to the Mac branch's own string gate, apps/macos-native/ci/parity-scan.py,
 whose regexes also scan the Tauri iPhone screens against the iPhone app.
 """

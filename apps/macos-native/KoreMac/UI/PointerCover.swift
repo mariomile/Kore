@@ -8,11 +8,14 @@ extension NSView {
     /// events by tracking area, whatever covers it, so every AppKit view that
     /// shows a hover or sets a cursor asks this first: otherwise rows lit up
     /// and the I-beam showed through the type editor (Mario 2026-12-20).
-    func pointerLandsHere(_ event: NSEvent) -> Bool {
-        guard let content = window?.contentView else { return true }
+    func pointerLandsHere(_ event: NSEvent) -> Bool { pointerHit(event) != nil }
+
+    /// The view the pointer lands on, when it is this one or one inside it.
+    func pointerHit(_ event: NSEvent) -> NSView? {
+        guard let content = window?.contentView else { return self }
         let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        guard let hit = content.hitTest(point) else { return false }
-        return hit === self || hit.isDescendant(of: self)
+        guard let hit = content.hitTest(point), hit === self || hit.isDescendant(of: self) else { return nil }
+        return hit
     }
 }
 

@@ -45,6 +45,11 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
 }
 
 extension [NoteSummary] {
+    /// The list, last changed first, without the notes at `gone` and with `read` in.
+    func replacing(_ gone: Set<String>, with read: [NoteSummary]) -> [NoteSummary] {
+        (filter { !gone.contains($0.path) } + read).sorted { $0.modified > $1.modified }
+    }
+
     /// By the title each row shows, A to Z. A day's title is worked out from
     /// its date, so each is read once and not on every comparison.
     func sortedByTitle(ascending: Bool = true) -> [NoteSummary] {
@@ -52,11 +57,6 @@ extension [NoteSummary] {
         return map { (note: $0, title: $0.displayTitle) }
             .sorted { $0.title.localizedStandardCompare($1.title) == wanted }
             .map(\.note)
-    }
-
-    /// The list, last changed first, without the notes at `gone` and with `read` in.
-    func replacing(_ gone: Set<String>, with read: [NoteSummary]) -> [NoteSummary] {
-        (filter { !gone.contains($0.path) } + read).sorted { $0.modified > $1.modified }
     }
 }
 

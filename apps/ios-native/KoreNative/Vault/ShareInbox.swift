@@ -36,19 +36,6 @@ struct ShareInbox: Sendable {
             if case .x = place { return true }
             return false
         }
-
-        /// The link the app reads once the share is in the vault: not one kept
-        /// as a card or a plain link in another note.
-        var linkToRead: URL? {
-            guard case .link(let url, let title, let selection, let description, let look) = content else { return nil }
-            let note = SourceNote(url: url, title: title, look: look, selection: selection, thought: thought, captured: shared, about: description)
-            let reads = switch place {
-            case .x: true
-            case .new: note.hasContent
-            case .today, .note: note.blockWaits
-            }
-            return reads ? url : nil
-        }
     }
 
     let folder: URL

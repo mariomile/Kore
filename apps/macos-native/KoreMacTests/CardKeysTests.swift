@@ -43,34 +43,6 @@ import XCTest
         window.contentView.flatMap { MacSession.descendants(of: $0).compactMap { $0 as? KeyField.Field }.first }
     }
 
-    // MARK: Dialogs
-
-    /// The page behind had the keys: the dialog's first field takes them and
-    /// the second leaves them there. Esc goes on to the dialog's Cancel.
-    func testADialogsFieldTakesTheKeyboardAndLeavesEscapeToTheDialog() async throws {
-        let dialog = DialogProbe()
-        let window = LiveWindow.make(DialogProbe.Page(probe: dialog), size: NSSize(width: 480, height: 320), in: self)
-        try await LiveWindow.live(0.4)
-        try XCTSkipUnless(window.isKeyWindow, "this Mac gives a test no key window")
-        let page = try XCTUnwrap(field(in: window))
-        XCTAssertNotNil(page.currentEditor(), "the page has the keys")
-        dialog.isShown = true
-        try await LiveWindow.live(0.4)
-        let fields = MacSession.descendants(of: try XCTUnwrap(window.contentView)).compactMap { $0 as? KeyField.Field }
-        let name = try XCTUnwrap(fields.first { $0.accessibilityLabel() == "Name" }), other = try XCTUnwrap(fields.first { $0.accessibilityLabel() == "Other" })
-        XCTAssertNotNil(name.currentEditor(), "the dialog's field has the caret")
-        XCTAssertNil(other.currentEditor())
-        try LiveWindow.type("moor")
-        try await LiveWindow.live(0.2)
-        XCTAssertEqual(dialog.name, "moor", "what is typed goes over the old name")
-        try LiveWindow.type("\r")
-        try await LiveWindow.live(0.2)
-        XCTAssertEqual(dialog.sent, 1, "Return sends it once")
-        try LiveWindow.type(LiveWindow.escape)
-        try await LiveWindow.live(0.2)
-        XCTAssertEqual(dialog.cancelled, 1, "Esc is the dialog's")
-    }
-
     // MARK: Cards
 
     func testAPickersFieldHoldsTheKeyboardAndGivesItBack() async throws {
@@ -153,31 +125,5 @@ import XCTest
         try await LiveWindow.live(0.4)
         say("left")
         XCTAssertEqual(carets().count, 0, "and gone with the keyboard")
-    }
-}
-
-/// A page with the keys, and a dialog that comes over it.
-@Observable @MainActor private final class DialogProbe {
-    var isShown = false
-    var page = ""
-    var name = "ferry"
-    var other = ""
-    var sent = 0
-    var cancelled = 0
-
-    struct Page: View {
-        @Bindable var probe: DialogProbe
-
-        var body: some View {
-            VStack {
-                KeyField(text: $probe.page, placeholder: "Page")
-                if probe.isShown {
-                    DialogField(text: $probe.name, opens: true) { probe.sent += 1 }
-                    DialogField(text: $probe.other, name: "Other")
-                    Button("Cancel") { probe.cancelled += 1 }.keyboardShortcut(.cancelAction)
-                }
-            }
-            .padding()
-        }
     }
 }

@@ -1,7 +1,7 @@
 name: Tauri retirement gate
 
 # Everything Tauri does (scripts/tauri-retirement/inventory.py), what replaces
-# it in Kore Native (map.json, checked against the Native owner branch),
+# it in Kore Native (map.json, checked against the two Native owner branches),
 # and what a Mac that never had Tauri can still do (clean-mac.py). Tauri can be
 # dropped only when this run says "Tauri can be retired: YES". The cheap half,
 # "every Tauri item has a Native answer", also runs in CI's lint job on every PR.
@@ -9,7 +9,7 @@ on:
   push:
     branches: [master]
   schedule:
-    # The Native owner branch moves without touching master.
+    # The Native owner branches move without touching master.
     - cron: '17 5 * * *'
   workflow_dispatch:
 
@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 env:
-  MAC_BRANCH: claude/project-thread-8mb9ds
+  MAC_BRANCH: claude/project-thread-95ndvb
   IOS_BRANCH: claude/project-thread-8mb9ds
 
 jobs:

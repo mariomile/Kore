@@ -94,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PropertyDraft.open?.write()
         EditorSession.saveAll()
         SpeedRecorder.shared.flush()
+        MacSession.current?.flushTabs()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -109,7 +110,7 @@ enum LaunchTimes {
 
     private static func record(_ name: String) {
         guard done.insert(name).inserted else { return }
-        ActionSignpost.afterCommit { Perf.shared.record(name, ms: ProcessInfo.msSinceStart()) }
+        ActionSignpost.afterCommit { Perf.shared.record(name, ms: Perf.msSinceProcessStart()) }
     }
 }
 

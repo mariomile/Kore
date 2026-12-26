@@ -50,8 +50,6 @@ extension EnvironmentValues {
     /// pages under it (0 on iPad, where it is a rail, or while typing).
     /// Things pinned to the bottom, like a toast, sit above it.
     @Entry var tabBarClearance: CGFloat = 0
-    /// True once Kore knows that the keyboard is gone (`keyboardRoom`).
-    @Entry var keyboardIsDown = false
 }
 
 /// Kore's iPhone tab bar (mobile/mobile-tab-bar.tsx) on Liquid Glass: a
@@ -101,8 +99,10 @@ struct KoreTabBar: View {
                         let items = quick(item)
                         // A tap opens the tab; holding it shows its shortcuts,
                         // and the finger slides on to the next tab's (TabHold).
-                        // The bar's one recognizer (TabHoldPress) reads both.
+                        // A tap gesture, not a Button: a Button keeps the touch
+                        // and the bar's hold (TabHoldPress) never starts.
                         tabLabel(item)
+                            .onTapGesture { if !TabHold.shared.swallowTap { select(item) } }
                             .accessibilityElement()
                             .accessibilityAddTraits(.isButton)
                             .accessibilityAction { select(item) }
@@ -131,6 +131,7 @@ struct KoreTabBar: View {
                         .frame(width: 48, height: 48)
                         .contentShape(Circle())
                         .matchedTransitionSource(id: Self.chatSource, in: chatZoom) { $0.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)) }
+                        .onTapGesture { if !TabHold.shared.swallowTap { chat() } }
                         .accessibilityElement()
                         .accessibilityAddTraits(.isButton)
                         .accessibilityAction { chat() }
@@ -151,7 +152,7 @@ struct KoreTabBar: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
-        // One press for the whole bar: a tap, or a hold that slides from tab to tab.
+        // One press for the whole bar: a hold slides from tab to tab.
         .gesture(TabHoldPress())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TabHold.shared.bar = $0 }
         .padding(vertical ? .vertical : .horizontal, Tokens.space4)
@@ -160,21 +161,7 @@ struct KoreTabBar: View {
         // A slide along the bar switches tabs under its own menu: only a
         // switch from elsewhere closes it.
         .onChange(of: tab) { _, _ in if !TabHold.shared.pressing { TabHold.shared.close() } }
-        .onAppear {
-            TabHold.shared.onTap = { slot in
-                switch slot {
-                case .tab(let item): select(item)
-                case .chat: chat()
-                }
-            }
-            TabHold.shared.onTab = show
-            TabHold.shared.onChat = chat
-        }
-    }
-
-    private func show(_ item: AppTab) {
-        if tab != item { PerfBench.untilNextFrame("tab_switch") }
-        withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item }
+        .onAppear { TabHold.shared.onTab = { item in withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item } } }
     }
 
     private func select(_ item: AppTab) {
@@ -186,7 +173,7 @@ struct KoreTabBar: View {
         }
         lastTap = (item, now)
         if tab == item { reselect(item) }
-        show(item)
+        withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item }
     }
 
     private func tabLabel(_ item: AppTab) -> some View {
@@ -218,7 +205,6 @@ struct CaptureSheet: View {
     /// A task sent with text: Tasks opens it to edit, focused.
     var created: (TaskItem) -> Void = { _ in }
     @Environment(VaultStore.self) private var store
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var destination = Destination.daily
@@ -240,8 +226,7 @@ struct CaptureSheet: View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             if recording {
                 AudioMemoPanel(vault: store.vault) { dismiss() }
-                    .padding(.horizontal, Tokens.space1)
-                    .padding(.top, Tokens.space2)
+                    .padding(.horizontal, Tokens.space4)
             } else {
                 TextField(placeholder, text: $text, axis: .vertical)
                     .lineLimit(2...4)
@@ -257,6 +242,11 @@ struct CaptureSheet: View {
                     .accessibilityLabel("Capture")
                 if let error {
                     Text(error).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive))
+                }
+                if destination == .note {
+                    KorePill(title: FolderTree.breadcrumb(folder.folder), icon: "Folder") { choosingFolder = true }
+                        .accessibilityLabel("Folder, \(FolderTree.breadcrumb(folder.folder))")
+                        .accessibilityIdentifier("capture-folder")
                 }
                 HStack(spacing: 6) {
                     chip("Daily", icon: "NoteEdit", .daily)
@@ -285,11 +275,6 @@ struct CaptureSheet: View {
                     .accessibilityLabel("Add")
                     .accessibilityIdentifier("capture-send")
                 }
-                if destination == .note {
-                    KorePill(title: FolderTree.breadcrumb(folder.folder), icon: "Folder", menu: true) { choosingFolder = true }
-                        .accessibilityLabel("Folder, \(FolderTree.breadcrumb(folder.folder))")
-                        .accessibilityIdentifier("capture-folder")
-                }
             }
         }
         .padding(.horizontal, Tokens.space4)
@@ -314,7 +299,7 @@ struct CaptureSheet: View {
             .task { await folder.load(store.vault) }
         }
         .onChange(of: choosingFolder) { if !choosingFolder { folder.pages = []; focused = true } }
-        .koreFittedDetent(recording ? 224 : destination == .note ? 150 + KoreLayout.target + Tokens.space2 : 150)
+        .koreFittedDetent(recording ? 250 : destination == .note ? 150 + KoreLayout.target + Tokens.space2 : 150)
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
     }
@@ -342,19 +327,12 @@ struct CaptureSheet: View {
         } label: {
             HStack(spacing: 6) {
                 KoreIcon(name: icon, size: 16)
-                Text(title).font(.kore(.control, active ? .medium : .regular))
+                Text(title).font(.inter(14, .medium))
             }
-            .foregroundStyle(Color(token: Tokens.text))
+            .foregroundStyle(Color(token: active ? Tokens.accent : Tokens.text))
             .padding(.horizontal, Tokens.space3)
             .frame(height: 36)
-            // The one picked is lifted off the others' tone.
-            .background {
-                if active, scheme == .light {
-                    Capsule().fill(Color(token: Tokens.surface)).shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-                } else {
-                    Capsule().fill(Color(token: active ? Tokens.surfaceActive : Tokens.surfaceHover))
-                }
-            }
+            .background(Capsule().fill(active ? Color(token: Tokens.accent).opacity(0.15) : Color(token: Tokens.surfaceHover)))
             .frame(minHeight: 44)
             .contentShape(Capsule())
         }
@@ -444,26 +422,6 @@ final class KeyboardWatch {
     @ObservationIgnored private var keyboardUp = false
 }
 
-/// Room for the keyboard only while Kore says it is up. SwiftUI keeps its own
-/// count of that room, in the screen and again in each page of a stack, and
-/// can keep it after the keyboard is gone: the tab bar, shown again by
-/// `KeyboardWatch`, then stood in the middle of the screen over nothing.
-private struct KeyboardRoom: ViewModifier {
-    @Environment(\.keyboardIsDown) private var keyboardIsDown
-
-    func body(content: Content) -> some View {
-        content.ignoresSafeArea(keyboardIsDown ? .keyboard : [], edges: .bottom)
-    }
-}
-
-extension View {
-    /// The room this screen leaves for the keyboard follows `keyboard`, and so
-    /// does that of every page inside it (`pageSurface`).
-    func keyboardRoom(_ keyboard: KeyboardWatch) -> some View {
-        modifier(KeyboardRoom()).environment(\.keyboardIsDown, !keyboard.visible)
-    }
-}
-
 /// Paints the window itself in the app surface. UIKit leaves it black, and
 /// any frame where the pages don't cover the screen (the keyboard sliding
 /// away, a sheet settling, a rotation) showed a black band on device.
@@ -491,17 +449,9 @@ extension View {
     /// The app's surface behind a page of a stack, edge to edge. UIKit paints
     /// every page in the system background (pure black in dark mode), which
     /// shows wherever the SwiftUI page does not reach: beside the keyboard's
-    /// round corners, and while it slides away. The page also gives the
-    /// keyboard's room up with the screen (`keyboardRoom`).
+    /// round corners, and while it slides away.
     func pageSurface() -> some View {
-        modifier(KeyboardRoom()).containerBackground(Color(token: Tokens.surfaceApp), for: .navigation)
-    }
-
-    /// The colour a page or sheet stands on, down behind the keyboard: only the
-    /// content makes room for the keys. A plain `background` stops at their
-    /// edge, and the system's black or white shows beside their round corners.
-    func surfaceBackground(_ token: UIColor = Tokens.surfaceApp) -> some View {
-        background(Color(token: token).ignoresSafeArea())
+        containerBackground(Color(token: Tokens.surfaceApp), for: .navigation)
     }
 
     /// The same behind a full-screen cover, which has no page of a stack to
@@ -531,18 +481,14 @@ struct SwipeBack: UIViewControllerRepresentable {
                 gesture.isEnabled = true
                 gesture.delegate = self
             }
-            if nav.view.gestureRecognizers?.contains(where: { $0 is SidewaysDragGuard }) != true {
-                nav.view.addGestureRecognizer(SidewaysDragGuard(target: nil, action: nil))
-            }
         }
 
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let nav = navigationController, nav.viewControllers.count > 1, nav.transitionCoordinator == nil else { return false }
             guard let pan = gesture as? UIPanGestureRecognizer, gesture !== nav.interactivePopGestureRecognizer else { return true }
-            // The full-page swipe: only a rightward, mostly horizontal drag,
-            // off anything that scrolls sideways.
+            // The full-page swipe: only a rightward, mostly horizontal drag.
             let v = pan.velocity(in: pan.view)
-            return v.x > 0 && abs(v.x) > abs(v.y) * 1.5 && !pan.startsOnSidewaysScroller
+            return v.x > 0 && abs(v.x) > abs(v.y) * 1.5
         }
 
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {

@@ -6,22 +6,18 @@ import os
 /// Holding the pace: on a ProMotion Mac, macOS 27 lets the panel flip
 /// between 120 and 60 Hz when an app's frames do not arrive at an even
 /// rhythm (FB24091347, developer.apple.com/forums/thread/840214), and
-/// every flip is a visible stutter, even in a 0.2 s hover fade. A screen
-/// recording pins the panel at its top rate, which is why Kore looked smooth
-/// on video and not in hand. So while the user acts (a click, a key, a
-/// scroll, the pointer over the window) and for a moment after, while an
-/// action's animation plays, and through every live scroll, one display link
-/// asks for the screen's own top rate, minimum included: the panel stays at
-/// 120 Hz for the whole motion. The rest of the time no link runs and the
-/// screen idles as it should. `defaults write app.kore.native.mac
+/// every flip is a visible stutter. So while the user acts and for a moment
+/// after, while an action's animation plays, and through every live scroll,
+/// one display link on the window in use asks for the screen's own top rate,
+/// minimum included. Asking does not guarantee it. The rest of the time no
+/// link runs and the screen idles. `defaults write app.kore.native.mac
 /// KoreSteadyFrames -bool NO` turns the hold off, to compare on a real Mac.
 ///
 /// Counting drops: a gap between two frames longer than one and a half of
 /// them is a hitch, `[kore-native] hitch <what> <frames> <ms>` on stdout and
 /// the "frames" log (Console, subsystem app.kore.native). The cadence of
-/// each motion is logged too (`cadence <what> <mean ms> ±<stddev ms>`), so a
-/// real Mac shows whether the panel held its rate, which a GPU-less CI
-/// runner cannot.
+/// each motion is logged too (`cadence <what> <mean ms> ±<stddev ms>`), from
+/// the time that passed between frames, dropped ones included.
 @MainActor
 final class FrameMeter: NSObject {
     static let shared = FrameMeter()
@@ -30,12 +26,13 @@ final class FrameMeter: NSObject {
     private(set) var dropped = 0
     private let log = Logger(subsystem: "app.kore.native", category: "frames")
     private var link: CADisplayLink?
+    private weak var linkedView: NSView?
     private var last: CFTimeInterval = 0
-    private var what = ""
+    private var hasTimestamp = false
     private var until: CFTimeInterval = 0
     private var scrolls = 0
     /// Frame intervals of the motion in progress, for its cadence line.
-    private var intervals: [CFTimeInterval] = []
+    private var intervals = FrameIntervals()
     private var monitor: Any?
     /// The action last asked for, for as long as its motion lasts.
     private var action: (name: String, until: CFTimeInterval)?
@@ -51,9 +48,9 @@ final class FrameMeter: NSObject {
     private override init() {
         super.init()
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(scrollBegan), name: NSScrollView.willStartLiveScrollNotification, object: nil)
+        center.addObserver(self, selector: #selector(scrollBegan(_:)), name: NSScrollView.willStartLiveScrollNotification, object: nil)
         center.addObserver(self, selector: #selector(scrollEnded), name: NSScrollView.didEndLiveScrollNotification, object: nil)
-        center.addObserver(self, selector: #selector(screenChanged), name: NSWindow.didChangeScreenNotification, object: nil)
+        center.addObserver(self, selector: #selector(screenChanged(_:)), name: NSWindow.didChangeScreenNotification, object: nil)
     }
 
     /// Every input the app receives holds the pace: what moves on screen
@@ -68,7 +65,7 @@ final class FrameMeter: NSObject {
             .beginGesture, .endGesture, .pressure,
         ]
         monitor = NSEvent.addLocalMonitorForEvents(matching: input) { event in
-            MainActor.assumeIsolated { FrameMeter.shared.hold(for: Self.afterInput) }
+            MainActor.assumeIsolated { FrameMeter.shared.hold(for: Self.afterInput, in: event.window) }
             return event
         }
     }
@@ -76,23 +73,21 @@ final class FrameMeter: NSObject {
     /// Watches the frames for `seconds` after the action `name` starts, its
     /// animation included.
     func watch(_ name: String, for seconds: CFTimeInterval = 1) {
-        what = name
         action = ("action." + name, CACurrentMediaTime() + seconds)
         hold(for: seconds)
     }
 
     /// Something moves for the next `seconds`, whatever started it (an input,
     /// a notice sliding in, an action's spring).
-    func hold(for seconds: CFTimeInterval) {
+    func hold(for seconds: CFTimeInterval, in window: NSWindow? = nil) {
         until = max(until, CACurrentMediaTime() + seconds)
-        start()
+        start(in: window)
     }
 
-    @objc private func scrollBegan() {
+    @objc private func scrollBegan(_ notification: Notification) {
         scrolls += 1
         action = nil
-        if what.isEmpty { what = "scroll" }
-        start()
+        start(in: (notification.object as? NSScrollView)?.window)
     }
 
     @objc private func scrollEnded() {
@@ -101,14 +96,23 @@ final class FrameMeter: NSObject {
 
     /// A window dragged to another screen: the link follows it, at that
     /// screen's own top rate.
-    @objc private func screenChanged() {
-        guard link != nil else { return }
+    @objc private func screenChanged(_ notification: Notification) {
+        guard link != nil, let window = notification.object as? NSWindow, linkedView?.window === window else { return }
+        logMotion()
         stop()
-        start()
+        start(in: window)
     }
 
-    private func start() {
-        guard link == nil, let view = (NSApp.keyWindow ?? NSApp.mainWindow)?.contentView else { return }
+    private func start(in window: NSWindow? = nil) {
+        guard let view = (window ?? NSApp.keyWindow ?? NSApp.mainWindow)?.contentView else { return }
+        if link != nil {
+            guard linkedView !== view else { return }
+            // A link bound to a hidden window can stop ticking before its
+            // deadline. The next interaction must follow the new window.
+            logMotion()
+            stop()
+        }
+        linkedView = view
         let link = view.displayLink(target: self, selector: #selector(tick(_:)))
         if UserDefaults.standard.object(forKey: Self.steadyKey) as? Bool ?? true {
             let top = Float(view.window?.screen?.maximumFramesPerSecond ?? 60)
@@ -118,15 +122,17 @@ final class FrameMeter: NSObject {
         self.link = link
         // From now: the action's own turn, before the first frame, counts.
         last = CACurrentMediaTime()
-        intervals.removeAll(keepingCapacity: true)
+        hasTimestamp = false
     }
 
     private func stop() {
         link?.invalidate()
         link = nil
+        linkedView = nil
     }
 
     @objc private func tick(_ link: CADisplayLink) {
+        guard self.link === link else { return }
         let now = link.timestamp
         let frame = link.targetTimestamp - link.timestamp
         let gap = now - last
@@ -139,19 +145,19 @@ final class FrameMeter: NSObject {
             print("[kore-native] hitch \(label) \(frames) \(ms)")
             log.info("hitch \(self.label, privacy: .public): \(frames) frames, \(ms) ms")
         }
-        if frame > 0 { intervals.append(frame) }
+        // The first timestamp follows start() at an arbitrary fraction of a frame.
+        if hasTimestamp { intervals.add(gap) }
+        hasTimestamp = true
         motion.shown += 1
         last = now
         guard now > until else { return }
-        guard scrolls == 0 else { what = "scroll"; return }
-        reportCadence()
+        guard scrolls == 0 else { return }
         logMotion()
         stop()
-        what = ""
     }
 
     /// What the motion in progress is: the action's name, else input.
-    private var label: String { what.isEmpty ? "input" : what }
+    private var label: String { motion.name.map { $0.hasPrefix("action.") ? String($0.dropFirst(7)) : $0 } ?? "input" }
 
     /// The frame that began at `time` belongs to the action under way, else
     /// to a scroll, else to the input alone.
@@ -162,18 +168,33 @@ final class FrameMeter: NSObject {
     }
 
     private func logMotion() {
+        guard motion.shown > 0 else { return }
+        reportCadence()
+        intervals = FrameIntervals()
         SpeedRecorder.shared.moved(motion.name, frames: motion.shown + motion.lost, lost: motion.lost)
         motion = (nil, 0, 0)
     }
 
-    /// The panel's interval over the motion: 8.3 ms ±0 is a held 120 Hz; a
-    /// mean near 12 ms or a wide spread is the panel flipping to 60.
     private func reportCadence() {
         guard intervals.count >= 8 else { return }
-        let mean = intervals.reduce(0, +) / Double(intervals.count)
-        let spread = (intervals.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(intervals.count)).squareRoot()
-        let line = String(format: "%.2f ±%.2f", mean * 1000, spread * 1000)
+        let line = String(format: "%.2f ±%.2f", intervals.mean * 1000, intervals.spread * 1000)
         print("[kore-native] cadence \(label) \(line) \(intervals.count)")
         log.info("cadence \(self.label, privacy: .public): \(line, privacy: .public) ms over \(self.intervals.count) frames")
+    }
+}
+
+/// Online population variance, bounded even when the pointer never stops.
+struct FrameIntervals {
+    private(set) var count = 0
+    private(set) var mean: CFTimeInterval = 0
+    private var squaredDeviation: Double = 0
+    var spread: Double { count == 0 ? 0 : (squaredDeviation / Double(count)).squareRoot() }
+
+    mutating func add(_ gap: CFTimeInterval) {
+        guard gap > 0, gap.isFinite else { return }
+        count += 1
+        let delta = gap - mean
+        mean += delta / Double(count)
+        squaredDeviation += delta * (gap - mean)
     }
 }

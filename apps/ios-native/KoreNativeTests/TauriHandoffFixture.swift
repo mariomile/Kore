@@ -21,7 +21,7 @@ struct TauriHandoffFixture {
         let handoff = container.appending(path: "tauri-handoff")
         let own = handoff.appending(path: "vaults/0"), icloud = handoff.appending(path: "vaults/1")
 
-        try Self.write("---\nprivate: true\n---\n# Diary\n\nOnly on this iPhone.\n", to: own.appending(path: "notes/Diary.md"))
+        try Self.write("---\nprivate: true\n---\n# Diary\n", to: own.appending(path: "notes/Diary.md"))
         try Self.write("memo", to: own.appending(path: "audio-memos/memo.m4a"))
         try Self.write("photo", to: own.appending(path: ".kore/chat-attachments/a.png"))
         try Self.write("words", to: own.appending(path: ".kore/chat-attachments/b.txt"))

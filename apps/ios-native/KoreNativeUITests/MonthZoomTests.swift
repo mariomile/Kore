@@ -1,8 +1,8 @@
 import XCTest
 
 /// Pinch through time (Kore's MonthZoom): a pinch in on Daily zooms out to
-/// the month, a calendar over its days with what they hold; a tap or a pinch open on a
-/// day reads it; Close goes back. Run on ci/make-vault.py's vault
+/// the month, each day a tile with what it holds; a tap or a pinch open on a
+/// tile reads that day; Close goes back. Run on ci/make-vault.py's vault
 /// with KORE_VAULT (and KORE_SHOTS for screenshots).
 final class MonthZoomTests: XCTestCase {
     let app = XCUIApplication()
@@ -47,8 +47,6 @@ final class MonthZoomTests: XCTestCase {
         XCTAssertTrue(today.label.contains("Coffee with"), "today's tile shows its first line: \(today.label)")
         shot("month-zoom")
         let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: .now)!
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'month-row-'")).allElementsBoundByIndex.map(\.identifier)
-        XCTAssertEqual(rows, rows.sorted(by: >), "the days are listed from the last one back")
         tile(-1).tap()
         XCTAssertTrue(zoom.waitForNonExistence(timeout: 3), "the month goes back to a day")
         // The day's page title, in whatever order the locale writes it.

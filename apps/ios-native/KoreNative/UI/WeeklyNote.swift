@@ -3,101 +3,90 @@ import SwiftUI
 extension Notification.Name {
     /// object: a `Date`. Shows that day in the Daily tab.
     static let koreOpenDay = Notification.Name("koreOpenDay")
-    /// object: a note's path. Its editor, if one is open, goes to the place
-    /// waiting in `IntentInbox.anchor`; one that opens later takes it itself.
-    static let koreLand = Notification.Name("koreLand")
     /// object: a tag. Shows All notes filtered by it.
     static let koreOpenTag = Notification.Name("koreOpenTag")
 }
 
 /// The top of a weekly note, in the daily subject's grammar: `Week 47` over
-/// its dates with the previous and next week beside them, then the seven days
-/// as Daily's own strip (a tap opens that day; a dot marks days that have a
-/// note). The days are drawn from the week, never written into the file.
+/// its dates, the previous and next week, then the seven days (a tap opens
+/// that day in Daily; a dot marks days that have a note). The days are drawn
+/// from the week, never written into the file.
 struct WeekHeader: View {
     let week: IsoWeek
     let model: NoteChromeModel
 
     var body: some View {
-        let thisWeek = IsoWeek(date: .now)
+        let today = Calendar.current.startOfDay(for: .now)
+        let thisWeek = IsoWeek(date: today)
         VStack(alignment: .leading, spacing: Tokens.space3) {
-            HStack(alignment: .top, spacing: Tokens.space2) {
+            HStack(alignment: .top, spacing: Tokens.space3) {
                 VStack(alignment: .leading, spacing: Tokens.space1) {
                     Text(week.title)
-                        .font(.kore(.title))
+                        .font(.inter(Tokens.subjectSize, .semibold))
                         .foregroundStyle(Color(token: Tokens.text))
                     Text(week.range)
-                        .font(.kore(.control))
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .font(.inter(15))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
                 }
-                Spacer(minLength: 0)
-                PeriodPill(label: "This week", atCurrent: week == thisWeek, previous: "Previous week", next: "Next week") { delta in
-                    model.openNote((delta == 0 ? thisWeek : week.adding(weeks: delta)).summary)
+                Spacer(minLength: Tokens.space2)
+                HStack(spacing: Tokens.space1) {
+                    step("ChevronLeft", label: "Previous week", to: week.adding(weeks: -1))
+                    Button { model.openNote(thisWeek.summary) } label: {
+                        Text("This week")
+                            .font(.inter(14, .semibold))
+                            .lineLimit(1)
+                            .fixedSize()
+                            .foregroundStyle(Color(token: week == thisWeek ? Tokens.textMuted : Tokens.accent))
+                            .padding(.horizontal, Tokens.space3)
+                            .frame(minHeight: 36)
+                            .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .disabled(week == thisWeek)
+                    step("ChevronRight", label: "Next week", to: week.adding(weeks: 1))
                 }
             }
-            .padding(.horizontal, KoreLayout.margin)
-            HStack(spacing: 0) {
-                ForEach(week.days, id: \.self) { dayCell($0) }
+            HStack(spacing: Tokens.space1) {
+                ForEach(week.days, id: \.self) { day in dayCard(day, today: today) }
             }
-            .padding(.horizontal, Tokens.space2)
         }
-        .padding(.top, Tokens.space2)
+        .padding(.horizontal, Tokens.space5)
+        .padding(.top, Tokens.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func dayCell(_ day: Date) -> some View {
+    private func step(_ icon: String, label: String, to target: IsoWeek) -> some View {
+        Button { model.openNote(target.summary) } label: {
+            KoreIcon(name: icon, size: 18)
+                .foregroundStyle(Color(token: Tokens.text))
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(label)
+    }
+
+    private func dayCard(_ day: Date, today: Date) -> some View {
+        let isToday = Calendar.current.isDate(day, inSameDayAs: today)
         let noted = model.vault.map { FileManager.default.fileExists(atPath: $0.url(for: DailyLayout.load(root: $0.root).path(for: day)).path) } ?? false
         return Button {
             NotificationCenter.default.post(name: .koreOpenDay, object: day)
         } label: {
             VStack(spacing: Tokens.space1) {
                 Text(day.formatted(.dateTime.weekday(.abbreviated)))
-                    .font(.kore(.meta))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                DayNumber(day: day, size: 36)
+                    .font(.inter(11, .medium))
+                    .foregroundStyle(Color(token: isToday ? Tokens.accent : Tokens.textMuted))
+                Text(day.formatted(.dateTime.day()))
+                    .font(.inter(17, .semibold))
+                    .foregroundStyle(Color(token: isToday ? Tokens.accent : Tokens.text))
                 Circle()
                     .fill(Color(token: noted ? Tokens.textMuted : .clear))
                     .frame(width: 4, height: 4)
             }
-            .frame(maxWidth: .infinity, minHeight: 76)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: isToday ? Tokens.accentSoft : Tokens.surfaceHover)))
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted) + (noted ? ", has a daily note" : ""))
-    }
-}
-
-/// Today, while another day is the selected one: a grey accent has no hue to
-/// say it with, so it wears a ring. A month picker's pill passes its own shape.
-struct TodayRing<Outline: InsettableShape>: View {
-    let isShown: Bool
-    let outline: Outline
-
-    init(isShown: Bool, outline: Outline = Circle()) {
-        self.isShown = isShown
-        self.outline = outline
-    }
-
-    var body: some View {
-        if isShown, Appearance.isNeutral {
-            outline.strokeBorder(Color(token: Tokens.accentMark), lineWidth: 1.5)
-        }
-    }
-}
-
-/// A day's number on a calendar; today's stands on the accent circle.
-struct DayNumber: View {
-    let day: Date
-    let size: CGFloat
-    var ink = Tokens.text
-
-    var body: some View {
-        let isToday = Calendar.current.isDateInToday(day)
-        Text("\(Calendar.current.component(.day, from: day))")
-            .font(.kore(.row, isToday ? .semibold : .regular))
-            .monospacedDigit()
-            .foregroundStyle(Color(token: isToday ? Tokens.textOnAccent : ink))
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color(token: isToday ? Tokens.accentFill : .clear)))
     }
 }

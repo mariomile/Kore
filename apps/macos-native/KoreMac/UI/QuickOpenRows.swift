@@ -91,9 +91,6 @@ struct QuickRow: View {
                 }
                 Spacer(minLength: MacTokens.space2)
                 trailing(RelativeDay.recency(note.modified))
-            case .page(let page):
-                icon(page.symbol)
-                title(page.name)
             case .command(let command):
                 icon(command.icon)
                 title(command.title(on: front))
@@ -209,7 +206,6 @@ struct QuickPreview: View {
     @ViewBuilder private var content: some View {
         switch row {
         case .note(let note): NotePreview(note: note, words: words).id(note.path)
-        case .page(let page): plain("Live page", page.name)
         case .command(let command): plain("Command", command.title(on: front))
         case .saved(let search): plain("Saved search", search.query)
         case .choice(let choice): plain("Show only", choice.title)

@@ -1,53 +1,28 @@
 # A Developer ID signed, notarized DMG of the native Mac prototype
-# (apps/macos-native), published as a GitHub pre-release. Runs on the owner
-# branch only, when the head commit message carries "[dmg]" and the version in
-# project.yml is not out yet, so an iPhone commit never ships the Mac app
-# again. It builds the commit it started on: the branch may move on meanwhile.
-# Pre-release + make_latest false: Tauri's updater and the site's "latest"
-# download never see it. Never merged to master.
+# (apps/macos-native), published as a GitHub pre-release so Mario can install
+# it. Runs on the prototype branch only, when the head commit message carries
+# "[dmg]". Pre-release + make_latest false: Tauri's updater and the site's
+# "latest" download never see it. Never merged to master.
 name: macOS native DMG
 
 on:
   push:
-    branches: [claude/project-thread-8mb9ds]
+    branches: [claude/project-thread-95ndvb]
+
+# A push without [dmg] gets its own group, so it never cancels a DMG being built.
+concurrency:
+  group: macos-native-dmg-${{ contains(github.event.head_commit.message, '[dmg]') && 'release' || github.sha }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  # GitHub refuses GITHUB_TOKEN a new tag on a commit that changes a workflow
-  # unless a ref already points at it (changelog 2023-11-02), and every commit
-  # here carries workflows master lacks. Tagged at once, while the branch head
-  # is this commit, the release keeps its tag however far the branch moves on.
-  tag:
-    if: contains(github.event.head_commit.message, '[dmg]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Tag the commit for its release
-        id: tag
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          version=$(sed -n "s/^ *MARKETING_VERSION: '\(.*\)'/\1/p" apps/macos-native/project.yml | head -1)
-          # Out is what the installed apps are offered; a held build can be made again.
-          feed=$(curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/native-mac-updates/appcast.xml")
-          if grep -qF "/native-mac-v$version-" <<< "$feed"; then echo "::notice::$version is out already: no DMG"; exit 0; fi
-          tag="native-mac-v$version-$(date -u +%Y%m%d%H%M)"
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-  # No Native release without the end-to-end flows on the real app: the
-  # prototype build of this same commit, which runs them, must pass first. It
-  # waits on Linux so no Mac runner sits idle.
+  # No Native release without the end-to-end flows on the real app (Mario,
+  # 2026-12-18): the prototype build of this same commit, which runs them,
+  # must pass first. It waits on Linux so no Mac runner sits idle.
   e2e-gate:
-    needs: tag
-    if: needs.tag.outputs.tag != ''
+    if: contains(github.event.head_commit.message, '[dmg]')
     runs-on: ubuntu-latest
     timeout-minutes: 355
     permissions:
@@ -62,20 +37,31 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: apps/macos-native/ci/e2e-gate.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
   dmg:
-    needs: [tag, e2e-gate]
-    # One release at a time. Only this job waits: a tag must land at once.
-    concurrency:
-      group: macos-native-dmg-release
-      cancel-in-progress: false
+    needs: e2e-gate
+    if: contains(github.event.head_commit.message, '[dmg]')
     # The runner of the end-to-end pass: what the gate tested is what ships.
     runs-on: xcode-27
     timeout-minutes: 45
-    env:
-      TAG: ${{ needs.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # GitHub refuses GITHUB_TOKEN a new tag on a commit that changes a
+      # workflow unless a ref already points at it (changelog 2023-11-02),
+      # and every commit here carries workflows master lacks. Tagged first,
+      # while the branch head is most likely this commit, the release at the
+      # end keeps its tag even when the branch has moved on meanwhile.
+      - name: Tag the commit for its release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(sed -n "s/^ *MARKETING_VERSION: '\(.*\)'/\1/p" apps/macos-native/project.yml | head -1)
+          tag="native-mac-v$version-$(date -u +%Y%m%d%H%M)"
+          if gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null; then
+            echo "TAG=$tag" >> "$GITHUB_ENV"
+          else
+            echo "::warning::the branch moved on before the tag: the release needs it to stay put until it is out"
+          fi
       - name: Install pnpm
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
       - name: Install Node
@@ -210,14 +196,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          tag=${TAG:-native-mac-v$VERSION-$(date -u +%Y%m%d%H%M)}
           notes="Kore for Mac, signed and notarized. Apple Silicon. Installs next to Kore T, the older app; both open the same vault. Built from ${GITHUB_SHA::8}."
-          gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+          gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
             -f name="Kore for Mac $VERSION ($(date -u +%Y-%m-%d))" -f body="$notes" \
             -F prerelease=true -f make_latest=false --jq .id > release.id
           url=$(gh api -X POST -H "Content-Type: application/octet-stream" --input "$DMG" \
             "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=$(basename "$DMG")" --jq .browser_download_url)
           echo "$url"
-          echo "DMG_URL=$url" >> "$GITHUB_ENV"
+          { echo "DMG_URL=$url"; echo "TAG=$tag"; echo "RELEASED=1"; } >> "$GITHUB_ENV"
           # The release's picture, for the update card of apps that don't have
           # this version yet (App/ReleaseStory.swift reads its URL).
           hero="apps/macos-native/WhatsNew/$VERSION.jpg"
@@ -287,17 +274,11 @@ jobs:
           done
           gh api -X POST -H "Content-Type: application/xml" --input appcast.xml \
             "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=appcast.xml" --jq .browser_download_url
-      # A red run keeps its tag, so rerunning it still releases that commit.
-      # Once the version is out, the tags of its red runs go.
-      - name: Drop the tags of this version that released nothing
+      - name: Drop the tag of a release that never came out
+        if: failure() && env.TAG != '' && env.RELEASED != '1'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          released=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
-          for old in $(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/native-mac-v$VERSION-" --jq '.[].ref'); do
-            grep -qxF "${old#refs/tags/}" <<< "$released" || gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$old"
-          done
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" || true
       - name: Clean up the keychain
         if: always()
         run: |

@@ -328,12 +328,6 @@ async function syncHighlights(env: Env, ctx: ExecutionContext): Promise<void> {
   await syncReadwise(env, await storeFor(env, notifyLive(env, ctx)))
 }
 
-/** How long to hold an answer, in ms, from the seconds asked for: ten at most. */
-function heldFor(wait: string | null): number {
-  const seconds = Number(wait)
-  return Number.isFinite(seconds) ? Math.min(Math.max(seconds, 0), 10) * 1000 : 0
-}
-
 async function syncMeetings(env: Env, ctx: ExecutionContext): Promise<void> {
   await syncGranola(env, await storeFor(env, notifyLive(env, ctx)))
 }
@@ -341,9 +335,6 @@ async function syncMeetings(env: Env, ctx: ExecutionContext): Promise<void> {
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url)
   if (url.pathname === '/info' && request.method === 'GET') {
-    // The iPhone's share sheet asks for a late answer: iOS then hands it to
-    // Kore, not to the sheet, and that wakes the app to sync the share.
-    await new Promise((resolve) => setTimeout(resolve, heldFor(url.searchParams.get('wait'))))
     return Response.json({
       name: 'kore-cloud',
       version: WORKER_VERSION,

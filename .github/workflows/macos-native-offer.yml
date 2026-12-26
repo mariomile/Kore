@@ -6,7 +6,7 @@ name: macOS native offer
 
 on:
   push:
-    branches: [claude/project-thread-8mb9ds]
+    branches: [claude/project-thread-95ndvb]
 
 permissions:
   contents: read

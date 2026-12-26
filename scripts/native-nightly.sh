@@ -1,5 +1,5 @@
 #!/bin/bash
-# Starts the long Native runs on the head of the owner branch, once per
+# Starts the long Native runs on the head of each owner branch, once per
 # commit: a branch nobody pushed to since its last nightly is left alone.
 # Run every night by .github/workflows/native-nightly.yml.
 set -euo pipefail
@@ -16,5 +16,5 @@ start() {
   echo "$1: started on ${head:0:9}"
 }
 
-start macos-native-bench.yml claude/project-thread-8mb9ds
+start macos-native-bench.yml claude/project-thread-95ndvb
 start ios-native-proto.yml claude/project-thread-8mb9ds full=true

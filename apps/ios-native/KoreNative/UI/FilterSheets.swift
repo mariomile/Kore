@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The sheets behind All notes' Updated filter and a folder page's •••
-/// button, after Kore's updated-filter-drawer and folder-actions-drawer.
+/// The sheets behind All notes' sort button, its Updated chip and a folder
+/// page's ••• button, after Kore's all-notes-sort-drawer, updated-filter-drawer
+/// and folder-actions-drawer.
 
 /// A tappable row of a sheet's list: the label, a check when chosen. The row
 /// stays neutral; the chosen one carries the accent check (section 4).
@@ -60,7 +61,56 @@ private struct SheetSection<Content: View>: View {
     }
 }
 
-/// The Updated filter's picker: the presets, or a range of days from and to.
+/// Sort by Last updated, Last opened or Title, then the direction (Last
+/// opened has none: recent first). Choices apply at once
+/// and the sheet stays, so a field and its direction are one visit.
+struct SortSheet: View {
+    @Binding var sort: NoteListScreen.Sort
+
+    var body: some View {
+        KoreSheet(title: "Sort") {
+            VStack(alignment: .leading, spacing: Tokens.space4) {
+                // A field that reads one way has no Order row; the footer moves up with it.
+                SheetSection(title: "Sort by", footer: sort.field == .opened ? pinnedNote : nil) {
+                    field("Last updated", .updated)
+                    field("Last opened", .opened)
+                    field("Title", .title)
+                }
+                if sort.field != .opened {
+                    VStack(alignment: .leading, spacing: Tokens.space2) {
+                        SectionLabel(text: "Order").padding(.horizontal, Tokens.cardPadding)
+                        KoreSegmented(
+                            options: [
+                                .init(value: sort.field == .title, title: sort.field == .updated ? "Newest first" : "A to Z",
+                                      label: sort.field == .updated ? "Newest first" : "A to Z"),
+                                .init(value: sort.field == .updated, title: sort.field == .updated ? "Oldest first" : "Z to A",
+                                      label: sort.field == .updated ? "Oldest first" : "Z to A"),
+                            ],
+                            selection: Binding(get: { sort.ascending }, set: { sort = NoteListScreen.Sort(sort.field, ascending: $0) }),
+                            fullWidth: true)
+                        Text(pinnedNote)
+                            .font(.kore(.secondary))
+                            .foregroundStyle(Color(token: Tokens.textMuted))
+                            .padding(.horizontal, Tokens.cardPadding)
+                    }
+                }
+            }
+            .padding(.top, Tokens.space2)
+        }
+        .koreFeedback(.selection, trigger: sort)
+    }
+
+    private var pinnedNote: String { "Pinned notes always stay on top." }
+
+    private func field(_ title: String, _ field: NoteListScreen.Sort.Field) -> some View {
+        ChoiceRow(label: title, chosen: sort.field == field) {
+            // Picking a field starts at its natural direction: newest first, A to Z.
+            if sort.field != field { sort = NoteListScreen.Sort(field, ascending: field == .title) }
+        }
+    }
+}
+
+/// The Updated chip's picker: the presets, or a range of days from and to.
 struct UpdatedPicker: View {
     let current: NoteListScreen.UpdatedRange?
     let count: (NoteListScreen.UpdatedRange) -> Int
@@ -116,7 +166,6 @@ struct UpdatedPicker: View {
             Spacer(minLength: Tokens.space2)
             if date.wrappedValue != nil {
                 DatePicker(title, selection: Binding(get: { date.wrappedValue ?? .now }, set: { date.wrappedValue = $0 }), displayedComponents: .date)
-                    .tint(Color(token: Tokens.controlTint))
                     .labelsHidden()
                 Button { date.wrappedValue = nil } label: {
                     KoreIcon(name: "Close", size: 16).foregroundStyle(Color(token: Tokens.textMuted)).frame(width: 44, height: 44)
@@ -156,25 +205,33 @@ struct FolderActionsSheet: View {
     var body: some View {
         let atTop = folder.isEmpty
         KoreSheet(title: atTop ? "Notes" : String(folder.split(separator: "/").last ?? "Folder")) {
-            VStack(spacing: Tokens.space3) {
-                KoreCard {
-                    action("New note", icon: "NotePlus", .newNote)
-                    action(atTop ? "New folder…" : "New subfolder…", icon: "FolderPlus", .newFolder)
-                }
+            KoreCard {
+                action(atTop ? "New note" : "New note here", icon: "NotePlus", .newNote)
+                action(atTop ? "New folder" : "New subfolder", icon: "FolderPlus", .newFolder)
                 if !atTop {
-                    KoreCard {
-                        action(pinned ? "Unpin" : "Pin", icon: pinned ? "PinOff" : "Pin", .pin)
-                        if !fixed {
-                            action("Rename…", icon: "Pencil", .rename)
-                            action("Move to…", icon: "FolderMove", .move)
-                        }
-                    }
-                    KoreCard {
-                        KoreToggleRow(glyph: "Layers", title: "Show notes in subfolders", isOn: $includeSubfolders)
-                    }
+                    action(pinned ? "Unpin from Notes" : "Pin to Notes", icon: pinned ? "PinOff" : "Pin", .pin)
                 }
                 if !fixed {
-                    KoreCard { action("Move to Trash", icon: "Trash", .trash, destructive: true) }
+                    action("Rename", icon: "Pencil", .rename)
+                    action("Move to…", icon: "FolderMove", .move)
+                }
+                if !atTop {
+                    Toggle(isOn: $includeSubfolders) {
+                        HStack(spacing: KoreLayout.glyphGap) {
+                            KoreGlyph(name: "FolderOpen")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Include subfolders").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
+                                Text("Also list the notes inside them").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
+                            }
+                        }
+                    }
+                    .tint(Color(token: Tokens.accent))
+                    .padding(.horizontal, Tokens.rowPadding)
+                    .frame(minHeight: KoreLayout.rowDouble)
+                    .koreFeedback(.selection, trigger: includeSubfolders)
+                }
+                if !fixed {
+                    action("Move to Trash", icon: "Trash", .trash, destructive: true)
                 }
             }
             .padding(.top, Tokens.space2)
@@ -191,5 +248,44 @@ struct FolderActionsSheet: View {
                 .padding(.horizontal, Tokens.rowPadding)
         }
         .buttonStyle(KorePressStyle())
+    }
+}
+
+/// The ⋯ on Incoming backlinks (Kore's backlinks-menu-sheet): Expand all and
+/// Collapse all close it; a sort applies at once, and a second tap on the
+/// active one flips its direction, so it stays open for that.
+struct BacklinksOptionsSheet: View {
+    @Binding var sort: String
+    let setAll: (Bool) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ChoiceRow(label: "Expand all", chosen: false) { setAll(true) }
+                    ChoiceRow(label: "Collapse all", chosen: false) { setAll(false) }
+                }
+                Section {
+                    let active = BacklinkSort.parts(sort)
+                    ForEach(BacklinkSort.Field.allCases, id: \.self) { field in
+                        ChoiceRow(label: field.label, icon: nil, detail: nil, chosen: active.field == field,
+                                  trailing: active.field == field ? (active.ascending ? "ArrowUp" : "ArrowDown") : nil) {
+                            sort = BacklinkSort.pick(sort, field)
+                        }
+                    }
+                }
+            }
+            .koreList()
+            .navigationTitle("Incoming backlinks")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("Close", image: "Close") }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .koreFeedback(.selection, trigger: sort)
     }
 }

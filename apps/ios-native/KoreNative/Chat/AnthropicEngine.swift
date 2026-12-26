@@ -99,14 +99,26 @@ struct AnthropicEngine: ChatEngine {
         }
     }
 
-    /// Runs one tool and returns its `tool_result` block.
+    /// Runs one tool and returns its `tool_result` block. A bad input or a
+    /// failing tool goes back to Claude as an error so it can correct itself.
     private func call(_ name: String, id: String, input: Any?, tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> [String: Any] {
         guard let input = input as? [String: Any] else {
             out.yield(.activity(ToolActivity(tool: name, summary: "The request arrived incomplete, asking again", failed: true)))
             return ["type": "tool_result", "tool_use_id": id, "content": "INVALID_JSON: the input was not a complete JSON object. Send it again.", "is_error": true]
         }
-        let answer = await tools.answer(name, input: input, out)
-        return ["type": "tool_result", "tool_use_id": id, "content": answer.text].merging(answer.isError ? ["is_error": true] : [:]) { $1 }
+        out.yield(.began(name, input: input))
+        defer { out.yield(.ended) }
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultTools.Output, Error> in
+            Result { try tools.run(name, input: input) }
+        }.value
+        switch result {
+        case .success(let output):
+            out.report(output)
+            return ["type": "tool_result", "tool_use_id": id, "content": output.text]
+        case .failure(let error):
+            out.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))
+            return ["type": "tool_result", "tool_use_id": id, "content": error.localizedDescription, "is_error": true]
+        }
     }
 
     private struct Turn { var content: [[String: Any]]; var stopReason: String; var invalid: Set<String> }

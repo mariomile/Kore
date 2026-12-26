@@ -36,25 +36,24 @@ struct CodexEngine: ChatEngine {
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path
+        let mcp = McpServers.resolved()
         // Photos ride as image items; PDFs and text files are inlined as text.
         let input = AgentCLI.input(history, accepts: [.image])
+        let prompt = "<instructions>\n\(system)\n\n\(Self.rules)\n</instructions>\n\n\(input.text)"
         // A vault that opted in (OwnMcp) runs on the user's own ~/.codex and
         // its MCP servers; otherwise an app-managed home with their sign-in only.
         let home = OwnMcp.enabled(root) ? nil : Self.isolatedHome()
-        return AgentCLI.withPageTools(tools) { servers, environment in
-            let prompt = "<instructions>\n\(system)\n\n\(Self.rules)\(AgentCLI.pageRules(servers))\n</instructions>\n\n\(input.text)"
-            return AgentCLI.stream(
-                name: "codex",
-                missing: Self.missing,
-                arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault), hasPageTools: servers.contains { $0.name == PageToolProtocol.name }) + McpServers.codexArgs(servers),
-                root: root,
-                environment: environment.merging(home.map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
-                input: Self.handshake(root: root, model: model) + "\n",
-                keepStdinOpen: true,
-                friendly: Self.friendly,
-                reader: AppServerReader(root: root, input: Self.turnInput(prompt, images: input.attachments), effort: effort)
-            )
-        }
+        return AgentCLI.stream(
+            name: "codex",
+            missing: Self.missing,
+            arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault)) + McpServers.codexArgs(mcp.servers),
+            root: root,
+            environment: mcp.env.merging(home.map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
+            input: Self.handshake(root: root, model: model) + "\n",
+            keepStdinOpen: true,
+            friendly: Self.friendly,
+            reader: AppServerReader(root: root, input: Self.turnInput(prompt, images: input.attachments), effort: effort)
+        )
     }
 
     private static let rules = """
@@ -64,23 +63,22 @@ struct CodexEngine: ChatEngine {
 
     // MARK: The run
 
-    static func arguments(root: String, privatePaths: [String], hasPageTools: Bool = false) -> [String] {
+    static func arguments(root: String, privatePaths: [String]) -> [String] {
         [
             "app-server",
             // Plugins would import MCP servers and hooks from other agent installs.
             "--disable", "plugins",
             "-c", #"approval_policy="never""#,
             "-c", "default_permissions=\"\(profile)\"",
-            "-c", "permissions.\(profile).filesystem=\(filesystem(root: root, privatePaths: privatePaths, hasPageTools: hasPageTools))",
+            "-c", "permissions.\(profile).filesystem=\(filesystem(root: root, privatePaths: privatePaths))",
         ]
     }
 
     /// codexCliFilesystemToml with edits on: the vault writable, attachments
-    /// read-only (pages too, when the page tools write them), private notes,
-    /// the index and the history denied. Each deny
+    /// read-only, private notes, the index and the history denied. Each deny
     /// is both an exact path and a glob (Codex honours one or the other
     /// depending on how the command runs).
-    static func filesystem(root: String, privatePaths: [String], hasPageTools: Bool = false) -> String {
+    static func filesystem(root: String, privatePaths: [String]) -> String {
         let root = root.hasSuffix("/") ? String(root.dropLast()) : root
         let globRoot = globLiteral(root)
         func deny(_ path: String, _ glob: String) -> [String] {
@@ -91,8 +89,7 @@ struct CodexEngine: ChatEngine {
             "\(toml("\(globRoot)/**")) = \"write\"",
             "\(toml("\(globRoot)/assets/**")) = \"read\"",
             "\(toml("\(globRoot)/audio-memos/**")) = \"read\"",
-        ] + (hasPageTools ? ["\(toml("\(globRoot)/\(PageTools.folder)/**")) = \"read\""] : [])
-          + deny("\(root)/.kore", "\(globRoot)/.kore/**")
+        ] + deny("\(root)/.kore", "\(globRoot)/.kore/**")
           + deny("\(root)/.git", "\(globRoot)/.git/**")
           // A trailing * over-denies same-prefix siblings: the safe direction.
           + privatePaths.flatMap { path in

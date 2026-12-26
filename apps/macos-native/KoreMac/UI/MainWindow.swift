@@ -312,8 +312,7 @@ extension EnvironmentValues {
 /// (an accent change or a vault edit re-renders the pages on screen, not all
 /// the kept ones) nor in AppKit's layout and display, and a page change to a
 /// kept page puts its view back with its graph already built. The swap runs
-/// with layer actions off, so it is never animated. The one exception is a
-/// live page left moments ago (`PaneBox.staysInWindow`). A split tab's panes are
+/// with layer actions off, so it is never animated. A split tab's panes are
 /// tiled by `PaneArea`, each in a card of its own (`PaneBox.Shape`).
 private struct KeptPages: NSViewRepresentable {
     /// The current page of each pane of each kept tab, which always stay built.
@@ -412,7 +411,7 @@ private struct KeptPages: NSViewRepresentable {
             next.visibility.split = tab.isSplit
             next.visibility.focused = true
             return SwipeStage.Pages(current: current.box, peer: next.box, peerVisibility: next.visibility,
-                                    peerWasOut: next.box.isOutOfSight)
+                                    peerWasOut: next.box.superview == nil)
         }
         SwipeStage.shared = hosts.stage
         return area
@@ -429,10 +428,7 @@ private struct KeptPages: NSViewRepresentable {
         // A landed swipe's boxes go back to their places once swapped below.
         defer { hosts.stage.settle(); CATransaction.commit() }
         let gone = hosts.clear(departures)
-        for host in gone {
-            takeOut(host)
-            host.box.removeFromSuperview()
-        }
+        for host in gone { takeOut(host) }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
@@ -446,7 +442,7 @@ private struct KeptPages: NSViewRepresentable {
         }
         for key in pages where hosts.hosts[key] == nil { _ = hosts.host(key) }
         let shown = Set(front)
-        for (key, host) in hosts.hosts where !shown.contains(key) && !host.box.isOutOfSight && !hosts.stage.holds(host.box) {
+        for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil && !hosts.stage.holds(host.box) {
             takeOut(host)
         }
         let split = tree != nil
@@ -464,9 +460,8 @@ private struct KeptPages: NSViewRepresentable {
             host.box.dimmed = split && key.pane != focus
             if host.visibility.split != isSplit { host.visibility.split = isSplit }
             if host.visibility.focused != (key.pane == focus) { host.visibility.focused = key.pane == focus }
-            if host.box.isOutOfSight {
-                host.box.isHidden = false
-                if host.box.superview !== container { container.addSubview(host.box) }
+            if host.box.superview !== container {
+                container.addSubview(host.box)
                 host.visibility.front = true
             }
         }
@@ -485,7 +480,7 @@ private struct KeptPages: NSViewRepresentable {
     private func takeOut(_ host: Coordinator.Host) {
         let window = host.box.window
         if host.box.keepKeys() { window?.makeFirstResponder(nil) }
-        host.box.leaveSight()
+        host.box.removeFromSuperview()
         host.visibility.front = false
         // Find ends with the page it is on; not during this view update.
         if let find = session.noteFind, find.session?.page === host.visibility {
@@ -538,7 +533,7 @@ struct PageView: View {
         case .trash: TrashPage()
         case .base(let path, let view):
             if path.isEmpty { BasesPage() } else { BaseDatabasePage(path: path, view: view).id(path) }
-        case .file(let path): VaultFilePage(path: path).id(path)
+        case .file(let path): FilePage(path: path).id(path)
         case .outside(let path): OutsidePage(path: path).id(path)
         case .library(let root, let path): LibraryFilePage(root: root, path: path).id(root + ":" + path)
         case .browser: BrowserPage()

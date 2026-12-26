@@ -109,10 +109,8 @@ enum TaskDates {
     }
 
     /// The due date in a task's text (after its `[ ]`). Every view asks it of
-    /// every task each time the tasks change: each text with a link is read
-    /// once, one without has no due date and nothing to keep.
+    /// every task each time the tasks change: each text is read once.
     static func due(_ raw: String) -> Date? {
-        guard raw.contains("[[") else { return nil }
         if let known = dueCache.withLock({ $0[raw] }) { return known }
         let date = dueStamp(raw).flatMap { iso.date(from: $0.date) }
         dueCache.withLock { cache in

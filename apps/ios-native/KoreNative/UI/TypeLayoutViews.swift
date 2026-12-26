@@ -38,8 +38,8 @@ struct TypeArranged: View {
                 if let fields = TypeTimelineLayout.fields(type.properties) {
                     TypeTimeline(type: type, rows: rows, fields: fields, open: open)
                 }
-            case .grid, .table, .list:
-                TypeGallery(type: shownType, rows: rows, noMatch: TypeSearch.words(query).isEmpty && lens.filters.isEmpty ? nil : TypeLens.noMatch(in: shownType.name, query: query), open: open)
+            case .grid, .table:
+                TypeGallery(type: shownType, rows: rows, searching: !TypeSearch.words(query).isEmpty || !lens.filters.isEmpty, open: open)
             }
         }
         .task(id: typeRows.paths + [String(store.revision), String(source?.revision ?? 0)]) {
@@ -63,7 +63,7 @@ struct TypeArranged: View {
             Haptics.impact(.light)
         } catch {
             values[note.path] = before
-            writeFailed("Couldn’t move \(note.displayTitle). It is back where it was.")
+            writeFailed("Couldn't move \(note.displayTitle). It is back where it was.")
             Haptics.notify(.error)
         }
     }
@@ -74,7 +74,7 @@ struct TypeArranged: View {
         if let note = source.map({ $0.create(nil, fields) }) ?? store.newNote(of: type, values: fields) {
             open(note)
         } else {
-            writeFailed("Couldn’t create the note.")
+            writeFailed("Couldn't create the note.")
         }
     }
 }
@@ -112,9 +112,11 @@ struct CardChips: View {
             }
             guard !cell.text.isEmpty else { continue }
             var text = cell.text
-            if property.type == "date" { text = DayWords.label(stored: text) }
+            if property.type == "date", TypeCalendarLayout.isCalendarDate(text), let day = TypeLens.dayFormat.date(from: text) {
+                text = Self.shortDay.string(from: day)
+            }
             let colored = property.type == "select" || property.type == "status"
-            chips.append(Chip(id: property.key, text: text, checked: false, color: colored ? OptionColor.of(cell.text, colors: property.shownColors) : nil))
+            chips.append(Chip(id: property.key, text: text, checked: false, color: colored ? OptionColor.of(cell.text, colors: property.colors) : nil))
         }
         return chips
     }
@@ -479,12 +481,11 @@ struct TypeCalendar: View {
         } label: {
             VStack(spacing: 3) {
                 Text("\(calendar.component(.day, from: day))")
-                    .font(.kore(.control, isToday && Appearance.isNeutral ? .semibold : isSelected || isToday ? .medium : .regular))
+                    .font(.kore(.control, isSelected || isToday ? .medium : .regular))
                     .monospacedDigit()
                     .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isToday ? Tokens.accent : Tokens.text))
                     .frame(width: 32, height: 32)
                     .background(Circle().fill(Color(token: Tokens.accentFill)).opacity(isSelected ? 1 : 0))
-                    .overlay { TodayRing(isShown: isToday && !isSelected) }
                 HStack(spacing: 3) {
                     ForEach(0..<3, id: \.self) { slot in
                         Circle().fill(Color(token: Tokens.accent)).frame(width: 4, height: 4).opacity(slot < notes ? 1 : 0)
@@ -742,13 +743,12 @@ struct TypeTimeline: View {
 struct TypeGallery: View {
     let type: NoteType
     let rows: [TypeRow]
-    /// Why nothing is left, when a search or the filters hide every note.
-    let noMatch: String?
+    let searching: Bool
     let open: (NoteSummary) -> Void
 
     var body: some View {
         if rows.isEmpty {
-            EmptyState(title: noMatch == nil ? "No \(type.name) notes yet" : "No matches", icon: noMatch == nil ? type.symbol ?? "Sym-widget" : "SearchOff", message: noMatch)
+            EmptyState(title: searching ? "No matches" : "No \(type.name) notes yet", icon: searching ? "Search" : (type.symbol ?? "Sym-widget"))
                 .padding(.top, 40)
                 .frame(maxWidth: .infinity)
         } else {

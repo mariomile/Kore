@@ -57,7 +57,7 @@ extension CaptureEnrichment {
     /// reads nothing is asked as any page, which tells offline from empty.
     static func scrapePage(_ url: URL) async -> Scrape {
         if LinkIDs.xPost(url) != nil || LinkIDs.youtube(url.absoluteString) != nil || LinkIDs.isLinkedIn(url) || url.host?.lowercased() == "lnkd.in",
-           let preview = try? await LinkPreviews.fetch(url) {
+           let preview = await LinkPreviews.fetch(url) {
             return .page(PageMeta(preview))
         }
         switch await get(url, type: "html", limit: 2 * 1024 * 1024) {

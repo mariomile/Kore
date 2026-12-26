@@ -104,25 +104,6 @@ struct PlainText {
     }
 }
 
-extension PlainText {
-    /// What a reader does not see of `node`, or sees as a space.
-    static func markup(_ node: MarkdownNode) -> TextSpan? {
-        if node.kind.isMark || node.kind == .url || node.kind == .codeInfo || node.kind == .taskMarker {
-            return TextSpan(from: node.from, to: node.to)
-        }
-        if node.kind == .horizontalRule || node.kind == .tableDelimiter { return TextSpan(from: node.from, to: node.to, text: [32]) }
-        return nil
-    }
-
-    /// The target of `[[target|shown]]`, when it shows something else.
-    static func hiddenHalf(_ link: MarkdownNode, _ body: [UInt16]) -> [TextSpan] {
-        let inner = body[(link.from + 2)..<(link.to - 2)]
-        guard let pipe = inner.firstIndex(of: 124),
-              !TextRules.unescape(TextRules.trim(TextRules.string(inner[(pipe + 1)...]))).isEmpty else { return [] }
-        return [TextSpan(from: link.from, to: pipe + 1), TextSpan(from: link.to - 2, to: link.to)]
-    }
-}
-
 /// `^block-id` at the end of a line, with the space before it: never shown
 /// (`blockIdSpans`, packages/core/src/markdown/block-ids.ts).
 enum BlockIDs {

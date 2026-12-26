@@ -35,27 +35,6 @@ final class NoteSaveTests: XCTestCase {
         XCTAssertFalse(NoteMerge.clashes(base: "---\na: 1\n---\nbody\n", ours: "---\na: 2\n---\nbody\n", theirs: "---\na: 3\n---\nbody\n"))
     }
 
-    /// The main thread may be waiting for this save's locks (a link written
-    /// into a note as it saves): no one who hears of a write may make the
-    /// save wait for the main thread, or the app stops for good.
-    @MainActor func testASaveNeverWaitsForTheMainThread() throws {
-        let heard = expectation(description: "heard of on the main thread")
-        let observer = Vault.onWrote(under: root) { path in
-            XCTAssertEqual(path, "Note.md")
-            heard.fulfill()
-        }
-        defer { NotificationCenter.default.removeObserver(observer) }
-        try write("one\n")
-        let done = DispatchSemaphore(value: 0)
-        let vault = vault!
-        DispatchQueue.global(qos: .userInitiated).async {
-            _ = try? vault.saveEdit("one\ntwo\n", to: "Note.md", base: "one\n")
-            done.signal()
-        }
-        XCTAssertEqual(done.wait(timeout: .now() + 5), .success)
-        wait(for: [heard], timeout: 5)
-    }
-
     /// Every save fails while the folder is closed: retries and all, the
     /// first one that lands keeps each line typed meanwhile.
     func testSavesQueuedBehindFailedOnesKeepTheirLines() throws {

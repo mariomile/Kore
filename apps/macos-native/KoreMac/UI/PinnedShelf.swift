@@ -1,37 +1,25 @@
 import SwiftUI
 
 /// The Pinned shelf (sidebar-pinned.tsx): the pinned folders and types, then
-/// the live pages, then the pinned notes, each group in its own order, changed
-/// by a drag. The order is the vault's: `.kore.json` for places and pages,
-/// `pinned:` for notes.
+/// the pinned notes, each group in its own order, changed by a drag. The
+/// order is the vault's: `.kore.json` for places, `pinned:` for notes.
 struct PinnedShelf: View {
     let pins: [VaultPin]
     let notes: [NoteSummary]
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @State private var placeOrder = Reorder<String>(.vertical, space: "sidebar.pinned.places")
-    @State private var pageOrder = Reorder<String>(.vertical, space: "sidebar.pinned.pages")
     @State private var noteOrder = Reorder<String>(.vertical, space: "sidebar.pinned.notes")
-
-    private var places: [VaultPin] { pins.filter { $0.kind != .page } }
-    private var pages: [VaultPin] { pins.filter { $0.kind == .page } }
 
     var body: some View {
         Shelf(title: "Pinned") {
-            if !places.isEmpty {
-                rows(places, in: placeOrder, move: store.movePin) { pin in
+            if !pins.isEmpty {
+                rows(pins, in: placeOrder, move: store.movePin) { pin in
                     let route: MacRoute = pin.kind == .folder ? .folder(pin.target) : .type(pin.target)
                     let type = pin.kind == .type ? store.type(pin.target) : nil
                     SidebarRow(icon: pin.kind == .folder ? "Folder" : type?.symbol ?? "Layers", glyph: type?.glyph,
                                label: pin.label ?? type?.name ?? (pin.target as NSString).lastPathComponent,
                                active: session.route == route) { session.open(route) }
-                        .routeMenu(route) { store.unpin(pin.id) }
-                }
-            }
-            if !pages.isEmpty {
-                rows(pages, in: pageOrder, move: store.movePin) { pin in
-                    let route = MacRoute.file(pin.target), page = store.pages.pinned(pin.target)
-                    SidebarRow(icon: page.symbol, label: page.name, active: session.route == route) { session.open(route) }
                         .routeMenu(route) { store.unpin(pin.id) }
                 }
             }

@@ -32,6 +32,5 @@ write("notes/X posts.md", "# X posts\n")
 for back in range(-2, 9):
     day = today - datetime.timedelta(days=back)
     lines = [line for n in range(3) for line in post(n)]
-    lines += ["The plan for the week, in a few plain words", ""]
     lines += [f"- [{'x' if n % 3 else ' '}] Task {n} for the week [[{day + datetime.timedelta(days=n % 5)}]] #work" for n in range(25)]
     write(f"daily/{day}.md", "\n".join(lines) + "\n" if back >= 0 else "- A short day\n")

@@ -77,18 +77,12 @@ final class DailyScreenTests: XCTestCase {
         return pixel.prefix(3).map(Int.init)
     }
 
-    /// The same color, or one step off per channel, which rendering rounds either way.
-    private func same(_ one: [Int], _ other: [Int]) -> Bool {
-        !one.isEmpty && one.count == other.count && zip(one, other).allSatisfy { abs($0 - $1) <= 1 }
-    }
-
     func testALongSavedPostScrollsToItsEnd() throws {
         let header = app.buttons.matching(NSPredicate(format: "label == 'On this day'"))
         app.swipeUp(velocity: .slow)
         p(1)
         let middle = shot("post-middle")
-        let edge = color(middle, 24, app.frame.maxY - 8), inside = color(middle, 24, app.frame.midY)
-        XCTAssertTrue(same(edge, inside), "\(edge) and \(inside): the page runs on to the bottom edge of the screen")
+        XCTAssertEqual(color(middle, 24, app.frame.maxY - 8), color(middle, 24, app.frame.midY), "the page runs on to the bottom edge of the screen")
         for _ in 0..<40 {
             app.swipeUp(velocity: .fast)
             if let found = shown(header), found.frame.maxY < tabBarTop { break }
@@ -100,27 +94,23 @@ final class DailyScreenTests: XCTestCase {
         // Down the card's left padding, from the header up: page, then card.
         let x: CGFloat = 24, page = color(image, x, folded.frame.minY + 2)
         var y = folded.frame.minY
-        while y > 200, same(color(image, x, y), page) { y -= 1 }
+        while y > 200, color(image, x, y) == page { y -= 1 }
         XCTAssertGreaterThan(y, 200, "the card ends above \"On this day\"")
         XCTAssertGreaterThanOrEqual(folded.frame.minY - y, 8, "\"On this day\" is outside the card")
         // The picture ends the card: its color, then 24 pt of padding.
         let card = color(image, x, y - 4)
         var last = y - 4
-        while last > 200, same(color(image, app.frame.midX, last), card) { last -= 1 }
+        while last > 200, color(image, app.frame.midX, last) == card { last -= 1 }
         XCTAssertEqual(y - last, 24, accuracy: 4, "the card's padding under its last picture")
 
         folded.tap()
+        p(0.6)
+        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
         p(1)
         _ = shot("post-end-unfolded")
         // Its one-line card ends 60 pt under the year's line.
-        func expectClearOfTheBar(_ when: String) throws {
-            let year = try XCTUnwrap(shown(app.staticTexts.matching(NSPredicate(format: "label == '1 year ago'"))), "its days show")
-            XCTAssertLessThanOrEqual(year.frame.maxY + 60, tabBarTop, "clear of the tab bar \(when): \(year.frame)")
-        }
-        try expectClearOfTheBar("in the turn of the tap")
-        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
-        p(1)
-        try expectClearOfTheBar("at the page's end")
+        let year = try XCTUnwrap(shown(app.staticTexts.matching(NSPredicate(format: "label == '1 year ago'"))), "its days show")
+        XCTAssertLessThanOrEqual(year.frame.maxY + 60, tabBarTop, "clear of the tab bar: \(year.frame)")
     }
 
     func testTheDotsUnderTheDaysAreWhole() throws {
@@ -137,21 +127,16 @@ final class DailyScreenTests: XCTestCase {
         XCTAssertEqual(color(image, day.frame.midX, last + 4), background, "with room under it")
     }
 
-    /// A swipe left on the day's title: on a block it selects the block.
-    private func swipeToTheNextDay() {
-        let title = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 330, dy: 200))
-        title.press(forDuration: 0.02, thenDragTo: title.withOffset(CGVector(dx: -270, dy: 0)), withVelocity: .fast, thenHoldForDuration: 0)
-    }
-
     /// A day whose first line becomes a page: its card keeps its place above
     /// the next line, and a tap on it opens the page.
     func testAPageOnTheFirstLineOpensWithATap() throws {
         let tomorrow = file(on: Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now)
         // The first line's middle, inside its card too, on an iPhone 17 Pro.
         func at(_ x: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 272)) }
-        swipeToTheNextDay()
+        app.swipeLeft(velocity: .fast)
         p(1)
         _ = shot("page-first-line-before")
+        // On Daily a sideways drag turns the day until the keyboard is up.
         at(200).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap puts the caret on the line")
         p(0.6)
@@ -188,7 +173,7 @@ final class DailyScreenTests: XCTestCase {
             let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: day)
             XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 3), .completed, "\(message): \(label) is selected")
         }
-        swipeToTheNextDay()
+        app.swipeLeft(velocity: .fast)
         assertOn(1, "one swipe")
         for _ in 0..<3 { app.swipeRight(velocity: .fast) }
         assertOn(-2, "three swipes back in a row")

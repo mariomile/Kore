@@ -47,7 +47,20 @@ import WebKit
     @ObservationIgnored private var theme: LivePageFrame.Theme
     @ObservationIgnored private let asks = DispatchQueue(label: "app.kore.live-page", qos: .userInitiated)
     @ObservationIgnored private var asking = 0
-    @ObservationIgnored private var stamp: String?
+    @ObservationIgnored private var stamp: String? {
+        didSet {
+            isReading = stamp.map(LivePageDoor.isReading) ?? true
+        }
+    }
+    /// The vault is still being read: what stands is not all of it.
+    private(set) var isReading = true
+    /// Longer than an image can show (`LivePageFormat.longestImage`).
+    private(set) var isLong = false
+    /// How wide it was when its length was taken; nil when that is due.
+    @ObservationIgnored private var measuredAt: CGFloat?
+    /// The private notes there were before its first answer: with others by
+    /// now, one of them may be on the page (`mayHoldPrivate`).
+    @ObservationIgnored private var privacy: String?
     @ObservationIgnored private var today = NoteTemplates.isoDay(Date())
     @ObservationIgnored private var isChecking = false
     @ObservationIgnored private var changedMeanwhile = false
@@ -159,11 +172,9 @@ import WebKit
 
     /// Without the block list there is no page.
     private func load() async {
-        note("load asked, list \(Self.blockList == nil ? "to compile" : "ready")")
         if Self.blockList == nil {
             Self.blockList = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kore-live-page", encodedContentRuleList: LivePageFrame.blockList)
         }
-        note("list \(Self.blockList == nil ? "missing" : "ready")")
         guard let list = Self.blockList else { stop(); return }
         let content = view.configuration.userContentController
         content.add(list)
@@ -174,16 +185,10 @@ import WebKit
         let isActing = door.rehearsal == nil ? act != nil : !changes.isEmpty
         content.addUserScript(WKUserScript(source: LivePageFrame.acts(isActing), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         asks.async { [door] in
-            let now = try? door.stamp()
-            Task { @MainActor in self.stamp = now }
+            let now = try? door.stamp(), privacy = try? door.privacy()
+            Task { @MainActor in (self.stamp, self.privacy) = (now, privacy) }
         }
-        let going = view.load(URLRequest(url: url))
-        note("load called, navigation \(going != nil)")
-    }
-
-    private func note(_ words: String) {
-        let web = view.responds(to: NSSelectorFromString("_webProcessIdentifier")) ? (view.value(forKey: "_webProcessIdentifier") as? Int ?? -1) : -2
-        LivePageTrace.add("\(url.absoluteString.suffix(6)) \(words) | \(phase) window \(view.window != nil) box \(Int(view.bounds.width))x\(Int(view.bounds.height)) loading \(view.isLoading) \(view.estimatedProgress) web \(web) app \(ProcessInfo.processInfo.processIdentifier)")
+        view.load(URLRequest(url: url))
     }
 
     func follow(_ theme: LivePageFrame.Theme) {
@@ -239,9 +244,8 @@ import WebKit
     /// there? One stuck in a loop answers nothing, and is let go; one that
     /// answers and stands well is kept, with its picture.
     func beat() {
-        note("beat, begun \(hasBegun) covered \(isCovered) silent \(silent)")
         guard phase != .stopped, !isCovered else { return }
-        let isBusy = (answers > Self.answersPerBeat || answering > Self.answeringPerBeat) && stamp?.hasSuffix("true") != true
+        let isBusy = (answers > Self.answersPerBeat || answering > Self.answeringPerBeat) && !(stamp != nil && isReading)
         runaway = isBusy ? runaway + 1 : 0
         (answers, answering) = (0, 0)
         guard silent < 4, runaway < 4 else { stop(); return }
@@ -254,10 +258,11 @@ import WebKit
                 isKept = true
                 asks.async { [memory, html] in memory.opened(html) }
             }
+            takeLength()
             // Only its top: that is where the page opens.
             if case .success(let scroll) = result, (scroll as? Double) == 0 { takePicture() }
         }
-        if changedMeanwhile || stamp == nil || stamp?.hasSuffix("true") == true || today != NoteTemplates.isoDay(Date()) { notesChanged() }
+        if changedMeanwhile || isReading || today != NoteTemplates.isoDay(Date()) { notesChanged() }
     }
 
     /// Its window is minimised or under others, or Kore is not on screen:
@@ -315,7 +320,7 @@ import WebKit
 
     /// What it shows changed: a new picture, once it has had time to draw.
     private func pictureIsDue() {
-        isPictureDue = true
+        (isPictureDue, measuredAt) = (true, nil)
         pictureFrom = max(pictureFrom, Date(timeIntervalSinceNow: 1))
     }
 
@@ -349,6 +354,53 @@ import WebKit
                 done.resume(returning: kept.flatMap(LivePagePicture.image))
             }
         }
+    }
+
+    // MARK: Its files
+
+    private static let snapshot = Bundle.main.url(forResource: "live-page-snapshot", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+
+    /// Whether it is too long for an image. It looks at every part of the
+    /// page, so only when something may have changed.
+    private func takeLength() {
+        let width = view.bounds.width
+        guard measuredAt != width else { return }
+        measuredAt = width
+        measure(LivePageFrame.length) { [weak self] length in
+            self?.isLong = (length as? Double ?? 0) > LivePageFormat.longestImage
+        }
+    }
+
+    private final class Answer { var result: Result<Any, Error>? }
+
+    /// The page as it is drawn. Fails when it does not come to rest in time,
+    /// or answers nothing: one that hangs is held no longer than that.
+    func snapshot(title: String, line: String, light: LivePageFrame.Theme, dark: LivePageFrame.Theme) async throws -> LivePageSnapshot {
+        let words: [String: Any] = ["title": title, "line": line, "light": light.declarations, "dark": dark.declarations, "isDark": theme.isDark]
+        // One that is only opening needs what a page needs to open.
+        let end = Date(timeIntervalSinceNow: phase == .opening ? 30 : 8)
+        var answer: Answer?
+        while Date() < end, phase != .stopped, failure == nil {
+            if let result = answer?.result { return try LivePageSnapshot(result.get()) }
+            if answer == nil, isAtRest, !isReading {
+                await paint()
+                if isAtRest, !isReading {
+                    let asked = Answer()
+                    answer = asked
+                    view.callAsyncJavaScript(Self.snapshot, arguments: words, in: nil, in: Self.world) { asked.result = $0 }
+                }
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        throw LivePageSnapshot.Failure.notStill
+    }
+
+    /// A note was made private since this page opened. What it showed then,
+    /// or keeps to itself, is not known here: only a page opened again is
+    /// sure to hold nothing of it.
+    func mayHoldPrivate() async -> Bool {
+        let now = await withCheckedContinuation { [door, asks] done in asks.async { done.resume(returning: try? door.privacy()) } }
+        return now == nil || now != privacy
     }
 
     // MARK: The hand
@@ -428,25 +480,18 @@ import WebKit
 
 extension LivePageHost: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        note("asks to go, same address \(action.request.url == url) main \(action.targetFrame?.isMainFrame == true)")
-        return action.request.url == url && action.targetFrame?.isMainFrame == true && action.navigationType != .linkActivated ? .allow : .cancel
+        action.request.url == url && action.targetFrame?.isMainFrame == true && action.navigationType != .linkActivated ? .allow : .cancel
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         response.response.url == url && response.canShowMIMEType ? .allow : .cancel
     }
 
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { note("commit"); hasBegun = true }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { hasBegun = true }
 
-    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { note("start") }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { settle() }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { note("failed before commit: \(error)") }
-
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { note("failed: \(error)") }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { note("finish"); settle() }
-
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { note("process ended"); stop() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { stop() }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
 
@@ -467,19 +512,6 @@ private final class LivePageEar: NSObject, WKScriptMessageHandlerWithReply, WKSc
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { host?.felt(message.body) }
 }
 
-/// For one hunt only, to be taken out: lines a script on the Mac follows.
-enum LivePageTrace {
-    static func add(_ line: String) {
-        #if DEBUG
-        let file = URL(fileURLWithPath: "/tmp/kore-live-page.txt")
-        guard let out = try? FileHandle(forWritingTo: file) else { return }
-        _ = try? out.seekToEnd()
-        try? out.write(contentsOf: Data("\(Date().timeIntervalSince1970) \(line)\n".utf8))
-        try? out.close()
-        #endif
-    }
-}
-
 /// Serves the page, and nothing else, at its one address.
 private final class LivePageScheme: NSObject, WKURLSchemeHandler {
     private let url: URL
@@ -487,7 +519,6 @@ private final class LivePageScheme: NSObject, WKURLSchemeHandler {
     init(url: URL, html: String) { (self.url, body) = (url, Data(html.utf8)) }
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
-        LivePageTrace.add("\(url.absoluteString.suffix(6)) served")
         guard task.request.url == url, let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: LivePageFrame.headers) else {
             task.didFailWithError(URLError(.unsupportedURL)); return
         }

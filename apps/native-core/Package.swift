@@ -11,6 +11,7 @@ let appleOnly = [
     "LivePages/LivePageCard.swift",
     "LivePages/LivePageHost.swift",
     "LivePages/LivePageSeat.swift",
+    "LivePages/LivePageSnapshot.swift",
     "LivePages/LivePageStore.swift",
     "LivePages/LivePageTrial.swift",
     "Search/SemanticIndex.swift",

@@ -67,6 +67,12 @@ enum LivePageFrame {
             return "rgb(\(parts.joined(separator: " ")) / \((color.alpha * 1000).rounded() / 1000))"
         }
 
+        /// The same as CSS, for a page out of the app: nothing covers its top.
+        var declarations: String {
+            let sets = values.merging(["top": "0px"]) { $1 }.sorted { $0.key < $1.key }.map { "--kore-\($0.key):\($0.value);" }
+            return "color-scheme:\(isDark ? "dark" : "light");" + sets.joined()
+        }
+
         /// Sets the theme; run at the start of the page and at every change.
         /// Its values are numbers and Kore's own font: none holds a quote.
         var script: String {
@@ -79,6 +85,18 @@ enum LivePageFrame {
     static let changed = "dispatchEvent(new Event('kore-change'))"
     /// Tells the page that the note it opened beside itself was closed.
     static let closed = "dispatchEvent(new Event('kore-close'))"
+
+    /// How long the page is with what it scrolls inside unrolled.
+    static let length = """
+        (() => {
+          let inside = 0
+          for (const part of document.body?.querySelectorAll('*') ?? []) {
+            const more = part.scrollHeight - part.clientHeight
+            if (more > inside && part.clientHeight && /auto|scroll/.test(getComputedStyle(part).overflowY)) inside = more
+          }
+          return document.documentElement.scrollHeight + inside
+        })()
+        """
 
     /// Tells the page, in its own world, whether the person lets it act.
     static func acts(_ isActing: Bool) -> String { "window.kore&&(kore.acts=\(isActing))" }

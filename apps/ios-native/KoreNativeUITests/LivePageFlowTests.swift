@@ -127,6 +127,29 @@ final class LivePageFlowTests: XCTestCase {
         XCTAssertFalse(app.webViews.firstMatch.isHittable, "a swipe from the edge goes back")
     }
 
+    func testAPageIsSentAsAFile() {
+        launch()
+        open("People to get back to")
+        XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: Self.opening))
+        for (format, tag) in [("PDF", "pdf"), ("Image", "image")] {
+            app.buttons["Page actions"].firstMatch.tap()
+            let share = app.buttons["Share"].firstMatch
+            XCTAssertTrue(share.waitForExistence(timeout: 10), "a page that stands can be sent")
+            share.tap()
+            let item = app.buttons[format].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            p(0.8)
+            shot("share-menu")
+            item.tap()
+            let sheet = app.otherElements["ActivityListView"].firstMatch
+            XCTAssertTrue(sheet.waitForExistence(timeout: 30), "the system's share sheet opens on the file")
+            p(2)
+            shot("share-sheet-\(tag)")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
+        }
+    }
+
     func testAPageIsPinnedAndDeleted() {
         launch()
         open("People to get back to")

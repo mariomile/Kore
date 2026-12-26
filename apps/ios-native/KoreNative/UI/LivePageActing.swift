@@ -41,11 +41,12 @@ struct LivePageQuestionCard: View {
     }
 }
 
-/// A line about what was done from a page, with its Undo when it has one.
+/// A line about what was done from a page, or with it, and what can follow.
 struct LivePageNews: Identifiable {
     let id = UUID()
     let words: String
-    var undo: (@MainActor () -> Void)?
+    var icon: String?
+    var action: (label: String, run: @MainActor () -> Void)?
 }
 
 /// The values of a property as Kore's own menu, opened where the finger was:

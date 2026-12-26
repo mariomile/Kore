@@ -98,8 +98,9 @@ final class LivePageActsTests: XCTestCase {
         XCTAssertEqual(after.map(\.text).prefix(2), ["Tell Leo the price", "Call the gym"])
         XCTAssertEqual(after.prefix(2).map { [$0.done, $0.acted] }, [[true, true], [false, false]])
         XCTAssertEqual(try door.notes(.init(which: .type("project"))).items.map(\.acted), [true, false])
-        try await told.undo { try !self.text(vault, "Projects/Booking.md").contains("[x] Tell") }
-        XCTAssertEqual(try door.tasks(.init(which: .type("project"))).items.first?.done, false)
+        // The page is told a moment after the note is written.
+        try await told.undo { try door.tasks(.init(which: .type("project"))).items.first?.done == false }
+        XCTAssertFalse(try text(vault, "Projects/Booking.md").contains("[x] Tell"))
         XCTAssertEqual(try door.notes(.init(which: .type("project"))).items.map(\.acted), [false, false])
     }
 

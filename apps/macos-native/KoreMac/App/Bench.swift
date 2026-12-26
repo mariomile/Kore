@@ -623,7 +623,7 @@ struct Bench {
 
     /// A note 150 posts link to: its open, its backlinks folded then opened,
     /// the scroll over them and the keys above them. `profiled` also prints
-    /// where the scroll, the keys and the rest after them spend their time.
+    /// where opening them, the scroll, the keys and the rest after them spend their time.
     private mutating func hub(profiled: Bool = false) async {
         let hub = "Media/X posts.md"
         guard FileManager.default.fileExists(atPath: store.vault.url(for: hub).path) else { return }
@@ -647,10 +647,7 @@ struct Bench {
         }
         _ = await timeToShow(snippet(of: hub)) { session.go(.note(hub)) }
         await settle()
-        // The sampler attaches first: attaching holds the process for a moment,
-        // which an expand timed right after it would count.
-        let sampler = Self.startSample(seconds: 6)
-        try? await Task.sleep(for: .milliseconds(800))
+        let expanded = await start(11)
         for _ in 0..<3 {
             session.backlinksOpen = false
             await settle()
@@ -670,9 +667,12 @@ struct Bench {
             record("backlinksExpandLayout", (t2 - t1) * 1000)
             record("backlinksExpandDraw", (t3 - t2) * 1000)
             record("backlinksExpandBodies", Double(IncomingBacklinks.bodies - bodies))
-            record("backlinksExpandSettle", await longestBlock(for: 1))
+            // The rest of the rows, which come in a batch at a time.
+            let rest = await turns(for: 2)
+            record("backlinksExpandSettle", rest.longest)
+            record("backlinksExpandRest", rest.total)
         }
-        Self.printMain(await Self.finish(sampler), label: "backlinks expand")
+        await finish(expanded, "backlinks expand")
         if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {
             let scrolled = await start(6)
             await scrollPasses(scroll, metric: "backlinkHubScrollFrame", step: 120, turn: true)
@@ -751,22 +751,35 @@ struct Bench {
         CATransaction.flush()
     }
 
-    /// The longest run-loop turn of the main thread in the next `seconds`:
-    /// work between waking and sleeping again, the twin of a long task.
-    private func longestBlock(for seconds: Double) async -> Double {
-        // The turn under way counts too: work that never pauses says neither
-        // that it began nor that it ended.
-        final class Turns { var start = CACurrentMediaTime(); var worst = 0.0 }
+    /// The main thread's turns in the next `seconds`, in ms: the longest, the
+    /// twin of a long task, and all of them together. A turn ends where the run
+    /// loop looks for events again, also when more work is waiting: a list that
+    /// comes in without a pause is many turns, and a key gets in between two.
+    private func turns(for seconds: Double) async -> (longest: Double, total: Double) {
+        final class Turns {
+            var start: Double? = CACurrentMediaTime()
+            var longest = 0.0, total = 0.0
+
+            func end() {
+                guard let start else { return }
+                let took = CACurrentMediaTime() - start
+                (self.start, longest, total) = (nil, max(longest, took), total + took)
+            }
+        }
         let turns = Turns()
-        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { _, activity in
-            let now = CACurrentMediaTime()
-            if activity == .afterWaiting { turns.start = now } else { turns.worst = max(turns.worst, now - turns.start) }
+        let edges: CFRunLoopActivity = [.beforeTimers, .beforeWaiting, .afterWaiting]
+        let observer = CFRunLoopObserverCreateWithHandler(nil, edges.rawValue, true, 0) { _, activity in
+            turns.end()
+            if activity != .beforeWaiting { turns.start = CACurrentMediaTime() }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
         try? await Task.sleep(for: .seconds(seconds))
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
-        return max(turns.worst, CACurrentMediaTime() - turns.start) * 1000
+        turns.end()
+        return (turns.longest * 1000, turns.total * 1000)
     }
+
+    private func longestBlock(for seconds: Double) async -> Double { await turns(for: seconds).longest }
 
     private func settle() async { try? await Task.sleep(for: .milliseconds(1500)) }
 

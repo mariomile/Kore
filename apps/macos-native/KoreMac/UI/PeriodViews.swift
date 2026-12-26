@@ -236,7 +236,7 @@ struct MonthZoom: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(MacTokens.surface)
         .background(Pinch { opened in if opened { close() } })
-        .onExitCommand(perform: close)
+        .background(MonthKeys(close: close))
         .task(id: month) { await load() }
     }
 

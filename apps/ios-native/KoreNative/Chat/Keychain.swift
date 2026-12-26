@@ -2,7 +2,8 @@ import Foundation
 import Security
 
 /// API keys in the Keychain under Kore's service, "kore" (AGENTS.md,
-/// Naming), readable only while the device is unlocked and never synced.
+/// Naming), never synced and readable only while the device is unlocked. Only
+/// a secret Kore needs while it runs in the background says `whileLocked`.
 ///
 /// On the Mac the login keychain guards each item with the list of apps it
 /// trusts, fixed when the item is made, and Kore (Tauri) files its secrets
@@ -41,12 +42,25 @@ enum Keychain {
         #endif
     }
 
-    static func setString(_ value: String?, _ account: String) {
-        if let value, !value.isEmpty { write(value, account) } else { delete(account) }
+    /// `whileLocked`: it can also be read with the iPhone locked, from the
+    /// first unlock after a restart on.
+    static func setString(_ value: String?, _ account: String, whileLocked: Bool = false) {
+        if let value, !value.isEmpty { write(value, account, whileLocked: whileLocked) } else { delete(account) }
         #if os(macOS)
         settle(account)
         #endif
     }
+
+    #if !os(macOS)
+    /// Lets a secret filed by an earlier version be read while the iPhone is
+    /// locked: changed in place, never deleted and filed again, so a refusal
+    /// loses nothing. Works only while unlocked; false when it didn't.
+    static func allowWhileLocked(_ account: String) -> Bool {
+        guard let item = base(account) else { return false }
+        let change = [kSecAttrAccessible as String: accessible(whileLocked: true)]
+        return SecItemUpdate(item as CFDictionary, change as CFDictionary) == errSecSuccess
+    }
+    #endif
 
     #if os(macOS)
     /// Whether a secret is kept here or by Kore, from its attributes alone,
@@ -107,14 +121,21 @@ enum Keychain {
         return String(data: data, encoding: .utf8)
     }
 
-    private static func write(_ value: String, _ account: String) {
+    private static func accessible(whileLocked: Bool) -> CFString {
+        whileLocked ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    }
+
+    private static func write(_ value: String, _ account: String, whileLocked: Bool = false) {
         guard let item = base(account) else { return }
         let data = Data(value.utf8)
-        let update: [String: Any] = [kSecValueData as String: data]
+        var update: [String: Any] = [kSecValueData as String: data]
+        #if !os(macOS)
+        update[kSecAttrAccessible as String] = accessible(whileLocked: whileLocked)
+        #endif
         if SecItemUpdate(item as CFDictionary, update as CFDictionary) == errSecItemNotFound {
             var add = item
             add[kSecValueData as String] = data
-            add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            add[kSecAttrAccessible as String] = accessible(whileLocked: whileLocked)
             #if os(macOS)
             add[kSecAttrLabel as String] = "Kore"
             #endif

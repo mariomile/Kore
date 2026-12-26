@@ -94,7 +94,7 @@ final class KoreCloudSync {
     /// notice): the poll, the user's own asks and any edit go sooner.
     @ObservationIgnored private var retryAt: ContinuousClock.Instant?
     /// True while this sync's own disk writes reach the store: not local edits.
-    @ObservationIgnored private var applying = false
+    @ObservationIgnored private(set) var applying = false
 
     private static let pushDelay: Duration = .milliseconds(300)
     private static let activePoll: Duration = .seconds(3)
@@ -111,12 +111,25 @@ final class KoreCloudSync {
         self.store = store
         let paired = Self.pairedAccess(for: store.vaultID)
         access = paired?.access
-        if access != nil, Self.isICloud(store.vaultID) || store.vaultID.hasPrefix(VaultEntry.Storage.picked.rawValue + ":") && PickedFolders.isICloud(store.vault.root) {
+        if access != nil, keptByICloud {
             status = .needsDeviceVault
         } else if paired?.adopted == true {
             // Joining now, as `connect` does: the starter notes stay here.
             store.vault.removeUntouchedStarterNotes()
         }
+    }
+
+    /// Reads this vault's key again when it had none. iOS also starts Kore
+    /// with the iPhone locked, when the Keychain can refuse: that is "not
+    /// now", never "sync is off" for as long as the app lives.
+    private func recoverAccess() {
+        guard access == nil, Self.pairedVaultID == store.vaultID, let saved = CloudAccess.saved else { return }
+        access = saved
+        if keptByICloud { status = .needsDeviceVault }
+    }
+
+    private var keptByICloud: Bool {
+        Self.isICloud(store.vaultID) || store.vaultID.hasPrefix(VaultEntry.Storage.picked.rawValue + ":") && PickedFolders.isICloud(store.vault.root)
     }
 
     /// Kore Cloud and iCloud Drive never carry the same vault (Mario,
@@ -209,6 +222,7 @@ final class KoreCloudSync {
     /// Starts syncing when this iPhone is connected (launch, back to foreground).
     func resume() {
         inBackground = false
+        recoverAccess()
         guard let access, status != .needsDeviceVault else { return }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         if fileEngine == nil { fileEngine = CloudFileSyncEngine(access: access, vault: store.vault) }
@@ -232,6 +246,7 @@ final class KoreCloudSync {
         schedulePoll()
         sendPushToken()
         #if os(iOS)
+        Task.detached(priority: .utility) { _ = CloudAccess.allowedWhileLocked }
         Task { await adoptLayout(access) }
         #endif
     }
@@ -443,6 +458,7 @@ final class KoreCloudSync {
     /// foreground cycle, so two never overlap, and cancelling it (iOS's time
     /// is up) stops it between pages. True when it finished.
     func refreshInBackground(deletions: Bool = false) async -> Bool {
+        recoverAccess()
         guard let access, status != .needsDeviceVault else { return false }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         while let run = running { await run.value }
@@ -522,6 +538,7 @@ final class KoreCloudSync {
     /// as a BGAppRefresh wake (same engine, same guards, no deletions),
     /// unless this device already has what the push announces.
     func wake(_ push: PushWake) async -> WakeResult {
+        recoverAccess()
         guard let access, status != .needsDeviceVault else { return .failed }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         if let engine, !push.isNews(after: await engine.cursor), !unsent, edited.isEmpty, !editedAll { return .nothingNew }
@@ -687,6 +704,7 @@ final class KoreCloudSync {
         let touched = await files.takeTouched()
         store.vault.index?.wrote(touched)
         Vault.filesChanged(touched)
+        store.onTakenAway?(touched.map { Departure(path: $0) })
     }
 
     /// Shows the files' news when the notes are in sync or the status is
@@ -697,21 +715,23 @@ final class KoreCloudSync {
 
     /// Tells the lists and an open editor what sync wrote, and only that: a
     /// big batch is read off the main thread and lands in the list at once.
-    private func show(_ disk: (changed: [String], removed: [String])) async {
+    private func show(_ disk: (changed: [String], removed: [Departure])) async {
         guard !disk.changed.isEmpty || !disk.removed.isEmpty else { return }
+        let removed = disk.removed.map(\.path)
         let batch = disk.changed.count + disk.removed.count > 50
         // Before `applying`: what the person saves while this reads is theirs to send.
-        if batch { await store.notesChangedOnDisk(disk.changed, removed: disk.removed) }
+        if batch { await store.notesChangedOnDisk(disk.changed, removed: removed) }
         applying = true
         defer { applying = false }
         if !batch {
-            for path in disk.removed { store.noteRemovedOnDisk(path) }
+            for path in removed { store.noteRemovedOnDisk(path) }
         }
         // The app updates the list from this, and an open editor showing the
         // note reloads it (when nothing typed there waits to be saved).
         for path in disk.changed {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: batch ? ["listed": true] : nil)
         }
+        store.onTakenAway?(disk.removed)
     }
 
     private func schedulePoll() {

@@ -328,7 +328,8 @@ final class SearchTests: XCTestCase {
 
         // "+" on a group header adds to that note.
         app.buttons["Add a task to Kore"].firstMatch.tap()
-        p(1)
+        // The sheet first: typed too early, the words can go to the page's search field.
+        XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 10), "the new task's sheet")
         p(0.6)
         if !app.keyboards.firstMatch.exists { app.textFields.firstMatch.tap(); p(0.4) }
         app.typeText("Write the Kore launch post")

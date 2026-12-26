@@ -61,8 +61,9 @@ final class TextHistoryTests: XCTestCase {
         }
 
         /// An edit of the app's own: Return in a list, a picked link, the toolbar.
-        func edit(_ range: NSRange, _ string: String, key: String? = nil, caret: Int) {
-            if let key { history.willType(key, over: NSRange(location: selection.location, length: 0), selection: selection, isComposing: false) } else { history.willEdit(selection: selection) }
+        /// `over` is what the key itself goes over: Backspace, the letter before the caret.
+        func edit(_ range: NSRange, _ string: String, key: String? = nil, over: NSRange? = nil, caret: Int) {
+            if let key { history.willType(key, over: over ?? NSRange(location: selection.location - (key.isEmpty ? 1 : 0), length: key.isEmpty ? 1 : 0), selection: selection, isComposing: false) } else { history.willEdit(selection: selection) }
             write(range, string)
             selection = NSRange(location: caret, length: 0)
             endTurn()
@@ -189,6 +190,19 @@ final class TextHistoryTests: XCTestCase {
         page.type("z")
         page.undo()
         XCTAssertEqual(page.marked, "ab|", "typed after an Undo: a step of its own")
+        XCTAssertFalse(page.history.canUndo)
+    }
+
+    /// Backspace takes a bullet off, then joins the line to the one above.
+    func testABulletTakenOffIsAStepOfItsOwn() {
+        let page = Page("# Title\n- |one")
+        page.edit(NSRange(location: 8, length: 2), "", key: "", over: NSRange(location: 9, length: 1), caret: 8)
+        page.backspace()
+        XCTAssertEqual(page.marked, "# Title|one")
+        page.undo()
+        XCTAssertEqual(page.marked, "# Title\n|one")
+        page.undo()
+        XCTAssertEqual(page.marked, "# Title\n- |one")
         XCTAssertFalse(page.history.canUndo)
     }
 

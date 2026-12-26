@@ -17,6 +17,14 @@ final class FormatBar: UIView {
         /// Acts on selected words; shown in place of the line tools while there is a selection.
         var formats: Bool { [.bold, .italic, .strike, .code, .highlight, .webLink].contains(self) }
 
+        func isShown(for target: Target) -> Bool {
+            switch target {
+            case .caret: !formats
+            case .words: formats
+            case .lines: formats || self == .outdent || self == .indent
+            }
+        }
+
         var icon: String {
             switch self {
             case .slash: "Slash"
@@ -65,6 +73,18 @@ final class FormatBar: UIView {
         var repeats: Bool { [.moveUp, .moveDown].contains(self) }
     }
 
+    /// What the tools act on: the caret's line, selected words, or the lines a
+    /// longer selection reaches, whose items move in and out together.
+    enum Target {
+        case caret, words, lines
+
+        init(_ selection: NSRange, in text: NSString) {
+            if selection.length == 0 { self = .caret } else {
+                self = text.rangeOfCharacter(from: .newlines, options: [], range: selection).length > 0 ? .lines : .words
+            }
+        }
+    }
+
     /// One suggestion chip: a note for `[[`, a tag for `#`.
     struct Suggestion {
         let id: String
@@ -103,7 +123,7 @@ final class FormatBar: UIView {
     private var buttons: [Action: UIButton] = [:]
     private var repeatTimer: Timer?
     private var capabilities = Capabilities()
-    private var showingFormats = false
+    private var target = Target.caret
 
     /// The keyboard gives its accessory this height.
     override var intrinsicContentSize: CGSize {
@@ -260,7 +280,7 @@ final class FormatBar: UIView {
             button.addGestureRecognizer(hold)
         }
         button.accessibilityIdentifier = "format-\(action)"
-        button.isHidden = action.formats || !offers(action)
+        button.isHidden = !action.isShown(for: target) || !offers(action)
         buttons[action] = button
         if action == .dismiss { actions.addArrangedSubview(button) } else { tools.addArrangedSubview(button) }
     }
@@ -269,18 +289,18 @@ final class FormatBar: UIView {
     func reset() {
         UIView.performWithoutAnimation {
             show([])
-            showFormats(false)
+            turn(to: .caret)
         }
     }
 
-    /// The format tools in place of the line tools while words are
-    /// selected, and back. Crossfades, so the bar never jumps.
-    func showFormats(_ on: Bool) {
-        guard on != showingFormats else { return }
-        showingFormats = on
+    /// The tools for what is selected now: the format tools in place of the
+    /// line tools over words. Crossfades, so the bar never jumps.
+    func turn(to new: Target) {
+        guard new != target else { return }
+        target = new
         UIView.transition(with: actions, duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.15, options: .transitionCrossDissolve) {
             for (action, button) in self.buttons where action != .dismiss {
-                button.isHidden = action.formats != on || !self.offers(action)
+                button.isHidden = !action.isShown(for: new) || !self.offers(action)
             }
         }
     }

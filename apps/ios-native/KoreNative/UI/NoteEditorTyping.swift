@@ -6,6 +6,12 @@ extension NoteEditor.Coordinator {
         textView.undoableKey(text, over: range) { leavesKey(range, text, in: textView) }
     }
 
+    /// Words that come whole, pasted or dropped, written where the rules for
+    /// keys and posts put them; false when they only go in at `range`.
+    func takes(_ words: String, over range: NSRange, in view: UITextView) -> Bool {
+        !view.undoableKey(words, over: range) { leavesKey(range, words, in: view, isKey: false) }
+    }
+
     /// Before Undo or Redo writes `change`: when whole lines, a fence's marks
     /// or the properties come or go, lines away from it can read otherwise.
     func willUndo(_ change: TextHistory.Change, in view: UITextView) {
@@ -21,7 +27,7 @@ extension NoteEditor.Coordinator {
     }
 
     /// What the key does is written here (false), or UIKit writes it (true).
-    private func leavesKey(_ range: NSRange, _ text: String, in textView: UITextView) -> Bool {
+    private func leavesKey(_ range: NSRange, _ text: String, in textView: UITextView, isKey: Bool = true) -> Bool {
         keyTyped = DispatchTime.now().uptimeNanoseconds
         // Dictation and Japanese or Chinese input compose in marked text:
         // nothing rewrites or restyles it until the words are committed.
@@ -67,7 +73,7 @@ extension NoteEditor.Coordinator {
             return false
         }
         if text.isEmpty { return !press(.delete(range), after: justTyped, in: textView) }
-        guard range.length == 0, range == textView.selectedRange, text == " " || text == "\t" || !composesWords(textView) else { return true }
+        guard range == textView.selectedRange, !isKey || text == " " || text == "\t" || !composesWords(textView) else { return true }
         return !press(.type(text), in: textView)
     }
 
@@ -78,16 +84,21 @@ extension NoteEditor.Coordinator {
         let page = NoteKeys.Page(text: view.textStorage.string as NSString, selection: view.selectedRange,
                                  isBulletAfterHeading: EditorPrefs.bulletAfterHeading, substitution: last)
         guard let outcome = NoteKeys.press(key, on: page) else { return false }
-        for edit in outcome.edits { apply(edit, in: view) }
-        if view.selectedRange != outcome.selection { view.selectedRange = outcome.selection }
-        substitution = outcome.substitution
-        guard !outcome.edits.isEmpty else {
-            textViewDidChangeSelection(view)
+        func carryOut() {
+            for edit in outcome.edits { apply(edit, in: view) }
+            if view.selectedRange != outcome.selection { view.selectedRange = outcome.selection }
+            substitution = outcome.substitution
+            outcome.edits.isEmpty ? textViewDidChangeSelection(view) : textViewDidChange(view)
+        }
+        // Lines that moved together stay selected, from end to end of a long
+        // note maybe: the page stays where it is read, not at either end.
+        if key == .tab || key == .backtab, FormatBar.Target(page.selection, in: page.text) == .lines, let note = view as? NoteTextView {
+            note.keepingPlace(carryOut)
             return true
         }
-        textViewDidChange(view)
+        carryOut()
         if case .type = key { return true }
-        revealCaret(in: view)
+        if !outcome.edits.isEmpty { revealCaret(in: view) }
         return true
     }
 

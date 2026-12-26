@@ -241,7 +241,9 @@ struct KoreNativeApp: App {
                         // launch, as `simctl openurl` would, without the system's
                         // "Open in Kore Native?" alert that stays over every later shot.
                         if let start = UserDefaults.standard.string(forKey: "KoreStartURL"), let url = URL(string: start) { open(url) }
-                        indexMeanings()
+                        // Once the list is on screen: its model, loaded while
+                        // the list is laid out, held it back 0.3 s.
+                        DispatchQueue.main.async { indexMeanings() }
                         if !reportedLaunch {
                             reportedLaunch = true
                             // The list is on screen on the next runloop turn.

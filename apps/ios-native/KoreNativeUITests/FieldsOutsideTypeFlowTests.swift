@@ -76,6 +76,8 @@ final class FieldsOutsideTypeFlowTests: XCTestCase {
         XCTAssertTrue(done(), why)
     }
 
+    /// The notice is up for five seconds, and a slow Mac spends most of them
+    /// on two looks at the page: only a file is read before Undo.
     private func undo(_ notice: String) {
         XCTAssertTrue(app.staticTexts[notice].firstMatch.waitForExistence(timeout: 5), "a notice says “\(notice)”")
         button("Undo").tap()
@@ -109,9 +111,7 @@ final class FieldsOutsideTypeFlowTests: XCTestCase {
         // Into the type: only the type's note is written.
         plus.tap()
         button("Add to all Crew notes").tap()
-        XCTAssertTrue(button("2 not in Crew").waitForExistence(timeout: 5), "status left the line")
         waits("the type declares it as a choice") { self.file("tags/crew.md").contains("key: status") && self.file("tags/crew.md").contains("type: select") }
-        shot("joined")
         undo("status is now on every Crew note")
         XCTAssertTrue(loose.waitForExistence(timeout: 5), "Undo takes it back out")
         waits("the type is as it was") { self.file("tags/crew.md") == type }
@@ -127,11 +127,19 @@ final class FieldsOutsideTypeFlowTests: XCTestCase {
         // Hidden for the type.
         button("Company").tap()
         button("Hide in Crew notes").tap()
-        XCTAssertTrue(button("4 empty or hidden").waitForExistence(timeout: 5), "it folds with the empty ones")
         waits("only for this type") { self.file(".kore.json").contains("hiddenInType") }
-        shot("hidden")
         undo("Company hidden in Crew notes")
         XCTAssertTrue(button("3 empty").waitForExistence(timeout: 5), "Undo shows it again")
+
+        // Both kept: where the two fields stand on the page.
+        button("Add status to the type").tap()
+        button("Add to all Crew notes").tap()
+        XCTAssertTrue(button("2 not in Crew").waitForExistence(timeout: 5), "status left the line")
+        shot("joined")
+        button("Company").tap()
+        button("Hide in Crew notes").tap()
+        XCTAssertTrue(button("4 empty or hidden").waitForExistence(timeout: 5), "it folds with the empty ones")
+        shot("hidden")
     }
 
     func testANewPropertyJoinsTheType() {
@@ -147,9 +155,18 @@ final class FieldsOutsideTypeFlowTests: XCTestCase {
         XCTAssertFalse(button("Add").isEnabled)
         app.typeText(" size\n")
         waits("the type has the new field") { self.file("tags/crew.md").contains("key: company-size") }
-        XCTAssertTrue(app.navigationBars["Company size"].waitForExistence(timeout: 5), "its editor opens to fill it in")
+        let page = app.navigationBars["Company size"]
+        XCTAssertTrue(page.waitForExistence(timeout: 5), "its editor opens to fill it in")
         app.typeText("12")
-        app.swipeDown(velocity: .fast)
+        let typed = app.descendants(matching: .any).matching(NSPredicate(format: "value == '12'")).firstMatch
+        XCTAssertTrue(typed.waitForExistence(timeout: 3), "what is typed lands in the editor")
+        // The keyboard lifts the sheet to its full height, and a swipe may
+        // only bring it back to half. The value is written as it closes.
+        for _ in 0..<3 {
+            app.swipeDown(velocity: .fast)
+            if page.waitForNonExistence(timeout: 1.5) { break }
+        }
+        XCTAssertFalse(page.exists, "the sheet closes")
         waits("the value is in this note") { self.file("Robin Vale.md").contains("company-size: ") }
         XCTAssertTrue(file("Robin Vale.md").contains("status: backlog"))
     }

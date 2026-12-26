@@ -121,7 +121,7 @@ final class KeyboardCornersTests: XCTestCase {
     func testAISettings() {
         launch(at: "settings")
         tap(app.buttons["AI in Kore"].firstMatch)
-        for (row, field) in [("ai-add-provider", "ai-api-key"), ("ai-add-prompt", "ai-prompt-label"), ("ai-system-prompt", "ai-system-prompt-field")] {
+        for (row, field) in [("ai-add-provider", "ai-api-key"), ("ai-system-prompt", "ai-system-prompt-field"), ("ai-add-prompt", "ai-prompt-label")] {
             app.reveal(app.buttons[row].firstMatch)
             tap(app.buttons[row].firstMatch)
             tap(element(field))

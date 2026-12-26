@@ -71,6 +71,15 @@ final class PageFill: NSObject {
         run()
     }
 
+    /// Lines went out of sight or came back. Those measured while hidden have
+    /// no height, and kept it until measured again: the page was a screen long
+    /// on the way out of a zoom, and no scroll got further down.
+    func hiddenLinesChanged() {
+        guard started, let view else { return }
+        heights.reset(view.textStorage.string as NSString)
+        run()
+    }
+
     // MARK: Around the reader
 
     /// Styles what is on screen and a screen and a half around it, where the

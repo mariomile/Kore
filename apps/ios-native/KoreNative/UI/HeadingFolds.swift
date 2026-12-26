@@ -108,18 +108,13 @@ final class XByline: NSObject {
     private static let face: CGFloat = 40
     private static let button: CGFloat = 32
     private static let mark: CGFloat = 14
-    private static let pattern = try! NSRegularExpression(pattern:
-        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\((?:<([^>]+)>|([^)\s]+))\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?"#)
 
     init?(_ line: String) {
-        let ns = line as NSString
-        guard let m = Self.pattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
-        func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
-        // A path with spaces is written in angle brackets, as Markdown allows.
-        avatar = group(1) ?? group(2)
-        name = group(3) ?? ""
-        handle = group(4) ?? ""
-        date = group(5).flatMap { $0 == XPostNote.noDay ? nil : $0 }
+        guard let parts = EditorSyntax.xBylineParts(line) else { return nil }
+        avatar = parts.avatar
+        name = parts.name
+        handle = parts.handle
+        date = parts.date
     }
 
     /// The logo's button in a byline drawn in `rect`; nil while Done has its place.
@@ -151,7 +146,7 @@ final class XByline: NSObject {
         } else if showsLogo, let button = logoButton(in: rect) {
             ink(Tokens.surfaceActive).setFill()
             UIBezierPath(ovalIn: button).fill()
-            UIImage(named: "BrandX")?.withTintColor(ink(Tokens.text), renderingMode: .alwaysOriginal)
+            UIImage.kore("BrandX", size: Self.mark)?.withTintColor(ink(Tokens.text), renderingMode: .alwaysOriginal)
                 .draw(in: button.insetBy(dx: (Self.button - Self.mark) / 2, dy: (Self.button - Self.mark) / 2))
             right = button.minX - Tokens.space2
         }

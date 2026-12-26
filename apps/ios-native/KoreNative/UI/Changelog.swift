@@ -198,7 +198,7 @@ enum WhatsNew {
         guard Changelog.isUpdate(since: lastSeen, current: current), let lastSeen else { return nil }
         let news = Changelog.releases(releases(), since: lastSeen, current: current)
         let changes = news.flatMap { $0.groups.flatMap(\.items) }
-        guard let first = news.first?.highlights.first?.title ?? changes.first else { return nil }
+        guard let first = news.flatMap(\.highlights).first?.title ?? changes.first else { return nil }
         return Announcement(version: current, since: lastSeen, headline: changes.count > 1 ? "\(first) · and \(changes.count - 1) more" : first)
     }
 }

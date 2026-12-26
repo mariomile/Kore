@@ -8,23 +8,22 @@ import XCTest
 @MainActor final class EditorWorkTests: XCTestCase {
     private let table = "| Name | Notes |\n| --- | --- |\n| A | short |\n| Longer name | x |\n"
 
-    private func advanceAll(_ text: NSString, width: CGFloat, measured: inout Int) -> EditorSyntax.TableLayout? {
-        var layout = EditorSyntax.TableLayout()
+    private func advanceAll(_ text: NSString, width: CGFloat) -> (layout: EditorSyntax.TableLayout, measured: Int)? {
+        var layout = EditorSyntax.TableLayout(), measured = 0
         var i = 0
         while i < text.length {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
-            guard layout.advance(text, line, active: false, width: width, pad: 12, measure: { cell, _ in
+            guard layout.advance(text, line, active: false, on: EditorSyntax.TablePage(width: width, pad: 12, margin: 8) { cell, _ in
                 measured += 1
                 return CGFloat(cell.count * 7)
             }) else { return nil }
             i = NSMaxRange(line)
         }
-        return layout
+        return (layout, measured)
     }
 
     func testATableIsMeasuredOncePerPass() throws {
-        var measured = 0
-        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 600, measured: &measured))
+        let (layout, measured) = try XCTUnwrap(advanceAll(table as NSString, width: 600))
         // Three rows with two cells each; the separator row is never measured.
         XCTAssertEqual(measured, 6)
         XCTAssertTrue(layout.last)
@@ -33,21 +32,159 @@ import XCTest
         XCTAssertEqual(try XCTUnwrap(layout.edges.last), 600, accuracy: 0.5)
     }
 
-    func testATableWiderThanThePageHasNoGrid() throws {
-        var measured = 0
-        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60, measured: &measured))
+    /// Every selected block gets its card, the blank lines between them too
+    /// (they once ended the walk, and only the first paragraph was shown).
+    func testSelectedBlocksStepOverBlankLines() {
+        let styler = MacMarkdownStyler()
+        styler.titleFromFirstHeading = false
+        let text = "One.\n\nTwo.\n\n- a\n\t- b\n\nThree.\n" as NSString
+        let blocks = BlockModel.blocks(in: NSRange(location: 0, length: text.length), of: text) { styler.gripBlock(at: $0, in: text) }
+        XCTAssertEqual(blocks.map { text.substring(with: $0) }, ["One.\n", "Two.\n", "- a\n\t- b\n", "Three.\n"])
+    }
+
+    /// A selected block's card sits on its letters, not on the room TextKit
+    /// leaves between lines (the text once hung 7 points low in it).
+    func testASelectedBlocksCardIsCentredOnItsLetters() throws {
+        let styler = MacMarkdownStyler()
+        styler.titleFromFirstHeading = false
+        let view = MacNoteTextView(usingTextLayoutManager: true)
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 600)
+        view.textStorage?.delegate = styler
+        view.string = "Intro.\n\n- one\n- two\n\nLast words.\n"
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let layout = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(layout.textContentManager)
+        layout.ensureLayout(for: layout.documentRange)
+        let text = view.string as NSString
+        let cap = MacAppearance.noteFont(MacMarkdownStyler.bodySize).capHeight
+        for words in ["Intro.", "two", "Last words."] {
+            let block = text.lineRange(for: text.range(of: words))
+            let start = try XCTUnwrap(content.location(content.documentRange.location, offsetBy: block.location))
+            let fragment = try XCTUnwrap(layout.textLayoutFragment(for: start)), row = try XCTUnwrap(fragment.textLineFragments.first)
+            let letters = fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y + row.typographicBounds.minY + row.glyphOrigin.y - cap / 2
+            let card = try XCTUnwrap(view.blockWashFrame(block))
+            XCTAssertEqual(card.midY, letters, accuracy: 1, words)
+        }
+    }
+
+    /// The lines restyled as the caret leaves them count in the cards' place:
+    /// the first card once sat one line too high after ⇧↑ and ⇧↓.
+    func testBlockCardsFollowLinesRestyledAboveThem() throws {
+        let styler = MacMarkdownStyler()
+        styler.titleFromFirstHeading = false
+        let view = MacNoteTextView(usingTextLayoutManager: true)
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 600)
+        view.textStorage?.delegate = styler
+        view.string = "Keep.\n\nOne.\n\nTwo."
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let storage = try XCTUnwrap(view.textStorage), layout = try XCTUnwrap(view.textLayoutManager)
+        let text = view.string as NSString
+        let blocks = ["One.", "Two."].map { text.lineRange(for: text.range(of: $0)) }
+        styler.moveCaret(to: 0, in: storage)
+        layout.ensureLayout(for: layout.documentRange)
+        styler.moveCaret(to: blocks[0].location, in: storage)
+        view.showBlockSelection(blocks)
+        let shown = view.blockWashes
+        layout.ensureLayout(for: layout.documentRange)
+        view.placeBlockCards()
+        XCTAssertEqual(shown.count, 2)
+        for (early, settled) in zip(shown, view.blockWashes) { XCTAssertEqual(early.minY, settled.minY, accuracy: 0.5) }
+    }
+
+    func testATableWithNoRoomForItsColumnsHasNoGrid() throws {
+        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60)).layout
         XCTAssertTrue(layout.edges.isEmpty)
+    }
+
+    /// A7: no grid lines. Only the header row is marked for its surface
+    /// band; body rows are told apart by space alone.
+    func testOnlyATablesHeaderRowIsDrawn() {
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "# T\n\n" + table + "\nEnd.\n")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let text = storage.string as NSString
+        let head = storage.attribute(.macTable, at: text.range(of: "| Name").location, effectiveRange: nil) as? MacTableRow
+        let body = storage.attribute(.macTable, at: text.range(of: "| A |").location, effectiveRange: nil) as? MacTableRow
+        let end = storage.attribute(.macTable, at: text.range(of: "| Longer").location, effectiveRange: nil) as? MacTableRow
+        XCTAssertEqual(head?.first, true)
+        XCTAssertEqual(body?.first, false)
+        XCTAssertEqual(end?.last, true)
     }
 
     func testPlainTextIsNoTable() {
         var layout = EditorSyntax.TableLayout()
         let text = "just a line\n" as NSString
-        XCTAssertFalse(layout.advance(text, NSRange(location: 0, length: text.length), active: false, width: 600, pad: 12) { _, _ in 1 })
+        XCTAssertFalse(layout.advance(text, NSRange(location: 0, length: text.length), active: false, on: EditorSyntax.TablePage(width: 600, pad: 12, margin: 8) { _, _ in 1 }))
     }
 
     func testNoFenceMeansNoFenceScan() {
-        XCTAssertTrue(MacMarkdownStyler.fenceRanges(String(repeating: "plain words\n", count: 200) as NSString, from: 0).isEmpty)
-        XCTAssertEqual(MacMarkdownStyler.fenceRanges("```\ncode\n```\n" as NSString, from: 0).count, 1)
+        XCTAssertTrue(BlockModel.fences(in: String(repeating: "plain words\n", count: 200) as NSString, after: nil).isEmpty)
+        XCTAssertEqual(BlockModel.fences(in: "```\ncode\n```\n" as NSString, after: nil).count, 1)
+    }
+
+    /// Rows look like a table while they are one, whatever the edit: every
+    /// single deletion in two notes, put back after (random keys, seed 5448289).
+    func testRowsAreDrawnAsATableOnlyWhileTheyAreOne() {
+        func rows(_ storage: NSTextStorage) -> [String] {
+            let text = storage.string as NSString
+            var rows: [String] = [], at = 0
+            while at < text.length {
+                let line = text.lineRange(for: NSRange(location: at, length: 0))
+                let row = storage.attribute(.macTable, at: line.location, effectiveRange: nil) as? MacTableRow
+                rows.append(row.map { "first \($0.first) last \($0.last)" } ?? "words")
+                at = NSMaxRange(line)
+            }
+            return rows
+        }
+        func styled(_ note: String) -> NSTextStorage {
+            let styler = MacMarkdownStyler(), storage = NSTextStorage()
+            storage.delegate = styler
+            storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note)
+            // The delegate is weak, and each storage keeps its own styler.
+            objc_setAssociatedObject(storage, "styler", styler, .OBJC_ASSOCIATION_RETAIN)
+            return storage
+        }
+        for note in ["a\n\n|b|c|\n|-|-|\n|1|2|\n| | |", "|b|\n|-|\n|1|\n\nd"] {
+            let length = (note as NSString).length
+            // A newline pasted or put back in a row leaves two lines.
+            for start in 0..<length {
+                let storage = styled(note)
+                storage.replaceCharacters(in: NSRange(location: start, length: 0), with: "\n")
+                XCTAssertEqual(rows(storage), rows(styled(storage.string)), "\(note.debugDescription), a newline at \(start)")
+            }
+            for start in 0..<length {
+                for end in (start + 1)...length {
+                    let storage = styled(note), gone = NSRange(location: start, length: end - start), words = (note as NSString).substring(with: gone)
+                    storage.replaceCharacters(in: gone, with: "")
+                    XCTAssertEqual(rows(storage), rows(styled(storage.string)), "\(note.debugDescription) without \(gone)")
+                    storage.replaceCharacters(in: NSRange(location: start, length: 0), with: words)
+                    XCTAssertEqual(rows(storage), rows(styled(note)), "\(note.debugDescription), \(gone) put back")
+                }
+            }
+        }
+    }
+
+    /// An edit that takes a code block's mark away leaves no code behind it,
+    /// whatever lines it touched: every single deletion in a note with two
+    /// blocks, and the whole note replaced.
+    func testCodeEndsWithItsMarks() {
+        let notes = ["a\n\n```\nx\n```\nb\n\n~~~\ny\n~~~\nc", "```\nx\n```", "a\n```\nx\n\nb"]
+        for note in notes {
+            let length = (note as NSString).length
+            for start in 0..<length {
+                for end in (start + 1)...length {
+                    for typed in ["", "words\n"] {
+                        let styler = MacMarkdownStyler(), storage = NSTextStorage()
+                        storage.delegate = styler
+                        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note)
+                        storage.replaceCharacters(in: NSRange(location: start, length: end - start), with: typed)
+                        XCTAssertEqual(styler.fences, BlockModel.fences(in: storage.string as NSString, after: nil),
+                                       "\(note.debugDescription), \(start)..<\(end) became \(typed.debugDescription)")
+                    }
+                }
+            }
+        }
     }
 
     /// A long note's last line, a heading far past the first slice.

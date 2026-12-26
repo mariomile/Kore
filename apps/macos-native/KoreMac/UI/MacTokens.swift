@@ -9,7 +9,7 @@ import SwiftUI
 enum MacTokens {
     // MARK: Colours
 
-    enum Ink { case surface, surfaceApp, surfaceHover, surfaceActive, text, textSecondary, textMuted, accent, accentFill, accentSoft, accentSoftText, textOnAccent }
+    enum Ink { case surface, surfaceApp, surfaceHover, surfaceActive, text, textSecondary, textMuted, accent, accentFill, accentSoft, accentSoftText, accentMark, linkUnderline, textOnAccent }
 
     private static func c(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
         NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
@@ -32,9 +32,33 @@ enum MacTokens {
 
     /// A colour that follows the window's light or dark appearance.
     static func ns(_ ink: Ink) -> NSColor {
-        NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return KoreAccent.ink(ink, accent: MacAppearance.accent, dark: isDark) ?? MacAppearance.schemeInks?[ink] ?? (isDark ? dark : light)[ink]!
+        NSColor(name: nil) { resolved(ink, $0) }
+    }
+
+    private static func resolved(_ ink: Ink, _ appearance: NSAppearance) -> NSColor {
+        resolve(ink, scheme: MacAppearance.schemeInks, dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+    }
+
+    /// `ink` in a colour scheme with the accent in use. The grey accent is the
+    /// scheme's own text (colors.css `data-accent='gray'`), but in Space, which
+    /// brings its purple. `accentMark` is a quiet line in the accent: grey when
+    /// the accent is, else the accent itself. `linkUnderline` is the line under
+    /// a link in running text: only a grey accent needs one, a hue says it by
+    /// itself. Clear, not absent, so a new accent shows without styling again.
+    private static func resolve(_ ink: Ink, scheme: [Ink: NSColor]?, dark isDark: Bool) -> NSColor {
+        func own(_ ink: Ink) -> NSColor { scheme?[ink] ?? (isDark ? dark : light)[ink]! }
+        let accent = MacAppearance.accent
+        guard accent == .gray, scheme?[.accent] == nil else {
+            if ink == .linkUnderline { return .clear }
+            let ink = ink == .accentMark ? .accent : ink
+            return KoreAccent.ink(ink, accent: accent, dark: isDark) ?? own(ink)
+        }
+        return switch ink {
+        case .accent, .accentFill, .accentSoftText: own(.text)
+        case .accentSoft: own(.text).withAlphaComponent(isDark ? 0.17 : 0.13)
+        case .accentMark, .linkUnderline: AccentMix.mix(own(.textMuted), toward: own(.text), isDark ? 0.19 : 0.12)
+        case .textOnAccent: isDark ? own(.surfaceApp) : .white
+        default: own(ink)
         }
     }
 
@@ -44,11 +68,16 @@ enum MacTokens {
     /// Settings' scheme previews paint each theme in its own colours.
     static func ink(_ ink: Ink, theme: KoreTheme, dark: Bool) -> Color {
         _ = MacInks.shared.version  // a new accent repaints the previews too
-        return Color(nsColor: KoreAccent.ink(ink, accent: MacAppearance.accent, dark: dark) ?? theme.inks?[ink] ?? (dark ? Self.dark : light)[ink]!)
+        return Color(nsColor: resolve(ink, scheme: theme.inks, dark: dark))
     }
 
     /// `--scrim`: black in every theme; its strength is an opacity step.
     static let scrim = Color.black
+    /// The ground a What's new picture stands on; scripts/whats-new.py draws
+    /// the same one into the picture (`STAGE`).
+    static let stage = Color(nsColor: dynamic(c(0xE8E8EB), c(0x27272D)))
+    /// Words and icons over a scrim or a picture.
+    static let onScrim = Color.white
     static var surface: Color { MacInks.shared.tone(.surface) }
     static var surfaceApp: Color { MacInks.shared.tone(.surfaceApp) }
     static var surfaceHover: Color { MacInks.shared.tone(.surfaceHover) }
@@ -60,7 +89,27 @@ enum MacTokens {
     static var accentFill: Color { MacInks.shared.tone(.accentFill) }
     static var accentSoft: Color { MacInks.shared.tone(.accentSoft) }
     static var accentSoftText: Color { MacInks.shared.tone(.accentSoftText) }
+    static var accentMark: Color { MacInks.shared.tone(.accentMark) }
     static var textOnAccent: Color { MacInks.shared.tone(.textOnAccent) }
+
+    /// A grey accent is in use, for views that then add a quiet mark.
+    @MainActor static var isNeutral: Bool {
+        _ = MacInks.shared.version
+        return MacAppearance.isNeutral
+    }
+    /// The line under a link's words, for the editor and for SwiftUI's text.
+    static let linkUnderlineNS = ns(.linkUnderline)
+    static var linkLine: Text.LineStyle { Text.LineStyle(pattern: .solid, color: MacInks.shared.tone(.linkUnderline)) }
+    /// A bare address is underlined under a hue too, in its wash.
+    static let addressUnderlineNS = NSColor(name: nil) { appearance in
+        resolved(MacAppearance.isNeutral ? .accentMark : .accentSoft, appearance)
+    }
+    /// A tag's pill: with a grey accent the resting fill, or it would read as
+    /// a filter that is on.
+    @MainActor static var tagFill: Color { isNeutral ? surfaceActive : accentSoft }
+    static let tagFillNS = NSColor(name: nil) { appearance in
+        resolved(MacAppearance.isNeutral ? .surfaceActive : .accentSoft, appearance)
+    }
 
     /// `--destructive`, `--warning`, `--success`.
     static let destructive = Color(nsColor: dynamic(c(0xC42020), c(0xF87171)))
@@ -84,12 +133,25 @@ enum MacTokens {
     /// A chip's fill (`--text` at 7%).
     static let chipNS = NSColor(name: nil) { ($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)[.text]!.withAlphaComponent(0.07) }
     static let chip = Color(nsColor: chipNS)
-    /// `--border`: only a table's gridlines draw it; lists separate with space.
+    /// `--border`: a table's gridlines and the lines between Flat's panes; lists separate with space.
     static let borderNS = NSColor(name: nil) { a in
         let isDark = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         return (isDark ? dark : light)[.text]!.withAlphaComponent(isDark ? 0.08 : 0.07)
     }
     static let border = Color(nsColor: borderNS)
+    /// `--rule`: a `---` line's hairline, the theme's ink at 16%.
+    static let ruleNS = NSColor(name: nil) { ($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)[.text]!.withAlphaComponent(0.16) }
+    /// `--border-strong`: the outline rail's dashes away from the section being read.
+    static let borderStrongNS = NSColor(name: nil) { a in
+        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(0xFFFFFF, 0.14) : c(0x121317, 0.13)
+    }
+    static let borderStrong = Color(nsColor: borderStrongNS)
+
+    /// Find's matches in a note, and the one it is on with its letters'
+    /// ink (Meowdown's `--meowdown-find-match`, `-active`).
+    static let foundNS = dynamic(c(0xF1E09B, 0.55), c(0x81712D, 0.45))
+    static let foundActiveNS = dynamic(c(0xFFC84B), c(0xC58D04))
+    static let onFoundNS = c(0x17181C)
 
     /// The folder card's inks (colors.css `--folder-*`): the surface mixed
     /// toward the text, the light block darkening toward the back and the
@@ -142,17 +204,25 @@ enum MacTokens {
         fontLock.lock(); swiftFonts.removeAll(); fontLock.unlock()
     }
 
-    static func interItalic(_ size: CGFloat) -> NSFont {
-        NSFont(name: "InterVariableItalic-TextItalic", size: size)
+    /// Regular, or semibold for italic words inside bold ones.
+    static func interItalic(_ size: CGFloat, heavy: Bool = false) -> NSFont {
+        NSFont(name: heavy ? "InterVariableItalic-TextSemiBoldItalic" : "InterVariableItalic-TextItalic", size: size)
             ?? NSFontManager.shared.convert(.systemFont(ofSize: size), toHaveTrait: .italicFontMask)
     }
 
     static func mono(_ size: CGFloat) -> NSFont { .monospacedSystemFont(ofSize: size, weight: .regular) }
 
+    /// Settings > Appearance > Text size > Interface steps every cut.
+    static func scaled(_ size: CGFloat) -> CGFloat {
+        (size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)
+    }
+
+    /// The cut `font(_:_:)` draws, to measure its words before they show.
+    static func scaledInter(_ size: CGFloat, _ weight: Weight = .regular) -> NSFont { inter(scaled(size), weight) }
+
     /// SwiftUI's view of the same cuts.
     static func font(_ size: CGFloat, _ weight: Weight = .regular) -> Font {
-        // Settings > Appearance > Text size > Interface steps every cut.
-        let size = (size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)
+        let size = scaled(size)
         let key = FontKey(size: size, weight: weight)
         fontLock.lock()
         if let cached = swiftFonts[key] { fontLock.unlock(); return cached }
@@ -248,6 +318,8 @@ enum MacTokens {
     /// which the tab strip shares with the traffic lights.
     static let sidebarWidth: CGFloat = 260
     static let titleBar: CGFloat = 44
+    /// A page's own top line, its title and tools.
+    static let pageBar: CGFloat = 56
     /// Where chrome starts after the traffic lights (`pl-21`).
     static let trafficLightClearance: CGFloat = 84
 
@@ -271,13 +343,50 @@ extension MacTokens.Weight {
 struct KoreIcon: View {
     let name: String
     var size: CGFloat = MacTokens.sidebarIcon
+    /// Its name for VoiceOver, for an icon that is a menu's whole label: a
+    /// menu whose label says nothing is left out of what VoiceOver reads.
+    var spoken: String?
+    /// The scale of the screen this icon is on, which follows its window:
+    /// NSScreen.main is the key window's, so icons went soft on a Retina
+    /// screen beside an external one.
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
-        Image(Self.asset(name, size: size))
+        icon
             .renderingMode(.template)
             .resizable()
             .frame(width: size, height: size)
-            .accessibilityHidden(true)
+            .accessibilityHidden(spoken == nil)
+            .accessibilityLabel(spoken ?? "")
+    }
+
+    /// A bitmap made once per name, size and scale: a vector asset is drawn again
+    /// through CoreSVG for every new Image, and a page with many icons spent
+    /// most of its first frame there (the tasks page in the bench).
+    private var icon: Image {
+        if let made = Self.raster(name, size: size, scale: scale) {
+            return Image(decorative: made, scale: scale)
+        }
+        return Image(Self.asset(name, size: size))
+    }
+
+    @MainActor private static var rasters: [String: CGImage] = [:]
+
+    @MainActor static func raster(_ name: String, size: CGFloat, scale: CGFloat) -> CGImage? {
+        let key = "\(name) \(size) \(scale)"
+        if let known = rasters[key] { return known }
+        guard let vector = NSImage(named: asset(name, size: size)),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let pixels = Int((size * scale).rounded(.up))
+        guard let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        vector.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
+        NSGraphicsContext.restoreGraphicsState()
+        let made = context.makeImage()
+        rasters[key] = made
+        return made
     }
 
     /// The variant whose grid stroke draws near 1.33 pt at `size` (the Mac's
@@ -290,7 +399,12 @@ struct KoreIcon: View {
 extension NSImage {
     /// A Kore icon for AppKit drawing, `size` points square, tinted `color`.
     static func kore(_ name: String, size: CGFloat, color: NSColor) -> NSImage? {
-        guard let vector = NSImage(named: KoreIcon.asset(name, size: size)) else { return nil }
+        tinted(KoreIcon.asset(name, size: size), size: size, color: color)
+    }
+
+    /// The one-colour image `asset`, `size` points square, in `color`.
+    static func tinted(_ asset: String, size: CGFloat, color: NSColor) -> NSImage? {
+        guard let vector = NSImage(named: asset) else { return nil }
         let box = NSSize(width: size, height: size)
         return NSImage(size: box, flipped: false) { rect in
             vector.draw(in: rect)
@@ -315,18 +429,24 @@ struct RowPill: View {
     }
 }
 
-/// A collection page's header title: headline, then the count in meta
-/// muted on the same line (§9: "Notes 18 notes", "Tasks 5 open").
+/// A collection page's header title: headline, then the count in meta,
+/// quiet on the same line (§9: "Notes 18 notes", "Tasks 5 open").
 struct PageTitle: View {
     let title: String
     var count: String? = nil
-    init(_ title: String, count: String? = nil) { self.title = title; self.count = count }
+    /// The title is a file's own name, of any length: it shortens in the middle.
+    var shortens = false
+    init(_ title: String, count: String? = nil, shortens: Bool = false) {
+        self.title = title; self.count = count; self.shortens = shortens
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-            // The title never gives way; the count does, first.
-            Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text).fixedSize()
-            if let count { Text(count).font(MacTokens.control).foregroundStyle(MacTokens.textMuted).monospacedDigit().layoutPriority(-1) }
+            // The count gives way first.
+            Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                .truncationMode(.middle)
+                .fixedSize(horizontal: !shortens, vertical: true)
+            if let count { Text(count).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().layoutPriority(-1) }
         }
         .lineLimit(1)
     }
@@ -387,7 +507,7 @@ extension View {
     /// lines up with the words however many lines they wrap to. Without it
     /// a glyph's bottom sits on the baseline and it rides high.
     func onFirstTextLine(_ textSize: CGFloat) -> some View {
-        let cap = MacTokens.inter((textSize * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)).capHeight
+        let cap = MacTokens.scaledInter(textSize).capHeight
         return alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + cap / 2 }
     }
 }

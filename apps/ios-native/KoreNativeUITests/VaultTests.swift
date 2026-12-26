@@ -67,7 +67,7 @@ final class VaultTests: XCTestCase {
     /// The Vault page, through the card on Settings.
     private func openVaultPage() {
         openSettings()
-        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS ' · '")).firstMatch
+        let card = app.buttons["vault-card"].firstMatch
         wait(card, "the vault card")
         card.tap()
         wait(app.navigationBars["Vault"], "the Vault page")

@@ -30,6 +30,9 @@ final class EditorHarness {
         try? text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
         vault = Vault(root: root)
         self.path = path
+        // Folds are kept by path between launches: one left by another test
+        // has every key style this whole note again.
+        FoldMemory.write([], for: path)
         if let spot { IntentInbox.shared.anchor = NoteAnchor(path: path, spot: spot) }
         let editor = NoteEditor(path: path, vault: vault, folder: page ? "notes" : nil, backlinks: page ? [] : nil, chrome: chrome, resolve: resolve, onSaved: { _, _ in })
         let host = UIHostingController(rootView: editor)
@@ -115,6 +118,16 @@ final class EditorHarness {
 
     // MARK: Acting as the keyboard does
 
+    /// The keyboard on screen asks the delegate, lets the run loop turn, then
+    /// writes; one with real keys does both in one pass.
+    var isOnScreen = false
+
+    private func asks(_ range: NSRange, _ string: String) -> Bool {
+        let isLeft = coordinator.textView(view, shouldChangeTextIn: range, replacementText: string)
+        if isOnScreen { Self.spin(0) }
+        return isLeft
+    }
+
     /// The keyboard asks the delegate before each key (programmatic
     /// insertText does not), and inserts only when it agrees.
     func type(_ string: String) {
@@ -122,7 +135,7 @@ final class EditorHarness {
     }
 
     func key(_ s: String) {
-        if coordinator.textView(view, shouldChangeTextIn: view.selectedRange, replacementText: s) {
+        if asks(view.selectedRange, s) {
             view.insertText(s)
         }
         Self.spin(0)
@@ -135,7 +148,7 @@ final class EditorHarness {
         let caret = view.selectedRange.location
         let start = (text as NSString).rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards, range: NSRange(location: 0, length: caret))
         let from = start.location == NSNotFound ? 0 : NSMaxRange(start), range = NSRange(location: from, length: caret - from)
-        if coordinator.textView(view, shouldChangeTextIn: range, replacementText: word),
+        if asks(range, word),
            let first = view.position(from: view.beginningOfDocument, offset: from), let last = view.position(from: first, offset: range.length),
            let place = view.textRange(from: first, to: last) {
             view.replace(place, withText: word)
@@ -151,7 +164,7 @@ final class EditorHarness {
                 let ns = text as NSString
                 range = ns.rangeOfComposedCharacterSequence(at: range.location - 1)
             }
-            if coordinator.textView(view, shouldChangeTextIn: range, replacementText: "") {
+            if asks(range, "") {
                 view.deleteBackward()
             }
             Self.spin(0)
@@ -276,6 +289,14 @@ final class EditorHarness {
         guard caret.location != NSNotFound else { return (marked, NSRange(location: s.length, length: 0)) }
         s.deleteCharacters(in: caret)
         return (s as String, NSRange(location: caret.location, length: 0))
+    }
+
+    /// Waits until every line of the note has its style and its height.
+    func fill(file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(30)
+        while view.fill?.isFull == false, Date() < deadline { Self.spin(0.02) }
+        XCTAssertEqual(view.fill?.isFull, true, "the note filled in", file: file, line: line)
+        view.layoutIfNeeded()
     }
 
     static func spin(_ seconds: TimeInterval) {

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Uploads Kore Native to TestFlight (internal testing, app.kore.native.proto).
 #
 #   apps/ios-native/scripts/testflight.sh 0.2.0

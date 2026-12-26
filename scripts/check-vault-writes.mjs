@@ -24,6 +24,7 @@ const ALONE = new Map([
   ['apps/ios-native/KoreNative/Vault/VaultLayout.swift', 'makes a file under a free name'],
   ['apps/ios-native/KoreNative/Vault/TemplateFiles.swift', 'makes a file under a free name'],
   ['apps/ios-native/KoreNative/Perf/StoreBench.swift', 'a bench'],
+  ['apps/macos-native/KoreMac/App/Bench.swift', 'a bench'],
   ['apps/macos-native/KoreMac/App/Snapshot.swift', 'a bench'],
   ['apps/macos-native/KoreMac/App/Bench.swift', 'a bench: writes as another device would'],
   ['apps/macos-native/KoreMac/UI/CanvasPages.swift', 'makes a file under a free name'],

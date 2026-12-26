@@ -2,7 +2,9 @@ import AppKit
 import SwiftUI
 
 /// Craft's ‹ period › pill (period-pill.tsx): the chevrons step to the next
-/// period, the label jumps back to the current one (muted when already there).
+/// period, the label jumps back to the current one (quiet when already there).
+/// The label keeps its width from one period to the next, so a second click
+/// on a chevron lands on the chevron.
 struct PeriodPill: View {
     let label: String
     let labelHelp: String
@@ -22,6 +24,7 @@ struct PeriodPill: View {
                     .font(MacTokens.control)
                     .foregroundStyle(labelDisabled ? MacTokens.textSecondary : MacTokens.text)
                     .padding(.horizontal, MacTokens.space3)
+                    .frame(minWidth: 92)
                     .frame(height: MacTokens.rowSingle)
                     .background(Capsule().fill(MacTokens.surfaceHover))
             }
@@ -35,7 +38,7 @@ struct PeriodPill: View {
     private func chevron(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             KoreIcon(name: icon, size: 14)
-                .foregroundStyle(MacTokens.textMuted)
+                .foregroundStyle(MacTokens.textSecondary)
                 .frame(width: 26, height: 26)
                 .contentShape(Circle())
         }
@@ -44,65 +47,95 @@ struct PeriodPill: View {
     }
 }
 
-/// The subject of a weekly note (week-header.tsx): `Week 47` display-sized
-/// over its dates, the period pill, then the week's seven days as quiet
-/// cards (a dot marks a day with a note, today is tinted). The days are drawn
-/// from the week, never written into the file.
-struct MacWeekHeader: View {
+/// A page's own controls on its top line, left of the pane's split and •••:
+/// the day's, the week's and the month's pill all stand in this one place.
+struct CornerLine<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.pageVisibility) private var visibility
+
+    var body: some View {
+        content
+            .frame(height: MacTokens.titleBar)
+            .padding(.trailing, visibility.split ? MacTokens.space5 : PaneCorner.room)
+    }
+}
+
+/// ‹ This week › over a weekly note, where the day keeps its own pill.
+struct WeekPill: View {
     let week: IsoWeek
     @Environment(MacSession.self) private var session
-    @Environment(VaultStore.self) private var store
 
     var body: some View {
         let thisWeek = IsoWeek(date: .now)
-        VStack(alignment: .leading, spacing: MacTokens.space4) {
-            VStack(alignment: .leading, spacing: MacTokens.space4) {
-                HStack(alignment: .top, spacing: MacTokens.space3) {
-                    VStack(alignment: .leading, spacing: MacTokens.space1) {
-                        Text(week.title)
-                            .font(MacTokens.font(MacTokens.textSubject, .bold))
-                            .kerning(-0.02 * MacTokens.textSubject)
-                            .foregroundStyle(MacTokens.text)
-                        Text(week.range).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
-                    }
-                    Spacer(minLength: MacTokens.space3)
-                    PeriodPill(label: "This week", labelHelp: "Jump to this week", labelDisabled: thisWeek == week,
-                               onLabel: { session.go(.note(thisWeek.path)) },
-                               previousHelp: "Previous week", nextHelp: "Next week",
-                               onPrevious: { session.go(.note(week.adding(weeks: -1).path)) },
-                               onNext: { session.go(.note(week.adding(weeks: 1).path)) })
-                        .padding(.top, MacTokens.space1)
-                }
-                Rectangle().fill(MacTokens.border).frame(height: 1)
-            }
-            HStack(spacing: 6) {
-                ForEach(week.days, id: \.self) { day in dayCard(day) }
-            }
+        CornerLine {
+            PeriodPill(label: "This week", labelHelp: "Jump to this week", labelDisabled: thisWeek == week,
+                       onLabel: { session.go(.note(thisWeek.path)) },
+                       previousHelp: "Previous week", nextHelp: "Next week",
+                       onPrevious: { session.go(.note(week.adding(weeks: -1).path)) },
+                       onNext: { session.go(.note(week.adding(weeks: 1).path)) })
         }
-        .padding(.top, MacTokens.space4)
+    }
+}
+
+/// The subject of a weekly note (week-header.tsx): `Week 47` over its dates,
+/// then the week's seven days as the iPhone's strip (a dot marks a day with
+/// a note, today is the filled circle). The days are drawn from the week,
+/// never written into the file.
+struct MacWeekHeader: View {
+    let week: IsoWeek
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space6) {
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                Text(week.title)
+                    .font(MacTokens.title)
+                    .kerning(-0.02 * MacTokens.textSubject)
+                    .foregroundStyle(MacTokens.text)
+                Text(week.range).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
+            }
+            HStack(spacing: MacTokens.space1) {
+                ForEach(week.days, id: \.self) { WeekDay(day: $0) }
+            }
+            // The first and last day's hover reaches past the text's edges,
+            // as a list row's does.
+            .padding(.horizontal, -MacTokens.space2)
+        }
+        .padding(.top, MacTokens.space2)
         .padding(.bottom, MacTokens.space4)
     }
+}
 
-    private func dayCard(_ day: Date) -> some View {
+/// One day of the week's strip: a click opens it.
+private struct WeekDay: View {
+    let day: Date
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var hovering = false
+
+    var body: some View {
         let isToday = Calendar.current.isDateInToday(day)
         let hasNote = store.exists(store.daily.path(for: day))
-        return Button { session.go(isToday ? .today : .day(day)) } label: {
-            VStack(spacing: 2) {
+        Button { session.go(isToday ? .today : .day(day)) } label: {
+            VStack(spacing: MacTokens.space1) {
                 Text(day.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "en_US"))))
-                    .font(MacTokens.font(MacTokens.text2xs, .medium))
-                    .foregroundStyle(isToday ? MacTokens.accentSoftText : MacTokens.textMuted)
+                    .font(MacTokens.meta)
+                    .foregroundStyle(MacTokens.textSecondary)
                 Text("\(Calendar.current.component(.day, from: day))")
-                    .font(MacTokens.font(MacTokens.textBase, .semibold)).monospacedDigit()
-                    .foregroundStyle(isToday ? MacTokens.accentSoftText : MacTokens.text)
-                Circle().fill(hasNote ? (isToday ? MacTokens.accent : MacTokens.textMuted) : .clear).frame(width: 4, height: 4)
+                    .font(MacTokens.font(MacTokens.textBase, isToday ? .semibold : .regular)).monospacedDigit()
+                    .foregroundStyle(isToday ? MacTokens.textOnAccent : MacTokens.text)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(isToday ? MacTokens.accentFill : .clear))
+                Circle().fill(hasNote ? MacTokens.textMuted : .clear).frame(width: 4, height: 4)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, MacTokens.space2)
+            .padding(.vertical, 6)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
-                .fill(isToday ? MacTokens.accentSoft : MacTokens.surfaceHover))
+                .fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .onPointer { hovering = $0 }
+        .accessibilityIdentifier(isToday ? "week.today" : "week.day")
         .help(day.formatted(.dateTime.weekday(.wide).month(.wide).day()) + (hasNote ? ", has daily note" : ""))
     }
 }
@@ -162,65 +195,77 @@ struct MonthZoom: View {
         let inMonth = digests.values.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }
         let thisMonth = calendar.isDate(month, equalTo: .now, toGranularity: .month)
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "en_US"))))
-                    .font(MacTokens.font(30, .bold))
-                    .kerning(-0.6)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .foregroundStyle(MacTokens.text)
-                Spacer()
-                PeriodPill(label: thisMonth ? "This month" : month.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "en_US"))),
-                           labelHelp: "Jump to this month", labelDisabled: thisMonth,
-                           onLabel: { month = calendar.dateInterval(of: .month, for: .now)?.start ?? month; digests = Self.cache[month] ?? [:] },
-                           previousHelp: "Previous month", nextHelp: "Next month",
-                           onPrevious: { step(-1) }, onNext: { step(1) })
-            }
-            .padding(.bottom, MacTokens.space5)
-            HStack(spacing: MacTokens.space2) {
-                ForEach(weekdays, id: \.self) { weekday in
-                    Text(weekday).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textMuted)
-                        .lineLimit(1).fixedSize()
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, MacTokens.space2)
+            CornerLine {
+                HStack(spacing: MacTokens.space3) {
+                    Text(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "en_US"))))
+                        .font(MacTokens.title)
+                        .kerning(-0.02 * MacTokens.textSubject)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .foregroundStyle(MacTokens.text)
+                    Spacer(minLength: 0)
+                    PeriodPill(label: thisMonth ? "This month" : month.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "en_US"))),
+                               labelHelp: "Jump to this month", labelDisabled: thisMonth,
+                               onLabel: { month = calendar.dateInterval(of: .month, for: .now)?.start ?? month; digests = Self.cache[month] ?? [:] },
+                               previousHelp: "Previous month", nextHelp: "Next month",
+                               onPrevious: { step(-1) }, onNext: { step(1) })
+                        .layoutPriority(1)
                 }
             }
-            .padding(.bottom, MacTokens.space2)
-            // Six plain rows that share the height: no lazy grid to measure
-            // while the month zooms in.
-            VStack(spacing: MacTokens.space2) {
-                ForEach(weeks, id: \.first) { week in
-                    HStack(spacing: MacTokens.space2) {
-                        ForEach(week, id: \.self) { day in
-                            tile(day).frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
-                        }
-                    }
-                }
-            }
-            .frame(maxHeight: .infinity)
-            .onGeometryChange(for: Bool.self) { ($0.size.width - 6 * MacTokens.space2) / 7 >= DayTile.roomyWidth } action: { roomy = $0 }
-            HStack(alignment: .bottom, spacing: MacTokens.space6) {
-                stat(inMonth.filter { !$0.preview.isEmpty }.count, "days written")
-                stat(inMonth.reduce(0) { $0 + $1.tasksDone }, "tasks done")
-                stat(inMonth.reduce(0) { $0 + $1.notesMade }, "notes made")
-                Spacer(minLength: MacTokens.space4)
+            .padding(.leading, MacTokens.pageGutter)
+            .padding(.bottom, MacTokens.space3)
+            grid(weeks)
+                .padding(.horizontal, MacTokens.pageGutter)
+            HStack(spacing: MacTokens.space6) {
+                Text(inMonth.monthSentence).lineLimit(1).layoutPriority(1)
+                Spacer(minLength: 0)
                 // The hint only where it fits on one line; never a ragged column.
                 ViewThatFits(in: .horizontal) {
-                    Text("Pinch open on a day to read it · Esc back to the day").fixedSize()
-                    Text("Esc back to the day").fixedSize()
+                    Text("Click or pinch open a day to read it, Esc to go back").fixedSize()
+                    Text("Esc to go back").fixedSize()
                     Color.clear.frame(width: 0, height: 0)
                 }
-                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             }
+            .font(MacTokens.meta)
+            .monospacedDigit()
+            .foregroundStyle(MacTokens.textSecondary)
             .padding(.top, MacTokens.space4)
+            .padding(.horizontal, MacTokens.pageGutter)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, MacTokens.space8)
-        .padding(.top, MacTokens.space6)
         .padding(.bottom, MacTokens.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(MacTokens.surface)
         .background(Pinch { opened in if opened { close() } })
         .onExitCommand(perform: close)
         .task(id: month) { await load() }
+    }
+
+    private func grid(_ weeks: [[Date]]) -> some View {
+        VStack(spacing: MacTokens.space2) {
+            HStack(spacing: MacTokens.space2) {
+                ForEach(weekdays, id: \.self) { weekday in
+                    Text(weekday).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+                        .lineLimit(1).fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, MacTokens.space2)
+                }
+            }
+            // Six plain rows that share the height: no lazy grid to measure
+            // while the month zooms in.
+            VStack(spacing: MacTokens.space2) {
+                ForEach(weeks, id: \.first) { week in
+                    HStack(spacing: MacTokens.space2) {
+                        ForEach(week, id: \.self) { day in
+                            tile(day, previewLines: weeks.count > 5 ? 1 : 2)
+                                .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: .infinity)
+            // A block carried from the note beside: each day takes it.
+            .overlay { if MacDayDrop.shared.active { DayCatcher(weeks: weeks) } }
+            .onGeometryChange(for: Bool.self) { ($0.size.width - 6 * MacTokens.space2) / 7 >= DayTile.roomyWidth } action: { roomy = $0 }
+        }
     }
 
     private var weekdays: [String] {
@@ -234,20 +279,13 @@ struct MonthZoom: View {
         digests = Self.cache[month] ?? [:]
     }
 
-    private func tile(_ day: Date) -> some View {
-        DayTile(day: day, digest: digests[day], roomy: roomy,
+    private func tile(_ day: Date, previewLines: Int) -> some View {
+        DayTile(day: day, digest: digests[day], roomy: roomy, previewLines: previewLines,
                 inMonth: Calendar.current.isDate(day, equalTo: month, toGranularity: .month),
-                isOrigin: Calendar.current.isDate(day, inSameDayAs: origin)) {
-            session.go(Calendar.current.isDateInToday(day) ? .today : .day(day))
+                isOrigin: Calendar.current.isDate(day, inSameDayAs: origin),
+                hot: MacDayDrop.shared.hover == day && MacDayDrop.shared.takes(day)) {
+            session.go(.on(day))
             close()
-        }
-    }
-
-    private func stat(_ value: Int, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("\(value)").font(MacTokens.font(MacTokens.text2xl, .bold)).monospacedDigit().foregroundStyle(MacTokens.text)
-            Text(label).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                .lineLimit(1).fixedSize()
         }
     }
 
@@ -278,15 +316,22 @@ private struct DayTile: View {
         return f
     }()
 
+    /// Today is the week strip's filled circle, the same on every calendar.
     private func dayLabel(withMonth: Bool, number: Int, isToday: Bool) -> some View {
-        HStack(spacing: 4) {
-            Text("\(number)").font(MacTokens.font(MacTokens.textSm, .semibold)).monospacedDigit()
-                .foregroundStyle(isToday ? MacTokens.accent : MacTokens.text)
+        HStack(spacing: MacTokens.space1) {
+            Text("\(number)")
+                .font(MacTokens.font(MacTokens.textXs, isToday ? .semibold : .regular)).monospacedDigit()
+                .foregroundStyle(isToday ? MacTokens.textOnAccent : inMonth ? MacTokens.text : MacTokens.textMuted)
                 .fixedSize()
+                .frame(minWidth: isToday ? 24 : nil, minHeight: 24)
+                .background(Circle().fill(isToday ? MacTokens.accentFill : .clear))
+                // The circle hangs a little outside, so its number stays
+                // over the words like every other day's.
+                .padding(.leading, isToday ? -MacTokens.space1 : 0)
             if withMonth {
                 // A narrow tile drops the month name rather than wrap.
                 Text(Self.monthName.string(from: day))
-                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                    .font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
                     .truncationMode(.tail)
             }
         }
@@ -299,8 +344,11 @@ private struct DayTile: View {
     let day: Date
     let digest: DayDigest?
     let roomy: Bool
+    let previewLines: Int
     let inMonth: Bool
     let isOrigin: Bool
+    /// A carried block would land here.
+    let hot: Bool
     let open: () -> Void
     @State private var hovering = false
 
@@ -308,29 +356,34 @@ private struct DayTile: View {
         let calendar = Calendar.current
         let isToday = calendar.isDateInToday(day)
         let number = calendar.component(.day, from: day)
-        let marks = Self.marks(digest)
+        let marks = digest?.marks ?? []
         Button(action: open) {
-            VStack(alignment: .leading, spacing: MacTokens.space1) {
+            VStack(alignment: .leading, spacing: 2) {
                 dayLabel(withMonth: roomy && (number == 1 || !inMonth), number: number, isToday: isToday)
                 if roomy, let preview = digest?.preview, !preview.isEmpty {
-                    Text(preview).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
-                        .lineLimit(marks.isEmpty ? 3 : 2).multilineTextAlignment(.leading)
+                    Text(preview).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+                        .lineLimit(previewLines).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .layoutPriority(-1)
                 }
                 Spacer(minLength: 0)
                 if !marks.isEmpty {
-                    HStack(spacing: roomy ? 10 : 6) {
-                        ForEach(marks, id: \.text) { mark in
-                            HStack(spacing: 4) {
+                    HStack(spacing: roomy ? MacTokens.space2 : 6) {
+                        ForEach(marks, id: \.icon) { mark in
+                            HStack(spacing: MacTokens.space1) {
                                 KoreIcon(name: mark.icon, size: 14)
-                                // Narrow: the count alone ("2"), never "2 d…".
-                                Text(roomy ? mark.text : String(mark.text.prefix { $0.isNumber })).lineLimit(1)
+                                // The word where it stands whole, alone on a
+                                // roomy tile; else the count, never "2 o…".
+                                Text(roomy && marks.count == 1 ? mark.words : "\(mark.count)").lineLimit(1)
                             }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(mark.words)
+                            .help(mark.words)
                         }
                     }
-                    .font(MacTokens.font(MacTokens.textXs))
-                    .foregroundStyle(MacTokens.textMuted)
+                    .font(MacTokens.meta)
+                    .monospacedDigit()
+                    .foregroundStyle(MacTokens.textSecondary)
                     .frame(height: 20)
                     .clipped()
                 }
@@ -339,30 +392,26 @@ private struct DayTile: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
-                .fill(hovering ? MacTokens.surfaceHover : (digest.map { !$0.isEmpty } ?? false) ? MacTokens.surfaceApp : .clear))
-            .overlay {
-                if isToday {
+                .fill(tone).toneFade(hovering))
+            .decoration {
+                if hot {
                     RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.accent, lineWidth: 2)
-                } else if isOrigin {
+                } else if isOrigin, !isToday {
                     RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.text.opacity(0.2), lineWidth: 1)
                 }
             }
-            .opacity(inMonth ? 1 : 0.4)
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .help(Self.longDay.string(from: day))
     }
 
-    static func marks(_ digest: DayDigest?) -> [(icon: String, text: String)] {
-        guard let digest else { return [] }
-        var marks: [(icon: String, text: String)] = []
-        let open = digest.tasksTotal - digest.tasksDone
-        if digest.tasksDone > 0 { marks.append(("CheckCircle", "\(digest.tasksDone) done")) }
-        if digest.tasksDue > 0 { marks.append(("CalendarClock", "\(digest.tasksDue) due")) } else if open > 0 { marks.append(("CalendarClock", "\(open) open")) }
-        if digest.notesMade > 0 { marks.append(("NotePlus", "\(digest.notesMade) \(digest.notesMade == 1 ? "note" : "notes")")) }
-        return marks
+    /// A day with something in it stands on a tone; the pointer goes one step up.
+    private var tone: Color {
+        if hot { return MacTokens.accentSoft }
+        let filled = digest.map { !$0.isEmpty } ?? false
+        return hovering ? (filled ? MacTokens.surfaceActive : MacTokens.surfaceHover) : filled ? MacTokens.surfaceHover : .clear
     }
 }
 

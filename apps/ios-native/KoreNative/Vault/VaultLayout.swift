@@ -111,6 +111,9 @@ extension Vault {
         return reserved.contains(capped) ? capped + "-note" : capped
     }
 
+    /// The most letters a file takes from its note's title.
+    static let longestStem = 100
+
     /// Kore's `titleFileStem`: the title without what a file name or a wiki
     /// link cannot carry.
     static func titleStem(_ title: String) -> String {
@@ -120,7 +123,7 @@ extension Vault {
             .trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"^\.+"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
-        let capped = String(cleaned.prefix(100)).trimmingCharacters(in: .whitespaces)
+        let capped = String(cleaned.prefix(longestStem)).trimmingCharacters(in: .whitespaces)
         if capped.isEmpty { return "Untitled" }
         return reserved.contains(capped.lowercased()) ? capped + " note" : capped
     }

@@ -135,8 +135,8 @@ extension NoteEditor.Coordinator {
         switch action {
         case .slash, .list, .task, .link, .tag, .image: writeUnder(post, in: view); return false
         case .dismiss: return false
-        case .outdent: step(post, in: view) { self.shiftIndent(by: -1, in: view); self.renumber(around: view.selectedRange.location, in: view) }
-        case .indent: step(post, in: view) { self.shiftIndent(by: 1, in: view); self.renumber(around: view.selectedRange.location, in: view) }
+        case .outdent: step(post, in: view) { self.shiftIndent(by: -1, in: view) }
+        case .indent: step(post, in: view) { self.shiftIndent(by: 1, in: view) }
         case .moveUp: step(post, in: view) { self.moveBlock(up: true, in: view) }
         case .moveDown: step(post, in: view) { self.moveBlock(up: false, in: view) }
         case .bold, .italic, .strike, .code, .highlight, .webLink: Haptics.notify(.warning)

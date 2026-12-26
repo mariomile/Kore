@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { withDailyLinks } from './daily-link'
+import { withDailyLinks } from './daily-link-line'
 
 describe('withDailyLinks', () => {
   it('adds new notes under the heading in time order and skips ones already linked', () => {

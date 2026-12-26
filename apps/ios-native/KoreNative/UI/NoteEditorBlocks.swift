@@ -2,11 +2,19 @@ import UIKit
 
 /// Block selection: what the selected blocks can do, and moving them to another note.
 extension NoteEditor.Coordinator: BlockEditing {
-    func blockRange(at location: Int) -> NSRange {
-        guard let view = textView else { return NSRange(location: location, length: 0) }
+    func blockRange(at location: Int) -> NSRange { blockRanges(at: [location])[0] }
+
+    func blockRanges(at locations: [Int]) -> [NSRange] {
+        guard let view = textView else { return locations.map { NSRange(location: $0, length: 0) } }
         let text = view.textStorage.string as NSString
-        guard text.length > 0 else { return NSRange(location: 0, length: 0) }
-        return BlockModel.block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
+        guard text.length > 0 else { return locations.map { _ in NSRange(location: 0, length: 0) } }
+        let fences = self.fences, walks = LazyWalks()
+        return locations.map { BlockModel.block(at: text.lineRange(for: NSRange(location: min($0, text.length - 1), length: 0)), in: text, fences: fences, walks: walks) }
+    }
+
+    var fences: [NSRange] {
+        guard let text = textView.map({ $0.textStorage.string as NSString }) else { return [] }
+        return styler.fences(in: text) ?? BlockModel.fences(in: text)
     }
 
     func wholeBlock(at location: Int) -> NSRange? {

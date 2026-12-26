@@ -13,6 +13,13 @@ extension EditorSession {
         return MacMarkdownStyler.titleLine(text)
     }
 
+    /// The page's name for the breadcrumb's first crumb: a day's date as
+    /// its title reads (`Sun, December 20th, 2026`), else the file's name.
+    private var pageName: String {
+        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        return TaskDates.iso.date(from: stem).map { DatePrefs.dayLabel($0) } ?? stem
+    }
+
     /// ⌘⇧. zooms into the caret's block; ⌘⇧, steps out one level.
     func zoom(in into: Bool) {
         guard let view = textView else { return }
@@ -31,12 +38,17 @@ extension EditorSession {
     }
 
     /// Shows only `range` (nil: the whole note again), with its breadcrumb.
-    func zoom(into range: NSRange?) {
+    /// `focus` puts the keyboard in the note; Find keeps it in its field.
+    func zoom(into range: NSRange?, focus: Bool = true) {
         guard let view = textView, let storage = view.textStorage else { return }
         let clip = view.enclosingScrollView?.contentView
-        if range != nil, styler.zoom == nil { zoomScroll = clip?.bounds.origin.y }
-        let scroll = range == nil ? zoomScroll : 0
-        if range == nil { zoomScroll = nil }
+        if range != nil, styler.zoom == nil {
+            beforeZoom = clip.map { BeforeZoom(place: view.readingPlace, scroll: $0.bounds.minY) }
+        }
+        let left = styler.zoom, back = range == nil ? beforeZoom : nil
+        let line = back?.place.flatMap { view.offset(of: $0, writtenIn: left) }
+        if range == nil { beforeZoom = nil }
+        view.heldPlace = nil
         // The page changes under the eye: a short fade, never a slide of the text.
         if !MacTokens.reduceMotion, let layer = view.enclosingScrollView?.layer {
             let fade = CATransition()
@@ -45,25 +57,38 @@ extension EditorSession {
             layer.add(fade, forKey: "zoom")
         }
         styler.setZoom(range, in: storage)
+        // What is about to be shown can't wait for its slice: until it comes
+        // the lines there are still hidden, and the page too short to go back.
+        styler.styleTail(through: (range?.location ?? line ?? 0) + MacMarkdownStyler.firstChars)
+        MainActor.assumeIsolated { find?.noteChanged() }
         view.zoomBar = range.map { breadcrumb(above: $0, in: storage.string as NSString) }
-        if let range {
-            let caret = view.selectedRange().location
-            if !NSLocationInRange(caret, range) {
-                let line = (storage.string as NSString).lineRange(for: NSRange(location: range.location, length: 0))
-                view.setSelectedRange(NSRange(location: NSMaxRange(MacMarkdownStyler.trimmingNewline(line, storage.string as NSString)), length: 0))
-            }
+        let selection = view.selectedRange()
+        if let range, !NSLocationInRange(selection.location, range) {
+            let line = (storage.string as NSString).lineRange(for: NSRange(location: range.location, length: 0))
+            view.setSelectedRange(NSRange(location: NSMaxRange(MacMarkdownStyler.trimmingNewline(line, storage.string as NSString)), length: 0))
+        } else if selection.length == 0 || styler.pages.contains(where: { NSIntersectionRange($0.block, selection).length > 0 }) {
+            // Stepping out of a page closes it: the caret stands past its card,
+            // and words selected in it are let go, out of sight as they are.
+            placeCaret(NSMaxRange(selection))
         }
         view.placeEmbedsSoon()
-        if let clip, let scroll {
+        if let place = back?.place, let line {
+            view.goBack(to: place, at: line)
+        } else if let clip, let scroll = range == nil ? back?.scroll : 0 {
+            // First as tall as the text, or the scroll is cut short.
+            view.sizeToFit()
             clip.setBoundsOrigin(NSPoint(x: 0, y: scroll))
             view.enclosingScrollView?.reflectScrolledClipView(clip)
         }
-        view.window?.makeFirstResponder(view)
+        if focus { view.window?.makeFirstResponder(view) }
     }
 
     private func breadcrumb(above range: NSRange, in text: NSString) -> NSView {
         let crumbs = BlockZoomPath.crumbs(in: text, above: range.location, titleLine: titleLine(text))
-        let bar = ColumnHost(rootView: ZoomBreadcrumb(labels: crumbs.map(\.label)) { [weak self] index in
+        var labels = crumbs.map(\.label)
+        // A note with no `# ` title (a day) is named by its page: the day, or the file.
+        if titleLine(text) == nil, !labels.isEmpty { labels[0] = pageName }
+        let bar = ColumnHost(rootView: ZoomBreadcrumb(labels: labels) { [weak self] index in
             // Edits inside the zoom move the sections after it: read the crumb afresh.
             guard let self, let view = self.textView, let zoomed = self.styler.zoom else { return }
             let now = view.string as NSString
@@ -108,9 +133,16 @@ extension EditorSession {
             view.zoomBar = breadcrumb(above: range, in: now)
         } else {
             view.zoomBar = nil
-            zoomScroll = nil
+            beforeZoom = nil
         }
     }
+}
+
+/// Where a note was before a zoom: the line being read, or near its top, where
+/// none is held, how far it was scrolled.
+struct BeforeZoom {
+    let place: ReadingPlace?
+    let scroll: CGFloat
 }
 
 /// The way back up from a zoom (block-zoom.css `.kore-zoom-breadcrumb`): the
@@ -172,6 +204,7 @@ private struct ZoomCrumb: View {
         }
         .buttonStyle(.korePlain)
         .help(help)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
+        .accessibilityIdentifier("zoom.crumb")
     }
 }

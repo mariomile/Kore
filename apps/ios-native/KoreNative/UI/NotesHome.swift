@@ -544,7 +544,7 @@ struct FolderTreeView: View {
         }
         // Each folder's path is split once, however many notes it holds.
         var held: [String: Int] = [:]
-        for note in store.notes where !note.folder.isEmpty { held[note.folder, default: 0] += 1 }
+        for note in store.filed where !note.folder.isEmpty { held[note.folder, default: 0] += 1 }
         for (folder, notes) in held { add(folder, notes: notes) }
         for folder in fileFolders { add(folder, notes: 0) }
         return nodes

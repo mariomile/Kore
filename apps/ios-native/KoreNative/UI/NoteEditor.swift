@@ -369,41 +369,17 @@ struct NoteEditor: UIViewRepresentable {
             // the note is on screen, not before its first frame.
             c.addFooter = { [weak c, weak view] in
                 guard let c, let view else { return }
-                // Pinned to the top of its frame, and measured again whenever its
-                // height changes (a section folding, "On this day" arriving):
-                // otherwise SwiftUI centres shorter content in the old frame, and
-                // the sections drift down into empty room.
-                let footer = UIHostingController(rootView: VStack(spacing: Tokens.space4) {
+                view.footer = c.pagePiece(VStack(spacing: Tokens.space4) {
                     BacklinksFooter(model: c.chrome)
                     OnThisDayFooter(model: c.chrome)
-                }
-                // Its own height, whatever room the frame gives it: that is what is measured.
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak c] _ in c?.chrome.relayout() }
-                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-                .repaintsWithAppearance().ignoresSafeArea(.keyboard))
-                footer.view.backgroundColor = .clear
-                // Laid in the text, not the screen: the keyboard must not push it up.
-                footer.safeAreaRegions = []
-                c.hosts.append(footer)
-                view.footer = footer.view
+                }) { [weak c] in c?.chrome.relayout() }
             }
             // Tauri's note screen and day slide: `min-h-[30dvh]` on the editor.
             view.bodyMinHeight = UIScreen.main.bounds.height * 0.3
             if folder == nil, let pageHeader {
-                // Measured again when its height changes, as the footer.
-                let header = UIHostingController(rootView: pageHeader
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak view] _, _ in
-                        DispatchQueue.main.async { view?.chromeChanged() }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-                    .repaintsWithAppearance().ignoresSafeArea(.keyboard))
-                header.view.backgroundColor = .clear
-                // Laid in the text, not the screen: the keyboard must not push it up.
-                header.safeAreaRegions = []
-                c.hosts.append(header)
-                view.header = header.view
+                view.header = c.pagePiece(pageHeader) { [weak view] in
+                    DispatchQueue.main.async { view?.chromeChanged() }
+                }
                 view.headerFoot = pageHeaderFoot
             }
             if let folder {
@@ -415,18 +391,11 @@ struct NoteEditor: UIViewRepresentable {
                     c.styler.setTitleFold(c.chrome.titleFold, in: view.textStorage)
                     view.setNeedsLayout()
                 }
-                let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome).repaintsWithAppearance())
-                header.view.backgroundColor = .clear
-                // Laid in the text, not the screen: the keyboard must not push it up.
-                header.safeAreaRegions = []
-                c.hosts.append(header)
-                view.header = header.view
-                let fields = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome, part: .fields).repaintsWithAppearance())
-                fields.view.backgroundColor = .clear
-                // Laid in the text, not the screen: the keyboard must not push it up.
-                fields.safeAreaRegions = []
-                c.hosts.append(fields)
-                view.belowTitle = fields.view
+                // The text sits under these two: when their height changes (a
+                // fold opens, a field arrives) it moves in the same frame,
+                // never drawn over or left behind.
+                view.header = c.pagePiece(NoteHeader(folder: folder, model: c.chrome)) { [weak c] in c?.chrome.relayout() }
+                view.belowTitle = c.pagePiece(NoteHeader(folder: folder, model: c.chrome, part: .fields)) { [weak c] in c?.chrome.relayout() }
                 // The room under the title is its spacing after, set by the styler.
                 view.onTitleRoom = { [weak c, weak view] height in
                     guard let c, let view else { return }
@@ -446,6 +415,9 @@ struct NoteEditor: UIViewRepresentable {
         }
         view.keyboardDismissMode = .interactive
         view.alwaysBounceVertical = true
+        // Kore draws the fade under its own bottom bar. The system's edge would
+        // paint a white band there, from the bar's top down.
+        view.bottomEdgeEffect.isHidden = true
         view.autocorrectionType = EditorPrefs.autocorrect ? .default : .no
         view.spellCheckingType = EditorPrefs.spellCheck ? .default : .no
         view.useSmoothCaret(EditorPrefs.smoothCaret)
@@ -487,7 +459,11 @@ struct NoteEditor: UIViewRepresentable {
             guard let c, let view else { return }
             c.willUndo($0, in: view)
         }
-        view.onUndone = { [weak view] in view?.revealCaret() }
+        view.onUndone = { [weak c, weak view] in
+            // A shake asks for Undo with blocks selected: they may be gone.
+            c?.blockSelector?.clear()
+            view?.revealCaret()
+        }
         view.onPaste = { [weak c, weak view] in
             guard let c, let view else { return false }
             return c.paste(in: view)
@@ -577,6 +553,7 @@ struct NoteEditor: UIViewRepresentable {
         c.observe(.koreAgentInkChanged) { [weak view] _ in
             view?.chromeChanged()
         }
+        c.blockDrag?.zoom = { [weak c] in c?.styler.zoom }
         // A saved post lifts from anywhere on it, the keyboard up or not: there
         // is no text in it to place the caret in.
         c.blockDrag?.liftsAnywhere = { [weak c, weak view] point in
@@ -614,8 +591,10 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
         view.willInsert = { [weak c, weak view] in
-            guard let c, let view, let post = c.selectedPost(in: view) else { return }
-            c.writeUnder(post, in: view)
+            guard let c, let view else { return }
+            if let post = c.selectedPost(in: view) { return c.writeUnder(post, in: view) }
+            // Over whole blocks a composed word goes where a typed one does.
+            if view.selectedRange.length > 0, view.markedTextRange == nil { c.press(.type(""), in: view) }
         }
         c.blockDrag?.skip = { [weak c, weak view] point in
             guard let c, let view else { return false }
@@ -629,7 +608,8 @@ struct NoteEditor: UIViewRepresentable {
             return c.heldLink(at: point, in: view) != nil || c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
-        selector.needsFocus = folder == nil
+        selector.isDaily = folder == nil
+        selector.editable = editable
         c.blockSelector = selector
         // A hold while blocks are selected carries them all (BlockSelector.group);
         // a hold let go in place selects the block, its menu over the page.
@@ -665,7 +645,7 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func updateUIView(_ view: NoteTextView, context: Context) {
-        if view.isEditable != editable { view.isEditable = editable }
+        context.coordinator.blockSelector?.editable = editable
         guard folder != nil || withBacklinks else { return }
         let c = context.coordinator
         // Read here so a day's "On this day" arriving lays the footer out again.
@@ -679,6 +659,8 @@ struct NoteEditor: UIViewRepresentable {
 
     static func dismantleUIView(_ view: NoteTextView, coordinator: Coordinator) {
         view.webEmbeds?.tearDown()
+        // The model outlives the page: what it held would show on the next one.
+        if let selector = coordinator.blockSelector { BlockSelectionModel.shared.release(selector) }
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
         coordinator.closePostWords()

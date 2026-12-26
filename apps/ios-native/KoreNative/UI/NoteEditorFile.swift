@@ -93,6 +93,7 @@ extension NoteEditor.Coordinator {
             }
             // No restyle here: the line shows its markup once editing begins.
         }
+        blockSelector?.textChanged(change)
         if !arrived { titleAtOpen = TitleRename.title(of: text) }
         arrived = true
         // First frame on screen: the next runloop turn, after layout and commit.
@@ -380,6 +381,7 @@ extension NoteEditor.Coordinator {
         view.undoManager?.removeAllActions()
         view.selectedRange = NSRange(location: TextChange.caret(caret, from: mine, to: merged), length: 0)
         textViewDidChange(view)
+        blockSelector?.textChanged(change)
     }
 
     /// The note menu's private link, read when the text is loaded or

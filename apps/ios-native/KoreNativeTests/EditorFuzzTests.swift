@@ -75,6 +75,8 @@ final class EditorFuzzTests: XCTestCase {
             var rng = Rng(state: seed)
             let original = rng.pick(Self.fixtures)
             let h = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
+            // Half with each keyboard, the one on screen and the one with real keys.
+            h.isOnScreen = seed.isMultiple(of: 2)
             h.caret(rng.int((original as NSString).length + 1))
             var log: [String] = []
             var bad: String?
@@ -112,6 +114,7 @@ final class EditorFuzzTests: XCTestCase {
                         var replay = Rng(state: seed)
                         _ = replay.pick(Self.fixtures)
                         let r = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
+                        r.isOnScreen = seed.isMultiple(of: 2)
                         r.caret(replay.int((original as NSString).length + 1))
                         var log2: [String] = []
                         for i in 0..<k {
@@ -149,6 +152,7 @@ final class EditorFuzzTests: XCTestCase {
         var replay = Rng(state: seed)
         _ = replay.pick(Self.fixtures)
         let r = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
+        r.isOnScreen = seed.isMultiple(of: 2)
         defer { r.tearDown() }
         r.caret(replay.int((original as NSString).length + 1))
         var ops: [String] = []

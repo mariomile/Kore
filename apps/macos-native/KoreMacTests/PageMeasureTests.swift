@@ -1,0 +1,120 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Kore_Native
+
+/// A page answers for its own size and place: nothing walks the views in the
+/// sections over and under its text to find them out.
+@MainActor final class PageMeasureTests: XCTestCase {
+    /// Counts how often the window looks for a point in the foot.
+    private final class Probe: NSView {
+        static var asked = 0
+        override func hitTest(_ point: NSPoint) -> NSView? { Self.asked += 1; return super.hitTest(point) }
+    }
+
+    private struct ProbeRow: NSViewRepresentable {
+        func makeNSView(context: Context) -> Probe { Probe() }
+        func updateNSView(_ view: Probe, context: Context) {}
+    }
+
+    private let vault = Vault(root: FileManager.default.temporaryDirectory.appendingPathComponent("kore-measure-\(UUID().uuidString)"))
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: vault.root) }
+
+    private func page(_ paragraphs: Int, foot: some View) async throws -> MacNoteTextView {
+        try FileManager.default.createDirectory(at: vault.root, withIntermediateDirectories: true)
+        let lines = (1...paragraphs).map { ($0 % 10 == 1 ? "## Part \($0)\n\n" : "") + "Line \($0) of the harbour log" + String(repeating: ", tide after tide", count: $0 % 7) + "." }
+        try ("# Harbour log\n\n" + lines.joined(separator: "\n\n")).write(to: vault.url(for: "Made up.md"), atomically: true, encoding: .utf8)
+        let editor = MacEditor(path: "Made up.md", vault: vault, header: Text("Over the text").padding(9.5), footer: AnyView(foot),
+                               titleAccessory: AnyView(Text("status: active").frame(height: 41)))
+        let window = LiveWindow.make(editor, size: NSSize(width: 900, height: 600), in: self)
+        try await LiveWindow.live(0.8)
+        return try XCTUnwrap(window.contentView.flatMap(Self.find))
+    }
+
+    private static func find(_ view: NSView) -> MacNoteTextView? { (view as? MacNoteTextView) ?? view.subviews.lazy.compactMap(find).first }
+
+    func testASectionIsAsTallAsAutoLayoutWouldMakeIt() async throws {
+        let words = String(repeating: "The boats went out before the light came up. ", count: 12)
+        let text = try await page(3, foot: VStack(alignment: .leading) { Text(words).lineSpacing(3.3); ProbeRow().frame(height: 21) })
+        for (name, section) in [("header", text.header), ("properties", text.titleAccessory), ("foot", text.footer)] {
+            let section = try XCTUnwrap(section, name)
+            XCTAssertGreaterThan(section.sectionHeight, 10, name)
+            XCTAssertEqual(section.sectionHeight, section.fittingSize.height, accuracy: 0.5, name)
+            XCTAssertEqual(section.frame.height, section.sectionHeight, accuracy: 0.5, "\(name): laid out at that height")
+        }
+    }
+
+    /// The height is there before any layout, for a section that is hidden too.
+    func testASectionKnowsItsNewHeightAtOnce() throws {
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 200, width: 400, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        addTeardownBlock { @MainActor in window.close() }
+        let column = ColumnWidth()
+        func rows(_ count: Int) -> ColumnFrame<AnyView> {
+            ColumnFrame(column: column, content: AnyView(VStack(spacing: 0) { ForEach(0..<count, id: \.self) { _ in Color.clear.frame(height: 30) } }))
+        }
+        for hidden in [false, true] {
+            let section = ColumnHost(rootView: rows(1))
+            section.sizingOptions = [.intrinsicContentSize]
+            section.frame = NSRect(x: 0, y: 0, width: 400, height: 30)
+            window.contentView?.addSubview(section)
+            section.layoutSubtreeIfNeeded()
+            section.isHidden = hidden
+            for count in [4, 0, 2] {
+                section.rootView = rows(count)
+                XCTAssertEqual(section.sectionHeight, CGFloat(count) * 30, accuracy: 0.5, "\(count) rows, hidden: \(hidden)")
+                XCTAssertEqual(section.sectionHeight, section.fittingSize.height, accuracy: 0.5, "\(count) rows, hidden: \(hidden)")
+            }
+            section.removeFromSuperview()
+        }
+    }
+
+    func testAPageFillsItsPlace() async throws {
+        let text = try await page(60, foot: Color.clear.frame(height: 84)), window = try XCTUnwrap(text.window)
+        for size in [NSSize(width: 900, height: 600), NSSize(width: 640, height: 420), NSSize(width: 1_100, height: 700)] {
+            window.setContentSize(size)
+            try await LiveWindow.live(0.3)
+            XCTAssertEqual(text.enclosingScrollView?.frame.size, window.contentView?.bounds.size, "asked for \(size)")
+        }
+    }
+
+    /// The outline's section, all the way down: the paragraph AppKit finds at
+    /// the same height, without the foot being asked where the point is.
+    func testThePlaceBeingReadIsFoundInTheText() async throws {
+        let text = try await page(120, foot: VStack { ForEach(0..<40) { _ in ProbeRow().frame(height: 20) } })
+        let clip = try XCTUnwrap(text.enclosingScrollView).contentView, words = text.string as NSString
+        text.textLayoutManager.map { $0.ensureLayout(for: $0.documentRange) }
+        var told: [Int] = []
+        text.onReadingOffset = { told.append($0) }
+        let end = text.frame.height - clip.bounds.height
+        for step in 0...8 {
+            clip.setBoundsOrigin(NSPoint(x: 0, y: end * CGFloat(step) / 8))
+            await Task.yield()
+            try await Task.sleep(for: .milliseconds(40))
+            Probe.asked = 0
+            let offset = try XCTUnwrap(text.readingOffset), shown = text.visibleRect
+            XCTAssertEqual(Probe.asked, 0, "step \(step): the foot was not hit-tested")
+            let found = text.characterIndexForInsertion(at: NSPoint(x: shown.midX, y: shown.minY + shown.height / 3))
+            if offset < words.length {
+                XCTAssertEqual(offset, words.paragraphRange(for: NSRange(location: min(found, words.length - 1), length: 0)).location, "step \(step)")
+            } else {
+                XCTAssertEqual(found, words.length, "step \(step): past the text")
+            }
+        }
+        XCTAssertGreaterThan(Set(told).count, 5, "the outline followed the page")
+    }
+
+    /// The scroller dragged far down a long note: the text there was never laid
+    /// out, and it is not taken for the note's end.
+    func testAJumpIntoTextNotLaidOutIsNotTheEnd() async throws {
+        let text = try await page(600, foot: Color.clear.frame(height: 84))
+        let clip = try XCTUnwrap(text.enclosingScrollView).contentView
+        for part in [0.5, 0.2, 0.7] {
+            clip.setBoundsOrigin(NSPoint(x: 0, y: (text.frame.height - clip.bounds.height) * part))
+            let offset = try XCTUnwrap(text.readingOffset)
+            XCTAssertGreaterThan(offset, 0, "at \(part)")
+            XCTAssertLessThan(offset, text.string.utf16.count, "at \(part)")
+        }
+    }
+}

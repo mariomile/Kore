@@ -579,6 +579,53 @@ import XCTest
         try expect("Tide\n\n- [ ] Te|ll Leo", lineStart, gives: "Tide\n\nx- [ ] Tell Leo")
     }
 
+    /// Left and right go on from the first word after a marker out of sight, a
+    /// letter or a word at a time, on the note's first line as on any other.
+    func testLeftAndRightGoOnFromTheFirstWord() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let wordRight = #selector(NSResponder.moveWordRight(_:)), wordLeft = #selector(NSResponder.moveWordLeft(_:))
+        let lineStart = #selector(NSResponder.moveToLeftEndOfLine(_:))
+        /// Where each walk from `lead`'s end leaves the caret, counted from there.
+        func expect(_ lead: String, _ words: String, _ walks: [([Selector], Int)], line: UInt = #line) throws {
+            let view = try page(lead + words).text, first = (lead as NSString).length
+            for (keys, place) in walks {
+                view.setSelectedRange(NSRange(location: first, length: 0))
+                for key in keys { view.doCommand(by: key) }
+                XCTAssertEqual(view.selectedRange(), NSRange(location: first + place, length: 0), "\(keys) from \(lead.debugDescription)", line: line)
+            }
+        }
+        for marker in ["- ", "- [ ] ", "12. ", "\t- ", "> ", "> [!note] ", "## "] {
+            for above in ["", "Tide\n\n"] {
+                let lineBack = above.isEmpty ? 0 : -2 - (marker as NSString).length, wordBack = above.isEmpty ? 0 : lineBack - 4
+                try expect(above + marker, "Tell Leo", [
+                    ([right], 1), ([right, right, right], 3), ([right, left], 0), ([right, right, lineStart, right], 1),
+                    ([wordRight], 4), ([wordRight, wordRight], 8), ([wordRight, wordLeft], 0),
+                    ([left], lineBack), ([wordLeft], wordBack),
+                ])
+            }
+        }
+        // One letter is a word, and a drawn letter is one step however it is written.
+        try expect("- ", "A buoy", [([wordRight], 1)])
+        try expect("- ", "\u{1F469}\u{200D}\u{1F680} crew", [([right], 5)])
+        // An item with no words yet: on to the next line's, or nowhere.
+        try expect("- ", "\n- Leo", [([right], 3)])
+        try expect("Tide\n- ", "", [([right], 0), ([wordRight], 0)])
+        // From right to left the words go on to the left.
+        try expect("Tide\n- ", "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", [([left], 1), ([right], -3)])
+        // The word above, past the marker of its own line.
+        try expect("- Tide\n- ", "Leo", [([left], -3), ([wordLeft], -7)])
+        try expect("Tide\n1. \n- ", "Leo", [([wordLeft], -3)])
+        // A word deleted forward from there is the first one, the marker stays.
+        for lead in ["- ", "- [ ] "] {
+            let view = try page(lead + "Tell Leo").text
+            view.setSelectedRange(NSRange(location: (lead as NSString).length, length: 0))
+            view.doCommand(by: #selector(NSResponder.deleteWordForward(_:)))
+            XCTAssertEqual(view.string, lead + " Leo", lead.debugDescription)
+        }
+    }
+
     /// A task or a heading opened from a search or a link takes the letters in its words.
     func testALineShownFromElsewhereTakesTheLettersInItsWords() throws {
         for line in ["- [ ] Tell Leo", "## Tell Leo", "Tell Leo"] {

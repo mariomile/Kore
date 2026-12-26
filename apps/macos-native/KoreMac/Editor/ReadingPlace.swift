@@ -75,6 +75,23 @@ extension MacNoteTextView {
         if hasScrolled { scrollRangeToVisible(selectedRange()) }
     }
 
+    /// Where the paragraph at the view's top third starts. Asked of the text's
+    /// own layout: AppKit's `characterIndexForInsertion` hit-tests the whole
+    /// window first, every row under the text included.
+    var readingOffset: Int? {
+        let visible = visibleRect
+        guard visible.height > 0, let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        let point = CGPoint(x: 0, y: visible.minY + visible.height / 3 - textContainerOrigin.y)
+        var paragraph = fragment(at: point)?.rangeInElement.location
+        // After a jump the text there may not be laid out yet.
+        if paragraph == nil, point.y >= 0, point.y < layout.usageBoundsForTextContainer.maxY {
+            layout.textViewportLayoutController.layoutViewport()
+            paragraph = fragment(at: point)?.rangeInElement.location
+        }
+        guard let paragraph else { return point.y < 0 ? 0 : string.utf16.count }
+        return content.offset(from: content.documentRange.location, to: paragraph)
+    }
+
     /// Scrolls the page so the line it holds is back at its place. The note is
     /// laid out whole first. TextKit only guesses the height of lines it has
     /// not laid out: guessed above, the page slides under the reader once it

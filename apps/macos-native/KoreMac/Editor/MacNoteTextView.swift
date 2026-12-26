@@ -1124,7 +1124,7 @@ final class MacNoteTextView: NSTextView {
         guard width > 0, let container = textContainer else { return }
         container.widthTracksTextView = false
         guard abs(container.size.width - width) > 0.5 else { return }
-        if heldPlace == nil, (textStorage?.length ?? 0) <= Self.heldLength { heldPlace = readingPlace }
+        if heldPlace == nil, string.utf16.count <= Self.heldLength { heldPlace = readingPlace }
         lastEnd = nil
         container.size = NSSize(width: width, height: container.size.height)
         // Now, before anything lays out the screen where the page stood.
@@ -1134,8 +1134,6 @@ final class MacNoteTextView: NSTextView {
     /// The line being read, from the moment the lines wrap again until the
     /// page is scrolled, folded or written on (ReadingPlace.swift).
     var heldPlace: ReadingPlace?
-    /// The line being read before the key being carried out changed the text.
-    var placeBeforeEdit: ReadingPlace?
     /// What scrolls the page now is its own layout, not the reader.
     private(set) var isLayingOut = false
 
@@ -1341,13 +1339,16 @@ final class MacNoteTextView: NSTextView {
             return
         }
         isPressing = true
-        defer { isPressing = false }
+        isDragging = event.clickCount == 1
+        defer { (isPressing, isDragging) = (false, false) }
         if pressInCells(event, at: point) { return }
         super.mouseDown(with: event)
     }
 
     /// AppKit follows a press on the text: the selection is the pointer's.
     private(set) var isPressing = false
+    /// The press takes letters, not whole words or lines as after two clicks.
+    private var isDragging = false
 
     /// Opens a web address (`flip`: the other way than Settings says); one of
     /// a video the note shows plays it from its moment.
@@ -1611,14 +1612,8 @@ final class MacNoteTextView: NSTextView {
         // from Safari, Mail, Notes or Pages arrives as Markdown.
         let own = board.data(RichText.markdownType).map { String(decoding: $0, as: UTF8.self) }
         let copied = own ?? RichText.markdown(from: board) ?? plain
-        let start = BlockOps.pasteStart(selection, in: text)
-        // Kore's own copy goes back as it was.
-        func count() { if own == nil { countPasted(from: start) } }
         // Over whole blocks it takes their place.
-        if let copied, WholeLines(selection, in: text) != nil, writeInPlace(copied, over: selection) {
-            count()
-            return true
-        }
+        if let copied, WholeLines(selection, in: text) != nil, writeInPlace(copied, over: selection) { return true }
         if inFence?(selection.location) == true {
             guard let plain else { return false }
             let item = styler?.zoomedItem(in: text).flatMap { selection.location >= NSMaxRange($0.root) ? $0 : nil }
@@ -1627,32 +1622,18 @@ final class MacNoteTextView: NSTextView {
             return true
         }
         guard var pasted = copied else { return false }
-        // Lines pasted into a list item stay in that item.
-        let line = MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: selection.location, length: 0)), text)
-        var replaced = selection
-        if let paste = TypingRules.pasteInItem(pasted, line: text.substring(with: line), caret: selection.location - line.location) {
-            pasted = paste.text
-            if paste.replacesItem { replaced = line }
+        // Lines pasted into a list item stay in it, under its text (Tauri:
+        // `- a` + `x⏎y` is `- ax` and `  y`), never new items.
+        let line = text.paragraphRange(for: NSRange(location: selection.location, length: 0))
+        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
+        if pasted.contains("\n"), let item = ListItem.parse(raw) {
+            let marker = (raw as NSString).substring(to: item.markerLength)
+            let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
+            let hang = indent + String(repeating: " ", count: (marker as NSString).length - (indent as NSString).length)
+            pasted = pasted.trimmingCharacters(in: .newlines).replacingOccurrences(of: "\n", with: "\n" + hang)
         }
-        typePasted(pasted, in: replaced)
-        count()
+        typePasted(pasted, in: selection)
         return true
-    }
-
-    /// Makes real items of the numbers written in what was pasted from
-    /// `start` to the caret (`BlockOps.pastedNumbers`): a step of Undo of its
-    /// own, which gives back the words as they came.
-    private func countPasted(from start: Int) {
-        guard let counted = BlockOps.pastedNumbers(from: start, to: selectedRange().location, in: string as NSString) else { return }
-        breakUndoCoalescing()
-        defer { breakUndoCoalescing() }
-        // All that one event writes is one step: this ends the paste's. AppKit
-        // opens one group an event, and closes the one it finds at its end.
-        if let undoManager, undoManager.groupsByEvent, undoManager.groupingLevel == 1 {
-            undoManager.endUndoGrouping()
-            undoManager.beginUndoGrouping()
-        }
-        type(counted.edit.replacement, in: counted.edit.range, caret: counted.caret)
     }
 
     /// Pasted lines at `selection`, the caret after them; a hidden `^id`
@@ -1781,6 +1762,8 @@ final class MacNoteTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         var ranges = ranges
+        let before = selectedRange()
+        if ranges.count == 1, let extending { ranges = [NSValue(range: extending(ranges[0].rangeValue))] }
         if ranges.count == 1, isPressing { ranges = [NSValue(range: outOfBreak(ranges[0].rangeValue))] }
         if ranges.count == 1, isPressing || arrow != nil { ranges = [NSValue(range: outOfFolds(outOfMarker(ranges[0].rangeValue)))] }
         // A post is a closed block (PostBlock), before its own pictures: a
@@ -1797,11 +1780,25 @@ final class MacNoteTextView: NSTextView {
         let hadCells = selectsCells
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if hadCells || selectsCells { needsDisplay = true }
+        keepFixedEnd(from: before)
         if let made = substitution, selectedRange() != NSRange(location: NSMaxRange(made.range), length: 0) { substitution = nil }
         if let openedLine, BlockModel.line(at: selectedRange().location, in: string as NSString).location != openedLine.line { self.openedLine = nil }
         updateSelectedPicture()
         placePostRing()
         followCaretSoon()
+    }
+
+    /// The end of the selection that stays when Shift moves the other one
+    /// (`ShiftSteps`), where letters were selected from a caret by a key or a
+    /// drag. AppKit keeps its own and tells nobody.
+    private(set) var fixedEnd: Int?
+    /// What a key that extends the selection takes, given what AppKit found.
+    var extending: ((NSRange) -> NSRange)?
+
+    private func keepFixedEnd(from before: NSRange) {
+        let now = selectedRange(), kept = before.length == 0 ? before.location : fixedEnd
+        let stays = (arrow?.extends == true || isDragging) && (kept == now.location || kept == NSMaxRange(now))
+        fixedEnd = stays ? kept : nil
     }
 
     override func resignFirstResponder() -> Bool {
@@ -1852,7 +1849,7 @@ final class MacNoteTextView: NSTextView {
         let up = selector == #selector(moveUp(_:)), isVertical = up || selector == #selector(moveDown(_:))
         let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
         arrowColumn = nil
-        arrow = name.hasPrefix("move") ? Arrow(column: column) : nil
+        arrow = name.hasPrefix("move") ? Arrow(column: column, extends: name.hasSuffix("AndModifySelection:")) : nil
         defer { arrow = nil }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
@@ -1860,9 +1857,10 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// A key that moves the caret is being carried out: up and down keep
-    /// `column`.
+    /// `column`, and with Shift it `extends` the selection.
     struct Arrow {
         let column: CGFloat?
+        let extends: Bool
     }
     private(set) var arrow: Arrow?
 
@@ -2000,6 +1998,8 @@ final class MacNoteTextView: NSTextView {
     var onDuplicateBlock: (() -> Void)?
     /// The block line a pointer at a point shows the grip for (BlockHandle).
     var onGripLine: ((NSPoint) -> NSRange?)?
+    /// A list level's width (the styler's listStep), for the marker column.
+    var onGripStep: (() -> CGFloat)?
     /// A block from another note's grip, as it lands here (BlockDragOut).
     var onLandBlock: ((String, any NSDraggingInfo) -> String)?
     /// The words an empty note shows (MacNoteTextView+Prompt).

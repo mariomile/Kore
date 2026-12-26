@@ -102,6 +102,18 @@ import XCTest
         }
     }
 
+    /// So does Shift with them: a selection never ends in a folded section,
+    /// which would open under it.
+    func testShiftPassesAFoldedSection() async throws {
+        let shiftRight = #selector(NSResponder.moveRightAndModifySelection(_:)), shiftLeft = #selector(NSResponder.moveLeftAndModifySelection(_:))
+        for (before, key) in [("+ Tide\n\t- Kelp\n- |Reef", shiftLeft), ("+ Tide|\n\t- Kelp\n- Reef", shiftRight)] {
+            let view = try await editor(before), step = "\(key) on \(before.debugDescription)"
+            view.doCommand(by: key)
+            XCTAssertEqual(view.selectedRange(), NSRange(location: 0, length: (view.string as NSString).length), step)
+            try await assert("Kelp", shown: false, in: view, step)
+        }
+    }
+
     /// A caret put in a folded section (a link to it, an undo) shows it, and
     /// leaving folds it again; a section folded in there still folds.
     func testTheCaretInAFoldedSectionShowsIt() async throws {

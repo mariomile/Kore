@@ -1081,14 +1081,11 @@ final class NoteTextView: HistoryTextView {
     /// Where a finger last came down on the text itself, and when.
     private var touch: (point: CGPoint, time: CFTimeInterval)?
 
-    /// A finger came down on the text just now: a move of the caret is its own.
-    var isTapped: Bool { touch.map { CACurrentMediaTime() - $0.time < 0.6 } ?? false }
-
     /// The place the tap under way puts the caret, as UIKit does: the end of
     /// the word under it (its start, on its first letter), else the closest
     /// place to it.
     private func tapPosition() -> UITextPosition? {
-        guard let touch, isTapped, let closest = closestPosition(to: touch.point) else { return nil }
+        guard let touch, CACurrentMediaTime() - touch.time < 0.6, let closest = closestPosition(to: touch.point) else { return nil }
         guard let word = tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.forward))
             ?? tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.backward)) else { return closest }
         return offset(from: word.start, to: closest) <= 1 ? word.start : word.end

@@ -29,6 +29,31 @@ final class ArrowFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// Shift with the arrows takes the first letters and nothing before them:
+    /// what is typed over them leaves the item's mark whole.
+    func testShiftSelectsFromAnItemsFirstWord() {
+        for theme in ["light", "dark"] {
+            let app = launch(["-kore.mac.theme", theme])
+            quickOpen(app, "Shift flow \(theme)")
+            let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Quay at noon'")).firstMatch
+            XCTAssertTrue(editor.waitForExistence(timeout: 30), "the note opens")
+            sleep(1)
+            editor.click()
+            app.typeKey(.upArrow, modifierFlags: .command)
+            for _ in 0..<3 { app.typeKey(.rightArrow, modifierFlags: .shift) }
+            app.typeKey(.leftArrow, modifierFlags: .shift)
+            shot(app, "arrows-\(theme)-shift-two-letters")
+            app.typeText("x")
+            XCTAssertEqual(editor.value as? String, "- [x] xne and reef\n- Quay at noon\n", "\(theme), two letters")
+            app.typeKey(.leftArrow, modifierFlags: .command)
+            app.typeKey(.rightArrow, modifierFlags: [.shift, .option])
+            shot(app, "arrows-\(theme)-shift-one-word")
+            app.typeText("y")
+            XCTAssertEqual(editor.value as? String, "- [x] y and reef\n- Quay at noon\n", "\(theme), one word")
+            app.terminate()
+        }
+    }
+
     /// The arrows walk through a link already written: its menu stays shut, so
     /// down goes on to the next line. A new link typed there still opens it.
     func testTheArrowsWalkThroughALink() {

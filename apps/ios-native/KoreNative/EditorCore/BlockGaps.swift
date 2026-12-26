@@ -40,28 +40,22 @@ enum BlockGaps {
     /// A plain Return at `caret`: a line further down, whose empty line stays
     /// once the caret leaves it. Next to a block that takes two newlines, or
     /// one and the break already there. Code, the properties and a line cut
-    /// in two keep one. `lead` is what the new line starts with, in an item.
-    static func returning(at caret: Int, in text: NSString, lead: String = "") -> Edit {
+    /// in two keep one.
+    static func returning(at caret: Int, in text: NSString) -> Edit {
         let line = text.lineRange(for: NSRange(location: caret, length: 0))
         let end = contentEnd(of: line, in: text)
         // Spaces after the caret are no words.
         let atEnd = isBlank(text, NSRange(location: caret, length: end - caret))
-        let insert = { (newlines: String) in
-            Edit(range: NSRange(location: caret, length: 0), text: newlines + lead, caret: caret + ((newlines + lead) as NSString).length)
-        }
-        guard !isLiteral(line, in: text, endingAt: atEnd && !isBlank(text, line)) else { return insert("\n") }
+        let insert = { (newlines: String, moving: Int) in Edit(range: NSRange(location: caret, length: 0), text: newlines, caret: caret + moving) }
+        guard !isLiteral(line, in: text, endingAt: atEnd && !isBlank(text, line)) else { return insert("\n", 1) }
         if isBlank(text, line) || caret == line.location {
-            return hasBlock(before: line, in: text) ? insert("\n\n") : insert("\n")
+            return hasBlock(before: line, in: text) ? insert("\n\n", 2) : insert("\n", 1)
         }
-        guard atEnd else { return insert("\n") }
+        guard atEnd else { return insert("\n", 1) }
         switch below(line, in: text) {
-        case .block: return insert("\n\n")
-        case .blank:
-            // On the empty line under the new break.
-            let rest = NSRange(location: caret, length: lead.isEmpty ? 0 : NSMaxRange(line) - caret)
-            let written = "\n" + text.substring(with: rest) + lead
-            return Edit(range: rest, text: written, caret: NSMaxRange(line) + 1 + (lead as NSString).length)
-        case .end: return insert("\n")
+        case .block: return insert("\n\n", 2)
+        case .blank: return insert("\n", NSMaxRange(line) - caret + 1)
+        case .end: return insert("\n", 1)
         }
     }
 
@@ -206,7 +200,7 @@ enum BlockGaps {
     private static let ownBlock = #"^(?:#{1,6}[ \t]|>|```|~~~|(?:[-*+]|1[.)])[ \t]+\S|([*_])(?:[ \t]*\1){2,}$)"#
 
     /// How many plain lines down an item still counts as theirs, as the
-    /// editors draw it (`MarkdownStyler.lazyItem`).
+    /// editors draw it (`MarkdownStyler.lazyDepth`).
     private static let lazyReach = 30
 
     /// The space that makes an item of what the line starts with (`-`, `1.`,
@@ -253,25 +247,13 @@ enum BlockGaps {
     }
 
     /// The number an item on `line` takes: one more than the item it goes on
-    /// from, over that one's text or one blank line, else 1.
+    /// from, over the break if there is one, else 1.
     static func nextNumber(on line: NSRange, in text: NSString) -> Int {
-        let width = BlockModel.width(ofLine: line, in: text) ?? line.length
-        var start = line.location, blanks = 0
-        while start > 0 {
-            let above = text.lineRange(for: NSRange(location: start - 1, length: 0))
-            start = above.location
-            guard let inset = BlockModel.width(ofLine: above, in: text) else {
-                blanks += 1
-                if blanks > 1 { return 1 }
-                continue
-            }
-            blanks = 0
-            guard inset <= width else { continue }
-            let words = text.substring(with: above)
-            guard inset == width, let number = words.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else { return 1 }
-            return (Int(words[number].trimmingCharacters(in: .whitespaces)) ?? 0) + 1
-        }
-        return 1
+        let start = breakUnderItem(over: line, in: text)?.location ?? line.location
+        guard start > 0 else { return 1 }
+        let above = text.substring(with: text.lineRange(for: NSRange(location: start - 1, length: 0)))
+        guard let number = above.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else { return 1 }
+        return (Int(above[number].trimmingCharacters(in: .whitespaces)) ?? 0) + 1
     }
 
     /// The block break right over `line`, when an item stands over it.
@@ -307,11 +289,11 @@ enum BlockGaps {
 
     /// Whether `line` is plain words: a marker, a divider, a table, code or a
     /// picture joined to the words above would be broken.
-    static func isWords(_ line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> Bool {
+    private static func isWords(_ line: NSRange, in text: NSString) -> Bool {
         let content = ImageAtoms.content(of: line, in: text)
         let raw = text.substring(with: content).trimmingCharacters(in: .whitespaces)
         return raw.range(of: BlockOps.markerPattern, options: .regularExpression) == nil && !EditorSyntax.isRule(raw)
-            && ImageAtoms.pictureLine(content, in: text) == nil && BlockModel.atom(at: line, in: text, fences: fences) == nil
+            && ImageAtoms.pictureLine(content, in: text) == nil && BlockModel.atom(at: line, in: text) == nil
     }
 
     /// Whether `line` and the line at `next` are both list items.

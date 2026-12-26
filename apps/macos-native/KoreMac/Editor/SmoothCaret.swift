@@ -205,7 +205,7 @@ extension MacNoteTextView {
 
     /// `rect` where the first letter will stand, on a line with a mark out of
     /// sight and no words yet: TextKit counts some of the room the mark gave
-    /// back (`HiddenMarks`), and the first letter would move the caret.
+    /// back (`collapse`), and the first letter would move the caret.
     private func afterItsMark(_ rect: NSRect) -> NSRect {
         let text = string as NSString, caret = selectedRange().location
         guard let textStorage, let textContainer, caret > 0, caret == text.length || text.character(at: caret) == 10,

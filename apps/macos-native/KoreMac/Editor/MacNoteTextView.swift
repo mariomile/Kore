@@ -1797,8 +1797,9 @@ final class MacNoteTextView: NSTextView {
 
     private func keepFixedEnd(from before: NSRange) {
         let now = selectedRange(), kept = before.length == 0 ? before.location : fixedEnd
-        let stays = (arrow?.extends == true || isDragging) && (kept == now.location || kept == NSMaxRange(now))
-        fixedEnd = stays ? kept : nil
+        guard let kept, arrow?.extends == true || isDragging else { return fixedEnd = nil }
+        // Marks beside it may have come into the selection, or gone.
+        fixedEnd = [now.location, NSMaxRange(now)].first { $0 == kept || seenPlace($0) == seenPlace(kept) }
     }
 
     override func resignFirstResponder() -> Bool {
@@ -1851,7 +1852,6 @@ final class MacNoteTextView: NSTextView {
         arrowColumn = nil
         arrow = name.hasPrefix("move") ? Arrow(column: column, extends: name.hasSuffix("AndModifySelection:")) : nil
         defer { arrow = nil }
-        passMarks(toDelete: name)
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
         if let column { arrowColumn = (selectedRange().location, column) }

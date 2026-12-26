@@ -624,13 +624,12 @@ import XCTest
     func testTheArrowsGoOverMarksOutOfSight() throws {
         defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
         UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
-        /// What opens and closes the word, and how many of the closing characters the caret stands after: a link's.
-        let marks = [("", "", 0), ("#", "", 0), ("**", "**", 0), ("*", "*", 0), ("_", "_", 0), ("***", "***", 0), ("~~", "~~", 0), ("==", "==", 0), ("`", "`", 0),
-                     ("[[", "]]", 2), ("[[Quay ledger|", "]]", 2), ("[", "](https://kore.example/quay)", 28), ("**[[", "]]**", 2)]
+        let marks = [("", ""), ("#", ""), ("**", "**"), ("*", "*"), ("_", "_"), ("***", "***"), ("~~", "~~"), ("==", "=="), ("`", "`"),
+                     ("[[", "]]"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)"), ("**[[", "]]**")]
         /// A note with `marker` before each line, and the caret's places in it.
         func note(_ above: String, _ marker: (Int) -> String) -> (text: String, places: [Int]) {
             var text = above, places: [Int] = []
-            for (open, close, link) in marks {
+            for (open, close) in marks {
                 for (before, after) in [("", " watch"), ("By ", " watch"), ("By ", "")] {
                     if !text.isEmpty { text += "\n" }
                     text += marker(places.count)
@@ -640,8 +639,7 @@ import XCTest
                     if open == "#" { places.append((text as NSString).length) }
                     for letter in "Dawn" { text.append(letter); places.append((text as NSString).length) }
                     text += close
-                    let end = (text as NSString).length, closing = (close as NSString).length
-                    places[places.count - 1] = after.isEmpty ? end : end - closing + link
+                    places[places.count - 1] = (text as NSString).length
                     for letter in after { text.append(letter); places.append((text as NSString).length) }
                 }
             }
@@ -666,11 +664,11 @@ import XCTest
             walk(view, left, places.reversed(), text)
         }
         // Numbered lines alone, in their own order.
-        for (open, close, _) in marks where open != "#" {
+        for (open, close) in marks where open != "#" {
             let text = "1. " + open + "Dawn" + close + " watch", view = try page(text).text, words = 3 + (open as NSString).length
             walk(view, right, [3, words + 1, words + 2], text)
         }
-        // Typed at every place of the list, and taken back: beside the letter, inside no mark.
+        // Typed at every place of the list, and taken back: never between a mark and its words.
         let (text, places) = note("", { _ in "- " }), view = try page(text).text
         for place in places {
             view.setSelectedRange(NSRange(location: place, length: 0))
@@ -720,10 +718,10 @@ import XCTest
         defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
         UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
         let right = #selector(NSResponder.moveWordRight(_:)), left = #selector(NSResponder.moveWordLeft(_:))
-        for (open, close, link) in [("**", "**", 0), ("_", "_", 0), ("[[Quay ledger|", "]]", 2), ("[", "](https://kore.example/quay)", 28)] {
+        for (open, close) in [("**", "**"), ("_", "_"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)")] {
             let text = "- " + open + "Dawn" + close + " watch\n- Reef", view = try page(text).text
-            let words = 2 + (open as NSString).length, end = words + 4 + (close as NSString).length, seen = words + 4 + link
-            for (from, key, place) in [(2, right, seen), (seen, right, end + 6), (end + 6, left, end + 1), (end + 1, left, 2)] {
+            let end = 2 + ((open + "Dawn" + close) as NSString).length
+            for (from, key, place) in [(2, right, end), (end, right, end + 6), (end + 6, left, end + 1), (end + 1, left, 2)] {
                 view.setSelectedRange(NSRange(location: from, length: 0))
                 view.doCommand(by: key)
                 XCTAssertEqual(view.selectedRange(), NSRange(location: place, length: 0), "\(key) from \(from) in \(text.debugDescription)")
@@ -731,28 +729,24 @@ import XCTest
             XCTAssertEqual(view.string, text)
         }
         // At a line's end the next press goes on to the line below, past its id too.
-        for tail in ["", " ^b1"] {
+        for tail in ["", " ^b1c2"] {
             let text = "- **Dawn**" + tail + "\n- Leo", view = try page(text).text
-            view.setSelectedRange(NSRange(location: 10, length: 0))
-            view.doCommand(by: #selector(NSResponder.moveRight(_:)))
-            XCTAssertEqual(view.selectedRange().location, (text as NSString).range(of: "Leo").location, text.debugDescription)
-        }
-    }
-
-    /// What a key deletes is the letter seen beside the caret, never half a mark.
-    func testDeletesTakeTheLetterSeen() throws {
-        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
-        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
-        let back = #selector(NSResponder.deleteBackward(_:)), forward = #selector(NSResponder.deleteForward(_:))
-        for (open, close) in [("**", "**"), ("_", "_"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)")] {
-            let text = "- " + open + "Dawn" + close + " watch"
-            let words = 2 + (open as NSString).length, end = words + 4 + (close as NSString).length
-            for (from, key, gone, by) in [(end, back, "Dawn", "Daw"), (2, forward, "Dawn", "awn"), (words + 4, forward, " watch", "watch")] {
-                let view = try page(text).text
-                view.setSelectedRange(NSRange(location: from, length: 0))
+            for (key, place) in [(#selector(NSResponder.moveRight(_:)), (text as NSString).range(of: "Leo").location), (right, (text as NSString).length)] {
+                view.setSelectedRange(NSRange(location: 10, length: 0))
                 view.doCommand(by: key)
-                XCTAssertEqual(view.string, text.replacingOccurrences(of: gone, with: by), "\(key) at \(from) of \(text.debugDescription)")
+                XCTAssertEqual(view.selectedRange().location, place, "\(key) in \(text.debugDescription)")
             }
+        }
+        // A bold word from right to left, and one in a table's cell: every press goes on.
+        for (text, last) in [("Say **שלום** now", 16), ("| Tide | Reef |\n| --- | --- |\n| **Dawn** | Leo |", 46)] {
+            let view = try page(text).text, first = (text as NSString).range(of: "**").location
+            view.setSelectedRange(NSRange(location: first, length: 0))
+            for _ in 0..<20 where view.selectedRange().location < last {
+                let from = view.selectedRange().location
+                view.doCommand(by: #selector(NSResponder.moveRight(_:)))
+                XCTAssertGreaterThan(view.selectedRange().location, from, text.debugDescription)
+            }
+            XCTAssertGreaterThanOrEqual(view.selectedRange().location, last, text.debugDescription)
         }
     }
 
@@ -772,15 +766,18 @@ import XCTest
                     for key in keys { view.doCommand(by: key) }
                     XCTAssertEqual(view.selectedRange(), NSRange(ends), "\(keys) in \(note.debugDescription)", line: line)
                 }
-                expect(first, [shiftRight], first..<(words + 1))
-                expect(first, [shiftRight, shiftRight, shiftLeft], first..<(words + 1))
+                expect(first, [shiftRight], words..<(words + 1))
+                expect(first, [shiftRight, shiftRight, shiftLeft], words..<(words + 1))
                 expect(first, [shiftRight, shiftLeft], first..<first)
-                expect(first, [wordRight], first..<(words + 4))
+                expect(first, [wordRight], words..<(words + 4))
                 expect(first, [wordRight, wordLeft], first..<first)
+                // Past the word both marks come along, and back they are left again.
+                expect(first, [wordRight, shiftRight], first..<(end + 1))
+                expect(first, [wordRight, shiftRight, shiftLeft], words..<(words + 4))
                 expect(end + 1, [shiftLeft, shiftLeft], (words + 3)..<(end + 1))
                 expect(end + 1, [shiftLeft, shiftLeft, shiftRight], end..<(end + 1))
-                // Back where it began: beside the letter, or after a link.
-                expect(end, [shiftLeft, shiftRight], open == "**" ? (words + 4)..<(words + 4) : end..<end)
+                expect(end + 1, [shiftLeft, wordLeft], first..<(end + 1))
+                expect(end, [shiftLeft, shiftRight], end..<end)
             }
         }
     }

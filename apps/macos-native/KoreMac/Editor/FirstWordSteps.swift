@@ -82,7 +82,7 @@ extension MacNoteTextView {
         if reach == .word { return word(in: NSRange(location: offset, length: text.length - offset)).map(NSMaxRange) ?? text.length }
         var letter = afterMarks(offset)
         // A line's `^id` is out of sight too: its words end before it.
-        if letter > offset, let id = styler?.hiddenIdTail(at: letter, in: text), id.location == letter {
+        if let id = styler?.hiddenIdTail(at: letter, in: text), id.location == letter {
             guard NSMaxRange(id) < text.length else { return letter }
             letter = NSMaxRange(id)
         }
@@ -107,12 +107,12 @@ extension MacNoteTextView {
     }
 
     /// The first word in `range`, or its last: one that can be seen, without
-    /// the marks around it.
+    /// the marks around it, and no line's `^id`.
     private func word(in range: NSRange, last: Bool = false) -> NSRange? {
         var found: NSRange?
         (string as NSString).enumerateSubstrings(in: range, options: last ? [.byWords, .substringNotRequired, .reverse] : [.byWords, .substringNotRequired]) { _, word, _, stop in
             let seen = self.withoutMarks(word)
-            guard seen.length > 0 else { return }
+            guard seen.length > 0, self.styler?.hiddenIdTail(at: word.location, in: self.string as NSString)?.contains(word.location) != true else { return }
             found = seen
             stop.pointee = true
         }

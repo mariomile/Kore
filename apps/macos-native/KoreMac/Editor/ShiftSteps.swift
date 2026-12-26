@@ -62,7 +62,7 @@ extension MacNoteTextView {
             let next = place(forward: isForward(direction, at: moving), from: moving, by: reach)
             if isOwnStep(from: moving, to: next) {
                 guard let next else { return }
-                return select(from: fixed, to: settled(held(next, by: reach, at: fixed, from: moving), from: moving, fixed: fixed))
+                return select(settled(held(next, by: reach, at: fixed, from: moving), from: moving, fixed: fixed), back: next < fixed)
             }
         }
         func ownStep() -> Int { held(step(direction, by: reach, from: moving), by: reach, at: fixed, from: moving) }
@@ -73,11 +73,14 @@ extension MacNoteTextView {
             isAsked = true
             let isLost = found == selected || (found.location != fixed && NSMaxRange(found) != fixed)
             let end = isLost ? ownStep() : found.location == fixed ? NSMaxRange(found) : found.location
-            return self.range(from: fixed, to: self.settled(end, from: moving, fixed: fixed))
+            return self.settled(end, from: moving, fixed: fixed)
         }
         appKitStep()
         extending = nil
-        if !isAsked { select(from: fixed, to: settled(ownStep(), from: moving, fixed: fixed)) }
+        if !isAsked {
+            let end = ownStep()
+            select(settled(end, from: moving, fixed: fixed), back: end < fixed)
+        }
     }
 
     /// A word's step stops at the end that stays, as AppKit's does, and turns
@@ -86,13 +89,13 @@ extension MacNoteTextView {
         reach == .word && min(moving, end) < fixed && fixed < max(moving, end) ? fixed : end
     }
 
-    /// Where the end that moves goes (`shown`): beside the letters it takes,
-    /// not the marks around them, and back to the end that stays when only
-    /// marks out of sight are left between the two.
-    private func settled(_ proposed: Int, from moving: Int, fixed: Int) -> Int {
+    /// What is selected once the end that moves is where it goes (`shown`): a
+    /// mark is in it only with the one it goes with, and with no letter left
+    /// the caret is back at the end that stays.
+    private func settled(_ proposed: Int, from moving: Int, fixed: Int) -> NSRange {
         let end = shown(proposed, from: moving)
-        guard withoutMarks(range(from: fixed, to: end)).length > 0 else { return fixed }
-        return end < fixed ? afterMarks(end) : beforeMarks(end)
+        let taken = wholePairs(in: NSRange(location: min(fixed, end), length: abs(end - fixed)))
+        return taken.length > 0 ? taken : NSRange(location: seenPlace(fixed), length: 0)
     }
 
     /// Where the end that moves can be seen: past a folded section and a line
@@ -117,16 +120,11 @@ extension MacNoteTextView {
         }
     }
 
-    private func range(from fixed: Int, to end: Int) -> NSRange {
-        NSRange(location: min(fixed, end), length: abs(end - fixed))
-    }
-
     /// AppKit takes the start of a range it is given as the end that stays, so
     /// one that grows backward is its answer to a key that goes back.
-    private func select(from fixed: Int, to end: Int) {
-        let taken = range(from: fixed, to: end)
+    private func select(_ taken: NSRange, back: Bool) {
         var isAsked = false
-        if end < fixed {
+        if back, taken.length > 0 {
             extending = { _ in
                 isAsked = true
                 return taken
@@ -135,7 +133,7 @@ extension MacNoteTextView {
             extending = nil
         }
         if !isAsked { setSelectedRange(taken) }
-        scrollRangeToVisible(NSRange(location: end, length: 0))
+        scrollRangeToVisible(NSRange(location: back ? taken.location : NSMaxRange(taken), length: 0))
     }
 
     /// Where a caret at `offset` goes, by AppKit's own rules; from the text's

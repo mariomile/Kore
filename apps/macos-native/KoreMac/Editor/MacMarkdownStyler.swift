@@ -292,22 +292,23 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             range = NSUnionRange(range, moved)
             settleLater(moved)
         }
-        if let moved = movedColumns(in: textStorage) { range = NSUnionRange(range, moved) }
-        style(textStorage, in: range)
+        style(textStorage, in: withMovedColumns(range, in: textStorage))
     }
 
     private func listColumns(_ text: NSString) -> ListColumns {
         ListColumns(text, skipping: (frontmatter, fences), sizes: columnSizes)
     }
 
-    /// Reads the lists again after an edit. The lines that start elsewhere
-    /// now, as far as the screen shows, or nil.
-    private func movedColumns(in storage: NSTextStorage) -> NSRange? {
+    /// Reads the lists again after an edit in `lines`: those lines, with the
+    /// ones that start elsewhere now, as far as the screen shows.
+    private func withMovedColumns(_ lines: NSRange, in storage: NSTextStorage) -> NSRange {
         let text = storage.string as NSString, drawn = columns
         columns = listColumns(text)
-        guard let moved = columns.moved(since: drawn), let shown = untilScreenEnd(text.paragraphRange(for: moved), in: storage) else { return nil }
-        settleLater(shown)
-        return shown
+        guard let moved = columns.moved(since: drawn), let shown = untilScreenEnd(text.paragraphRange(for: moved), in: storage) else { return lines }
+        let all = NSUnionRange(lines, shown)
+        // A note just opened is all in its edit: its lists wait for nothing.
+        if all != lines { settleLater(shown) }
+        return all
     }
 
     /// The table rows to style again after an edit that did `change`, as far
@@ -399,8 +400,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
         if columns { tableRows(after: .columns, touching: range, in: storage).forEach { range = NSUnionRange(range, $0) } }
         if let refolded = refoldedLines(in: range, of: text) { range = NSUnionRange(range, refolded) }
-        if let moved = movedColumns(in: storage) { range = NSUnionRange(range, moved) }
-        style(storage, in: range)
+        style(storage, in: withMovedColumns(range, in: storage))
     }
 
     /// Styles the title line again (its gap changed).
@@ -1085,17 +1085,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// on the first of it.
     private func hideLead(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, _ lead: Int) {
         guard lead > 0 else { return }
-        let hidden = NSRange(location: line.location, length: lead)
+        let hidden = NSRange(location: line.location, length: lead), font = s.attribute(.font, at: line.location, effectiveRange: nil) as? NSFont
         if NSMaxRange(hidden) < NSMaxRange(line) {
             var attributes = s.attributes(at: NSMaxRange(hidden), effectiveRange: nil)
             attributes.merge(Self.hidden) { _, hidden in hidden }
             attributes[.macChip] = nil
             attributes[.macTask] = nil
             s.setAttributes(attributes, range: hidden)
-        } else {
-            // The note's last line, with no words yet: the caret keeps its height.
-            collapse(s, hidden)
         }
+        // With no words after it yet, the caret keeps its height.
+        if lead == Self.trimmingNewline(line, text).length { collapse(s, hidden, in: font) }
         let spaces = text.substring(with: hidden)
         guard spaces.contains("\t"), let style = (s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
         style.closeTabs(in: spaces)

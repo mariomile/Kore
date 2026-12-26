@@ -405,6 +405,19 @@ import XCTest
         }
     }
 
+    /// The 100th number sets every item of its list further in, also those
+    /// above the screen: the page keeps its order at once.
+    func testTheHundredthNumberKeepsTheOrder() throws {
+        let page = try page("# Harbour plan\n" + (1..<99).map { "\($0). item\n" }.joined() + "99. last", properties: 2, links: 3)
+        page.text.scrollToEndOfDocument(nil)
+        page.text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        wait(0.1)
+        XCTAssertTrue(page.text.string.hasSuffix("99. last\n100. "))
+        let caret = try XCTUnwrap(page.text.caretRect()), footer = try XCTUnwrap(page.text.footer).frame.minY
+        XCTAssertGreaterThanOrEqual(footer, caret.maxY + MacTokens.space6 - 1, "the backlinks are under the caret")
+        try expectStacked(page, "the 100th number")
+    }
+
     /// A card that ends the note is the card it is with words under it: the
     /// same room under its last line, the empty last line out of it, and the
     /// backlinks as far below it as from any text.

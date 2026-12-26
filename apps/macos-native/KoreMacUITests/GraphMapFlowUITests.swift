@@ -16,10 +16,10 @@ final class GraphMapFlowUITests: KoreFlowTestCase {
     }
 
     private func isOpen(_ app: XCUIApplication, _ title: String) -> Bool {
-        named(element(app, "graph.panel"), title).waitForExistence(timeout: 10)
+        words(title, in: element(app, "graph.panel")).waitForExistence(timeout: 10)
     }
 
-    private func named(_ parent: XCUIElement, _ name: String) -> XCUIElement {
+    private func words(_ name: String, in parent: XCUIElement) -> XCUIElement {
         parent.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", name, name)).firstMatch
     }
 
@@ -80,13 +80,13 @@ final class GraphMapFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(element(app, "graph.panel").waitForNonExistence(timeout: 10), "Escape comes back out")
 
         element(app, "graph.options").click()
-        let folder = named(app.popovers.firstMatch, "Folder")
+        let folder = words("Folder", in: app.popovers.firstMatch)
         XCTAssertTrue(folder.waitForExistence(timeout: 10), "the colours can stand for folders")
         folder.click()
         sleep(1)
         shot(app, "graph-map-folders")
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(named(element(app, "graph.legend"), "Museum").waitForExistence(timeout: 10), "and the legend says which")
+        XCTAssertTrue(words("Museum", in: element(app, "graph.legend")).waitForExistence(timeout: 10), "and the legend says which")
 
         find(app, "Harbor 7")
         XCTAssertTrue(element(app, "graph.center").waitForExistence(timeout: 15), "a note goes to the centre of its own map")

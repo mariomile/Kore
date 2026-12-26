@@ -16,6 +16,7 @@ the app.
 ### Fixed
 - The right arrow moves the caret on from before the first letter of a list, a task, a quote or a heading.
 - The caret stands before a letter, no longer over its edge.
+- The menu of notes and tags opens only as you type, never when the caret passes over a link.
 
 ## 0.2.55 (2026-12-25)
 

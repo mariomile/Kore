@@ -656,8 +656,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.showBlockSelection(selectedBlocks())
         // The caret's line shows its Markdown, the one it left hides it.
         MainActor.assumeIsolated { find?.noteChanged() }
-        slash.update()
-        links.update()
+        slash.update(typed: false)
+        links.update(typed: false)
         selectionBar.update()
     }
 

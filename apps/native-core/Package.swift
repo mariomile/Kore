@@ -8,6 +8,12 @@ import PackageDescription
 /// Apple half moves out of the shared folders.
 let appleOnly = [
     "EditorCore/TableCells.swift",
+    "LivePages/LivePageCard.swift",
+    "LivePages/LivePageHost.swift",
+    "LivePages/LivePageSeat.swift",
+    "LivePages/LivePageSnapshot.swift",
+    "LivePages/LivePageStore.swift",
+    "LivePages/LivePageTrial.swift",
     "Search/SemanticIndex.swift",
     "Vault/CardFile.swift",
     "Vault/CardItem.swift",

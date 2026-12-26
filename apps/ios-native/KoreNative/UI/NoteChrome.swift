@@ -878,15 +878,6 @@ final class NoteTextView: HistoryTextView {
         var found: (CGRect, CGFloat, CGFloat, CGFloat)?
         manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
             let origin = CGPoint(x: fragment.layoutFragmentFrame.minX + textContainerInset.left, y: (top ?? fragment.layoutFragmentFrame.minY) + textContainerInset.top)
-            if let row = fragment as? MarkerFragment, let cells = row.card?.cells, let corner = row.cellsOrigin {
-                // A table's row drawn in cells: their words, not its folded line.
-                let boxes = cells.letterRects(of: NSRange(location: 0, length: range.length)).map { $0.offsetBy(dx: origin.x + corner.x, dy: origin.y + corner.y) }
-                // A row with no words still has its room: a table can start with an empty header.
-                let room = CGRect(x: origin.x + corner.x, y: origin.y + corner.y, width: 0, height: cells.height)
-                let first = boxes.first ?? room, last = boxes.last ?? room
-                found = (boxes.dropFirst().reduce(first) { $0.union($1) }, first.midY, last.midY, last.maxX)
-                return false
-            }
             let rows = fragment.ownLines
             guard let first = rows.first, let last = rows.last else { return false }
             let end = (fragment as? MarkerFragment)?.foldFrame?.maxX ?? last.typographicBounds.maxX

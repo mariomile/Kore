@@ -372,12 +372,6 @@ enum RichText {
         """
     }
 
-    /// The exported file's name: the title, what a path can't hold as dashes.
-    static func pageFileName(_ title: String) -> String {
-        let safe = title.replacingOccurrences(of: #"[\\/:]"#, with: "-", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-        return (safe.isEmpty ? "note" : safe) + ".html"
-    }
-
     /// The lines a page draws: tables and rules as such, a callout's
     /// `[!kind]` as its title.
     private static func pageLines(_ markdown: String) -> [Line] {

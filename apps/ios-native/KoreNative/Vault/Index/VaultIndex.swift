@@ -529,6 +529,18 @@ final class VaultIndex: @unchecked Sendable {
         }
     }
 
+    /// `current`, but while many notes are being read it answers from those
+    /// saved so far (`isReadingNotes`) rather than wait for the last.
+    func standing<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) throws -> [T] {
+        try repairing {
+            if !isReadingNotes { try settle() }
+            return try connection(\.reader).rows(sql, values, read)
+        }
+    }
+
+    /// Notes written since the index last read them.
+    var unsettled: Set<String> { state.withLockUnchecked { $0.pending } }
+
     /// `current`, for what may go without: none when it cannot be read.
     func rows<T>(_ sql: String, _ values: [SQLite.Value] = [], waits: Bool = true, _ read: (SQLite.Row) -> T) -> [T] {
         (try? current(sql, values, waits: waits, read)) ?? []
@@ -561,6 +573,9 @@ final class VaultIndex: @unchecked Sendable {
             }
         } catch let error as SQLite.Failure where error.wasInterrupted { return nil }
     }
+
+    /// Many notes are being read: an answer asked for now will grow.
+    var isReadingNotes: Bool { state.withLockUnchecked { $0.isReading } }
 
     func cancelSearch() { state.withLockUnchecked { $0.searcher }?.interrupt() }
 

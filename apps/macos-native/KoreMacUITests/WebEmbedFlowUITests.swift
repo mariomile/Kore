@@ -28,7 +28,7 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         shot(app, "web-embed-shown")
         XCTAssertEqual(frames.firstMatch.frame.minY, rowTop, accuracy: 4, "the frame opens where its row was, never over the lines above")
         screenShot("web-embed-shown-screen")
-        XCTAssertGreaterThan(inks(in: frames.firstMatch), 50, "the markup is painted, not only read out")
+        XCTAssertGreaterThan(inks(in: app.staticTexts["Hello widget"]), 50, "the markup is painted, not only read out")
         XCTAssertTrue((app.textViews.firstMatch.value as? String ?? "").contains("```embed\nhttps://example.com"), "the fences are the note's own text")
     }
 
@@ -57,37 +57,9 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(frame.frame.minY, rowTop, accuracy: 4, "where its row was, never over the lines above")
         sleep(1)
         shot(app, "iframe-shown")
-        XCTAssertGreaterThan(inks(in: frame), 50, "the page is painted, not only read out")
+        // The words alone: a scroll bar is painted even when the page is not.
+        XCTAssertGreaterThan(inks(in: page), 50, "the page is painted, not only read out")
         XCTAssertTrue((app.textViews.firstMatch.value as? String ?? "").contains("<iframe src=\"https://example.com/\" title=\"Harbour map\""), "the tag is the note's own text")
-    }
-
-    // TEMPORARY: what keeps the framed page from painting.
-    func testZDiagnoseA() { variants(0...2) }
-    func testZDiagnoseB() { variants(3...5) }
-    func testZDiagnoseC() { variants(6...8) }
-    private func variants(_ range: ClosedRange<Int>) {
-        for variant in range {
-            let app = launch(["-kore.diag.frame", "\(variant)"])
-            _ = app.textViews.firstMatch.waitForExistence(timeout: 30)
-            quickOpen(app, "Iframe flow")
-            let show = app.buttons["Show"].firstMatch
-            guard show.waitForExistence(timeout: 20) else { continue }
-            show.click()
-            sleep(10)
-            screenShot("diag-variant-\(variant)")
-        }
-    }
-    func testZDiagnoseFences() {
-        let app = launch()
-        _ = app.textViews.firstMatch.waitForExistence(timeout: 30)
-        for name in ["Diag tag kore", "Diag fence example", "Diag fence sandbox kore"] {
-            quickOpen(app, name)
-            let show = app.buttons["Show"].firstMatch
-            guard show.waitForExistence(timeout: 20) else { continue }
-            show.click()
-            sleep(10)
-            screenShot(name.lowercased().replacingOccurrences(of: " ", with: "-"))
-        }
     }
 
     func testAPrivateNoteLocksItsEmbeds() {
@@ -120,9 +92,10 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         sleep(1)
         shot(app, "iframe-row-dark")
         show.click()
-        XCTAssertTrue(framedText(app).waitForExistence(timeout: 30), "the page is drawn")
+        XCTAssertTrue(framedText(app).waitForExistence(timeout: 30), "the page is loaded")
         sleep(1)
         shot(app, "iframe-shown-dark")
+        XCTAssertGreaterThan(inks(in: framedText(app)), 50, "and painted")
     }
 
     /// The words example.com opens with.

@@ -132,30 +132,16 @@ final class MacFrameCard: NSView, WKNavigationDelegate, MacKeptCard {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.preferences.isElementFullscreenEnabled = iframe != nil
-        let diag = UserDefaults.standard.integer(forKey: "kore.diag.frame")
-        var start = bounds
-        if diag == 7 { start.size.height = 320 }
-        let web: WKWebView = diag == 2 || diag == 8 ? MacPageWebView(frame: start, configuration: config) : MacSurfaceWebView(frame: start, configuration: config)
-        if diag == 1 { web.alphaValue = 1 }
+        let web = MacSurfaceWebView(frame: bounds, configuration: config)
         web.navigationDelegate = self
         web.wantsLayer = true
-        if diag != 4, diag != 8 {
-            web.layer?.cornerRadius = MacTokens.radiusXl
-            web.layer?.masksToBounds = true
-        }
+        web.layer?.cornerRadius = MacTokens.radiusXl
+        web.layer?.masksToBounds = true
         web.setAccessibilityLabel(iframe?.name ?? "HTML embed")
         place(web)
-        (web as? MacSurfaceWebView)?.takeSurface(css(.surface), under: MacTokens.ns(.surface))
+        web.takeSurface(css(.surface), under: MacTokens.ns(.surface))
         if let iframe {
-            var html = WebEmbedPage.frame(url: iframe.url, title: iframe.name)
-            if diag == 3 || diag == 8, let from = html.range(of: "sandbox=\""), let to = html.range(of: "\"", range: from.upperBound..<html.endIndex) {
-                html.removeSubrange(from.lowerBound..<to.upperBound)
-            }
-            if diag == 5 || diag == 8 {
-                html = html.replacingOccurrences(of: ":root { color-scheme: light dark; }", with: "").replacingOccurrences(of: "background: transparent", with: "background: #abc")
-            }
-            if diag == 6 { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { web.setFrameSize(NSSize(width: web.frame.width, height: web.frame.height - 1)) } }
-            web.loadHTMLString(html, baseURL: WebEmbedPage.videoOrigin)
+            web.loadHTMLString(WebEmbedPage.frame(url: iframe.url, title: iframe.name), baseURL: WebEmbedPage.videoOrigin)
         } else {
             web.loadHTMLString(WebEmbedPage.html(block.body, fontSize: MacMarkdownStyler.bodySize, text: css(.text)), baseURL: nil)
         }

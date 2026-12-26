@@ -62,12 +62,44 @@ final class CloudSafetyFlowTests: XCTestCase {
         shot("4-second-wave-paused")
     }
 
+    /// The Mac moves a note, there and back, while it is being typed in here:
+    /// the page follows with its keyboard and caret, every word ends in the
+    /// one note, and no copy is left at the old name on any device.
+    func testANoteTheMacMovesTakesTheWordsBeingTypedAlong() throws {
+        let home = "Notes/Note 03.md", away = "Moved/Note 03.md"
+        launch(try deviceKey(), start: "korenative://open?path=" + home.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!)
+        try waitFor("the vault in Kore Cloud", timeout: 90) { try self.inCloud().count == 60 }
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 15), "the note is open")
+        editor.tap()
+        app.typeText(" start")
+        var typed = " start"
+        for (round, (from, to)) in [(home, away), (away, home), (home, away)].enumerated() {
+            try waitFor("what was typed before in Kore Cloud", timeout: 30) { try self.changes()[from]?.source?.contains(typed) == true }
+            // Not saved, or not sent, when the move happens.
+            app.typeText(" during\(round)")
+            try moveInCloud(from, to: to)
+            // No tap: the keyboard is still this note's.
+            app.typeText(" after\(round)")
+            typed += " during\(round) after\(round)"
+            try waitFor("the words at \(to)", timeout: 40) { try String(contentsOf: self.file(to), encoding: .utf8).contains(typed) }
+            try waitFor("no copy at \(from)", timeout: 20) { !FileManager.default.fileExists(atPath: self.file(from).path) }
+            try waitFor("one note in Kore Cloud", timeout: 30) {
+                let held = try self.changes()
+                return held[to]?.source?.contains(typed) == true && held[from]?.source == nil
+            }
+            shot("moved-\(round + 1)")
+        }
+        XCTAssertEqual(try inCloud().count, 60)
+    }
+
     // MARK: The app
 
-    private func launch(_ key: String) {
+    private func launch(_ key: String, start: String? = nil) {
         app.launchArguments = ["-KoreVaultPath", vault.path, "-KoreDemoKoreCloud", "device",
                                "-KoreDemoKoreCloudURL", cloud, "-KoreDemoKoreCloudKey", key,
                                "-list.openOnFolders", "NO"]
+        if let start { app.launchArguments += ["-KoreStartURL", start] }
         XCUIDevice.shared.appearance = suffix == "dark" ? .dark : .light
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 15)
@@ -128,15 +160,28 @@ final class CloudSafetyFlowTests: XCTestCase {
         return try JSONDecoder().decode(Made.self, from: call("/devices", body: body)).key
     }
 
-    /// Every note Kore Cloud holds now, by path, with its version.
-    private func notes() throws -> [String: Int] {
-        var held: [String: Int] = [:], since = 0
+    /// The last change of every note Kore Cloud knows, by path.
+    private func changes() throws -> [String: Change] {
+        var last: [String: Change] = [:], since = 0
         while true {
             let page = try JSONDecoder().decode(Page.self, from: call("/sync/changes?since=\(since)&limit=500"))
-            for change in page.changes { held[change.path] = change.source == nil ? nil : change.version }
+            for change in page.changes { last[change.path] = change }
             since = page.cursor
-            if !page.more { return held }
+            if !page.more { return last }
         }
+    }
+
+    /// Every note Kore Cloud holds now, by path, with its version.
+    private func notes() throws -> [String: Int] { try changes().filter { $0.value.source != nil }.mapValues(\.version) }
+
+    /// The Mac moves a note: both halves in one push, as every app sends them.
+    private func moveInCloud(_ path: String, to new: String) throws {
+        let note = try XCTUnwrap(changes()[path])
+        let writes: [[String: Any]] = [
+            ["path": new, "source": note.source ?? "", "baseVersion": 0],
+            ["path": path, "source": NSNull(), "baseVersion": note.version],
+        ]
+        _ = try call("/sync/push", body: JSONSerialization.data(withJSONObject: ["writes": writes]))
     }
 
     private func inCloud() throws -> Set<String> { Set(try notes().keys) }

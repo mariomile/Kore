@@ -95,8 +95,8 @@ final class VaultStore {
     /// looks at the whole vault.
     @ObservationIgnored var onLocalChange: (@MainActor ([String]?) -> Void)?
 
-    /// What another device or app took from its path, or may have: the Mac's
-    /// open pages follow what moved and leave what is gone.
+    /// What another device or app took from its path, or may have: the open
+    /// pages follow what moved, and on the Mac leave what is gone.
     @ObservationIgnored var onTakenAway: (@MainActor ([Departure]) -> Void)?
 
     init(vault: Vault, id: String) {
@@ -632,6 +632,22 @@ final class VaultStore {
 
     private func revive(_ path: String) {
         NotificationCenter.default.post(name: .koreRetireEditor, object: path, userInfo: ["revive": true])
+    }
+
+    /// Another device moved notes. The words being typed in one reach its new
+    /// path first; then its pages go on there (`fileMoves`). A page whose words
+    /// can't be written stays: it is the only place that has them.
+    func follow(_ left: [Departure]) async {
+        let vault = self.vault
+        for departure in left {
+            guard let new = departure.movedTo, Vault.present(vault.url(for: new)) else { continue }
+            moving.append(departure.path)
+            defer { moved(departure.path) }
+            NotificationCenter.default.post(name: .koreNoteMoved, object: departure)
+            guard await NoteWrites.shared.settled(vault.url(for: new)), vault.root == self.vault.root else { continue }
+            fileMoves.append((departure.path, new))
+            revision += 1
+        }
     }
 
     /// Renames a note, and the links to it. Returns its new summary.

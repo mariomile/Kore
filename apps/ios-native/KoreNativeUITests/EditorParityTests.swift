@@ -173,7 +173,7 @@ final class EditorParityTests: XCTestCase {
     func testUndoPickedLink() {
         type("See [[Area")
         app.buttons["Link to Area Notes"].firstMatch.tap()
-        Thread.sleep(forTimeInterval: 0.4)
+        expectOnScreen("See [[Area Notes]]", "the pick closes the link")
         undoByShaking()
         expectOnScreen("See [[Area", "Undo takes the picked link back to the query")
         expect("See [[Area", "and the file follows")

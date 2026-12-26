@@ -11,6 +11,7 @@ struct AgentsAdvancedSettings: View {
     @AppStorage(SettingsSheet.pageKey) private var settingsPage = SettingsSheet.Page.sync.rawValue
     @State private var skills: [AgentSkills.Skill] = []
     @State private var problem: String?
+    @State private var memoryKit = MemoryKitState()
     private let backup = GitBackup.shared
 
     var body: some View {
@@ -18,12 +19,18 @@ struct AgentsAdvancedSettings: View {
             AccessGroup(title: "On this Mac", agents: "Claude Code, Codex, Cursor, Claude Desktop", availability: "While this Mac is on")
             skillsField
             mcpField
+            if let root = session.store?.vault.root, let status = memoryKit.status {
+                MemoryKitField(kit: memoryKit, status: status, root: root)
+            }
             AccessGroup(title: "Without Kore Cloud", agents: "Claude, ChatGPT and Grok through this Mac", availability: "While Kore is open")
             RemoteAccessField(vaultName: vaultName)
             AccessGroup(title: "With their own computer", agents: "Claude Code on the web, Codex cloud", availability: "Always")
             repositoryField
         }
         .task { reloadSkills() }
+        .task(id: session.store?.vault.root) {
+            if let root = session.store?.vault.root { await memoryKit.load(root) }
+        }
     }
 
     private var vaultName: String { session.store?.vault.root.lastPathComponent ?? "your vault" }

@@ -1,5 +1,4 @@
-# The Native share sheet, in a simulator in the cloud: the sheet's own tests
-# (Tauri's and Native's), then both sheets side by side for an X post, a link,
+# The Native share sheet, in a simulator in the cloud: the sheet's own tests, then both sheets side by side for an X post, a link,
 # plain text, a photo and a PDF, light and dark, then shares from Safari with
 # Kore closed, which a test Kore Cloud on the runner completes. Every Native share is timed by the sheet's signposts; `before`
 # times an older commit on the same machine, to compare. Run by hand:
@@ -80,7 +79,7 @@ jobs:
       # A red step never stops the next: one wait for a Mac tells everything.
       - name: The sheet's own tests
         if: contains(inputs.parts, 'unit')
-        run: swift test --package-path ../desktop/src-tauri/gen/apple/ShareExtensionTests
+        run: swift test --package-path ShareSheetTests
       - name: Build
         if: ${{ !cancelled() }}
         run: |

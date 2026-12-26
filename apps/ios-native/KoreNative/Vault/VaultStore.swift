@@ -824,11 +824,6 @@ final class VaultStore {
         return note
     }
 
-    /// The notes of the type `key` and of the tags nested under it.
-    func members(of key: String) -> [String] {
-        noteTags.keys.filter { isMember($0, of: key) }
-    }
-
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
     /// `values` are fields it starts with (a board lane's, a calendar day's).
     func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil, values: [String: FrontmatterValue] = [:]) -> NoteSummary? {

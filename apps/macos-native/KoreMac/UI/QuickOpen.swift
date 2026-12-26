@@ -605,7 +605,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .insights: session.go(.insights)
         case .activity: session.go(.activity)
         case .newNote: session.newNote()
-        case .newCanvas: if let path = CanvasesPage.create(in: store) { session.go(.canvas(path)) }
+        case .newCanvas: session.namesCanvas = true
         case .newType: session.editingType = .new
         case .randomNote: FileActions.openRandom(store: store, session: session)
         case .trash: session.go(.trash)

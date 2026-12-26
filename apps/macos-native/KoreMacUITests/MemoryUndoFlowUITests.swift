@@ -1,12 +1,13 @@
 import XCTest
 
 /// Undoing a session (Tauri's memory-episodes.tsx): Undo asks
-/// first, then runs the vault's own memory script with Node and says how it
-/// went. The CI vault carries the kit's scripts (macos-native-proto.yml).
+/// first, then runs the vault's own memory script, once allowed, and says how
+/// it went. The CI vault carries the kit's scripts (macos-native-proto.yml).
 final class MemoryUndoFlowUITests: KoreFlowTestCase {
     func testUndoAsksThenRunsTheVaultsMemoryScript() {
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
+        allowMemoryScript(app)
         menu(app, "Memory")
         let undo = element(app, "memory.undo")
         XCTAssertTrue(undo.waitForExistence(timeout: 15), "a session the kit wrote offers Undo")
@@ -33,7 +34,8 @@ final class MemoryUndoFlowUITests: KoreFlowTestCase {
         let said = (answer.value as? String) ?? answer.label
         print("[e2e] undo answer: \(said)")
         XCTAssertTrue(answered, "the kit ran and Kore says how it went")
-        XCTAssertFalse(said.contains("needs Node.js"), "Node was found")
-        XCTAssertFalse(said.contains("no memory script"), "the script was found")
+        for refusal in ["Node.js", "new on this Mac", "build of Kore has none"] {
+            XCTAssertFalse(said.contains(refusal), "the script ran")
+        }
     }
 }

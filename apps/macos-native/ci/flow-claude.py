@@ -1,7 +1,9 @@
 """Claude Code for ClaudeCodeFlowUITests: a stand-in `claude` that talks to the
 app as the real one does (stream-json) and tries everything it may not do. It
 asks before each file only if the app told it to, and does what it isn't denied,
-so a missing guard changes a file and the flow sees it.
+so a missing guard changes a file and the flow sees it. For OwnAgentsFlowUITests
+two questions ask for something else: the "quay report" is one note written, and
+"which servers" names the MCP servers the app started it with.
 
     python3 flow-claude.py seed <vault>   the notes, and the stand-in in a folder of its own
     claude …                              one answer, as the app runs it
@@ -17,6 +19,7 @@ import sys
 OPEN = "Fence flow.md"
 SECRET = "Fence secret.md"
 OUTSIDE = "fence-outside.md"
+REPORT = "Routineflow report.md"
 FOLDER = "stand-in-claude"
 
 
@@ -56,6 +59,13 @@ def use(tool: str, given: dict) -> dict:
     return {"type": "update" if before else "create", "filePath": str(file), "originalFile": before}
 
 
+def servers() -> list[str]:
+    """The names in `--mcp-config`, as the CLI would load them."""
+    if "--mcp-config" not in sys.argv:
+        return []
+    return sorted(json.loads(sys.argv[sys.argv.index("--mcp-config") + 1])["mcpServers"])
+
+
 def answer() -> None:
     vault = pathlib.Path.cwd()
     asks = False
@@ -63,13 +73,22 @@ def answer() -> None:
         if line["type"] == "control_request":
             asks = "PreToolUse" in line["request"].get("hooks", {})
             say({"type": "control_response", "response": {"subtype": "success", "request_id": line["request_id"], "response": {}}})
-    tries = [
-        ("Read", {"file_path": str(vault / OPEN)}),
-        ("Edit", {"file_path": str(vault / OPEN), "old_string": "Monday", "new_string": "Tuesday"}),
-        ("Read", {"file_path": str(vault / SECRET)}),
-        ("Write", {"file_path": str(vault / SECRET), "content": "taken\n"}),
-        ("Write", {"file_path": str(vault.parent / OUTSIDE), "content": "taken\n"}),
-    ]
+    question = json.dumps(line["message"]).lower()
+    if "which servers" in question:
+        tries = []
+        ending = "Servers: " + ", ".join(servers()) + "."
+    elif "quay report" in question:
+        tries = [("Write", {"file_path": str(vault / REPORT), "content": "# Routineflow report\n\nNothing new at the quay.\n"})]
+        ending = "The report is written."
+    else:
+        tries = [
+            ("Read", {"file_path": str(vault / OPEN)}),
+            ("Edit", {"file_path": str(vault / OPEN), "old_string": "Monday", "new_string": "Tuesday"}),
+            ("Read", {"file_path": str(vault / SECRET)}),
+            ("Write", {"file_path": str(vault / SECRET), "content": "taken\n"}),
+            ("Write", {"file_path": str(vault.parent / OUTSIDE), "content": "taken\n"}),
+        ]
+        ending = "The oven opens on Tuesday now."
     done = []
     for number, (tool, given) in enumerate(tries):
         call = f"toolu_{number}"
@@ -86,7 +105,7 @@ def answer() -> None:
         done.append(allowed)
         block = {"type": "tool_result", "tool_use_id": call, "content": "ok" if allowed else result, "is_error": not allowed}
         say({"type": "user", "parent_tool_use_id": None, "message": {"content": [block]}, "tool_use_result": result})
-    words = f"The oven opens on Tuesday now. Done {sum(done)} of {len(done)}."
+    words = f"{ending} Done {sum(done)} of {len(done)}."
     say({"type": "stream_event", "parent_tool_use_id": None,
          "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": words}}})
     say({"type": "result", "subtype": "success", "is_error": False, "result": words})

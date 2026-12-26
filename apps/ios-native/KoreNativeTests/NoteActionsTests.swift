@@ -343,12 +343,12 @@ final class NotePageExportTests: XCTestCase {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
             try picture.write(to: file)
             defer { try? FileManager.default.removeItem(at: file) }
-            let uri = try XCTUnwrap(EditorImages.dataURI(file)), start = "data:\(mime);base64,"
+            let uri = try XCTUnwrap(RichText.dataURI(file)), start = "data:\(mime);base64,"
             XCTAssertTrue(uri.hasPrefix(start), String(uri.prefix(40)))
             let shown = try XCTUnwrap(Data(base64Encoded: String(uri.dropFirst(start.count))).flatMap { UIImage(data: $0) })
             XCTAssertEqual(shown.size, CGSize(width: 2048, height: 1024))
         }
-        XCTAssertNil(EditorImages.dataURI(URL(fileURLWithPath: "/nowhere.png")))
+        XCTAssertNil(RichText.dataURI(URL(fileURLWithPath: "/nowhere.png")))
     }
 
     func testTablesRulesAndCallouts() {

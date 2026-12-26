@@ -210,20 +210,24 @@ extension FileActions {
         copy(parts.url?.absoluteString ?? "")
     }
 
-    /// The note as a standalone HTML page, saved where the person picks.
+    /// The note as one HTML page that stands alone, in the app's theme, with
+    /// its button that prints or saves a PDF; saved where the person picks.
     static func exportHTML(_ note: NoteSummary, store: VaultStore) {
         guard let text = try? store.vault.read(note.path) else { return }
-        let body = String(NoteText.splitFrontmatter(text).1)
+        let title = note.displayTitle
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = note.displayTitle + ".html"
+        panel.nameFieldStringValue = RichText.pageFileName(title)
         panel.allowedContentTypes = [.html]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full)
-        let rendered = (try? NSAttributedString(markdown: body, options: options)) ?? NSAttributedString(string: body)
-        do {
-            let data = try rendered.data(from: NSRange(location: 0, length: rendered.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.html, .title: note.displayTitle])
-            try data.write(to: url)
-        } catch { fail(error, doing: "export the note") }
+        let body = String(NoteText.splitFrontmatter(text).1), palette = MacAppearance.palette
+        let vault = store.vault, folder = note.folder
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try Data(RichText.page(body, title: title, palette: palette, vault: vault, folder: folder).utf8).write(to: url, options: .atomic)
+                }.value
+            } catch { fail(error, doing: "export the note") }
+        }
     }
 
     /// A note picked at random, opened (note-action-commands' random note).

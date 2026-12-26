@@ -447,7 +447,7 @@ private struct RelationEditorPage: View {
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a note")
         .task(id: field.target) {
             guard let tag = field.target else { targets = nil; return }
-            targets = Set(await store.notes(tagged: tag).map(\.path))
+            targets = Set(store.notes(ofType: NoteType.fold(tag)).map(\.path))
         }
     }
 

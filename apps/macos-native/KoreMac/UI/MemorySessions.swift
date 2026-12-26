@@ -187,16 +187,19 @@ struct MemorySessionDetail: View {
         result = nil
         defer { busy = false }
         print("[kore-mac] memory_undo \(entry.path)")
-        switch await MemoryUndo.run(entry.path, config: config, root: store.vault.root) {
-        case .undone(let kept):
-            let text = kept.map { $0 == 1 ? "Undone. 1 line you changed since was left as it is." : "Undone. \($0) lines you changed since were left as they are." }
-                ?? "Undone. What came out is kept in the archive."
+        do {
+            let text = switch try await MemoryUndo.run(entry.path, root: store.vault.root) {
+            case nil: "Undone. What came out is kept in the archive."
+            case 1: "Undone. 1 line you changed since was left as it is."
+            case let kept?: "Undone. \(kept) lines you changed since were left as they are."
+            }
             result = (text, false)
             session.notify(text)
             undone()
-        case .failed(let message):
-            result = ("Couldn’t undo the session: \(message)", true)
-            session.notify(result!.text, failed: true)
+        } catch {
+            let text = "Couldn’t undo the session: \(error.localizedDescription)"
+            result = (text, true)
+            session.notify(text, failed: true)
         }
     }
 

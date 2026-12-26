@@ -34,6 +34,9 @@ struct PropertyKeyboard {
     let lead: () -> Void
     /// The pointer is on the value.
     let point: () -> Void
+
+    /// A value outside a panel: the keyboard has nowhere else to go.
+    static let resting = PropertyKeyboard(asked: 0, leads: false, take: {}, step: { _ in }, lead: {}, point: {})
 }
 
 /// The note around the panel: its text view takes the keyboard back.

@@ -33,7 +33,7 @@ struct CollectionPage: View {
         // One source and membership per draw, for rendering and reading:
         // each builds the rows again and a store lookup walks the vault.
         let source = self.source
-        let notes = source?.notes ?? store.notes(ofType: type.key)
+        let notes = source?.notes ?? store.notes(ofType: type.key, ownOnly: viewState?.ownOnly == true)
         let paths = notes.map(\.path)
         let key = paths + [String(store.revision), String(base?.revision ?? 0)]
         VStack(alignment: .leading, spacing: 0) {
@@ -135,7 +135,7 @@ struct CollectionPage: View {
     private func exportCSV(_ state: TypeViewState) {
         let view = state.current
         let source = self.source
-        let rows = viewRows(view, notes: source?.notes ?? store.notes(ofType: type.key), based: source != nil)
+        let rows = viewRows(view, notes: source?.notes ?? store.notes(ofType: type.key, ownOnly: viewState?.ownOnly == true), based: source != nil)
         CollectionCSV.export(rows, type: type, session: session)
     }
 

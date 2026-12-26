@@ -11,10 +11,8 @@ schemes="$1"; shift
 # given), RankTests (native-search.yml), TauriMoveFlowTests
 # (ios-native-handoff.yml, it reads what TauriMoveSeed leaves),
 # testSharedPostLands (ios-native-share.yml, the share sheet saves its post).
-# testAgentsAndMemory needs a vault with a memory (bench/add-memory.py): it
-# runs on the Mac before a release. TourTests films the app for the overview
-# and checks nothing.
-own=" TourTests CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands AgentsTests/testAgentsAndMemory "
+# TourTests films the app for the overview and checks nothing.
+own=" TourTests CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands "
 # AnimationTests and TypeTableSpeedTests hold every motion to a 120 Hz frame,
 # which only a Release build can meet: the workflow's `release` input, or the Mac's speed gate.
 [ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests TypeTableSpeedTests "
@@ -25,7 +23,8 @@ search="SearchTests"
 page="PageTests"
 daily="DailyParityTests"
 scroll="EditorParityTests EditorScrollTests"
-vaults="types search page daily scroll"
+memory="MemoryFlowTests"
+vaults="types search page daily scroll memory"
 
 # The flows asked for that open the $1 vault, as xcodebuild arguments; none when there are none.
 selected() {

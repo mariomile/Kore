@@ -213,11 +213,19 @@ enum MacAppearance {
         MacInks.shared.changed()
     }
 
+    /// The generated tokens of the theme and accent in force, for what leaves
+    /// the app (an exported page). A colour picked by hand has no set of its own.
+    static var palette: KoreTokensGen.Palette {
+        let stored = KoreTokensGen.Theme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "")
+        return KoreTokensGen.palette(stored ?? (showsDark ? .dark : .light), KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .gray)
+    }
+
+    private static var showsDark: Bool { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+
     /// Light to dark or back, from the palette or the View menu.
     static func toggleTheme() {
         let theme = KoreTheme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .system
-        let systemDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        UserDefaults.standard.set(theme.toggled(systemDark: systemDark).rawValue, forKey: themeKey)
+        UserDefaults.standard.set(theme.toggled(systemDark: showsDark).rawValue, forKey: themeKey)
         applyTheme()
     }
 

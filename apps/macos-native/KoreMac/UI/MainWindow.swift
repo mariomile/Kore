@@ -134,6 +134,9 @@ private struct Columns: View {
         .koreDialog(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
         .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
+        .koreDialog(isPresented: Bindable(session).opensFromGitHub) { OpenFromGitHubDialog() }
+        .koreDialog(isPresented: Bindable(session).namesCanvas) { NewCanvasDialog() }
+        .koreDialog(item: Bindable(session).configuringCollection) { ConfigureCollectionDialog(note: $0) }
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .koreDialog(item: Bindable(session).replacing) { VaultReplaceSheet(seed: $0.seed) }
         .koreDialog(item: Bindable(session).approving) { AgentApprovalDialog(link: $0).id($0.id) }

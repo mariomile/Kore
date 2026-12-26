@@ -1,7 +1,6 @@
-/// How a shared link is written. The share sheet picks it with Kore's own
-/// enum of the same cases (desktop ShareExtension/ShareChoices.swift), which
-/// stands in for this file in the KoreShare target.
-enum ShareLook: String, Codable {
+/// How a shared link is written. The share sheet names and picks them
+/// (KoreShare/ShareChoices.swift).
+enum ShareLook: String, Codable, CaseIterable {
     /// `[Title](url)`.
     case link
     /// An ` ```embed ` fence with `layout: compact`.

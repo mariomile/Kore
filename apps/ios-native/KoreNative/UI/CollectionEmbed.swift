@@ -77,59 +77,20 @@ struct CollectionEmbedView: View {
 
     // MARK: What it shows
 
-    private var source: (type: NoteType?, tags: [String], include: [String], exclude: [String]) {
-        switch fence.selection {
-        case .tag(let tag):
-            return (type(tag), [tag], [], [])
-        case .definition(let reference):
-            guard let note = store.resolve(reference), let text = try? store.vault.read(note.path),
-                  let head = NoteText.splitFrontmatter(text).0,
-                  let kore = TypeYAML.parse(head)["kore"] as? [String: Any],
-                  let sources = kore["sources"] as? [String: Any] else { return (nil, [], [], []) }
-            func list(_ key: String) -> [String] { (sources[key] as? [Any] ?? []).map { "\($0)" } }
-            let tags = list("tags").map { $0.hasPrefix("#") ? String($0.dropFirst()) : $0 }
-            return (tags.lazy.compactMap(type).first, tags, list("include"), list("exclude"))
-        }
-    }
-
-    private func type(_ tag: String) -> NoteType? {
-        let key = NoteType.fold(tag)
-        return store.types.first { $0.key == key }
-    }
-
-    private var title: String {
-        switch fence.selection {
-        case .tag(let tag): source.type?.name ?? "#" + tag
-        case .definition(let reference): VaultStore.linkTarget(reference.replacingOccurrences(of: #"^\[\[|\]\]$"#, with: "", options: .regularExpression))
-        }
-    }
-
-    private func notes(_ source: (type: NoteType?, tags: [String], include: [String], exclude: [String])) -> [NoteSummary] {
-        var seen = Set<String>()
-        var notes: [NoteSummary] = []
-        for tag in source.tags {
-            for note in store.notes(ofType: NoteType.fold(tag)) where seen.insert(note.path).inserted { notes.append(note) }
-        }
-        for link in source.include {
-            if let note = store.resolve(link.replacingOccurrences(of: #"^\[\[|\]\]$"#, with: "", options: .regularExpression)), seen.insert(note.path).inserted { notes.append(note) }
-        }
-        let out = Set(source.exclude.compactMap { store.resolve($0.replacingOccurrences(of: #"^\[\[|\]\]$"#, with: "", options: .regularExpression))?.path })
-        return notes.filter { !out.contains($0.path) }
-    }
-
     var body: some View {
-        let source = source
-        let notes = notes(source)
-        let type = source.type
-        let properties = type?.properties ?? []
+        let source = store.selection(of: fence)
+        let notes = source.notes
+        let properties = source.properties
         let lens = fence.lens
         let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
         let rows = TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
         let shown = properties.filter { !fence.hidden.contains($0.key) }
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            header(type: type, count: rows.count)
+            header(source, count: rows.count)
             pills(properties)
-            if !loaded {
+            if source.isLost {
+                message("Saved view “\(source.title)” could not be found.")
+            } else if !loaded {
                 message("Loading view\u{2026}")
             } else if rows.isEmpty {
                 message(fence.filters.isEmpty ? "No notes yet." : "No notes match this view.")
@@ -137,7 +98,7 @@ struct CollectionEmbedView: View {
                 switch fence.view {
                 case .board: board(rows, properties: properties, shown: shown)
                 case .calendar: calendar(rows, properties: properties)
-                case .grid: grid(rows, shown: shown)
+                case .grid: grid(rows, properties: properties, shown: shown)
                 default: table(rows, properties: properties, shown: shown)
                 }
             }
@@ -160,8 +121,11 @@ struct CollectionEmbedView: View {
 
     /// Tauri's embed header: the type, its count and a chevron to its page,
     /// then View options and remove as plain icons.
-    private func header(type: NoteType?, count: Int) -> some View {
-        HStack(spacing: Tokens.space2) {
+    private func header(_ source: CollectionSelection, count: Int) -> some View {
+        let title = source.title
+        // The options list every field its notes have.
+        let type = source.types.first?.showing(source.properties)
+        return HStack(spacing: Tokens.space2) {
             Group {
                 if let glyph = type?.glyph {
                     Text(glyph).font(.kore(.row))
@@ -196,12 +160,10 @@ struct CollectionEmbedView: View {
         }
     }
 
-    /// The tag whose page the chevron opens: the type's.
+    /// The tag whose page the chevron opens: the type's. A reusable
+    /// collection has no page of its own.
     private var typeTag: String? {
-        switch fence.selection {
-        case .tag(let tag): tag
-        case .definition: source.type?.key
-        }
+        if case .tag(let tag) = fence.selection { tag } else { nil }
     }
 
     private func iconButton(_ icon: String, label: String, lit: Bool, action: @escaping () -> Void) -> some View {
@@ -351,10 +313,21 @@ struct CollectionEmbedView: View {
         .accessibilityLabel(row.note.displayTitle)
     }
 
-    /// "New" under the rows: a note of this type, opened to write.
+    private var canAdd: Bool {
+        let source = store.selection(of: fence)
+        return source.definition != nil || !source.types.isEmpty
+    }
+
+    private func newNote() -> NoteSummary? {
+        let source = store.selection(of: fence)
+        if let definition = source.definition { return try? store.newNote(inCollection: definition.note) }
+        return source.types.first.flatMap { store.newNote(of: $0) }
+    }
+
+    /// "New" under the rows: a note this collection takes, opened to write.
     private var newRow: some View {
         Button {
-            guard let type = source.type, let note = store.newNote(of: type) else { return }
+            guard let note = newNote() else { return }
             Haptics.selection()
             open(note)
         } label: {
@@ -368,7 +341,7 @@ struct CollectionEmbedView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(KorePressStyle())
-        .disabled(source.type == nil)
+        .disabled(!canAdd)
         .accessibilityLabel("New")
     }
 
@@ -402,7 +375,7 @@ struct CollectionEmbedView: View {
                             .padding(.horizontal, Tokens.space1)
                             .padding(.vertical, Tokens.space1)
                             ForEach(lane.rows.prefix(Self.laneCards)) { row in
-                                card(row, fields: shown.filter { $0.key != property.key })
+                                card(row, fields: shown.filter { $0.key != property.key }, of: properties)
                             }
                             if lane.rows.count > Self.laneCards {
                                 Text("+\(lane.rows.count - Self.laneCards) more")
@@ -423,10 +396,10 @@ struct CollectionEmbedView: View {
         }
     }
 
-    private func card(_ row: TypeRow, fields: [SchemaProperty]) -> some View {
+    private func card(_ row: TypeRow, fields: [SchemaProperty], of properties: [SchemaProperty]) -> some View {
         let filled = fields.filter { !TypeLens.cell(row, $0).text.isEmpty }.prefix(2)
         // The status that ends a note may be a field the card doesn't show.
-        let finished = TypeTableModel.finished(row, source.type?.properties ?? fields)
+        let finished = TypeTableModel.finished(row, properties)
         return Button { openRow(row.note) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(row.note.displayTitle)
@@ -499,11 +472,11 @@ struct CollectionEmbedView: View {
         return dayFormat.string(from: date)
     }
 
-    private func grid(_ rows: [TypeRow], shown: [SchemaProperty]) -> some View {
+    private func grid(_ rows: [TypeRow], properties: [SchemaProperty], shown: [SchemaProperty]) -> some View {
         let limit = all ? rows.count : Self.preview
         return VStack(alignment: .leading, spacing: 0) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Tokens.space2), GridItem(.flexible(), spacing: Tokens.space2)], spacing: Tokens.space2) {
-                ForEach(rows.prefix(limit)) { row in card(row, fields: shown) }
+                ForEach(rows.prefix(limit)) { row in card(row, fields: shown, of: properties) }
             }
             if limit < rows.count { showAll(rows.count) }
         }

@@ -66,7 +66,9 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
                 let strip = CGRect(x: place.minX - origin.x, y: place.minY - origin.y - 40, width: 100, height: 38)
                 let rest = try pixels(of: window, in: strip)
                 XCTAssertGreaterThan(Set(rest).count, 8, "\(note): the title shows")
-                for turn in 1...6 {
+                // An odd number of clicks: the note is left open, as it was,
+                // since the next launch remembers.
+                for turn in 1...5 {
                     (turn % 2 == 1 ? show : hide).click()
                     for frame in 1...5 {
                         let moved = zip(try pixels(of: window, in: strip), rest).count { abs(Int($0) - Int($1)) > 40 }

@@ -29,6 +29,63 @@ final class ArrowFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// Bold words and a link that open an item are walked letter by letter:
+    /// their marks take no press, and nothing is typed inside them.
+    func testTheArrowsGoOverMarksOutOfSight() {
+        for theme in ["light", "dark"] {
+            let app = launch(["-kore.mac.theme", theme])
+            quickOpen(app, "Mark flow \(theme)")
+            let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Quay at noon'")).firstMatch
+            XCTAssertTrue(editor.waitForExistence(timeout: 30), "the note opens")
+            sleep(1)
+            editor.click()
+            func walk(_ keys: [(XCUIKeyboardKey, XCUIElement.KeyModifierFlags)], gives bold: String, _ link: String, _ name: String) {
+                for (key, flags) in keys { app.typeKey(key, modifierFlags: flags) }
+                shot(app, "arrows-\(theme)-marks-\(name)")
+                app.typeText("x")
+                XCTAssertEqual(editor.value as? String, "- \(bold)\n- \(link)\n- Quay at noon\n", "\(theme), \(name)")
+            }
+            let dawn = "**Dawn** watch", recipes = "[[Recipes]] first"
+            let right = (XCUIKeyboardKey.rightArrow, XCUIElement.KeyModifierFlags()), left = (XCUIKeyboardKey.leftArrow, XCUIElement.KeyModifierFlags())
+            walk([(.upArrow, .command), right], gives: "**Dxawn** watch", recipes, "one-letter")
+            app.typeKey(.delete, modifierFlags: [])
+            walk([right, right, right, right], gives: "**Dawn** xwatch", recipes, "past-the-bold")
+            app.typeKey(.delete, modifierFlags: [])
+            walk([left, left], gives: "**Dawxn** watch", recipes, "back-into-the-bold")
+            app.typeKey(.delete, modifierFlags: [])
+            app.typeKey(.leftArrow, modifierFlags: .command)
+            for _ in 0..<2 { app.typeKey(.rightArrow, modifierFlags: .shift) }
+            shot(app, "arrows-\(theme)-marks-shift-two-letters")
+            walk([(.rightArrow, .command), right, right], gives: dawn, "[[Rxecipes]] first", "into-the-link")
+            app.terminate()
+        }
+    }
+
+    /// Shift with the arrows takes the first letters and nothing before them:
+    /// what is typed over them leaves the item's mark whole.
+    func testShiftSelectsFromAnItemsFirstWord() {
+        for theme in ["light", "dark"] {
+            let app = launch(["-kore.mac.theme", theme])
+            quickOpen(app, "Shift flow \(theme)")
+            let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Quay at noon'")).firstMatch
+            XCTAssertTrue(editor.waitForExistence(timeout: 30), "the note opens")
+            sleep(1)
+            editor.click()
+            app.typeKey(.upArrow, modifierFlags: .command)
+            for _ in 0..<3 { app.typeKey(.rightArrow, modifierFlags: .shift) }
+            app.typeKey(.leftArrow, modifierFlags: .shift)
+            shot(app, "arrows-\(theme)-shift-two-letters")
+            app.typeText("x")
+            XCTAssertEqual(editor.value as? String, "- [x] xne and reef\n- Quay at noon\n", "\(theme), two letters")
+            app.typeKey(.leftArrow, modifierFlags: .command)
+            app.typeKey(.rightArrow, modifierFlags: [.shift, .option])
+            shot(app, "arrows-\(theme)-shift-one-word")
+            app.typeText("y")
+            XCTAssertEqual(editor.value as? String, "- [x] y and reef\n- Quay at noon\n", "\(theme), one word")
+            app.terminate()
+        }
+    }
+
     /// The arrows walk through a link already written: its menu stays shut, so
     /// down goes on to the next line. A new link typed there still opens it.
     func testTheArrowsWalkThroughALink() {

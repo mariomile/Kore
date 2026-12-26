@@ -20,6 +20,9 @@ struct MacPane: Identifiable, Equatable, Codable {
         route = next
     }
 
+    /// Another page in place of this one, which Back does not return to.
+    mutating func replace(_ next: MacRoute) { route = next }
+
     /// `steps` pages back at once, those between kept ahead; nothing past the first.
     mutating func goBack(_ steps: Int = 1) { Self.step(steps, from: &back, to: &forward, showing: &route) }
 
@@ -103,6 +106,9 @@ struct MacTab: Identifiable, Equatable, Codable {
     func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
 
     mutating func visit(_ next: MacRoute) { panes[focused].visit(next) }
+    mutating func replace(_ next: MacRoute, in pane: MacPane.ID) {
+        if let at = panes.firstIndex(where: { $0.id == pane }) { panes[at].replace(next) }
+    }
     mutating func goBack(_ steps: Int = 1) { panes[focused].goBack(steps) }
     mutating func goForward(_ steps: Int = 1) { panes[focused].goForward(steps) }
 

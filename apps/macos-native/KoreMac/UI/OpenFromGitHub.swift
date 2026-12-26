@@ -26,9 +26,7 @@ struct OpenFromGitHubForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space4) {
             field("Repository") {
-                SettingsTextField(placeholder: "owner/repo", text: $repo, width: nil)
-                    .onSubmit { open() }
-                    .accessibilityIdentifier("github.openRepo")
+                SettingsTextField(placeholder: "owner/repo", text: $repo, width: nil, opens: (submit: { open() }, id: "github.openRepo"))
             }
             if usesSaved {
                 HStack(spacing: MacTokens.space1) {

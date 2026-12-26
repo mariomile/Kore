@@ -10,16 +10,11 @@ struct NewCanvasDialog: View {
     @State private var folder = ""
     @State private var picking = false
     @State private var error: String?
-    @FocusState private var naming: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space4) {
             Text("New canvas").font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
-            SettingsTextField(placeholder: "Canvas name", text: $name, width: nil)
-                .focused($naming)
-                .onSubmit(create)
-                .accessibilityLabel("Canvas name")
-                .accessibilityIdentifier("canvas.name")
+            DialogField(text: $name, name: "Canvas name", placeholder: "Canvas name", identifier: "canvas.name", opens: true, submit: create)
             HStack(spacing: MacTokens.space2) {
                 Text("Save in").font(MacTokens.control).foregroundStyle(MacTokens.textMuted)
                 Button { picking = true } label: {
@@ -47,7 +42,6 @@ struct NewCanvasDialog: View {
         .dialogCard(width: 384)
         .onChange(of: name) { error = nil }
         .task {
-            naming = true
             let vault = store.vault
             let newest = await Task.detached { CanvasLibrary.entries(vault.files()).first { !$0.archived } }.value
             if let newest, folder.isEmpty { folder = CanvasLibrary.folder(newest.path) }

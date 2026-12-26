@@ -76,7 +76,8 @@ final class VaultCareFlowUITests: KoreFlowTestCase {
         from.click()
         let repo = element(app, "github.openRepo"), token = element(app, "github.openToken"), open = element(app, "github.open")
         XCTAssertTrue(repo.waitForExistence(timeout: 10), "it asks for the repository")
-        repo.click()
+        // The keyboard is in the field as the form opens, with no click.
+        sleep(1)
         app.typeText("octoflow/harbour-notes")
         if !token.exists { named(app, "Use another").click() }
         token.click()

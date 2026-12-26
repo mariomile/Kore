@@ -75,6 +75,28 @@ final class TableCellsTests: XCTestCase {
         XCTAssertTrue(row(view, "hoe") === others, "a row far from the key was styled again")
     }
 
+    /// Nothing under a row moves as the caret comes, types and goes: its
+    /// Markdown keeps the room its cells had.
+    func testTheRowsUnderTheCaretsRowStay() throws {
+        for name in ["Use it when", "rake", "tomatoes", "hoe"] {
+            let (view, styler, text) = try opened()
+            let storage = try XCTUnwrap(view.textStorage), page = try XCTUnwrap(view.textLayoutManager)
+            let foot = { () throws -> CGFloat in
+                page.ensureLayout(for: page.documentRange)
+                return try XCTUnwrap(view.glyphRect(for: (view.string as NSString).range(of: "Under it"))).minY
+            }
+            let before = try foot(), place = text.range(of: name).location
+            styler.moveCaret(to: place, in: storage)
+            XCTAssertNil(row(view, name)?.cells, "\(name): the caret's row shows its Markdown")
+            XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): the caret came")
+            storage.replaceCharacters(in: NSRange(location: place, length: 0), with: " ")
+            XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): a key")
+            storage.replaceCharacters(in: NSRange(location: place, length: 1), with: "")
+            styler.moveCaret(to: storage.length, in: storage)
+            XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): the caret went")
+        }
+    }
+
     /// What Find lays over a row's words reaches the cells they are drawn in.
     func testAWashReachesTheCells() throws {
         let (view, _, text) = try opened()

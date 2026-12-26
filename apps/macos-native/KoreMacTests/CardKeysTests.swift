@@ -159,8 +159,11 @@ import XCTest
 /// A page with the keys, and a dialog that comes over it.
 @Observable @MainActor private final class DialogProbe {
     var isShown = false
-    var page = "", name = "ferry", other = ""
-    var sent = 0, cancelled = 0
+    var page = ""
+    var name = "ferry"
+    var other = ""
+    var sent = 0
+    var cancelled = 0
 
     struct Page: View {
         @Bindable var probe: DialogProbe

@@ -175,6 +175,7 @@ final class EditorParityTests: XCTestCase {
         app.buttons["Link to Area Notes"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 0.4)
         undoByShaking()
-        expect("See [[Area", "Undo takes the picked link back to the query")
+        expectOnScreen("See [[Area", "Undo takes the picked link back to the query")
+        expect("See [[Area", "and the file follows")
     }
 }

@@ -354,7 +354,7 @@ private struct DayPage: View {
         }
         .environment(store)
         VStack(spacing: 0) {
-            NoteEditor(path: path, vault: store.vault, placeholder: "What’s on your mind?", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), pageHeaderFoot: Tokens.space5, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "What’s on your mind?", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), pageHeaderFoot: Tokens.space5, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { path, text in
                 store.didSave(path: path, text: text)
             })
             .modifier(AsksWhichVersion(path: path, title: DatePrefs.mobileDayTitle(day), chrome: chrome))

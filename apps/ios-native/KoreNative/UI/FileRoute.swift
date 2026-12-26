@@ -44,7 +44,7 @@ enum FileRoute: Hashable {
 struct NoteDestination: View {
     private let opened: NoteSummary
     /// The note where it is now, once it was renamed or moved elsewhere
-    /// while this page was open (from a list, with its folder).
+    /// while this page was open (from a list, with its folder, on another device).
     @State private var followed: NoteSummary?
     /// How many moves the store had made when the page opened.
     @State private var since: Int?

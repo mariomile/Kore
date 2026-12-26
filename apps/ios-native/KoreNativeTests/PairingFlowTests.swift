@@ -342,6 +342,42 @@ final class PairingFlowTests: XCTestCase {
         XCTAssertTrue(done(), what)
     }
 
+    /// iOS starts Kore in the background with the iPhone locked: the Keychain
+    /// refuses the key, and sync stayed off until the app was closed by hand.
+    /// Refused is "not now": the next wake stays asked, and both coming back to
+    /// the app and a later wake read the key again. Another vault never takes it.
+    func testAKeyRefusedAtLaunchIsReadAgain() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store(), (otherStore, otherRoot) = try self.store()
+            defer { for each in [root, otherRoot] { try? FileManager.default.removeItem(at: each) } }
+            let first = KoreCloudSync(store: store)
+            try await first.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            try await wait("in sync") { if case .synced = first.status { true } else { false } }
+            first.suspend()
+            let key = try XCTUnwrap(CloudAccess.saved)
+
+            CloudAccess.saved = nil
+            let opened = KoreCloudSync(store: store), woken = KoreCloudSync(store: store), other = KoreCloudSync(store: otherStore)
+            opened.resume()
+            XCTAssertFalse(opened.connected, "the key is refused")
+            XCTAssertTrue(BackgroundSync.cloudOn, "the next wake is still asked for")
+
+            CloudAccess.saved = key
+            let finished = await woken.refreshInBackground()
+            XCTAssertTrue(finished, "a later wake syncs")
+            opened.resume()
+            XCTAssertTrue(opened.connected)
+            try await wait("in sync again") { if case .synced = opened.status { true } else { false } }
+            other.resume()
+            XCTAssertFalse(other.connected, "the key belongs to the other vault")
+            opened.disconnect()
+            XCTAssertFalse(BackgroundSync.cloudOn)
+        }
+    }
+
     /// What a link means depends on what this iPhone syncs: nothing yet, this
     /// Kore Cloud, another one, another vault, or one that removed it.
     func testALinkAsksBeforeItTakesAnythingOver() async throws {

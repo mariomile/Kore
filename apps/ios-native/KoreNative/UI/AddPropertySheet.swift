@@ -117,7 +117,7 @@ struct AddPropertySheet: View {
     }
 
     private func addToNote() {
-        let today = Date.now.formatted(.iso8601.year().month().day())
+        let today = CivilDay(.now).stored
         let start: FrontmatterValue = switch kind {
         case "checkbox": .bool(false)
         case "number": .number(0)

@@ -48,7 +48,7 @@ final class DailyHeaderTests: XCTestCase {
         calendar.timeZone = .current
         let weekday = (calendar.component(.weekday, from: .now) + 5) % 7
         let date = calendar.date(byAdding: .day, value: weekday >= 2 ? -2 : 2, to: .now)!
-        let iso = date.formatted(.iso8601.year().month().day())
+        let iso = date.localDay
         try? FileManager.default.removeItem(atPath: (env["KORE_VAULT"] ?? "") + "/daily/\(iso).md")
         // Without the seeded bullet an empty day shows the placeholder, at a large text size.
         launch(["-editor.defaultBullet", "NO", "-editor.textSize", "21"])
@@ -111,7 +111,7 @@ final class DailyHeaderTests: XCTestCase {
     /// is a task (or `held`), and puts the day's own note back after the test: where a
     /// vault's lines sit is not the tests' to guess. Returns the note's file.
     private func seedToday(held: String = "- [ ] Send the Atlas brief") throws -> String {
-        let file = (env["KORE_VAULT"] ?? "") + "/daily/" + Date.now.formatted(.iso8601.year().month().day()) + ".md"
+        let file = (env["KORE_VAULT"] ?? "") + "/daily/" + Date.now.localDay + ".md"
         let own = try? String(contentsOfFile: file, encoding: .utf8)
         addTeardownBlock {
             if let own { try? own.write(toFile: file, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(atPath: file) }

@@ -1,14 +1,15 @@
 # Throwaway: what PDFKit answers to an empty or broken PDF on macOS 27 and iOS 27.
 name: PDF probe
 on:
-  push:
-    branches: [claude/project-thread-w4pqs4]
-    paths: ['.pdf-probe/**', '.github/workflows/pdf-probe.yml']
+  workflow_dispatch:
+    inputs:
+      runner:
+        default: nscloud-macos-goldengate-arm64-6x14
 permissions:
   contents: read
 jobs:
   probe:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,12 +33,3 @@ jobs:
               print("CRASH ", images[frame["imageIndex"]].get("name"), frame.get("symbol"))
           P
           done
-      - name: iPhone simulator
-        run: |
-          xcrun --sdk iphonesimulator swiftc -swift-version 5 -O -target arm64-apple-ios27.0-simulator .pdf-probe/probe.swift -o probe-ios
-          runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and "iOS-27" in r["identifier"]][-1])')
-          echo "$runtime"
-          phone=$(xcrun simctl create pdf-probe "iPhone 17 Pro" "$runtime")
-          xcrun simctl bootstatus "$phone" -b >/dev/null
-          .pdf-probe/run.sh ios xcrun simctl spawn "$phone" "$PWD/probe-ios"
-          xcrun simctl delete "$phone"

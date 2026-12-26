@@ -5,24 +5,20 @@ import AppKit
 #endif
 
 extension NSMutableAttributedString {
-    /// Leaves no room for the marks in `range`, which keep a font of full
-    /// height; `width` is a character's own. The first of them gives back the
-    /// room of all: TextKit stands a caret halfway through what follows a
-    /// character, so room given back by the last one would put the caret on
-    /// the first letter of the words.
-    func closeRoom(of range: NSRange, width: (unichar) -> CGFloat) {
-        let text = string as NSString
-        addAttribute(.kern, value: 0, range: range)
-        var first = range.location, room: CGFloat = 0
-        for index in range.location...NSMaxRange(range) {
+    /// Leaves no room for the mark in `range`, which keeps its font and with it
+    /// the height of its line: each character gives back its own `width`, the
+    /// most it can. TextKit stands a caret halfway through what follows a
+    /// character, so with words after the mark its last one is `hidden`
+    /// instead, or the caret would stand on their first letter.
+    func closeRoom(of range: NSRange, hidden: [NSAttributedString.Key: Any], width: (unichar) -> CGFloat) {
+        let text = string as NSString, end = NSMaxRange(range)
+        for index in range.location..<end {
             // A tab has no width of its own to give back: `closeTabs`.
-            if index < NSMaxRange(range), text.character(at: index) != 9 {
-                room += width(text.character(at: index))
-                continue
-            }
-            if index > first { addAttribute(.kern, value: -room, range: NSRange(location: first, length: 1)) }
-            (first, room) = (index + 1, 0)
+            let character = text.character(at: index), room = character == 9 ? 0 : width(character)
+            addAttribute(.kern, value: -room, range: NSRange(location: index, length: 1))
         }
+        guard range.length > 1, end < text.length, text.character(at: end) != 10, text.character(at: end - 1) != 9 else { return }
+        addAttributes(hidden, range: NSRange(location: end - 1, length: 1))
     }
 }
 

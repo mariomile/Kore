@@ -193,7 +193,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private func collapse(_ s: NSTextStorage, _ range: NSRange, in font: NSFont? = nil) {
         let font = font ?? body
         s.addAttributes([.font: font, .foregroundColor: NSColor.clear], range: range)
-        s.closeRoom(of: range) { markWidth($0, in: font) }
+        s.closeRoom(of: range, hidden: Self.hidden) { markWidth($0, in: font) }
     }
 
     private func markWidth(_ character: unichar, in font: NSFont) -> CGFloat {

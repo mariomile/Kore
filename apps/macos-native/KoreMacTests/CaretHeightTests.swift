@@ -62,6 +62,18 @@ import XCTest
         }
     }
 
+    /// On an item or a quote with no words yet, where the first letter goes.
+    func testTheFirstLetterStandsWhereTheCaretWas() async throws {
+        for marked in ["Tide\n\n- ^\n\nEnd", "Tide\n\n- ^", "Tide\n\n- [ ] ^", "- a\n  - ^\n- b", "Tide\n\n1. ^", "Tide\n\n> ^"] {
+            let view = try await editor(marked), name = marked.debugDescription, start = view.selectedRange()
+            let empty = try caret(in: view, name)
+            view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+            view.setSelectedRange(start)
+            try await LiveWindow.live(0.3)
+            XCTAssertEqual(empty.minX, try caret(in: view, name + ", before the letter").minX, accuracy: 1, name)
+        }
+    }
+
     /// AppKit takes its caret away around a key, and may then have no input
     /// rect either: on a note's empty last line the caret stands without both.
     func testTheCaretOfTheEmptyLastLineNeedsNoneOfAppKits() async throws {

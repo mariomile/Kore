@@ -138,7 +138,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// a tab its stop: it has no width of its own to cancel.
     private func collapseMarker(_ s: NSMutableAttributedString, _ range: NSRange) {
         s.addAttributes([.font: body, .foregroundColor: UIColor.clear], range: range)
-        s.closeRoom(of: range) { NSString(characters: [$0], length: 1).size(withAttributes: [.font: body]).width }
+        s.closeRoom(of: range, hidden: hidden) { NSString(characters: [$0], length: 1).size(withAttributes: [.font: body]).width }
     }
 
     /// Tauri's iPhone prose (index.css): a 1.5 line, 0.4em between blocks,

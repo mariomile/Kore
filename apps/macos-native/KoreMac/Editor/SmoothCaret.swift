@@ -179,7 +179,7 @@ extension MacNoteTextView {
     /// may then have no input rect either: a note's empty last line needs none.
     func caretRect() -> NSRect? { systemCaretRect().map(place) ?? emptyLastLineStart() }
 
-    private func place(_ rect: NSRect) -> NSRect { inColumn(besideItsLetter(onEmptyLine(rect))) }
+    private func place(_ rect: NSRect) -> NSRect { inColumn(besideItsLetter(afterItsMark(onEmptyLine(rect)))) }
 
     /// `rect` beside its letter in the second or a later row of a line from
     /// right to left: TextKit measures the caret there from where the first
@@ -198,6 +198,18 @@ extension MacNoteTextView {
         guard let row else { return rect }
         let x = textContainerOrigin.x + frame.minX + row.typographicBounds.minX + row.locationForCharacter(at: index).x
         return rect.offsetBy(dx: x - rect.minX, dy: 0)
+    }
+
+    /// `rect` where the first letter will stand, on a line with a mark out of
+    /// sight and no words yet: TextKit counts some of the room the mark gave
+    /// back (`closeRoom`), and the first letter would move the caret.
+    private func afterItsMark(_ rect: NSRect) -> NSRect {
+        let text = string as NSString, caret = selectedRange().location
+        guard let textStorage, let textContainer, caret > 0, caret == text.length || text.character(at: caret) == 10,
+              let kern = textStorage.attribute(.kern, at: caret - 1, effectiveRange: nil) as? CGFloat, kern < -1,
+              let style = textStorage.attribute(.paragraphStyle, at: caret - 1, effectiveRange: nil) as? NSParagraphStyle,
+              style.baseWritingDirection != .rightToLeft else { return rect }
+        return rect.offsetBy(dx: textContainerOrigin.x + textContainer.lineFragmentPadding + style.firstLineHeadIndent - rect.minX, dy: 0)
     }
 
     /// `rect` in the text's column. The spaces that end a full line hang out

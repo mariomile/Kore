@@ -52,6 +52,8 @@ extension View {
         navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(withBack)
+            // Lines leave softly under the bar; the system's own edge draws a line there.
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .toolbar {
                 if withBack {
                     ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }

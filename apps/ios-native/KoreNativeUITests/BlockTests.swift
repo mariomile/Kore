@@ -108,6 +108,24 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(app.buttons["Note actions"].firstMatch.exists, "and the note's actions")
     }
 
+    /// Today is the day it is on the phone, at any hour the test runs: the app
+    /// starts in a time zone where the day now is not Greenwich's.
+    func testTodayIsThePhonesDayNotGreenwichs() throws {
+        let zone = try XCTUnwrap(["Pacific/Kiritimati", "Pacific/Pago_Pago"].compactMap(TimeZone.init(identifier:))
+            .first { Date.now.day(in: $0) != Date.now.day(in: .gmt) })
+        app.launchEnvironment["TZ"] = zone.identifier
+        app.launch()
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10))
+        open("Blocks.md")
+        swipe(row: 2, left: true)
+        app.buttons["Date"].firstMatch.tap()
+        let today = app.buttons["Today"].firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 4), "the sheet offers Today")
+        today.tap()
+        let day = Date.now.day(in: zone)
+        XCTAssertTrue(waitForFile { $0.contains("- [ ] Second idea [[\(day)]]") }, "Today in \(zone.identifier) is \(day): \(file)")
+    }
+
     /// Turn into: Callout, from the bar's sheet, then back to text (Mario 2026-12-22).
     func testTurnIntoCallout() {
         swipe(row: 2, left: true)

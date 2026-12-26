@@ -10,7 +10,7 @@ final class NotePageTests: XCTestCase {
 
     private var env: [String: String] { ProcessInfo.processInfo.environment }
     private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
-    private var today: String { Date.now.formatted(.iso8601.year().month().day()) }
+    private var today: String { Date.now.localDay }
 
     override func setUp() {
         continueAfterFailure = true

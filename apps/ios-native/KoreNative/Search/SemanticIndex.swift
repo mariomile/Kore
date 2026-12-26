@@ -97,18 +97,53 @@ actor SemanticIndex {
 
     /// The notes closest in meaning to `query`, best first.
     func search(_ query: String, limit: Int = 8) async -> [String] {
+        await closest(to: [query], limit: limit) ?? []
+    }
+
+    /// The notes closest in meaning to anything `note` says (`body` is its
+    /// text without the frontmatter), best first, never itself nor one of
+    /// `hidden`. Nil while no vector is ready.
+    func neighbours(of note: NoteSummary, body: String, hiding hidden: Set<String>, limit: Int) async -> [String]? {
+        await closest(to: Self.seeds(of: note, body: body), limit: limit, hiding: hidden.union([note.path]))
+    }
+
+    /// What a note is looked up by (core retrieve.ts relatedNotes): the words
+    /// the index keeps for it, then its body a passage at a time, about as
+    /// long as those, so a day's third paragraph finds its notes too. At most
+    /// sixteen: a huge import must not embed whole.
+    static func seeds(of note: NoteSummary, body: String) -> [String] {
+        var seeds = [text(of: note)]
+        var passage = ""
+        for line in body.split(whereSeparator: \.isNewline) {
+            if seeds.count == 16 { return seeds }
+            let words = LatestDecision.plainInline(String(line)).trimmingCharacters(in: .whitespaces)
+            guard !words.isEmpty else { continue }
+            passage += (passage.isEmpty ? "" : " ") + words.prefix(600)
+            if passage.count >= 120 { seeds.append(passage); passage = "" }
+        }
+        return passage.isEmpty ? seeds : seeds + [passage]
+    }
+
+    /// The notes nearest to any one of `queries`.
+    private func closest(to queries: [String], limit: Int, hiding hidden: Set<String> = []) async -> [String]? {
         // Queries line up on this actor while someone types: one a newer
         // keystroke replaced is skipped instead of embedded.
         guard !Task.isCancelled, SemanticPrefs.enabled, !cache.notes.isEmpty, let model = await prepare(),
-              !Task.isCancelled, let q = Self.embed(query, model) else { return [] }
+              !Task.isCancelled else { return nil }
+        let wanted = queries.compactMap { Self.embed($0, model) }
+        guard let size = wanted.first?.count else { return nil }
         var best = Self.Best(limit: limit)
-        for (path, entry) in cache.notes where entry.vector.count == q.count * MemoryLayout<Float>.size {
-            var dot: Float = 0
+        for (path, entry) in cache.notes where entry.vector.count == size * MemoryLayout<Float>.size && !hidden.contains(path) {
+            var nearest = -Float.infinity
             entry.vector.withUnsafeBytes { bytes in
                 guard let v = bytes.assumingMemoryBound(to: Float.self).baseAddress else { return }
-                vDSP_dotpr(v, 1, q, 1, &dot, vDSP_Length(q.count))
+                for q in wanted {
+                    var dot: Float = 0
+                    vDSP_dotpr(v, 1, q, 1, &dot, vDSP_Length(size))
+                    nearest = max(nearest, dot)
+                }
             }
-            best.offer(path, dot)
+            best.offer(path, nearest)
         }
         return best.paths
     }

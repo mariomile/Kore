@@ -7,8 +7,8 @@ import SwiftUI
 /// changed. A click opens the subfolder; hovering lifts the deck.
 struct FolderCard: View {
     let folder: String
-    /// Every note in the folder and below it.
-    let notes: [NoteSummary]
+    /// The folder's notes, its subfolders' included.
+    let summary: FolderSummary
     let subfolders: Int
     @Environment(MacSession.self) private var session
     @State private var hovering = false
@@ -21,10 +21,10 @@ struct FolderCard: View {
     private static let drop: [CGFloat] = [14, 7, 0]
     private static let lift: [CGFloat] = [10, 8, 6]
 
-    private var newest: [NoteSummary] { Array(notes.sorted { $0.modified > $1.modified }.prefix(3)) }
+    private var newest: [NoteSummary] { summary.newest }
 
     private var countLabel: String {
-        let n = notes.count
+        let n = summary.count
         let notesLabel = n == 1 ? "1 note" : "\(n) notes"
         return subfolders == 0 ? notesLabel : "\(subfolders) \(subfolders == 1 ? "folder" : "folders") · \(notesLabel)"
     }
@@ -51,13 +51,10 @@ struct FolderCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(KorePress(scale: 0.985))
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .animation(MacTokens.snappy, value: hovering)
         .accessibilityLabel("\((folder as NSString).lastPathComponent), \(countLabel)")
-        .contextMenu {
-            Button("Open in New Tab") { session.newTab(.folder(folder)) }
-            Button("Open to the Right") { session.openToTheRight(.folder(folder)) }
-        }
+        .contextMenu { MenuItems(items: MenuAction.open(.folder(folder), in: session)) }
     }
 
     /// The back panel and its tab, the curve where the tab meets it.
@@ -96,7 +93,7 @@ struct FolderCard: View {
             shape.fill(MacTokens.folderFront)
                 .shadow(color: .black.opacity(0.18), radius: 9, y: -6)
                 // The pocket's lit top edge.
-                .overlay(shape.strokeBorder(LinearGradient(colors: [MacTokens.surface.opacity(0.9), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.12)), lineWidth: 1))
+                .overlay(shape.strokeBorder(LinearGradient(colors: [MacTokens.surface.opacity(0.9), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.12)), lineWidth: 1).allowsHitTesting(false))
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
     }

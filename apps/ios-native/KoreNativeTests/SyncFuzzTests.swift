@@ -23,7 +23,16 @@ final class SyncFuzzTests: XCTestCase {
         }
         let sequences = environment["KORE_SYNC_FUZZ_SEQUENCES"].flatMap(Int.init) ?? 300
         let first = environment["KORE_SYNC_FUZZ_FROM"].flatMap(UInt64.init) ?? 1
-        for seed in first..<(first + UInt64(sequences)) {
+        try await play(first..<(first + UInt64(sequences)))
+    }
+
+    /// Seeds that once lost a line or left a note on one device. They play
+    /// other sequences once the steps below change: LostAnswerTests keeps
+    /// what they found, step by step.
+    func testTheSequencesThatOnceFailed() async throws { try await play([8377, 1932]) }
+
+    private func play(_ seeds: some Sequence<UInt64>) async throws {
+        for seed in seeds {
             for fault in try await SyncFuzzRun(seed: seed).play() { XCTFail("seed \(seed): \(fault)") }
         }
     }
@@ -46,6 +55,17 @@ private final class FuzzDevice: @unchecked Sendable {
         record = folder.appendingPathComponent("\(name)/record", isDirectory: true)
         try FileManager.default.createDirectory(at: vault.root, withIntermediateDirectories: true)
         engine = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: record))
+    }
+
+    /// The record as it is on disk now, for `reopenWithKeptRecord`.
+    private var kept: Data?
+    private var index: URL { record.appendingPathComponent("index.json") }
+
+    func keepRecordOnDisk() { kept = try? Data(contentsOf: index) }
+
+    func reopenWithKeptRecord() throws {
+        if let kept { try kept.write(to: index) } else { try? FileManager.default.removeItem(at: index) }
+        reopen()
     }
 
     func reopen() { engine = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: record)) }
@@ -208,8 +228,7 @@ private final class SyncFuzzRun: @unchecked Sendable {
     // MARK: Sync, and what happens to it
 
     private func sync(_ device: FuzzDevice) async throws {
-        let index = device.record.appendingPathComponent("index.json")
-        let before = try? Data(contentsOf: index)
+        device.keepRecordOnDisk()
         let kind = dice.roll(10)
         let fault: (inCalls: Int, FuzzCloud.Fault)? = switch kind {
         case 0: (dice.roll(3), .lost)
@@ -221,16 +240,15 @@ private final class SyncFuzzRun: @unchecked Sendable {
         await cloud.arrange(meanwhile: { [self] in
             if typing { edit(device) }
             if isFull { device.setFull(true) }
-        }, fault: fault)
+        }, fault: fault, onEveryCall: { device.keepRecordOnDisk() })
         story.append("\(device.name) syncs" + (typing ? ", typing meanwhile" : "") + (isFull ? ", disk full" : "") + (fault.map { ", \($0)" } ?? ""))
         do { _ = try await device.engine.sync(background: kind == 4) } catch { story.append("  stopped: \(error)") }
         if isFull { device.setFull(false) }
         await cloud.arrange(meanwhile: nil, fault: nil)
         if kind == 5 || kind == 2 {
             // Closed before the record was written: the notes and the agreed
-            // texts are the new ones, the record still the old one.
-            if let before { try before.write(to: index) } else { try? FileManager.default.removeItem(at: index) }
-            device.reopen()
+            // texts are the new ones, the record the one its last call left.
+            try device.reopenWithKeptRecord()
             story.append("  \(device.name) was closed before it wrote its record")
         } else if kind == 6 {
             device.reopen()

@@ -1,176 +1,167 @@
 import SwiftUI
 
-/// What's new (Captoo's, Mario 2026-12-18): one release at a time, centred.
-/// Its picture on the accent gradient, "Kore Native X" with its date and
-/// headline, three or four items with an icon, then Restart to update while
-/// that version waits (Got it otherwise), and the way to the previous and
-/// next versions and every release on GitHub.
+/// What's new: a page for each new thing with its picture, then one with
+/// every other change (`ReleaseTour`). It opens on the version waiting for a
+/// restart and the ones it skips, else on what the last update brought.
+/// Restart to update is on every page, and the versions before are a menu,
+/// read as text.
 struct WhatsNewSheet: View {
     @Environment(\.koreDismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-    @Environment(MacSession.self) private var session
-    @State private var stories: [ReleaseStory] = []
-    @State private var index = 0
+    @State private var news = ReleaseNews(installed: [], current: "", since: nil)
+    @State private var tour = ReleaseTour([])
+    /// The page in front.
+    @State private var shown: String?
+    /// The earlier version being read; nil on the news.
+    @State private var reading: String?
+    @State private var keys: Any?
     private let updates = Updates.shared
+
+    /// The version on its way, when the news is about it.
+    private var waiting: String? {
+        news.fresh.first?.version == updates.pendingVersion ? updates.pendingVersion : nil
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            if stories.indices.contains(index) {
-                // A short window gets a shorter picture and the items' titles
-                // only, so the sheet always fits.
-                ViewThatFits(in: .vertical) {
-                    page(stories[index], hero: 250, details: true)
-                    page(stories[index], hero: 150, details: true)
-                    page(stories[index], hero: 110, details: false)
-                }
-                .id(stories[index].version)
-                .transition(.opacity)
-            } else {
+            if tour.stops.isEmpty {
                 EmptyState(icon: "Sparkles", title: "No release notes yet", detail: "Changes show up here with the next version of Kore.")
                     .frame(height: 320)
-                footer
+            } else {
+                ReleasePages(stops: tour.stops, shown: $shown)
+                    .id(reading)
+                    .transition(.opacity)
+                if tour.stops.count > 1 { ReleasePageBar(stops: tour.stops, shown: $shown) }
+            }
+            action
+            WhatsNewFooter(news: news, reading: reading, waiting: waiting != nil) { version in
+                withAnimation(MacTokens.snappy) { show(version) }
             }
         }
-        .padding(EdgeInsets(top: 12, leading: 12, bottom: 14, trailing: 12))
-        .frame(width: 520)
+        .padding(EdgeInsets(top: 12, leading: 12, bottom: 10, trailing: 12))
+        .panelWidth(520)
         .background(MacTokens.surface)
-        .onAppear(perform: load)
-    }
-
-    /// The installed version and those before it, with the one waiting for
-    /// a restart on top; it opens on the waiting one, else the installed one.
-    private func load() {
-        let installed = ReleaseStory.bundled
-        let current = WhatsNew.version
-        var list = installed.firstIndex { $0.version == current }.map { Array(installed[$0...]) } ?? installed
-        if let coming = updates.story, updates.pendingVersion == coming.version,
-           Changelog.compare(coming.version, current) > 0 {
-            list.insert(coming, at: 0)
+        .onAppear {
+            let current = WhatsNew.version
+            let coming = updates.coming.first?.version == updates.pendingVersion ? updates.coming : []
+            news = ReleaseNews(installed: WhatsNew.releases, coming: coming, current: current, since: UnreadUpdate.shared.since)
+            show(nil)
+            // The sidebar's card has done its job.
+            withAnimation(MacTokens.snappy) { UnreadUpdate.shared.read() }
+            listen()
         }
-        stories = list
-        index = 0
-        // Opened once after the restart, the sidebar card has done its job.
-        if session.justUpdated { UpdateCard.dismiss(current) }
-    }
-
-    private func page(_ story: ReleaseStory, hero: CGFloat, details: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ReleaseHero(story: story, inset: hero / 9, corner: 16)
-                .frame(height: hero)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                    Text("Kore Native \(story.version)")
-                        .font(MacTokens.font(MacTokens.textXl, .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(MacTokens.text)
-                    if let day = story.date.flatMap(Changelog.day) {
-                        Text(day).font(MacTokens.font(MacTokens.textSm)).monospacedDigit().foregroundStyle(MacTokens.textMuted)
-                    }
-                }
-                if !story.headline.isEmpty {
-                    Text(story.headline)
-                        .font(MacTokens.font(MacTokens.textBase))
-                        .foregroundStyle(MacTokens.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, MacTokens.space4)
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(story.items, id: \.self) { item($0, details: details) }
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, MacTokens.space4)
-            actions(story)
-            footer
+        .onDisappear {
+            if let keys { NSEvent.removeMonitor(keys) }
+            keys = nil
         }
     }
 
-    private func item(_ item: ReleaseStory.Item, details: Bool) -> some View {
-        let detail = details ? item.detail : ""
-        return HStack(alignment: .top, spacing: 14) {
-            KoreIcon(name: item.icon, size: 18)
-                .foregroundStyle(MacTokens.textSecondary)
-                .frame(width: 36, height: 36)
-                .background(Circle().fill(MacTokens.surfaceHover))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .font(MacTokens.font(MacTokens.textBase, .medium))
-                    .foregroundStyle(MacTokens.text)
-                if !detail.isEmpty {
-                    Text(detail)
-                        .font(MacTokens.font(MacTokens.textSm))
-                        .foregroundStyle(MacTokens.textSecondary)
-                        .lineSpacing(3)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, detail.isEmpty ? 8 : 1)
+    /// ⌥← and ⌥→ walk the versions. As a shortcut on a hidden
+    /// button they did nothing on macOS 27, so the sheet takes the keys itself.
+    private func listen() {
+        guard keys == nil else { return }
+        let home = NSApp.keyWindow
+        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak home] event in
+            guard let step = VersionKeys.step(event), let home, event.window === home else { return event }
+            let versions = [nil] + news.earlier.map { Optional($0.version) }
+            let next = (versions.firstIndex(of: reading) ?? 0) + step
+            if versions.indices.contains(next) { withAnimation(MacTokens.snappy) { show(versions[next]) } }
+            return nil
         }
     }
 
-    @ViewBuilder
-    private func actions(_ story: ReleaseStory) -> some View {
-        let waiting = updates.pendingVersion == story.version
-        let ready = updates.isReady(story.version)
-        VStack(spacing: 10) {
-            Button(waiting ? (ready ? "Restart to update" : "Downloading…") : "Got it") {
-                if waiting { updates.restart() } else { dismiss() }
-            }
-            .buttonStyle(WideAccentPill())
-            .disabled(waiting && !ready)
-            .keyboardShortcut(.defaultAction)
+    /// Shows an earlier version, or the news.
+    private func show(_ version: String?) {
+        let earlier = news.earlier.first { $0.version == version }
+        reading = earlier?.version
+        tour = earlier.map { ReleaseTour(reading: $0) } ?? ReleaseTour(news.fresh)
+        shown = tour.stops.first?.id
+    }
+
+    private var action: some View {
+        let action = WhatsNewAction(waiting: waiting != nil, ready: waiting.map { updates.isReady($0) } ?? false)
+        return Button(action.rawValue) {
+            if action == .restart { updates.restart() } else { dismiss() }
+        }
+        .buttonStyle(WideAccentPill())
+        .disabled(action == .wait)
+        .keyboardShortcut(.defaultAction)
+        .padding(.horizontal, 10)
+        .padding(.top, tour.stops.count > 1 ? MacTokens.space3 : 18)
+    }
+}
+
+/// What the sheet's button does, in its words.
+enum WhatsNewAction: String {
+    case restart = "Restart to update", wait = "Downloading…", close = "Got it"
+
+    /// `waiting`: the news is about a version on its way; `ready`: it is downloaded.
+    init(waiting: Bool, ready: Bool) {
+        self = !waiting ? .close : ready ? .restart : .wait
+    }
+}
+
+/// Later while an update waits, and the versions before it (⌥← and ⌥→ walk them).
+private struct WhatsNewFooter: View {
+    let news: ReleaseNews
+    let reading: String?
+    let waiting: Bool
+    let read: (String?) -> Void
+    @Environment(\.koreDismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    /// Versions the menu lists; the rest are on GitHub.
+    private static let listed = 12
+
+    var body: some View {
+        HStack(spacing: 0) {
             if waiting {
                 Button("Later: it installs when you quit") { dismiss() }
                     .buttonStyle(.korePlain)
-                    .font(MacTokens.font(MacTokens.textSm))
-                    .foregroundStyle(MacTokens.textSecondary)
+                Spacer(minLength: MacTokens.space3)
             }
-        }
-        .padding(.horizontal, 10)
-        .padding(.top, 18)
-    }
-
-    /// Previous (older) on the left, every release in the middle, next
-    /// (newer) on the right.
-    private var footer: some View {
-        HStack {
-            step(older: true)
-            Spacer()
-            Button { openURL(ReleaseStory.allReleases) } label: {
-                HStack(spacing: 4) {
-                    Text("All releases")
-                    KoreIcon(name: "ExternalLink", size: 13)
+            Menu {
+                if reading != nil, let newest = news.fresh.first {
+                    Button("Back to \(newest.version)") { read(nil) }
+                    Divider()
                 }
+                ForEach(news.earlier.prefix(Self.listed)) { release in
+                    Button(ReleaseTour.Rest.caption(release.version, release.date)) { read(release.version) }
+                        .disabled(release.version == reading)
+                }
+                Divider()
+                Button("All releases on GitHub") { openURL(ReleaseStory.allReleases) }
+            } label: {
+                HStack(spacing: 5) {
+                    Text("Earlier versions")
+                    KoreIcon(name: "ChevronDown", size: 13)
+                }
+                .contentShape(Rectangle())
             }
+            .menuStyle(.button)
             .buttonStyle(.korePlain)
-            .foregroundStyle(MacTokens.textSecondary)
-            Spacer()
-            step(older: false)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Earlier versions (⌥← and ⌥→)")
+            .accessibilityIdentifier("whats-new.earlier")
         }
-        .font(MacTokens.font(MacTokens.textSm))
-        .padding(.horizontal, 14)
-        .padding(.top, MacTokens.space3)
-    }
-
-    private func step(older: Bool) -> some View {
-        let target = older ? index + 1 : index - 1
-        let story = stories.indices.contains(target) ? stories[target] : nil
-        return Button { withAnimation(MacTokens.snappy) { index = target } } label: {
-            HStack(spacing: 4) {
-                if older { KoreIcon(name: "ChevronLeft", size: 14) }
-                Text(older ? (story?.version ?? "Earlier") : "Next")
-                    .monospacedDigit()
-                if !older { KoreIcon(name: "ChevronRight", size: 14) }
-            }
-            .frame(minWidth: 72, alignment: older ? .leading : .trailing)
-        }
-        .buttonStyle(.korePlain)
+        .font(MacTokens.font(MacTokens.textXs))
         .foregroundStyle(MacTokens.textSecondary)
-        .opacity(story == nil ? 0.4 : 1)
-        .disabled(story == nil)
-        .keyboardShortcut(older ? .leftArrow : .rightArrow, modifiers: [])
-        .help(story.map { "Kore Native \($0.version)" } ?? "")
+        .padding(.horizontal, 10)
+        .padding(.top, MacTokens.space2)
+        .frame(minHeight: 40)
+    }
+}
+
+/// The keys that walk the versions: ⌥← is one older, ⌥→ one newer, and
+/// before the first earlier one is the news.
+enum VersionKeys {
+    static func step(_ event: NSEvent) -> Int? {
+        guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == .option else { return nil }
+        switch event.keyCode {
+        case 123: return 1
+        case 124: return -1
+        default: return nil
+        }
     }
 }
 

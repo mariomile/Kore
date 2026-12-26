@@ -40,6 +40,10 @@ struct VaultSearch {
     private let limit: Int
     private var values: [SQLite.Value] = []
 
+    /// How many notes, best first, say the words around the match. Each is
+    /// read whole for it, and the other searches wait: the rest keep their preview.
+    private static let snippetLimit = 100
+
     init(_ query: ParsedSearchQuery, limit: Int) {
         self.query = query
         self.limit = limit
@@ -100,12 +104,11 @@ struct VaultSearch {
             ORDER BY shown.tier, shown.score, n.is_pinned DESC, n.mtime DESC, n.path LIMIT \(limit)
             """, values) { (note: NoteSummary($0), id: $0.int(6)) }
 
-        // The words around the match, for the rows shown alone: asked of
-        // every match, it would read each of their notes whole. A note shows
+        // The words around the match, for the first rows alone. A note shows
         // where it says them closest, and is read once.
         var words: [Int64: String] = [:]
         for (match, cut) in closest.map({ ("body : \($0)", true) }) + [(match, false)] {
-            let left = found.filter { $0.id != 0 && words[$0.id] == nil }
+            let left = found.prefix(Self.snippetLimit).filter { $0.id != 0 && words[$0.id] == nil }
             guard !left.isEmpty else { break }
             let titles = Dictionary(uniqueKeysWithValues: left.map { ($0.id, $0.note.title) })
             let snippets = try db.rows("""

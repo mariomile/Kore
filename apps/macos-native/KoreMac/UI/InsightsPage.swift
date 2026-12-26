@@ -12,59 +12,39 @@ struct InsightsPage: View {
     /// note list leaves those out): feeds the daily count and the heatmap.
     @State private var files: [(path: String, modified: Date)] = []
 
-    private static let weeks = 17
-    private static let cell: CGFloat = 12
+    /// A year of weeks, across the page's width.
+    private static let weeks = 53
+    private static let gap: CGFloat = 3
+    @State private var heatWidth: CGFloat = 0
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitle("Insights", count: "\(store.notes.count) notes")
-                    .frame(height: 56)
-                totals
-                section("Writing activity") { heatmap }
-                if !linked.isEmpty {
-                    section("Most linked notes") {
-                        VStack(spacing: 0) {
-                            ForEach(linked, id: \.path) { note in
-                                InsightRow(action: { session.go(.note(note.path)) }) {
-                                    Text(note.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-                                    Spacer(minLength: MacTokens.space3)
-                                    Text("\(note.links) \(note.links == 1 ? "link" : "links")")
-                                        .font(MacTokens.font(MacTokens.textXs)).monospacedDigit().foregroundStyle(MacTokens.textMuted)
-                                }
-                            }
+        VStack(spacing: 0) {
+            HStack { PageTitle("Insights"); Spacer(minLength: 0) }
+                .padding(.leading, NotesTable.inset)
+                .padding(.trailing, MacTokens.space6)
+                .frame(height: MacTokens.pageBar)
+            PageScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    totals
+                    section("Your year", note: "Each note counts on the day it was last edited") {
+                        heatmap
+                        legend
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: MacTokens.space12) {
+                            mostLinked.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading)
+                            mostUsed.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading)
                         }
+                        VStack(alignment: .leading, spacing: 0) { mostLinked; mostUsed }
                     }
                 }
-                if !tags.isEmpty {
-                    let top = max(1, tags.map(\.count).max() ?? 1)
-                    section("Top types") {
-                        VStack(spacing: MacTokens.space1) {
-                            ForEach(tags) { tag in
-                                InsightRow(action: { session.go(.tag(tag.tag)) }) {
-                                    Text("#\(tag.tag)").font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textSecondary)
-                                        .lineLimit(1).frame(width: 112, alignment: .leading)
-                                    GeometryReader { geo in
-                                        Capsule().fill(MacTokens.surfaceApp)
-                                            .overlay(alignment: .leading) {
-                                                Capsule().fill(MacTokens.accent.opacity(0.6))
-                                                    .frame(width: geo.size.width * max(0.04, CGFloat(tag.count) / CGFloat(top)))
-                                            }
-                                    }
-                                    .frame(height: 8)
-                                    Text("\(tag.count)").font(MacTokens.font(MacTokens.textXs)).monospacedDigit().foregroundStyle(MacTokens.textMuted)
-                                        .frame(width: 32, alignment: .trailing)
-                                }
-                            }
-                        }
-                    }
-                }
+                .frame(maxWidth: 720, alignment: .leading)
+                .padding(.top, MacTokens.space2)
+                .padding(.bottom, MacTokens.space10)
+                .padding(.leading, NotesTable.inset)
+                .padding(.trailing, MacTokens.space6)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: 720, alignment: .leading)
-            .padding(.leading, NotesTable.inset)
-            .padding(.trailing, MacTokens.space6)
-            .padding(.vertical, MacTokens.space5)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: store.revision) {
             if store.tasks == nil { await store.loadTasks() }
@@ -82,15 +62,75 @@ struct InsightsPage: View {
 
     private var totals: some View {
         let daily = files.filter { store.daily.date(of: $0.path) != nil }.count
-        let tiles = [("Notes", store.notes.count), ("Daily notes", daily), ("Open tasks", store.tasks?.count ?? 0),
-                     ("Done tasks", store.completedTasks?.count ?? 0), ("Types", store.types.count)]
-        // As Tauri's grid: five across when they fit, else two columns.
+        let open = store.tasks?.count ?? 0, done = store.completedTasks?.count ?? 0
+        let numbers = [(store.notes.count, "note"), (daily, "daily note"), (open, "open task"), (done, "done task"), (store.types.count, "type")]
+        // Five across when they fit, else two columns.
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: MacTokens.space2) { ForEach(tiles, id: \.0) { tile($0.0, $0.1) } }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MacTokens.space2), count: 2), spacing: MacTokens.space2) {
-                ForEach(tiles, id: \.0) { tile($0.0, $0.1) }
+            HStack(spacing: 56) { ForEach(numbers, id: \.1) { total($0.0, $0.1) } }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2), alignment: .leading, spacing: MacTokens.space4) {
+                ForEach(numbers, id: \.1) { total($0.0, $0.1) }
             }
         }
+    }
+
+    private func total(_ value: Int, _ thing: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(value.formatted()).font(MacTokens.font(MacTokens.text2xl, .semibold)).monospacedDigit().foregroundStyle(MacTokens.text)
+            Text(value == 1 ? thing : thing + "s").font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
+        }
+        .lineLimit(1).fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var mostLinked: some View {
+        if !linked.isEmpty {
+            section("Most linked notes") {
+                ForEach(linked, id: \.path) { note in
+                    InsightRow(action: { session.go(.note(note.path)) }) {
+                        KoreIcon(name: "Note", size: 16).foregroundStyle(MacTokens.textSecondary)
+                        Text(note.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                        Spacer(minLength: MacTokens.space3)
+                        Text(note.links == 1 ? "1 link" : "\(note.links) links").font(MacTokens.meta).monospacedDigit()
+                            .foregroundStyle(MacTokens.textSecondary).fixedSize()
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var mostUsed: some View {
+        if let top = tags.first?.count, top > 0 {
+            section("Most used tags") {
+                ForEach(tags) { tag in
+                    InsightRow(action: { session.go(.tag(tag.tag)) }) {
+                        Text("#\(tag.tag)").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                        Spacer(minLength: MacTokens.space3)
+                        Capsule().fill(MacTokens.surfaceHover).frame(width: Self.bar, height: 4)
+                            .decoration(alignment: .leading) {
+                                Capsule().fill(MacTokens.textMuted).frame(width: max(4, Self.bar * CGFloat(tag.count) / CGFloat(top)))
+                            }
+                            .accessibilityHidden(true)
+                        Text(tag.count.formatted()).font(MacTokens.meta).monospacedDigit().foregroundStyle(MacTokens.textSecondary)
+                            .frame(minWidth: MacTokens.space6, alignment: .trailing).fixedSize()
+                    }
+                }
+            }
+        }
+    }
+
+    private static let bar: CGFloat = 112
+
+    private var legend: some View {
+        HStack(spacing: Self.gap) {
+            Text("Less").padding(.trailing, Self.gap)
+            ForEach([0, 1, 2, 4, 7], id: \.self) { edited in
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Self.heat(edited)).frame(width: 11, height: 11)
+            }
+            Text("More").padding(.leading, Self.gap)
+        }
+        .font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityHidden(true)
     }
 
     private nonisolated static func markdownFiles(in root: URL) -> [(path: String, modified: Date)] {
@@ -108,29 +148,23 @@ struct InsightsPage: View {
         return found
     }
 
-    private func tile(_ label: String, _ value: Int) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value.formatted()).font(MacTokens.font(MacTokens.textXl, .semibold)).monospacedDigit().foregroundStyle(MacTokens.text)
-            Text(label).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
-                .lineLimit(1).fixedSize()
-        }
-        .padding(.horizontal, MacTokens.space3)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Design system §9: surfaceHover tone, radius xl, no border.
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
-    }
-
-    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            Text(title).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted)
+    private func section<Content: View>(_ title: String, note: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                Text(title).font(MacTokens.row).accessibilityAddTraits(.isHeader)
+                if let note { Text(note).font(MacTokens.meta) }
+            }
+            .foregroundStyle(MacTokens.textSecondary).lineLimit(1)
+            .padding(.bottom, 10)
             content()
         }
-        .padding(.top, MacTokens.space10)
+        .padding(.top, 36)
     }
 
     /// One column per week (the person's week start), one cell per day,
-    /// filled by how many notes changed that day; days after today stay blank.
+    /// filled by how many notes changed that day; days after today stay
+    /// blank. A year across the page's whole width, the months named over
+    /// their first week.
     private var heatmap: some View {
         let calendar = DateDisplay.calendar
         let today = calendar.startOfDay(for: .now)
@@ -140,25 +174,47 @@ struct InsightsPage: View {
         for file in files where file.modified >= start {
             edited[calendar.startOfDay(for: file.modified), default: 0] += 1
         }
-        return HStack(spacing: 3) {
-            ForEach(0..<Self.weeks, id: \.self) { week in
-                VStack(spacing: 3) {
-                    ForEach(0..<7, id: \.self) { day in
-                        let date = calendar.date(byAdding: .day, value: week * 7 + day, to: start) ?? start
-                        let count = edited[date] ?? 0
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(date > today ? Color.clear : Self.heat(count))
-                            .frame(width: Self.cell, height: Self.cell)
-                            .help(date > today ? "" : "\(date.formatted(.dateTime.weekday(.wide).month(.wide).day())): \(count) edited")
+        let cell = min(16, max(6, ((heatWidth > 0 ? heatWidth : 720) - Self.gap * CGFloat(Self.weeks - 1)) / CGFloat(Self.weeks)))
+        let weekStarts = (0..<Self.weeks).map { calendar.date(byAdding: .day, value: $0 * 7, to: start) ?? start }
+        // The month each week column belongs to (its last day's), and the
+        // columns that open one with room for its name: a month cut to a
+        // week or two at the year's far edge stays unnamed, never "Dec Jan".
+        let months = weekStarts.map { calendar.component(.month, from: calendar.date(byAdding: .day, value: 6, to: $0) ?? $0) }
+        return VStack(alignment: .leading, spacing: MacTokens.space1) {
+            HStack(spacing: Self.gap) {
+                ForEach(0..<Self.weeks, id: \.self) { week in
+                    let month = months[week]
+                    let opens = (week == 0 || months[week - 1] != month) && months[min(week + 2, Self.weeks - 1)] == month
+                    Text(opens ? calendar.shortMonthSymbols[month - 1] : "")
+                        .font(MacTokens.meta)
+                        .foregroundStyle(MacTokens.textSecondary)
+                        .fixedSize()
+                        .frame(width: cell, alignment: .leading)
+                }
+            }
+            HStack(spacing: Self.gap) {
+                ForEach(0..<Self.weeks, id: \.self) { week in
+                    VStack(spacing: Self.gap) {
+                        ForEach(0..<7, id: \.self) { day in
+                            let date = calendar.date(byAdding: .day, value: week * 7 + day, to: start) ?? start
+                            let count = edited[date] ?? 0
+                            RoundedRectangle(cornerRadius: cell / 4, style: .continuous)
+                                .fill(date > today ? Color.clear : Self.heat(count))
+                                .frame(width: cell, height: cell)
+                                .help(date > today ? "" : "\(date.formatted(.dateTime.weekday(.wide).month(.wide).day())): \(count) edited")
+                        }
                     }
                 }
             }
         }
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { heatWidth = $0 }
     }
 
     private static func heat(_ edited: Int) -> Color {
         switch edited {
-        case 0: MacTokens.surfaceApp
+        case 0: MacTokens.surfaceActive
         case 1: MacTokens.accent.opacity(0.25)
         case 2...3: MacTokens.accent.opacity(0.45)
         case 4...6: MacTokens.accent.opacity(0.7)
@@ -167,7 +223,7 @@ struct InsightsPage: View {
     }
 }
 
-/// A rounded row that lights on hover, as Insights' list rows.
+/// A row of Insights' two lists.
 private struct InsightRow<Content: View>: View {
     let action: () -> Void
     @ViewBuilder var content: Content
@@ -176,13 +232,13 @@ private struct InsightRow<Content: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: MacTokens.space3) { content }
-                .padding(.horizontal, 10)
-                .frame(height: 30)
+                .padding(.horizontal, MacTokens.space3)
+                .frame(height: MacTokens.space8)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .padding(.horizontal, -10)
-        .onHover { hovering = $0 }
+        .padding(.horizontal, -MacTokens.space3)
+        .onPointer { hovering = $0 }
     }
 }

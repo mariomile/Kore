@@ -1,20 +1,27 @@
 import { frontmatterId, ownsFile } from '@kore/core/connectors/owns'
-import { KoreError } from '@kore/core/errors'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
 import type { ConnectorNote } from '@kore/core/connectors/types'
+import { propertyText } from '@kore/core/connectors/note-shape'
 import {
   fetchReadwisePage,
+  READWISE_NOTE_SHAPE,
+  READWISE_TYPE_TAG,
+  readwiseCategoryName,
   readwiseConnector,
+  readwiseTypePageSource,
   verifyReadwiseToken,
 } from '@kore/core/connectors/readwise'
 import {
-  ensureReadwiseType,
+  connectorOffers,
+  ensureConnectorType,
   noteTags,
-  READWISE_AUTHOR,
-  readReadwiseSettings,
-  saveReadwiseSettings,
-  type ReadwiseSettings,
-} from './readwise-settings'
+  readConnectorSettings,
+  handleSettingsPut,
+  type CloudConnectorSpec,
+  type ConnectorSettings,
+} from './connector-settings'
+import { applyStatus, handleApplyPost, runApply } from './connector-apply'
+import { knownNotePath, rememberNotePath } from './connector-notes'
 import { dropLease, deleteSetting, readSetting, saveSetting, takeLease } from './settings-row'
 import type { NoteStore, StoredNote } from './store'
 
@@ -25,7 +32,7 @@ import type { NoteStore, StoredNote } from './store'
  * connector's (`@kore/core/connectors/readwise`): one note of the Readwise
  * type per document, by default in `Input/Readwise/<Category>/<Title>.md`
  * (the folder, pattern, type and tags are the connector's settings, see
- * `./readwise-settings`), new highlights added to its list, a file the
+ * `./connector-settings`), new highlights added to its list, a file the
  * Obsidian plugin wrote adopted instead of copied.
  *
  * - `POST /readwise/connect` with `{ token }` (owner or a paired device)
@@ -36,11 +43,37 @@ import type { NoteStore, StoredNote } from './store'
  *   over runs. `GET /readwise/status` says how it went; `DELETE
  *   /readwise/connect` forgets the token (the notes stay).
  * - `PUT /readwise/settings` changes the settings (any subset), answering the
- *   status, which carries them.
+ *   status, which carries them; `POST /readwise/apply` brings the notes
+ *   already written in line with them (`./connector-apply`).
  */
 
+/** Who the vault's history names for every write the sync makes. */
+const READWISE_AUTHOR = 'Readwise'
+
+/** The Readwise block of connector settings: the plugin's notes when nothing is chosen. */
+const READWISE_SPEC: CloudConnectorSpec = {
+  id: 'readwise',
+  connector: readwiseConnector,
+  defaults: {
+    folder: 'Input/Readwise',
+    pattern: '{category}/{title}',
+    type: READWISE_TYPE_TAG,
+    tags: [],
+    daily: null,
+  },
+  shape: READWISE_NOTE_SHAPE,
+  typePage: readwiseTypePageSource,
+  author: READWISE_AUTHOR,
+  table: 'readwise_books',
+  lease: 'readwise:run',
+  fileName: (stem, ordinal) => (ordinal === 1 ? stem : `${stem} ${ordinal}`),
+  fieldsOf: (values) => ({
+    category: readwiseCategoryName(propertyText(values.category)),
+    author: propertyText(values.author),
+  }),
+}
+
 const ACCOUNT_KEY = 'readwise:account'
-const LEASE_KEY = 'readwise:run'
 
 /** Documents one run places: well inside a cron's 30 s and CPU allowance. */
 const BOOKS_PER_RUN = 60
@@ -105,11 +138,13 @@ export async function readwiseStatus(db: D1Database): Promise<Record<string, unk
   if (account === null) {
     return { connected: false }
   }
-  const settings = await readReadwiseSettings(db)
+  const settings = await readConnectorSettings(db, READWISE_SPEC)
   return {
     connected: true,
     folder: settings.folder,
     settings,
+    offers: connectorOffers(READWISE_SPEC),
+    ...(await applyStatus(db, READWISE_SPEC)),
     importing: account.pass !== null && account.since === null,
     created: account.created,
     updated: account.updated,
@@ -118,38 +153,19 @@ export async function readwiseStatus(db: D1Database): Promise<Record<string, unk
   }
 }
 
-/** The documents the sync has a note for, by Readwise book id. */
-async function knownPath(db: D1Database, id: string): Promise<string | null> {
-  const row = await db
-    .prepare('SELECT path FROM readwise_books WHERE id = ?1')
-    .bind(id)
-    .first<{ path: string }>()
-  return row?.path ?? null
-}
-
-async function remember(db: D1Database, id: string, path: string): Promise<void> {
-  await db
-    .prepare(
-      `INSERT INTO readwise_books(id, path, at) VALUES (?1, ?2, ?3)
-       ON CONFLICT(id) DO UPDATE SET path = excluded.path, at = excluded.at`,
-    )
-    .bind(id, path, new Date().toISOString())
-    .run()
-}
-
-function candidatePath(settings: ReadwiseSettings, note: ConnectorNote, ordinal: number): string {
+function candidatePath(settings: ConnectorSettings, note: ConnectorNote, ordinal: number): string {
   const { dir, stem } = renderNotePlacement(
     settings.pattern,
     note.fields,
     `Readwise ${note.sourceId}`,
   )
-  const name = ordinal === 1 ? `${stem}.md` : `${stem} ${ordinal}.md`
+  const name = `${READWISE_SPEC.fileName(stem, ordinal)}.md`
   return [settings.folder, dir, name].filter((part) => part !== '').join('/')
 }
 
 /** The text of the document's first highlight: what finds a plugin file named differently. */
 function firstHighlight(note: ConnectorNote): string | null {
-  const text = /^- (.+?) \(\[View highlight\]/im.exec(note.source)?.[1]?.trim() ?? ''
+  const text = note.passage?.split('\n')[0]?.trim() ?? ''
   return text.split(/\s+/).length < 4 ? null : text
 }
 
@@ -167,10 +183,10 @@ function isNoteOf(note: ConnectorNote, stored: StoredNote | null): stored is Sto
 async function existingNote(
   env: ReadwiseEnv,
   store: NoteStore,
-  settings: ReadwiseSettings,
+  settings: ConnectorSettings,
   note: ConnectorNote,
 ): Promise<StoredNote | null> {
-  const recorded = await knownPath(env.DB, note.sourceId)
+  const recorded = await knownNotePath(env.DB, READWISE_SPEC, note.sourceId)
   const stored = recorded === null ? null : await store.get(recorded)
   if (isNoteOf(note, stored)) {
     return stored
@@ -209,7 +225,7 @@ async function mergeInto(
   stored: StoredNote,
   note: ConnectorNote,
 ): Promise<Placement> {
-  await remember(env.DB, note.sourceId, stored.path)
+  await rememberNotePath(env.DB, READWISE_SPEC, note.sourceId, stored.path)
   const merged = note.merge(stored.source)
   if (merged === null || merged === stored.source) {
     return 'unchanged'
@@ -230,7 +246,7 @@ async function mergeInto(
 async function place(
   env: ReadwiseEnv,
   store: NoteStore,
-  settings: ReadwiseSettings,
+  settings: ConnectorSettings,
   note: ConnectorNote,
 ): Promise<Placement> {
   const existing = await existingNote(env, store, settings, note)
@@ -247,7 +263,7 @@ async function place(
       author: READWISE_AUTHOR,
     })
     if (outcome.status === 'ok') {
-      await remember(env.DB, note.sourceId, path)
+      await rememberNotePath(env.DB, READWISE_SPEC, note.sourceId, path)
       return 'created'
     }
   }
@@ -264,14 +280,15 @@ export async function syncReadwise(
   store: NoteStore,
   now: Date = new Date(),
 ): Promise<void> {
-  const lease = await takeLease(env.DB, LEASE_KEY, now)
+  const lease = await takeLease(env.DB, READWISE_SPEC.lease, now)
   if (lease === null) {
     return
   }
   try {
+    await runApply(env.DB, store, READWISE_SPEC)
     await runSync(env, store, now)
   } finally {
-    await dropLease(env.DB, LEASE_KEY, lease)
+    await dropLease(env.DB, READWISE_SPEC.lease, lease)
   }
 }
 
@@ -286,7 +303,7 @@ async function runSync(env: ReadwiseEnv, store: NoteStore, now: Date): Promise<v
     account.since === null
       ? null
       : new Date(new Date(account.since).getTime() - readwiseConnector.overlapMs)
-  const settings = await readReadwiseSettings(env.DB)
+  const settings = await readConnectorSettings(env.DB, READWISE_SPEC)
   let books = 0
   try {
     for (let pages = 0; pages < PAGES_PER_RUN && books < BOOKS_PER_RUN; pages += 1) {
@@ -294,6 +311,7 @@ async function runSync(env: ReadwiseEnv, store: NoteStore, now: Date): Promise<v
         fetchFn: readwiseFetch(env),
         token: account.token,
         tags: noteTags(settings),
+        shape: settings,
         since,
         cursor: pass.cursor,
       })
@@ -372,7 +390,11 @@ export async function handleReadwise(
       const message = cause instanceof Error ? cause.message : 'Readwise refused the token'
       return Response.json({ error: message }, { status: 400 })
     }
-    await ensureReadwiseType(await store(), await readReadwiseSettings(env.DB))
+    await ensureConnectorType(
+      await store(),
+      READWISE_SPEC,
+      await readConnectorSettings(env.DB, READWISE_SPEC),
+    )
     ctx.waitUntil(sync().catch((cause: unknown) => console.warn('Readwise:', cause)))
     return Response.json(await readwiseStatus(env.DB))
   }
@@ -381,19 +403,12 @@ export async function handleReadwise(
     return new Response(null, { status: 204 })
   }
   if (url.pathname === '/readwise/settings' && request.method === 'PUT') {
-    const body: unknown = await request.json().catch(() => null)
-    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-      return Response.json({ error: 'a settings object is required' }, { status: 400 })
-    }
-    try {
-      await saveReadwiseSettings(env.DB, await store(), body as Record<string, unknown>)
-    } catch (cause) {
-      if (cause instanceof KoreError && cause.kind === 'parse') {
-        return Response.json({ error: cause.message }, { status: 400 })
-      }
-      throw cause
-    }
-    return Response.json(await readwiseStatus(env.DB))
+    return await handleSettingsPut(request, env.DB, await store(), READWISE_SPEC, () =>
+      readwiseStatus(env.DB),
+    )
+  }
+  if (url.pathname === '/readwise/apply' && request.method === 'POST') {
+    return await handleApplyPost(env.DB, await store(), READWISE_SPEC, () => readwiseStatus(env.DB))
   }
   if (url.pathname === '/readwise/status' && request.method === 'GET') {
     return Response.json(await readwiseStatus(env.DB))

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The daily note (Tauri's daily page): the day as its subject over a
-/// hairline, accent when it is today, its meetings as pills under it, the
+/// The daily note (Tauri's daily page): the day as its subject,
+/// accent when it is today, its meetings as pills under it, the
 /// day's note below, written to the vault's daily folder on the first key,
 /// and On this day folded at the bottom. The date pill floats at the card's
 /// top right to step through days.
@@ -9,28 +9,29 @@ struct DailyPage: View {
     let day: Date
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
     @State private var handle = EditorHandle()
 
     var body: some View {
         let path = store.daily.path(for: day)
         MacEditor(path: path, vault: store.vault, focus: Calendar.current.isDateInToday(day),
-                  placeholder: "What's on your mind?",
+                  placeholder: "What’s on your mind?",
                   header: DayHeader(day: day).environment(session).environment(store),
                   footer: AnyView(OnThisDayCard(day: day).environment(session).environment(store)),
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0) },
-                  onText: { text in session.livePath = path; session.liveText = text },
+                  onText: { text in if visibility.inUse { session.setLive(path, text, handle) } },
                   handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
             .id(path)
+            .opensNote(path, in: handle)
             .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
-                DatePill(day: day) { session.showsMonth = true }
-                    .frame(height: MacTokens.titleBar)
-                    .padding(.trailing, MacTokens.space5)
+                CornerLine { DatePill(day: day) { session.showsMonth = true } }
             }
             // Pinch in (or the month button): the month grows out of the day.
             .background(Pinch { opened in if !opened { session.showsMonth = true } })
+            .modifier(AsksWhichVersion(path: path, title: DayHeader.label(day), handle: handle))
             .overlay { MonthOverlay(day: day) }
             .overlay {
                 if session.historyPath == path {
@@ -43,11 +44,12 @@ struct DailyPage: View {
 }
 
 /// The day's subject (daily-day-heading.tsx): `Sat, December 12th, 2026`,
-/// the note title's role, accent on today, a hairline under it as Tauri.
+/// the note title's role, accent on today, space (not a line) before the text.
 struct DayHeader: View {
     let day: Date
 
     var body: some View {
+        let isToday = Calendar.current.isDateInToday(day)
         VStack(alignment: .leading, spacing: 0) {
             // Each week opens from its first day: a quiet eyebrow over
             // Monday's subject, the only week marker (daily-day-heading.tsx).
@@ -55,15 +57,23 @@ struct DayHeader: View {
                 WeekEyebrow(week: IsoWeek(date: day))
                     .padding(.bottom, MacTokens.space2)
             }
-            Text(Self.label(day))
-                .font(MacTokens.title)
-                .kerning(-0.02 * MacTokens.textSubject)
-                .foregroundStyle(Calendar.current.isDateInToday(day) ? MacTokens.accent : MacTokens.text)
-                .padding(.bottom, MacTokens.space3)
+            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
+                Text(Self.label(day))
+                    .font(MacTokens.title)
+                    .kerning(-0.02 * MacTokens.textSubject)
+                    .foregroundStyle(isToday ? MacTokens.accent : MacTokens.text)
+                // A grey accent can't tell today's title from another day's.
+                if isToday, MacTokens.isNeutral {
+                    Text("Today").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary).fixedSize()
+                }
+            }
+            .padding(.bottom, MacTokens.space3)
             // The day's meetings, under the date and before the text.
+            // No divider under the pills (design system): space separates
+            // the heading from the text.
             DayEventPills(day: day)
-            // The hairline under the date belongs to the content column.
-            Rectangle().fill(MacTokens.border).frame(height: 1)
+            // What agents did since you last wrote, over today's text only.
+            if isToday { MacAwayCard().padding(.top, MacTokens.space3) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, MacTokens.space4)
@@ -99,7 +109,7 @@ private struct WeekEyebrow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .help("Open week \(week.week)")
     }
 }
@@ -112,6 +122,7 @@ struct DatePill: View {
     @Environment(MacSession.self) private var session
 
     var body: some View {
+        let isToday = Calendar.current.isDateInToday(day)
         HStack(spacing: 6) {
             Button(action: openMonth) {
                 KoreIcon(name: "Calendar", size: 16)
@@ -121,8 +132,8 @@ struct DatePill: View {
             }
             .buttonStyle(.korePlain)
             .iconHelp("Month view · pinch in")
-            PeriodPill(label: day.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US"))),
-                       labelHelp: "Jump to today  ⌘D", onLabel: { session.go(.today) },
+            PeriodPill(label: isToday ? "Today" : day.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US"))),
+                       labelHelp: "Jump to today  ⌘D", labelDisabled: isToday, onLabel: { session.go(.today) },
                        previousHelp: "Previous day  ⌥⌘←", nextHelp: "Next day  ⌥⌘→",
                        onPrevious: { step(-1) }, onNext: { step(1) })
         }
@@ -130,6 +141,6 @@ struct DatePill: View {
 
     private func step(_ days: Int) {
         let next = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day
-        session.go(Calendar.current.isDateInToday(next) ? .today : .day(next))
+        session.go(.on(next))
     }
 }

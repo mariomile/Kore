@@ -43,7 +43,7 @@ struct NoteKeyCase {
 
     private static let table = "| a | b |\n|---|---|\n| 1 | 2 |"
 
-    static let all = [enter, leaving, backspace, tab, typing, quotes, ids, code, windows, picks].flatMap { $0 }
+    static let all = [enter, leaving, backspace, tab, typing, over, quotes, ids, code, windows, picks].flatMap { $0 }
 
     static let enter = [
         NoteKeyCase("RET-01", "abc‸", .enter, gives: "abc\n‸"),
@@ -68,7 +68,10 @@ struct NoteKeyCase {
         NoteKeyCase("RET-22", "1) a‸", .enter, gives: "1) a\n‸"),
         NoteKeyCase("RET-23", "## Plan‸", .enter, gives: "## Plan\n- ‸"),
         NoteKeyCase("RET-25", "## Pl‸an", .enter, gives: "## Pl\n‸an"),
-        NoteKeyCase("RET-26", "## ‸Plan", .enter, gives: "## \n‸Plan"),
+        NoteKeyCase("RET-26", "## ‸Plan", .enter, gives: "\n## ‸Plan"),
+        NoteKeyCase("RET-26 under words", "a\n\n## ‸Plan", .enter, gives: "a\n\n\n## ‸Plan"),
+        NoteKeyCase("RET-26 the title under its properties", "---\nstatus: open\n---\n# ‸Plan\n\n- a", .enter,
+                    gives: "---\nstatus: open\n---\n\n\n# ‸Plan\n\n- a"),
         NoteKeyCase("RET-28-h1", "# Plan‸", .enter, gives: "# Plan\n- ‸"),
         NoteKeyCase("RET-28-h6", "###### Plan‸", .enter, gives: "###### Plan\n- ‸"),
         NoteKeyCase("RET-28-h7", "####### Plan‸", .enter, gives: "####### Plan\n‸"),
@@ -86,6 +89,7 @@ struct NoteKeyCase {
         NoteKeyCase("RET-41", "- a‸", .lineBreak, gives: "- a\n  ‸"),
         NoteKeyCase("RET-41 a task", "- [ ] a‸b", .lineBreak, gives: "- [ ] a\n      ‸b"),
         NoteKeyCase("RET-41 twice", "- a‸", .lineBreak, .type("b"), .lineBreak, gives: "- a\n  b\n  ‸"),
+        NoteKeyCase("RET-41 a heading", "a\n\n# ‸Plan", .lineBreak, gives: "a\n\n\n# ‸Plan"),
         NoteKeyCase("RET-41 words", "a‸", .lineBreak, gives: "a\n‸"),
         NoteKeyCase("RET-42", "- ⟦a⟧b", .enter, gives: "- \n- ‸b"),
         NoteKeyCase("LST-04", "5. a‸", .enter, gives: "5. a\n6. ‸"),
@@ -187,8 +191,63 @@ struct NoteKeyCase {
         NoteKeyCase("TYP-15", "[]‸", .type(" "), gives: "- [ ] ‸"),
         NoteKeyCase("TYP-15 ticked", "[x]‸", .type(" "), gives: "- [x] ‸"),
         NoteKeyCase("TYP-15 in a bullet", "- []‸", .type(" "), gives: "- [ ] ‸"),
+        NoteKeyCase("GAP-01 a word under a table", "\(table)\n‸", .type("x"), gives: "\(table)\n\nx‸"),
+        NoteKeyCase("GAP-01 its next row", "\(table)\n‸", .type("|"), gives: "\(table)\n|‸"),
+        NoteKeyCase("GAP-02 a divider under words", "a\n--‸", .type("-"), gives: "a\n\n---‸"),
+        NoteKeyCase("GAP-02 the properties' last line", "---\ntitle: a\n--‸", .type("-"), gives: "---\ntitle: a\n---‸"),
         NoteKeyCase("TYP-15 under a list", "- a\n\n[]‸", .type(" "), gives: "- a\n- [ ] ‸"),
         NoteKeyCase("TYP-16", "+‸", .type(" "), gives: "+ [ ] ‸"),
+    ]
+
+    /// Typed over whole blocks: the words go, and the first block keeps its
+    /// marker and its line, so the line under it never joins it. Pasted, a
+    /// block (SEL-44) takes the first one's place.
+    static let over = [
+        NoteKeyCase("SEL-41 an item", "- a\n⟦- b\n⟧- c", .type("x"), gives: "- a\n- x‸\n- c"),
+        NoteKeyCase("SEL-41 a word", "- a\n⟦- b\n⟧- c", .type("x"), .type("y"), .type(" "), .type("z"), gives: "- a\n- xy z‸\n- c"),
+        NoteKeyCase("SEL-41 the last one", "- a\n⟦- b⟧", .type("x"), gives: "- a\n- x‸"),
+        NoteKeyCase("SEL-41 nested, with what is under it", "- a\n⟦  - b\n    - c\n⟧- d", .type("x"), gives: "- a\n  - x‸\n- d"),
+        NoteKeyCase("SEL-41 a task", "⟦- [x] a\n⟧- [ ] b", .type("x"), gives: "- [x] x‸\n- [ ] b"),
+        NoteKeyCase("SEL-41 the list counts on", "1. a\n⟦2. b\n3. c\n⟧4. d", .type("x"), gives: "1. a\n2. x‸\n3. d"),
+        NoteKeyCase("SEL-41 a heading", "⟦## Plan\n⟧a", .type("x"), gives: "## x‸\na"),
+        NoteKeyCase("SEL-41 a quote", "⟦> a\n> b\n⟧\nc", .type("x"), gives: "> x‸\n\nc"),
+        NoteKeyCase("SEL-41 a callout", "⟦> [!note] Tide\n> low\n⟧\nc", .type("x"), gives: "> [!note] x‸\n\nc"),
+        NoteKeyCase("SEL-41 words", "a\n\n⟦b\n⟧\nc", .type("x"), gives: "a\n\nx‸\n\nc"),
+        NoteKeyCase("SEL-41 blocks and the empty lines between", "a\n\n⟦b\n\n- c\n⟧\nd", .type("x"), gives: "a\n\nx‸\n\nd"),
+        NoteKeyCase("SEL-41 the empty lines under them stay", "⟦a\n\n⟧b", .type("x"), gives: "x‸\n\nb"),
+        NoteKeyCase("SEL-41 code", "a\n\n⟦```\nlet a\n```\n⟧\nb", .type("x"), gives: "a\n\nx‸\n\nb"),
+        NoteKeyCase("SEL-41 code between two lines", "- a\n⟦```\nlet a\n```\n⟧b", .type("x"), gives: "- a\n\nx‸\n\nb"),
+        NoteKeyCase("SEL-41 words set in", "- a\n⟦  b\n⟧- c", .type("x"), gives: "- a\n  x‸\n- c"),
+        NoteKeyCase("SEL-41 a table", "a\n\n⟦\(table)\n⟧\nb", .type("x"), gives: "a\n\nx‸\n\nb"),
+        NoteKeyCase("SEL-41 a divider", "a\n\n⟦---\n⟧\nb", .type("x"), gives: "a\n\nx‸\n\nb"),
+        NoteKeyCase("SEL-41 its id stays", "- a\n⟦- b ^ab12cd\n⟧- c", .type("x"), gives: "- a\n- x‸ ^ab12cd\n- c"),
+        NoteKeyCase("SEL-41 the whole note", "⟦# Plan\n\n- a\n- b\n⟧", .type("x"), gives: "# x‸\n"),
+        NoteKeyCase("SEL-41 a file written on Windows", "- a\r\n⟦- b\r\n⟧- c", .type("x"), gives: "- a\r\n- x‸\r\n- c"),
+        NoteKeyCase("SEL-41 code in an item", "- a\n⟦  ```\n  let a\n  ```\n⟧- c", .type("x"), gives: "- a\n\n  x‸\n- c"),
+        NoteKeyCase("SEL-41 a page goes with its lines", "⟦- a ^page-ab12cd\n  - b\n⟧- c", .type("x"), .type("y"), gives: "- xy‸\n- c"),
+        NoteKeyCase("SEL-42 Return over an item", "- a\n⟦- b\n⟧- c", .enter, gives: "- a\n\n‸\n- c"),
+        NoteKeyCase("SEL-42 a soft one", "- a\n⟦- b\n⟧- c", .lineBreak, gives: "- a\n- \n  ‸\n- c"),
+        NoteKeyCase("SEL-44 lines of words", "- a\n⟦- b\n⟧- c", .type("x\ny\n"), gives: "- a\n- x\n  y‸\n- c"),
+        NoteKeyCase("SEL-44 an item", "- a\n⟦- b\n⟧- c", .type("- x\n"), gives: "- a\n- x‸\n- c"),
+        NoteKeyCase("SEL-44 items under it", "- a\n⟦- b\n⟧- c", .type("- [ ] x\n  - y\n"), gives: "- a\n- [ ] x\n  - y‸\n- c"),
+        NoteKeyCase("SEL-44 items as deep", "- a\n⟦  - b\n⟧- c", .type("- x\n- y\n"), gives: "- a\n  - x\n  - y‸\n- c"),
+        NoteKeyCase("SEL-44 code as deep", "- a\n⟦  - b\n⟧- c", .type("```\nlet a\n\nlet b\n```\n"), gives: "- a\n  ```\n  let a\n\n  let b\n  ```‸\n- c"),
+        NoteKeyCase("SEL-44 paragraphs", "a\n\n⟦b\n⟧\nc", .type("x\n\ny\n"), gives: "a\n\nx\n\ny‸\n\nc"),
+        NoteKeyCase("SEL-44 words in a heading", "a\n\n⟦## b\n⟧\nc", .type("x"), gives: "a\n\n## x‸\n\nc"),
+        NoteKeyCase("SEL-44 an item over a heading", "a\n\n⟦## b\n⟧\nc", .type("- x\n"), gives: "a\n\n- x‸\n\nc"),
+        NoteKeyCase("SEL-44 words over code", "a\n\n⟦```\nb\n```\n⟧c", .type("x"), gives: "a\n\nx‸\n\nc"),
+        NoteKeyCase("SEL-44 an id stays with words", "⟦- b ^ab12cd\n⟧- c", .type("x\ny"), gives: "- x ^ab12cd\n  y‸\n- c"),
+        NoteKeyCase("SEL-44 an id goes with its item", "⟦- b ^ab12cd\n⟧- c", .type("- x ^ef34gh\n"), gives: "- x‸ ^ef34gh\n- c"),
+        NoteKeyCase("SEL-44 items in a quote", "⟦> - a\n⟧> - b", .type("- x\n- y\n"), gives: "> - x\n> - y‸\n> - b"),
+        NoteKeyCase("SEL-44 the list counts on", "1. a\n⟦2. b\n⟧3. c", .type("1. x\n2. y\n"), gives: "1. a\n2. x\n3. y‸\n4. c"),
+        NoteKeyCase("SEL-44 a nested item", "- a\n⟦- b\n⟧- c", .type("  - x\n    - y\n"), gives: "- a\n- x\n  - y‸\n- c"),
+        NoteKeyCase("SEL-44 a nested item, as deep", "- a\n⟦  - b\n⟧- c", .type("\t- x\n"), gives: "- a\n  - x‸\n- c"),
+        NoteKeyCase("SEL-44 lines in a quote", "⟦> a\n⟧b", .type("x\ny"), gives: "> x\n> y‸\nb"),
+        NoteKeyCase("SEL-44 lines in a callout", "⟦> [!note] a\n⟧b", .type("x\ny"), gives: "> [!note] x\n> y‸\nb"),
+        NoteKeyCase("SEL-44 an item over a heading, words under it", "⟦## b\n⟧c", .type("- x\n"), gives: "- x‸\n\nc"),
+        NoteKeyCase("SEL-44 lines in a heading, words under it", "⟦## b\n⟧c", .type("x\ny"), gives: "## x\ny‸\n\nc"),
+        NoteKeyCase("SEL-44 code over code", "- a\n⟦```\nb\n```\n⟧c", .type("```\nx\n```\n"), gives: "- a\n```\nx\n```‸\nc"),
+        NoteKeyCase("SEL-43 a line of code is only a line", "```\n⟦let a\n⟧let b\n```", .enter, gives: "```\n\n‸let b\n```"),
     ]
 
     /// A line's `^id` stays on the words it names.

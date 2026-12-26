@@ -92,6 +92,10 @@ Kore-Why: Logged the call
   the Mac it opens under the pointer, and resting on any of those lines names
   the writer. Once a run is no longer inked the mark goes, or, with Show who
   wrote each line, stays and says only who and when.
+- Kore Native for Mac reads both: this history (`AgentCommits.week`) and the
+  change feed below. A commit of writes it pulled itself is not counted again
+  (`AgentInk.merged`). It commits an agent's notes two seconds after a write,
+  so that what the owner types next is not in the agent's commit.
 
 ### On a client without git (Kore Native)
 

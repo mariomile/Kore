@@ -31,6 +31,12 @@ export interface ConnectorNote {
   /** The full markdown for a note that does not exist yet. */
   readonly source: string
   /**
+   * A passage of the item's own text that a copy another tool wrote under a
+   * different name holds too (a Readwise book's first highlight), whatever
+   * the user's settings leave out of {@link source}. Omitted: none.
+   */
+  readonly passage?: string
+  /**
    * Fold fresh source data into the note already on disk, returning the new
    * markdown — or `null` to leave the file untouched. Connectors must never
    * rewrite what the user may have edited; they only append what is new.

@@ -98,9 +98,9 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         XCTAssertGreaterThan(inks(in: framedText(app)), 50, "and painted")
     }
 
-    /// The words example.com opens with.
+    /// The first words of the page in a card, whatever its site says today.
     private func framedText(_ app: XCUIApplication) -> XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'This domain is for'")).firstMatch
+        app.webViews.staticTexts.firstMatch
     }
 
     /// The whole screen as the display shows it. Until 0.2.45 every web

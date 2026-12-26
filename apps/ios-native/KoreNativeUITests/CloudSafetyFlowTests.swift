@@ -72,7 +72,15 @@ final class CloudSafetyFlowTests: XCTestCase {
         let editor = app.textViews.firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 15), "the note is open")
         editor.tap()
+        // The tap is on the empty page under the text: the words go to its end.
+        let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
+        XCTAssertTrue(caret.waitForExistence(timeout: 5), "the caret shows")
+        let stood = "tapped \(editor.frame) at its middle, caret \(caret.frame), it stood at \(caret.value ?? "-")"
+        shot("tapped-under-the-text")
         app.typeText(" start")
+        try waitFor("the first words on disk", timeout: 20) { try String(contentsOf: self.file(home), encoding: .utf8).contains(" start") }
+        let first = try String(contentsOf: file(home), encoding: .utf8)
+        XCTAssertTrue(first.hasPrefix("# Note 03\n"), "the title is still the first line: \(first.debugDescription); \(stood)")
         var typed = " start"
         for (round, (from, to)) in [(home, away), (away, home), (home, away)].enumerated() {
             try waitFor("what was typed before in Kore Cloud", timeout: 30) { try self.changes()[from]?.source?.contains(typed) == true }

@@ -16,6 +16,9 @@ the app.
 ### Faster
 - A long note that an agent writes in all day no longer makes Kore stop at launch, at each of its writes or after a backup.
 
+### Fixed
+- Showing or hiding the properties moves the text under them smoothly, also in a note whose title is its first line.
+
 ## 0.2.57 (2026-12-27)
 
 > The caret stands between two letters, and the arrows move it

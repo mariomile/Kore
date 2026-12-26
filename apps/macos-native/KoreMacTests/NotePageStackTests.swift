@@ -201,8 +201,8 @@ import XCTest
     }
 
     /// On its way, everything under the properties is as far from its place as
-    /// the backlinks are. The dot of an empty bullet stood in its new place at
-    /// once, over the properties still closing.
+    /// the backlinks are. With the title in the text, the lines stood in their
+    /// new place at once, over the properties still closing.
     func testEveryLineUnderThePropertiesTravelsWithThem() throws {
         UserDefaults.standard.set(true, forKey: "KoreFullMotion")
         defer { UserDefaults.standard.removeObject(forKey: "KoreFullMotion") }
@@ -222,24 +222,23 @@ import XCTest
                     return (isUnder ? [(name, offset)] : []) + drawn(layer, offset)
                 }
             }
-            for rows in [8, 1] {
+            // Shown, hidden, then clicked again twice with the page still on its way.
+            for (rows, seconds) in [(8, 1.0), (1, 1.0), (8, 0.1), (1, 0.1), (8, 1.0)] {
                 let rest = drawn(root, 0)
                 XCTAssertFalse(rest.isEmpty, "the lines are drawn")
                 PageFold.perform { page.properties.count = rows }
-                let landed = drawn(root, 0), end = Date().addingTimeInterval(0.25)
+                let landed = drawn(root, 0), end = Date().addingTimeInterval(seconds)
                 var seen = 0
                 while Date() < end {
                     wait(0.008)
                     let away = footer.settlingOffset, lines = drawn(root, 0)
-                    guard abs(away) > 30 else { continue }
-                    seen += 1
-                    let astray = lines.filter { abs($0.offset - away) > 10 }
-                    guard !astray.isEmpty || lines.isEmpty else { continue }
-                    XCTFail("\(text.debugDescription) to \(rows) rows, frame \(seen), the backlinks \(Int(away)) away: \(astray)\nnow \(lines)\nlanded \(landed)\nat rest \(rest)")
+                    seen += abs(away) > 30 ? 1 : 0
+                    guard lines.isEmpty || lines.contains(where: { abs($0.offset - away) > 10 }) else { continue }
+                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(Int(away)) away\nnow \(lines)\nlanded \(landed)\nat rest \(rest)")
                     break
                 }
-                XCTAssertGreaterThan(seen, 3, "the page was seen on its way")
-                wait(0.8)
+                XCTAssertGreaterThan(seen, 2, "the page was seen on its way")
+                wait(max(0, end.timeIntervalSinceNow))
             }
         }
     }

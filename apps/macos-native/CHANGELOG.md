@@ -19,6 +19,7 @@ the app.
 ### Fixed
 - **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
 - Rename and the other small windows that ask for words always have the keyboard as they open.
+- The graph has its tags' colours when it is the page Kore opens on.
 
 ## 0.2.56 (2026-12-26)
 

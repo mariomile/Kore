@@ -182,7 +182,8 @@ import WebKit
     }
 
     private func note(_ words: String) {
-        NSLog("[live-page] %@ %@ phase %@ window %@ box %@", String(url.absoluteString.suffix(6)), words, String(describing: phase), String(view.window != nil), "\(view.bounds.size)")
+        let web = view.responds(to: NSSelectorFromString("_webProcessIdentifier")) ? (view.value(forKey: "_webProcessIdentifier") as? Int ?? -1) : -2
+        LivePageTrace.add("\(url.absoluteString.suffix(6)) \(words) | \(phase) window \(view.window != nil) box \(Int(view.bounds.width))x\(Int(view.bounds.height)) loading \(view.isLoading) \(view.estimatedProgress) web \(web) app \(ProcessInfo.processInfo.processIdentifier)")
     }
 
     func follow(_ theme: LivePageFrame.Theme) {
@@ -466,6 +467,19 @@ private final class LivePageEar: NSObject, WKScriptMessageHandlerWithReply, WKSc
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { host?.felt(message.body) }
 }
 
+/// For one hunt only, to be taken out: lines a script on the Mac follows.
+enum LivePageTrace {
+    static func add(_ line: String) {
+        #if DEBUG
+        let file = URL(fileURLWithPath: "/tmp/kore-live-page.txt")
+        guard let out = try? FileHandle(forWritingTo: file) else { return }
+        _ = try? out.seekToEnd()
+        try? out.write(contentsOf: Data("\(Date().timeIntervalSince1970) \(line)\n".utf8))
+        try? out.close()
+        #endif
+    }
+}
+
 /// Serves the page, and nothing else, at its one address.
 private final class LivePageScheme: NSObject, WKURLSchemeHandler {
     private let url: URL
@@ -473,7 +487,7 @@ private final class LivePageScheme: NSObject, WKURLSchemeHandler {
     init(url: URL, html: String) { (self.url, body) = (url, Data(html.utf8)) }
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
-        NSLog("[live-page] %@ served", String(url.absoluteString.suffix(6)))
+        LivePageTrace.add("\(url.absoluteString.suffix(6)) served")
         guard task.request.url == url, let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: LivePageFrame.headers) else {
             task.didFailWithError(URLError(.unsupportedURL)); return
         }

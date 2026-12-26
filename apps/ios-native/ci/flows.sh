@@ -57,6 +57,25 @@ python3 ci/flow-cloud.py $cloud &
 cloudPID=$!
 trap 'kill $cloudPID 2>/dev/null || true' EXIT
 red=0
+trace=/tmp/kore-live-page.txt
+: > "$trace"
+# Looks at the processes of a page that has not begun after three looks.
+(
+  seen=" "
+  while sleep 1; do
+    line=$(grep "begun false" "$trace" | tail -1 || true)
+    page=$(cut -d' ' -f2 <<< "$line")
+    [ -n "$page" ] && [ "$(grep -c "$page beat, begun false" "$trace" || true)" -ge 4 ] || continue
+    case "$seen" in *" $page "*) continue ;; esac
+    seen+="$page "
+    out="stuck-$(tr -dc 'a-z0-9' <<< "$page").txt"
+    { echo "$line"; date +%s; ps -Ao pid,ppid,state,%cpu,etime,comm | grep -E "WebKit|Kore Native|%CPU" || true; ps -Ao %cpu,comm -r | head -8 || true; } > "$out"
+    web=$(sed -E 's/.* web ([0-9-]+) .*/\1/' <<< "$line") own=$(sed -E 's/.* app ([0-9]+).*/\1/' <<< "$line")
+    for pid in $web $own; do [ "$pid" -gt 0 ] && sample "$pid" 2 -mayDie 2>/dev/null | head -c 26000 >> "$out" || true; done
+  done
+) &
+watchPID=$!
+trap 'kill $cloudPID $watchPID 2>/dev/null || true' EXIT
 for scheme in $schemes; do
   for vault in ci $vaults; do
     only=$(selected "$vault" "$@")
@@ -85,10 +104,10 @@ for scheme in $schemes; do
     grep -q "TEST EXECUTE SUCCEEDED" "$log" && grep -qE "Executed [1-9]" "$log" || { echo "::error::flows red in $scheme on the $vault vault"; red=1; }
     echo "--- what each page flow waited for"
     awk '/Test Case .*LivePageFlowTests.* started/ {on=1} on {print substr($0, 1, 220)} /Test Case .*LivePageFlowTests.* (passed|failed)/ {on=0}' "$log" | grep -E "Test Case|t = " | tail -500 || true
-    echo "--- the device's log of the web pages"
-    xcrun simctl spawn "$DEVICE" log show --last 9m --style compact --predicate 'eventMessage CONTAINS "[live-page]" OR (process == "Kore Native" AND subsystem == "com.apple.WebKit") OR (process BEGINSWITH "com.apple.WebKit" AND messageType IN {"error", "fault"})' 2>/dev/null > weblog.txt || true
-    wc -l weblog.txt; cut -c1-330 weblog.txt | tail -3500
-    ps -Ao %cpu,etime,comm -r | head -12
+    echo "--- the pages' own trace"
+    tail -1500 "$trace" || true
+    echo "--- samples of what never began"
+    for one in stuck-*.txt; do [ ! -f "$one" ] || { echo "== $one"; head -c 60000 "$one"; }; done
   done
 done
 exit $red

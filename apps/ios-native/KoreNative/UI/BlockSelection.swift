@@ -943,4 +943,8 @@ extension NSTextLineFragment {
         guard let font, bounds.height < 2 * font.lineHeight else { return nil }
         return glyphOrigin.y - (font.ascender + font.descender) / 2 - bounds.height / 2
     }
+
+    /// The middle of the letters, in the fragment's coordinates: where what
+    /// follows the last word is centred. The box's own middle is above them.
+    var lettersMidY: CGFloat { typographicBounds.midY + (lettersDrop ?? 0) }
 }

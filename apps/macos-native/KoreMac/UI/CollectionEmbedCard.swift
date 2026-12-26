@@ -5,9 +5,10 @@ import SwiftUI
 /// formula (web cards), an ` ```embed ` of raw HTML (a row until Show, then
 /// its sandboxed frame), any ` ```embed ` of a private note (a lock row), or
 /// a line that is one embed: a note, a video or audio file, a PDF, a YouTube
-/// Preview; the body it holds and the room it takes.
+/// Preview, a pasted iframe (a row until Show too); the body it holds and
+/// the room it takes.
 final class MacEmbedBlock: NSObject {
-    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed), media(URL, VaultMedia.Kind, name: String), pdf(URL, EmbedSyntax.FileEmbed), video(MacVideoPreview) }
+    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed), media(URL, VaultMedia.Kind, name: String), pdf(URL, EmbedSyntax.FileEmbed), video(MacVideoPreview), page(EmbedSyntax.Iframe) }
 
     let body: String
     let kind: Kind
@@ -16,7 +17,7 @@ final class MacEmbedBlock: NSObject {
     var height: CGFloat
     /// How far in its line starts: a list item's or a quote's card sits under its words.
     var indent: CGFloat = 0
-    /// An HTML embed whose Show was pressed: its frame stands for the row.
+    /// An HTML embed or an iframe whose Show was pressed: its frame stands for the row.
     private(set) var shown = false
     /// Its card's way back to the row when the note turns private.
     var onWithdraw: (() -> Void)?
@@ -40,6 +41,7 @@ final class MacEmbedBlock: NSObject {
         case .media: "f:" + body
         case .pdf: "p:" + body
         case .video: "v:" + body
+        case .page: "i:" + body
         }
     }
     var key: String { Self.key(kind, body) }
@@ -51,10 +53,13 @@ final class MacEmbedBlock: NSObject {
     /// The card stands for one line, not a fence.
     var isLine: Bool {
         switch kind {
-        case .note, .media, .pdf, .video: true
+        case .note, .media, .pdf, .video, .page: true
         case .collection, .diagram, .math, .html, .locked: false
         }
     }
+
+    /// An iframe past Show: as wide as the column, and as tall as that makes it.
+    var isShownPage: Bool { if case .page = kind { shown } else { false } }
 
     /// The YouTube Preview the card plays.
     var video: MacVideoPreview? { if case .video(let preview) = kind { preview } else { nil } }
@@ -71,7 +76,7 @@ final class MacEmbedBlock: NSObject {
     /// (Tauri: max-h min(28rem, 70vh)).
     static let layoutHeight: CGFloat = 380
 
-    /// An embed's row (a lock, or HTML before Show): Tauri's size-8 tile in py-2.5.
+    /// An embed's row (a lock, or HTML or an iframe before Show): Tauri's size-8 tile in py-2.5.
     static let noticeHeight: CGFloat = 52
     /// An HTML embed once shown (Tauri's frame, h-96).
     static let htmlFrameHeight: CGFloat = 384

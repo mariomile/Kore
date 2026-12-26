@@ -142,10 +142,12 @@ for theme in ("light", "dark"):
 # One Undo per note (EditorHistoryFlowUITests): two notes side by side, one with a task
 # (done, so it takes no place in the Tasks page's open ones).
 (root / "Historyflow One.md").write_text("# Historyflow One\n\nHarbour line.\n\n- [x] Historyflow task\n")
-# Where Undo leaves the caret (UndoCaretFlowUITests), one note for each edit.
+# Where Undo leaves the caret (UndoCaretFlowUITests), one note for each edit;
+# and what is written over a selected block ("over").
 (root / "Seawall return.md").write_text("# Seawall return\n\nHarbour.\n")
 (root / "Seawall title.md").write_text("# Seawall title\n\nHarbour.\n")
 (root / "Seawall items.md").write_text("# Seawall items\n\n- one\n- two")
+(root / "Seawall over.md").write_text("# Seawall over\n\n- one\n- two\n- three")
 (root / "Seawall box.md").write_text("# Seawall box\n\n- [ ] Seawall task\n\nHarbour.")
 (root / "Historyflow Two.md").write_text("# Historyflow Two\n\nOrchard line.\n")
 # Undo of words typed under a task (GapFlowUITests): the task is the note's last line, and done.
@@ -233,6 +235,7 @@ for theme in ("light", "dark"):
 # Left and right from an item's first word (ArrowFlowUITests): the note starts with one, as a day's does.
 for theme in ("light", "dark"):
     (root / f"Arrow flow {theme}.md").write_text("- Dune and reef\n- [x] Sail to the cape\n- Quay at noon\n")
+    (root / f"Shift flow {theme}.md").write_text("- [x] Dune and reef\n- Quay at noon\n")
 (root / "Link walk.md").write_text("High water\n\n## [[Recipes]] by the pier\n\nLow tide at noon\n")
 # Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.
 for name in ("clip.mp4", "clip.webm", "memo.m4a"):

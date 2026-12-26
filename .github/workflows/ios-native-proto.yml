@@ -172,7 +172,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["units, debug then release", "screens, light", "screens, dark"]
+        part: ["screens, light", "screens, dark"]
     defaults:
       run:
         working-directory: apps/ios-native

@@ -618,6 +618,298 @@ import XCTest
         }
     }
 
+    /// Every kind of line opened, held and ended by every kind of mark: each
+    /// press moves the caret one letter that can be seen, to the same places
+    /// from both sides, and a letter typed there never breaks a mark.
+    func testTheArrowsGoOverMarksOutOfSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let marks = [("", ""), ("#", ""), ("**", "**"), ("*", "*"), ("_", "_"), ("***", "***"), ("~~", "~~"), ("==", "=="), ("`", "`"),
+                     ("[[", "]]"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)"), ("**[[", "]]**")]
+        /// A note with `marker` before each line, and the caret's places in it.
+        func note(_ above: String, _ marker: (Int) -> String) -> (text: String, places: [Int]) {
+            var text = above, places: [Int] = []
+            for (open, close) in marks {
+                for (before, after) in [("", " watch"), ("By ", " watch"), ("By ", "")] {
+                    if !text.isEmpty { text += "\n" }
+                    text += marker(places.count)
+                    places.append((text as NSString).length)
+                    for letter in before { text.append(letter); places.append((text as NSString).length) }
+                    text += open
+                    if open == "#" { places.append((text as NSString).length) }
+                    for letter in "Dawn" { text.append(letter); places.append((text as NSString).length) }
+                    text += close
+                    places[places.count - 1] = (text as NSString).length
+                    for letter in after { text.append(letter); places.append((text as NSString).length) }
+                }
+            }
+            return (text, places)
+        }
+        func walk(_ view: MacNoteTextView, _ key: Selector, _ places: [Int], _ text: String) {
+            view.setSelectedRange(NSRange(location: places[0], length: 0))
+            for (from, place) in zip(places, places.dropFirst()) {
+                view.doCommand(by: key)
+                guard view.selectedRange() == NSRange(location: place, length: 0) else {
+                    let line = (text as NSString).substring(with: (text as NSString).lineRange(for: NSRange(location: from, length: 0)))
+                    return XCTFail("\(key) from \(from) goes to \(view.selectedRange()), not \(place), in \(line.debugDescription)")
+                }
+            }
+            XCTAssertEqual(view.string, text)
+        }
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let leads: [(String, (Int) -> String)] = [("", { _ in "- " }), ("", { _ in "- [ ] " }), ("", { _ in "> " }), ("", { _ in "## " }), ("", { _ in "" }), ("- Tide", { _ in "\t- " })]
+        for (above, marker) in leads {
+            let (text, places) = note(above, marker), view = try page(text).text
+            walk(view, right, places, text)
+            walk(view, left, places.reversed(), text)
+        }
+        // Numbered lines alone, in their own order.
+        for (open, close) in marks where open != "#" {
+            let text = "1. " + open + "Dawn" + close + " watch", view = try page(text).text, words = 3 + (open as NSString).length
+            walk(view, right, [3, words + 1, words + 2], text)
+        }
+        // Typed at every place of the list, and taken back: never between a mark and its words.
+        let (text, places) = note("", { _ in "- " }), view = try page(text).text
+        for place in places {
+            view.setSelectedRange(NSRange(location: place, length: 0))
+            view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+            XCTAssertEqual(view.string, (text as NSString).replacingCharacters(in: NSRange(location: place, length: 0), with: "x"))
+            view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+            XCTAssertEqual(view.string, text, "typed and taken back at \(place)")
+        }
+    }
+
+    /// Marks that can be seen are letters like any other, and a word still
+    /// being composed is never taken from where it is written.
+    func testTheCaretKeepsItsPlaceAmongMarksInSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        for marks in [MarkdownMarks.show, .hybrid] {
+            UserDefaults.standard.set(marks.rawValue, forKey: MacAppearance.marksKey)
+            let text = "By **Dawn** and [[Reef]] watch", view = try page(text).text, end = (text as NSString).length
+            for (key, places) in [(right, Array(0...end)), (left, Array((0...end).reversed()))] {
+                view.setSelectedRange(NSRange(location: places[0], length: 0))
+                for place in places.dropFirst() {
+                    view.doCommand(by: key)
+                    XCTAssertEqual(view.selectedRange(), NSRange(location: place, length: 0), "\(marks), \(key)")
+                }
+            }
+        }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let nowhere = NSRange(location: NSNotFound, length: 0)
+        // Before the bold, after its first letter, at its end and after a link.
+        for (text, place) in [("- **Dawn** watch", 2), ("- **Dawn** watch", 5), ("- **Dawn** watch", 8), ("- [[Dawn]] watch", 10)] {
+            let view = try page(text).text
+            func written(_ word: String) -> String { (text as NSString).replacingCharacters(in: NSRange(location: place, length: 0), with: word) }
+            view.setSelectedRange(NSRange(location: place, length: 0))
+            for word in ["に", "にほ"] {
+                view.setMarkedText(word, selectedRange: NSRange(location: word.count, length: 0), replacementRange: nowhere)
+                XCTAssertEqual(view.string, written(word))
+                XCTAssertEqual(view.selectedRange(), NSRange(location: place + word.count, length: 0), "composing at \(place) of \(text.debugDescription)")
+            }
+            view.insertText("日本", replacementRange: nowhere)
+            XCTAssertEqual(view.string, written("日本"))
+            XCTAssertEqual(view.selectedRange(), NSRange(location: place + 2, length: 0))
+        }
+    }
+
+    /// By word the marks are passed too, and a link's address is no word.
+    func testWordsPassMarksOutOfSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveWordRight(_:)), left = #selector(NSResponder.moveWordLeft(_:))
+        for (open, close) in [("**", "**"), ("_", "_"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)")] {
+            let text = "- " + open + "Dawn" + close + " watch\n- Reef", view = try page(text).text
+            let end = 2 + ((open + "Dawn" + close) as NSString).length
+            for (from, key, place) in [(2, right, end), (end, right, end + 6), (end + 6, left, end + 1), (end + 1, left, 2)] {
+                view.setSelectedRange(NSRange(location: from, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.selectedRange(), NSRange(location: place, length: 0), "\(key) from \(from) in \(text.debugDescription)")
+            }
+            XCTAssertEqual(view.string, text)
+        }
+        // At a line's end the next press goes on to the line below, past its id too.
+        for tail in ["", " ^b1c2"] {
+            let text = "- **Dawn**" + tail + "\n- Leo", view = try page(text).text
+            for (key, place) in [(#selector(NSResponder.moveRight(_:)), (text as NSString).range(of: "Leo").location), (right, (text as NSString).length)] {
+                view.setSelectedRange(NSRange(location: 10, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.selectedRange().location, place, "\(key) in \(text.debugDescription)")
+            }
+        }
+        // A bold word from right to left, and one in a table's cell: every press goes on.
+        for (text, last) in [("Say **שלום** now", 16), ("| Tide | Reef |\n| --- | --- |\n| **Dawn** | Leo |", 46)] {
+            let view = try page(text).text, first = (text as NSString).range(of: "**").location
+            view.setSelectedRange(NSRange(location: first, length: 0))
+            for _ in 0..<20 where view.selectedRange().location < last {
+                let from = view.selectedRange().location
+                view.doCommand(by: #selector(NSResponder.moveRight(_:)))
+                XCTAssertGreaterThan(view.selectedRange().location, from, text.debugDescription)
+            }
+            XCTAssertGreaterThanOrEqual(view.selectedRange().location, last, text.debugDescription)
+        }
+    }
+
+    /// From the end of a cell the arrows go to the next one, an empty one too,
+    /// and out of the table at its ends; back the same way.
+    func testTheArrowsGoFromCellToCell() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let wordRight = #selector(NSResponder.moveWordRight(_:)), wordLeft = #selector(NSResponder.moveWordLeft(_:))
+        for word in ["Leo", "**Leo**", "[[Leo]]"] {
+            let text = "By\n\n| Ed | Reef |\n| --- | --- |\n| \(word) |  |\n| \(word) | Io |\n\nEnd", note = text as NSString
+            let view = try page(text).text, first = note.range(of: word), second = note.range(of: word, options: .backwards)
+            // Every place the caret has, from the end of the line above to the start of the one below.
+            var places = [2, 6, 7, 8, 11, 12, 13, 14, 15]
+            for row in [first, second] {
+                let letters = note.range(of: "Leo", range: row).location
+                places += [row.location, letters + 1, letters + 2, NSMaxRange(row)]
+                places += row == first ? [NSMaxRange(row) + 3] : [0, 1, 2].map { note.range(of: "Io").location + $0 }
+            }
+            places.append(note.range(of: "End").location)
+            for (key, walk) in [(right, places), (left, places.reversed())] {
+                // Into the table from a line beside it is AppKit's step: the walk starts in it.
+                view.setSelectedRange(NSRange(location: walk[1], length: 0))
+                var gone = [walk[1]]
+                for _ in 2..<walk.count {
+                    view.doCommand(by: key)
+                    gone.append(view.selectedRange().location)
+                }
+                XCTAssertEqual(gone, Array(walk.dropFirst()), "\(key) in \(text.debugDescription)")
+            }
+            // From where a press can leave the caret, beside a pipe, a key takes the letter seen.
+            for (from, key, place) in [(NSMaxRange(first) + 1, left, note.range(of: "Leo").location + 2), (NSMaxRange(second) + 2, right, note.range(of: "Io").location + 1),
+                                       (8, wordRight, 15), (11, wordLeft, 6)] {
+                view.setSelectedRange(NSRange(location: from, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.selectedRange(), NSRange(location: place, length: 0), "\(key) from \(from) in \(text.debugDescription)")
+            }
+            XCTAssertEqual(view.string, text)
+            // A table that is the whole note: the caret stays in its last cell, and in its first.
+            let whole = "| Ed | Reef |\n| --- | --- |\n| Io | \(word) |", table = try page(whole).text
+            for (key, place) in [(right, (whole as NSString).length - 2), (wordRight, (whole as NSString).length - 2), (left, 2), (wordLeft, 2)] {
+                table.setSelectedRange(NSRange(location: place, length: 0))
+                for _ in 0..<3 {
+                    table.doCommand(by: key)
+                    XCTAssertEqual(table.selectedRange(), NSRange(location: place, length: 0), "\(key) in \(whole.debugDescription)")
+                }
+            }
+        }
+    }
+
+    /// Hebrew in a cell, a line's id after the last one, a picture under the
+    /// table and a drawing above it.
+    func testTheArrowsLeaveATableForWhatIsBesideIt() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let row = "| שלום | Leo | ^b1c2\n", head = "| Ed | Reef |\n| --- | --- |\n", picture = "![[a.png]]", drawing = "```mermaid\ngraph TD\n```\n"
+        for (text, from, key, gone) in [
+            (head + row + "\nEnd", 30, right, [31, 32, 33, 34, 37, 38, 39, 40, 50].map { NSRange(location: $0, length: 0) }),
+            (head + row + picture, 40, right, [NSRange(location: 49, length: 10)]),
+            (drawing + head, 26, left, [NSRange(location: 23, length: 0)]),
+        ] {
+            let view = try page(text).text
+            view.setSelectedRange(NSRange(location: from, length: 0))
+            for place in gone {
+                view.doCommand(by: key)
+                XCTAssertEqual(view.selectedRange(), place, "\(key) in \(text.debugDescription)")
+            }
+            XCTAssertEqual(view.string, text)
+        }
+    }
+
+    /// What a key deletes is the letter seen beside the caret, never half a
+    /// mark, and marks with no letter left go with the last one.
+    func testDeletesTakeTheLetterSeen() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let back = #selector(NSResponder.deleteBackward(_:)), forward = #selector(NSResponder.deleteForward(_:))
+        let wordBack = #selector(NSResponder.deleteWordBackward(_:)), wordForward = #selector(NSResponder.deleteWordForward(_:))
+        let enter = #selector(NSResponder.insertNewline(_:)), shiftWord = #selector(NSResponder.moveWordRightAndModifySelection(_:))
+        for (open, close) in [("**", "**"), ("_", "_"), ("[[Quay ledger|", "]]"), ("[", "](https://kore.example/quay)")] {
+            let item = "- " + open + "Dawn" + close, text = item + " watch", end = (item as NSString).length
+            for (from, keys, left) in [
+                (end, [back], text.replacingOccurrences(of: "Dawn", with: "Daw")), (2, [forward], text.replacingOccurrences(of: "Dawn", with: "awn")),
+                (end, [forward], item + "watch"), (end, [back, back, back, back], "-  watch"),
+                (end, [wordBack], "-  watch"), (2, [wordForward], "-  watch"), (2, [shiftWord, back], "-  watch"),
+            ] as [(Int, [Selector], String)] {
+                let view = try page(text).text
+                view.setSelectedRange(NSRange(location: from, length: 0))
+                for key in keys { view.doCommand(by: key) }
+                XCTAssertEqual(view.string, left, "\(keys) at \(from) of \(text.debugDescription)")
+            }
+            // From beside the next word, and with a part of the marked words left.
+            for (words, from, key, left) in [
+                ("Dawn", "watch", wordBack, "By watch"), ("Dawn", " ", wordForward, "By watch"),
+                ("By Dawn", "watch", wordBack, "By \(open)By\(close) watch"), ("Dawn reef", " ", wordForward, "By \(open)reef\(close) watch"),
+            ] {
+                let text = "By " + open + words + close + " watch", view = try page(text).text
+                view.setSelectedRange(NSRange(location: (text as NSString).range(of: from).location, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.string, left, "\(key) before \(from.debugDescription) in \(text.debugDescription)")
+            }
+            // Cut and Edit > Delete, with a selection that holds only the mark that closes.
+            for remove in [{ $0.cut(nil) }, { $0.delete(nil) }] as [(MacNoteTextView) -> Void] {
+                let view = try page(text).text, board = NSPasteboard.withUniqueName()
+                defer { board.releaseGlobally() }
+                view.clipboard = board
+                view.setSelectedRange(NSRange(location: 2 + (open as NSString).length, length: 4 + (close as NSString).length))
+                remove(view)
+                XCTAssertEqual(view.string, "-  watch", text.debugDescription)
+            }
+            // Return and Shift-Return right after a Backspace leave the pair whole.
+            for key in [enter, #selector(NSResponder.insertLineBreak(_:))] {
+                let view = try page(text).text
+                view.setSelectedRange(NSRange(location: end, length: 0))
+                view.doCommand(by: back)
+                view.doCommand(by: key)
+                XCTAssertTrue(view.string.hasPrefix("- " + open + "Daw" + close + "\n"), "\(key) in \(view.string.debugDescription)")
+            }
+        }
+    }
+
+    /// Shift goes over the marks with the letters beside them, and leaves
+    /// nothing selected when only marks are left between the two ends.
+    func testShiftGoesOverMarksOutOfSight() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let shiftRight = #selector(NSResponder.moveRightAndModifySelection(_:)), shiftLeft = #selector(NSResponder.moveLeftAndModifySelection(_:))
+        let wordRight = #selector(NSResponder.moveWordRightAndModifySelection(_:)), wordLeft = #selector(NSResponder.moveWordLeftAndModifySelection(_:))
+        for (open, close) in [("**", "**"), ("[[", "]]"), ("[", "](https://kore.example/quay)")] {
+            for lead in ["- ", "By "] {
+                let note = lead + open + "Dawn" + close + " watch", view = try page(note).text
+                let first = (lead as NSString).length, words = first + (open as NSString).length, end = words + 4 + (close as NSString).length
+                func expect(_ start: Int, _ keys: [Selector], _ ends: Range<Int>, line: UInt = #line) {
+                    view.setSelectedRange(NSRange(location: start, length: 0))
+                    for key in keys { view.doCommand(by: key) }
+                    XCTAssertEqual(view.selectedRange(), NSRange(ends), "\(keys) in \(note.debugDescription)", line: line)
+                }
+                expect(first, [shiftRight], words..<(words + 1))
+                expect(first, [shiftRight, shiftRight, shiftLeft], words..<(words + 1))
+                expect(first, [shiftRight, shiftLeft], first..<first)
+                expect(first, [wordRight], words..<(words + 4))
+                expect(first, [wordRight, wordLeft], first..<first)
+                // Past the word both marks come along, and back they are left again.
+                expect(first, [wordRight, shiftRight], first..<(end + 1))
+                expect(first, [wordRight, shiftRight, shiftLeft], words..<(words + 4))
+                expect(end + 1, [shiftLeft, shiftLeft], (words + 3)..<(end + 1))
+                expect(end + 1, [shiftLeft, shiftLeft, shiftRight], end..<(end + 1))
+                expect(end + 1, [shiftLeft, wordLeft], first..<(end + 1))
+                expect(end, [shiftLeft, shiftRight], end..<end)
+            }
+        }
+        // In a table's cell the selection goes on past the bold too.
+        let table = "| Tide | Reef |\n| --- | --- |\n| **Dawn** | Leo |", view = try page(table).text
+        view.setSelectedRange(NSRange(location: (table as NSString).range(of: "**").location, length: 0))
+        for key in [wordRight, shiftRight] {
+            let before = view.selectedRange().length
+            view.doCommand(by: key)
+            XCTAssertGreaterThan(view.selectedRange().length, before, "\(key)")
+        }
+    }
+
     /// Shift moves one end by the same steps, never into a marker out of sight,
     /// and leaves the other where it was, also when the way turns. A step into
     /// another block takes both whole, as from any line (`snappedToBlocks`).
@@ -712,8 +1004,8 @@ import XCTest
             view.doCommand(by: key)
             return view.selectedRange().location
         }
-        XCTAssertEqual(caret(11, #selector(NSResponder.moveRight(_:))), 22, "right, to the row under it")
-        XCTAssertEqual(caret(22, #selector(NSResponder.moveLeft(_:))), 11, "left, back to the header's end")
+        XCTAssertEqual(caret(11, #selector(NSResponder.moveRight(_:))), 24, "right, to the first words under it")
+        XCTAssertEqual(caret(24, #selector(NSResponder.moveLeft(_:))), 9, "left, back to the header's last words")
         XCTAssertTrue((23...27).contains(caret(4, #selector(NSResponder.moveDown(_:)))), "down, in the first column")
         for (from, cell) in [(24, 1...5), (26, 1...5), (30, 6...10)] {
             let up = caret(from, #selector(NSResponder.moveUp(_:)))

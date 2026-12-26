@@ -64,6 +64,21 @@ final class TableCellsTests: XCTestCase {
         XCTAssertEqual(view.attribute(.macLink, at: NSPoint(x: frame.midX, y: frame.midY)) as? String, "Watering can")
     }
 
+    /// An agent's mark and the name on a line it wrote stand by these boxes.
+    func testARowsWordsHaveTheirBoxesInTheCells() throws {
+        let (view, _, text) = try opened()
+        for name in ["Use it when", "rake", "hoe"] {
+            let words = text.range(of: name), boxes = view.wordBoxes(for: text.lineRange(for: words))
+            let frame = try XCTUnwrap(view.glyphRect(for: words))
+            XCTAssertTrue(boxes.contains { $0.midY > frame.minY && $0.midY < frame.maxY && $0.intersects(frame) }, "\(name): \(boxes) miss \(frame)")
+        }
+        let rake = view.wordBoxes(for: text.lineRange(for: text.range(of: "rake")))
+        let under = try XCTUnwrap(view.wordBoxes(for: text.lineRange(for: text.range(of: "tomatoes"))).first)
+        XCTAssertGreaterThan(rake.count, 2, "a box for each line the sentence wraps on")
+        XCTAssertLessThan(rake.map(\.maxY).max() ?? 999, under.minY, "all of them above the next row's")
+        XCTAssertEqual(view.wordBoxes(for: text.range(of: "Tools.\n")).count, 1, "a plain line has one")
+    }
+
     func testAKeyRestylesOneRow() throws {
         let (view, styler, text) = try opened()
         let storage = try XCTUnwrap(view.textStorage)

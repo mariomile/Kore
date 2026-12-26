@@ -24,15 +24,28 @@ extension MacNoteTextView {
         return start + offset
     }
 
-    /// The first line of the words in `range`, when they are drawn in a cell.
-    func cellRect(for range: NSRange) -> NSRect? {
+    /// The row holding `range`, when it is drawn in cells.
+    private func cells(holding range: NSRange) -> (row: TableCells, start: Int, origin: CGPoint)? {
         guard let storage = textStorage, range.location < storage.length,
               (storage.attribute(.macTable, at: range.location, effectiveRange: nil) as? MacTableRow)?.cells != nil,
               let layout = textLayoutManager, let content = layout.textContentManager,
               let place = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         layout.ensureLayout(for: NSTextRange(location: place))
-        guard let line = layout.textLayoutFragment(for: place) as? MacMarkerFragment, let (row, start, origin) = cells(of: line) else { return nil }
+        guard let line = layout.textLayoutFragment(for: place) as? MacMarkerFragment else { return nil }
+        return cells(of: line)
+    }
+
+    /// The first line of the words in `range`, when they are drawn in a cell.
+    func cellRect(for range: NSRange) -> NSRect? {
+        guard let (row, start, origin) = cells(holding: range) else { return nil }
         return row.rects(of: NSRange(location: range.location - start, length: range.length)).first?.offsetBy(dx: origin.x, dy: origin.y)
+    }
+
+    /// The words of `range` in one row drawn in cells, cell by cell: a box
+    /// per line, as tall as the letters. Nil in any other line.
+    func cellBoxes(for range: NSRange) -> [NSRect]? {
+        guard let (row, start, origin) = cells(holding: range) else { return nil }
+        return row.letterRects(of: NSRange(location: range.location - start, length: range.length)).map { $0.offsetBy(dx: origin.x, dy: origin.y) }
     }
 
     /// A press on a cell's words puts the caret among them, two take the word

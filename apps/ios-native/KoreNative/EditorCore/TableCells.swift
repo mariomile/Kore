@@ -194,7 +194,12 @@ final class TableCells: NSObject {
 
     /// Where the words in `range` of the row's paragraph stand, a frame for
     /// each line of a cell, from the cells' top-left.
-    func rects(of range: NSRange) -> [CGRect] {
+    func rects(of range: NSRange) -> [CGRect] { frames(of: range) { ($0.bounds.minY, $0.bounds.height) } }
+
+    /// The same, each frame as tall as the letters, without the line's leading.
+    func letterRects(of range: NSRange) -> [CGRect] { frames(of: range, \.letters) }
+
+    private func frames(of range: NSRange, _ reach: (Row) -> (top: CGFloat, height: CGFloat)) -> [CGRect] {
         cells.flatMap { cell -> [CGRect] in
             let inside = NSIntersectionRange(range, cell.range)
             guard inside.length > 0 else { return [] }
@@ -204,7 +209,8 @@ final class TableCells: NSObject {
                 guard words.length > 0 else { return nil }
                 let start = row.x(words.location), end = min(row.x(NSMaxRange(words)), cell.width)
                 guard end - start > 0.5 else { return nil }
-                return CGRect(x: cell.left + start, y: row.bounds.minY, width: end - start, height: row.bounds.height)
+                let (top, height) = reach(row)
+                return CGRect(x: cell.left + start, y: top, width: end - start, height: height)
             }
         }
     }
@@ -222,6 +228,16 @@ final class TableCells: NSObject {
         /// From the cell's top-left.
         let bounds: CGRect
         var characters: NSRange { line.characterRange }
+
+        /// Where its letters start and how tall they are; the line's own box without any.
+        var letters: (top: CGFloat, height: CGFloat) {
+            var font: HostFont?
+            line.attributedString.enumerateAttribute(.font, in: characters) { value, _, _ in
+                if let value = value as? HostFont, value.pointSize > font?.pointSize ?? 1 { font = value }
+            }
+            guard let font else { return (bounds.minY, bounds.height) }
+            return (bounds.minY + line.glyphOrigin.y - font.ascender, font.ascender - font.descender)
+        }
 
         func x(_ offset: Int) -> CGFloat { bounds.minX + line.locationForCharacter(at: offset).x }
     }

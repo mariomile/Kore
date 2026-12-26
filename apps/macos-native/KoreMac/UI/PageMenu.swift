@@ -15,11 +15,10 @@ struct PageMenuButton: View {
     @State private var open = false
     @State private var hovering = false
 
-    /// The pages with a ••• of their own: a note, a day, a folder, a live page.
+    /// The pages with a ••• of their own: a note, a day, a folder.
     static func shows(_ route: MacRoute) -> Bool {
         switch route {
         case .note, .today, .day, .folder: true
-        case .file(let path): MacSession.current?.store?.pages.entry(path) != nil
         default: false
         }
     }
@@ -37,15 +36,9 @@ struct PageMenuButton: View {
         .iconHelp("More")
         .accessibilityIdentifier("page.more")
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            Group {
-                if case .file(let path) = route {
-                    LivePageMenu(path: path, pane: pane) { open = false }
-                } else {
-                    PageMenu(route: route, pane: pane) { open = false }
-                }
-            }
-            .environment(session)
-            .environment(store)
+            PageMenu(route: route, pane: pane) { open = false }
+                .environment(session)
+                .environment(store)
         }
     }
 }
@@ -335,56 +328,6 @@ private struct PageMenu: View {
                 FileActions.fail(error, doing: gist == nil ? "share the note" : "remove the private link")
             }
         }
-    }
-}
-
-/// The ••• of a live page: change it by asking, bring back the version
-/// before, and at the foot who made it and what it reads.
-private struct LivePageMenu: View {
-    let path: String
-    let pane: MacPane.ID
-    let dismiss: () -> Void
-    @Environment(MacSession.self) private var session
-    @Environment(VaultStore.self) private var store
-    @State private var file: LivePageDocument?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MenuRow(icon: "Sparkles", title: "Ask to change it", hint: "opens right") {
-                run { session.ask(about: path, beside: pane) }
-            }
-            let pin = VaultPin(kind: .page, target: path), pinned = store.isPinned(page: path)
-            MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) { run { store.togglePin(pin) } }
-            if let file, file.before != nil {
-                MenuRow(icon: "History", title: "Previous version") { run { LivePageActions.bringBack(file, store: store) } }
-            }
-            if case .live(let manifest)? = file?.kind, !manifest.changes.isEmpty {
-                let acts = store.letsLivePage(path, manifest) == true
-                MenuRow(icon: acts ? "Lock" : "CheckCircle", title: acts ? "Keep it read-only" : "Let it change notes") {
-                    run { store.letLivePage(path, manifest, act: !acts) }
-                }
-            }
-            MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
-                run { LivePageActions.trash(path, store: store, session: session) }
-            }
-            if case .live(let manifest)? = file?.kind {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(manifest.about(acts: store.letsLivePage(path, manifest) == true), id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
-                }
-                .font(MacTokens.font(MacTokens.textXs))
-                .foregroundStyle(MacTokens.textMuted)
-                .padding(.horizontal, MacTokens.space2)
-                .padding(.top, MacTokens.space2)
-                .padding(.bottom, MacTokens.space1)
-            }
-        }
-        .menuCard(width: 296)
-        .task { file = await store.livePage(at: path) }
-    }
-
-    private func run(_ action: @escaping () -> Void) {
-        dismiss()
-        DispatchQueue.main.async(execute: action)
     }
 }
 

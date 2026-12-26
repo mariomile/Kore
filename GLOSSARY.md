@@ -40,10 +40,6 @@ _Avoid_: Database, smart folder
 A presentation of a tag's notes or a collection (table, board, calendar, gallery, timeline, or list) with its own sort, grouping, and filters.
 _Avoid_: Layout, lens
 
-**Live page**:
-An HTML file in the vault, marked `kore:page`, that an agent wrote and Kore opens as a page over the user's notes. It asks Kore for notes through a fixed set of questions, stays up to date by itself and has no network. Lists, search and chat call it "Live page"; words inside it, or about the one on screen, just say "page".
-_Avoid_: Page alone in a list (a **Page** is a bullet), view (a tag's or a collection's presentation), dashboard, widget, app
-
 **Mention**:
 An inline `#tag` written inside prose. It appears in the tag's mentions without assigning the tag or its properties to the note.
 _Avoid_: Inline tag, body tag

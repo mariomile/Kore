@@ -66,7 +66,7 @@ struct TodayDigestStore: Sendable {
         for (file, tick) in waiting() where tick.vault == name {
             let note = tick.task.notePath
             do {
-                _ = try vault.toggleTask(tick.task, to: true)
+                _ = try vault.toggleTask(tick.task, onlyComplete: true)
                 changed.append(note)
             } catch {
                 let gone = isReadable(vault) && !FileManager.default.fileExists(atPath: vault.url(for: note).path)

@@ -322,7 +322,7 @@ struct TypeEditorSheet: View {
         let prompt = TypeEditing.schemaPrompt(key)
         leave {
             dismiss()
-            ChatArrival.draft(prompt).open()
+            NotificationCenter.default.post(name: .koreDraftInChat, object: prompt)
         }
     }
 

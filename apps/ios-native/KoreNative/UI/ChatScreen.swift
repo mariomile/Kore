@@ -8,9 +8,17 @@ import SwiftUI
 struct ChatScreen: View {
     /// Opens a note from a [[link]] or an activity row (the chat closes).
     let openNote: (String) -> Void
-    /// What to open on. A binding, read when Chat opens: the cover's content
-    /// is built with the value from before the tap set it.
-    var arrival: Binding<ChatArrival> = .constant(.new)
+    /// A chat to open on arrival (the tab bar's quick list), else a new one.
+    /// A binding, read when Chat opens: the cover's content is built with
+    /// the value from before the tap set it.
+    var conversation: Binding<UUID?> = .constant(nil)
+    /// A note to ask about: a new chat opens with it attached (About this note).
+    /// Read when Chat opens (a binding: the value set just before the cover
+    /// presents, not the one its content was built with).
+    var askAbout: Binding<String?> = .constant(nil)
+    /// A request to draft in a new chat's composer, unsent (a type's
+    /// "Suggest with AI"). Read when Chat opens, like `askAbout`.
+    var draftRequest: Binding<String?> = .constant(nil)
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -120,18 +128,13 @@ struct ChatScreen: View {
             }
         }
         .task {
-            switch arrival.wrappedValue {
-            case .new: break
-            case .conversation(let id): chat.open(id)
-            case .note(let path):
-                guard let note = store.vault.summary(of: path) else { return }
+            if let id = conversation.wrappedValue { chat.open(id) }
+            if let path = askAbout.wrappedValue, let note = store.vault.summary(of: path) {
                 chat.newChat()
                 chat.attached = [note]
                 composing = true
-            case .page(let page, let words):
-                chat.ask(about: page)
-                if let words { draft = words } else { composing = true }
-            case .draft(let request):
+            }
+            if let request = draftRequest.wrappedValue {
                 // No keyboard: the request is there to read and send, and focus
                 // taken while the cover zooms in leaves the composer under it.
                 chat.newChat()
@@ -267,14 +270,10 @@ struct ChatScreen: View {
 
     // MARK: Empty state
 
-    /// The page this conversation is about.
-    private var page: LivePageEntry? { chat.current.page.map(store.pages.pinned) }
-
     /// It scrolls: with the keyboard up the suggestions can be taller than the
     /// room left, and a page that can't shrink would push the header under the
     /// status bar and the composer behind the keys. The greeting steps aside
-    /// meanwhile, or the header would cut it in half. A chat opened to change
-    /// a page has no suggestions, so its question stays.
+    /// meanwhile, or the header would cut it in half.
     private var greeting: some View {
         GeometryReader { room in
             PageScroll {
@@ -305,22 +304,14 @@ struct ChatScreen: View {
 
     private var greetingPage: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
-            if page != nil || !composing {
-                VStack(alignment: .leading, spacing: Tokens.space1) {
-                    Text(page.map { "What should change in \($0.name)?" } ?? ChatGreeting.line(name: ChatSettings.name))
-                        .font(.kore(.title))
-                        .foregroundStyle(Color(token: Tokens.text))
-                    if page != nil {
-                        Text("Kore tries every change on your notes before it keeps it.")
-                            .font(.kore(.control))
-                            .foregroundStyle(Color(token: Tokens.textMuted))
-                    }
-                }
-                .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
-                .padding(.bottom, page == nil ? 0 : Tokens.space4)
-                .transition(.opacity)
+            if !composing {
+                Text(ChatGreeting.line(name: ChatSettings.name))
+                    .font(.kore(.title))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .padding(.horizontal, Tokens.screenMargin + Tokens.cardPadding)
+                    .transition(.opacity)
             }
-            if page == nil { suggestions }
+            suggestions
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(.koreFade, value: composing)
@@ -394,17 +385,13 @@ struct ChatScreen: View {
     // MARK: Transcript
 
     private var transcript: some View {
-        let cards = chat.current.pageCards, pageUndo = chat.streaming ? nil : chat.current.pageUndo?.id, last = chat.current.messages.last?.id
-        return ScrollViewReader { proxy in
+        ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Tokens.space5) {
                     ForEach(chat.current.messages) { message in
-                        let isLast = message.id == last
-                        MessageView(message: message, progress: chat.streaming && isLast ? chat.progress : nil,
-                                    isMakingPage: chat.isMakingPage && isLast, pageCards: cards, pageUndo: pageUndo,
-                                    openNote: openNote, retry: { chat.retry(vault: store.vault, pages: store.pageTools, onWrite: wrote) },
+                        MessageView(message: message, progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
+                                    openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) },
                                     undo: { note in undo(note, in: message) },
-                                    undoPage: { line in undoPage(line, in: message) },
                                     saveReply: { saveReply(message.id) })
                             .id(message.id)
                     }
@@ -436,10 +423,7 @@ struct ChatScreen: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            if let page {
-                ChatPageChip(page: page)
-            }
-            if (page == nil && chat.isEmpty || !chat.attached.isEmpty) && !steering {
+            if (chat.isEmpty || !chat.attached.isEmpty) && !steering {
                 // What the question runs over: all notes, or the picked ones.
                 let scope = ChatScope(titles: chat.attached.map(\.displayTitle), vault: store.vault.root.lastPathComponent)
                 Button { composing = false; pickingNote = true } label: {
@@ -506,7 +490,6 @@ struct ChatScreen: View {
                 .focused($composing)
                 .submitLabel(.send)
                 .onSubmit { send(draft) }
-                .accessibilityIdentifier("chat-composer")
                 .padding(.horizontal, Tokens.space1)
                 .padding(.top, Tokens.space1)
             HStack(spacing: Tokens.space2) {
@@ -707,7 +690,7 @@ struct ChatScreen: View {
         // New words steer: they stop the reply that is on its way.
         if steering { chat.stop() }
         guard !chat.streaming else { return }
-        chat.send(text, vault: store.vault, pages: store.pageTools, onWrite: wrote)
+        chat.send(text, vault: store.vault, onWrite: wrote)
         draft = ""
     }
 
@@ -724,13 +707,6 @@ struct ChatScreen: View {
     /// A tool wrote a note: lists and the open editor pick it up.
     private func wrote(_ path: String) {
         store.noteChangedOnDisk(path)
-    }
-
-    /// Undo on a page's last correction: the page goes back, or a toast says why not.
-    private func undoPage(_ line: ToolActivity, in message: ChatMessage) {
-        let problem = chat.undo(line, in: message, vault: store.vault)
-        if problem == nil { Haptics.impact(.soft) }
-        flash(problem ?? "Undone")
     }
 
     /// Undo on a changed note: it goes back and its row says so, or a toast
@@ -764,14 +740,9 @@ private struct MessageView: View {
     let message: ChatMessage
     /// What the AI does now; nil once the answer has ended.
     let progress: ChatProgress?
-    let isMakingPage: Bool
-    /// The lines that carry a page's card, and the one with its Undo.
-    let pageCards: [UUID: String]
-    let pageUndo: UUID?
     let openNote: (String) -> Void
     let retry: () -> Void
     let undo: (ActivityRuns.ChangedNote) -> Void
-    let undoPage: (ToolActivity) -> Void
     let saveReply: () -> Void
 
     private var streaming: Bool { progress != nil }
@@ -812,11 +783,6 @@ private struct MessageView: View {
                 ChatStatusLine(message: message, progress: progress, style: status) { line in
                     if line.failed { FailedToolRow(line: line) } else { step(line) }
                 }
-                ForEach(ActivityRuns.pages(message.activity)) { line in
-                    ChatPageStep(line: line, undo: line.id == pageUndo ? { undoPage(line) } : nil)
-                    if let page = pageCards[line.id] { ChatPageCard(path: page, open: openNote) }
-                }
-                if isMakingPage { ChatPageCardComing() }
                 if !message.text.isEmpty {
                     MarkdownText(markdown: message.text, streaming: streaming)
                     if !streaming {

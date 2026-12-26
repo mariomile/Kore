@@ -20,11 +20,28 @@ struct ClashBanner: View {
     let answer: (ClashAnswer) -> Void
 
     var body: some View {
-        NoticeBar(title: "The same lines changed somewhere else", detail: "Yours is saved. Pick what to keep.") {
-            NoticeButton(title: "Keep mine") { answer(.mine) }
-            NoticeButton(title: "Load theirs") { answer(.theirs) }
-            NoticeButton(title: "Keep both") { answer(.both) }
+        HStack(spacing: MacTokens.space2) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("The same lines changed somewhere else").font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                Text("Yours is saved. Pick what to keep.").font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: MacTokens.space2)
+            choice("Keep mine", .mine)
+            choice("Load theirs", .theirs)
+            choice("Keep both", .both)
         }
+        .padding(.horizontal, MacTokens.space4)
+        .padding(.vertical, MacTokens.space3)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
+        .panelWidth(upTo: 720)
+        .padding(MacTokens.space4)
+        .transition(.offset(y: MacTokens.space6).combined(with: .opacity))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("note-clash")
+    }
+
+    private func choice(_ title: String, _ value: ClashAnswer) -> some View {
+        SettingsButton(title: title) { withAnimation(MacTokens.snappy) { answer(value) } }
     }
 }

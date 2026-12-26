@@ -579,19 +579,14 @@ final class MacSession {
     /// on the launcher unless a page is given.
     func split(_ side: PaneTree.Side, route: MacRoute = .launcher, from pane: MacPane.ID? = nil) {
         let target = pane ?? tabs[active].focus
-        guard fits(side, beside: target) else {
+        if let area = Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView),
+           !PaneArea.fits(tabs[active].tree, splitting: target, side: side, in: area.bounds) {
             if route == .launcher { NSSound.beep() } else { newTab(route) }
             return
         }
         ActionSignpost.begin("paneSplit")
         tabs[active].split(target, side: side, route: route)
         if case .note(let path) = route { store?.recordOpen(path) }
-    }
-
-    /// Whether the window is wide enough for one more pane there.
-    func fits(_ side: PaneTree.Side, beside pane: MacPane.ID) -> Bool {
-        guard let area = Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView) else { return true }
-        return PaneArea.fits(tabs[active].tree, splitting: pane, side: side, in: area.bounds)
     }
 
     /// A click on a row that opens a page: with ⌘ held it opens to the right.
@@ -889,8 +884,7 @@ final class MacSession {
         case .activity: "Activity"
         case .trash: "Recently deleted"
         case .base(let path, _): path.isEmpty ? "Bases" : BaseFile.displayName(path)
-        case .file(let path): store?.pages.entry(path)?.name ?? (path as NSString).lastPathComponent
-        case .outside(let path): (path as NSString).lastPathComponent
+        case .file(let path), .outside(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
         case .browser: MacBrowser.shared.title.isEmpty ? "Browser" : MacBrowser.shared.title
         case .launcher: "New pane"
@@ -936,25 +930,6 @@ final class MacSession {
     private func land(on spot: NoteSpot, in path: String) {
         landing = (path, spot)
         NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["spot": spot])
-    }
-
-    /// A live page in the pane `page` shows the note at `path`, at `offset`
-    /// in its text, beside itself; the note's pane, when it stands there. To
-    /// `follow` is to change the note in the pane it showed one in before
-    /// (`shown`): the page keeps the keys, and Back is not filled with every
-    /// note passed over.
-    func showNote(_ path: String, at offset: Int, beside page: MacPane.ID, in shown: MacPane.ID?, follow: Bool) -> MacPane.ID? {
-        if follow {
-            guard let shown, case .note(let open)? = tabs[active].pane(shown)?.route else { return nil }
-            if open != path { tabs[active].replace(.note(path), in: shown) }
-        } else {
-            focusPane(page)
-            openToTheRight(.note(path))
-            store?.recordOpen(path)
-        }
-        land(on: .offset(offset), in: path)
-        let tab = tabs[active]
-        return tab.pane(page) == nil ? nil : tab.pane(showing: .note(path))
     }
 
     /// The place left for the note at `path`, taken once.

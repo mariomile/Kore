@@ -231,6 +231,7 @@ struct KoreNativeApp: App {
                         launchedGeneration = session.generation
                         store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
                         store.onFileMove = { PendingSourceNotes.shared?.moved($0, to: $1) }
+                        store.onTakenAway = { [weak store] left in Task { await store?.follow(left) } }
                         cloud.resume()
                         session.icloud?.start()
                         startAgentFeed()

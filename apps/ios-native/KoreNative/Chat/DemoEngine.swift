@@ -6,7 +6,7 @@ import Foundation
 /// model. It names the synthetic vault's notes (`ci/make-vault.py`) as ones
 /// it wrote, which fills Made with AI.
 struct DemoEngine: ChatEngine {
-    static var on: Bool { UserDefaults.standard.bool(forKey: "KoreDemoChat") || toolsOn }
+    static var on: Bool { UserDefaults.standard.bool(forKey: "KoreDemoChat") || toolsOn || pagesOn }
 
     private static let answer = """
     Here's your day. You have **three open tasks**: send the Atlas brief to the team, book the dentist, and go through [[Project Atlas]] with Ada.
@@ -86,19 +86,32 @@ struct DemoEngine: ChatEngine {
     private func runTools(_ tools: VaultTools, _ continuation: AsyncThrowingStream<ChatEvent, Error>.Continuation) async {
         var lines: [String] = []
         for (name, input) in Self.toolCalls {
-            continuation.yield(.began(name, input: input))
-            defer { continuation.yield(.ended) }
+            continuation.yield(.calling(name))
             try? await Task.sleep(for: .milliseconds(500))
-            do {
-                let output = try tools.run(name, input: input)
-                continuation.report(output)
-                lines.append("- **\(name)**: \(output.text.components(separatedBy: "\n").first ?? "")")
-            } catch {
-                continuation.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))
-                lines.append("- **\(name)**: \(error.localizedDescription)")
-            }
+            let answer = await tools.answer(name, input: input, continuation)
+            lines.append("- **\(name)**: \(answer.text.components(separatedBy: "\n").first ?? "")")
         }
         continuation.yield(.text("I ran the memory and collection tools on this vault:\n\n" + lines.joined(separator: "\n")))
+    }
+
+    /// Harness only, `-KoreDemoPages YES`: writes the guide's own page over the
+    /// open vault, tried and kept as a model's would be; asked again, it
+    /// corrects that page.
+    static var pagesOn: Bool { UserDefaults.standard.bool(forKey: "KoreDemoPages") }
+
+    private func runPages(_ tools: VaultTools, _ history: [ChatMessage], _ continuation: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws {
+        guard let guide = tools.pages?.guide, let page = LivePageFile.example(in: guide) else { return }
+        guard let made = history.flatMap(\.activity).last(where: { $0.page != nil })?.page else {
+            _ = await tools.answer("list_collection", input: ["tag": "project"], continuation)
+            continuation.yield(.calling(PageTools.make))
+            try await Task.sleep(for: .seconds(2))
+            let answer = await tools.answer(PageTools.make, input: ["html": page], continuation)
+            continuation.yield(.text(answer.isError ? answer.text : "Here they are, the freshest silence first. Tap a project to open its note."))
+            return
+        }
+        let longestFirst = ["find": "a.weeks - b.weeks", "replace": "b.weeks - a.weeks"]
+        let answer = await tools.answer(PageTools.change, input: ["path": made, "edits": [longestFirst]], continuation)
+        continuation.yield(.text(answer.isError ? answer.text : "Done. The longest silence is at the top now."))
     }
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
@@ -107,6 +120,11 @@ struct DemoEngine: ChatEngine {
                 do {
                     if Self.toolsOn {
                         await runTools(tools, continuation)
+                        continuation.finish()
+                        return
+                    }
+                    if Self.pagesOn {
+                        try await runPages(tools, history, continuation)
                         continuation.finish()
                         return
                     }

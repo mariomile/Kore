@@ -215,6 +215,10 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 # The caret on a line with a mark and no words (CaretFlowUITests).
 for theme in ("light", "dark"):
     (root / f"Caret flow {theme}.md").write_text(f"# Caret flow {theme}\n\nHigh tide at nine.\n")
+# Left and right from an item's first word (ArrowFlowUITests): the note starts with one, as a day's does.
+for theme in ("light", "dark"):
+    (root / f"Arrow flow {theme}.md").write_text("- Dune and reef\n- [x] Sail to the cape\n- Quay at noon\n")
+(root / "Link walk.md").write_text("High water\n\n## [[Recipes]] by the pier\n\nLow tide at noon\n")
 # Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.
 for name in ("clip.mp4", "clip.webm", "memo.m4a"):
     (root / "attachments").mkdir(exist_ok=True); shutil.copy(pathlib.Path(__file__).parent / "media" / name, root / "attachments" / ("flow-" + name))
@@ -230,6 +234,10 @@ moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci"))
 import card_files
 card_files.write(root / "Card flow")
+# A table wider than the page (NoteTableFlowUITests). Its link goes to a note no
+# flow opens: a backlink more at the foot moves what a flow clicks there.
+long = "for a job that takes a whole sentence to explain, much longer than its column is wide, so its words have to wrap onto more lines than one"
+(root / "Wide table.md").write_text("# Wide table\n\n| Tool | Use it when |\n|---|---|\n| rake | " + long + " |\n| [[Movedflow guide\\|can]] | the tomatoes by the wall look **tired**, " + long + " |\n| #garden/hoe | `weeds` |\n\nUnder the table.\n")
 # PDFs shown in a note (MediaFlowUITests): one that is locked, one that draws, a wide one in a task.
 (root / "PDF flow.md").write_text("# PDF flow\n\n![[Card flow/Locked contract.pdf]]\n\n![Spring works](<Card flow/Harbor report.pdf>)\n\n- [ ] ![[Card flow/Launch slides.pdf]]\n\nThe end.\n")
 # Links to a PDF kept in another folder and to one that is nowhere (PDFLinkFlowUITests).

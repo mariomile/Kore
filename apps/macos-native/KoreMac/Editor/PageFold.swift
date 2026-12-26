@@ -106,7 +106,7 @@ extension MacNoteTextView {
         guard let start = foldStart, !start.isLanding, let scroll = enclosingScrollView else { return false }
         foldStart?.isLanding = true
         defer { foldStart?.isLanding = false }
-        let landed = heights { $0.fittingSize.height }
+        let landed = heights { $0.sectionHeight }
         guard landed.differs(from: start.heights) else { return false }
 
         let clip = scroll.contentView

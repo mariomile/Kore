@@ -13,7 +13,8 @@ for run in $runs; do
     --jq '.jobs[] | select(.name == "iphone (full, light)" and (.conclusion == "success" or .conclusion == "failure")) | .id')
   [ -n "$job" ] || continue
   echo "the last full iPhone pass is run $run" >&2
-  exec gh api "$repo/actions/jobs/$job/logs"
+  # gh refuses a log with colour codes in it unless told so.
+  exec gh api --allow-escape-sequences "$repo/actions/jobs/$job/logs"
 done
 echo "no full iPhone pass found" >&2
 exit 1

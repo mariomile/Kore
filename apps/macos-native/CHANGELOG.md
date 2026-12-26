@@ -9,6 +9,13 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.58 (2026-12-28)
+
+> Kore no longer stops for a moment while an agent writes
+
+### Faster
+- A long note that an agent writes in all day no longer makes Kore stop at launch, at each of its writes or after a backup.
+
 ## 0.2.57 (2026-12-27)
 
 > The caret stands between two letters, and the arrows move it

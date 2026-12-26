@@ -311,15 +311,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorage.EditActions, range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
         editStarted = DispatchTime.now().uptimeNanoseconds
-        // Kept when nothing read the sections since a key that left them as
-        // they were: `listFolds` still counts the text before this edit.
-        if let sectioned { listFolds = Self.listFolds(sectioned.sections) }
     }
 
-    /// The bullets with lines under them before the edit, and how many are
-    /// folded. One more or less of either (an undone fold, a folded bullet
-    /// split in two) shows or hides lines far from the edit.
-    private var listFolds: (parents: Int, folded: Int)?
+    /// The folds as the last pass drew them: an edit that changes them away
+    /// from its own lines (an undone fold, a folded bullet split in two, a
+    /// folded heading's twin typed above it) restyles the whole note.
+    private var drawnFolds = DrawnFolds()
 
     /// The line the last edit was in, where its words end (before its line
     /// break), and what it was to the note's shape.
@@ -420,11 +417,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private typealias Section = HeadingFolds.Section
 
-    private static func listFolds(_ sections: [HeadingFolds.Section]) -> (parents: Int, folded: Int) {
-        let items = sections.filter { $0.key.hasPrefix(HeadingFolds.listKey) }
-        return (items.count, items.filter(\.startsFolded).count)
-    }
-
     func textStorage(
         _ textStorage: NSTextStorage,
         didProcessEditing editedMask: NSTextStorage.EditActions,
@@ -483,7 +475,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Text still being composed (dictation, IME) is styled once committed.
         if composing {
             editedLine = nil
-            listFolds = nil
             needsRestyleAfterComposing = true
             blocks.shift(at: editedRange.location, by: delta)
             return
@@ -505,7 +496,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // opened the next line's syntax on every key.
             else if old > editedRange.location { caret = min(max(old + delta, editedRange.location), NSMaxRange(editedRange)) }
         }
-        if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty && shape != .plain || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
+        // A fence cut away leaves no backticks in the lines the edit touched.
+        // One still open ends with the note: a key deleted there cuts nothing.
+        let replaced = NSRange(location: editedRange.location, length: editedRange.length - delta)
+        let cutsFence = delta < 0 && blocks.fences.contains { fence in
+            let end = NSMaxRange(fence)
+            return NSLocationInRange(fence.location, replaced) || end < text.length - delta && NSLocationInRange(end - 1, replaced)
+        }
+        if needsFullRestyle || cutsFence || editedRange.length > Self.slice * 2 || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
             restyleAll(textStorage, edited: editedRange)
         } else {
@@ -528,7 +526,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             for rows in tables.rows(after: tableChange, touching: range, in: text, isDrawn: { isDrawnAsTable($0, textStorage) }) {
                 range = NSUnionRange(range, onScreen(rows.range, around: lines, in: text))
             }
-            if shape == .unknown, let before = listFolds, before != Self.listFolds(sections(text)) {
+            if shape != .plain { range = leftBehind(under: range, textStorage, text) }
+            if shape != .plain, drawnFolds.changed(to: folds(text), by: editedRange, delta: delta, outside: range) {
                 restyleAll(textStorage, edited: editedRange)
             } else {
                 style(textStorage, in: range)
@@ -538,6 +537,28 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private func isDrawnAsTable(_ row: NSRange, _ storage: NSTextStorage) -> Bool {
         (storage.attribute(.koreCard, at: row.location, effectiveRange: nil) as? CardPart)?.grid == true
+    }
+
+    /// `range` and the lines right under it still drawn as part of a callout
+    /// or a list item that an edit ended, or not yet of one it began.
+    private func leftBehind(under range: NSRange, _ storage: NSTextStorage, _ text: NSString) -> NSRange {
+        let walks = LazyWalks()
+        var end = NSMaxRange(range)
+        while end < text.length {
+            let line = text.paragraphRange(for: NSRange(location: end, length: 0))
+            let words = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+            let card = storage.attribute(.koreCard, at: end, effectiveRange: nil) as? CardPart
+            if words.hasPrefix(">") {
+                // Only a callout's card has a tone; a post's quote has none.
+                if (card?.tone != nil) == (EditorSyntax.callout(text, line) != nil) { break }
+            } else {
+                if card != nil || Self.endsLazy(words) || Self.listItem(words) != nil { break }
+                let drawn = (storage.attribute(.paragraphStyle, at: end, effectiveRange: nil) as? NSParagraphStyle)?.headIndent ?? 0
+                if drawn == Self.lazyDepth(text, line, walks: walks).map({ listIndent(depth: $0).headIndent }) ?? 0 { break }
+            }
+            end = NSMaxRange(line)
+        }
+        return NSRange(location: range.location, length: end - range.location)
     }
 
     /// The rows of the table `block` to style now, the ones on screen and the
@@ -571,7 +592,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let all = NSRange(location: 0, length: text.length)
         scanned = nil
         sectioned = nil
-        listFolds = nil
         blocks = Self.blockRanges(text, scan: scan(text))
         pending = []
         guard let shown, all.length > 0 else { style(storage, in: all); return }
@@ -673,7 +693,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The parts of the note its page does not show: the properties, what a
     /// fold or the zoom put away, the lines that are only tags.
     func unseen(_ text: NSString) -> [NSRange] {
-        var parts = foldedBodies(text) + membership
+        var parts = folds(text).hidden + membership
         if let frontmatter = blocks.frontmatter { parts.append(frontmatter) }
         if let zoom {
             parts.append(NSRange(location: 0, length: zoom.location))
@@ -794,9 +814,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// The sections folded away: a folded one shows while the caret is in it.
-    private func foldedBodies(_ text: NSString) -> [NSRange] {
-        foldableSections(text).filter { $0.isFolded(folded) && $0.body.length > 0 }
-            .map(\.body).filter { body in !(caret.map { body.holds(caret: $0, in: text) } ?? false) }
+    private func folds(_ text: NSString) -> DrawnFolds {
+        let sections = foldableSections(text)
+        return DrawnFolds(sections: sections, hidden: sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
+            .map(\.body).filter { body in !(caret.map { body.holds(caret: $0, in: text) } ?? false) })
     }
 
     private func styleRange(_ storage: NSTextStorage, in range: NSRange) {
@@ -808,10 +829,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         Self.timed("base") { storage.setAttributes(baseAttributes, range: range) }
         pending.remove(integersIn: range.location..<NSMaxRange(range))
         Self.timed("styled") { onStyled?(range) }
-        let sections = Self.timed("sections") { foldableSections(text) }
+        drawnFolds = Self.timed("sections") { folds(text) }
+        let sections = drawnFolds.sections
         let linesBegan = Self.probe == nil ? 0 : DispatchTime.now().uptimeNanoseconds
         defer { if let probe = Self.probe { probe("lines", Double(DispatchTime.now().uptimeNanoseconds - linesBegan) / 1e6) } }
-        let hiddenBodies = foldedBodies(text)
+        let hiddenBodies = drawnFolds.hidden
         let foldable = Dictionary(sections.map { ($0.line.location, $0) }, uniquingKeysWith: { first, _ in first })
         var location = range.location
         let end = NSMaxRange(range)
@@ -2570,7 +2592,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// X's logo on that byline, the button that opens the post.
     var logoButton: CGRect? { bylineFrame.flatMap { byline?.logoButton(in: $0) } }
 
-    /// The heading's fold chevron, just after its last word.
+    /// The fold chevron, just after the last word and level with its letters.
     var foldFrame: CGRect? {
         guard fold != nil, let line = ownLines.last else { return nil }
         let text = line.attributedString.string as NSString
@@ -2580,7 +2602,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         let bounds = line.typographicBounds
         let x = bounds.minX + line.locationForCharacter(at: end).x + Tokens.space2
         let size: CGFloat = 24
-        return CGRect(x: x, y: bounds.midY - size / 2, width: size, height: size)
+        return CGRect(x: x, y: line.lettersMidY - size / 2, width: size, height: size)
     }
 
     /// The folded heading's key when `point` is on its chevron (a 44pt target).

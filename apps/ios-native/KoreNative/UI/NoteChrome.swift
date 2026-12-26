@@ -360,7 +360,10 @@ final class NoteTextView: HistoryTextView {
     /// the end of the room below the text (its tail and the footer), which
     /// on a short page with the keyboard up scrolled every line out of view.
     override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
-        guard !going else { return }
+        ScrollProbe.log("asked_rect \(Int(rect.minY))-\(Int(rect.maxY)) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
+        // The keyboard goes as the app is left and comes back as it is opened,
+        // and both times UIKit asks for the caret: the page stays where it is read.
+        guard !going, UIApplication.shared.applicationState == .active else { return }
         // The scroll that goes with the place UIKit wanted (`selectedTextRange`
         // below): the end of the note, however far from the line tapped.
         if holdsCaret, let caret = selectedTextRange?.end {
@@ -894,7 +897,7 @@ final class NoteTextView: HistoryTextView {
             // A first row as tall as a picture has its middle at its top.
             let head = first.typographicBounds
             let firstMidY = first.lettersDrop.map { head.midY + $0 } ?? head.minY + AgentInkMark.side / 2
-            found = (box, firstMidY + origin.y, last.typographicBounds.midY + (last.lettersDrop ?? 0) + origin.y, end + origin.x)
+            found = (box, firstMidY + origin.y, last.lettersMidY + origin.y, end + origin.x)
             return false
         }
         return found
@@ -1171,6 +1174,7 @@ final class NoteTextView: HistoryTextView {
         }
         updateCaret()
         followOutline()
+        if became { selectionDisplay.cameBack() }
         return became
     }
 
@@ -1200,6 +1204,7 @@ final class NoteTextView: HistoryTextView {
     /// (a list carried on with Return, a removed marker) skip UIKit's own
     /// caret scrolling, which also measures before the new line is laid out.
     func revealCaret(afterResize: Bool = false) {
+        ScrollProbe.log("asked_caret resize=\(afterResize) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
         setNeedsLayout()
         layoutIfNeeded()
         guard let end = selectedTextRange?.end else { return }
@@ -1358,6 +1363,7 @@ final class NoteTextView: HistoryTextView {
     /// UIKit's own works the place out before it has laid the text there
     /// out, and stopped a line or more short far down a long note.
     override func scrollRangeToVisible(_ range: NSRange) {
+        ScrollProbe.log("asked_range \(range) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
         let there = goNear(range.location)
         guard let start = position(from: beginningOfDocument, offset: range.location),
               let end = position(from: start, offset: range.length) else { return }

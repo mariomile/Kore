@@ -74,6 +74,22 @@ import XCTest
         }
     }
 
+    /// The bar on screen ends where the line's first letter starts, read from
+    /// the page's picture. The first line of a day's note is a bullet.
+    func testTheCaretDoesNotTouchTheFirstLetter() async throws {
+        for marked in ["- ^Dinner", "- a\n- ^Dinner", "- a\n  - ^Dinner", "- [ ] ^Dinner", "Tide\n\n1. ^Dinner", "> ^Dinner", "^Dinner", "Tide\n\n## ^Dinner"] {
+            let view = try await editor(marked), name = marked.debugDescription
+            let row = try caret(in: view, name), bar = try XCTUnwrap(view.smoothCaret)
+            XCTAssertFalse(bar.isHidden, "\(name): the bar shows")
+            let end = bar.frame.maxX
+            view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+            try await LiveWindow.live(0.3)
+            let letter = try ink(of: view, on: row).lowerBound
+            print("Executed caret \(name): the bar ends at \(end), the letter starts at \(letter)")
+            XCTAssertLessThanOrEqual(end, letter + 0.25, "\(name): the caret stands on its first letter")
+        }
+    }
+
     /// AppKit takes its caret away around a key, and may then have no input
     /// rect either: on a note's empty last line the caret stands without both.
     func testTheCaretOfTheEmptyLastLineNeedsNoneOfAppKits() async throws {

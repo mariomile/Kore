@@ -10,6 +10,7 @@ import AppKit
 @MainActor
 final class MacSmoothCaret: NSView {
     nonisolated static let key = "kore.mac.smoothCaret"
+    static let width: CGFloat = 2
 
     /// Settings > Writing > Smooth caret animation.
     var glides = true
@@ -154,7 +155,9 @@ extension MacNoteTextView {
             caret.hide()
             return
         }
-        caret.move(to: NSRect(x: rect.minX, y: rect.minY, width: max(rect.width, 2), height: rect.height))
+        // Its middle where two letters meet, as UIKit's caret: all to the right
+        // of that place, it stood on the next letter.
+        caret.move(to: NSRect(x: rect.minX - MacSmoothCaret.width / 2, y: rect.minY, width: MacSmoothCaret.width, height: rect.height))
     }
 
     /// AppKit's own caret, looked for only when the known one has gone.

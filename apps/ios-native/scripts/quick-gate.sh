@@ -58,7 +58,7 @@ for scheme in light dark; do
     -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage
 done
 # shellcheck disable=SC2086
-run_flows editor light $editor_flows -only-testing:KoreNativeUITests/LongSelectionFlowTests
+run_flows editor light $editor_flows -only-testing:KoreNativeUITests/LongSelectionFlowTests -only-testing:KoreNativeUITests/LeavingAppFlowTests
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 
 "$here/scripts/gate-stamp.sh" > "$here/build-quick.stamp"

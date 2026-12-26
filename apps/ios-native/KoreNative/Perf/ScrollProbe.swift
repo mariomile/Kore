@@ -57,6 +57,10 @@ enum ScrollProbe {
         return gap
     }
 
+    /// Whether the app is in front: the system also lays it out on its way out,
+    /// for its card in the app switcher.
+    @MainActor static var state: String { ["app=active", "app=inactive", "app=background"][UIApplication.shared.applicationState.rawValue] }
+
     /// The few app frames that led here, to name who moved the page.
     static func caller() -> String {
         Thread.callStackSymbols.dropFirst(2).prefix(14)

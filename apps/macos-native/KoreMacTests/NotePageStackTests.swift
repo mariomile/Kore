@@ -553,6 +553,47 @@ import XCTest
         try expect("Tide\n\n- [ ] Te|ll Leo", lineStart, gives: "Tide\n\nx- [ ] Tell Leo")
     }
 
+    /// Left and right go on from the first word after a marker out of sight, a
+    /// letter or a word at a time, on the note's first line as on any other.
+    func testLeftAndRightGoOnFromTheFirstWord() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let wordRight = #selector(NSResponder.moveWordRight(_:)), wordLeft = #selector(NSResponder.moveWordLeft(_:))
+        let lineStart = #selector(NSResponder.moveToLeftEndOfLine(_:))
+        let selectRight = #selector(NSResponder.moveRightAndModifySelection(_:)), selectLeft = #selector(NSResponder.moveLeftAndModifySelection(_:))
+        /// Where each walk from `lead`'s end leaves the selection, counted from there.
+        func expect(_ lead: String, _ words: String, _ walks: [([Selector], NSRange)], line: UInt = #line) throws {
+            let view = try page(lead + words).text, first = (lead as NSString).length
+            for (keys, place) in walks {
+                view.setSelectedRange(NSRange(location: first, length: 0))
+                for key in keys { view.doCommand(by: key) }
+                let now = view.selectedRange()
+                XCTAssertEqual(NSRange(location: now.location - first, length: now.length), place, "\(keys) from \(lead.debugDescription)", line: line)
+            }
+        }
+        func caret(_ place: Int) -> NSRange { NSRange(location: place, length: 0) }
+        for marker in ["- ", "- [ ] ", "12. ", "\t- ", "> ", "> [!note] ", "## "] {
+            for (above, back) in [("", 0), ("Tide\n\n", -2 - (marker as NSString).length)] {
+                try expect(above + marker, "Tell Leo", [
+                    ([right], caret(1)), ([right, right, right], caret(3)), ([right, left], caret(0)), ([right, right, lineStart, right], caret(1)),
+                    ([wordRight], caret(4)), ([wordRight, wordRight], caret(8)), ([wordRight, wordLeft], caret(0)),
+                    ([left], caret(back)), ([wordLeft], caret(back)),
+                    ([selectRight], NSRange(location: 0, length: 1)), ([selectRight, selectRight], NSRange(location: 0, length: 2)),
+                    ([selectRight, selectLeft], caret(0)),
+                ])
+            }
+        }
+        // One letter is a word, and a drawn letter is one step however it is written.
+        try expect("- ", "A buoy", [([wordRight], caret(1))])
+        try expect("- ", "\u{1F469}\u{200D}\u{1F680} crew", [([right], caret(5))])
+        // An item with no words yet: on to the next line's, or nowhere.
+        try expect("- ", "\n- Leo", [([right], caret(3))])
+        try expect("Tide\n- ", "", [([right], caret(0)), ([wordRight], caret(0))])
+        // From right to left the words go on to the left.
+        try expect("Tide\n- ", "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", [([left], caret(1)), ([right], caret(-3))])
+    }
+
     /// A task or a heading opened from a search or a link takes the letters in its words.
     func testALineShownFromElsewhereTakesTheLettersInItsWords() throws {
         for line in ["- [ ] Tell Leo", "## Tell Leo", "Tell Leo"] {

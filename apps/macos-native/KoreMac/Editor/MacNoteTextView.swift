@@ -1805,8 +1805,7 @@ final class MacNoteTextView: NSTextView {
         let up = selector == #selector(moveUp(_:)), isVertical = up || selector == #selector(moveDown(_:))
         let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
         arrowColumn = nil
-        let isStep = ["moveLeft:", "moveRight:", "moveBackward:", "moveForward:"].contains(name) || name.hasPrefix("moveWord")
-        arrow = name.hasPrefix("move") ? Arrow(column: column, isStep: isStep) : nil
+        arrow = name.hasPrefix("move") ? Arrow(column: column) : nil
         defer { arrow = nil }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
@@ -1814,10 +1813,9 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// A key that moves the caret is being carried out: up and down keep
-    /// `column`, a step goes a letter or a word along the text.
+    /// `column`.
     struct Arrow {
         let column: CGFloat?
-        let isStep: Bool
     }
     private(set) var arrow: Arrow?
 

@@ -209,7 +209,6 @@ final class NoteTextView: HistoryTextView {
         holdsCaret = false
         landing = nil
         touch = onText ? (point, CACurrentMediaTime()) : nil
-        CaretLog.say("touch \(Int(point.x)),\(Int(point.y)) onText=\(onText) focused=\(isFirstResponder) at=\(selectedRange)")
         return hit
     }
 
@@ -696,7 +695,6 @@ final class NoteTextView: HistoryTextView {
     }
 
     override func insertText(_ text: String) {
-        CaretLog.say("key \(text.debugDescription) at=\(selectedRange) held=\(holdsCaret)")
         willInsert?()
         super.insertText(text)
     }
@@ -1080,30 +1078,17 @@ final class NoteTextView: HistoryTextView {
         return withFarEnds(seamless(rects), of: range, near: near, start: start, end: end)
     }
 
-    /// Where a finger last came down on the text itself, and when; nil once
-    /// a hardware key was pressed.
+    /// Where a finger last came down on the text itself, and when.
     private var touch: (point: CGPoint, time: CFTimeInterval)?
 
     /// The place the tap under way puts the caret, as UIKit does: the end of
     /// the word under it (its start, on its first letter), else the closest
     /// place to it.
     private func tapPosition() -> UITextPosition? {
-        guard let touch, CACurrentMediaTime() - touch.time < 0.6, let found = closestPosition(to: touch.point) else { return nil }
-        let closest = outOfMarker(found) ?? found
+        guard let touch, CACurrentMediaTime() - touch.time < 0.6, let closest = closestPosition(to: touch.point) else { return nil }
         guard let word = tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.forward))
             ?? tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.backward)) else { return closest }
         return offset(from: word.start, to: closest) <= 1 ? word.start : word.end
-    }
-
-    /// The first of the line's words when `place` is in a marker out of sight
-    /// before them, where no finger puts the caret, as on the Mac: a letter
-    /// written before the hidden `# ` of a title makes it plain text. Nil
-    /// elsewhere; the caret's own line shows its marker, text like any other.
-    private func outOfMarker(_ place: UITextPosition) -> UITextPosition? {
-        let at = offset(from: beginningOfDocument, to: place)
-        let line = NoteLine(at: at, in: textStorage.string as NSString), start = line.range.location
-        guard at < line.words, isHidden(NSRange(location: start, length: line.words - start)) else { return nil }
-        return position(from: beginningOfDocument, offset: line.words)
     }
 
     /// The note took the focus and no finger came down since. Once focused,
@@ -1124,7 +1109,6 @@ final class NoteTextView: HistoryTextView {
     override var selectedRange: NSRange {
         get { super.selectedRange }
         set {
-            CaretLog.say("app sets \(newValue) was=\(super.selectedRange) held=\(holdsCaret)")
             holdsCaret = false
             super.selectedRange = newValue
         }
@@ -1133,7 +1117,6 @@ final class NoteTextView: HistoryTextView {
     /// So do a hardware keyboard's.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         holdsCaret = false
-        touch = nil
         super.pressesBegan(presses, with: event)
     }
 
@@ -1149,28 +1132,13 @@ final class NoteTextView: HistoryTextView {
     override var selectedTextRange: UITextRange? {
         get { super.selectedTextRange }
         set {
-            if CaretLog.on, let newValue {
-                CaretLog.say("UIKit sets \(offset(from: beginningOfDocument, to: newValue.start))..\(offset(from: beginningOfDocument, to: newValue.end)) was=\(super.selectedRange) held=\(holdsCaret)")
-            }
-            if let newValue, newValue.isEmpty {
-                if holdsCaret { return }
-                if touch != nil, let words = outOfMarker(newValue.start) {
-                    super.selectedTextRange = textRange(from: words, to: words)
-                    return
-                }
-            }
+            if let newValue, newValue.isEmpty, holdsCaret { return }
             super.selectedTextRange = newValue
         }
     }
 
     override func becomeFirstResponder() -> Bool {
         PerfBench.enter()
-        if CaretLog.on {
-            if CaretLog.slow > 0, !isFirstResponder { Thread.sleep(forTimeInterval: CaretLog.slow) }
-            let say = { (place: UITextPosition?) in place.map { String(self.offset(from: self.beginningOfDocument, to: $0)) } ?? "nil" }
-            let age = touch.map { String(format: "%.3f", CACurrentMediaTime() - $0.time) } ?? "no touch"
-            CaretLog.say("focus asked: age=\(age) was=\(isFirstResponder) at=\(selectedRange) UIKit's closest=\(say(touch.flatMap { super.closestPosition(to: $0.point) })) ours=\(say(touch.flatMap { closestPosition(to: $0.point) })) tapPosition=\(say(tapPosition()))")
-        }
         // UIKit focuses the note on the tap and moves the selection to it
         // only once no second tap came: the caret drew where the note was
         // last left, then jumped under the finger. The selection goes there first.
@@ -1186,8 +1154,6 @@ final class NoteTextView: HistoryTextView {
         PerfBench.enter()
         defer { PerfBench.leave() }
         if became { focusedSinceTouch = true }
-        CaretLog.say("focus took=\(became) at=\(selectedRange) held=\(holdsCaret)")
-        if CaretLog.on { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in CaretLog.say("1 s after the focus at=\(self?.selectedRange ?? NSRange())") } }
         // The tap's place went in before the note had the focus, when the
         // editor does not yet step the caret over a hidden list marker.
         if became, holdsCaret {
@@ -1784,19 +1750,4 @@ final class NoteFinder: NSObject, UIFindInteractionDelegate, UITextSearching {
         }
     }
 
-}
-
-/// Throwaway: what moves the caret, written to the file a flow names.
-enum CaretLog {
-    static let file = UserDefaults.standard.string(forKey: "KoreCaretLog")
-    static let slow = UserDefaults.standard.double(forKey: "KoreSlowFocus")
-    static var on: Bool { file != nil }
-
-    static func say(_ what: @autoclosure () -> String) {
-        guard let file, let data = (String(format: "    %.3f ", CACurrentMediaTime()) + what() + "\n").data(using: .utf8) else { return }
-        guard let handle = FileHandle(forWritingAtPath: file) else { return }
-        handle.seekToEndOfFile()
-        handle.write(data)
-        try? handle.close()
-    }
 }

@@ -127,12 +127,10 @@ for theme in ("light", "dark"):
 # One Undo per note (EditorHistoryFlowUITests): two notes side by side, one with a task
 # (done, so it takes no place in the Tasks page's open ones).
 (root / "Historyflow One.md").write_text("# Historyflow One\n\nHarbour line.\n\n- [x] Historyflow task\n")
-# Where Undo leaves the caret (UndoCaretFlowUITests), one note for each edit;
-# and what is written over a selected block ("over").
+# Where Undo leaves the caret (UndoCaretFlowUITests), one note for each edit.
 (root / "Seawall return.md").write_text("# Seawall return\n\nHarbour.\n")
 (root / "Seawall title.md").write_text("# Seawall title\n\nHarbour.\n")
 (root / "Seawall items.md").write_text("# Seawall items\n\n- one\n- two")
-(root / "Seawall over.md").write_text("# Seawall over\n\n- one\n- two\n- three")
 (root / "Seawall box.md").write_text("# Seawall box\n\n- [ ] Seawall task\n\nHarbour.")
 (root / "Historyflow Two.md").write_text("# Historyflow Two\n\nOrchard line.\n")
 # Undo of words typed under a task (GapFlowUITests): the task is the note's last line, and done.
@@ -217,11 +215,6 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 # The caret on a line with a mark and no words (CaretFlowUITests).
 for theme in ("light", "dark"):
     (root / f"Caret flow {theme}.md").write_text(f"# Caret flow {theme}\n\nHigh tide at nine.\n")
-# Left and right from an item's first word (ArrowFlowUITests): the note starts with one, as a day's does.
-for theme in ("light", "dark"):
-    (root / f"Arrow flow {theme}.md").write_text("- Dune and reef\n- [x] Sail to the cape\n- Quay at noon\n")
-    (root / f"Shift flow {theme}.md").write_text("- [x] Dune and reef\n- Quay at noon\n")
-(root / "Link walk.md").write_text("High water\n\n## [[Recipes]] by the pier\n\nLow tide at noon\n")
 # Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.
 for name in ("clip.mp4", "clip.webm", "memo.m4a"):
     (root / "attachments").mkdir(exist_ok=True); shutil.copy(pathlib.Path(__file__).parent / "media" / name, root / "attachments" / ("flow-" + name))
@@ -317,6 +310,24 @@ for agent, why, name, text in [
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# Live pages (LivePageFlowUITests): someone met every week until three months
+# ago, the page that shows it, and one whose script fails.
+for back in range(4):
+    met = datetime.date.today() - datetime.timedelta(days=120 - 7 * back)
+    (root / "Knowledge" / f"Flow call {back + 1}.md").write_text(
+        f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Flow call {back + 1}\n\nWe looked at the numbers.\n\nNadia Flow asked for plan {back + 1}.\n")
+(root / "Knowledge" / "Nadia Flow.md").write_text("---\ntags: [type/person]\nrole: Designer\n---\n# Nadia Flow\n\nRuns the studio.\n")
+# Projects that meetings stopped naming, for the page the chat makes. By link:
+# a name of one word is a word like any other (NameFinder).
+for weeks, names in ((24, "[[Garden]] and [[Orbit]]"), (21, "[[Orbit]]"), (17, "[[Garden]]"), (14, "[[Orbit]]"), (12, "[[Garden]] and [[Orbit]]"), (9, "[[Orbit]]"), (7, "[[Garden]]"), (5, "[[Garden]]")):
+    met = datetime.date.today() - datetime.timedelta(days=7 * weeks + 1)
+    (root / "Knowledge" / f"Weekly sync {weeks}.md").write_text(f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Weekly sync {weeks}\n\nWe talked about {names}.\n")
+(root / "Pages").mkdir(exist_ok=True)
+shutil.copy(pathlib.Path(__file__).resolve().parents[3] / "skills/kore-pages/people.html", root / "Pages" / "People.html")
+(root / "Pages" / "Failing.html").write_text("""<!doctype html><meta name="kore:page" content='{"name":"Failing page","reads":{"daily":true}}'><h1>Half a page</h1><script>drawTheRest()</script>\n""")
+# A page that ticks a task and changes a status, and the project it does it to.
+shutil.copy(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/live-page-acting.html", root / "Pages" / "Project desk.html")
+(root / "Knowledge" / "Booking flow.md").write_text("---\ntags: [project]\nstatus: Active\n---\n# Booking flow\n\nSold to gyms.\n\n- [ ] Tell Leo the yearly price\n")
 # A type with a field of every kind (PropertyRowsFlowUITests), and a note of it per test and theme with only its text filled in.
 (root / "tags").mkdir(exist_ok=True)
 fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Depth", "number"), ("until", "Until", "date"),

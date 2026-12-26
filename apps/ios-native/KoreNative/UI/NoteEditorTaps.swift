@@ -65,7 +65,6 @@ extension NoteEditor.Coordinator {
     /// The caret's line shows its Markdown; when the caret changes line,
     /// the old line goes clean and the new one opens up.
     func textViewDidChangeSelection(_ textView: UITextView) {
-        CaretLog.say("selection is \(textView.selectedRange) focused=\(textView.isFirstResponder)")
         PerfBench.enter()
         defer { PerfBench.leave() }
         if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }

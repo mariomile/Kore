@@ -19,12 +19,6 @@ enum BlockIds {
         return (m.range.location, ns.substring(to: m.range.location).trimmingCharacters(in: .whitespaces).isEmpty)
     }
 
-    /// `words` with a line's hidden tail (`hiddenTail`) at the end of their first line.
-    static func named(_ words: String, by tail: String) -> String {
-        let first = words.prefix { $0 != "\n" }
-        return "\(first)\(tail.hasPrefix("^") && !first.isEmpty ? " " : "")\(tail)\(words.dropFirst(first.count))"
-    }
-
     /// The id a line ends with, if any.
     static func id(of line: String) -> String? {
         let ns = line as NSString

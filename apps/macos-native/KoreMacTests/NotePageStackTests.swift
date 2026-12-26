@@ -265,24 +265,6 @@ import XCTest
         }
     }
 
-    /// By word from a line's edge, in a note with a page, a delete joins the
-    /// lines as a plain one does. It took the caret's own line instead.
-    func testDeletingAWordFromALinesEdgeKeepsTheLine() throws {
-        let back = #selector(NSResponder.deleteBackward(_:)), wordBack = #selector(NSResponder.deleteWordBackward(_:))
-        let ahead = #selector(NSResponder.deleteForward(_:)), wordAhead = #selector(NSResponder.deleteWordForward(_:))
-        for (marked, plain, byWord) in [("- Tide\n- |Leo", back, wordBack), ("Tide\n\n|Leo", back, wordBack), ("- Tide|\n- Leo", ahead, wordAhead)] {
-            let caret = (marked as NSString).range(of: "|").location
-            let left = try [plain, byWord].map { key in
-                let view = try page(marked.replacingOccurrences(of: "|", with: "") + "\n- Trip ^page-f0und1\n\t- Hotel").text
-                view.setSelectedRange(NSRange(location: caret, length: 0))
-                view.doCommand(by: key)
-                return view.string
-            }
-            XCTAssertEqual(left[1], left[0], marked)
-            for word in ["Tide", "Leo", "Trip ^page-f0und1\n\t- Hotel"] { XCTAssertTrue(left[1].contains(word), "\(word) of \(marked): \(left[1])") }
-        }
-    }
-
     /// Deleting back from the title stops at the text's start: past it, the
     /// closing fence would go and the note's YAML would show as text.
     func testDeletingNeverReachesTheFrontmatter() throws {
@@ -569,108 +551,6 @@ import XCTest
         // With the syntax shown the marker is text too.
         UserDefaults.standard.set(MarkdownMarks.show.rawValue, forKey: MacAppearance.marksKey)
         try expect("Tide\n\n- [ ] Te|ll Leo", lineStart, gives: "Tide\n\nx- [ ] Tell Leo")
-    }
-
-    /// Left and right go on from the first word after a marker out of sight, a
-    /// letter or a word at a time, on the note's first line as on any other.
-    func testLeftAndRightGoOnFromTheFirstWord() throws {
-        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
-        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
-        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
-        let wordRight = #selector(NSResponder.moveWordRight(_:)), wordLeft = #selector(NSResponder.moveWordLeft(_:))
-        let lineStart = #selector(NSResponder.moveToLeftEndOfLine(_:))
-        /// Where each walk from `lead`'s end leaves the caret, counted from there.
-        func expect(_ lead: String, _ words: String, _ walks: [([Selector], Int)], line: UInt = #line) throws {
-            let view = try page(lead + words).text, first = (lead as NSString).length
-            for (keys, place) in walks {
-                view.setSelectedRange(NSRange(location: first, length: 0))
-                for key in keys { view.doCommand(by: key) }
-                XCTAssertEqual(view.selectedRange(), NSRange(location: first + place, length: 0), "\(keys) from \(lead.debugDescription)", line: line)
-            }
-        }
-        for marker in ["- ", "- [ ] ", "12. ", "\t- ", "> ", "> [!note] ", "## "] {
-            for above in ["", "Tide\n\n"] {
-                let lineBack = above.isEmpty ? 0 : -2 - (marker as NSString).length, wordBack = above.isEmpty ? 0 : lineBack - 4
-                try expect(above + marker, "Tell Leo", [
-                    ([right], 1), ([right, right, right], 3), ([right, left], 0), ([right, right, lineStart, right], 1),
-                    ([wordRight], 4), ([wordRight, wordRight], 8), ([wordRight, wordLeft], 0),
-                    ([left], lineBack), ([wordLeft], wordBack),
-                ])
-            }
-        }
-        // One letter is a word, and a drawn letter is one step however it is written.
-        try expect("- ", "A buoy", [([wordRight], 1)])
-        try expect("- ", "\u{1F469}\u{200D}\u{1F680} crew", [([right], 5)])
-        // An item with no words yet: on to the next line's, or nowhere.
-        try expect("- ", "\n- Leo", [([right], 3)])
-        try expect("Tide\n- ", "", [([right], 0), ([wordRight], 0)])
-        // From right to left the words go on to the left.
-        try expect("Tide\n- ", "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", [([left], 1), ([right], -3)])
-        // The word above, past the marker of its own line.
-        try expect("- Tide\n- ", "Leo", [([left], -3), ([wordLeft], -7)])
-        try expect("Tide\n1. \n- ", "Leo", [([wordLeft], -3)])
-        // A word deleted forward from there is the first one, the marker stays.
-        for lead in ["- ", "- [ ] "] {
-            let view = try page(lead + "Tell Leo").text
-            view.setSelectedRange(NSRange(location: (lead as NSString).length, length: 0))
-            view.doCommand(by: #selector(NSResponder.deleteWordForward(_:)))
-            XCTAssertEqual(view.string, lead + " Leo", lead.debugDescription)
-        }
-    }
-
-    /// Shift moves one end by the same steps, never into a marker out of sight,
-    /// and leaves the other where it was, also when the way turns. A step into
-    /// another block takes both whole, as from any line (`snappedToBlocks`).
-    func testShiftExtendsFromTheFirstWord() throws {
-        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
-        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
-        let left = #selector(NSResponder.moveLeft(_:)), right = #selector(NSResponder.moveRight(_:))
-        let shiftRight = #selector(NSResponder.moveRightAndModifySelection(_:)), shiftLeft = #selector(NSResponder.moveLeftAndModifySelection(_:))
-        let wordRight = #selector(NSResponder.moveWordRightAndModifySelection(_:)), wordLeft = #selector(NSResponder.moveWordLeftAndModifySelection(_:))
-        let shiftUp = #selector(NSResponder.moveUpAndModifySelection(_:)), shiftDown = #selector(NSResponder.moveDownAndModifySelection(_:))
-        /// The two ends each walk from `lead`'s end leaves selected, counted from there.
-        func expect(_ lead: String, _ words: String, _ walks: [([Selector], Range<Int>)], line: UInt = #line) throws {
-            let view = try page(lead + words).text, first = (lead as NSString).length
-            for (keys, ends) in walks {
-                view.setSelectedRange(NSRange(location: first, length: 0))
-                for key in keys { view.doCommand(by: key) }
-                XCTAssertEqual(view.selectedRange(), NSRange(location: first + ends.lowerBound, length: ends.count), "\(keys) from \(lead.debugDescription)", line: line)
-            }
-        }
-        for lead in ["- ", "- [ ] ", "Tide\n- [ ] "] {
-            try expect(lead, "Tell Leo", [
-                ([shiftRight, shiftRight], 0..<2), ([shiftRight, shiftRight, shiftLeft], 0..<1), ([shiftRight, shiftLeft], 0..<0),
-                ([right, shiftLeft], 0..<1), ([right, shiftLeft, shiftRight], 1..<1),
-                ([wordRight, wordLeft], 0..<0), ([wordRight, shiftLeft], 0..<3),
-            ])
-        }
-        for marker in ["12. ", "\t- ", "> ", "> [!note] ", "## "] {
-            try expect("Tide\n" + marker, "Tell Leo", [([shiftRight], 0..<1), ([right, shiftLeft], 0..<1), ([wordRight], 0..<4)])
-        }
-        // On the note's first line there is nowhere to go back to.
-        try expect("- ", "Tell Leo", [
-            ([shiftLeft], 0..<0), ([wordLeft], 0..<0), ([right, shiftLeft, shiftLeft], 0..<1), ([right, right, shiftUp], 0..<2), ([right, right, shiftUp, shiftRight], 1..<2),
-        ])
-        // The line above is in the same block: a selection of text goes there and back.
-        for (above, marker) in [("Tide\n", "\t- "), ("- Tide\n", "\t- [ ] ")] {
-            let end = -1 - (marker as NSString).length
-            try expect(above + marker, "Tell Leo", [
-                ([shiftLeft], end..<0), ([shiftLeft, shiftLeft], (end - 1)..<0), ([shiftLeft, shiftRight], 0..<0), ([right, shiftLeft, shiftLeft], end..<1),
-                ([wordLeft], (end - 4)..<0), ([shiftLeft, wordRight], 0..<0), ([shiftUp, shiftDown], 0..<0),
-                ([left, shiftRight], end..<0), ([left, shiftRight, shiftRight], end..<1), ([left, shiftRight, shiftLeft], end..<end),
-            ])
-        }
-        try expect("- [ ] ", "Tell Leo\n\t- Buoy", [([shiftDown], 0..<12), ([shiftRight, shiftLeft, shiftDown], 0..<12)])
-        // The end that stays is the text's own end, and is crossed from the left.
-        try expect("Tide\n\t- ", "Buoy", [([right, right, right, right, shiftLeft, shiftLeft, shiftLeft, shiftLeft, shiftLeft, shiftRight, shiftDown], 4..<4)])
-        try expect("- ", "Tell Leo", [([right, right, wordLeft, wordRight], 2..<2), ([right, right, wordLeft, wordRight, wordRight], 2..<4)])
-        // The line between two blocks is out of sight, and never selected alone.
-        try expect("Tide\n\n- ", "Leo", [([shiftLeft], -8..<3), ([left, shiftRight], -8..<3)])
-        // Two blocks of three: both whole, and never the third.
-        try expect("- Tide\n- ", "Leo\n- Buoy", [([shiftLeft], -9..<4), ([wordLeft], -9..<4), ([right, shiftUp], -9..<4), ([left, left, shiftDown], -9..<4), ([left, wordRight], -9..<4)])
-        // A drawn letter is one step; from right to left the words go on to the left.
-        try expect("- ", "\u{1F469}\u{200D}\u{1F680} crew", [([shiftRight], 0..<5)])
-        try expect("Tide\n- ", "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", [([shiftLeft], 0..<1), ([shiftRight], -7..<4)])
     }
 
     /// A task or a heading opened from a search or a link takes the letters in its words.

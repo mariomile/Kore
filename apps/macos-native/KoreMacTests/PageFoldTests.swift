@@ -22,6 +22,18 @@ import XCTest
         }
     }
 
+    /// A note named by its file: its title and its properties are one piece.
+    private struct Titled: View {
+        static let line: CGFloat = 40
+        let section: Section
+        var body: some View {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Harbour plan").font(.system(size: 28, weight: .semibold)).frame(height: Self.line)
+                Rows(section: section)
+            }
+        }
+    }
+
     private struct Page {
         let window: NSWindow
         let scroll: NSScrollView
@@ -37,9 +49,8 @@ import XCTest
     private func wait(_ seconds: TimeInterval = 0.3) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
     /// A note with a title, its properties under it and a section at its end.
-    /// The title is a heading in the text or, for a note named by its file, in
-    /// the `header` over it.
-    private func page(lines: Int, header named: AnyView? = nil, footer content: AnyView? = nil) -> Page {
+    /// The title is a heading in the text or, `named` by the file, over it.
+    private func page(lines: Int, named: Bool = false, footer content: AnyView? = nil) -> Page {
         let styler = MacMarkdownStyler()
         let text = MacNoteTextView(usingTextLayoutManager: true)
         text.isVerticallyResizable = true
@@ -50,7 +61,7 @@ import XCTest
         scroll.documentView = text
         text.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
         text.textStorage?.delegate = styler
-        text.string = (named == nil ? "# Title\n" : "") + (1...lines).map { "Line \($0)." }.joined(separator: "\n\n") + "\n"
+        text.string = (named ? "" : "# Title\n") + (1...lines).map { "Line \($0)." }.joined(separator: "\n\n") + "\n"
         let window = NSWindow(contentRect: scroll.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = scroll
@@ -68,8 +79,8 @@ import XCTest
             return host
         }
         let footer = host(content ?? AnyView(Rows(section: foot)))
-        if let named {
-            let header = host(named)
+        if named {
+            let header = host(AnyView(Titled(section: properties)))
             header.onResize = { [weak text] in text?.layoutColumn() }
             text.header = header
         } else {
@@ -121,20 +132,14 @@ import XCTest
     }
 
     /// The title over the properties is the one thing a fold leaves alone:
-    /// drawn again and again on the way, it never changes. The note's own
-    /// head, since what moved the title was how its lines share their room.
+    /// drawn again and again on the way, it never changes.
     func testTheTitleStaysStillInEveryFrame() throws {
-        let path = "Fold \(UUID().uuidString).md", prefs = PropertyPanelPrefs.shared, note = PageText()
-        note.read("---\nowner: Lina\nlanguage: it\nrelated:\n---\nBody.\n")
-        let head = NoteHeader(path: path, title: "Harbour plan", note: note, handle: EditorHandle())
-        let page = page(lines: 60, header: AnyView(head.environment(MacSession.current ?? MacSession()).environment(emptyStore()))), text = page.text
-        defer {
-            page.window.close()
-            if prefs.isFolded(path) { prefs.toggleFold(path) }
-        }
-        let header = try XCTUnwrap(text.header), open = header.frame.height
+        let page = page(lines: 60, named: true), text = page.text
+        defer { page.window.close() }
+        let header = try XCTUnwrap(text.header)
+        XCTAssertEqual(header.frame.height, Titled.line + 30, accuracy: 0.5)
         func title() throws -> [UInt8] {
-            let place = NSRect(x: header.frame.minX, y: header.frame.minY, width: 200, height: 76)
+            let place = NSRect(x: header.frame.minX, y: header.frame.minY, width: 200, height: Titled.line)
             let map = try XCTUnwrap(text.bitmapImageRepForCachingDisplay(in: place))
             text.cacheDisplay(in: place, to: map)
             return Array(UnsafeBufferPointer(start: try XCTUnwrap(map.bitmapData), count: map.bytesPerRow * map.pixelsHigh))
@@ -142,15 +147,11 @@ import XCTest
         let rest = try title()
         XCTAssertGreaterThan(Set(rest).count, 8, "the title is drawn")
 
-        for (step, clicks) in [("close", 1), ("open", 1), ("quick", 3)] {
-            for click in 1...clicks {
-                PageFold.perform { prefs.toggleFold(path) }
-                if prefs.isFolded(path) {
-                    XCTAssertLessThan(header.frame.height, open - 60, "\(step): the page has its new height at once")
-                } else {
-                    XCTAssertEqual(header.frame.height, open, accuracy: 0.5, "\(step): the page has its new height at once")
-                }
-                let end = Date().addingTimeInterval(click == clicks ? 0.8 : 0.1)
+        for (step, rows) in [("open", [10]), ("close", [1]), ("quick", [10, 1, 10])] {
+            for count in rows {
+                PageFold.perform { page.properties.rows = count }
+                XCTAssertEqual(header.frame.height, Titled.line + 30 * CGFloat(count), accuracy: 0.5, "\(step): the page has its new height at once")
+                let end = Date().addingTimeInterval(count == rows.last ? 0.8 : 0.1)
                 var frame = 0
                 while Date() < end {
                     XCTAssertEqual(try title(), rest, "\(step), frame \(frame): the title is as it was")

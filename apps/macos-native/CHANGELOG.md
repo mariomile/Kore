@@ -21,7 +21,6 @@ the app.
 - Rename and the other small windows that ask for words always have the keyboard as they open.
 - The rows of a table stay where they are while you edit one of them.
 - The graph has its tags' colours when it is the page Kore opens on.
-- Showing or hiding a note's properties leaves its title still.
 
 ## 0.2.56 (2026-12-26)
 

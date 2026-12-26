@@ -1925,6 +1925,7 @@ final class MacNoteTextView: NSTextView {
             setSelectedRange(NSRange(location: outer.location, length: sel.length))
             return
         }
+        if sel.length == 0, stepOut(of: mark) { return }
         insertText(mark + inner + mark, replacementRange: sel)
         selectBeforeCaret(sel.length, skipping: m)
     }

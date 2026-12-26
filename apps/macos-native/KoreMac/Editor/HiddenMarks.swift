@@ -119,6 +119,21 @@ extension MacNoteTextView {
         if place != caret.location { setSelectedRange(NSRange(location: place, length: 0)) }
     }
 
+    /// The key that made words bold, pressed at their end: what is typed next
+    /// is plain, and a space typed last goes out with the caret, or the marks
+    /// would no longer be any. False when the caret is not at such an end.
+    func stepOut(of mark: String) -> Bool {
+        let caret = selectedRange().location, text = string as NSString, line = text.lineRange(for: NSRange(location: caret, length: 0))
+        let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
+        let after = text.substring(with: NSRange(location: caret, length: NSMaxRange(line) - caret))
+        let runs = before.split { $0 != mark.first }.filter { $0.count == mark.count }
+        guard !runs.count.isMultiple(of: 2), after.prefix(while: { $0 == mark.first }).count == mark.count else { return false }
+        let spaces = before.reversed().prefix { $0 == " " }.count, end = NSRange(location: caret - spaces, length: spaces + mark.count)
+        if spaces > 0 { insertText(mark + String(repeating: " ", count: spaces), replacementRange: end) }
+        else { setSelectedRange(NSRange(location: NSMaxRange(end), length: 0)) }
+        return true
+    }
+
     /// Whether a step from `offset` to `next` goes over marks, or beside some:
     /// AppKit, which steps by what is drawn, may stop inside them. A step over
     /// anything else out of sight, as between a table's cells, is AppKit's.

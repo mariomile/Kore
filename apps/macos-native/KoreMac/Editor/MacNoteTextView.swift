@@ -737,6 +737,7 @@ final class MacNoteTextView: NSTextView {
             self.placing = false
             guard self.window != nil, !self.isHiddenOrHasHiddenAncestor else { return }
             self.placeEmbeds()
+            self.followText()
             self.onPlaced?()
         }
     }
@@ -1083,6 +1084,14 @@ final class MacNoteTextView: NSTextView {
     /// caret's height a pass later).
     override func layout() {
         layingOut { super.layout() }
+        followText()
+    }
+
+    /// The column under the text and the line being read at its place, where
+    /// lines were just laid out. The title's room lays out the note's first
+    /// ones, far over the screen: TextKit then guesses the lines between
+    /// anew, and tells nobody that the text's end moved with them.
+    private func followText() {
         followTextEnd()
         keepPlace()
     }

@@ -272,7 +272,8 @@ targets:
       # What moves a note writes its links through it (Vault.rewrite).
       - path: KoreNative/Sync/NoteSave.swift
       - path: KoreNative/Vault
-        excludes: [
+        excludes:
+          [
             VaultStore.swift,
             OutsideAdd.swift,
             OutsideFile.swift,

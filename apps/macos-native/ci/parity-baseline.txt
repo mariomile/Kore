@@ -109,6 +109,7 @@ That name already exists in iCloud Drive. | graph-chooser.tsx
 Note graph | graph-map/graph-map-canvas.tsx
 Couldn’t load the graph. | graph-map/graph-map-screen.tsx
 Highlight notes | graph-map/graph-map-screen.tsx
+Loading graph | graph-map/graph-map-screen.tsx = “Arranging…” on the whole vault, “Loading graph…” around a note (NearMapView.swift, shared with the iPhone)
 This page can’t be displayed here. | html-file/html-file-screen.tsx
 Any emoji | icon-picker-panel.tsx
 Or type any emoji | icon-picker-panel.tsx

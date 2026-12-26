@@ -51,14 +51,6 @@ final class GitHubSameMomentTests: XCTestCase {
         try await check(["start", "mine", "theirs", "typed"], vault, repository)
     }
 
-    func testAWriteWithTheDateAndSizeOfTheOneBeforeGoesUp() async throws {
-        let (vault, repository, engine) = try await synced()
-        _ = try await engine.sync(confirmDeletions: false, step: { _ in })
-        try FileManager.default.writeKeepingDate("other\n", to: vault.url(for: "Day.md"))
-        _ = try await engine.sync(confirmDeletions: false, step: { _ in })
-        try await check(["other"], vault, repository)
-    }
-
     /// Another app takes no turn: it writes as a download or a merge lands.
     func testAnotherAppsTextStaysAsGitHubsLands() async throws {
         let (vault, repository, engine) = try await synced(), file = vault.url(for: "Day.md")

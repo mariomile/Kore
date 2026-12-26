@@ -288,22 +288,22 @@ actor CloudFileSyncEngine {
         return FileManager.default.fileExists(atPath: placeholder.path)
     }
 
-    private func stat(_ path: String) -> (modified: Date, size: Int)? {
+    private func stat(_ path: String) -> (modifiedMs: Int64, size: Int)? {
         let url = vault.url(for: path)
         guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]),
               values.isRegularFile == true else { return nil }
-        return (values.contentModificationDate ?? .distantPast, values.fileSize ?? 0)
+        return (Int64(((values.contentModificationDate ?? .distantPast).timeIntervalSince1970 * 1000).rounded()), values.fileSize ?? 0)
     }
 
     private func readLocal(_ path: String) -> (bytes: Data, hash: String, modifiedMs: Int64)? {
-        let modifiedMs = stat(path).map { FileDate.kept($0.modified) } ?? 0
+        let modifiedMs = stat(path)?.modifiedMs ?? 0
         guard let bytes = try? Data(contentsOf: vault.url(for: path)) else { return nil }
         return (bytes, CloudFileRules.hash(bytes), modifiedMs)
     }
 
     /// Whether the local file still holds the bytes last agreed on.
     private func untouched(_ path: String, _ base: CloudFileState.Synced) -> Bool {
-        if let s = stat(path), FileDate.isKept(base.modifiedMs, s.modified) { return true }
+        if let s = stat(path), base.modifiedMs != 0, s.modifiedMs == base.modifiedMs { return true }
         return readLocal(path)?.hash == base.hash
     }
 
@@ -403,15 +403,13 @@ actor CloudFileSyncEngine {
             return base.map { .send(Outgoing(write: CloudFileWrite(path: path, hash: nil, size: 0, baseVersion: $0.version), modifiedMs: 0)) } ?? .nothing
         }
         if s.size > CloudFileRules.maxBytes { return .kept(CloudFileRules.tooLarge) }
-        if let base, FileDate.isKept(base.modifiedMs, s.modified) { return .nothing }
+        if let base, base.modifiedMs != 0, base.modifiedMs == s.modifiedMs { return .nothing }
         guard let local = readLocal(path) else { return .undecided }
         if local.bytes.count > CloudFileRules.maxBytes { return .kept(CloudFileRules.tooLarge) }
         if var base, base.version > 0, base.hash == local.hash {
             // An echo of a write that already agrees: remember its mtime so scans skip it.
-            if base.modifiedMs != local.modifiedMs {
-                base.modifiedMs = local.modifiedMs
-                state.remember(path, base)
-            }
+            base.modifiedMs = local.modifiedMs
+            state.remember(path, base)
             return .nothing
         }
         try await upload(local.hash, local.bytes)
@@ -716,7 +714,8 @@ actor CloudFileSyncEngine {
         var onDisk = Set<String>()
         for file in vault.files() where CloudFileRules.isSyncedFilePath(file.path) {
             onDisk.insert(file.path)
-            if !FileDate.isKept(state.synced(file.path)?.modifiedMs, file.modified) { pending.insert(file.path) }
+            let mtime = Int64((file.modified.timeIntervalSince1970 * 1000).rounded())
+            if state.synced(file.path)?.modifiedMs != mtime { pending.insert(file.path) }
         }
         for path in state.paths where !onDisk.contains(path) && !evicted(path) { pending.insert(path) }
         // What Kore Cloud refused goes again, whether or not it changed since.

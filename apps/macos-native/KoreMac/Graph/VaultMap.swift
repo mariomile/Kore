@@ -29,6 +29,8 @@ struct VaultMap: Sendable {
     /// Under this many notes the vault is one group: every name fits.
     static let ungrouped = 60
 
+    /// The same for as long as nothing in it changed.
+    let id = UUID()
     let links: VaultLinks
     let arrangement: VaultArrangement
     let groups: [Group]

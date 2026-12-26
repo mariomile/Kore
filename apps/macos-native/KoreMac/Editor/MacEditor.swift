@@ -188,6 +188,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.layout.host = text
         text.textStorage?.delegate = session.styler
         session.styler.composing = { [weak text] in text?.hasMarkedText() ?? false }
+        session.styler.screenEnd = { [weak text] in text?.embedRange.map(NSMaxRange) }
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.prompt = placeholder
@@ -836,17 +837,17 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if state == .done { MainActor.assumeIsolated { MacAppearance.knock() } }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
-        if view.shouldChangeText(in: target, replacementString: state.mark) {
-            storage.replaceCharacters(in: target, with: state.mark)
-            view.didChangeText()
-        }
-        if let spawned {
-            let end = NSRange(location: storage.length, length: 0)
-            let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
-            if view.shouldChangeText(in: end, replacementString: block) {
-                storage.replaceCharacters(in: end, with: block)
+        view.keepingCaret {
+            if view.shouldChangeText(in: target, replacementString: state.mark) {
+                storage.replaceCharacters(in: target, with: state.mark)
                 view.didChangeText()
             }
+            guard let spawned else { return }
+            let end = NSRange(location: storage.length, length: 0)
+            let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
+            guard view.shouldChangeText(in: end, replacementString: block) else { return }
+            storage.replaceCharacters(in: end, with: block)
+            view.didChangeText()
         }
     }
 

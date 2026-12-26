@@ -29,10 +29,19 @@ enum ThemeChoice: String, CaseIterable, AppearanceChoice {
 }
 
 /// The preset accents, in the picker's order (the custom hex stays on the Mac).
+/// Gray is Kore's own: black, white and what is in between.
 enum AccentChoice: String, CaseIterable, AppearanceChoice {
-    case indigo, violet, purple, pink, rose, red, orange, amber, lime, green, emerald, teal, cyan, sky, blue, slate
+    case gray, indigo, violet, purple, pink, rose, red, orange, amber, lime, green, emerald, teal, cyan, sky, blue, slate
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
+
+    /// What the app starts with. Every launch stores the accent, so a stored
+    /// indigo doesn't say who chose it: it becomes grey once, when grey became
+    /// Kore's colour, and indigo picked after that stays.
+    static func starting(stored: String?, hasMovedToGray: Bool) -> AccentChoice {
+        let choice = stored.flatMap(AccentChoice.init(rawValue:)) ?? .gray
+        return choice == .indigo && !hasMovedToGray ? .gray : choice
+    }
 }
 
 enum CornerChoice: String, CaseIterable, AppearanceChoice {
@@ -70,7 +79,7 @@ enum SpacingChoice: String, CaseIterable, AppearanceChoice {
 enum Appearance {
     /// The app's own defaults, and a copy in the App Group so the widgets
     /// and the share sheet paint with the accent and theme picked in the
-    /// app rather than the default indigo.
+    /// app rather than the default grey.
     private static let defaults = UserDefaults.standard
     private static let group = Vault.shared
 
@@ -79,11 +88,12 @@ enum Appearance {
     }
 
     static var theme = ThemeChoice(rawValue: stored("appearance.theme") as? String ?? "") ?? .system
-    static var accent = AccentChoice(rawValue: stored("appearance.accent") as? String ?? "") ?? .indigo
-    /// The chat composer's light.
-    static var glow: GlowTones {
-        .of(KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .indigo, on: KoreTokensGen.Theme(rawValue: theme.rawValue))
-    }
+    private static let movedToGrayKey = "appearance.movedToGray"
+    static var accent = AccentChoice.starting(stored: stored("appearance.accent") as? String,
+                                              hasMovedToGray: stored(movedToGrayKey) as? Bool ?? false)
+    /// The accent is the text's own ink, so what a hue would say by itself (a
+    /// link, today) needs a quiet mark. Space keeps its purple.
+    static var isNeutral: Bool { accent == .gray && theme != .space }
     static var corners = CornerChoice(rawValue: stored("appearance.corners") as? String ?? "") ?? .standard
     static var font = FontChoice(rawValue: stored("appearance.font") as? String ?? "") ?? .sans
     static var spacing = SpacingChoice(rawValue: stored("appearance.spacing") as? String ?? "") ?? .normal
@@ -93,6 +103,7 @@ enum Appearance {
         for store in [defaults, group].compactMap({ $0 }) {
             store.set(theme.rawValue, forKey: "appearance.theme")
             store.set(accent.rawValue, forKey: "appearance.accent")
+            store.set(true, forKey: movedToGrayKey)
             store.set(corners.rawValue, forKey: "appearance.corners")
             store.set(font.rawValue, forKey: "appearance.font")
             store.set(spacing.rawValue, forKey: "appearance.spacing")
@@ -141,10 +152,10 @@ final class AppearanceSignal {
 // MARK: - Palette
 
 enum ColorToken {
-    case surface, surfaceApp, surfaceHover, surfaceActive, surfaceInverse
-    case text, textSecondary, textMuted, textOnInverse
-    case accent, accentFill, accentSoft, accentSoftText, textOnAccent
-    case border, rule, danger, dangerSoft, warning, success
+    case surface, surfaceApp, surfaceHover, surfaceActive
+    case text, textSecondary, textMuted
+    case accent, accentFill, accentSoft, accentSoftText, accentMark, textOnAccent
+    case border, borderStrong, rule, danger, dangerSoft, warning, success
 }
 
 /// The colours, read from the generated tokens (KoreTokensGen, design-system/tokens/colors.css).
@@ -157,10 +168,12 @@ enum Palette {
     static func palette(_ traits: UITraitCollection, theme: ThemeChoice = Appearance.theme) -> KoreTokensGen.Palette {
         let isDark = (theme.family ?? (traits.userInterfaceStyle == .dark ? .dark : .light)) == .dark
         let named: KoreTokensGen.Theme = theme == .system ? (isDark ? .dark : .light) : KoreTokensGen.Theme(rawValue: theme.rawValue) ?? .light
-        return KoreTokensGen.palette(named, KoreTokensGen.Accent(rawValue: Appearance.accent.rawValue) ?? .indigo)
+        return KoreTokensGen.palette(named, KoreTokensGen.Accent(rawValue: Appearance.accent.rawValue) ?? .gray)
     }
 
-    static func color(_ token: ColorToken, _ traits: UITraitCollection) -> UIColor {
+    static func color(_ token: ColorToken, _ traits: UITraitCollection) -> UIColor { ui(value(token, traits)) }
+
+    static func value(_ token: ColorToken, _ traits: UITraitCollection) -> KoreRGBA {
         let p = palette(traits)
         let value: KoreRGBA
         switch token {
@@ -168,35 +181,29 @@ enum Palette {
         case .surfaceApp: value = p.surfaceApp
         case .surfaceHover: value = p.surfaceHover
         case .surfaceActive: value = p.surfaceActive
-        case .surfaceInverse: value = p.surfaceInverse
         case .text: value = p.text
         case .textSecondary: value = p.textSecondary
         case .textMuted: value = p.textMuted
-        case .textOnInverse: value = p.textOnInverse
         case .accent: value = p.accent
         case .accentFill: value = p.accentFill
         case .accentSoft: value = p.accentSoft
         case .accentSoftText: value = p.accentSoftText
+        case .accentMark: value = p.accentMark
         case .textOnAccent: value = p.textOnBrand
         case .border: value = p.border
+        case .borderStrong: value = p.borderStrong
         case .rule: value = p.rule
         case .danger: value = p.danger
         case .dangerSoft: value = p.dangerSoft
         case .warning: value = p.warning
         case .success: value = p.success
         }
-        return ui(value)
+        return value
     }
 
     /// The accent's swatch in a picker: its light-theme ink (`ACCENT_SWATCH_HEX`).
     static func swatch(_ accent: AccentChoice) -> UIColor {
-        ui(KoreTokensGen.palette(.light, KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .indigo).accent)
-    }
-
-    /// A theme's page and ink, for its chip in the picker; `system` shows the device's.
-    static func preview(_ theme: ThemeChoice, _ traits: UITraitCollection) -> (page: UIColor, ink: UIColor) {
-        let p = palette(traits, theme: theme)
-        return (ui(p.surfaceApp), ui(p.text))
+        ui(KoreTokensGen.palette(.light, KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .gray).accent)
     }
 
     /// `--rule`: the theme's own ink, faded.
@@ -220,10 +227,10 @@ extension Tokens {
         }
     }
 
-    static func proseItalic(_ size: CGFloat) -> UIFont {
-        guard Appearance.font != .sans else { return interItalic(size) }
-        let base = prose(size)
-        return base.fontDescriptor.withSymbolicTraits(.traitItalic).map { UIFont(descriptor: $0, size: size) } ?? base
+    static func proseItalic(_ size: CGFloat, heavy: Bool = false) -> UIFont {
+        guard Appearance.font != .sans else { return interItalic(size, heavy: heavy) }
+        let base = prose(size, heavy ? .semibold : .regular)
+        return base.fontDescriptor.withSymbolicTraits(base.fontDescriptor.symbolicTraits.union(.traitItalic)).map { UIFont(descriptor: $0, size: size) } ?? base
     }
 
     /// A paragraph's line-height multiple, opened or tightened by Line spacing.

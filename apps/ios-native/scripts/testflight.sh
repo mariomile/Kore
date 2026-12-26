@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Uploads Kore Native to TestFlight (internal testing, app.kore.native.proto).
 #
 #   apps/ios-native/scripts/testflight.sh 0.2.0
@@ -28,12 +28,20 @@ out="${TMPDIR:-/tmp}/kore-native-$build"
 # in-app What's new and the TestFlight "What to Test" text. Its shape is the
 # one the app reads: `## <version> (<YYYY-MM-DD>)`, then `### New`,
 # `### Faster` or `### Fixed` groups of "- " lines, and nothing else.
+# A line `- **[Icon] Title:** one line` leads the app's page with that Kore
+# icon and title; the TestFlight text drops the marks.
 section="$(awk -v v="$version" 'index($0, "## " v " (")==1{on=1;print;next} /^## /{on=0} on' "$here/CHANGELOG.md")"
 [ -n "$section" ] || { echo "error: apps/ios-native/CHANGELOG.md has no '## $version (YYYY-MM-DD)' section" >&2; exit 1; }
 printf '%s\n' "$section" | head -1 | grep -Eq "^## $version \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$" || { echo "error: the heading must read '## $version (YYYY-MM-DD)'" >&2; exit 1; }
 stray="$(printf '%s\n' "$section" | tail -n +2 | grep -Ev '^(### (New|Faster|Fixed)|- .+)?$' || true)"
 [ -z "$stray" ] || { printf 'error: %s section has lines outside ### New, Faster or Fixed groups of "- " lines:\n%s\n' "$version" "$stray" >&2; exit 1; }
-notes="$(printf '%s\n' "$section" | awk '/^### /{g=substr($0,5);next} /^- /{print g ": " substr($0,3)}')"
+while IFS= read -r line; do
+  icon="$(printf '%s\n' "$line" | sed -nE 's/^- \*\*\[([A-Za-z0-9]+)\] [A-Z][^*]*:\*\* .+$/\1/p')"
+  [ -n "$icon" ] || { printf 'error: a "- **" line must read "- **[Icon] Title:** one line", the title with a capital:\n%s\n' "$line" >&2; exit 1; }
+  [ -d "$here/KoreNative/Resources/Icons.xcassets/$icon.imageset" ] || { echo "error: no Kore icon named $icon" >&2; exit 1; }
+done < <(printf '%s\n' "$section" | grep -E '^- \*\*' || true)
+printf '%s\n' "$section" | grep -Eq '^- \*\*' || echo "warning: $version has no titled line, so What's new opens on a plain list" >&2
+notes="$(printf '%s\n' "$section" | awk '/^### /{g=substr($0,5);next} /^- /{line=substr($0,3); if (line ~ /^\*\*/) { sub(/^\*\*(\[[A-Za-z0-9]+\] *)?/,"",line); sub(/:\*\*/,":",line) } print g ": " line}')"
 [ -n "$notes" ] || { echo "error: the $version section has no '- ' lines under ### New, Faster or Fixed" >&2; exit 1; }
 printf '%s\n' "$section" | awk '/^- /&&!g{bad=1} /^### /{g=1} END{exit bad}' || { echo "error: a '- ' line in $version sits above its ### group" >&2; exit 1; }
 

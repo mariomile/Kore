@@ -1,8 +1,8 @@
 # Native search ranking thread (claude/project-thread-wu0b89): a quote from a
 # note's body finds that note first, and same-title notes both show with their
 # folders, on Kore Native iPhone and Mac, before a sha goes to the Native owner
-# threads. Mario 2026-12-21. `before` runs the same flows on the owner
-# branches' search code, for the before/after page.
+# threads. `before` runs the same flows on the owner branch's search code, for
+# the before/after page.
 name: Native search
 
 on:
@@ -127,12 +127,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # The Mac app lives on its owner branch: this thread's search code and
+      # The Mac app lives on the Native owner branch: this thread's search code and
       # flow test go on top of it (after), or only the flow test (before).
       - name: The Mac owner branch with this thread's search files
         run: |
           mine=$(git rev-parse HEAD)
-          git checkout -q origin/claude/project-thread-95ndvb
+          git checkout -q origin/claude/project-thread-8mb9ds
           git checkout "$mine" -- apps/macos-native/KoreMacUITests/SearchFlowUITests.swift apps/ios-native/ci/make-rank-vault.py
           if [ "${{ matrix.side }}" = after ]; then git checkout "$mine" -- apps/ios-native/KoreNative/Search/FilteredSearch.swift apps/ios-native/KoreNative/Vault/NoteNaming.swift; fi
           git status --short

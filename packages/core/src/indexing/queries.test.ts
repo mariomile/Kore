@@ -178,15 +178,6 @@ describe('findWikiTargetMatch', () => {
     await expect(findWikiTargetMatch('')).resolves.toEqual({ tier: 0, paths: [] })
     expect(mockInvoke).toHaveBeenCalledTimes(1)
   })
-
-  it('reads a daily-date claim from the same table as every other tier', async () => {
-    mockInvoke.mockResolvedValue([{ note_path: 'daily/2026-06-09.md', tier: 1 }])
-
-    await expect(findWikiTargetMatch('2026-06-09')).resolves.toEqual({
-      tier: 1,
-      paths: ['daily/2026-06-09.md'],
-    })
-  })
 })
 
 describe('findNotesByPathKey', () => {

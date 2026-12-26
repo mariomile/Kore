@@ -332,12 +332,10 @@ async function acquireGithubToken(fetchFn: FetchFn, now: () => number): Promise<
 
 export interface GithubUser {
   login: string
-  avatarUrl: string | null
 }
 
 const userResponseSchema = z.object({
   login: z.string(),
-  avatar_url: z.string().optional(),
 })
 
 /**
@@ -368,5 +366,5 @@ export async function getAuthenticatedUser(
     throw new KoreError('network', `looking up the signed-in user failed (${response.status})`)
   }
   const parsed = await readJson(response, userResponseSchema, 'signed-in user lookup')
-  return { login: parsed.login, avatarUrl: parsed.avatar_url ?? null }
+  return { login: parsed.login }
 }

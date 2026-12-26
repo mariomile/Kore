@@ -5,10 +5,9 @@ import type { SyncFiles, SyncStorage } from './storage-plan'
 
 /**
  * What Settings → Sync shows, whatever carries the vault between devices
- * (Plan 34, slice 4). This is the contract the Sync and Agents pages build
- * against; the app's sync provider implements {@link SyncControls}. Pieces
- * that need the Worker (devices, storage, pairing, connect links) arrive with
- * the iPhone client; until then the provider leaves them `null`.
+ * (Plan 34, slice 4). This is the contract the Sync page builds
+ * against; the app's sync provider implements {@link SyncControls}. What only
+ * Kore Cloud knows (devices, storage, files) is `null` without it.
  */
 
 /** The one system that writes the vault between devices. */
@@ -57,11 +56,6 @@ export interface SyncDevice {
 
 export type { CloudPlan, SyncFiles, SyncStorage, SyncStorageParts } from './storage-plan'
 
-export interface SyncBackups {
-  /** Kore Cloud copying every note to a GitHub repo; null until set up. */
-  githubMirror: { repo: string; lastCopiedAt: number | null; enabled: boolean } | null
-}
-
 /** What a phone scans to join Kore Cloud: short-lived and single-use. */
 export interface PairingCode {
   /** Encoded in the QR code. */
@@ -69,16 +63,7 @@ export interface PairingCode {
   expiresAt: number
 }
 
-/** An agent app's way in: the connector URL plus a one-time code (never the owner key). */
-export interface ConnectLink {
-  url: string
-  code: string
-  expiresAt: number
-}
-
-export type AgentApp = 'claude' | 'chatgpt' | 'grok' | 'other'
-
-/** Everything Settings → Sync and the agent sheets read and do. */
+/** Everything Settings → Sync reads and does. */
 export interface SyncControls {
   primary: SyncPrimary
   status: SyncOverviewStatus | null
@@ -86,8 +71,6 @@ export interface SyncControls {
   storage: SyncStorage | null
   /** Attachments in Kore Cloud; null while its file storage is off or unknown. */
   files: SyncFiles | null
-  backups: SyncBackups
-  setPrimary(primary: SyncPrimary): Promise<void>
   confirmDeletions(): Promise<void>
   startPairing(): Promise<PairingCode>
   /**
@@ -97,7 +80,6 @@ export interface SyncControls {
   removeDevice: ((id: string) => Promise<void>) | null
   /** Ask Kore Cloud for the device list again (it also refreshes by itself). */
   refreshDevices(): void
-  connectLink(app: AgentApp): Promise<ConnectLink>
 }
 
 /** Kore Cloud's engine status in the provider-neutral shape. */

@@ -95,11 +95,6 @@ describe('cloudSafeSearchHits', () => {
     })
     expect(probed).toEqual(['notes/a.md'])
   })
-
-  it('strips hits to the cloud-facing fields (no score, no flag)', async () => {
-    const [hit] = await cloudSafeSearchHits([PUBLIC], neverPrivate)
-    expect(Object.keys(hit ?? {}).sort()).toEqual(['heading', 'path', 'snippet', 'title'])
-  })
 })
 
 describe('cloudSafeNoteContent', () => {

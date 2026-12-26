@@ -5,10 +5,8 @@ import {
   dropTab,
   resolveTabDrop,
   zoneDropId,
-  type TabDragData,
   type TabDrop,
   type TabDropPanes,
-  type ZoneDropData,
 } from '@/lib/tab-drop'
 
 /**
@@ -25,7 +23,7 @@ function held(data: unknown): { data: { current: unknown } } {
   return { data: { current: data } }
 }
 
-function tabData(paneId: string, tab: OpenTab): TabDragData {
+function tabData(paneId: string, tab: OpenTab): unknown {
   return { kind: 'tab', paneId, tab }
 }
 
@@ -54,7 +52,7 @@ describe('resolveTabDrop', () => {
   })
 
   it('opens the page beside the node whose edge it landed on', () => {
-    const zone: ZoneDropData = { kind: 'zone', nodeId: 'leaf-2', zone: 'right' }
+    const zone = { kind: 'zone', nodeId: 'leaf-2', zone: 'right' }
     expect(resolveTabDrop(held(tabData('main', alpha)), held(zone))).toEqual({
       kind: 'move',
       tab: alpha,
@@ -63,7 +61,7 @@ describe('resolveTabDrop', () => {
   })
 
   it('takes a split root edge as a whole-split edge', () => {
-    const zone: ZoneDropData = { kind: 'zone', nodeId: 'n1', zone: 'bottom' }
+    const zone = { kind: 'zone', nodeId: 'n1', zone: 'bottom' }
     expect(resolveTabDrop(held(tabData('sidebar', alpha)), held(zone))).toEqual({
       kind: 'move',
       tab: alpha,
@@ -72,7 +70,7 @@ describe('resolveTabDrop', () => {
   })
 
   it('shows the page in a pane on its centre', () => {
-    const zone: ZoneDropData = { kind: 'zone', nodeId: 'leaf-2', zone: 'center' }
+    const zone = { kind: 'zone', nodeId: 'leaf-2', zone: 'center' }
     expect(resolveTabDrop(held(tabData('main', alpha)), held(zone))).toEqual({
       kind: 'move',
       tab: alpha,
@@ -88,7 +86,7 @@ describe('resolveTabDrop', () => {
       activePane: 'a',
       pinned: false,
     }
-    const zone: ZoneDropData = { kind: 'zone', nodeId: 'main', zone: 'right' }
+    const zone = { kind: 'zone', nodeId: 'main', zone: 'right' }
     expect(resolveTabDrop(held(tabData('main', split)), held(zone))).toBeNull()
   })
 

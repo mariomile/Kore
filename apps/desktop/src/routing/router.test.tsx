@@ -401,12 +401,16 @@ describe('router', () => {
       expect(result.current.savedScroll()).toBe(640)
     })
 
-    it('a move settling after the workspace unmounts is harmless', async () => {
+    it('stops following moves once the workspace unmounts', async () => {
       const { result, act, unmount } = await routerHook()
       await act(() => result.current.navigate({ kind: 'note', path: 'notes/01abc.md' }))
-      unmount()
+      const { navigationRevision } = result.current
+      const revisionBefore = navigationRevision()
+      await unmount()
 
       emitNoteMoved('notes/01abc.md', 'notes/meeting-notes.md')
+
+      expect(navigationRevision()).toBe(revisionBefore)
     })
   })
 })

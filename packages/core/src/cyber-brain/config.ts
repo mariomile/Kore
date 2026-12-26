@@ -156,15 +156,3 @@ export async function loadCyberBrainConfig(): Promise<CyberBrainConfig | null> {
   }
   return parseCyberBrainConfig(source)
 }
-
-/**
- * The daily note path for `date` (`YYYY-MM-DD`) under the brain's
- * `daily_notes` pattern, or null when the brain keeps no daily notes or the
- * date is not shaped like one.
- */
-export function cyberBrainDailyPath(config: CyberBrainConfig, date: string): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
-  if (config.dailyNotes === null || match === null) return null
-  const [, year, month, day] = match as unknown as [string, string, string, string]
-  return config.dailyNotes.replaceAll('YYYY', year).replaceAll('MM', month).replaceAll('DD', day)
-}

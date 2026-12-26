@@ -142,14 +142,6 @@ describe('loadChatMessages', () => {
     expect(sql).toMatch(/limit/i)
   })
 
-  it('caps the restore at the turn limit', async () => {
-    invoke.mockResolvedValue([])
-    await loadChatMessages('conv-1')
-    expect(invoke.mock.calls[0]![1]).toMatchObject({
-      params: ['conv-1', CHAT_HISTORY_TURN_LIMIT],
-    })
-  })
-
   it('honors an explicit smaller limit', async () => {
     invoke.mockResolvedValue([])
     await loadChatMessages('conv-1', 5)

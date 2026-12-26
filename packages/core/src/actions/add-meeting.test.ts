@@ -309,39 +309,36 @@ describe('attendee identity outcomes', () => {
     expect(outcome.createdNotes).toEqual([])
   })
 
-  it.each(['identity conflict', 'unaddressable owner'])(
-    'writes a %s as plain text without creating',
-    async () => {
-      resolveAttendeesMock.mockResolvedValue([
-        {
-          kind: 'plain',
-          attendee: {
+  it('writes an unresolved attendee as plain text without creating', async () => {
+    resolveAttendeesMock.mockResolvedValue([
+      {
+        kind: 'plain',
+        attendee: {
+          name: 'Jane Doe',
+          emails: ['jane@corp.com'],
+        },
+      },
+    ])
+
+    await addMeetingToDaily(
+      input({
+        attendees: [
+          {
             name: 'Jane Doe',
             emails: ['jane@corp.com'],
           },
-        },
-      ])
+        ],
+        backlinkMeeting: false,
+      }),
+    )
 
-      await addMeetingToDaily(
-        input({
-          attendees: [
-            {
-              name: 'Jane Doe',
-              emails: ['jane@corp.com'],
-            },
-          ],
-          backlinkMeeting: false,
-        }),
-      )
-
-      expect(writeNoteMock).toHaveBeenCalledWith(
-        DAILY,
-        '## Meetings\n\n- Met with Jane Doe for Standup\n',
-        GENERATION,
-      )
-      expect(ensurePersonMock).not.toHaveBeenCalled()
-    },
-  )
+    expect(writeNoteMock).toHaveBeenCalledWith(
+      DAILY,
+      '## Meetings\n\n- Met with Jane Doe for Standup\n',
+      GENERATION,
+    )
+    expect(ensurePersonMock).not.toHaveBeenCalled()
+  })
 
   it('fails before writing when identity resolution fails', async () => {
     resolveAttendeesMock.mockRejectedValue(new Error('index unavailable'))

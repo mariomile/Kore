@@ -90,7 +90,6 @@ export interface TagConfigDraft {
   setParents: (parents: string[]) => void
   parentCandidates: string[]
   updateDraft: (rowId: number, patch: Partial<PropertyDraft>) => void
-  moveDraft: (rowId: number, delta: -1 | 1) => void
   /** Move a row to another row's position (a drag reorder). */
   moveDraftTo: (rowId: number, overRowId: number) => void
   /** Add an empty row and return its id. */
@@ -236,20 +235,6 @@ export function useTagConfigDraft(tag: string, onSaved: () => void): TagConfigDr
       const index = current.findIndex((draft) => draft.rowId === rowId)
       const target = current.findIndex((draft) => draft.rowId === overRowId)
       if (index < 0 || target < 0 || index === target) {
-        return current
-      }
-      const next = [...current]
-      const [moved] = next.splice(index, 1)
-      next.splice(target, 0, moved!)
-      return next
-    })
-  }
-
-  const moveDraft = (rowId: number, delta: -1 | 1): void => {
-    setDrafts((current) => {
-      const index = current.findIndex((draft) => draft.rowId === rowId)
-      const target = index + delta
-      if (index < 0 || target < 0 || target >= current.length) {
         return current
       }
       const next = [...current]
@@ -426,7 +411,6 @@ export function useTagConfigDraft(tag: string, onSaved: () => void): TagConfigDr
     setParents,
     parentCandidates,
     updateDraft,
-    moveDraft,
     moveDraftTo,
     addDraft,
     addProperty,

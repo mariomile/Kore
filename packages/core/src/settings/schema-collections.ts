@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { COLLECTION_EMBED_VIEWS, type CollectionEmbedView } from '../tags/collection-embed'
+import { COLLECTION_EMBED_VIEWS } from '../tags/collection-embed'
 import { FILE_KINDS } from '../indexing/file-kind-filter'
 import {
   collectionSortChainSchema,
@@ -98,15 +98,6 @@ export type BacklinkSort = z.infer<typeof backlinkSortSchema>
  * their own, for the visit.
  */
 export const allNotesFileKindSchema = z.enum(FILE_KINDS).nullable().catch(null)
-
-/**
- * The collection view an All Notes view persists as in an embed fence: the
- * note-centric list collapses to the table; the collection lenses keep their
- * identity. The one mapping shared by saved views and their menu labels.
- */
-export function collectionViewForAllNotesView(view: AllNotesView): CollectionEmbedView {
-  return view === 'list' || view === 'timeline' ? 'table' : view
-}
 
 /**
  * The collection page tab an All Notes view persists as: list collapses to

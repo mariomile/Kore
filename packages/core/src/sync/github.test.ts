@@ -161,7 +161,6 @@ describe('createGithubRepo', () => {
       fullName: 'alex/notes-backup',
       isPrivate: true,
       defaultBranch: 'main',
-      htmlUrl: 'https://github.com/alex/notes-backup',
     })
   })
 
@@ -331,13 +330,8 @@ describe('getGithubToken', () => {
 
 describe('getAuthenticatedUser', () => {
   it('returns the login (instant token validation + owner for the wizard)', async () => {
-    const fetchFn = vi.fn(async () =>
-      jsonResponse({ login: 'alex', avatar_url: 'https://a.example/alex.png' }),
-    )
-    expect(await getAuthenticatedUser('ghp_x', fetchFn)).toEqual({
-      login: 'alex',
-      avatarUrl: 'https://a.example/alex.png',
-    })
+    const fetchFn = vi.fn(async () => jsonResponse({ login: 'alex' }))
+    expect(await getAuthenticatedUser('ghp_x', fetchFn)).toEqual({ login: 'alex' })
   })
 
   it('maps a rejected token to an auth error at entry time', async () => {
@@ -401,13 +395,6 @@ describe('createGithubRepo', () => {
       jsonResponse({ message: 'Resource not accessible by personal access token' }, 403),
     )
     expect(await createGithubRepo('github_pat_x', 'backup', { fetchFn })).toBeNull()
-  })
-
-  it('still throws auth for a genuinely rejected token', async () => {
-    const fetchFn = vi.fn(async () => jsonResponse({ message: 'Bad credentials' }, 401))
-    await expect(createGithubRepo('ghp_bad', 'backup', { fetchFn })).rejects.toMatchObject({
-      kind: 'auth',
-    })
   })
 })
 

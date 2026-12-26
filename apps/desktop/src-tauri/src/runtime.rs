@@ -1,6 +1,6 @@
 //! The minimal durable runtime under agent runs (Plan 25 I07, the S3-minimal
-//! slice): one process-wide run lock every edit-mode agent run takes — chat
-//! turns and routines, across every window — a single durable in-flight
+//! slice): one process-wide run lock every routine run takes, across every
+//! window, a single durable in-flight
 //! marker so a run killed with the app resurfaces as an interrupted attempt
 //! on the next launch, and a native scheduler tick that keeps firing when a
 //! hidden window's JS timers are throttled. Policy — dueness, retries, what

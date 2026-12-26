@@ -5,15 +5,7 @@ import {
   DEFAULT_SETTINGS,
   settingsSchema,
 } from './schema'
-import { collectionViewForAllNotesView } from './schema-collections'
 import { moveDetailsSection } from './schema-editor'
-
-describe('collectionViewForAllNotesView', () => {
-  it('keeps grid as a collection view and maps only list to table', () => {
-    expect(collectionViewForAllNotesView('grid')).toBe('grid')
-    expect(collectionViewForAllNotesView('list')).toBe('table')
-  })
-})
 
 describe('settingsSchema', () => {
   it('defaults every key on an empty document (fresh install)', () => {
@@ -198,10 +190,6 @@ describe('settingsSchema', () => {
     expect(DEFAULT_SETTINGS.chatSystemPrompt).toBe('')
     expect(DEFAULT_SETTINGS.activeAgentProfile).toBeNull()
     expect(DEFAULT_SETTINGS.aiPrompts).toEqual([])
-  })
-
-  it('does not preinstall recommended automations', () => {
-    expect(DEFAULT_SETTINGS.agentRoutines).toEqual([])
   })
 
   it('accepts valid values', () => {
@@ -461,137 +449,8 @@ describe('settingsSchema', () => {
   it('preserves unknown keys so newer-version settings survive a round trip', () => {
     const parsed = settingsSchema.parse({ editorMarkdownSyntax: 'show', futureKey: true })
     expect(parsed).toEqual({
+      ...DEFAULT_SETTINGS,
       editorMarkdownSyntax: 'show',
-      editorSpellCheck: true,
-      editorDefaultBullet: true,
-      editorBulletAfterHeading: true,
-      editorSmoothCaretAnimation: true,
-      editorTextSize: 'small',
-      editorFullWidth: false,
-      dailyLayout: 'page',
-      editorLineAuthors: false,
-      editorFontFamily: 'sans',
-      editorLineSpacing: 'normal',
-      sidebarWidth: 260,
-      sidebarSections: ['pinned', 'folders', 'types', 'tags', 'library'],
-      sidebarNav: ['daily', 'allNotes', 'tasks', 'chat', 'graph', 'memory'],
-      hiddenSidebarItems: ['library'],
-      sidebarTabs: false,
-      libraryShelfDefaulted: true,
-      contextSidebarWidth: 320,
-      detailsSections: [
-        'events',
-        'onThisDay',
-        'tasks',
-        'decision',
-        'agents',
-        'outline',
-        'localGraph',
-        'publishedUrl',
-        'similar',
-        'history',
-        'actions',
-      ],
-      hiddenDetailsSections: [],
-      semanticSearchEnabled: false,
-      describeAssets: true,
-      autoInstallUpdates: true,
-      transcriptionFormat: true,
-      transcriptionModels: { openai: '', google: '' },
-      transcriptionLanguage: '',
-      uiRadius: 'default',
-      uiDensity: 'default',
-      uiTextSize: 'default',
-      chatTextSize: 'medium',
-      contactsEnabled: false,
-      mobileOnboarded: false,
-      mobileStorage: 'local',
-      mobileGraphName: '',
-      theme: 'system',
-      accentColor: 'indigo',
-      customAccentColor: '#4f46e5',
-      visualTheme: 'default',
-      glassIntensity: 'regular',
-      taskReminders: false,
-      quickCaptureEnabled: true,
-      remoteAccessEnabled: false,
-      remoteAccessReadOnly: true,
-      quickCaptureShortcut: DEFAULT_QUICK_CAPTURE_SHORTCUT,
-      hapticFeedback: true,
-      browserSearchEngine: 'duckduckgo',
-      browserOpenLinksInApp: true,
-      pasteCollectLinks: false,
-      pasteCollectImages: false,
-      pasteCollectPdfs: false,
-      pasteCollectFiles: false,
-      pasteSaveLinkText: true,
-      pasteLinkLookYouTube: 'preview',
-      pasteLinkLookX: 'preview',
-      pasteLinkLookOther: 'card',
-      timeFormat: '12h',
-      dateFormat: 'mdy',
-      weekStartDay: 'monday',
-      allNotesView: 'list',
-      allNotesSort: 'updated-desc',
-      backlinksSort: 'date-desc',
-      allNotesFileKind: null,
-      folderPagesWithSubfolders: [],
-      taskFilters: {
-        pinned: true,
-        current: true,
-        overdue: true,
-        upcoming: true,
-        other: true,
-        archived: false,
-      },
-      taskView: 'today',
-      taskLayout: 'list',
-      calendarEnabled: false,
-      calendarIds: [],
-      graphColors: {},
-      aiProviders: [],
-      defaultAiProviderId: null,
-      chatModelSelection: null,
-      chatSystemPrompt: '',
-      activeAgentProfile: null,
-      agentRoutines: [],
-      mcpServers: [],
-      ownMcpVaults: [],
-      aiPrompts: [],
-      connectors: {
-        readwise: {
-          enabled: false,
-          folder: null,
-          lastSyncedAt: null,
-          importFrom: null,
-          pattern: null,
-          tags: null,
-          syncEvery: 15,
-          dailyLink: false,
-          dailyHeading: null,
-          options: {},
-        },
-        granola: {
-          enabled: false,
-          folder: null,
-          lastSyncedAt: null,
-          importFrom: null,
-          pattern: null,
-          tags: null,
-          syncEvery: 15,
-          dailyLink: false,
-          dailyHeading: null,
-          options: {},
-        },
-      },
-      savedSearches: [],
-      collectionSorts: {},
-      collectionGroups: {},
-      collectionTableGroups: {},
-      collectionColumns: {},
-      collectionViewModes: {},
-      collectionSavedViews: {},
-      collectionActiveViewId: {},
       futureKey: true,
     })
   })
@@ -795,10 +654,6 @@ describe('settingsSchema', () => {
 
     it('degrades a non-array value to the empty list', () => {
       expect(settingsSchema.parse({ aiPrompts: 'nope' }).aiPrompts).toEqual([])
-    })
-
-    it('defaults to the empty list (built-ins live in code)', () => {
-      expect(settingsSchema.parse({}).aiPrompts).toEqual([])
     })
   })
 

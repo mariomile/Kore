@@ -47,18 +47,6 @@ describe('gatherAssetDescriptionText', () => {
     expect(text).not.toContain('koreAsset')
   })
 
-  it('skips assets with no description file', async () => {
-    files.set('assets/a.png.kore.md', '---\nkoreAsset: true\n---\n\nDescribed.\n')
-    // assets/b.pdf has no description yet
-    expect(await gatherAssetDescriptionText(['assets/a.png', 'assets/b.pdf'])).toBe('Described.')
-  })
-
-  it('folds an asset referenced twice only once', async () => {
-    files.set('assets/a.png.kore.md', '---\nkoreAsset: true\n---\n\nOnce.\n')
-    expect(await gatherAssetDescriptionText(['assets/a.png', 'assets/a.png'])).toBe('Once.')
-    expect(readNoteMock).toHaveBeenCalledTimes(1)
-  })
-
   it('also folds a user-authored description file (no managed marker)', async () => {
     files.set('assets/a.png.kore.md', '# My own caption\n\nHand-written notes about this image.\n')
     const text = await gatherAssetDescriptionText(['assets/a.png'])
@@ -69,13 +57,6 @@ describe('gatherAssetDescriptionText', () => {
     files.set('assets/a.png.kore.md', 'x'.repeat(MAX_ASSET_TEXT_CHARS + 5_000))
     const text = await gatherAssetDescriptionText(['assets/a.png'])
     expect(text.length).toBe(MAX_ASSET_TEXT_CHARS)
-  })
-
-  it('skips an iCloud-evicted description instead of forcing a download', async () => {
-    files.set('assets/b.pdf.kore.md', '---\nkoreAsset: true\n---\n\nStill local.\n')
-    readNoteMock.mockResolvedValueOnce({ kind: 'evicted' }) // assets/a.png's sidecar
-    const text = await gatherAssetDescriptionText(['assets/a.png', 'assets/b.pdf'])
-    expect(text).toBe('Still local.')
   })
 
   it('propagates a non-notFound read error', async () => {

@@ -113,9 +113,7 @@ describe('GithubAuthStep', () => {
     const onAuthed = vi.fn()
     await render(<GithubAuthStep onAuthed={onAuthed} />)
 
-    await vi.waitFor(() =>
-      expect(onAuthed).toHaveBeenCalledWith({ login: 'alex', avatarUrl: null }),
-    )
+    await vi.waitFor(() => expect(onAuthed).toHaveBeenCalledWith({ login: 'alex' }))
   })
 
   it('stores a pasted PAT, verifies it against GitHub, and reports the identity', async () => {
@@ -130,9 +128,7 @@ describe('GithubAuthStep', () => {
     })
     await userEvent.click(page.getByRole('button', { name: 'Save token' }))
 
-    await vi.waitFor(() =>
-      expect(onAuthed).toHaveBeenCalledWith({ login: 'alex', avatarUrl: null }),
-    )
+    await vi.waitFor(() => expect(onAuthed).toHaveBeenCalledWith({ login: 'alex' }))
     expect(JSON.parse(store.get('github-auth') ?? '{}')).toEqual({
       kind: 'pat',
       token: 'github_pat_abc',

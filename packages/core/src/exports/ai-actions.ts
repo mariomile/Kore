@@ -181,7 +181,6 @@ export {
   agentContextPromptLines,
   agentSoulPath,
   agentMemoryPath,
-  ensureSharedMemoryNotes,
   AGENTS_DIR,
   AGENT_USER_MEMORY_PATH,
   AGENT_SHARED_FACTS_PATH,

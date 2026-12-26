@@ -31,8 +31,6 @@ export interface MonthGridCell {
 
 /** A month rendered as full weeks, padded with adjacent-month days. */
 export interface MonthGrid {
-  /** The grid's month as `YYYY-MM`. */
-  month: string
   /** Rows of seven cells, oldest week first. */
   weeks: MonthGridCell[][]
   /** ISO date of the first cell (for range queries over the visible grid). */
@@ -98,5 +96,5 @@ export function buildMonthGrid(month: string, weekStartsOn: 0 | 1 | 6 = 1): Mont
     }
     weeks.push(week)
   }
-  return { month, weeks, start: gridStart, end: gridEnd }
+  return { weeks, start: gridStart, end: gridEnd }
 }

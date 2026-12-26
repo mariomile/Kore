@@ -9,10 +9,6 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 pub const DAILY_DIR: &str = "daily";
-pub const NOTES_DIR: &str = "notes";
-pub const TEMPLATES_DIR: &str = "templates";
-/// Tag definition notes (TDR 0005): `tags/<name>.md` marked `kore: tag` (or the older `lore: tag`).
-pub const TAGS_DIR: &str = "tags";
 
 /// One piece of a daily filename format: a date field or literal text.
 /// Names are moment's English defaults, as in the TS `DailyFormatPart`.

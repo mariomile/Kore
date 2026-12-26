@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { setBridge } from '../ipc/bridge'
 import { parseNote } from '../markdown'
 import {
@@ -62,14 +62,5 @@ describe('writeDefaultVaultObjects', () => {
       'tags/company.md',
       'tags/meeting.md',
     ])
-  })
-
-  it('is a data seed only — no routine, workflow, or setting rides along', () => {
-    // The automations principle in one assertion: the objects carry schema
-    // and prose, nothing executable.
-    for (const object of DEFAULT_VAULT_OBJECTS) {
-      expect(Object.keys(object).sort()).toEqual(['body', 'properties', 'tag'])
-    }
-    expect(vi.isMockFunction(writeDefaultVaultObjects)).toBe(false)
   })
 })

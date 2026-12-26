@@ -292,7 +292,7 @@ export {
   HIGHLIGHT_END,
   type HighlightSegment,
 } from './search'
-export { lineAt, lineSnippet, previewSnippet } from './snippet'
+export { previewSnippet } from './snippet'
 export {
   blockContextAt,
   blockContextLinesAt,
@@ -339,7 +339,6 @@ export {
   type CollectionSchemaField,
 } from './collection-schema'
 export {
-  listCollectionDefinitions,
   listReusableCollection,
   resolveCollectionDefinition,
   resolveCollectionNoteReference,

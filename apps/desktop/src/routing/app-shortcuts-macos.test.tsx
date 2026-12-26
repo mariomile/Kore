@@ -45,8 +45,7 @@ vi.mock('@/providers/graph-provider', () => ({
   }),
 }))
 vi.mock('@/providers/theme-provider', async (importOriginal) => ({
-  // Keep the real named exports (workspace-header imports
-  // isDarkResolvedTheme); only the hook is stubbed.
+  // Keep the real named exports; only the hook is stubbed.
   ...(await importOriginal<typeof import('@/providers/theme-provider')>()),
   useTheme: () => ({ theme: 'light', resolvedTheme: 'light', setTheme: vi.fn() }),
 }))

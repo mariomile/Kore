@@ -600,9 +600,9 @@ export function AgentRoutinesRunner(): null {
           (routine) => isCurrentGraph(routine) && routineIsDue(routine, now),
         )
         for (const routine of due) {
-          // Edit-mode agent runs are serialized app-wide (the chat holds the
-          // same lock) so concurrent runs can't cross-attribute ledgers. A
-          // failure retry replays the stored event context, if any.
+          // Runs are serialized app-wide so concurrent ones can't
+          // cross-attribute ledgers. A failure retry replays the stored
+          // event context, if any.
           await withAgentRunLock(() => runRoutine(routine, routine.retryContext ?? undefined))
         }
       } finally {

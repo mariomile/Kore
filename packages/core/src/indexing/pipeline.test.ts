@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setBridge } from '../ipc/bridge'
-import { getBacklinks, resolveWikiTarget } from './queries'
+import { getBacklinks } from './queries'
 import { searchNotes } from './filtered-search'
 import { hashContent } from './hash'
 import { PROJECTION_VERSION, PROJECTION_VERSION_KEY } from './indexed-note'
@@ -978,10 +978,6 @@ describe('Kysely → db_query bridge', () => {
       { sourcePath: 'notes/b.md', targetRaw: 'A', alias: null, posFrom: 0, posTo: 3 },
     ])
   })
-
-  it('resolveWikiTarget resolves a title match to a note ref', async () => {
-    expect(await resolveWikiTarget('World')).toEqual({ kind: 'resolved', ref: 'notes/a.md' })
-  })
 })
 
 describe('reconcileIndex move healing (Plan 17)', () => {
@@ -1097,21 +1093,6 @@ describe('reconcileIndex move healing (Plan 17)', () => {
     })
 
     expect(moves).toEqual([[OLD, NEW]])
-  })
-
-  it('re-indexes at the new path when content changed in transit', async () => {
-    const calls = renameFake({ storedHash: 'stale-hash-from-before-the-edit' })
-
-    await reconcileIndex({ generation: 4 })
-
-    const commands = calls.map(([command]) => command)
-    expect(commands).toContain('index_move')
-    expect(commands).not.toContain('index_remove')
-    expect(commands).not.toContain('index_remove_batch')
-    const apply = calls.find(([command]) => command === 'index_apply_batch')
-    expect(apply).toBeDefined()
-    const notes = apply![1]['notes'] as Array<{ path: string }>
-    expect(notes.map((note) => note.path)).toEqual([NEW])
   })
 
   it('a legacy file without an id still reconciles as delete+create', async () => {

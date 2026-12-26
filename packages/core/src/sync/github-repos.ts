@@ -75,14 +75,12 @@ export interface GithubRepo {
   /** Backups must default private; a public repo needs explicit confirmation. */
   isPrivate: boolean
   defaultBranch: string
-  htmlUrl: string
 }
 
 const repoResponseSchema = z.object({
   full_name: z.string(),
   private: z.boolean(),
   default_branch: z.string(),
-  html_url: z.string(),
 })
 
 function toRepo(parsed: z.infer<typeof repoResponseSchema>): GithubRepo {
@@ -90,7 +88,6 @@ function toRepo(parsed: z.infer<typeof repoResponseSchema>): GithubRepo {
     fullName: parsed.full_name,
     isPrivate: parsed.private,
     defaultBranch: parsed.default_branch,
-    htmlUrl: parsed.html_url,
   }
 }
 

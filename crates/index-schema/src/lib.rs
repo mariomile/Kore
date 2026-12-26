@@ -34,10 +34,6 @@ pub const LATEST_SCHEMA_VERSION: usize = 29;
 /// every native embedder.
 pub const EMBEDDING_DIMS: usize = 256;
 
-/// The `index_meta` key holding the TS-owned projection version (the rows'
-/// derivation version, distinct from the schema version above).
-pub const PROJECTION_VERSION_KEY: &str = "projection_version";
-
 #[cfg(feature = "vec")]
 mod schema {
     use std::ffi::{c_char, c_int};

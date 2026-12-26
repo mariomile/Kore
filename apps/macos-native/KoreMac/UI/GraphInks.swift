@@ -1,42 +1,43 @@
 import SwiftUI
 
 extension GraphColors {
-    func key(_ tag: String?) -> GraphKey { option(tag) == nil ? .others : .tag(tag ?? "") }
-
-    @MainActor func ink(_ tag: String?) -> Color { option(tag).map(MacTokens.optionDot) ?? MacTokens.textMuted }
+    @MainActor func ink(_ tag: String?) -> Color { .graph(option(tag)) }
 }
 
-/// One colour of the legend.
-enum GraphKey: Hashable {
-    case tag(String)
-    case others
+extension Color {
+    /// A colour of the Graph's legend; nil is everything else.
+    @MainActor static func graph(_ color: OptionColor?) -> Color { color.map(MacTokens.optionDot) ?? MacTokens.textMuted }
 }
 
-/// What the vault's map keeps in full: the notes with the typed words and the legend's picked colour.
-struct GraphFilter: Equatable {
-    var words = ""
-    var key: GraphKey?
-    var isOn: Bool { !words.isEmpty || key != nil }
+extension MapLens {
+    /// Its name on the page: a type's own, else the tag as it is written.
+    @MainActor func name(in store: VaultStore) -> String {
+        switch self {
+        case .tag(let tag?): store.types.first { $0.key == tag }?.name ?? "#" + tag
+        case .tag(nil): "Everything else"
+        case .folder(let folder?): folder.isEmpty ? "No folder" : VaultMap.folderName(folder)
+        case .folder(nil): "Other folders"
+        case .words(let words): words
+        case .unlinked: "Unlinked notes"
+        }
+    }
 }
 
-/// Each colour with its tag, in the map's bottom corner; a click keeps only
-/// its notes in full, another click brings back the rest.
+/// Each colour with what it stands for, in the map's bottom corner; a click
+/// keeps only its notes in full, another click brings back the rest.
 struct GraphLegend: View {
-    let colors: GraphColors
-    @Binding var picked: GraphKey?
+    let board: GraphBoard
+    @Environment(VaultStore.self) private var store
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(colors.entries) { entry in button(.tag(entry.tag), MacTokens.optionDot(entry.color), "#" + entry.tag) }
-            button(.others, MacTokens.textMuted, "Everything else")
+        ChipFlow(spacing: 2) {
+            ForEach(board.palette?.entries ?? []) { entry in
+                GraphLegendButton(label: entry.lens.name(in: store), color: .graph(entry.color), isPicked: board.lens == entry.lens) { board.toggle(entry.lens) }
+            }
         }
         .font(MacTokens.meta)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("graph.legend")
-    }
-
-    private func button(_ key: GraphKey, _ color: Color, _ label: String) -> some View {
-        GraphLegendButton(label: label, color: color, isPicked: picked == key) { picked = picked == key ? nil : key }
     }
 }
 

@@ -12,9 +12,9 @@ struct NearGraphPage: View {
     @Environment(\.pageVisibility) private var visibility
     @Environment(\.paneID) private var pane
     /// 2 for the notes linked with those on the map.
-    @AppStorage("kore.mac.localGraph.depth") private var depth = 1
-    @AppStorage("kore.mac.localGraph.tags") private var tags = false
-    @AppStorage("kore.mac.graphDaily") private var daily = false
+    @AppStorage(GraphPrefs.depth) private var depth = 1
+    @AppStorage(GraphPrefs.tags) private var tags = false
+    @AppStorage(GraphPrefs.daily) private var daily = false
     @AppStorage(SemanticPrefs.key) private var semantic = true
     @State private var model = NearGraphModel()
     @State private var colors = GraphColors()
@@ -120,118 +120,26 @@ private struct NearGraphHeader: View {
     let walk: (String) -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @Environment(\.pageVisibility) private var visibility
     @Environment(\.paneID) private var pane
-    @State private var isFinding = false
 
     var body: some View {
-        HStack(spacing: MacTokens.space2) {
-            GraphCrumb { session.go(.graph, in: pane) }
-            // A split pane's bar has the name already.
-            if !visibility.split {
-                KoreIcon(name: "ChevronRight", size: 12).foregroundStyle(MacTokens.textMuted)
-                Text(model.near?.center.note.displayTitle ?? NoteNaming.stem(path))
-                    .font(MacTokens.headline).foregroundStyle(MacTokens.text)
-                    .lineLimit(1).truncationMode(.middle)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            if let near = model.near {
-                Text(count(near)).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().lineLimit(1).layoutPriority(-1)
-            }
-            Spacer(minLength: MacTokens.space2)
-            GoToNoteButton { isFinding = true }
-                .popover(isPresented: $isFinding, arrowEdge: .bottom) {
-                    ChoicePicker(prompt: "Go to a note", empty: "No note with that name.",
-                                 rows: { query in PickerChoice.notes(query, limit: RelationPicker.shown, in: store, without: [path]) { walk($0.path) } },
-                                 close: { isFinding = false })
-                }
-            GraphOptionsButton(isNear: true)
-        }
-        .padding(.leading, NotesTable.inset)
-        .padding(.trailing, visibility.split ? MacTokens.space4 : PaneCorner.room)
-        .frame(height: visibility.split ? MacTokens.titleBar : MacTokens.pageBar)
+        GraphHeader(steps: steps, title: model.near?.center.note.displayTitle ?? NoteNaming.stem(path), count: model.near.map(count),
+                    search: .init(prompt: "Go to a note", empty: "No note with that name.",
+                                  rows: { query in PickerChoice.notes(query, limit: RelationPicker.shown, in: store, without: [path]) { walk($0.path) } }),
+                    isNear: true)
+    }
+
+    /// The whole vault, and in it the note's group once the vault's map is known.
+    private var steps: [GraphHeader.Step] {
+        let whole = GraphHeader.Step(title: "Whole vault") { session.go(.graph, in: pane) }
+        guard let group = session.vaultMaps.group(of: path, in: store) else { return [whole] }
+        return [whole, GraphHeader.Step(title: group.name) { session.go(.graphPart(group.part), in: pane) }]
     }
 
     private func count(_ near: Nearby) -> String {
         let count = ContextSources.count(near.count)
         guard let steps = model.steps else { return count }
         return count + ", \(steps.shown.formatted()) more at two steps" + (steps.left > 0 ? ", \(steps.left.formatted()) not shown" : "")
-    }
-}
-
-/// The way back to the map of everything.
-private struct GraphCrumb: View {
-    let action: () -> Void
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Text("Whole vault").font(MacTokens.row)
-                .foregroundStyle(isHovering ? MacTokens.text : MacTokens.textSecondary)
-                .fixedSize()
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.korePlain)
-        .onPointer { isHovering = $0 }
-        .accessibilityIdentifier("graph.whole")
-    }
-}
-
-/// Looks like the field the vault's map has in the same place.
-private struct GoToNoteButton: View {
-    let action: () -> Void
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: MacTokens.space1) {
-                KoreIcon(name: "Search", size: 14)
-                Text("Go to a note").font(MacTokens.control)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(MacTokens.textMuted)
-            .padding(.horizontal, MacTokens.space3)
-            .frame(minWidth: 120, idealWidth: 176, maxWidth: 176)
-            .frame(height: MacTokens.rowSingle)
-            .background(Capsule().fill(isHovering ? MacTokens.surfaceActive : MacTokens.surfaceHover).toneFade(isHovering))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.korePlain)
-        .onPointer { isHovering = $0 }
-        .accessibilityIdentifier("graph.goto")
-    }
-}
-
-/// What a map of the Graph shows, behind one button on both.
-struct GraphOptionsButton: View {
-    /// The map around a note has steps and tags too.
-    let isNear: Bool
-    @AppStorage("kore.mac.localGraph.depth") private var depth = 1
-    @AppStorage("kore.mac.localGraph.tags") private var tags = false
-    @AppStorage("kore.mac.graphDaily") private var daily = false
-    @State private var isOpen = false
-
-    var body: some View {
-        StripButton(icon: "Sliders", help: "View options") { isOpen.toggle() }
-            .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: MacTokens.space3) {
-                    if isNear {
-                        row("Two steps", Binding { depth > 1 } set: { depth = $0 ? 2 : 1 })
-                        row("Tags", $tags)
-                    }
-                    row("Daily notes", $daily)
-                }
-                .popoverCard(width: 200)
-            }
-            .accessibilityIdentifier("graph.options")
-    }
-
-    private func row(_ title: String, _ isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            Text(title).font(MacTokens.control).foregroundStyle(MacTokens.text).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .toggleStyle(.kore)
-        .controlSize(.mini)
     }
 }
 

@@ -39,7 +39,7 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         quickOpen(app, "Iframe flow")
 
-        let show = app.buttons["Show"].firstMatch, page = app.staticTexts["Example Domain"].firstMatch
+        let show = app.buttons["Show"].firstMatch, page = framedText(app)
         XCTAssertTrue(show.waitForExistence(timeout: 20), "the iframe is a row with Show")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Show'")).count, 1, "one that is not https stays text")
         XCTAssertTrue(app.staticTexts["Harbour map"].exists, "under the name the frame gives itself")
@@ -61,18 +61,32 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue((app.textViews.firstMatch.value as? String ?? "").contains("<iframe src=\"https://example.com/\" title=\"Harbour map\""), "the tag is the note's own text")
     }
 
-    // TEMPORARY: which pages paint, and in which frame.
-    func testZDiagnoseFrames() {
+    // TEMPORARY: what keeps the framed page from painting.
+    func testZDiagnoseA() { variants(0...2) }
+    func testZDiagnoseB() { variants(3...5) }
+    func testZDiagnoseC() { variants(6...8) }
+    private func variants(_ range: ClosedRange<Int>) {
+        for variant in range {
+            let app = launch(["-kore.diag.frame", "\(variant)"])
+            _ = app.textViews.firstMatch.waitForExistence(timeout: 30)
+            quickOpen(app, "Iframe flow")
+            let show = app.buttons["Show"].firstMatch
+            guard show.waitForExistence(timeout: 20) else { continue }
+            show.click()
+            sleep(10)
+            screenShot("diag-variant-\(variant)")
+        }
+    }
+    func testZDiagnoseFences() {
         let app = launch()
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30))
-        for name in ["Diag tag kore", "Diag tag example", "Diag fence example", "Diag fence sandbox kore"] {
+        _ = app.textViews.firstMatch.waitForExistence(timeout: 30)
+        for name in ["Diag tag kore", "Diag fence example", "Diag fence sandbox kore"] {
             quickOpen(app, name)
             let show = app.buttons["Show"].firstMatch
-            guard show.waitForExistence(timeout: 20) else { print("DIAG \(name): no Show"); continue }
+            guard show.waitForExistence(timeout: 20) else { continue }
             show.click()
-            sleep(12)
-            print("DIAG \(name): inks \(inks(in: app.webViews.firstMatch)) frame \(app.webViews.firstMatch.frame)")
-            shot(app, name.lowercased().replacingOccurrences(of: " ", with: "-"))
+            sleep(10)
+            screenShot(name.lowercased().replacingOccurrences(of: " ", with: "-"))
         }
     }
 
@@ -106,9 +120,14 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         sleep(1)
         shot(app, "iframe-row-dark")
         show.click()
-        XCTAssertTrue(app.staticTexts["Example Domain"].firstMatch.waitForExistence(timeout: 30), "the page is drawn")
+        XCTAssertTrue(framedText(app).waitForExistence(timeout: 30), "the page is drawn")
         sleep(1)
         shot(app, "iframe-shown-dark")
+    }
+
+    /// The words example.com opens with.
+    private func framedText(_ app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'This domain is for'")).firstMatch
     }
 
     /// The whole screen as the display shows it. Until 0.2.45 every web

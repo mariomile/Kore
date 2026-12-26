@@ -32,11 +32,13 @@ extension FoldPlace {
     ///   - moved: how far down the page the text below the section went.
     ///   - page: the text view, and in it the section's new `edge`.
     ///   - fixed: the pieces of the page that stay where they are.
+    ///   - leaving: a picture of lines on their way out, taken as they stood:
+    ///     it has this fold's movement alone.
     ///   - still: Reduce Motion. The text is in its place at once, and the
     ///     rows that go fade behind the mask.
     ///   - done: once everything is at rest.
     func run(_ moved: CGFloat, on page: FoldView, below edge: CGFloat, section: FoldView, fixed: [FoldView?],
-             still: Bool, done: @escaping @MainActor () -> Void = {}) {
+             leaving: FoldView? = nil, still: Bool, done: @escaping @MainActor () -> Void = {}) {
         guard let root = page.drawn, let shown = section.drawn else { return }
         let mask = shown.mask ?? CALayer()
         // Tall enough to cover the section's top wherever the edge is, wide
@@ -54,9 +56,10 @@ extension FoldPlace {
             let spring = KoreTokensGen.Motion.smooth
             // Layers may count upwards on the Mac: down the page is theirs to say.
             let back = page.toLayer(CGRect(x: 0, y: -moved, width: 0, height: 0)).minY - page.toLayer(.zero).minY
-            let staying = fixed.compactMap { $0?.drawn }
-            for piece in Self.pieces(of: root, below: edge, on: page, staying: staying) { piece.settle("position.y", from: back, spring) }
             settled = mask.settle("position.y", from: back, spring)
+            leaving?.drawn?.settle("position.y", from: back, spring)
+            let staying = (fixed + [leaving]).compactMap { $0?.drawn }
+            for piece in Self.pieces(of: root, below: edge, on: page, staying: staying) { piece.settle(with: mask) }
         }
         turn += 1
         let last = turn
@@ -110,6 +113,14 @@ extension CALayer {
         move.duration = move.settlingDuration
         add(move, forKey: Self.settleKey + UUID().uuidString)
         return move.duration
+    }
+
+    /// Moves as `lead` does: takes the springs of its that this layer lacks.
+    /// One made while the others were on their way joins them where they are.
+    func settle(with lead: CALayer) {
+        for key in lead.settleKeys where animation(forKey: key) == nil {
+            if let move = lead.animation(forKey: key) { add(move, forKey: key) }
+        }
     }
 
     private static let settleKey = "kore.settle."

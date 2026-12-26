@@ -881,7 +881,10 @@ final class NoteTextView: HistoryTextView {
             if let row = fragment as? MarkerFragment, let cells = row.card?.cells, let corner = row.cellsOrigin {
                 // A table's row drawn in cells: their words, not its folded line.
                 let boxes = cells.letterRects(of: NSRange(location: 0, length: range.length)).map { $0.offsetBy(dx: origin.x + corner.x, dy: origin.y + corner.y) }
-                if let first = boxes.first, let last = boxes.last { found = (boxes.dropFirst().reduce(first) { $0.union($1) }, first.midY, last.midY, last.maxX) }
+                // A row with no words still has its room: a table can start with an empty header.
+                let room = CGRect(x: origin.x + corner.x, y: origin.y + corner.y, width: 0, height: cells.height)
+                let first = boxes.first ?? room, last = boxes.last ?? room
+                found = (boxes.dropFirst().reduce(first) { $0.union($1) }, first.midY, last.midY, last.maxX)
                 return false
             }
             let rows = fragment.ownLines

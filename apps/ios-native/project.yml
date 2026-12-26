@@ -326,8 +326,6 @@ targets:
             BlockMoveLinks.swift,
             TaskMove.swift,
             TagLineConversion.swift,
-            # The sheet's own ShareLook, in ShareChoices.swift.
-            ShareLook.swift,
             ShareTargetList.swift,
             FolderTree.swift,
           ]

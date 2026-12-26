@@ -12,6 +12,8 @@ struct VaultTools: Sendable {
     let vault: Vault
     /// True only for the on-device model.
     let allowPrivate: Bool
+    /// Set where the person can be shown a page: the chat.
+    var pages: PageTools? = nil
 
     struct Output: Sendable {
         let text: String
@@ -53,6 +55,31 @@ struct VaultTools: Sendable {
     static func int(_ d: String) -> [String: Any] { ["type": "integer", "description": d] }
 
     // MARK: Dispatch
+
+    /// Runs the tool a model called, tells the chat what it did, and returns
+    /// what the model reads: a bad input or a failing tool goes back to it as
+    /// words, so that it can put it right.
+    func answer(_ name: String, input: [String: Any], _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async -> (text: String, isError: Bool) {
+        out.yield(.began(name, input: input))
+        defer { out.yield(.ended) }
+        let work = Task.detached(priority: .userInitiated) { () -> Result<Output, Error> in
+            do {
+                if let pages, PageTools.names.contains(name) { return .success(try await pages.run(name, input: input)) }
+                return .success(try run(name, input: input))
+            } catch { return .failure(error) }
+        }
+        // Stop reaches it too: a page still on trial is not kept.
+        let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        switch result {
+        case .success(let output):
+            out.report(output)
+            return (output.text, false)
+        case .failure(let error):
+            // A page sent back for a fix is still being made.
+            if !(error is PageTools.Unfit) { out.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true))) }
+            return (error.localizedDescription, true)
+        }
+    }
 
     enum ToolError: LocalizedError {
         case badInput(String), notFound(String), privateNote(String), unknown(String), noMatch(String)
@@ -146,8 +173,9 @@ struct VaultTools: Sendable {
                       activity: ToolActivity(tool: "list_daily_notes", summary: days == 1 ? "Read today's note" : "Read the last \(days) daily notes", paths: paths))
     }
 
-    /// The tools that answer from many notes without saying which.
-    static let unnamedSources: Set<String> = ["list_tags"]
+    /// The tools that answer from many notes without saying which: a page
+    /// tells the model what it shows.
+    static let unnamedSources = PageTools.writes.union(["list_tags"])
 
     func tags() -> Output {
         // A cloud model must not learn tags that live only in private notes.
@@ -216,7 +244,7 @@ struct VaultTools: Sendable {
         }
         _ = try writable(task.notePath)
         let before = try? vault.read(task.notePath)
-        _ = try vault.toggleTask(task, onlyComplete: true)
+        _ = try vault.toggleTask(task, to: true)
         return Output(text: "Ticked \"\(task.shownText)\" in \(task.notePath).", activity: ToolActivity(tool: "complete_task", summary: "Ticked \u{201C}\(task.shownText)\u{201D}", paths: [task.notePath], changes: [change(task.notePath, before: before)]), wrote: [task.notePath])
     }
 

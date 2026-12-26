@@ -102,19 +102,7 @@ private enum Loop {
     /// A reply already stopped starts no other tool.
     static func run(_ name: String, input: [String: Any], tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws -> String {
         try Task.checkCancellation()
-        out.yield(.began(name, input: input))
-        defer { out.yield(.ended) }
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultTools.Output, Error> in
-            Result { try tools.run(name, input: input) }
-        }.value
-        switch result {
-        case .success(let output):
-            out.report(output)
-            return output.text
-        case .failure(let error):
-            out.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))
-            return error.localizedDescription
-        }
+        return await tools.answer(name, input: input, out).text
     }
 
     static func stream(_ build: @escaping @Sendable (AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws -> Void) -> AsyncThrowingStream<ChatEvent, Error> {
@@ -202,7 +190,10 @@ struct ChatCompletionsEngine: ChatEngine {
                 var entry = calls[index] ?? Call()
                 if let id = call["id"] as? String { entry.id = id }
                 if let function = call["function"] as? [String: Any] {
-                    if let name = function["name"] as? String { entry.name += name }
+                    if let name = function["name"] as? String, !name.isEmpty {
+                        entry.name += name
+                        out.yield(.calling(entry.name))
+                    }
                     if let arguments = function["arguments"] as? String { entry.arguments += arguments }
                 }
                 calls[index] = entry

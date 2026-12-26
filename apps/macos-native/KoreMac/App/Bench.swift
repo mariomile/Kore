@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 
 /// Speed against Tauri: `-KoreBench <file.json>` runs the scenarios of
 /// Tauri's performance gate (apps/desktop/e2e/perf-gate.mjs) on the same
@@ -74,6 +75,7 @@ struct Bench {
     }
 
     private mutating func run() async {
+        if UserDefaults.standard.bool(forKey: "KoreBenchPages") { await pages(); return }
         // `-KoreBenchFocus YES`: only the key actions and the media note
         // (backlinks), for ci/ab-compare.mjs's runs of two builds side by side.
         // `-KoreBenchFocus store`: only the saves, the searches and a sync.
@@ -157,6 +159,72 @@ struct Bench {
         await profileActions()
         await profileBack()
         await profileSettingsClose()
+    }
+
+    /// The same few actions in a vault with live pages and without
+    /// (`-KoreBenchPages YES`, ci/page-gate.mjs compares the two): a page
+    /// costs nothing until it is open. Then one open: how soon it shows, and
+    /// the keys of a note it reads, typed beside it.
+    private mutating func pages() async {
+        let files = Self.markdown(in: store.vault.root)
+        let plain = files.filter { $0.path.hasPrefix("Notes/") }.sorted { $0.size > $1.size }.prefix(5).map(\.path)
+        guard let long = plain.first, let away = plain.last, let day = files.map(\.path).filter({ $0.hasPrefix("daily/") }).max() else { return }
+        for _ in 0..<2 {
+            var tabs: [(MacTab.ID, String)] = []
+            for path in plain {
+                record("noteOpen", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })
+                tabs.append((session.tabs[session.active].id, path))
+                await settle()
+            }
+            for (id, path) in tabs.reversed() {
+                record("tabSwitch", await timeToShow(snippet(of: path)) { session.select(id) })
+                await settle()
+            }
+            for (id, _) in tabs { session.close(id) }
+        }
+        await typing(long, keystroke: "keystroke", save: "saveBlock")
+        await typing(day, keystroke: "dayKeystroke", save: "daySaveBlock")
+        // What a page is measured against: a note in its place.
+        session.newTab(.note(away)); await settle()
+        await besides("Note", day, plain)
+
+        let page = "Pages/People 1.html"
+        guard let html = try? String(contentsOf: store.vault.url(for: page), encoding: .utf8), case .live(let manifest) = LivePageFile(html: html) else { return }
+        LivePageMemory(page: page, vault: store.vaultID).allow(manifest.reads)
+        session.newTab(.note(away)); await settle()
+        for _ in 0..<4 {
+            session.go(.note(away)); await settle()
+            let t0 = CACurrentMediaTime()
+            let (_, turn, _) = await measured({ session.go(.file(page)) }, panel: false)
+            record("pageTurn", turn)
+            while await !showsPage(), CACurrentMediaTime() - t0 < 20 { try? await Task.sleep(for: .milliseconds(5)) }
+            print("[kore-bench] page drawn by \(Int((CACurrentMediaTime() - t0) * 1000)) ms")
+            await settle()
+        }
+        await besides("Page", day, plain)
+        let shows = await showsPage()
+        print("[kore-bench] page still beside: \(shows), window seen: \(window.occlusionState.contains(.visible))")
+    }
+
+    /// With `kind` in front: today beside it, typed in, then back and forth
+    /// over that split: a note opens in a new tab, the split comes back.
+    private mutating func besides(_ kind: String, _ day: String, _ notes: [String]) async {
+        session.split(.right, route: .note(day)); await settle()
+        await typing(day, keystroke: "keystrokeBeside\(kind)", save: "saveBlockBeside\(kind)")
+        let split = session.tabs[session.active].id
+        for path in notes {
+            record("noteOpenFrom\(kind)", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })
+            let opened = session.tabs[session.active].id
+            await settle()
+            record("tabSwitchTo\(kind)", await timeToShow(snippet(of: day)) { session.select(split) })
+            await settle()
+            session.close(opened)
+        }
+    }
+
+    private func showsPage() async -> Bool {
+        guard let view = Self.all(WKWebView.self, in: window.contentView).first(where: { Self.shown($0) }) else { return false }
+        return ((try? await view.evaluateJavaScript("document.querySelectorAll('.person').length")) as? Int ?? 0) > 0
     }
 
     /// Where the main thread's time goes in the slowest key actions, each

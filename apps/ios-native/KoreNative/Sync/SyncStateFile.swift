@@ -23,6 +23,25 @@ enum SyncStateFile {
     }
 }
 
+/// A file's date, which each sync engine keeps with what the file held to
+/// skip, next time, a file nobody wrote since.
+enum FileDate {
+    /// Disks count in steps, up to two seconds long (FAT).
+    static let step: TimeInterval = 2
+
+    /// The date to keep, asked for before the file is read. 0, no date, while
+    /// it is so fresh that a later write could get the same one: the next
+    /// sync reads the file once more.
+    static func kept(_ modified: Date, now: Date = Date()) -> Int64 {
+        abs(modified.timeIntervalSince(now)) <= step ? 0 : ms(modified)
+    }
+
+    /// Whether the file still has the date that was `kept`.
+    static func isKept(_ kept: Int64?, _ modified: Date) -> Bool { kept != 0 && kept == ms(modified) }
+
+    private static func ms(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
+}
+
 /// A flag file a sync engine keeps beside its record (outgoing deletions
 /// held until the user's yes). The safe answer wins when the disk can't
 /// follow: a hold that could not be written still holds in memory, and one

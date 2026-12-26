@@ -10,18 +10,19 @@ final class NoteKeysEditorTests: XCTestCase {
         defer { harness.tearDown() }
         var unreachable: [String] = []
         for row in NoteKeyCase.all {
-            let (text, selection) = NoteKeyCase.parse(row.start)
+            // The page shows a Windows file's `\r\n` as `\n`, and writes it back at the save.
+            let shown = { (marked: String) in marked.replacingOccurrences(of: "\r\n", with: "\n") }
+            let (text, selection) = NoteKeyCase.parse(shown(row.start))
             try harness.open(text)
             harness.select(selection)
             // A caret never rests in a mark the page hides.
             guard harness.text == text, harness.view.selectedRange == selection else { unreachable.append(row.id); continue }
             for key in row.keys { press(key, in: harness) }
             let left = NoteKeyCase.mark(harness.text, harness.view.selectedRange)
-            XCTAssertEqual(left, row.expect, "\(row.id): \(row.start.debugDescription) gave \(left.debugDescription)")
+            XCTAssertEqual(left, shown(row.expect), "\(row.id): \(row.start.debugDescription) gave \(left.debugDescription)")
         }
-        // An empty note opens with its first line for the caret, and a Windows
-        // file's line ends never reach the editor.
-        XCTAssertEqual(unreachable, NoteKeyCase.all.filter { $0.start == "‸" || $0.start.contains("\r\n") }.map(\.id), "rows the editor never pressed a key in")
+        // An empty note opens with its first line for the caret.
+        XCTAssertEqual(unreachable, NoteKeyCase.all.filter { $0.start == "‸" }.map(\.id), "rows the editor never pressed a key in")
     }
 
     /// One Undo takes back what Numbered list and Indent wrote, all of it.

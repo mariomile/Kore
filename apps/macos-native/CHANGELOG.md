@@ -9,7 +9,7 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.56 (2026-12-26)
+## 0.2.57 (2026-12-26)
 
 > Wide tables keep their columns
 
@@ -19,6 +19,21 @@ the app.
 ### Fixed
 - **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
 - Rename and the other small windows that ask for words always have the keyboard as they open.
+- The rows of a table stay where they are while you edit one of them.
+- The graph has its tags' colours when it is the page Kore opens on.
+
+## 0.2.56 (2026-12-26)
+
+> The caret stands between two letters, and the arrows move it
+
+### Faster
+- A note that many others link to types and scrolls about twice as fast.
+
+### Fixed
+- The right arrow moves the caret on from before the first letter of a list, a task, a quote or a heading.
+- The caret stands before a letter, no longer over its edge.
+- The menu of notes and tags opens only as you type, never when the caret passes over a link.
+- Kore's icon fills its place in the Dock, with no light frame around it.
 
 ## 0.2.55 (2026-12-25)
 

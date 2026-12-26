@@ -713,17 +713,14 @@ final class MacNoteTextView: NSTextView {
     private var readingPending = false
     private var lastReading: Int?
 
-    /// Once a frame at most: the character at the view's top third.
+    /// Once a frame at most: the paragraph at the view's top third.
     private func readingSoon() {
         guard onReadingOffset != nil, !embedded, !readingPending else { return }
         readingPending = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.readingPending = false
-            let visible = self.visibleRect
-            guard visible.height > 0 else { return }
-            let offset = self.characterIndexForInsertion(at: NSPoint(x: visible.midX, y: visible.minY + visible.height / 3))
-            guard offset != self.lastReading else { return }
+            guard let offset = self.readingOffset, offset != self.lastReading else { return }
             self.lastReading = offset
             self.onReadingOffset?(offset)
         }
@@ -883,7 +880,7 @@ final class MacNoteTextView: NSTextView {
             opensWithTitle = title != nil
             onTitle?(title != nil)
         }
-        let height = zoomBar == nil && title != nil ? accessory.fittingSize.height : 0
+        let height = zoomBar == nil && title != nil ? accessory.sectionHeight : 0
         accessory.isHidden = height < 1
         let gap = height < 1 ? 0 : height + MacTokens.space4
         if gap != titleGapAsked {
@@ -1162,7 +1159,7 @@ final class MacNoteTextView: NSTextView {
         let textHeight = laidOutTextHeight()
         columnTextHeight = textHeight
         headerHeight = (zoomBar ?? header).map { h -> CGFloat in
-            h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
+            h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.sectionHeight)
             return h.frame.height + MacTokens.space6
         } ?? MacTokens.space6
         openingRoom = textStorage?.openingRoom ?? 0
@@ -1174,7 +1171,7 @@ final class MacNoteTextView: NSTextView {
             titleAccessory?.frame = NSRect(x: side, y: (headerHeight + titlePanel.top).rounded(), width: width, height: titlePanel.height)
         }
         footerHeight = footer.map { f -> CGFloat in
-            let height = f.fittingSize.height
+            let height = f.sectionHeight
             // Hang the footer from the end of the text, never from the view's
             // bottom: opening it grows it downwards, and the view follows.
             f.frame = NSRect(x: side, y: (headerHeight + textHeight + overhang + MacTokens.space6).rounded(), width: width, height: height)
@@ -1843,8 +1840,7 @@ final class MacNoteTextView: NSTextView {
         let up = selector == #selector(moveUp(_:)), isVertical = up || selector == #selector(moveDown(_:))
         let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
         arrowColumn = nil
-        let isStep = ["moveLeft:", "moveRight:", "moveBackward:", "moveForward:"].contains(name) || name.hasPrefix("moveWord")
-        arrow = name.hasPrefix("move") ? Arrow(column: column, isStep: isStep) : nil
+        arrow = name.hasPrefix("move") ? Arrow(column: column) : nil
         defer { arrow = nil }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
@@ -1852,10 +1848,9 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// A key that moves the caret is being carried out: up and down keep
-    /// `column`, a step goes a letter or a word along the text.
+    /// `column`.
     struct Arrow {
         let column: CGFloat?
-        let isStep: Bool
     }
     private(set) var arrow: Arrow?
 

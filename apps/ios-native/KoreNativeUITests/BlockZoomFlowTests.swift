@@ -12,6 +12,8 @@ final class BlockZoomFlowTests: XCTestCase {
     /// Where the dots of a bullet and of one nested in it are drawn, text at
     /// size 17: the middle of the marker's column.
     private let dots: [CGFloat] = [29, 55]
+    /// Under the day's title: a letter of "Saturday" passes for a dot.
+    private let textTop: CGFloat = 240
 
     /// Sixty topics with what is under them.
     private static let day = (1...60).map { n in
@@ -76,7 +78,7 @@ final class BlockZoomFlowTests: XCTestCase {
 
     func testAHoldOnABlockLongerThanTheScreenOffersZoom() throws {
         try launch("- One long point\n" + (1...60).map { "  - Line \($0) under it\n" }.joined() + "- Another point\n")
-        let y = try XCTUnwrap(page("hold-before").dot(x: dots[0], from: 120, to: 600), "the long point's bullet")
+        let y = try XCTUnwrap(page("hold-before").dot(x: dots[0], from: textTop, to: 600), "the long point's bullet")
         pt(120, y).press(forDuration: 1)
         let zoom = app.buttons["block-menu-Zoom"].firstMatch
         XCTAssertTrue(zoom.waitForExistence(timeout: 3), "a hold on a block that runs below the screen brings its menu")
@@ -85,7 +87,7 @@ final class BlockZoomFlowTests: XCTestCase {
         zoom.tap()
         p(1.2)
         XCTAssertTrue(crumb.waitForExistence(timeout: 3), "Zoom opens it")
-        XCTAssertNotNil(page("hold").dot(x: dots[1], from: 160, to: 400), "with its lines")
+        XCTAssertNotNil(page("hold").dot(x: dots[1], from: textTop, to: 400), "with its lines")
     }
 
     func testMoreUnderASelectedBlockOffersZoom() throws {
@@ -109,12 +111,12 @@ final class BlockZoomFlowTests: XCTestCase {
     func testAFoldedBulletOpensWithItsLines() throws {
         try launch("+ A folded point\n  - The line under it\n- Another point\n")
         let before = page("folded-before")
-        let y = try XCTUnwrap(before.dot(x: dots[0], from: 120, to: 600), "the folded point's dot")
+        let y = try XCTUnwrap(before.dot(x: dots[0], from: textTop, to: 600), "the folded point's dot")
         XCTAssertNil(before.dot(x: dots[1], from: y, to: y + 80), "its line is folded away")
         pt(dots[0], y).tap()
         p(1)
         XCTAssertTrue(crumb.waitForExistence(timeout: 3), "a tap on its dot opens it")
-        XCTAssertNotNil(page("folded").dot(x: dots[1], from: 120, to: 400), "its page shows the line under it")
+        XCTAssertNotNil(page("folded").dot(x: dots[1], from: textTop, to: 400), "its page shows the line under it")
     }
 
     // MARK: Steps

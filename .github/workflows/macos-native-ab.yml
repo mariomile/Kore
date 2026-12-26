@@ -16,7 +16,7 @@ on:
         description: Runs per build (alternated)
         default: '4'
       focus:
-        description: YES times the key actions and the media note, store the saves, searches and a sync
+        description: YES times the key actions and the media note, store the saves, searches and a sync, hub a note with 150 backlinks
         default: 'YES'
 
 concurrency:

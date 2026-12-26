@@ -222,6 +222,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The columns of the table styled last, kept from one pass to the next:
     /// a long table fills in over many, and each would measure all of it.
     private var tables = EditorSyntax.TableLayout()
+    /// The room of the wrapped table rows being styled, as they were before.
+    private var rowRooms: [Int: TableRowRoom] = [:]
     private var letters = MarkdownStyler.letterWidths()
     private static func letterWidths() -> LetterWidths {
         LetterWidths(regular: Tokens.prose(Tokens.bodySize), heavy: Tokens.prose(Tokens.bodySize, .semibold), tracking: Tokens.trackingSnug * Tokens.bodySize)
@@ -532,7 +534,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             var range = lines
             if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
             // An edit that ends in a newline leaves the rest of its line on the next one.
-            range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(editedRange), length: 0)))
+            // Not a key in a table's row, which TextKit can report as the whole row.
+            if tableChange != .words { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(editedRange), length: 0))) }
             if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
             if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
             if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }
@@ -841,6 +844,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // The text holds still for the pass: lazy list walks are shared.
         walks = LazyWalks()
         defer { walks = nil }
+        rowRooms = TableRowRoom.kept(in: range, of: storage, key: .koreCard, column: contentWidth, textSize: Tokens.bodySize) { ($0 as? CardPart)?.room }
         Self.timed("base") { storage.setAttributes(baseAttributes, range: range) }
         pending.remove(integersIn: range.location..<NSMaxRange(range))
         Self.timed("styled") { onStyled?(range) }
@@ -1119,7 +1123,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         if table.row == 0 { s.addAttribute(.font, value: Tokens.prose(Tokens.bodySize, .semibold), range: content) }
         styleInline(s, lineText, content, active: active)
         let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(NSRange(location: $0, length: 1))) } }
-        guard !active else { muted(); return }
+        guard !active else { muted(); keepRoom(s, content, line, table, style: p); return }
 
         guard !table.edges.isEmpty else { muted(); return }
         if table.wraps { wrapCells(s, text, content, line, table, cells); return }
@@ -1143,6 +1147,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
             s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
         }
+    }
+
+    /// The caret's row in a table that wraps is no lower than its cells were:
+    /// the rows under it stay where they are. Not with a picture in it, which
+    /// has its own room.
+    private func keepRoom(_ s: NSTextStorage, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, style p: NSMutableParagraphStyle) {
+        guard let room = rowRooms[line.location], table.wraps || table.edges.isEmpty,
+              s.attribute(.koreImages, at: line.location, effectiveRange: nil) == nil else { return }
+        let markdown = NSMutableAttributedString(attributedString: s.attributedSubstring(from: content))
+        markdown.removeAttribute(.koreCard, range: NSRange(location: 0, length: markdown.length))
+        let spare = TableCells.spare(in: room, under: markdown, style: p)
+        p.paragraphSpacing = table.below + spare
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: table.row == 0, last: table.last, grid: true, room: room, spare: spare), range: line)
     }
 
     /// A row whose words wrap inside their columns: each cell taken as it is
@@ -1175,7 +1193,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttribute(.koreImages, value: EmbedImages(blocks, inline: [], indent: Tokens.space3), range: line)
         }
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.koreCard, value: CardPart(first: table.row == 0, last: table.last, grid: true, columns: table.edges, cells: row), range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: table.row == 0, last: table.last, grid: true, columns: table.edges, cells: row,
+                                                    room: TableRowRoom(height: row.height, column: contentWidth, textSize: Tokens.bodySize)), range: line)
     }
 
     /// What a mention's pill adds to its words: the site's icon and the ends.
@@ -2364,6 +2383,10 @@ final class CardPart: NSObject {
     let columns: [CGFloat]
     /// A table row's cells, drawn above its folded line when they wrap.
     let cells: TableCells?
+    /// The room those cells take, or took before the caret came to the row.
+    let room: TableRowRoom?
+    /// What the row's Markdown leaves empty of that room.
+    let spare: CGFloat
     /// How far in from the text column's left edge the card starts.
     let inset: CGFloat
     /// The room above the card's first line that stays outside the card.
@@ -2373,7 +2396,7 @@ final class CardPart: NSObject {
     /// A card with a ground of its own, not a table's grid.
     var filled: Bool { !grid }
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], cells: TableCells? = nil, inset: CGFloat = 0, marginAbove: CGFloat = 0, dimmed: Bool = false) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], cells: TableCells? = nil, room: TableRowRoom? = nil, spare: CGFloat = 0, inset: CGFloat = 0, marginAbove: CGFloat = 0, dimmed: Bool = false) {
         self.first = first
         self.last = last
         self.tone = tone
@@ -2382,6 +2405,8 @@ final class CardPart: NSObject {
         self.grid = grid
         self.columns = columns
         self.cells = cells
+        self.room = room
+        self.spare = spare
         self.inset = inset
         self.marginAbove = marginAbove
         self.dimmed = dimmed
@@ -2856,7 +2881,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         // frame, or no room at all after it with no final newline: a card
         // ends its padding under its last line either way.
         guard card.last, let line = ownLines.last else { return layoutFragmentFrame.height }
-        if card.grid { return line.typographicBounds.maxY + Tokens.space3 + Tokens.space2 }
+        if card.grid { return line.typographicBounds.maxY + card.spare + Tokens.space3 + Tokens.space2 }
         return line.typographicBounds.maxY + (card.tone == nil ? Tokens.space4 : MarkdownStyler.blockMargin)
     }
 

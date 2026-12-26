@@ -77,7 +77,9 @@ struct Bench {
         // `-KoreBenchFocus YES`: only the key actions and the media note
         // (backlinks), for ci/ab-compare.mjs's runs of two builds side by side.
         // `-KoreBenchFocus store`: only the saves, the searches and a sync.
-        if UserDefaults.standard.string(forKey: "KoreBenchFocus") == "store" { return await storeWork(profiled: true) }
+        // `-KoreBenchFocus open`: only notes and tabs opening, typing and scrolling, on more notes.
+        let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
+        if focus == "store" { return await storeWork(profiled: true) }
         if UserDefaults.standard.bool(forKey: "KoreBenchFocus") {
             await actions()
             await media()
@@ -89,7 +91,7 @@ struct Bench {
             return
         }
         let files = Self.markdown(in: store.vault.root)
-        let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
+        let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(focus == "open" ? 20 : 5)
         let bySize = files.sorted { $0.size > $1.size }
         guard bySize.count >= 2 else { return }
         let huge = bySize[0].path, long = bySize[1].path
@@ -125,6 +127,7 @@ struct Bench {
         await typing(huge, keystroke: "hugeNoteKeystroke", save: nil)
         await noteScroll(huge)
         await listScroll()
+        if focus == "open" { return }
         if let collectionKey {
             session.split(.right, route: .type(collectionKey))
             await settle()

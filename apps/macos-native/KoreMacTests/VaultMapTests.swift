@@ -121,6 +121,19 @@ final class VaultMapTests: XCTestCase {
         XCTAssertEqual(missing.first.first?.name.lowercased(), "lighthouse")
     }
 
+    func testTheMostLinkedNotesCountEachNoteOnce() throws {
+        let vault = try TestVault()
+        defer { vault.remove() }
+        try vault.write("Harbor.md", "# Harbor\n\n[[Harbor]] itself, and [[Orchard]].\n")
+        try vault.write("Orchard.md", "# Orchard\n\n[[Harbor]] and [[Harbor]] again.\n")
+        try vault.write("Bakery.md", "# Bakery\n\n[[Harbor]]\n")
+        try vault.write("daily/2026-02-03.md", "[[Orchard]] [[Bakery]]\n")
+        let linked = vault.vault.mostLinked(5)
+        XCTAssertEqual(linked.map(\.title), ["Harbor", "Orchard"])
+        XCTAssertEqual(linked.map(\.links), [2, 1])
+        XCTAssertEqual(vault.vault.mostLinked(1).map(\.path), ["Harbor.md"])
+    }
+
     func testTheNextLaunchFindsEveryNoteInItsPlace() throws {
         let vault = try TestVault()
         defer { vault.remove() }

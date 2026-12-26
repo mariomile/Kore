@@ -59,4 +59,15 @@ extension Vault {
         }
         return VaultLinks(notes: notes, links: links.compactMap { $0 })
     }
+
+    /// The notes most other notes link to, and how many do. Waits for the
+    /// index, so off the main thread.
+    func mostLinked(_ limit: Int) -> [(path: String, title: String, links: Int)] {
+        index?.rows("""
+            SELECT n.path, n.title, count(DISTINCT b.source_path) FROM backlinks b
+            JOIN notes n ON n.path = b.target_path JOIN notes s ON s.path = b.source_path
+            WHERE n.kind = 'note' AND s.kind = 'note' AND n.path != s.path
+            GROUP BY n.path ORDER BY 3 DESC, n.title LIMIT ?
+            """, [.int(Int64(limit))]) { ($0.text(0), $0.text(1), Int($0.int(2))) } ?? []
+    }
 }

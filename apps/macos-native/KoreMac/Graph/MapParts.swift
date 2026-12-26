@@ -34,6 +34,11 @@ extension VaultMap {
 
     func tied(_ first: Int, _ second: Int) -> Set<Int> { Set(crossings(first, second).flatMap { [$0.first, $0.second] }) }
 
+    func hub(of group: Int) -> String { notes[groups[group].hub].path }
+
+    /// A group's name and the way to it.
+    func named(_ group: Int) -> (name: String, part: GraphPart) { (groups[group].name, .group(hub(of: group))) }
+
     /// The folders with the most notes: those the legend can give a colour.
     func largestFolders(_ limit: Int) -> [String] {
         Array(Self.tally(Array(notes.indices)) { notes[$0].folder }.lazy.map(\.key).filter { !$0.isEmpty }.prefix(limit))

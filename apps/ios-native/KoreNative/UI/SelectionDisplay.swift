@@ -129,6 +129,31 @@ final class SelectionDisplay {
         view?.setNeedsLayout()
     }
 
+    /// The note has the keys back: UIKit may draw its selection with another
+    /// interaction than before, so it is looked for again. What is selected
+    /// is then brought to its place, or masked again under a ring.
+    func cameBack() {
+        interaction = nil
+        guard let view, view.selectedRange.length > 0 else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.interaction = nil
+            self?.selectionChanged()
+        }
+    }
+
+    /// Every selection display under the note and what it draws, for a test
+    /// that fails to say which one was left out.
+    var state: String {
+        guard let view else { return "no view" }
+        func all(_ node: UIView) -> [UITextSelectionDisplayInteraction] {
+            node.interactions.compactMap { $0 as? UITextSelectionDisplayInteraction } + node.subviews.flatMap(all)
+        }
+        let shown = all(view).map { one in
+            "\(one === interaction ? "ours" : "other") on \(one.view.map { "\(type(of: $0))" } ?? "none") active \(one.isActivated) masked \(([one.highlightView as UIView] + one.handleViews.map { $0 as UIView }).map { $0.layer.mask != nil })"
+        }
+        return "cached on \(interaction?.view.map { "\(type(of: $0))" } ?? "none"), masked \(selectionMasked), focused \(view.isFirstResponder), ring \(view.wearsPostRing); \(shown.joined(separator: "; "))"
+    }
+
     private func redraw() {
         guard let display else { return }
         display.setNeedsSelectionUpdate()

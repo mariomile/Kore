@@ -125,7 +125,10 @@ struct GapPage {
         note = KeyedNote(text: (marked as NSString).replacingCharacters(in: at, with: ""), caret: at.location)
     }
 
-    var text: NSString { note.text as NSString }
+    var text: NSString {
+        get { note.text as NSString }
+        set { note = KeyedNote(text: newValue as String, caret: caret) }
+    }
     var caret: Int {
         get { note.selection.location }
         set { note = KeyedNote(text: note.text, caret: newValue) }

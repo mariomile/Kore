@@ -950,15 +950,17 @@ final class EditorContentTests: XCTestCase {
         let show = try XCTUnwrap(h.view.subviews.compactMap { $0 as? DrawnCardButton }.first, "a row with Show")
         XCTAssertFalse(h.view.subviews.contains { $0 is WebCard }, "nothing loads before Show")
         XCTAssertTrue(show.accessibilityActivate())
-        var sandbox: String?
+        var sandbox: String?, state = "none", fault: String?, html = "none"
         let deadline = Date().addingTimeInterval(60)
         while sandbox == nil, Date() < deadline {
             let card = h.view.subviews.first { $0 is WebCard }
             let web = card?.subviews.compactMap { $0 as? WKWebView }.first
-            web?.evaluateJavaScript("document.querySelector('iframe[src=\"https://nowhere.invalid/map\"]').sandbox.value") { value, _ in sandbox = value as? String }
+            state = "\(card?.frame ?? .null), \(web?.url?.absoluteString ?? "no page"), loading \(web?.isLoading ?? false)"
+            web?.evaluateJavaScript("document.querySelector('iframe[src=\"https://nowhere.invalid/map\"]').sandbox.value") { value, error in sandbox = value as? String; fault = error.map { "\($0)" } }
+            web?.evaluateJavaScript("document.documentElement.outerHTML") { value, _ in html = value as? String ?? "none" }
             EditorHarness.spin(0.1)
         }
-        let allowed = try XCTUnwrap(sandbox, "the page is in a frame").split(separator: " ")
+        let allowed = try XCTUnwrap(sandbox, "the page is in a frame: card \(state), \(fault ?? "no error"), page \(html)").split(separator: " ")
         XCTAssertTrue(allowed.contains("allow-scripts"))
         XCTAssertFalse(allowed.contains { $0.hasPrefix("allow-top-navigation") }, "the page can't take the card elsewhere")
     }

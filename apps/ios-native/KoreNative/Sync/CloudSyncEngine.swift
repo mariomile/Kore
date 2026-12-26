@@ -257,7 +257,7 @@ actor CloudSyncEngine {
 
     private static func modifiedMs(_ url: URL) -> Int64? {
         guard let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
-        return Int64((date.timeIntervalSince1970 * 1000).rounded())
+        return FileDate.kept(date)
     }
 
     // MARK: Push
@@ -926,8 +926,7 @@ actor CloudSyncEngine {
         var onDisk = Set<String>()
         for file in vault.markdownPaths() where Self.isNotePath(file.path) {
             onDisk.insert(file.path)
-            let mtime = Int64((file.modified.timeIntervalSince1970 * 1000).rounded())
-            if state.entry(file.path)?.modifiedMs != mtime { pending.insert(file.path) }
+            if !FileDate.isKept(state.entry(file.path)?.modifiedMs, file.modified) { pending.insert(file.path) }
         }
         // A note iOS evicted to iCloud is a hidden placeholder the listing
         // skips: it is still there, so it is asked back, never deleted.

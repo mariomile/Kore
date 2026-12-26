@@ -54,12 +54,14 @@ struct NewCanvasDialog: View {
         let there = (try? FileManager.default.contentsOfDirectory(atPath: vault.url(for: folder).path)) ?? []
         let path = CanvasLibrary.newPath(name, in: folder, existing: there.map { folder.isEmpty ? $0 : folder + "/" + $0 })
         do {
-            try Data(#"{"nodes":[],"edges":[]}"#.utf8).write(to: vault.url(for: path), options: .withoutOverwriting)
+            try vault.change(path) { onDisk in
+                guard onDisk == nil else { throw CocoaError(.fileWriteFileExists) }
+                return #"{"nodes":[],"edges":[]}"#
+            }
         } catch {
             self.error = error.localizedDescription
             return
         }
-        Vault.wrote(vault.url(for: path))
         dismiss()
         session.go(.canvas(path))
     }

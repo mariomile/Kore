@@ -25,7 +25,7 @@ struct ConfigureCollectionDialog: View {
                 Text("Reuse one selection of original notes. Types are alternatives; a relation, when set, must also match.")
                     .font(MacTokens.control).foregroundStyle(MacTokens.textMuted).fixedSize(horizontal: false, vertical: true)
             }
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: MacTokens.space5) {
                     section("Name") { Text(note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.text) }
                     section("Source types", "Match a note of any selected type.") { sources }

@@ -15,7 +15,8 @@ import XCTest
         content.addSubview(text)
         content.addSubview(month)
         box = PaneBox(content: content, pane: UUID())
-        window = NSWindow(contentRect: content.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        // Not deferred: a window without its number yet gets no keys.
+        window = NSWindow(contentRect: content.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = box
         month.active = { true }
@@ -24,8 +25,11 @@ import XCTest
     }
 
     private func key(_ code: UInt16, _ words: String) throws -> NSEvent {
-        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                                       context: nil, characters: words, charactersIgnoringModifiers: words, isARepeat: false, keyCode: code))
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                   windowNumber: window.windowNumber, context: nil, characters: words,
+                                                   charactersIgnoringModifiers: words, isARepeat: false, keyCode: code))
+        XCTAssertTrue(event.window === window, "the key belongs to the month's window")
+        return event
     }
 
     func testEscClosesTheMonthAndTheNoteHasTheKeysAgain() throws {

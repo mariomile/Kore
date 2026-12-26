@@ -63,7 +63,7 @@ final class OpenPageTests: XCTestCase {
                     let all = inside.components(separatedBy: "\n")
                     let passed = all.prefix(lines.count).filter { !$0.isEmpty }.count
                     let at = NSRange(location: first + caret + passed * (hang as NSString).length, length: 0)
-                    for key in [NoteKeys.Key.enter, .lineBreak, .tab, .backtab, .type(" "), .type("x")] {
+                    for key in [NoteKeys.Key.enter, .lineBreak, .tab, .backtab, .numbered, .type(" "), .type("x")] {
                         guard let done = page.press(key, selection: at) else { continue }
                         var left = note
                         for edit in done.edits { left = left.replacingCharacters(in: edit.range, with: edit.text) as NSString }
@@ -98,10 +98,6 @@ extension NoteKeyCase {
         ("- Trip", NoteKeyCase("code 4", "- Trip\n  ~~~\n  a:\n  ‸- b\n  ~~~\n", .backspace, gives: "- Trip\n  ~~~\n  a:‸- b\n  ~~~\n")),
         ("- Trip", NoteKeyCase("the whole page 1", "⟦- Trip ^page-ab12cd\n  - One⟧\n\nAfter", .backspace, gives: "- ‸^page-ab12cd\n\nAfter")),
         ("- Trip", NoteKeyCase("the whole page 2", "⟦- Trip ^page-ab12cd\n  - One⟧\n\nAfter", .enter, gives: "- ^page-ab12cd\n  - ‸\n\nAfter")),
-        ("- Trip", NoteKeyCase("the whole page 3", "⟦- Trip ^page-ab12cd\n  - One⟧\n\nAfter", .type("x"), gives: "- x‸ ^page-ab12cd\n\nAfter")),
-        ("- Trip", NoteKeyCase("a block in it 1", "- Trip\n⟦  - One\n⟧  - Two\n- Next", .type("x"), .type("y"), gives: "- Trip\n  - xy‸\n  - Two\n- Next")),
-        ("- Trip", NoteKeyCase("a block in it 2", "- Trip\n  - One\n⟦  - Two\n⟧- Next", .type("x"), gives: "- Trip\n  - One\n  - x‸\n- Next")),
-        ("- Trip", NoteKeyCase("a block in it 3", "- Trip\n⟦\twords\n⟧\t- Two\n", .type("x"), gives: "- Trip\n\tx‸\n\t- Two\n")),
         ("- Trip", NoteKeyCase("an empty line 1", "- Trip\n  - One\n  - ‸", .enter, .enter, .type("x"), gives: "- Trip\n  - One\n\n\n  x‸")),
         ("- Trip", NoteKeyCase("Tab 1", "- Trip\n  - One\n  - Two‸\n    - Three\n", .tab, gives: "- Trip\n  - One\n    - Two‸\n      - Three\n")),
         ("- Trip", NoteKeyCase("Tab 2", "- Trip\n\t- One\n\t- Two‸", .tab, gives: "- Trip\n\t- One\n\t\t- Two‸")),
@@ -125,6 +121,9 @@ extension NoteKeyCase {
         ("- Trip", NoteKeyCase("a pick 3", "- Trip\n  - One\n  - /todo‸\n", .pick(.todo), gives: "- Trip\n  - One\n  - [ ] ‸\n")),
         ("- Trip", NoteKeyCase("a pick 4", "- Trip\n  - One\n  /code‸\n- Next", .pick(.code), gives: "- Trip\n  - One\n  ```\n  ‸\n  ```\n- Next")),
         ("- Trip", NoteKeyCase("a pick 5", "- Trip\n  a /link‸\n", .pick(.link), gives: "- Trip\n  a [[‸]]\n")),
+        ("- Trip", NoteKeyCase("numbers 1", "- Trip‸ ^page-ab12cd\n  - One\n", .numbers, gives: "- Trip‸ ^page-ab12cd\n  - One\n")),
+        ("- Trip", NoteKeyCase("numbers 2", "- Trip\n  **1. One**\n\n  text\n\n  **2. Two‸**\n- Next\n", .numbers, gives: "- Trip\n  1. **One**\n\n     text\n\n  2. **Two‸**\n- Next\n")),
+        ("- Trip", NoteKeyCase("numbers 3", "- Tr⟦ip ^page-ab12cd\n  - One\n  - Two⟧\n- Next\n", .numbers, gives: "- Trip ^page-ab12cd\n  ⟦1. One\n  2. Two⟧\n- Next\n")),
         ("## Plan", NoteKeyCase("a section 1", "a\n\n## Plan\n- b‸\n\n## Next\n", .enter, gives: "a\n\n## Plan\n- b\n- ‸\n\n## Next\n")),
         ("## Plan", NoteKeyCase("a section 2", "a\n\n## ‸Plan\n- b\n", .enter, gives: "a\n\n## ‸Plan\n- b\n")),
     ]

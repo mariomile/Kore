@@ -155,7 +155,7 @@ private struct PageMenu: View {
             run { session.focusPane(pane); session.openToTheRight(.similar(path)) }
         }
         if isNote {
-            MenuRow(icon: "Graph", title: "Local graph", hint: "opens right") {
+            MenuRow(icon: "Graph", title: "Graph", hint: "opens right") {
                 run { session.focusPane(pane); session.openToTheRight(.localGraph(path)) }
             }
         }

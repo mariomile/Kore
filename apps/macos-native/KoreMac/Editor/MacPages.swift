@@ -228,12 +228,8 @@ extension MacNoteTextView {
             words = NSRange(location: start, length: max(0, NSMaxRange(words) - start))
         }
         if let id = styler.hiddenIdTail(at: caret.location, in: text) { words.length = max(0, id.location - words.location) }
-        // A selection that reaches another block takes both whole, so only the
-        // caret's side of the line counts; there a hidden marker is no word.
-        let start = forward || isFirstWord(caret.location) ? caret.location : 0
-        let side = NSRange(location: start, length: (forward ? text.length : caret.location) - start)
         select()
-        let gone = NSIntersectionRange(NSIntersectionRange(selectedRange(), words), side)
+        let gone = NSIntersectionRange(selectedRange(), words)
         setSelectedRange(caret)
         if gone.length > 0 { type("", in: gone, caret: gone.location) } else if forward { deleteForward(nil) } else { deleteBackward(nil) }
         return true

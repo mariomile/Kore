@@ -109,6 +109,7 @@ That name already exists in iCloud Drive. | graph-chooser.tsx
 Note graph | graph-map/graph-map-canvas.tsx
 Couldn’t load the graph. | graph-map/graph-map-screen.tsx
 Highlight notes | graph-map/graph-map-screen.tsx
+Loading graph | graph-map/graph-map-screen.tsx = “Arranging…” on the whole vault, “Loading graph…” around a note (NearMapView.swift, shared with the iPhone)
 This page can’t be displayed here. | html-file/html-file-screen.tsx
 Any emoji | icon-picker-panel.tsx
 Or type any emoji | icon-picker-panel.tsx
@@ -131,7 +132,6 @@ Include individual notes even when they do not match the sources. | notes/collec
 Manual notes | notes/collection-definition-dialog.tsx
 Match a note of any selected type. | notes/collection-definition-dialog.tsx
 No default type | notes/collection-definition-dialog.tsx
-No relation | notes/collection-definition-dialog.tsx
 Optionally require a relation to one note. | notes/collection-definition-dialog.tsx
 Relation property | notes/collection-definition-dialog.tsx
 Relation target | notes/collection-definition-dialog.tsx
@@ -242,6 +242,7 @@ One key for many models through OpenRouter. | settings/provider-brands.tsx
 Runs through the installed Claude Code CLI and bills your Claude plan. | settings/provider-brands.tsx
 Runs through the installed Codex CLI and bills your ChatGPT plan. | settings/provider-brands.tsx
 Enable semantic search | settings/search-section.tsx
+Settings pages | settings/settings-navigator.tsx
 Move notes to this iPhone | settings/sync-overview.tsx
 Kore checks for new versions on launch and every few hours. | settings/update-field.tsx
 Retry install | settings/update-field.tsx

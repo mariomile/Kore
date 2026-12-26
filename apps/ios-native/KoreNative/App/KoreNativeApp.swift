@@ -23,15 +23,12 @@ struct KoreNativeApp: App {
     @State private var showsWhatsNew = false
     @State private var showCapture = false
     @State private var showChat = false
-    /// Settings, opened on one of its pages: the sync pill's tap, or search.
-    @State private var settingsPage: SettingsPage?
+    /// The sync pill's tap: Settings, on Sync.
+    @State private var showSyncSettings = false
     /// Global search, opened by pulling down from the top of a root screen.
     @State private var showSearch = false
     /// What a `kore://search?q=` link opens the search with.
     @State private var searchSeed = ""
-    /// The chat or Settings page picked in search: each shows over the app, so
-    /// it waits for search to be gone.
-    @State private var pageAfterSearch: SearchPage?
     /// A chat picked from the Chat button's long-press menu.
     @State private var chatToOpen: UUID?
     @State private var chatAskAbout: String?
@@ -162,7 +159,7 @@ struct KoreNativeApp: App {
                         .coverSurface()
                         .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
                     }
-                    .sheet(item: $settingsPage) { SettingsSheet(start: $0) }
+                    .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
                     // After an update: a toast, and What's new from its button.
                     .overlay(alignment: .bottom) {
                         if let announcement, session.phase == .ready {
@@ -195,11 +192,9 @@ struct KoreNativeApp: App {
                     .fullScreenCover(isPresented: $showSearch, onDismiss: {
                         // Cancelled, or taken down by another sheet: the field goes back.
                         PullSearch.shared.putBack(.koreSnappy.reduced(UIAccessibility.isReduceMotionEnabled))
-                        if let page = pageAfterSearch { pageAfterSearch = nil; open(page) }
                     }) {
-                        GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, openPage: pick, closed: { coverSearch(false) })
+                        GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, closed: { coverSearch(false) })
                         .environment(store)
-                        .environment(cloud)
                     }
                     .sheet(item: $pairLink) { link in
                         NavigationStack { SyncPage(link: link.url) }
@@ -476,10 +471,10 @@ struct KoreNativeApp: App {
     }
 
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
-        KoreTabBar(tab: $tabs.tab, reselect: popToRoot, doubleTap: doubleTap, chat: openNewChat, new: { showCapture = true },
+        KoreTabBar(tab: $tabs.tab, reselect: popToRoot, doubleTap: doubleTap, chat: { chatToOpen = nil; chatAskAbout = nil; chatDraft = nil; showChat = true }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
                        QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; chatDraft = nil; showChat = true }
-                   }, vertical: vertical, chatZoom: chatZoom, openSync: { settingsPage = .sync })
+                   }, vertical: vertical, chatZoom: chatZoom, openSync: { showSyncSettings = true })
             .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
 
@@ -514,9 +509,7 @@ struct KoreNativeApp: App {
 
     /// Search by meaning: embeds new and changed notes in the background.
     private func indexMeanings() {
-        let notes = store.notes, root = store.vault.root
-        // Tauri's semantic.excludeFolders stays out, as on the Mac.
-        Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
+        Task(priority: .utility) { await store.readForMeaning() }
     }
 
     private func fillSourceNotes() {
@@ -540,40 +533,8 @@ struct KoreNativeApp: App {
 
     /// Global search on `query`, or empty.
     private func search(_ query: String) {
-        pageAfterSearch = nil
         searchSeed = query
         coverSearch(true)
-    }
-
-    /// A page picked in search. One of a tab opens under it as it fades.
-    private func pick(_ page: SearchPage) {
-        switch page {
-        case .chat, .settingsPage: pageAfterSearch = page
-        default:
-            pageAfterSearch = nil
-            open(page)
-        }
-    }
-
-    private func open(_ page: SearchPage) {
-        switch page {
-        case .daily: tabs.openToday()
-        case .allNotes: tabs.open(.all, NavigationPath([NoteListScreen.Place()]))
-        case .tasks: tabs.open(.tasks)
-        case .canvases: tabs.open(.all, NavigationPath([FileRoute.canvases]))
-        case .memory: tabs.open(.all, NavigationPath([FileRoute.memory]))
-        case .recentlyDeleted: tabs.open(.all, NavigationPath([FileRoute.recentlyDeleted]))
-        case .settings: tabs.open(.daily, NavigationPath([SettingsRoute()]))
-        case .settingsPage(let page): settingsPage = page
-        case .chat: openNewChat()
-        }
-    }
-
-    private func openNewChat() {
-        chatToOpen = nil
-        chatAskAbout = nil
-        chatDraft = nil
-        showChat = true
     }
 
     /// Search moves in and out by itself (`GlobalSearchSheet`): its cover only appears.
@@ -732,16 +693,16 @@ struct KoreNativeApp: App {
             Perf.shared.begin("today_open")
             tabs.tab = .daily
         case "settings":
-            open(SearchPage.settings)
+            tabs.open(.daily, NavigationPath([SettingsRoute()]))
         case "tasks":
             Perf.shared.begin("tasks_open")
             tabs.tab = .tasks
         case "all":
             tabs.open(.all)
         case "canvases":
-            open(SearchPage.canvases)
+            tabs.open(.all, NavigationPath([FileRoute.canvases]))
         case "deleted":
-            open(SearchPage.recentlyDeleted)
+            tabs.open(.all, NavigationPath([FileRoute.recentlyDeleted]))
         case "chat":
             chatDraft = nil
             showChat = true

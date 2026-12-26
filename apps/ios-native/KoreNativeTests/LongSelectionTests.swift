@@ -34,7 +34,6 @@ final class LongSelectionTests: XCTestCase {
             EditorHarness.spin(0.5)
             let whole = NSRange(location: 0, length: h.view.textStorage.length)
             XCTAssertEqual(h.view.selectedRange, whole, "\(path): everything is selected")
-            waitForTint(h.view)
             assertLit(h.view, "\(path): before the scroll")
             for (name, page) in [("down", 1.0), ("back up", -1.0)] {
                 for step in 1...16 {
@@ -44,14 +43,6 @@ final class LongSelectionTests: XCTestCase {
                 }
             }
         }
-    }
-
-    /// On a slow Mac the first turn of the run loop alone, which styles the
-    /// day, outlasts half a second. Nothing here lays the page out: a tint
-    /// that needs a scroll to come is a fault.
-    private func waitForTint(_ view: NoteTextView) {
-        let deadline = Date.now + 10
-        while Date.now < deadline, GlyphInk.selectionDisplay(in: view)?.highlightView.selectionRects.isEmpty != false { EditorHarness.spin(0.05) }
     }
 
     private func scroll(_ view: NoteTextView, by distance: CGFloat) {

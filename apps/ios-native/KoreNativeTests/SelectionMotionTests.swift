@@ -53,9 +53,62 @@ final class SelectionMotionTests: XCTestCase {
         view.caretRect(for: view.position(from: view.beginningOfDocument, offset: offset)!)
     }
 
+    // MARK: The film
+
+    /// One frame of the window, a pixel a point.
+    private struct Frame {
+        let width: Int
+        let height: Int
+        let light: [UInt8]
+
+        /// The columns of `area` with dark ink in them, or its rows.
+        func ink(in area: CGRect, rows: Bool = false) -> IndexSet {
+            var found = IndexSet()
+            for row in Int(area.minY)..<min(height, Int(area.maxY)) {
+                for column in Int(area.minX)..<min(width, Int(area.maxX)) where light[row * width + column] < 170 { found.insert(rows ? row : column) }
+            }
+            return found
+        }
+    }
+
+    private func frame(_ image: UIImage) throws -> Frame {
+        let drawn = try XCTUnwrap(image.cgImage)
+        let context = try XCTUnwrap(CGContext(data: nil, width: drawn.width, height: drawn.height, bitsPerComponent: 8, bytesPerRow: drawn.width,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(drawn, in: CGRect(x: 0, y: 0, width: drawn.width, height: drawn.height))
+        let light = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        return Frame(width: drawn.width, height: drawn.height, light: Array(UnsafeBufferPointer(start: light, count: drawn.width * drawn.height)))
+    }
+
+    private func picture() -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+        }
+    }
+
+    /// What is on screen before `act`, then every frame until all is at rest.
+    /// `each` runs after every one of them. With `KoreShotsDir` set, the
+    /// pictures are kept there as `name`.
     @discardableResult
-    private func film(_ name: String, _ act: () -> Void, each: () -> Void = {}) throws -> [WindowFilm.Frame] {
-        try WindowFilm.shoot(window, name, act, each: each)
+    private func film(_ name: String, _ act: () -> Void, each: () -> Void = {}) throws -> [Frame] {
+        var pictures = [picture()]
+        act()
+        let end = Date().addingTimeInterval(1)
+        while Date() < end {
+            EditorHarness.spin(0.008)
+            pictures.append(picture())
+            each()
+        }
+        if let dir = ProcessInfo.processInfo.environment["KoreShotsDir"], !dir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            for (index, picture) in pictures.enumerated() where index < 12 || index == pictures.count - 1 {
+                try? picture.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(String(format: "motion-%@-%02d.png", name, index)))
+            }
+        }
+        XCTAssertGreaterThan(pictures.count, 8, "\(name): enough frames to see it move")
+        return try pictures.map(frame)
     }
 
     // MARK: The bar
@@ -68,7 +121,7 @@ final class SelectionMotionTests: XCTestCase {
 
     /// The columns where a frame has words and the bar at rest, before and
     /// after, has none: words on their way across.
-    private func strays(_ frames: [WindowFilm.Frame]) -> [Int] {
+    private func strays(_ frames: [Frame]) -> [Int] {
         let rest = [frames[0], frames[frames.count - 1]].map { $0.ink(in: leftOfTheBar) }
         var home = IndexSet()
         for column in rest[0].union(rest[1]) { home.insert(integersIn: max(0, column - 6)...column + 6) }

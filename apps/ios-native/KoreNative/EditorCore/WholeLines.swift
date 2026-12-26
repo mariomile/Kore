@@ -74,13 +74,15 @@ struct WholeLines {
         return isPage ? "" : first.id.map(text.substring(with:)) ?? ""
     }
 
-    /// `string` from `start` to the last line's end, the caret after it and `id` on its first line.
+    /// `string` from `start` to the last line's end, the caret after its words
+    /// and `id` on its first line. An id it brings is hidden: the caret stays before it.
     private func write(_ string: String, from start: Int, id: String) -> PostBlock.Edit {
         let line = first.range.location, lead = text.substring(with: NSRange(location: line, length: start - line))
         let over = first.marker == nil ? BlockGaps.breakOver(string, inPlaceOf: first.range, in: text) : ""
         let from = over.isEmpty ? start : line, above = over.isEmpty ? "" : over + lead
         let written = above + BlockIds.named(string, by: id), under = BlockGaps.breakUnder(lead + string, inPlaceOf: last, in: text)
+        let note = string as NSString, hidden = NoteLine(at: note.length, in: note).id?.length ?? 0
         return .init(range: NSRange(location: from, length: max(from, last.end) - from), text: written + under,
-                     caret: from + ((string.contains("\n") ? written : above + string) as NSString).length)
+                     caret: from + ((string.contains("\n") ? written : above + string) as NSString).length - hidden)
     }
 }

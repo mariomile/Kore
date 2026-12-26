@@ -358,3 +358,20 @@ for theme in ("light", "dark"):
     (root / f"Cityflow {theme}.md").write_text(f"# Cityflow {theme}\n\nWhere the studio is.\n")
     (root / f"Guideflow {theme}.md").write_text(f"# Guideflow {theme}\n\nHow to mark a trail.\n")
     (root / f"Callflow {theme}.md").write_text(f'---\nproject: "[[{home}]]"\n---\n# Callflow {theme}\n\nWhat a season costs.\n')
+# Four subjects of 40 notes held together by their links, in folders that cut across three of them, with some links from one to the next (GraphMapFlowUITests). In a vault of its own: every other flow counts the notes of the shared one.
+mapped = root.parent / "map-vault"
+for subject, name in enumerate(("Harbor", "Orchard", "Bakery", "Museum")):
+    for n in range(40):
+        title = name if n == 0 else f"{name} {n}"
+        links = ([name] if n else []) + ([f"{name} {n // 2}"] if n > 1 else [])
+        if subject and 1 <= n <= 4 * subject:
+            links.append(f"{('Harbor', 'Orchard', 'Bakery')[subject - 1]} {n}")
+        folder = mapped / ("Work/Museum" if name == "Museum" else ("Work/Notes", "Home/Notes")[n % 2])
+        folder.mkdir(parents=True, exist_ok=True)
+        kind = "person" if n % 5 == 1 else "project" if n % 5 == 2 else None
+        (folder / f"{title}.md").write_text((f"---\ntags: [{kind}]\n---\n" if kind else "") + f"# {title}\n\n" + "".join(f"See [[{link}]].\n" for link in links))
+# Notes nothing leads to: one names another note, one has a link to a note not yet written.
+(mapped / "Home" / "Ferry times.md").write_text("# Ferry times\n\nAsk at the Orchard before noon.\n")
+(mapped / "Home" / "Packing.md").write_text("# Packing\n\nTwo coats, and the [[Winter list]].\n")
+(mapped / "Home" / "Umbrella.md").write_text("# Umbrella\n\nLeft on the train.\n")
+flow_env("KORE_UITEST_MAP_VAULT", mapped)

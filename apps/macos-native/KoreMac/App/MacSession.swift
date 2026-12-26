@@ -143,6 +143,18 @@ final class MacSession {
     /// (SettingsSheet says when it has arrived).
     var settingsBuilt = false
 
+    /// The palette with `query` already typed, also when it is open.
+    func openPalette(on query: String) {
+        quickOpenSeed = query
+        showsQuickOpen = true
+    }
+
+    /// What the palette starts from, once.
+    func takeQuickOpenSeed() -> String? {
+        defer { if quickOpenSeed != nil { quickOpenSeed = nil } }
+        return quickOpenSeed
+    }
+
     /// Settings (the card over the window) on one page.
     func openSettings(_ page: SettingsSheet.Page) {
         UserDefaults.standard.set(page.rawValue, forKey: SettingsSheet.pageKey)
@@ -1092,8 +1104,7 @@ final class MacSession {
         switch link {
         case .daily(let day): go(.day(day))
         case .search(let query):
-            quickOpenSeed = query
-            showsQuickOpen = true
+            openPalette(on: query)
         case .note(let target):
             if let note = linkedNote(target) { go(.note(note.path)) }
         case .capture(let line):

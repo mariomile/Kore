@@ -780,6 +780,15 @@ import XCTest
                 view.doCommand(by: key)
                 XCTAssertEqual(view.string, left, "\(key) before \(from.debugDescription) in \(text.debugDescription)")
             }
+            // Cut and Edit > Delete, with a selection that holds only the mark that closes.
+            for remove in [{ $0.cut(nil) }, { $0.delete(nil) }] as [(MacNoteTextView) -> Void] {
+                let view = try page(text).text, board = NSPasteboard.withUniqueName()
+                defer { board.releaseGlobally() }
+                view.clipboard = board
+                view.setSelectedRange(NSRange(location: 2 + (open as NSString).length, length: 4 + (close as NSString).length))
+                remove(view)
+                XCTAssertEqual(view.string, "-  watch", text.debugDescription)
+            }
             // Return and Shift-Return right after a Backspace leave the pair whole.
             for key in [enter, #selector(NSResponder.insertLineBreak(_:))] {
                 let view = try page(text).text

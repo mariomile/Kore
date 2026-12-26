@@ -76,16 +76,58 @@ final class SelectionRectTests: XCTestCase {
 
     /// The lines of a selection make one tint: each on whole pixels, down to
     /// the next, with no bright hairline between two.
-    func testLinesAreLitWithNoSeam() {
+    func testLinesAreLitWithNoSeam() throws {
         let raw = "Morning notes for the day.\n\nParagraph 1: the day goes on, with a line long enough to wrap on a phone.\n\n- item 1\n  - under item 1\n- [ ] task 1\n\nThe end"
-        let (h, rects) = lit(raw, from: 0, to: (raw as NSString).length)
+        let h = EditorHarness(raw: raw, selection: NSRange(location: 0, length: (raw as NSString).length))
         defer { h.tearDown() }
-        XCTAssertGreaterThan(rects.count, 5, "SEL-31: \(rects)")
-        let scale = h.view.traitCollection.displayScale
-        for (line, next) in zip(rects, rects.dropFirst()) {
-            XCTAssertEqual(line.maxY, next.minY, accuracy: 0.01, "SEL-31: \(line) and \(next)")
-            XCTAssertEqual(next.minY * scale, (next.minY * scale).rounded(), accuracy: 0.01, "SEL-31: \(next) is off the pixels")
+        EditorHarness.spin(0.1)
+        let view = h.view, scale = view.traitCollection.displayScale
+        let all = try XCTUnwrap(view.selectedTextRange)
+        let part = try XCTUnwrap(view.position(from: all.end, offset: -3).flatMap { view.textRange(from: all.start, to: $0) })
+        for (name, range) in [("all", all), ("a part UIKit asks for", part)] {
+            let rects = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1.5 && $0.height > 0.5 }.sorted { $0.minY < $1.minY }
+            XCTAssertGreaterThan(rects.count, 5, "SEL-31, \(name): \(rects)")
+            for (line, next) in zip(rects, rects.dropFirst()) {
+                XCTAssertEqual(line.maxY, next.minY, accuracy: 0.01, "SEL-31, \(name): \(line) and \(next)")
+                XCTAssertEqual(next.minY * scale, (next.minY * scale).rounded(), accuracy: 0.01, "SEL-31, \(name): \(next) is off the pixels")
+            }
         }
+    }
+
+    /// Far down a long selection UIKit asks for the paragraphs about on screen
+    /// alone, sometimes from the second one: it draws the whole selection from
+    /// the answer, so its handles stay on the ends and lines past the screen are
+    /// lit before a scroll brings them in. A found word or an agent's line
+    /// inside it still has rects of its own.
+    func testThePartUIKitAsksForStandsForTheWholeSelection() throws {
+        let raw = (1...120).map { "Paragraph \($0): the day goes on, with a line long enough to wrap on a phone.\n\n- item \($0)\n" }.joined(separator: "\n")
+        let h = EditorHarness(raw: raw, selection: NSRange(location: 0, length: 0))
+        defer { h.tearDown() }
+        let view = h.view, whole = NSRange(location: 0, length: view.textStorage.length)
+        h.select(whole)
+        view.setContentOffset(CGPoint(x: 0, y: 3000), animated: false)
+        EditorHarness.spin(0.3)
+        func rects(_ range: NSRange) throws -> [UITextSelectionRect] {
+            let from = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: range.location))
+            return try view.selectionRects(for: XCTUnwrap(view.position(from: from, offset: range.length).flatMap { view.textRange(from: from, to: $0) }))
+        }
+        let shown = try XCTUnwrap(view.textOnScreen(around: 0))
+        XCTAssertTrue(shown.location > 0 && NSMaxRange(shown) < whole.length, "SEL-32: the screen shows a part, \(shown)")
+        _ = try rects(whole)
+        let part = try rects(shown), lines = part.map(\.rect).filter { $0.width > 1 }
+        XCTAssertEqual(part.map(\.rect), try rects(whole).map(\.rect), "SEL-32: the answer is the whole selection's")
+        let first = NSMaxRange((h.text as NSString).paragraphRange(for: NSRange(location: shown.location, length: 0)))
+        let fromSecond = NSRange(location: first, length: NSMaxRange(shown) - first)
+        XCTAssertEqual(try rects(fromSecond).map(\.rect), part.map(\.rect), "SEL-32: from the screen's second paragraph too")
+        XCTAssertLessThan(lines.map(\.minY).min() ?? .infinity, view.contentOffset.y - 100, "SEL-32: lit above the screen")
+        XCTAssertGreaterThan(lines.map(\.maxY).max() ?? 0, view.contentOffset.y + view.bounds.height + 100, "SEL-32: and below it")
+        XCTAssertEqual(part.filter(\.containsStart).map(\.rect.minY), [view.caretRect(for: view.beginningOfDocument).minY], "SEL-32: one start, the selection's")
+        let word = (h.text as NSString).range(of: "goes", options: [], range: shown)
+        XCTAssertEqual(try rects(word).filter { $0.rect.width > 1 }.count, 1, "SEL-32: a word in it has its own rect")
+        let item = (h.text as NSString).range(of: "- item", options: [], range: shown)
+        var line = (h.text as NSString).lineRange(for: item)
+        line.length -= 1
+        XCTAssertEqual(try rects(line).filter { $0.rect.width > 1 }.count, 1, "SEL-32: and so has a line without its break")
     }
 
     /// Up to just before an item's first letter: its bullet is not lit.

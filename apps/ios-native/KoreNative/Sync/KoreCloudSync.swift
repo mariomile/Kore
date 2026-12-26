@@ -111,12 +111,25 @@ final class KoreCloudSync {
         self.store = store
         let paired = Self.pairedAccess(for: store.vaultID)
         access = paired?.access
-        if access != nil, Self.isICloud(store.vaultID) || store.vaultID.hasPrefix(VaultEntry.Storage.picked.rawValue + ":") && PickedFolders.isICloud(store.vault.root) {
+        if access != nil, keptByICloud {
             status = .needsDeviceVault
         } else if paired?.adopted == true {
             // Joining now, as `connect` does: the starter notes stay here.
             store.vault.removeUntouchedStarterNotes()
         }
+    }
+
+    /// Reads this vault's key again when it had none. iOS also starts Kore
+    /// with the iPhone locked, when the Keychain can refuse: that is "not
+    /// now", never "sync is off" for as long as the app lives.
+    private func recoverAccess() {
+        guard access == nil, Self.pairedVaultID == store.vaultID, let saved = CloudAccess.saved else { return }
+        access = saved
+        if keptByICloud { status = .needsDeviceVault }
+    }
+
+    private var keptByICloud: Bool {
+        Self.isICloud(store.vaultID) || store.vaultID.hasPrefix(VaultEntry.Storage.picked.rawValue + ":") && PickedFolders.isICloud(store.vault.root)
     }
 
     /// Kore Cloud and iCloud Drive never carry the same vault (Mario,
@@ -209,6 +222,7 @@ final class KoreCloudSync {
     /// Starts syncing when this iPhone is connected (launch, back to foreground).
     func resume() {
         inBackground = false
+        recoverAccess()
         guard let access, status != .needsDeviceVault else { return }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         if fileEngine == nil { fileEngine = CloudFileSyncEngine(access: access, vault: store.vault) }
@@ -232,6 +246,7 @@ final class KoreCloudSync {
         schedulePoll()
         sendPushToken()
         #if os(iOS)
+        Task.detached(priority: .utility) { _ = CloudAccess.allowedWhileLocked }
         Task { await adoptLayout(access) }
         #endif
     }
@@ -443,6 +458,7 @@ final class KoreCloudSync {
     /// foreground cycle, so two never overlap, and cancelling it (iOS's time
     /// is up) stops it between pages. True when it finished.
     func refreshInBackground(deletions: Bool = false) async -> Bool {
+        recoverAccess()
         guard let access, status != .needsDeviceVault else { return false }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         while let run = running { await run.value }
@@ -522,6 +538,7 @@ final class KoreCloudSync {
     /// as a BGAppRefresh wake (same engine, same guards, no deletions),
     /// unless this device already has what the push announces.
     func wake(_ push: PushWake) async -> WakeResult {
+        recoverAccess()
         guard let access, status != .needsDeviceVault else { return .failed }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         if let engine, !push.isNews(after: await engine.cursor), !unsent, edited.isEmpty, !editedAll { return .nothingNew }

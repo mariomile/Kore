@@ -5,11 +5,11 @@ import XCTest
 /// of the tap, and only layers move after it.
 @MainActor
 final class PageFoldTests: XCTestCase {
-    private func page(_ head: String = "") -> EditorHarness {
+    private func page(_ head: String = "", heading: Bool = true) -> EditorHarness {
         let lines = (1...60).map { "Line \($0) of the note." }.joined(separator: "\n\n")
         let chrome = NoteChromeModel()
         chrome.store = VaultStore(vault: Vault(root: FileManager.default.temporaryDirectory), id: "page-fold")
-        let harness = EditorHarness(raw: head + "# Case\n\n" + lines + "\n", selection: NSRange(location: 0, length: 0), page: true, chrome: chrome)
+        let harness = EditorHarness(raw: head + (heading ? "# Case\n\n" : "") + lines + "\n", selection: NSRange(location: 0, length: 0), page: true, chrome: chrome)
         _ = harness.view.resignFirstResponder()
         EditorHarness.spin(0.6)
         return harness
@@ -59,6 +59,54 @@ final class PageFoldTests: XCTestCase {
         XCTAssertNil(fields.layer.mask)
         XCTAssertNil(harness.view.foldTail)
         XCTAssertEqual(firstLine(harness) - line, closed - room, accuracy: 1)
+    }
+
+    /// The title, over the properties or in the text above them, is the one
+    /// thing a fold leaves alone: every frame has it whole, in its place.
+    func testTheTitleStaysStillInEveryFrame() throws {
+        XCTAssertFalse(UIAccessibility.isReduceMotionEnabled, "with Reduce Motion on, nothing travels")
+        // An icon stands over a file's name, on a line of its own.
+        for (name, heading, icon) in [("name", false, ""), ("icon", false, "icon: ⬛\n"), ("heading", true, "")] {
+            let harness = page("---\n\(icon)status: active\ndue: 2026-12-31\narea: Home\nowner: Lina\n---\n", heading: heading)
+            defer { harness.tearDown() }
+            let chrome = harness.coordinator.chrome
+            harness.window.overrideUserInterfaceStyle = .light
+            harness.window.windowScene = try EditorHarness.scene()
+            EditorHarness.spin(0.3)
+            XCTAssertEqual(chrome.inlineName, heading ? nil : "Case")
+            XCTAssertTrue(chrome.foldsFromTitle, name)
+            // Under a file's name the text has no title line, and nothing in the piece below one.
+            XCTAssertEqual(harness.view.belowTitle?.isHidden, !heading, "\(name): an empty piece takes no room")
+            // The title's words, short of their chevron, which turns.
+            let words = ("Case" as NSString).size(withAttributes: [.font: Tokens.prose(Tokens.subjectSize, .semibold)]).width
+            let column = CGRect(x: Tokens.space4, y: 0, width: words, height: harness.window.bounds.height)
+
+            func fold(_ step: String, taps: () -> Void) throws {
+                let room = harness.view.roomOverText
+                let frames = try WindowFilm.shoot(harness.window, "title-\(name)-\(step)", taps)
+                XCTAssertGreaterThan(abs(harness.view.roomOverText - room), 60, "\(name), \(step): the properties folded")
+                let lines = frames[0].ink(in: column, rows: true).rangeView, line = try XCTUnwrap(lines.dropFirst(icon.isEmpty ? 0 : 1).first, "\(name): the title shows")
+                XCTAssertTrue((13...50).contains(line.count), "\(name): one whole line, \(line)")
+                // From the screen's top to just under the title.
+                let place = CGRect(x: column.minX, y: 0, width: column.width, height: CGFloat(line.upperBound + 2))
+                let rest = (rows: frames[0].ink(in: place, rows: true), columns: frames[0].ink(in: place), ink: frames[0].darkest(in: place))
+                for (index, frame) in frames.enumerated() {
+                    XCTAssertEqual(frame.ink(in: place, rows: true), rest.rows, "\(name), \(step), frame \(index): the title is where it was")
+                    XCTAssertEqual(frame.ink(in: place), rest.columns, "\(name), \(step), frame \(index): and whole")
+                    XCTAssertEqual(frame.darkest(in: place), rest.ink, accuracy: 8, "\(name), \(step), frame \(index): and never fades")
+                }
+            }
+            try fold("close") { chrome.toggleProperties() }
+            try fold("open") { chrome.toggleProperties() }
+            // Turned around twice on the way.
+            try fold("quick") {
+                for _ in 0..<2 {
+                    chrome.toggleProperties()
+                    EditorHarness.spin(0.1)
+                }
+                chrome.toggleProperties()
+            }
+        }
     }
 
     func testOnThisDayOpensIntoViewAndClosesInPlace() throws {

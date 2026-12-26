@@ -71,11 +71,12 @@ final class CloudSafetyFlowTests: XCTestCase {
         try waitFor("the vault in Kore Cloud", timeout: 90) { try self.inCloud().count == 60 }
         let editor = app.textViews.firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 15), "the note is open")
-        editor.tap()
-        // The tap is on the empty page under the text: the words go to its end.
+        // On the empty page under the text, so the words go to its end. Not
+        // `editor.tap()`: XCTest presses a text view in its top corner.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
         XCTAssertTrue(caret.waitForExistence(timeout: 5), "the caret shows")
-        let stood = "tapped \(editor.frame) at its middle, caret \(caret.frame), it stood at \(caret.value ?? "-")"
+        let stood = "tapped \(editor.frame) caret \(caret.frame), it stood at \(caret.value ?? "-")"
         shot("tapped-under-the-text")
         app.typeText(" start")
         try waitFor("the first words on disk", timeout: 20) { try String(contentsOf: self.file(home), encoding: .utf8).contains(" start") }

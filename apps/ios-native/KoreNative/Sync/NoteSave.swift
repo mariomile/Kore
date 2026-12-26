@@ -16,21 +16,13 @@ extension Vault {
     /// on separate lines merge; the same lines changed two ways keep this
     /// text on disk and hand theirs back. Never a copy file (Kore #568).
     func saveEdit(_ text: String, to path: String, base: String) throws -> EditOutcome {
-        if outside != nil {
-            var outcome = EditOutcome.saved
-            try change(path) { onDisk in
-                let joined = Self.joining(text, base: base, onDisk: onDisk)
-                outcome = joined.outcome
-                return joined.text
-            }
-            return outcome
-        }
-        return try writing(path) {
-            let onDisk = try? read(path)
+        var outcome = EditOutcome.saved
+        try change(path) { onDisk in
             let joined = Self.joining(text, base: base, onDisk: onDisk)
-            _ = try save(joined.text, to: path, base: joined.outcome == .saved ? base : onDisk ?? base)
-            return joined.outcome
+            outcome = joined.outcome
+            return joined.text
         }
+        return outcome
     }
 
     /// What the file says once the editor's text meets what is on disk.

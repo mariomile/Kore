@@ -5,8 +5,8 @@ import XCTest
 
 /// A line that is only hidden marks (a heading or a quote with no words yet,
 /// a table's row with empty cells) stands as tall as its first letter will:
-/// the caret shows there, and the letter moves nothing. In a real key window,
-/// where AppKit has its caret. And in Arabic and Hebrew, beside the words.
+/// the caret shows there, and the letter moves nothing. In a key window, where
+/// the caret shows. And in Arabic and Hebrew, beside the words.
 @MainActor final class CaretHeightTests: XCTestCase {
     private var root: URL!
 
@@ -22,7 +22,7 @@ import XCTest
         let text = marked.replacingOccurrences(of: "^", with: ""), caret = (marked as NSString).range(of: "^").location
         let vault = Vault(root: root), path = "\(UUID().uuidString).md"
         try text.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
-        let window = LiveWindow.make(MacEditor(path: path, vault: vault, header: Color.clear.frame(height: 24)), size: NSSize(width: 760, height: 520), in: self)
+        let window = LiveWindow.make(MacEditor(path: path, vault: vault, header: Color.clear.frame(height: 24)), size: NSSize(width: 760, height: 520), isAlwaysKey: true, in: self)
         try await LiveWindow.live(0.5)
         let view = try XCTUnwrap(MacSession.descendants(of: XCTUnwrap(window.contentView)).compactMap { $0 as? MacNoteTextView }.first)
         window.makeFirstResponder(view)
@@ -84,7 +84,8 @@ import XCTest
             let end = bar.frame.maxX
             view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
             try await LiveWindow.live(0.3)
-            let letter = try ink(of: view, on: row).lowerBound
+            // From just before the caret: a number stands there, before the words.
+            let letter = try ink(of: view, on: row, from: row.minX - 3).lowerBound
             print("Executed caret \(name): the bar ends at \(end), the letter starts at \(letter)")
             XCTAssertLessThanOrEqual(end, letter + 0.25, "\(name): the caret stands on its first letter")
         }
@@ -193,8 +194,8 @@ import XCTest
     }
 
     /// From where to where there is ink on the row of `caret`, a bullet or a
-    /// box left out.
-    private func ink(of view: MacNoteTextView, on caret: NSRect) throws -> ClosedRange<CGFloat> {
+    /// box left out: in the line's words, or `from` a place on.
+    private func ink(of view: MacNoteTextView, on caret: NSRect, from first: CGFloat? = nil) throws -> ClosedRange<CGFloat> {
         let page = try XCTUnwrap(view.window?.contentView), picture = try XCTUnwrap(page.bitmapImageRepForCachingDisplay(in: page.bounds))
         page.cacheDisplay(in: page.bounds, to: picture)
         let scale = CGFloat(picture.pixelsWide) / page.bounds.width, boxes = marks(in: view)
@@ -205,7 +206,7 @@ import XCTest
             return picture.colorAt(x: Int(point.x * scale), y: Int(top * scale))?.usingColorSpace(.sRGB)
         }
         let paper = try XCTUnwrap(color(2, caret.midY))
-        let inked = stride(from: left + indent - 1, to: right - indent + 1, by: 1 / scale).filter { x in
+        let inked = stride(from: first ?? left + indent - 1, to: right - indent + 1, by: 1 / scale).filter { x in
             guard !boxes.contains(where: { $0.minX - 1 <= x && x <= $0.maxX + 1 }) else { return false }
             return stride(from: caret.minY + 1, to: caret.maxY - 1, by: 1).contains { y in
                 guard let ink = color(x, y) else { return false }

@@ -127,6 +127,11 @@ for theme in ("light", "dark"):
 # One Undo per note (EditorHistoryFlowUITests): two notes side by side, one with a task
 # (done, so it takes no place in the Tasks page's open ones).
 (root / "Historyflow One.md").write_text("# Historyflow One\n\nHarbour line.\n\n- [x] Historyflow task\n")
+# Where Undo leaves the caret (UndoCaretFlowUITests), one note for each edit.
+(root / "Seawall return.md").write_text("# Seawall return\n\nHarbour.\n")
+(root / "Seawall title.md").write_text("# Seawall title\n\nHarbour.\n")
+(root / "Seawall items.md").write_text("# Seawall items\n\n- one\n- two")
+(root / "Seawall box.md").write_text("# Seawall box\n\n- [ ] Seawall task\n\nHarbour.")
 (root / "Historyflow Two.md").write_text("# Historyflow Two\n\nOrchard line.\n")
 # Undo of words typed under a task (GapFlowUITests): the task is the note's last line, and done.
 (root / "Undoflow.md").write_text("# Undoflow\n\nQuay line.\n\n- [x] Undoflow task\n")

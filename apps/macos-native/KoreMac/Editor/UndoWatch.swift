@@ -44,4 +44,26 @@ extension MacNoteTextView {
     var isRestoring: Bool {
         undoManager?.isUndoing == true || undoManager?.isRedoing == true || undoWatch?.isTelling == true
     }
+
+    /// Makes an edit away from the caret (a click on a card or a task's box)
+    /// whose Undo and Redo leave the caret where the words are written: AppKit
+    /// selects what it puts back, and a card with the caret in it turns to its
+    /// code. Called in the edit's own undo group.
+    func keepingCaret(_ edit: () -> Void) {
+        restoreOnUndo(selectedRange())
+        edit()
+        restoreOnUndo(selectedRange())
+    }
+
+    /// One on each side of the edit: the last to run, in Undo as in Redo, has
+    /// the selection of the text it leaves.
+    private func restoreOnUndo(_ selection: NSRange) {
+        undoManager?.registerUndo(withTarget: self) { view in
+            MainActor.assumeIsolated {
+                view.restoreOnUndo(selection)
+                guard NSMaxRange(selection) <= (view.string as NSString).length else { return }
+                view.setSelectedRange(selection)
+            }
+        }
+    }
 }

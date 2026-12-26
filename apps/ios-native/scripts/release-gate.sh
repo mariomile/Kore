@@ -12,7 +12,8 @@
 #    a long saved post scrolls to its end with "On this day" under its card,
 #    the dots under the days are whole, swipes land on the day beside, a tap
 #    places the caret once, long property values stay on the page. Every way to
-#    zoom into a block opens it on a long day, and a swipe returns.
+#    zoom into a block opens it on a long day, and a swipe returns. Then the
+#    editor's own flows, once: selecting, the caret, holds, swipes and drags.
 # 3. Perf: no median over its budget in bench/perf-budgets.json
 #    (scripts/perf-gate.sh, bench/instant.md).
 # A pass writes a stamp of the code it checked; any change after it voids it.
@@ -32,6 +33,7 @@ work="${TMPDIR:-/tmp}/kore-native-gate"
 heavy="$repo/scripts/heavy"
 rm -rf "$work"
 mkdir -p "$work/shots"
+. "$here/scripts/gate-flows.sh"
 
 cd "$here"
 xcodegen -q
@@ -54,28 +56,18 @@ for half in testRandomEditSequences testRandomEditSequencesSecondHalf; do
   grep -E "Executed [1-9][0-9]* test" "$work/fuzz-$half.log" | tail -1 | grep . || { echo "gate: editor fuzz ran no test ($work/fuzz-$half.log)" >&2; exit 1; }
 done
 
-python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
-# A fresh app: a demo or a test run can leave a made-up Kore Cloud connection
-# in the simulator's keychain, and Settings then shows other pages.
-xcrun simctl bootstatus "$udid" -b > /dev/null
-xcrun simctl uninstall "$udid" app.kore.native.proto
-xcrun simctl keychain "$udid" reset
-# The Release app, the one that goes to TestFlight.
 for scheme in light dark; do
-  echo "gate: screens ($scheme)"
-  TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \
-    "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
-    -derivedDataPath build-ui -configuration Release -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
+  run_flows screens "$scheme" -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
     -only-testing:KoreNativeUITests/KeptNotesTests -only-testing:KoreNativeUITests/BlockZoomFlowTests \
     -only-testing:KoreNativeUITests/LongSelectionFlowTests -only-testing:KoreNativeUITests/NestedNumbersFlowTests \
     -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnADaySelectsWithTheKeyboardDown \
     -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnALongDaySelectsWhileTyping \
     -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \
     -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
-    -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage > "$work/screens-$scheme.log" 2>&1 \
-    || { grep -E "error|XCTAssert|failed" "$work/screens-$scheme.log" | tail -30; echo "gate: screens $scheme FAILED ($work/screens-$scheme.log)" >&2; exit 1; }
-  grep -q "Executed 25 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "gate: screens $scheme did not run the 25 tests" >&2; exit 1; }
+    -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage
 done
+# shellcheck disable=SC2086
+run_flows editor light $editor_flows
 # 3. Perf: the "Tutto istantaneo" budgets (bench/instant.md): a Release
 #    build (build-perf, incremental) on the synthetic 5k vault.
 echo "gate: perf budgets (bench/perf-budgets.json)"

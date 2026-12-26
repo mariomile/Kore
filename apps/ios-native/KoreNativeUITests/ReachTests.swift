@@ -67,8 +67,11 @@ final class ReachTests: XCTestCase {
         guard let last = lastCell() else { return shot(tag) }
         if tabBar { XCTAssertLessThanOrEqual(last.frame.maxY, tabBarTop, "\(tag): the last row ends under the tab bar") }
         // A row with a control in it must take a tap; a row of text only has to be in view.
-        let control = last.elementType == .button ? last : last.buttons.firstMatch
-        if control.exists { XCTAssertTrue(control.isHittable, "\(tag): the last row takes no tap: \(control.debugDescription.prefix(300)) in \(page.elementType.rawValue)") }
+        // Its control lies inside it: `firstMatch` on a row with none finds one in
+        // a list behind (Tasks keeps its rows in the tree under Settings).
+        let control = last.elementType == .button ? last : last.buttons.allElementsBoundByIndex
+            .first { last.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        if let control { XCTAssertTrue(control.isHittable, "\(tag): the last row takes no tap: \(control.debugDescription.prefix(300)) in \(page.elementType.rawValue)") }
         shot(tag)
     }
 

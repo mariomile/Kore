@@ -340,8 +340,7 @@ final class MacAgentMarks {
         guard let open, let host = hosts[open], !host.isHidden, let block = block(open) else { return clearDim() }
         let bands = blocks.map(\.block).lit(with: block).compactMap { stretch -> ClosedRange<CGFloat>? in
             let boxes = view.wordBoxes(for: NSIntersectionRange(NSUnionRange(stretch.first, stretch.last), visible))
-            guard let first = boxes.first, let last = boxes.last else { return nil }
-            return (first.minY - MacTokens.space1)...(max(first.maxY, last.maxY) + MacTokens.space1)
+            return Self.band(of: boxes)
         }
         let cover = dim ?? AgentDim()
         // Over the text, its cards and the other marks, under the open one.
@@ -356,6 +355,14 @@ final class MacAgentMarks {
         // the stream scrolls without a word to its text, so it is all covered.
         cover.frame = view.embedded ? view.bounds : view.visibleRect.insetBy(dx: 0, dy: -view.visibleRect.height / 2).intersection(view.bounds)
         cover.bands = bands
+    }
+
+    /// What `boxes` take of the page's height, and a little air. The last box
+    /// is not always the lowest: a table's cells wrap side by side.
+    private static func band(of boxes: [NSRect]) -> ClosedRange<CGFloat>? {
+        guard let first = boxes.first else { return nil }
+        let all = boxes.dropFirst().reduce(first) { $0.union($1) }
+        return (all.minY - MacTokens.space1)...(all.maxY + MacTokens.space1)
     }
 
     private func clearDim() {
@@ -375,8 +382,8 @@ final class MacAgentMarks {
         let line = text.lineRange(for: NSRange(location: min(view.characterIndexForInsertion(at: point), text.length), length: 0))
         let boxes = view.wordBoxes(for: line)
         // Past the last line, the nearest one is not the one under the pointer.
-        guard let first = boxes.first, let last = boxes.last, point.y >= first.minY - MacTokens.space1, point.y <= last.maxY + MacTokens.space1 else { return hideName() }
-        pointed = (first.minY - MacTokens.space1)...(last.maxY + MacTokens.space1)
+        guard let band = Self.band(of: boxes), band.contains(point.y) else { return hideName() }
+        pointed = band
         guard let found = blocks.map(\.block).line(in: line)?.line.writer else { return name.hide() }
         name.rest(on: line) { [weak self] in
             guard let self, let view = self.view, let after = view.wordBoxes(for: line).last else { return nil }
@@ -479,9 +486,12 @@ private extension NSRange {
     func touches(_ other: NSRange) -> Bool { other.location <= NSMaxRange(self) && location <= NSMaxRange(other) }
 }
 
-private extension MacNoteTextView {
+extension MacNoteTextView {
     /// Whether any letter of `line` shows: a fold makes them too small to see.
-    func shows(_ line: NSRange) -> Bool { shownFont(in: words(of: line)) != nil }
+    /// So does a table's row drawn in cells, whose words show in those.
+    fileprivate func shows(_ line: NSRange) -> Bool {
+        textStorage?.shownFont(in: words(of: line)) != nil || tableCells(at: line.location)?.hasWords == true
+    }
 
     /// `range` without the line breaks at its end.
     private func words(of range: NSRange) -> NSRange {
@@ -491,20 +501,20 @@ private extension MacNoteTextView {
         return words
     }
 
-    private func shownFont(in range: NSRange) -> NSFont? {
-        var font: NSFont?
-        textStorage?.enumerateAttribute(.font, in: range) { value, _, _ in
-            if let value = value as? NSFont, value.pointSize > font?.pointSize ?? 1 { font = value }
+    /// The words of `range`, one box per line it runs over, in view
+    /// coordinates: as tall as the letters, not the line's leading. In a
+    /// table's row drawn in cells, one per line of each cell.
+    func wordBoxes(for range: NSRange) -> [NSRect] {
+        var boxes: [NSRect] = []
+        textStorage?.enumerateAttribute(.macTable, in: words(of: range)) { _, run, _ in
+            boxes += cellBoxes(for: run) ?? lineBoxes(for: words(of: run))
         }
-        return font
+        return boxes
     }
 
-    /// The words of `range`, one box per line it runs over, in view
-    /// coordinates: as tall as the letters, not the line's leading.
-    func wordBoxes(for range: NSRange) -> [NSRect] {
-        guard let layout = textLayoutManager, let content = layout.textContentManager else { return [] }
-        let words = words(of: range)
-        guard let font = shownFont(in: words), let start = content.location(content.documentRange.location, offsetBy: words.location),
+    private func lineBoxes(for words: NSRange) -> [NSRect] {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let font = textStorage?.shownFont(in: words), let start = content.location(content.documentRange.location, offsetBy: words.location),
               let end = content.location(start, offsetBy: words.length), let span = NSTextRange(location: start, end: end) else { return [] }
         var boxes: [NSRect] = []
         layout.enumerateTextSegments(in: span, type: .standard, options: [.rangeNotRequired]) { _, frame, baseline, _ in

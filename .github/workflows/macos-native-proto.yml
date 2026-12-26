@@ -236,7 +236,10 @@ jobs:
       - name: End-to-end flows (real app)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Ends before the job does: a job cut at its own limit loses its whole log.
-        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 112 || 66 }}
+        # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
+        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 115 || 69 }}
+        env:
+          KORE_TEST_MINUTES: ${{ needs.plan.outputs.full == 'true' && 112 || 66 }}
         run: |
           # The agent of AgentLiveFlowUITests writes once the test types its word.
           python3 ci/flow-agent.py run "$PWD/ci-vault" &
@@ -258,6 +261,15 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -resultBundlePath e2e.xcresult
           grep -q "TEST EXECUTE SUCCEEDED" e2e.log && grep -qE "Executed [1-9]" e2e.log
+      # Out before any other step can hang: GitHub loses the whole log of a job cut at its limit.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: test-logs
+          path: |
+            apps/macos-native/test.log
+            apps/macos-native/e2e.log
+          if-no-files-found: ignore
       - name: End-to-end screenshots
         if: always()
         run: |
@@ -309,17 +321,6 @@ jobs:
           for report in $(ls -t ~/Library/Logs/DiagnosticReports/Kore*.ips 2>/dev/null | head -3); do
             echo "::group::$(basename "$report")"; head -c 12000 "$report"; echo; echo "::endgroup::"
           done
-      - name: Motion demo (screen recording)
-        if: always()
-        run: |
-          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          [ -n "$app" ] || exit 0
-          mkdir -p shots
-          ls -la shots/motion.mov || exit 0
-          avconvert --source shots/motion.mov --preset Preset960x540 --output shots/motion.mp4 --replace || true
-          f=shots/motion.mp4; [ -s "$f" ] || f=shots/motion.mov
-          ls -la "$f"
-          echo "VIDEO-BEGIN $(basename "$f")"; base64 -i "$f" | tr -d '\n'; echo; echo "VIDEO-END"
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
         run: ../ios-native/ci/log-shots.sh 1400
@@ -329,6 +330,20 @@ jobs:
           name: shots
           path: apps/macos-native/shots
           if-no-files-found: ignore
+      - name: Motion demo (screen recording)
+        if: always()
+        # Only a video to look at: avconvert once hung here until the job's limit.
+        timeout-minutes: 5
+        continue-on-error: true
+        run: |
+          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          [ -n "$app" ] || exit 0
+          mkdir -p shots
+          ls -la shots/motion.mov || exit 0
+          avconvert --source shots/motion.mov --preset Preset960x540 --output shots/motion.mp4 --replace || true
+          f=shots/motion.mp4; [ -s "$f" ] || f=shots/motion.mov
+          ls -la "$f"
+          echo "VIDEO-BEGIN $(basename "$f")"; base64 -i "$f" | tr -d '\n'; echo; echo "VIDEO-END"
       - name: Errors
         if: failure()
         run: |

@@ -15,6 +15,7 @@ let appleOnly = [
     "Chat/Keychain.swift",
     "Chat/OnDeviceSpeech.swift",
     "Chat/TauriKeychain.swift",
+    "EditorCore/HiddenMarker.swift",
     "EditorCore/TableCells.swift",
     "Search/SemanticIndex.swift",
     "Sync/GitHubVault.swift",

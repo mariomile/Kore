@@ -42,6 +42,28 @@ final class TableCellsTests: XCTestCase {
         h.view.closestPosition(to: point).map { h.view.offset(from: h.view.beginningOfDocument, to: $0) }
     }
 
+    /// An agent's mark, and the page that dims around its lines, stand by these.
+    func testARowsWordsAreWhereItsCellsDrawThem() throws {
+        let h = opened()
+        defer { h.tearDown() }
+        let line = (h.text as NSString).lineRange(for: NSRange(location: place(h, "rake"), length: 0))
+        let words = try XCTUnwrap(h.view.words(of: line))
+        let name = try XCTUnwrap(rects(h, "rake").first), sentence = rects(h, Self.words)
+        XCTAssertTrue(words.firstMidY > name.minY && words.firstMidY < name.maxY, "\(words.firstMidY) is not level with \(name)")
+        XCTAssertLessThan(words.box.minY, name.midY)
+        XCTAssertGreaterThan(words.box.maxY, sentence.map(\.midY).max() ?? 999, "the box holds the whole sentence")
+    }
+
+    /// A table can start with a header that says nothing: its mark still has a place.
+    func testAHeaderWithNoWordsStillHasItsPlace() throws {
+        let h = opened(Self.wide.replacingOccurrences(of: "| Tool | Use it when |", with: "|  |  |"))
+        defer { h.tearDown() }
+        let header = try XCTUnwrap(h.view.words(of: (h.text as NSString).range(of: "|  |  |\n")))
+        let name = try XCTUnwrap(rects(h, "rake").first)
+        XCTAssertGreaterThan(header.box.height, 10)
+        XCTAssertLessThan(header.firstMidY, name.minY, "over the first row with words")
+    }
+
     // MARK: Drawing
 
     func testATableWiderThanThePageShowsColumnsNotPipes() throws {

@@ -139,6 +139,11 @@ for theme in ("light", "dark"):
 (root / "Undoflow.md").write_text("# Undoflow\n\nQuay line.\n\n- [x] Undoflow task\n")
 # Turn into a callout and back (BlockFlowUITests): an item with a child, from the block's menu.
 (root / "Callout flow.md").write_text("# Callout flow\n\nBefore it.\n\n- Calloutflow plan\n\t- Calloutflow child\n\nAfter it.\n")
+# A numbered list inside a bullet (NestedNumbersFlowUITests): one to type, one whose
+# numbers are only words, as in an answer copied from elsewhere.
+(root / "Numbers flow.md").write_text("# Numbers flow\n\n- Numbersflow plan")
+answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tickets**", "Two for the train.", "**3. Keys**", "Under the pot."])
+(root / "Answer flow.md").write_text(f"# Answer flow\n\n- Answerflow plan\n  - **1. Pack**\n\n{answer}\n- After it\n")
 # Callouts with a fold sign (BlockFlowUITests): one starts shut, one open with a title of two lines.
 (root / "Callout fold flow.md").write_text("# Callout fold flow\n\n> [!note]- Foldflow packing\n> - Tickets\n> - Charger\n\n> [!tip]+ Foldflow plan for the three days in the mountains, with the huts, the trains and the two evenings in town\n> Leave before eight.\n\nAfter them.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
@@ -222,6 +227,7 @@ for theme in ("light", "dark"):
 for theme in ("light", "dark"):
     (root / f"Arrow flow {theme}.md").write_text("- Dune and reef\n- [x] Sail to the cape\n- Quay at noon\n")
     (root / f"Shift flow {theme}.md").write_text("- [x] Dune and reef\n- Quay at noon\n")
+    (root / f"Mark flow {theme}.md").write_text("- **Dawn** watch\n- [[Recipes]] first\n- Quay at noon\n")
 (root / "Link walk.md").write_text("High water\n\n## [[Recipes]] by the pier\n\nLow tide at noon\n")
 # Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.
 for name in ("clip.mp4", "clip.webm", "memo.m4a"):
@@ -304,15 +310,21 @@ week.mkdir(exist_ok=True)
 plan = "# %s\n\nThe launch plan.\n\n- Beta on Friday\n"
 for name in ("Agentwhy flow", "Agentback flow"):
     (week / f"{name}.md").write_text(plan % name)
+# A table wider than the page, all the agent's: its words wrap inside their columns.
+# Outside the folder: ••• lists the newest three agents there, and it has its three.
+beds = "# Agenttable flow\n\nWhat a season of the garden takes.\n\n%sWater them in the evening.\n"
+table = "| Beds planted by the end of spring | Seedlings for a whole season | Baskets picked by early autumn |\n|---|---|---|\n| 4 | 48 | 12 |\n| 6 | 72 | 18 |\n| 8 | 96 | 24 |\n| about 11 | about 130 | 33 |\n\n"
+(root / "Agenttable flow.md").write_text(beds % "")
 git("add", "-A")
 git("commit", "-qm", "Kore sync")
 for agent, why, name, text in [
     ("Claude", "You asked who still has to send a logo", "Agentwhy flow", plan % "Agentwhy flow" + "- Ask Giulia for the logos\n- Book the demo room\n"),
     ("Codex", None, "Agentmade flow", "# Agentmade flow\n\nThe press list, one name a line.\n"),
     ("Codex", None, "Agentlist flow", "# Agentlist flow\n\nWho gets the beta.\n"),
+    ("ChatGPT", None, "Agenttable flow", beds % table),
     ("Gemini", "The demo needs a room", "Agentback flow", plan % "Agentback flow" + "- Book the demo room\n"),
 ]:
-    (week / f"{name}.md").write_text(text)
+    ((root if name == "Agenttable flow" else week) / f"{name}.md").write_text(text)
     git("add", "-A")
     git("commit", "-q", f"--date={int(time.time()) - 7200} +0000", "-m", f"Update {name}", "-m", f"Kore-Agent: {agent}" + (f"\nKore-Why: {why}" if why else ""))
 git("mv", "Undo flow.md", "Undo flow moved.md")

@@ -173,6 +173,8 @@ struct KoreRow: View {
                     Text(subtitle).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(2)
                 }
             }
+            // A subtitle on two lines outgrows the row's height: the row grows with it.
+            .padding(.vertical, Tokens.space1 + 2)
             Spacer(minLength: Tokens.space2)
             trailing
             if let trailingView { trailingView }

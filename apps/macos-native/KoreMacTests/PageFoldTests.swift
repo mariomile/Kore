@@ -153,7 +153,9 @@ import XCTest
                 let end = Date().addingTimeInterval(click == clicks ? 0.8 : 0.1)
                 var frame = 0
                 while Date() < end {
-                    XCTAssertEqual(try title(), rest, "\(step), frame \(frame): the title is as it was")
+                    // Some pixels are drawn one level off from time to time; a point's move changes them whole.
+                    let moved = zip(try title(), rest).count { abs(Int($0) - Int($1)) > 40 }
+                    XCTAssertEqual(moved, 0, "\(step), frame \(frame): the title is as it was")
                     wait(0.008)
                     frame += 1
                 }

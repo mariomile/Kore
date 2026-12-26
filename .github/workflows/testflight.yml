@@ -56,7 +56,10 @@ permissions:
 jobs:
   testflight:
     name: Build and upload iOS
-    runs-on: macos-26
+    # Xcode 27 image (macOS 27, arm64), GA since October 2026. From April 2027
+    # App Store Connect requires the iOS 27 SDK (ITMS-90725); the macos-26
+    # image only carries Xcode 26.x.
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       CARGO_HTTP_MULTIPLEXING: false
@@ -67,6 +70,19 @@ jobs:
           # release snapshot. Always build the verified immutable tag commit.
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
+
+      # The image default is Xcode 27.1; pin the newest stable Xcode 27 on it
+      # so an image update cannot silently change the SDK a build ships with.
+      - name: Pin Xcode 27.2
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iPhoneOS SDK $sdk_version"
+          if [ "${sdk_version%%.*}" -lt 27 ]; then
+            echo "::error::iPhoneOS SDK $sdk_version is older than 27"
+            exit 1
+          fi
 
       - name: Verify TestFlight secrets are configured
         env:

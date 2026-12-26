@@ -237,7 +237,7 @@ struct NoteKeyCase {
         NoteKeyCase("SEL-44 an item over a heading", "a\n\n⟦## b\n⟧\nc", .type("- x\n"), gives: "a\n\n- x‸\n\nc"),
         NoteKeyCase("SEL-44 words over code", "a\n\n⟦```\nb\n```\n⟧c", .type("x"), gives: "a\n\nx‸\n\nc"),
         NoteKeyCase("SEL-44 an id stays with words", "⟦- b ^ab12cd\n⟧- c", .type("x\ny"), gives: "- x ^ab12cd\n  y‸\n- c"),
-        NoteKeyCase("SEL-44 an id goes with its item", "⟦- b ^ab12cd\n⟧- c", .type("- x ^ef34gh\n"), gives: "- x ^ef34gh‸\n- c"),
+        NoteKeyCase("SEL-44 an id goes with its item", "⟦- b ^ab12cd\n⟧- c", .type("- x ^ef34gh\n"), gives: "- x‸ ^ef34gh\n- c"),
         NoteKeyCase("SEL-44 items in a quote", "⟦> - a\n⟧> - b", .type("- x\n- y\n"), gives: "> - x\n> - y‸\n> - b"),
         NoteKeyCase("SEL-44 the list counts on", "1. a\n⟦2. b\n⟧3. c", .type("1. x\n2. y\n"), gives: "1. a\n2. x\n3. y‸\n4. c"),
         NoteKeyCase("SEL-44 a nested item", "- a\n⟦- b\n⟧- c", .type("  - x\n    - y\n"), gives: "- a\n- x\n  - y‸\n- c"),

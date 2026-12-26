@@ -73,7 +73,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
-        text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
         text.saveFile = { [vault, weak session, weak text] data, name, ownName in
             guard let session, session.takesFiles(), let origin = PastedResources.origin(of: session.path, text: text?.string) else { return nil }
             return PastedResources.save(data, named: name, from: origin, in: vault) { data, name in
@@ -189,6 +188,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.textStorage?.delegate = session.styler
         session.styler.composing = { [weak text] in text?.hasMarkedText() ?? false }
         session.styler.screenEnd = { [weak text] in text?.embedRange.map(NSMaxRange) }
+        session.styler.onEdit = { [weak text] in text?.placeBeforeEdit?.move(withEditAt: $0, removed: $1, by: $2) }
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.prompt = placeholder
@@ -614,7 +614,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         dirty = true
         if let textView { history.changed(in: textView) }
         agentMarks.typed()
-        if let storage = textView?.textStorage { styler.settle(in: storage) }
+        textView?.settleLines()
         checkForStrays()
         MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
@@ -762,6 +762,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // What any delete key takes is the shared rules' (NoteKeys).
         if let view = self.textView, view.isDeleting, replacementString == "", view.press(.delete(range)) { return false }
         agentMarks.edited(range, replacementString)
+        self.textView?.holdBeforeEdit()
         return true
     }
 

@@ -19,10 +19,9 @@ extension MacNoteTextView {
         return true
     }
 
-    /// An item Tab put under a folded bullet stays in sight.
+    /// What Tab put under a folded bullet stays in sight.
     private func showNested() {
         let selection = selectedRange()
-        guard NoteLine(at: selection.location, in: string as NSString).item != nil else { return }
         session?.openBullets(over: selection.location)
         setSelectedRange(selection)
     }

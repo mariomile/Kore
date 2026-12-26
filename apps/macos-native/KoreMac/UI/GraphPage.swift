@@ -49,9 +49,6 @@ struct GraphPage: View {
             .clipped()
         }
         .onChange(of: query, count)
-        // The tags are read after the notes are listed: a map drawn before
-        // them takes their colours where it stands.
-        .onChange(of: store.noteTags, tint)
         // A page out of sight lays nothing out: hiding it cancels the
         // settling, and showing it again picks up what changed meanwhile.
         .task(id: "\(mapKey)-\(visibility.front)") {
@@ -77,12 +74,6 @@ struct GraphPage: View {
     }
 
     private var query: String { highlight.trimmingCharacters(in: .whitespaces).lowercased() }
-
-    private func tint() {
-        guard let map else { return }
-        colors = GraphColors(noteTags: store.noteTags)
-        paint.tint(map, with: colors, noteTags: store.noteTags)
-    }
 
     private func count() { found = query.isEmpty || map == nil ? nil : paint.matches(query) }
 
@@ -114,9 +105,11 @@ struct GraphPage: View {
         guard !Task.isCancelled, visibility.front, key == mapKey,
               let (built, builtPaint, start) = result else { return }
         laidOut = nil
-        paint = builtPaint
+        var tinted = builtPaint
+        colors = GraphColors(noteTags: tags)
+        tinted.tint(built, with: colors)
+        paint = tinted
         map = built
-        tint()
         count()
         hovered = nil
         view = GraphViewport()
@@ -295,10 +288,9 @@ struct GraphPaint {
     }
 
     /// The nodes' inks, on the main thread: tokens read the window's
-    /// accent and scheme, so the rest of the paint can be built off it. The
-    /// tags are today's: the map can be older than them.
-    @MainActor mutating func tint(_ map: GraphMap, with colors: GraphColors, noteTags: [String: [String]]) {
-        self.colors = map.nodes.map { colors.ink(noteTags[$0.path]?.first ?? $0.tag) }
+    /// accent and scheme, so the rest of the paint can be built off it.
+    @MainActor mutating func tint(_ map: GraphMap, with colors: GraphColors) {
+        self.colors = map.nodes.map { colors.ink($0.tag) }
     }
 
     func matches(_ query: String) -> Int { lowered.count { $0.contains(query) } }

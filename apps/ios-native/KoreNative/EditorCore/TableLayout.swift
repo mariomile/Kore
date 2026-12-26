@@ -273,7 +273,10 @@ extension EditorSyntax {
             wraps = true
             let shares = Self.shares(of: room, least: least, most: most)
             // On whole points, the last one at the page's edge.
-            edges = shares.dropLast().reduce(into: [0]) { $0.append(($0[$0.count - 1] + $1 + 2 * self.pad).rounded()) } + [width]
+            var stops: [CGFloat] = [0]
+            for share in shares.dropLast() { stops.append((stops[stops.count - 1] + share + 2 * self.pad).rounded()) }
+            stops.append(width)
+            edges = stops
             widths = zip(edges, edges.dropFirst()).map { $1 - $0 - 2 * self.pad }
         }
 

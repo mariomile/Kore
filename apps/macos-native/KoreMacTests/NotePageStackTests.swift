@@ -405,6 +405,32 @@ import XCTest
         }
     }
 
+    /// The 100th number sets every item of its list further in, also those
+    /// over the screen: the page keeps its order, and the lines over the caret
+    /// stay under the reader's eyes.
+    func testTheHundredthNumberKeepsTheOrder() throws {
+        let list = "# Harbour plan\n" + (1..<99).map { "\($0). item\n" }.joined() + "99. last", text = list as NSString
+        for item in ["99. last", "60. item"] {
+            let page = try page(list, properties: 2, links: 3), view = page.text, clip = try XCTUnwrap(view.enclosingScrollView?.contentView)
+            let caret = NSRange(location: NSMaxRange(text.range(of: item)), length: 0), read = text.range(of: item == "99. last" ? "90. item" : "55. item")
+            func place() throws -> CGFloat { try XCTUnwrap(view.firstRectForLine(read)).minY - clip.bounds.minY }
+            view.setSelectedRange(caret)
+            view.scrollRangeToVisible(caret)
+            wait(0.4)
+            let before = try place()
+            view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            wait(0.1)
+            XCTAssertTrue(view.string.contains("\n100. "), "after \(item): the list counts on")
+            XCTAssertEqual(try place(), before, accuracy: 1, "after \(item): the line being read stays")
+            try expectStacked(page, "after \(item)")
+            view.undoManager?.undo()
+            wait(0.1)
+            XCTAssertEqual(view.string, list, "after \(item): undone")
+            XCTAssertEqual(try place(), before, accuracy: 1, "after \(item), undone: the line being read stays")
+            try expectStacked(page, "after \(item), undone")
+        }
+    }
+
     /// A card that ends the note is the card it is with words under it: the
     /// same room under its last line, the empty last line out of it, and the
     /// backlinks as far below it as from any text.

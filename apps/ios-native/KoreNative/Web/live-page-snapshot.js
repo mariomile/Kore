@@ -68,7 +68,7 @@ const isOut = (box, clip) =>
   box.left >= clip.right ||
   box.bottom <= clip.top ||
   box.top >= clip.bottom
-const isClear = (color) => /^(transparent|rgba?\(.*[,/]\s*0(\.0+)?%?\s*\)|color\(.*\/\s*0(\.0+)?%?\s*\))$/.test(color)
+const isClear = (color) => /^transparent$|^rgba\(.*,\s*0(\.0+)?\)$|\/\s*0(\.0+)?%?\s*\)$/.test(color)
 /** Drawn at all, as far as a style says so of a whole element. */
 const isFaint = (look) =>
   look.opacity < 0.02 ||

@@ -282,6 +282,30 @@ await check('nothing in the page’s words or style ends its part of the file', 
   assert.match(head, /<title>A &lt;page&gt;<\/title>/)
 })
 
+await check('words in any colour that can be seen are in the file', async () => {
+  const seen = [
+    '#000',
+    'red',
+    'rgb(9 9 0 / 50%)',
+    'color(srgb 1 0 0)',
+    'oklch(60% 0.2 0)',
+    'hsl(0 0% 0%)',
+    'lab(40 20 0)',
+  ]
+  const unseen = [
+    'transparent',
+    'rgb(9 9 9 / 0)',
+    'rgba(0,0,0,0)',
+    'color(srgb 1 0 0 / 0)',
+    'oklch(60% 0.2 20 / 0%)',
+    'lab(40 20 9 / 0)',
+  ]
+  const row = (word) => (color, at) => `<p style="color:${color}">${word}${at}.</p>`
+  const { body } = await taken(seen.map(row('seen')).join('') + unseen.map(row('gone')).join(''))
+  for (const [at, color] of seen.entries()) assert.ok(body.includes(`seen${at}.`), color)
+  for (const [at, color] of unseen.entries()) assert.ok(!body.includes(`gone${at}.`), color)
+})
+
 /** The page as it is, and its file on the same screen: the height of the page and how many of its pixels moved. */
 await check('the file looks like the page, in light and in dark', async () => {
   for (const theme of [light, dark]) {

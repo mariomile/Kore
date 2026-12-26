@@ -1,4 +1,4 @@
-"""What the two Native apps prove, read from checkouts of their owner branches.
+"""What the two Native apps prove, read from a checkout of their owner branch.
 
 A capability is green only when all of this holds, so one good test can never
 speak for a whole page of features:
@@ -22,7 +22,7 @@ PLATFORMS = ('mac', 'ios')
 BEHAVIOUR_KINDS = {'ios': {'setting', 'route', 'deep-link', 'slash-items', 'editor-feature', 'chat-tool'}}
 # The iPhone has no palette, menu bar or keyboard shortcuts, in Tauri either.
 BEHAVIOUR_KINDS['mac'] = BEHAVIOUR_KINDS['ios'] | {'app-command', 'editor-shortcut'}
-OWNER_BRANCH = {'mac': 'claude/project-thread-95ndvb', 'ios': 'claude/project-thread-8mb9ds'}
+OWNER_BRANCH = 'claude/project-thread-8mb9ds'
 UI_TESTS = {'mac': 'KoreMacUITests', 'ios': 'KoreNativeUITests'}
 UNIT_TESTS = {'mac': 'KoreMacTests', 'ios': 'KoreNativeTests'}
 RELEASE_GATES = {'mac': [], 'ios': ['apps/ios-native/scripts/*gate*.sh']}
@@ -59,7 +59,7 @@ def gated_suites(platform, root):
     """What runs before a release: `Target`, `Target/Class` and `Target/Class/test` names."""
     targets = f'{UI_TESTS[platform]}|{UNIT_TESTS[platform]}'
     runs = [text for path in glob.glob(os.path.join(root, '.github/workflows/*.yml'))
-            if OWNER_BRANCH[platform] in (text := native_text(root, os.path.relpath(path, root)))]
+            if OWNER_BRANCH in (text := native_text(root, os.path.relpath(path, root)))]
     for pattern in RELEASE_GATES[platform]:
         runs += [native_text(root, os.path.relpath(p, root)) for p in glob.glob(os.path.join(root, pattern))]
     lines = [line for line in '\n'.join(runs).splitlines() if not line.lstrip().startswith('#')]

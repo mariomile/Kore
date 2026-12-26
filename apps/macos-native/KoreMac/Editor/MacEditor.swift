@@ -188,6 +188,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.layout.host = text
         text.textStorage?.delegate = session.styler
         session.styler.composing = { [weak text] in text?.hasMarkedText() ?? false }
+        session.styler.screenEnd = { [weak text] in text?.embedRange.map(NSMaxRange) }
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.prompt = placeholder

@@ -64,4 +64,10 @@ final class AgentActivityTests: XCTestCase {
         try "x\n".write(to: file, atomically: true, encoding: .utf8)
         XCTAssertEqual(AgentActivity.read(root: root, since: 99).text, "x\n")
     }
+
+    func testAWritesLinesAreFoundInTheBodyOnly() {
+        let note = "---\nBeta: one\n---\n# Plan\n\n---\n\n  - Beta on Monday\nBeta: one\n"
+        let found = AgentActivity.lineRanges(in: note, lines: ["- Beta on Monday", "Beta: one", "---"])
+        XCTAssertEqual(found.map { (note as NSString).substring(with: $0) }, ["  - Beta on Monday", "Beta: one"])
+    }
 }

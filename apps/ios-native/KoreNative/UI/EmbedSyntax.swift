@@ -239,6 +239,13 @@ enum EmbedSyntax {
         opener.trimmingCharacters(in: .whitespaces) == "```math"
     }
 
+    // MARK: Cards
+
+    /// A fence drawn as a card (a diagram, a formula, a type's view, an embed), not as code.
+    static func isCardFence(_ opener: String) -> Bool {
+        isMermaidFence(opener) || isMathFence(opener) || ["```collection", "```embed"].contains(opener.trimmingCharacters(in: .whitespaces))
+    }
+
     // MARK: Sub pages
 
     /// A page is a list item whose first line ends with `^page-xxxxxx`

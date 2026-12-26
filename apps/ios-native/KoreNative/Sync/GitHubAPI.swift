@@ -256,7 +256,6 @@ enum GitHubHTTP {
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 60
-        config.waitsForConnectivity = false
         return URLSession(configuration: config)
     }()
 

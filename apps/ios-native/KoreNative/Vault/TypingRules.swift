@@ -3,7 +3,8 @@ import Foundation
 /// Meowdown's typing rules, on the raw Markdown line (Tauri's editor is the
 /// spec): the plain-text substitutions (substitution.ts: `->` → `→`, `--` →
 /// `—`, …, on a typed space or at Return, never in code) and the task input
-/// rules (listInputRules: `[] ` and `[x] ` start a task, `+ ` a circle task).
+/// rules (listInputRules: `[] ` and `[x] ` start a task, `+ ` a circle task, and
+/// `1. ` or `- ` before an item's words change its kind).
 /// Pure, so the Mac and iPhone editors apply the same edits.
 enum TypingRules {
     /// A replacement in the offsets of the line's text before the caret.
@@ -41,6 +42,9 @@ enum TypingRules {
     }
     private static let task = try! NSRegularExpression(pattern: #"^([ \t]*)(?:([-*+]) )?\[([ xX]?)\]\s$"#)
     private static let circle = try! NSRegularExpression(pattern: #"^([ \t]*)\+\s$"#)
+    /// Another kind's marker typed before an item's words: `1. ` in a bullet, `- ` in a number.
+    private static let otherKind = try! NSRegularExpression(
+        pattern: #"^([ \t]*)(?:(?:[-*+] (?:\#(TaskMarks.box) )?)(\d{1,3}\. )|(?:[-*+] \#(TaskMarks.box)|\d+\.) ([-*] ))$"#)
     /// A list item's marker: Meowdown's text starts after it.
     private static let itemMarker = try! NSRegularExpression(pattern: #"^[ \t]*(?:(?:[-*+]|\d+[.)]) (?:\#(TaskMarks.box) )?)?"#)
     private static let dashes = try! NSRegularExpression(pattern: #"^(?:-[ \t]*)+$"#)
@@ -60,6 +64,10 @@ enum TypingRules {
         }
         if let m = circle.firstMatch(in: before, range: whole) {
             return Edit(range: whole, replacement: ns.substring(with: m.range(at: 1)) + "+ [ ] ", original: before, undoable: false)
+        }
+        if let match = otherKind.firstMatch(in: before, range: whole) {
+            let marker = match.range(at: match.range(at: 2).location == NSNotFound ? 3 : 2)
+            return Edit(range: whole, replacement: ns.substring(with: match.range(at: 1)) + ns.substring(with: marker), original: before, undoable: false)
         }
         return substitution(before, rules: typed, suffix: " ", undoable: true)
     }
@@ -94,8 +102,9 @@ enum TypingRules {
     /// Several lines pasted at `caret` on the list item `line` (Meowdown's
     /// plainTextToSlice): plain lines stay in that item, each indented to
     /// its text; list lines keep their nesting under the item's indent, in
-    /// place of an empty item (`replacesItem`). Nil when `line` is no list
-    /// item or the paste is one line.
+    /// place of an empty item (`replacesItem`). A line copied whole, its end
+    /// with it, doesn't break the item's words in two. Nil when `line` is no
+    /// list item or the paste has no line end.
     static func pasteInItem(_ pasted: String, line: String, caret: Int) -> (text: String, replacesItem: Bool)? {
         let ns = line as NSString
         // Before the item's text (its marker is hidden there) the paste is a plain one.
@@ -104,7 +113,7 @@ enum TypingRules {
         var lines = pasted.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         while lines.count > 1, isBlank(lines[lines.count - 1]) { lines.removeLast() }
         while lines.count > 1, isBlank(lines[0]) { lines.removeFirst() }
-        guard lines.count > 1 else { return nil }
+        guard pasted.contains(where: \.isNewline), !isBlank(lines[0]) else { return nil }
         let indent = ns.substring(with: item.range(at: 1))
         let indented = { (by: String, l: String) in isBlank(l) ? "" : by + l }
         let isListLine = { (l: String) in listLine.firstMatch(in: l, range: NSRange(location: 0, length: (l as NSString).length)) != nil }

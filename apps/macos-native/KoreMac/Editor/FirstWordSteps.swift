@@ -1,7 +1,8 @@
 import AppKit
 
-/// A step left or right from a line's first word, or over marks out of sight
-/// (`HiddenMarks`), a letter or a word long.
+/// A step left or right from a line's first word, over marks out of sight
+/// (`HiddenMarks`) or between a table's cells (`CellSteps`), a letter or a
+/// word long.
 ///
 /// The characters of a marker out of sight stand on top of the line's first
 /// letters, so the place AppKit finds next to that word, by where it is drawn,
@@ -55,8 +56,9 @@ extension MacNoteTextView {
     private func step(forward: Bool, by reach: Reach) -> Bool {
         let caret = selectedRange()
         guard caret.length == 0 else { return false }
-        let next = place(forward: forward, from: caret.location, by: reach)
-        guard isOwnStep(from: caret.location, to: next) else { return false }
+        let cell = placeInCells(forward: forward, from: caret.location)
+        let next = reach == .letter && cell != nil ? cell : place(forward: forward, from: caret.location, by: reach)
+        guard cell != nil || isOwnStep(from: caret.location, to: next) else { return false }
         if let next {
             setSelectedRange(NSRange(location: next, length: 0))
             scrollRangeToVisible(selectedRange())

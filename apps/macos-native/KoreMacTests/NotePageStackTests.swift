@@ -750,6 +750,45 @@ import XCTest
         }
     }
 
+    /// From the end of a cell the arrows go to the next one, an empty one too,
+    /// and out of the table at its ends; back the same way.
+    func testTheArrowsGoFromCellToCell() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
+        let wordRight = #selector(NSResponder.moveWordRight(_:)), wordLeft = #selector(NSResponder.moveWordLeft(_:))
+        for word in ["Leo", "**Leo**", "[[Leo]]"] {
+            let text = "By\n\n| Ed | Reef |\n| --- | --- |\n| \(word) |  |\n| \(word) | Io |\n\nEnd", note = text as NSString
+            let view = try page(text).text, first = note.range(of: word), second = note.range(of: word, options: .backwards)
+            // Every place the caret has, from the end of the line above to the start of the one below.
+            var places = [2, 6, 7, 8, 11, 12, 13, 14, 15]
+            for row in [first, second] {
+                let letters = note.range(of: "Leo", range: row).location
+                places += [row.location, letters + 1, letters + 2, NSMaxRange(row)]
+                places += row == first ? [NSMaxRange(row) + 3] : [0, 1, 2].map { note.range(of: "Io").location + $0 }
+            }
+            places.append(note.range(of: "End").location)
+            for (key, walk) in [(right, places), (left, places.reversed())] {
+                // Into the table from a line beside it is AppKit's step: the walk starts in it.
+                view.setSelectedRange(NSRange(location: walk[1], length: 0))
+                var gone = [walk[1]]
+                for _ in 2..<walk.count {
+                    view.doCommand(by: key)
+                    gone.append(view.selectedRange().location)
+                }
+                XCTAssertEqual(gone, Array(walk.dropFirst()), "\(key) in \(text.debugDescription)")
+            }
+            // From where a press can leave the caret, beside a pipe, a key takes the letter seen.
+            for (from, key, place) in [(NSMaxRange(first) + 1, left, note.range(of: "Leo").location + 2), (NSMaxRange(second) + 2, right, note.range(of: "Io").location + 1),
+                                       (8, wordRight, 15), (11, wordLeft, 6)] {
+                view.setSelectedRange(NSRange(location: from, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.selectedRange(), NSRange(location: place, length: 0), "\(key) from \(from) in \(text.debugDescription)")
+            }
+            XCTAssertEqual(view.string, text)
+        }
+    }
+
     /// What a key deletes is the letter seen beside the caret, never half a
     /// mark, and marks with no letter left go with the last one.
     func testDeletesTakeTheLetterSeen() throws {

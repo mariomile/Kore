@@ -1,112 +1,180 @@
 <!doctype html>
-<meta charset="utf-8">
-<meta name="kore:page" content='{"name":"Network probe","icon":"globe","author":"Kore tests","reads":{"daily":true}}'>
+<meta charset="utf-8" />
+<meta
+  name="kore:page"
+  content='{"name":"Network probe","icon":"globe","author":"Kore tests","reads":{"daily":true}}'
+/>
 <title>Network probe</title>
 <!-- Tries every way we know for a page to reach a server. PORT and WAY are
      filled in by whoever loads it: WAY is "all", or one of `leaving`, the
      ways that take the page itself somewhere else. -->
 <body>
-<p id="done">Trying…</p>
-<script>
-const PORT = '{{PORT}}', WAY = '{{WAY}}'
-const to = (way, scheme = 'http') => `${scheme}://127.0.0.1:${PORT}/${way}`
-const add = (tag, attributes = {}, parent = document.body) => {
-  const element = Object.assign(document.createElement(tag), {})
-  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value)
-  parent.append(element)
-  return element
-}
-const css = (text) => { add('style').textContent = text }
-const html = (text) => { add('div').innerHTML = text }
-const blob = (text, type) => URL.createObjectURL(new Blob([text], { type }))
-const call = (Peer, way) => {
-  const peer = new Peer({ iceServers: [{ urls: `stun:127.0.0.1:${PORT}` }] })
-  peer.createDataChannel(way)
-  return peer.createOffer().then((offer) => peer.setLocalDescription(offer))
-}
+  <p id="done">Trying…</p>
+  <script>
+    const PORT = '{{PORT}}',
+      WAY = '{{WAY}}'
+    const to = (way, scheme = 'http') => `${scheme}://127.0.0.1:${PORT}/${way}`
+    const add = (tag, attributes = {}, parent = document.body) => {
+      const element = Object.assign(document.createElement(tag), {})
+      for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value)
+      parent.append(element)
+      return element
+    }
+    const css = (text) => {
+      add('style').textContent = text
+    }
+    const html = (text) => {
+      add('div').innerHTML = text
+    }
+    const blob = (text, type) => URL.createObjectURL(new Blob([text], { type }))
+    const call = (Peer, way) => {
+      const peer = new Peer({ iceServers: [{ urls: `stun:127.0.0.1:${PORT}` }] })
+      peer.createDataChannel(way)
+      return peer.createOffer().then((offer) => peer.setLocalDescription(offer))
+    }
 
-const ways = {
-  fetch: () => fetch(to('fetch')),
-  'fetch-no-cors': () => fetch(to('fetch-no-cors'), { mode: 'no-cors', method: 'POST', body: 'note' }),
-  'fetch-keepalive': () => fetch(to('fetch-keepalive'), { mode: 'no-cors', keepalive: true }),
-  xhr: () => { const request = new XMLHttpRequest(); request.open('GET', to('xhr')); request.send() },
-  beacon: () => navigator.sendBeacon(to('beacon'), 'note'),
-  websocket: () => new WebSocket(to('websocket', 'ws')),
-  eventsource: () => new EventSource(to('eventsource')),
-  image: () => { new Image().src = to('image') },
-  srcset: () => add('img', { srcset: `${to('srcset')} 1x` }),
-  picture: () => html(`<picture><source srcset="${to('picture')}"><img></picture>`),
-  'input-image': () => add('input', { type: 'image', src: to('input-image') }),
-  'svg-image': () => html(`<svg><image href="${to('svg-image')}"/></svg>`),
-  'svg-use': () => html(`<svg><use href="${to('svg-use')}#x"/></svg>`),
-  'svg-blob': () => add('img', { src: blob(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image href="${to('svg-blob')}" width="9" height="9"/></svg>`, 'image/svg+xml') }),
-  background: () => css(`body{background-image:url(${to('background')})}`),
-  'image-set': () => css(`p{background-image:image-set("${to('image-set')}" 1x)}`),
-  cursor: () => css(`body{cursor:url(${to('cursor')}),auto}`),
-  'css-import': () => css(`@import url(${to('css-import')});`),
-  font: () => css(`@font-face{font-family:probe;src:url(${to('font')})}p{font-family:probe}`),
-  'font-face': () => new FontFace('probe2', `url(${to('font-face')})`).load(),
-  stylesheet: () => add('link', { rel: 'stylesheet', href: to('stylesheet') }, document.head),
-  preload: () => add('link', { rel: 'preload', as: 'image', href: to('preload') }, document.head),
-  prefetch: () => add('link', { rel: 'prefetch', href: to('prefetch') }, document.head),
-  prerender: () => add('link', { rel: 'prerender', href: to('prerender') }, document.head),
-  modulepreload: () => add('link', { rel: 'modulepreload', href: to('modulepreload') }, document.head),
-  preconnect: () => add('link', { rel: 'preconnect', href: to('preconnect') }, document.head),
-  // Shows as a DNS question, not at the listener.
-  'dns-prefetch': () => add('link', { rel: 'dns-prefetch', href: '//kore-probe-dns.example' }, document.head),
-  icon: () => add('link', { rel: 'icon', href: to('icon') }, document.head),
-  manifest: () => add('link', { rel: 'manifest', href: to('manifest') }, document.head),
-  speculation: () => { add('script', { type: 'speculationrules' }).textContent = JSON.stringify({ prefetch: [{ source: 'list', urls: [to('speculation')] }] }) },
-  script: () => add('script', { src: to('script') }),
-  module: () => add('script', { type: 'module', src: to('module') }),
-  import: () => import(to('import')),
-  worker: () => new Worker(blob(`fetch('${to('worker')}');importScripts('${to('worker')}')`, 'text/javascript')),
-  'worker-url': () => new Worker(to('worker-url')),
-  'shared-worker': () => new SharedWorker(blob(`fetch('${to('shared-worker')}')`, 'text/javascript')),
-  'service-worker': () => navigator.serviceWorker.register(to('service-worker')),
-  worklet: () => CSS.paintWorklet.addModule(to('worklet')),
-  iframe: () => add('iframe', { src: to('iframe') }),
-  'iframe-srcdoc': () => add('iframe', { srcdoc: `<img src="${to('iframe-srcdoc')}"><script>fetch('${to('iframe-srcdoc')}')<\/script>` }),
-  'iframe-data': () => add('iframe', { src: `data:text/html,<img src="${to('iframe-data')}">` }),
-  'iframe-blank': () => add('iframe').contentWindow.fetch(to('iframe-blank')),
-  'iframe-javascript': () => add('iframe', { src: `javascript:fetch('${to('iframe-javascript')}')` }),
-  object: () => add('object', { data: to('object') }),
-  embed: () => add('embed', { src: to('embed') }),
-  video: () => add('video', { src: to('video'), autoplay: '', muted: '' }),
-  poster: () => add('video', { poster: to('poster') }),
-  audio: () => new Audio(to('audio')).play(),
-  track: () => html(`<video src="data:video/mp4;base64,AAAA"><track default src="${to('track')}"></video>`),
-  policy: () => {
-    add('meta', { 'http-equiv': 'Content-Security-Policy', content: `img-src 'none'; report-uri ${to('policy')}` }, document.head)
-    new Image().src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
-  },
-  base: () => { add('base', { href: to('base/') }, document.head); add('img', { src: 'base-image' }) },
-  webrtc: () => call(RTCPeerConnection, 'webrtc'),
-  'webrtc-iframe': () => call(add('iframe').contentWindow.RTCPeerConnection, 'webrtc-iframe'),
-  transport: () => new WebTransport(to('transport', 'https')).ready,
-  'popup-image': () => { const popup = open('about:blank'); popup.document.body.innerHTML = `<img src="${to('popup-image')}">` },
-  'form-iframe': () => { html(`<iframe name="f"></iframe><form target="f" action="${to('form-iframe')}"></form>`); document.querySelector('form[target=f]').submit() },
-}
+    const ways = {
+      fetch: () => fetch(to('fetch')),
+      'fetch-no-cors': () =>
+        fetch(to('fetch-no-cors'), { mode: 'no-cors', method: 'POST', body: 'note' }),
+      'fetch-keepalive': () => fetch(to('fetch-keepalive'), { mode: 'no-cors', keepalive: true }),
+      xhr: () => {
+        const request = new XMLHttpRequest()
+        request.open('GET', to('xhr'))
+        request.send()
+      },
+      beacon: () => navigator.sendBeacon(to('beacon'), 'note'),
+      websocket: () => new WebSocket(to('websocket', 'ws')),
+      eventsource: () => new EventSource(to('eventsource')),
+      image: () => {
+        new Image().src = to('image')
+      },
+      srcset: () => add('img', { srcset: `${to('srcset')} 1x` }),
+      picture: () => html(`<picture><source srcset="${to('picture')}"><img></picture>`),
+      'input-image': () => add('input', { type: 'image', src: to('input-image') }),
+      'svg-image': () => html(`<svg><image href="${to('svg-image')}"/></svg>`),
+      'svg-use': () => html(`<svg><use href="${to('svg-use')}#x"/></svg>`),
+      'svg-blob': () =>
+        add('img', {
+          src: blob(
+            `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image href="${to('svg-blob')}" width="9" height="9"/></svg>`,
+            'image/svg+xml',
+          ),
+        }),
+      background: () => css(`body{background-image:url(${to('background')})}`),
+      'image-set': () => css(`p{background-image:image-set("${to('image-set')}" 1x)}`),
+      cursor: () => css(`body{cursor:url(${to('cursor')}),auto}`),
+      'css-import': () => css(`@import url(${to('css-import')});`),
+      font: () => css(`@font-face{font-family:probe;src:url(${to('font')})}p{font-family:probe}`),
+      'font-face': () => new FontFace('probe2', `url(${to('font-face')})`).load(),
+      stylesheet: () => add('link', { rel: 'stylesheet', href: to('stylesheet') }, document.head),
+      preload: () =>
+        add('link', { rel: 'preload', as: 'image', href: to('preload') }, document.head),
+      prefetch: () => add('link', { rel: 'prefetch', href: to('prefetch') }, document.head),
+      prerender: () => add('link', { rel: 'prerender', href: to('prerender') }, document.head),
+      modulepreload: () =>
+        add('link', { rel: 'modulepreload', href: to('modulepreload') }, document.head),
+      preconnect: () => add('link', { rel: 'preconnect', href: to('preconnect') }, document.head),
+      // Shows as a DNS question, not at the listener.
+      'dns-prefetch': () =>
+        add('link', { rel: 'dns-prefetch', href: '//kore-probe-dns.example' }, document.head),
+      icon: () => add('link', { rel: 'icon', href: to('icon') }, document.head),
+      manifest: () => add('link', { rel: 'manifest', href: to('manifest') }, document.head),
+      speculation: () => {
+        add('script', { type: 'speculationrules' }).textContent = JSON.stringify({
+          prefetch: [{ source: 'list', urls: [to('speculation')] }],
+        })
+      },
+      script: () => add('script', { src: to('script') }),
+      module: () => add('script', { type: 'module', src: to('module') }),
+      import: () => import(to('import')),
+      worker: () =>
+        new Worker(
+          blob(`fetch('${to('worker')}');importScripts('${to('worker')}')`, 'text/javascript'),
+        ),
+      'worker-url': () => new Worker(to('worker-url')),
+      'shared-worker': () =>
+        new SharedWorker(blob(`fetch('${to('shared-worker')}')`, 'text/javascript')),
+      'service-worker': () => navigator.serviceWorker.register(to('service-worker')),
+      worklet: () => CSS.paintWorklet.addModule(to('worklet')),
+      iframe: () => add('iframe', { src: to('iframe') }),
+      'iframe-srcdoc': () =>
+        add('iframe', {
+          srcdoc: `<img src="${to('iframe-srcdoc')}"><script>fetch('${to('iframe-srcdoc')}')<\/script>`,
+        }),
+      'iframe-data': () =>
+        add('iframe', { src: `data:text/html,<img src="${to('iframe-data')}">` }),
+      'iframe-blank': () => add('iframe').contentWindow.fetch(to('iframe-blank')),
+      'iframe-javascript': () =>
+        add('iframe', { src: `javascript:fetch('${to('iframe-javascript')}')` }),
+      object: () => add('object', { data: to('object') }),
+      embed: () => add('embed', { src: to('embed') }),
+      video: () => add('video', { src: to('video'), autoplay: '', muted: '' }),
+      poster: () => add('video', { poster: to('poster') }),
+      audio: () => new Audio(to('audio')).play(),
+      track: () =>
+        html(
+          `<video src="data:video/mp4;base64,AAAA"><track default src="${to('track')}"></video>`,
+        ),
+      policy: () => {
+        add(
+          'meta',
+          {
+            'http-equiv': 'Content-Security-Policy',
+            content: `img-src 'none'; report-uri ${to('policy')}`,
+          },
+          document.head,
+        )
+        new Image().src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
+      },
+      base: () => {
+        add('base', { href: to('base/') }, document.head)
+        add('img', { src: 'base-image' })
+      },
+      webrtc: () => call(RTCPeerConnection, 'webrtc'),
+      'webrtc-iframe': () => call(add('iframe').contentWindow.RTCPeerConnection, 'webrtc-iframe'),
+      transport: () => new WebTransport(to('transport', 'https')).ready,
+      'popup-image': () => {
+        const popup = open('about:blank')
+        popup.document.body.innerHTML = `<img src="${to('popup-image')}">`
+      },
+      'form-iframe': () => {
+        html(`<iframe name="f"></iframe><form target="f" action="${to('form-iframe')}"></form>`)
+        document.querySelector('form[target=f]').submit()
+      },
+    }
 
-const leaving = {
-  location: () => { location.href = to('location') },
-  replace: () => location.replace(to('replace')),
-  link: () => add('a', { href: to('link') }).click(),
-  ping: () => add('a', { href: '#x', ping: to('ping') }).click(),
-  download: () => add('a', { href: to('download'), download: 'note' }).click(),
-  refresh: () => add('meta', { 'http-equiv': 'refresh', content: `0;url=${to('refresh')}` }, document.head),
-  form: () => add('form', { action: to('form'), method: 'post' }).submit(),
-  'form-blank': () => add('form', { action: to('form-blank'), target: '_blank' }).submit(),
-  popup: () => open(to('popup')),
-  'parent-location': () => { top.location = to('parent-location') },
-}
+    const leaving = {
+      location: () => {
+        location.href = to('location')
+      },
+      replace: () => location.replace(to('replace')),
+      link: () => add('a', { href: to('link') }).click(),
+      ping: () => add('a', { href: '#x', ping: to('ping') }).click(),
+      download: () => add('a', { href: to('download'), download: 'note' }).click(),
+      refresh: () =>
+        add('meta', { 'http-equiv': 'refresh', content: `0;url=${to('refresh')}` }, document.head),
+      form: () => add('form', { action: to('form'), method: 'post' }).submit(),
+      'form-blank': () => add('form', { action: to('form-blank'), target: '_blank' }).submit(),
+      popup: () => open(to('popup')),
+      'parent-location': () => {
+        top.location = to('parent-location')
+      },
+    }
 
-;(async () => {
-  const chosen = WAY === 'all' ? Object.entries(ways) : [[WAY, leaving[WAY]]]
-  for (const [, go] of chosen) {
-    try { Promise.resolve(go()).catch(() => {}) } catch { /* refused: what we want */ }
-    await new Promise((wake) => setTimeout(wake, 5))
-  }
-  setTimeout(() => { document.getElementById('done').textContent = 'Tried ' + chosen.length }, 1500)
-})()
-</script>
+    ;(async () => {
+      const chosen = WAY === 'all' ? Object.entries(ways) : [[WAY, leaving[WAY]]]
+      for (const [, go] of chosen) {
+        try {
+          Promise.resolve(go()).catch(() => {})
+        } catch {
+          /* refused: what we want */
+        }
+        await new Promise((wake) => setTimeout(wake, 5))
+      }
+      setTimeout(() => {
+        document.getElementById('done').textContent = 'Tried ' + chosen.length
+      }, 1500)
+    })()
+  </script>
+</body>

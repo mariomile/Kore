@@ -1,79 +1,196 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="kore:page" content='{"name":"Project desk","icon":"checklist","author":"Claude","reads":{"types":["project"]},"changes":{"tasks":true,"properties":["status"]}}'>
-<title>Project desk</title>
-<style>
-main{max-width:760px;margin:0 auto}
-h1{font-size:1.75em;line-height:1.2;letter-spacing:-.022em;font-weight:600;margin:0 0 .25em}
-p{margin:0;color:var(--kore-text-secondary);font-size:.88em}
-#status{margin-bottom:1.2em}
-.by{margin-top:2em;color:var(--kore-text-muted);font-size:.77em}
-.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:.6em;margin-bottom:.6em}
-.row.off>*{opacity:.5}
-.name{min-height:44px;text-align:left;font-weight:600;overflow-wrap:anywhere}
-.value{display:flex;align-items:center;min-height:44px;color:var(--kore-text-secondary);font-size:.82em}
-button.value span{display:flex;align-items:center;gap:.4em;padding:.3em .7em;border-radius:1em;background:var(--kore-hover)}
-button.value span::after{content:"";width:.4em;height:.4em;margin-top:-.2em;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
-.task{grid-column:1/3;display:flex;align-items:center;min-height:44px}
-.done{color:var(--kore-text-muted);text-decoration:line-through}
-.tick{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-left:-12px}
-.tick i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1.6px solid var(--kore-text-muted)}
-.tick[aria-checked=true] i{background:var(--kore-accent);border-color:var(--kore-accent)}
-.tick[aria-checked=true] i::after{content:"";width:5px;height:9px;margin-top:-2px;border:solid var(--kore-surface);border-width:0 1.7px 1.7px 0;transform:rotate(45deg)}
-</style>
-</head>
-<body>
-<main>
-<h1>Project desk</h1>
-<p id="status">This page reads your notes. Open it in Kore to see it.</p>
-<div id="rows"></div>
-<p class="by" id="by" hidden></p>
-</main>
-<script>
-// The active projects with their next task, ticked and paused from here.
-const make = (tag, name = '', words = '') => Object.assign(document.createElement(tag), { className: name, textContent: words })
-
-async function draw() {
-  const [projects, tasks] = await Promise.all([kore.notes({ type: 'project', properties: ['status'] }), kore.tasks({ type: 'project' })])
-  const active = projects.items.filter((project) => project.acted || project.properties.status === 'Active')
-  document.querySelector('#rows').replaceChildren(...active.map((project) => {
-    const { status } = project.properties, row = make('div', status === 'Active' ? 'row' : 'row off')
-    const value = make(kore.acts ? 'button' : 'div', 'value')
-    value.append(make('span', '', status))
-    value.setAttribute('aria-label', `Status of ${project.title}: ${status}`)
-    if (kore.acts) value.onclick = async () => { if (await kore.choose(project.id, 'status')) draw() }
-    const name = make('button', 'name', project.title)
-    name.onclick = () => kore.open(project.id)
-    row.append(name, value)
-    for (const task of tasks.items.filter((task) => task.note === project.id && (task.acted || !task.done)).slice(0, 2)) {
-      const line = make('div', 'task')
-      if (kore.acts) {
-        const tick = make('button', 'tick')
-        tick.append(make('i'))
-        tick.setAttribute('role', 'checkbox')
-        tick.setAttribute('aria-label', task.text)
-        tick.setAttribute('aria-checked', task.done)
-        tick.onclick = async () => { if (await kore.tick(task.id, !task.done)) draw() }
-        line.append(tick)
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="kore:page"
+      content='{"name":"Project desk","icon":"checklist","author":"Claude","reads":{"types":["project"]},"changes":{"tasks":true,"properties":["status"]}}'
+    />
+    <title>Project desk</title>
+    <style>
+      main {
+        max-width: 760px;
+        margin: 0 auto;
       }
-      line.append(make('span', task.done ? 'done' : '', task.text))
-      row.append(line)
-    }
-    return row
-  }))
-  const left = active.filter((project) => project.properties.status === 'Active').length
-  const words = left === 1 ? 'One active project' : `${left} active projects`
-  document.querySelector('#status').textContent = projects.reading ? 'Still reading your notes.' : left ? `${words}.` : 'No project is active.'
-  Object.assign(document.querySelector('#by'), { hidden: false, textContent: kore.acts ? 'Made by Claude. It changes a note only when you tap.' : 'Made by Claude. It only reads your notes.' })
-  kore.summary(left ? words : 'None active', active.slice(0, 3).map(({ title, properties }) => ({ title, detail: properties.status })))
-}
+      h1 {
+        font-size: 1.75em;
+        line-height: 1.2;
+        letter-spacing: -0.022em;
+        font-weight: 600;
+        margin: 0 0 0.25em;
+      }
+      p {
+        margin: 0;
+        color: var(--kore-text-secondary);
+        font-size: 0.88em;
+      }
+      #status {
+        margin-bottom: 1.2em;
+      }
+      .by {
+        margin-top: 2em;
+        color: var(--kore-text-muted);
+        font-size: 0.77em;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        column-gap: 0.6em;
+        margin-bottom: 0.6em;
+      }
+      .row.off > * {
+        opacity: 0.5;
+      }
+      .name {
+        min-height: 44px;
+        text-align: left;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .value {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        color: var(--kore-text-secondary);
+        font-size: 0.82em;
+      }
+      button.value span {
+        display: flex;
+        align-items: center;
+        gap: 0.4em;
+        padding: 0.3em 0.7em;
+        border-radius: 1em;
+        background: var(--kore-hover);
+      }
+      button.value span::after {
+        content: '';
+        width: 0.4em;
+        height: 0.4em;
+        margin-top: -0.2em;
+        border: solid;
+        border-width: 0 1.5px 1.5px 0;
+        transform: rotate(45deg);
+      }
+      .task {
+        grid-column: 1/3;
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+      }
+      .done {
+        color: var(--kore-text-muted);
+        text-decoration: line-through;
+      }
+      .tick {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        margin-left: -12px;
+      }
+      .tick i {
+        display: grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 1.6px solid var(--kore-text-muted);
+      }
+      .tick[aria-checked='true'] i {
+        background: var(--kore-accent);
+        border-color: var(--kore-accent);
+      }
+      .tick[aria-checked='true'] i::after {
+        content: '';
+        width: 5px;
+        height: 9px;
+        margin-top: -2px;
+        border: solid var(--kore-surface);
+        border-width: 0 1.7px 1.7px 0;
+        transform: rotate(45deg);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Project desk</h1>
+      <p id="status">This page reads your notes. Open it in Kore to see it.</p>
+      <div id="rows"></div>
+      <p class="by" id="by" hidden></p>
+    </main>
+    <script>
+      // The active projects with their next task, ticked and paused from here.
+      const make = (tag, name = '', words = '') =>
+        Object.assign(document.createElement(tag), { className: name, textContent: words })
 
-if (window.kore) {
-  kore.onchange = draw
-  draw()
-}
-</script>
-</body>
+      async function draw() {
+        const [projects, tasks] = await Promise.all([
+          kore.notes({ type: 'project', properties: ['status'] }),
+          kore.tasks({ type: 'project' }),
+        ])
+        const active = projects.items.filter(
+          (project) => project.acted || project.properties.status === 'Active',
+        )
+        document.querySelector('#rows').replaceChildren(
+          ...active.map((project) => {
+            const { status } = project.properties,
+              row = make('div', status === 'Active' ? 'row' : 'row off')
+            const value = make(kore.acts ? 'button' : 'div', 'value')
+            value.append(make('span', '', status))
+            value.setAttribute('aria-label', `Status of ${project.title}: ${status}`)
+            if (kore.acts)
+              value.onclick = async () => {
+                if (await kore.choose(project.id, 'status')) draw()
+              }
+            const name = make('button', 'name', project.title)
+            name.onclick = () => kore.open(project.id)
+            row.append(name, value)
+            for (const task of tasks.items
+              .filter((task) => task.note === project.id && (task.acted || !task.done))
+              .slice(0, 2)) {
+              const line = make('div', 'task')
+              if (kore.acts) {
+                const tick = make('button', 'tick')
+                tick.append(make('i'))
+                tick.setAttribute('role', 'checkbox')
+                tick.setAttribute('aria-label', task.text)
+                tick.setAttribute('aria-checked', task.done)
+                tick.onclick = async () => {
+                  if (await kore.tick(task.id, !task.done)) draw()
+                }
+                line.append(tick)
+              }
+              line.append(make('span', task.done ? 'done' : '', task.text))
+              row.append(line)
+            }
+            return row
+          }),
+        )
+        const left = active.filter((project) => project.properties.status === 'Active').length
+        const words = left === 1 ? 'One active project' : `${left} active projects`
+        document.querySelector('#status').textContent = projects.reading
+          ? 'Still reading your notes.'
+          : left
+            ? `${words}.`
+            : 'No project is active.'
+        Object.assign(document.querySelector('#by'), {
+          hidden: false,
+          textContent: kore.acts
+            ? 'Made by Claude. It changes a note only when you tap.'
+            : 'Made by Claude. It only reads your notes.',
+        })
+        kore.summary(
+          left ? words : 'None active',
+          active.slice(0, 3).map(({ title, properties }) => ({ title, detail: properties.status })),
+        )
+      }
+
+      if (window.kore) {
+        kore.onchange = draw
+        draw()
+      }
+    </script>
+  </body>
 </html>

@@ -11,16 +11,24 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const median = (values) => {
-  const sorted = values.toSorted((low, high) => low - high), half = sorted.length >> 1
+  const sorted = values.toSorted((low, high) => low - high),
+    half = sorted.length >> 1
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2
 }
 const load = (folder) => {
   const samples = {}
   for (const file of readdirSync(folder).filter((name) => name.endsWith('.json')))
-    for (const [name, { values }] of Object.entries(JSON.parse(readFileSync(join(folder, file), 'utf8')).metrics))
+    for (const [name, { values }] of Object.entries(
+      JSON.parse(readFileSync(join(folder, file), 'utf8')).metrics,
+    ))
       (samples[name] ??= []).push(...values)
   const middle = (name, values) => (name === 'startupList' ? Math.min(...values) : median(values))
-  return Object.fromEntries(Object.entries(samples).map(([name, values]) => [name, { value: middle(name, values), values }]))
+  return Object.fromEntries(
+    Object.entries(samples).map(([name, values]) => [
+      name,
+      { value: middle(name, values), values },
+    ]),
+  )
 }
 const [none, twenty] = process.argv.slice(2).map(load)
 
@@ -42,9 +50,12 @@ const rows = [
   ...Object.entries(twins).map(([name, twin]) => [name, none[twin], twenty[name], allowed]),
   ['startupList', none.startupList, twenty.startupList, allowedAtStart],
 ]
-const fmt = (metric) => (metric ? `${metric.value.toFixed(1)} (${metric.values.length})` : 'missing')
+const fmt = (metric) =>
+  metric ? `${metric.value.toFixed(1)} (${metric.values.length})` : 'missing'
 let failed = 0
-console.log('| action | no pages, ms (samples) | 20 pages, ms (samples) | |\n| --- | --- | --- | --- |')
+console.log(
+  '| action | no pages, ms (samples) | 20 pages, ms (samples) | |\n| --- | --- | --- | --- |',
+)
 for (const [name, base, now, limit] of rows) {
   const isOver = !base || !now || now.value > limit(base.value)
   if (isOver) failed++

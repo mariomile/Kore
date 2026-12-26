@@ -137,6 +137,21 @@ final class StylerShapeTests: XCTestCase {
         XCTAssertEqual(styler.zoom, NSRange(location: 5, length: 18))
     }
 
+    /// Words still being composed (Japanese, dictation) grow the zoom as typed ones do.
+    func testWordsBeingComposedStayInTheZoom() {
+        let styler = MarkdownStyler()
+        let storage = NSTextStorage(string: "- item\n  - child\nafter")
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        styler.setZoom(NSRange(location: 0, length: 17), in: storage)
+        styler.composing = true
+        for (length, words) in [(0, "に"), (1, "にほ"), (2, "日本")] {
+            storage.replaceCharacters(in: NSRange(location: 16, length: length), with: words)
+        }
+        styler.composing = false
+        XCTAssertEqual(styler.zoom.map { (storage.string as NSString).substring(with: $0) }, "- item\n  - child日本\n")
+    }
+
     func testTypingAboveAFoldedHeadingKeepsItsSectionFolded() {
         let styler = MarkdownStyler()
         styler.folded = ["2:One:0"]

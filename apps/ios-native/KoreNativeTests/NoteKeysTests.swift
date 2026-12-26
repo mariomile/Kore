@@ -11,6 +11,23 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// The words say which way a line runs, never its marker.
+    func testALineRunsTheWayItsWordsDo() {
+        for (line, isRightToLeft) in [("عربى", true), ("עברית 12", true), ("- [x] عربى", true), ("### 12 عربى", true), ("> - عربى a", true), ("😀 עברית", true),
+                                      ("Kore عربى", false), ("- é עברית", false), ("中文 عربى", false), ("- [x] ", false), ("12 ٣", false), ("", false)] {
+            XCTAssertEqual(NoteLine(at: 0, in: line as NSString).isRightToLeft, isRightToLeft, line)
+        }
+    }
+
+    /// Past what the page draws as a dot, a box or a title, in each kind of line.
+    func testWhereALinesWordsStart() {
+        for marked in ["‸Tide", "- ‸Tide", "\t- ‸Tide", "- [ ] ‸Tide", "12. ‸Tide", "## ‸Tide", "> ‸Tide", "> - ‸Tide", "- ‸", "‸***", "‸",
+                       "> [!note] ‸Tide", "> [!note]- ‸Tide", "> [!tip]‸", "> [!note] Tide\n> ‸Leo", "> Tide\n> ‸[!note] Leo"] {
+            let (text, caret) = NoteKeyCase.parse(marked)
+            XCTAssertEqual(NoteLine(at: caret.location, in: text as NSString).words, caret.location, marked.debugDescription)
+        }
+    }
+
     /// Indent and Outdent on the bar are lit exactly when `shifts` has something to move.
     func testCanShiftSaysWhatShiftsWouldDo() {
         let texts = ["Text\n\n# Title\n", "Text\n- a\n", "- a\n  - b\n", "Text\n  words set in\n", "```\n- code\n```\nText\n",
@@ -130,6 +147,34 @@ final class NoteKeysTests: XCTestCase {
 }
 
 extension NoteKeysTests {
+    /// Every pair of blocks, each block and any of them together written over:
+    /// one line says what is typed, and the others stay as they were.
+    func testWritingOverBlocksLeavesTheOthersWhole() {
+        for text in KeyedNote.pairs {
+            let note = text as NSString, fences = BlockModel.fences(in: note)
+            let blocks = BlockModel.blocks(in: NSRange(location: 0, length: note.length), of: note) { line in
+                BlockModel.isBlank(note.substring(with: line)) ? nil : EditorSyntax.quote(note, line) ?? BlockModel.block(at: line, in: note, fences: fences)
+            }
+            for (index, first) in blocks.enumerated() {
+                for last in blocks[index...] {
+                    var written = KeyedNote(text: text, caret: 0)
+                    written.selection = NSUnionRange(first, last)
+                    let start = written, above = note.substring(to: first.location), under = note.substring(from: NSMaxRange(last))
+                    written.press(.type("New"))
+                    let story = "over \(start.marked.debugDescription) gave \(written.marked.debugDescription)", left = Self.lines(written.text)
+                    XCTAssertEqual(left.filter { $0.hasSuffix("New") }.count, 1, story)
+                    XCTAssertEqual(left.filter { !$0.hasSuffix("New") }, Self.lines(above) + Self.lines(under), story)
+                    XCTAssertGreaterThanOrEqual(written.blocks, KeyedNote(text: above, caret: 0).blocks + KeyedNote(text: under, caret: 0).blocks, story)
+                }
+            }
+        }
+    }
+
+    /// The lines with something on them, a list's numbers aside.
+    private static func lines(_ text: String) -> [String] {
+        text.components(separatedBy: "\n").filter { !BlockModel.isBlank($0) }.map { $0.replacingOccurrences(of: #"\d+\. "#, with: "1. ", options: .regularExpression) }
+    }
+
     /// Every pair of blocks, a pick everywhere the menu opens: no word is lost
     /// and no row or code block cut.
     func testNoPickBreaksABlock() {

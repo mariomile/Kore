@@ -162,6 +162,10 @@ final class PostBlockTests: XCTestCase {
         let edit = PostBlock.Edit(range: at, text: "\nH", caret: at.location + 2)
         XCTAssertEqual(PostBlock.change(at, typing: "H", caret: at, in: text), .edit(edit))
         XCTAssertNil(PostBlock.change(at, typing: "\n", caret: at, in: text))
+        for (note, lines) in [("P\n^\nmore", "\nH\n"), ("P\n^\n- one", "\nH"), ("P\n^\n\nmore", "\nH\n")] {
+            let (tight, line) = parse(note)
+            XCTAssertEqual(PostBlock.change(line, typing: "H", caret: line, in: tight), .edit(.init(range: line, text: lines, caret: line.location + 2)), "what is under it: \(note)")
+        }
         let (under, bar) = parse("P\n\n^")
         XCTAssertNil(PostBlock.change(bar, typing: "H", caret: bar, in: under), "a break is there")
     }
@@ -189,6 +193,11 @@ final class PostBlockTests: XCTestCase {
         XCTAssertNil(spared(line, ""), "a whole line above it goes")
         XCTAssertEqual(spared(line, "x"), NSRange(location: 0, length: 5))
         XCTAssertEqual(spared(NSRange(location: end, length: 3), ""), NSRange(location: end + 1, length: 2), "nor do the words under it")
+    }
+
+    func testABlockWrittenOverRightAboveAPostKeepsItsMarker() {
+        let text = parse("- one\nP^").text, line = NSRange(location: 0, length: post(in: text).location)
+        XCTAssertEqual(PostBlock.change(line, typing: "x", caret: line, in: text), .edit(.init(range: NSRange(location: 2, length: 3), text: "x", caret: 3)))
     }
 
     func testTheCaretStaysInTheZoom() {

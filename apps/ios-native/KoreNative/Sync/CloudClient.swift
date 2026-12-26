@@ -240,9 +240,12 @@ struct CloudClient: Sendable {
     /// The mass-deletion reason the Worker sends back (`MASS_DELETION_REASON`).
     static let massDeletion = "massDeletion"
 
+    /// Nothing it fetches goes to the shared cache on disk: a photo is saved in
+    /// the vault, and notes stay out of the app's caches.
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
+        config.urlCache = nil
         return URLSession(configuration: config)
     }()
 

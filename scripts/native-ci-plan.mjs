@@ -3,11 +3,13 @@
 //
 //   node scripts/native-ci-plan.mjs --name flows --app "<folders>" \
 //     --tests <test folder> --owner <branch> --smoke "<classes>" \
-//     [--full true] [--ask "<classes or Class/testName>"] [--since <sha>]
+//     [--full true] [--ask "<classes or Class/testName>"] [--since "<shas>"]
 //
-// Prints `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
-// is HEAD against --since; without it, or when a force push dropped it, HEAD
-// against its merge base with the owner branch, which must be fetched.
+// Prints `owed=`, `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
+// is HEAD against the first --since commit under it; without one, or when a
+// force push dropped them, HEAD against the nearest version it was cut from:
+// the owner branch, or `<owner>-next`, the coming one, whose own changes its
+// full pass tests.
 
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -20,7 +22,10 @@ const TEST_METHOD = /\bfunc (test\w+)\(/g
 /**
  * The tests one run owes: the smoke classes, the ones asked for, every class
  * of a test file that changed, and `FooTests`/`FooFlowUITests` for a changed
- * `Foo.swift`. A full run owes everything, with `tests` empty.
+ * `Foo.swift`. A full run, by the caller or by [full] in a commit that changes
+ * the app, owes everything, with `tests` empty. `owed` is false when only
+ * Markdown, or nothing, changed under the app's folders and nobody asked for a
+ * test. `changed` is null when no commit tells what changed: that run is owed.
  *
  * `files` maps each test file's name to its classes, and each class to its
  * test methods. Throws on a class or a method that does not exist: xcodebuild
@@ -35,8 +40,10 @@ export function planTests({ full, message, changed, asked, smoke, files }) {
   const named = [...smoke, ...asked]
   const unknown = named.filter((name) => !known.has(name))
   if (unknown.length > 0) throw new Error(`no such test: ${unknown.join(', ')}`)
-  if (full || message.includes('[full]')) return { full: true, tests: [] }
-  const touched = changed
+  const owed =
+    full || asked.length > 0 || !changed || changed.some((path) => path && !path.endsWith('.md'))
+  if (full || (owed && message.includes('[full]'))) return { owed, full: true, tests: [] }
+  const touched = (changed ?? [])
     .filter((path) => path.endsWith('.swift'))
     .map((path) => basename(path))
     .flatMap((file) => {
@@ -44,7 +51,11 @@ export function planTests({ full, message, changed, asked, smoke, files }) {
       return [...Object.keys(files[file] ?? {}), `${stem}Tests`, `${stem}FlowUITests`]
     })
     .filter((name) => known.has(name))
-  return { full: false, tests: [...new Set([...named, ...touched])].sort() }
+  return {
+    owed,
+    full: false,
+    tests: [...new Set([...named, ...touched])].sort(),
+  }
 }
 
 function words(text) {
@@ -75,16 +86,32 @@ function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
 }
 
-function changeBase(since, owner) {
-  if (since) {
+/** The commit HEAD's change starts from, or null when HEAD is all there is to compare with. */
+export function changeBase(since, owner, run = git) {
+  for (const commit of since) {
     try {
-      git('merge-base', '--is-ancestor', since, 'HEAD')
-      return since
+      run('merge-base', '--is-ancestor', commit, 'HEAD')
+      return commit
     } catch {
-      console.error(`${since} is not under HEAD: comparing with ${owner}`)
+      console.error(`${commit} is not under HEAD`)
     }
   }
-  return git('merge-base', `origin/${owner}`, 'HEAD')
+  const base = nearestBase([`origin/${owner}`, `origin/${owner}-next`], run)
+  return base === run('rev-parse', 'HEAD') ? null : base
+}
+
+/**
+ * The merge base HEAD left last. A branch that HEAD is still part of does not
+ * count while another one does: against itself no change would show.
+ */
+export function nearestBase(branches, run = git) {
+  const head = run('rev-parse', 'HEAD')
+  const bases = branches
+    .filter((branch) => run('for-each-ref', `refs/remotes/${branch}`))
+    .map((branch) => run('merge-base', branch, 'HEAD'))
+  const left = bases.filter((base) => base !== head)
+  const distance = (base) => Number(run('rev-list', '--count', `${base}..HEAD`))
+  return (left.length > 0 ? left : bases).sort((one, other) => distance(one) - distance(other))[0]
 }
 
 function main() {
@@ -100,23 +127,17 @@ function main() {
       since: { type: 'string', default: '' },
     },
   })
-  const base = changeBase(values.since, values.owner)
+  const base = changeBase(words(values.since), values.owner)
+  const folders = [...words(values.app), values.tests]
   const plan = planTests({
     full: values.full === 'true',
     message: git('log', '-1', '--format=%B'),
-    changed: git(
-      'diff',
-      '--name-only',
-      base,
-      'HEAD',
-      '--',
-      ...words(values.app),
-      values.tests,
-    ).split('\n'),
+    changed: base && git('diff', '--name-only', base, 'HEAD', '--', ...folders).split('\n'),
     asked: words(values.ask),
     smoke: words(values.smoke),
     files: testFiles(values.tests),
   })
+  console.log(`owed=${plan.owed}`)
   console.log(`full=${plan.full}`)
   console.log(`scope=${plan.full ? 'full' : 'scoped'}`)
   console.log(`${values.name}=${plan.tests.join(' ')}`)

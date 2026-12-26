@@ -20,6 +20,8 @@ the app.
 - **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
 - Rename and the other small windows that ask for words always have the keyboard as they open.
 - The rows of a table stay where they are while you edit one of them.
+- In a note with pages, deleting a word from a line's edge joins the lines, and the line keeps its words.
+- Leaving a zoomed block in a long note goes back to the line you were reading.
 - The graph has its tags' colours when it is the page Kore opens on.
 
 ## 0.2.56 (2026-12-26)
@@ -32,7 +34,6 @@ the app.
 ### Fixed
 - The right arrow moves the caret on from before the first letter of a list, a task, a quote or a heading.
 - The caret stands before a letter, no longer over its edge.
-- In a note with pages, deleting a word from a line's edge joins the lines, and the line keeps its words.
 - The menu of notes and tags opens only as you type, never when the caret passes over a link.
 - Kore's icon fills its place in the Dock, with no light frame around it.
 

@@ -56,7 +56,11 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(inMore(app, "Browser").waitForExistence(timeout: 5))
         shot(app, "sidebar-more-strip")
         app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.menuItems["Show in sidebar"].firstMatch.waitForNonExistence(timeout: 5), "Escape closes the menu")
+        // The next flows find the sidebar as the app last kept it, so it has to be open before the app is closed.
         app.typeKey("\\", modifierFlags: .command)
+        sleep(1)
+        XCTAssertTrue(element(app, "sidebar.nav.more").isHittable, "the sidebar opens again")
     }
 
     func testPagesMoveByMenuAndByDragAndStayMoved() {

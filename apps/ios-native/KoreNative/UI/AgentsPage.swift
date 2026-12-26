@@ -97,7 +97,7 @@ struct MemoryGroup: View {
         KoreSection(label: "What they know about you", footer: "Kept as notes in your vault. Your AIs read them and keep them current.") {
             KoreButtonRow(row: KoreRow(glyph: "User", title: "About you", subtitle: "Who you are and how you work. Your AIs keep it current.", accessory: .chevron)) { openAboutYou() }
                 .accessibilityIdentifier("about-you")
-            KoreLinkRow(row: KoreRow(glyph: "Book", title: "Memory", subtitle: "Facts, open loops and sessions your AIs save on their own.", accessory: .chevron)) {
+            KoreLinkRow(row: KoreRow(glyph: "Notebook", title: "Memory", subtitle: "Facts, open loops and sessions your AIs save on their own.", accessory: .chevron)) {
                 MemoryScreen()
             }
         }

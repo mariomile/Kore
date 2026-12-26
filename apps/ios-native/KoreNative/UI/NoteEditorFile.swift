@@ -26,6 +26,17 @@ extension NoteEditor.Coordinator {
         base = disk
     }
 
+    /// Where a note still without a title asks for one: after its `#`. A
+    /// note made in a type starts with its fields, maybe with a template's
+    /// text too, so only its first visit asks when it holds more than the `#`.
+    private func untitledCaret(in text: String) -> Int? {
+        if text == "# " { return 2 }
+        guard !arrived, outside == nil, CaretMemory.saved(path) == nil,
+              let line = styler.titleLineRange(in: text as NSString) else { return nil }
+        let title = (text as NSString).substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+        return title == "#" ? CaretMemory.titleEnd(of: line, in: text as NSString) : nil
+    }
+
     @discardableResult
     func load() -> TextChange? {
         guard let view = textView else { return nil }
@@ -77,8 +88,8 @@ extension NoteEditor.Coordinator {
         guardWritingTools(text, in: view)
         PerfBench.lap("load_done")
         PerfBench.stamp("editor_loaded")
-        if text == "# " {
-            view.selectedRange = NSRange(location: 2, length: 0)
+        if let caret = untitledCaret(in: text) {
+            view.selectedRange = NSRange(location: caret, length: 0)
             view.becomeFirstResponder()
         } else if text != stored, seedText == nil {
             // The seeded bullet: the caret waits inside it.

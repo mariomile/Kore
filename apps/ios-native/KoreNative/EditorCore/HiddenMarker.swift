@@ -5,7 +5,7 @@ import AppKit
 #endif
 
 /// Puts a line's mark out of sight, without the room it takes.
-struct HiddenMarks {
+struct HiddenMarker {
     /// A character's width in each font it stands in, measured once.
     private var widths: [HostFont: [unichar: CGFloat]] = [:]
 

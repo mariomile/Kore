@@ -106,4 +106,56 @@ final class BlockSelectTests: XCTestCase {
         XCTAssertTrue(session.moveBlock(up: true))
         XCTAssertEqual(view.string, note)
     }
+
+    private let items = "# Title\n\n- one\n- two\n- three\n"
+
+    /// Letters, and a word composed first, go in the selected block's place:
+    /// its line break stays, so the next item never joins it.
+    func testWordsOverASelectedBlockTakeItsWordsAlone() throws {
+        let typed: [(String, (MacNoteTextView) -> Void)] = [
+            ("letters", { view in "New".forEach { view.insertText(String($0), replacementRange: Self.none) } }),
+            ("composed", { view in
+                view.setMarkedText("Ne", selectedRange: NSRange(location: 2, length: 0), replacementRange: Self.none)
+                view.insertText("New", replacementRange: Self.none)
+            }),
+        ]
+        for (name, type) in typed {
+            let (session, view) = try editor(items, selecting: "- two\n")
+            type(view)
+            assertText(of: view, "# Title\n\n- one\n- New\n- three\n", name)
+            XCTAssertEqual(view.selectedRange(), NSRange(location: (view.string as NSString).range(of: "New").location + 3, length: 0), name)
+            XCTAssertFalse(session.blockMode, name)
+            // A composed word is a step by itself: it comes in later than the block goes.
+            for _ in 0..<2 where view.string != items { view.undoManager?.undo() }
+            assertText(of: view, items, "\(name): Undo brings the block back")
+            editors?.close()
+        }
+    }
+
+    private static let none = NSRange(location: NSNotFound, length: 0)
+
+    /// What is pasted over a selected block stands in its place alone.
+    func testAPasteOverASelectedBlockTakesItsPlace() throws {
+        let board = NSPasteboard(name: NSPasteboard.Name("kore.tests.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let code = "# Title\n\n- one\n\n```\nlet a\n```\n\nLast\n"
+        for (note, words, pasted, left) in [
+            (items, "- two\n", "new", "# Title\n\n- one\n- new\n- three\n"),
+            (items, "- two\n", "- x\n- y\n", "# Title\n\n- one\n- x\n- y\n- three\n"),
+            (items, "- two\n", "x\ny", "# Title\n\n- one\n- x\n  y\n- three\n"),
+            (items, "- three\n", "https://kore.app/x", "# Title\n\n- one\n- two\n- https://kore.app/x\n"),
+            (code, "```\nlet a\n```\n", "new", "# Title\n\n- one\n\nnew\n\nLast\n"),
+            (code, "Last\n", "```\nlet b\n```\n", "# Title\n\n- one\n\n```\nlet a\n```\n\n```\nlet b\n```\n"),
+        ] {
+            let (_, view) = try editor(note, selecting: words)
+            board.clearContents()
+            board.setString(pasted, forType: .string)
+            view.clipboard = board
+            view.paste(nil)
+            assertText(of: view, left, "\(pasted.debugDescription) over \(words.debugDescription)")
+            view.undoManager?.undo()
+            assertText(of: view, note, "\(pasted.debugDescription) over \(words.debugDescription): one undo step")
+            editors?.close()
+        }
+    }
 }

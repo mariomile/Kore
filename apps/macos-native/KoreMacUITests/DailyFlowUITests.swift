@@ -161,6 +161,8 @@ class KoreFlowTestCase: XCTestCase {
     /// lands there in one jump does not always count as entering.
     func rest(on element: XCUIElement) {
         // Measured once, from the window: what opens under the pointer may take the element's place.
+        // One caught while it changes looks has no frame for an instant.
+        for _ in 0..<20 where element.frame.isNull || element.frame.isInfinite || element.frame.isEmpty { usleep(100_000) }
         let frame = element.frame, window = XCUIApplication().windows.firstMatch, corner = window.frame.origin
         let middle = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX - corner.x, dy: frame.midY - corner.y))
         middle.withOffset(CGVector(dx: -frame.width / 2 - 24, dy: 0)).hover()

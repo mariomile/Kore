@@ -52,13 +52,14 @@ struct OpenPage {
     /// A key over the whole page, its hidden marker included: the page stays,
     /// with its `^id` (`ZoomedItem.replaced`), and the key acts on it empty.
     private func pressOverPage(_ key: NoteKeys.Key, _ selection: NSRange, _ isBulletAfterHeading: Bool) -> NoteKeys.Outcome? {
-        let range: NSRange
+        let range: NSRange, typed: String
         switch key {
-        case .delete(let deleted): range = deleted
-        case .enter, .lineBreak: range = selection
-        case .type, .tab, .backtab, .numbered, .pick: return nil
+        case .delete(let deleted): (range, typed) = (deleted, "")
+        case .enter, .lineBreak: (range, typed) = (selection, "")
+        case .type(let words): (range, typed) = (selection, words)
+        case .tab, .backtab, .numbered, .pick: return nil
         }
-        guard let over = item?.replaced(range, with: "", in: note) else { return nil }
+        guard let over = item?.replaced(range, with: typed, in: note) else { return nil }
         let edit = NoteKeys.Edit(range: over.range, text: over.replacement, caret: over.caret)
         var after = self
         after.replace(edit.range, with: edit.text)

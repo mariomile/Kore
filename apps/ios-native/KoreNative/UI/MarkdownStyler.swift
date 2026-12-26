@@ -131,7 +131,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         .kern: 0,
     ]
 
-    private var hiddenMarks = HiddenMarks()
+    private var hiddenMarker = HiddenMarker()
 
     /// A list line's own marker (`- `, `- [ ] `), invisible and taking no
     /// room, but in the body font: an empty item keeps a body-text line, so
@@ -139,7 +139,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The nesting indent before it is put away with `hideLead`, which gives
     /// a tab its stop: it has no width of its own to cancel.
     private func collapseMarker(_ s: NSMutableAttributedString, _ range: NSRange) {
-        hiddenMarks.hide(range, of: s, in: body, hidden: hidden)
+        hiddenMarker.hide(range, of: s, in: body, hidden: hidden)
     }
 
     /// Tauri's iPhone prose (index.css): a 1.5 line, 0.4em between blocks,
@@ -844,7 +844,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // The text holds still for the pass: lazy list walks are shared.
         walks = LazyWalks()
         defer { walks = nil }
-        rowRooms = TableRowRoom.kept(in: range, of: storage, key: .koreCard, column: contentWidth, textSize: Tokens.bodySize) { ($0 as? CardPart)?.room }
+        rowRooms = TableRowRoom.kept(in: range, of: storage, text, key: .koreCard, column: contentWidth, textSize: Tokens.bodySize) { ($0 as? CardPart)?.room }
         Self.timed("base") { storage.setAttributes(baseAttributes, range: range) }
         pending.remove(integersIn: range.location..<NSMaxRange(range))
         Self.timed("styled") { onStyled?(range) }
@@ -1169,7 +1169,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         wash(s, text, content)
         let images = s.attribute(.koreImages, at: line.location, effectiveRange: nil) as? EmbedImages
         let chips = (s.attribute(.koreChips, at: line.location, effectiveRange: nil) as? DateChips)?.chips ?? []
-        let row = TableCells(cells, of: content, in: s, table: table, least: (body.lineHeight * 1.15).rounded(.up)) { shown, range in
+        let row = TableCells(cells, of: content, in: s, text, table: table, least: (body.lineHeight * 1.15).rounded(.up)) { shown, range in
             let whole = NSRange(location: 0, length: shown.length)
             let inline = (images?.inline ?? []).filter { NSLocationInRange($0.index, range) }
             let p = NSMutableParagraphStyle()

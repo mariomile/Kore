@@ -68,10 +68,13 @@ final class TableCellsTests: XCTestCase {
         let (view, styler, text) = try opened()
         let storage = try XCTUnwrap(view.textStorage)
         let place = text.range(of: "for a plain").location + 3
+        view.setSelectedRange(NSRange(location: place, length: 0))
         styler.moveCaret(to: place, in: storage)
         XCTAssertNil(row(view, "rake")?.cells, "the caret's row shows its Markdown")
         let others = try XCTUnwrap(row(view, "hoe"))
-        storage.replaceCharacters(in: NSRange(location: place, length: 0), with: "x")
+        // Through the view, as a key comes: TextKit may then name the whole row as edited.
+        view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual((view.string as NSString).substring(with: NSRange(location: place, length: 1)), "x")
         XCTAssertTrue(row(view, "hoe") === others, "a row far from the key was styled again")
     }
 
@@ -94,6 +97,22 @@ final class TableCellsTests: XCTestCase {
             storage.replaceCharacters(in: NSRange(location: place, length: 1), with: "")
             styler.moveCaret(to: storage.length, in: storage)
             XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): the caret went")
+        }
+    }
+
+    /// With too many columns to wrap, the rows show their pipes at their own
+    /// height, not at the one their cells had.
+    func testRowsBackToTheirPipesKeepNoRoom() throws {
+        let (view, styler, text) = try opened()
+        let storage = try XCTUnwrap(view.textStorage)
+        styler.moveCaret(to: storage.length, in: storage)
+        let header = "| Tool | Use it when |\n|---|---|\n"
+        storage.replaceCharacters(in: text.range(of: header), with: "|" + String(repeating: " c |", count: 14) + "\n|" + String(repeating: "---|", count: 14) + "\n")
+        styler.styleTail(through: storage.length)
+        for name in ["rake", "tomatoes", "hoe"] {
+            let styled = try XCTUnwrap(row(view, name))
+            XCTAssertNil(styled.cells, "\(name): there is no room for its columns")
+            XCTAssertNil(styled.room, "\(name): its line keeps a room it has no words for")
         }
     }
 

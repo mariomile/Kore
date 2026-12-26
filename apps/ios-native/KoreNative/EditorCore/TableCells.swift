@@ -197,7 +197,18 @@ final class TableCells: NSObject {
     func rects(of range: NSRange) -> [CGRect] { frames(of: range) { ($0.bounds.minY, $0.bounds.height) } }
 
     /// The same, each frame as tall as the letters, without the line's leading.
-    func letterRects(of range: NSRange) -> [CGRect] { frames(of: range, \.letters) }
+    /// Kept: an agent's marks ask for the same words at every frame of a scroll.
+    func letterRects(of range: NSRange) -> [CGRect] {
+        if let letterFrames, letterFrames.range == range { return letterFrames.frames }
+        let found = frames(of: range, \.letters)
+        letterFrames = (range, found)
+        return found
+    }
+
+    private var letterFrames: (range: NSRange, frames: [CGRect])?
+
+    /// Whether any cell has a letter to see: a row can have none.
+    var hasWords: Bool { cells.contains { $0.text.shownFont(in: NSRange(location: 0, length: $0.text.length)) != nil } }
 
     private func frames(of range: NSRange, _ reach: (Row) -> (top: CGFloat, height: CGFloat)) -> [CGRect] {
         cells.flatMap { cell -> [CGRect] in
@@ -231,11 +242,7 @@ final class TableCells: NSObject {
 
         /// Where its letters start and how tall they are; the line's own box without any.
         var letters: (top: CGFloat, height: CGFloat) {
-            var font: HostFont?
-            line.attributedString.enumerateAttribute(.font, in: characters) { value, _, _ in
-                if let value = value as? HostFont, value.pointSize > font?.pointSize ?? 1 { font = value }
-            }
-            guard let font else { return (bounds.minY, bounds.height) }
+            guard let font = line.attributedString.shownFont(in: characters) else { return (bounds.minY, bounds.height) }
             return (bounds.minY + line.glyphOrigin.y - font.ascender, font.ascender - font.descender)
         }
 
@@ -247,6 +254,18 @@ final class TableCells: NSObject {
             let origin = fragment.layoutFragmentFrame.origin
             return fragment.textLineFragments.map { Row(line: $0, bounds: $0.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)) }
         }
+    }
+}
+
+extension NSAttributedString {
+    /// The largest font in `range` that shows; nil when hidden syntax or a
+    /// fold makes every letter too small to see.
+    func shownFont(in range: NSRange) -> HostFont? {
+        var font: HostFont?
+        enumerateAttribute(.font, in: range) { value, _, _ in
+            if let value = value as? HostFont, value.pointSize > font?.pointSize ?? 1 { font = value }
+        }
+        return font
     }
 }
 

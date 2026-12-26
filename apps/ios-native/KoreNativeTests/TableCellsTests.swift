@@ -54,6 +54,16 @@ final class TableCellsTests: XCTestCase {
         XCTAssertGreaterThan(words.box.maxY, sentence.map(\.midY).max() ?? 999, "the box holds the whole sentence")
     }
 
+    /// A table can start with a header that says nothing: its mark still has a place.
+    func testAHeaderWithNoWordsStillHasItsPlace() throws {
+        let h = opened(Self.wide.replacingOccurrences(of: "| Tool | Use it when |", with: "|  |  |"))
+        defer { h.tearDown() }
+        let header = try XCTUnwrap(h.view.words(of: (h.text as NSString).range(of: "|  |  |\n")))
+        let name = try XCTUnwrap(rects(h, "rake").first)
+        XCTAssertGreaterThan(header.box.height, 10)
+        XCTAssertLessThan(header.firstMidY, name.minY, "over the first row with words")
+    }
+
     // MARK: Drawing
 
     func testATableWiderThanThePageShowsColumnsNotPipes() throws {

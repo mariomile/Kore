@@ -72,6 +72,7 @@ final class TableCellsTests: XCTestCase {
             let frame = try XCTUnwrap(view.glyphRect(for: words))
             XCTAssertTrue(boxes.contains { $0.midY > frame.minY && $0.midY < frame.maxY && $0.intersects(frame) }, "\(name): \(boxes) miss \(frame)")
         }
+        XCTAssertEqual(view.tableCells(at: text.range(of: "| rake").location)?.hasWords, true, "a mark can stand on it")
         let rake = view.wordBoxes(for: text.lineRange(for: text.range(of: "rake")))
         let under = try XCTUnwrap(view.wordBoxes(for: text.lineRange(for: text.range(of: "tomatoes"))).first)
         XCTAssertGreaterThan(rake.count, 2, "a box for each line the sentence wraps on")

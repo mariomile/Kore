@@ -24,10 +24,15 @@ extension MacNoteTextView {
         return start + offset
     }
 
+    /// The cells of the row at `location`, as it is styled: nothing is laid out to answer.
+    func tableCells(at location: Int) -> TableCells? {
+        guard let storage = textStorage, location < storage.length else { return nil }
+        return (storage.attribute(.macTable, at: location, effectiveRange: nil) as? MacTableRow)?.cells
+    }
+
     /// The row holding `range`, when it is drawn in cells.
     private func cells(holding range: NSRange) -> (row: TableCells, start: Int, origin: CGPoint)? {
-        guard let storage = textStorage, range.location < storage.length,
-              (storage.attribute(.macTable, at: range.location, effectiveRange: nil) as? MacTableRow)?.cells != nil,
+        guard tableCells(at: range.location) != nil,
               let layout = textLayoutManager, let content = layout.textContentManager,
               let place = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         layout.ensureLayout(for: NSTextRange(location: place))

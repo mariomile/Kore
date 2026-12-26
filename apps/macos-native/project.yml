@@ -337,7 +337,13 @@ targets:
   KoreMacUITests:
     type: bundle.ui-testing
     platform: macOS
-    sources: [KoreMacUITests]
+    sources:
+      - KoreMacUITests
+      # The check that an animation loses no frame, shared with the iPhone.
+      - path: ../ios-native/KoreNativeUITests/MotionCheck.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/Speed/MotionLog.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

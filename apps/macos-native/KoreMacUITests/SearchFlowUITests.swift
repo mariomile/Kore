@@ -53,6 +53,45 @@ final class SearchFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(places.contains { !$0.contains("Readwise") }, "the other says another folder")
     }
 
+    /// A new pane's search keeps the recent notes from a letter to its
+    /// results: the list went empty at every one. Return opens
+    /// none of them. Answers are held back, so there is time to look.
+    func testANewPanesSearchKeepsItsNotesUntilTheResults() {
+        let app = launch(["-KoreSearchHold", "6"])
+        menu(app, "Split Right")
+        let field = app.textFields.matching(NSPredicate(format: "label == 'Open in this pane' OR placeholderValue BEGINSWITH 'Open a note'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the split shows its launcher")
+        // The list's words, its heading first: what is under the field, between its edges.
+        // One picture of the screen: a question per row could outlast the wait.
+        let edges = field.frame
+        let list = { () -> [String] in
+            var words: [String] = []
+            func walk(_ element: XCUIElementSnapshot) {
+                if element.elementType == .staticText, element.frame.minY > edges.maxY, element.frame.minX >= edges.minX, element.frame.maxX <= edges.maxX {
+                    words.append((element.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? element.label)
+                }
+                element.children.forEach(walk)
+            }
+            if let tree = try? app.snapshot() { walk(tree) }
+            return words
+        }
+        let holds = { (heading: String) in
+            for _ in 0..<20 where !list().contains(heading) { usleep(500_000) }
+            return list()
+        }
+        XCTAssertGreaterThan(holds("Recent").count, 1, "the launcher lists the recent notes")
+        field.click()
+        field.typeText("a\r")
+        let waiting = list()
+        print("[e2e] launcher, waiting: \(waiting)")
+        XCTAssertTrue(waiting.contains("Recent") && waiting.count > 1, "the recent notes stay while the letter is looked up: \(waiting)")
+        shot(app, "launcher-first-letter")
+        let found = holds("Notes")
+        print("[e2e] launcher, found: \(found)")
+        XCTAssertTrue(found.contains("Notes") && !found.contains("Recent"), "the results take their place: \(found)")
+        shot(app, "launcher-found")
+    }
+
     /// A folder's own Filter field finds a note by its text too, and its row
     /// says the sentence; the folder's other notes stay out.
     func testAFolderFilterFindsANoteByItsText() {

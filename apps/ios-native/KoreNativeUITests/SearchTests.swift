@@ -27,8 +27,8 @@ final class SearchTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    private func launch(vault path: String? = nil) {
-        app.launchArguments = ["-KoreVaultPath", path ?? vault, "-list.openOnFolders", "NO", "-editor.textSize", "17"]
+    private func launch(_ extra: [String] = [], vault path: String? = nil) {
+        app.launchArguments = ["-KoreVaultPath", path ?? vault, "-list.openOnFolders", "NO", "-editor.textSize", "17"] + extra
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 15)
         p(1.2)
@@ -106,6 +106,75 @@ final class SearchTests: XCTestCase {
             for _ in 0..<10 where shown(title) { p(0.3) }
             XCTAssertFalse(shown(title), "“\(query)” hides \(title)")
         }
+    }
+
+    // MARK: The first letter
+
+    /// The list keeps its notes from the first letter to its results: both
+    /// search lists went empty in between. Answers are held back, so the
+    /// moment lasts long enough to look at.
+    func testTheFirstLetterKeepsTheListUntilItsResults() {
+        launch(["-KoreSearchHold", "4"])
+        pullSearchOpen()
+        typeFirstLetter(in: "global search")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForNonExistence(timeout: 5), "Cancel closes search")
+        openAll()
+        field.tap()
+        typeFirstLetter(in: "All notes")
+    }
+
+    /// Results come in at their best match, also over a list scrolled down.
+    func testResultsStartAtTheBestMatchAfterAScroll() {
+        launch()
+        pullSearchOpen()
+        p(0.8)
+        app.typeText("f")
+        p(1.5)
+        let best = topRow()
+        XCTAssertNotNil(best, "“f” finds notes")
+        app.typeText(XCUIKeyboardKey.delete.rawValue)
+        p(1)
+        XCTAssertNotEqual(topRow(), best, "the recent notes are back")
+        app.swipeUp()
+        app.swipeUp()
+        app.textFields.matching(identifier: "Search anything…").allElementsBoundByIndex.first { $0.isHittable }?.tap()
+        p(0.8)
+        app.typeText("f")
+        p(1.5)
+        XCTAssertEqual(topRow(), best, "the best match leads after a scroll too")
+        shot("results-after-scroll")
+    }
+
+    private func pullSearchOpen() {
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 330, dy: 420))
+        start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 200)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "the pull opens search")
+    }
+
+    /// The highest note row in sight under search's field.
+    private func topRow() -> String? {
+        let edge = app.buttons["Cancel"].frame.maxY
+        var rows: [XCUIElementSnapshot] = []
+        func walk(_ element: XCUIElementSnapshot) {
+            if element.elementType == .button, element.frame.width > 250, element.frame.minY >= edge { rows.append(element) }
+            element.children.forEach(walk)
+        }
+        if let tree = try? app.snapshot() { walk(tree) }
+        return rows.min { $0.frame.minY < $1.frame.minY }?.label
+    }
+
+    /// Types "q", which "Roadmap" says and "Pinned thing", on top of both lists, doesn't.
+    private func typeFirstLetter(in list: String) {
+        let tag = list.lowercased().replacingOccurrences(of: " ", with: "-")
+        XCTAssertTrue(row("Pinned thing").waitForExistence(timeout: 5), "\(list) lists the notes")
+        p(0.8)
+        app.typeText("q")
+        XCTAssertTrue(shown("Pinned thing"), "\(list) keeps its notes while the first letter is looked up")
+        shot("first-letter-\(tag)")
+        XCTAssertTrue(row("Pinned thing").waitForNonExistence(timeout: 10), "the results take their place in \(list)")
+        XCTAssertTrue(shown("Roadmap"), "\(list) finds the note")
+        shot("first-letter-\(tag)-found")
     }
 
     // MARK: Search operators

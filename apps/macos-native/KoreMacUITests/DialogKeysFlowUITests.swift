@@ -11,7 +11,7 @@ final class DialogKeysFlowUITests: KoreFlowTestCase {
 
     func testNewTypeTakesItsNameAsItOpens() {
         let app = launch()
-        quickOpen(app, "New type")
+        quickOpen(app, ">New type")
         let dialog = element(app, "kore.dialog")
         XCTAssertTrue(dialog.waitForExistence(timeout: 15), "New type opens")
         sleep(1)

@@ -91,7 +91,7 @@ final class NotePageTests: XCTestCase {
         shot("weekly")
         XCTAssertTrue(app.buttons["This week"].exists || app.buttons["Previous week"].exists, "the weekly header shows")
         // The page's editor scrolls under the header: tap the end of the seed's last line.
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 380, dy: 328)).tap()
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 380, dy: 322)).tap()
         p(0.8)
         app.typeText("Typed")
         XCTAssertTrue(wait("weekly") { _ in (try? FileManager.default.contentsOfDirectory(atPath: self.vault + "/weekly"))?.first != nil })
@@ -126,9 +126,9 @@ final class NotePageTests: XCTestCase {
         open("Props Note.md")
         shot("props")
         // A checkbox, a text property and Make private change the file.
-        menu("Lock from AI")
+        menu("Lock note")
         XCTAssertTrue(wait("Props Note.md") { $0.contains("private: true") }, read("Props Note.md"))
-        menu("Unlock")
+        menu("Unlock note")
         XCTAssertTrue(wait("Props Note.md") { !$0.contains("private") }, read("Props Note.md"))
         // No type and no tag: no "+" under the title, Add tag is in ⋯ (as on Tauri's phone).
         XCTAssertFalse(app.buttons["Add a type or a tag"].exists)

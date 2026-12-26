@@ -49,7 +49,8 @@ struct ModelSettings: View {
                 Text(note).font(.kore(.secondary)).foregroundStyle(Color(token: isDefault ? Tokens.text : Tokens.textMuted))
             }
             Toggle("Show \(name)", isOn: isOn ?? .constant(true))
-                .toggleStyle(.koreBare)
+                .labelsHidden()
+                .tint(Color(token: Tokens.accentFill))
                 .disabled(isDefault || isOn == nil)
                 .accessibilityIdentifier("model-shown-\(id)")
         }

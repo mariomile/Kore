@@ -94,9 +94,7 @@ struct DialogField: View {
     /// Takes the keyboard as the dialog opens.
     var opens = false
     var submit: () -> Void = {}
-    @State private var focused = false
-    /// How many clicks beside the words asked for the keyboard.
-    @State private var clicks = 0
+    @FocusState private var focused: Bool
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: icon == nil ? MacTokens.radiusXl : Self.height / 2, style: .continuous)
@@ -106,11 +104,13 @@ struct DialogField: View {
     var body: some View {
         HStack(spacing: MacTokens.space2) {
             if let icon { KoreIcon(name: icon, size: 16).foregroundStyle(MacTokens.textSecondary) }
-            // Takes the keys itself: `@FocusState` could leave them where the
-            // last click was, and the new name went nowhere.
-            KeyField(text: $text, placeholder: placeholder, size: MacTokens.textXs, weight: .regular, accessibilityLabel: name,
-                     submit: submit, enter: { focused = true }, leave: { focused = false },
-                     id: identifier.isEmpty ? nil : identifier, opens: opens, focusRequest: clicks)
+            TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted))
+                .textFieldStyle(.plain)
+                .font(MacTokens.row)
+                .foregroundStyle(MacTokens.text)
+                .focused($focused)
+                .onSubmit(submit)
+                .accessibilityLabel(name)
                 .accessibilityIdentifier(identifier)
         }
         .padding(.horizontal, MacTokens.space3)
@@ -118,7 +118,8 @@ struct DialogField: View {
         .background(shape.fill(MacTokens.surfaceHover))
         .overlay { if focused { shape.strokeBorder(MacTokens.accent, lineWidth: 1.5).allowsHitTesting(false) } }
         .contentShape(shape)
-        .onTapGesture { if !focused { clicks += 1 } }
+        .onTapGesture { focused = true }
+        .onAppear { if opens { focused = true } }
     }
 }
 

@@ -94,7 +94,7 @@ struct NoteCoverSheet: View {
                 }
                 .padding(Tokens.space4)
             }
-            .surfaceBackground()
+            .background(Color(token: Tokens.surfaceApp))
             .navigationTitle("Cover")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -140,7 +140,7 @@ struct NoteCoverSheet: View {
                 VStack(alignment: .leading, spacing: Tokens.space1) {
                     Text("Position").font(.inter(13, .semibold)).foregroundStyle(Color(token: Tokens.textMuted))
                     Slider(value: Binding(get: { appearance.coverY }, set: { model.set("cover_y", .number($0.rounded())) }), in: 0...100)
-                        .tint(Color(token: Tokens.controlTint))
+                        .tint(Color(token: Tokens.accent))
                         .frame(minHeight: 44)
                         .accessibilityLabel("Cover position")
                 }

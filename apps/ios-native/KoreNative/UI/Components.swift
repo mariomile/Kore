@@ -73,54 +73,53 @@ struct GlassToast: View {
 /// lines changed on another device. Yours stays saved until you pick.
 struct ClashBanner: View {
     let chrome: NoteChromeModel
+    @Environment(\.tabBarClearance) private var tabBarClearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ConflictCard(title: "The same lines changed somewhere else", message: "Yours is saved. Pick what to keep.") {
-            choice("Keep mine", .mine)
-            choice("Load theirs", .theirs)
-            choice("Keep both", .both)
+        VStack(alignment: .leading, spacing: Tokens.space3) {
+            HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
+                KoreIcon(name: "Info", size: 18)
+                    .foregroundStyle(Color(token: Tokens.accent))
+                    .onFirstTextLine(capHeight: Tokens.inter(14, .medium).capHeight)
+                Text("The same lines changed on another device. Yours is saved; pick what to keep.")
+                    .font(.inter(14, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: Tokens.space2) {
+                choice("Keep mine", .mine)
+                choice("Load theirs", .theirs)
+                choice("Keep both", .both)
+            }
         }
+        .padding(Tokens.space4)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
+        .padding(.horizontal, Tokens.space4)
+        .padding(.bottom, Tokens.space3 + tabBarClearance)
         .transition(reduceMotion ? .opacity : .offset(y: Tokens.space6).combined(with: .opacity))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("note-clash")
     }
 
     private func choice(_ title: String, _ answer: ClashChoice) -> some View {
-        KorePill(title: title, kind: .soft, fullWidth: true) { withAnimation(.koreSnappy) { chrome.resolveClash(answer) } }
-    }
-}
-
-/// Two versions of the same words, and the answers side by side: the
-/// floating card a note asks from.
-struct ConflictCard<Choices: View>: View {
-    let title: String
-    let message: String
-    var failed = false
-    @ViewBuilder let choices: Choices
-    @Environment(\.tabBarClearance) private var tabBarClearance
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space2) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.kore(.control, .semibold)).foregroundStyle(Color(token: Tokens.text))
-                Text(message).font(.kore(.secondary)).foregroundStyle(Color(token: failed ? Tokens.destructive : Tokens.textSecondary))
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: Tokens.space2) { choices }
+        Button { withAnimation(.koreSnappy) { chrome.resolveClash(answer) } } label: {
+            Text(title)
+                .font(.inter(14, .semibold))
+                .foregroundStyle(Color(token: Tokens.text))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, Tokens.space3)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Tokens.space4)
-        .padding(.top, Tokens.space4)
-        .padding(.bottom, Tokens.space3)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
-        .padding(.horizontal, Tokens.space4)
-        .padding(.bottom, Tokens.space3 + tabBarClearance)
+        .buttonStyle(PressScaleStyle())
     }
 }
 
-/// An empty screen: what is missing and what to do about it, around the
-/// middle of the page.
+/// An empty screen: Apple's ContentUnavailableView in Kore's type and inks.
 struct EmptyState: View {
     let title: String
     /// A Kore icon name (`KoreIcon`).
@@ -135,22 +134,29 @@ struct EmptyState: View {
         ContentUnavailableView {
             Label {
                 Text(title)
-                    .font(.kore(.headline))
+                    .font(.inter(17, .semibold))
                     .foregroundStyle(Color(token: Tokens.text))
             } icon: {
-                KoreIcon(name: icon, size: 28)
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                KoreIcon(name: icon, size: 40)
+                    .foregroundStyle(Color(token: Tokens.accent))
             }
         } description: {
             if let message {
                 Text(message)
-                    .font(.kore(.control))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .frame(maxWidth: 290)
+                    .font(.inter(14))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
             }
         } actions: {
             if let action {
-                KorePill(title: action.label, kind: .soft, action: action.run)
+                Button(action: action.run) {
+                    Text(action.label)
+                        .font(.inter(15, .semibold))
+                        .foregroundStyle(Color(token: Tokens.textOnAccent))
+                        .padding(.horizontal, Tokens.space5)
+                        .frame(height: 44)
+                        .background(Capsule().fill(Color(token: Tokens.accentFill)))
+                }
+                .buttonStyle(PressScaleStyle())
             }
         }
         // Settles in rather than popping onto the screen.
@@ -160,46 +166,23 @@ struct EmptyState: View {
     }
 }
 
-extension View {
-    /// Asks where to move the note in `moving`, then moves it.
-    func movesNote(_ moving: Binding<NoteSummary?>) -> some View { modifier(MovesNote(moving: moving)) }
-}
-
-private struct MovesNote: ViewModifier {
-    @Binding var moving: NoteSummary?
-    @Environment(VaultStore.self) private var store
-
-    func body(content: Content) -> some View {
-        content.sheet(item: $moving) { note in
-            FolderPicker(current: note.folder) { folder in
-                Task {
-                    do { _ = try await store.move(note, toFolder: folder) } catch { Operations.shared.fail("Moving note", error.localizedDescription) }
-                }
-            }
-            .environment(store)
-        }
-    }
-}
-
 /// A note (row or card) that opens the note, grows into it (zoom
 /// transition) and, on a long press, shows the note itself with quick actions.
 struct NoteRowButton<Content: View>: View {
     let note: NoteSummary
     let zoom: Namespace.ID
     let open: (NoteSummary) -> Void
-    /// Rows (not cards) slide to show round Pin, Move to and Trash buttons, a
-    /// day's only Pin: a daily note stays where the daily folder has it.
+    /// Rows (not cards) slide to show round Pin, Move and Delete buttons.
     var swipe = false
     @ViewBuilder var content: () -> Content
     @Environment(VaultStore.self) private var store
-    @State private var moving: NoteSummary?
-    @State private var trashing: TrashAsk?
+    @State private var moving = false
+    @State private var confirmDelete = false
     @State private var offset: CGFloat = 0
     @State private var revealed = false
     @State private var swipes = RowSwipe.shared
 
-    private var isDay: Bool { store.dailyDate(of: note.path) != nil }
-    private var actionsWidth: CGFloat { isDay ? 44 + Tokens.space3 : 3 * 44 + 2 * Tokens.space2 + Tokens.space3 }
+    private static var actionsWidth: CGFloat { 3 * 44 + 2 * Tokens.space2 + Tokens.space3 }
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -208,13 +191,11 @@ struct NoteRowButton<Content: View>: View {
                     roundAction(note.pinned ? "PinOff" : "Pin", label: note.pinned ? "Unpin" : "Pin", tint: Tokens.surfaceActive, ink: Tokens.text) {
                         Task { await store.setPinned(!note.pinned, note: note) }
                     }
-                    if !isDay {
-                        roundAction("FolderMove", label: "Move to…", tint: Tokens.surfaceActive, ink: Tokens.text) { moving = note }
-                        roundAction("Trash", label: "Move to Trash", tint: Tokens.destructiveSoft, ink: Tokens.destructive) { trashing = .note(note, in: store) }
-                    }
+                    roundAction("FolderMove", label: "Move", tint: Tokens.surfaceActive, ink: Tokens.text) { moving = true }
+                    roundAction("Trash", label: "Delete", tint: Tokens.destructiveSoft, ink: Tokens.destructive) { confirmDelete = true }
                 }
                 .padding(.trailing, Tokens.space2)
-                .opacity(min(1, -offset / actionsWidth))
+                .opacity(min(1, -offset / Self.actionsWidth))
             }
             button
                 .offset(x: offset)
@@ -222,8 +203,27 @@ struct NoteRowButton<Content: View>: View {
         .gesture(HorizontalPan(isEnabled: swipe, changed: dragChanged, ended: dragEnded))
         // One row open at a time: another row sliding open closes this one.
         .onChange(of: swipes.open) { _, open in if revealed, open != note.id { close() } }
-        .movesNote($moving)
-        .asksTrash($trashing)
+        .sheet(isPresented: $moving) {
+            FolderPicker(current: note.folder) { folder in
+                Task {
+                    do { _ = try await store.move(note, toFolder: folder) } catch { Operations.shared.fail("Moving note", error.localizedDescription) }
+                }
+            }
+            .environment(store)
+        }
+        .confirmationDialog("Delete \(note.displayTitle)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                Task {
+                    do {
+                        _ = try await store.trash(note)
+                    } catch {
+                        Operations.shared.fail("Trashing note", error.localizedDescription)
+                    }
+                }
+            }
+        } message: {
+            Text("It moves to the vault's trash, where you can still find it.")
+        }
     }
 
     @ViewBuilder private var tappable: some View {
@@ -238,12 +238,8 @@ struct NoteRowButton<Content: View>: View {
                 .accessibilityAction(named: note.pinned ? "Unpin" : "Pin") {
                     Task { await store.setPinned(!note.pinned, note: note) }
                 }
-                .accessibilityActions {
-                    if !isDay {
-                        Button("Move to…") { moving = note }
-                        Button("Move to Trash") { trashing = .note(note, in: store) }
-                    }
-                }
+                .accessibilityAction(named: "Move") { moving = true }
+                .accessibilityAction(named: "Delete") { confirmDelete = true }
         } else {
             Button(action: tap) { content() }
                 .buttonStyle(RowPressStyle())
@@ -264,16 +260,15 @@ struct NoteRowButton<Content: View>: View {
             Button {
                 Perf.shared.begin("note_open")
                 open(note)
-            } label: { MenuLabel("Open", icon: "ArrowRight") }
-            PinMenuButton(pinned: note.pinned) { Task { await store.setPinned(!note.pinned, note: note) } }
-            if !isDay { Button { moving = note } label: { MenuLabel("Move to…", icon: "FolderMove") } }
-            Button { NoteShare.copyLink(note) } label: { MenuLabel("Copy link", icon: "Link") }
-            SendCopyLink(note: note, vault: store.vault)
-            if !isDay {
-                Section {
-                    Button(role: .destructive) { trashing = .note(note, in: store) } label: { MenuLabel("Move to Trash", icon: "Trash", destructive: true) }
-                }
-            }
+            } label: { Label("Open", image: "ExternalLink") }
+            Button {
+                Task { await store.setPinned(!note.pinned, note: note) }
+            } label: { Label(note.pinned ? "Unpin" : "Pin", image: note.pinned ? "PinOff" : "Pin") }
+            Button { moving = true } label: { Label("Move to…", image: "FolderMove") }
+            NoteActions(note: note)
+                .environment(store)
+            Divider()
+            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
         } preview: {
             // The preview is hosted outside this view's environment: without
             // passing the store in, a long press crashed the app.
@@ -283,16 +278,16 @@ struct NoteRowButton<Content: View>: View {
     }
 
     private func dragChanged(_ dx: CGFloat) {
-        let base = revealed ? -actionsWidth : 0
-        offset = min(0, max(-actionsWidth - 24, base + dx))
+        let base = revealed ? -Self.actionsWidth : 0
+        offset = min(0, max(-Self.actionsWidth - 24, base + dx))
     }
 
     private func dragEnded(_ dx: CGFloat, _ velocity: CGFloat) {
-        let base = revealed ? -actionsWidth : 0
-        let open = base + dx + velocity * 0.15 < -actionsWidth / 2
+        let base = revealed ? -Self.actionsWidth : 0
+        let open = base + dx + velocity * 0.15 < -Self.actionsWidth / 2
         withAnimation(.koreSnappy) {
             revealed = open
-            offset = open ? -actionsWidth : 0
+            offset = open ? -Self.actionsWidth : 0
         }
         if open { swipes.open = note.id }
     }
@@ -324,15 +319,21 @@ final class RowSwipe {
     var open: String?
 }
 
-/// The note's text, handed to the share sheet.
-struct SendCopyLink: View {
+/// What you can do with a note from anywhere: the long-press menu on a row
+/// and the ••• menu on the note page share these.
+struct NoteActions: View {
     let note: NoteSummary
-    let vault: Vault
+    @Environment(VaultStore.self) private var store
 
     var body: some View {
-        let name = NoteShare.name(note)
-        ShareLink(item: NoteShare.text(note, in: vault), subject: Text(name), preview: SharePreview(name)) {
-            MenuLabel("Send a copy…", icon: "Share")
+        let name = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+        Button {
+            UIPasteboard.general.string = "[[\(name)]]"
+        } label: { Label("Copy Link", image: "Link") }
+        // The note as text, never its `id:` block; the name is the subject (Mail).
+        let text = (try? store.vault.read(note.path)).map { String(NoteText.splitFrontmatter($0).1.drop(while: \.isWhitespace)) } ?? ""
+        ShareLink(item: text, subject: Text(name), preview: SharePreview(name)) {
+            Label("Share", image: "Share")
         }
     }
 }
@@ -349,55 +350,30 @@ struct NotePreview: View {
                 .font(.inter(22, .bold))
                 .kerning(-0.02 * 22)
                 .foregroundStyle(Color(token: Tokens.text))
-            NoteLines(markdown: body, title: note.title, size: 15)
+            VStack(alignment: .leading, spacing: Tokens.space1) {
+                ForEach(Array(Self.lines(body, title: note.title).enumerated()), id: \.offset) { _, line in
+                    if line.heading {
+                        Text(TaskText.plain(line.text))
+                            .font(.inter(15, .semibold))
+                            .foregroundStyle(Color(token: Tokens.text))
+                    } else {
+                        MetaLine(line: line.text, size: 15)
+                    }
+                }
+            }
+            .lineSpacing(4)
         }
         .padding(Tokens.space5)
         // Hugs a short note instead of a fixed card with an empty half.
         .frame(width: 340, alignment: .topLeading)
         .background(Color(token: Tokens.surface))
     }
-}
 
-/// A note's first lines as they read, under a title drawn elsewhere: the
-/// long-press preview and a canvas's note card.
-struct NoteLines: View {
-    let markdown: String
-    let title: String
-    let size: CGFloat
-    /// A list line keeps its bullet.
-    var bullets = false
-    var limit = 16
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space1) {
-            ForEach(Array(Self.lines(markdown, title: title).prefix(limit).enumerated()), id: \.offset) { _, line in
-                if line.heading {
-                    Text(TaskText.plain(line.text))
-                        .font(.inter(size, .semibold))
-                        .foregroundStyle(Color(token: Tokens.text))
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if bullets, Self.isListItem(line.text) {
-                            Text(verbatim: "•").font(.inter(size)).foregroundStyle(Color(token: Tokens.textMuted)).accessibilityHidden(true)
-                        }
-                        MetaLine(line: line.text, size: size)
-                    }
-                }
-            }
-        }
-        .lineSpacing(4)
-    }
-
-    /// A bullet of its own; a task has its circle instead.
-    private static func isListItem(_ line: String) -> Bool {
-        line.range(of: #"^\s*[-*+] (?!\#(TaskMarks.box) )"#, options: .regularExpression) != nil
-    }
-
-    /// The lines under the title (it is already above), each as
+    /// The lines under the title (it is already above), at most 16, each as
     /// written: headings keep their weight, the rest draw their task
     /// metadata as chips.
     private static func lines(_ markdown: String, title: String) -> [(text: String, heading: Bool)] {
-        markdown.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false)
             .compactMap { line -> (text: String, heading: Bool)? in
                 let s = String(line)
                 let bare = s.trimmingCharacters(in: .whitespaces)
@@ -420,6 +396,7 @@ struct NoteLines: View {
             }
             .drop(while: { $0.text.trimmingCharacters(in: .whitespaces).isEmpty || $0.text == title })
             .filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        return Array(lines.prefix(16))
     }
 }
 
@@ -434,7 +411,7 @@ extension View {
             // The last row scrolls clear of the floating tab bar.
             .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
             .scrollContentBackground(.hidden)
-            .surfaceBackground()
+            .background(Color(token: Tokens.surfaceApp))
     }
 }
 
@@ -501,30 +478,5 @@ struct TopEdgeFade: View {
         .animation(.easeOut(duration: 0.15), value: shown)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-/// The same at the end of a page that stops at a bar instead of running under
-/// it: solid at the edge, so nothing is cut there.
-struct ScrollEdgeFade: View {
-    let edge: VerticalEdge
-    var shown = true
-    var height = Tokens.space8
-
-    var body: some View {
-        let page = Color(token: Tokens.surfaceApp)
-        // It lets go slowly: a straight ramp shows half a line's letters with
-        // their tops gone, which reads as a cut.
-        LinearGradient(stops: [.init(color: page, location: 0),
-                               .init(color: page.opacity(0.94), location: 0.3),
-                               .init(color: page.opacity(0.7), location: 0.55),
-                               .init(color: page.opacity(0.25), location: 0.8),
-                               .init(color: page.opacity(0), location: 1)],
-                       startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
-            .frame(height: height)
-            .opacity(shown ? 1 : 0)
-            .animation(.easeOut(duration: 0.15), value: shown)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }

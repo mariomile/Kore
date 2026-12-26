@@ -28,8 +28,13 @@ final class SelectionTests: XCTestCase {
     private func launch(daily: Bool) {
         continueAfterFailure = false
         tag = daily ? "daily" : "note"
-        try? FileManager.default.createDirectory(atPath: vault + "/Research", withIntermediateDirectories: true)
-        try? Self.body.dropFirst(daily ? "# Spesa\n\n".count : 0).description.write(toFile: file, atomically: true, encoding: .utf8)
+        if daily {
+            let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
+            try? Self.body.dropFirst("# Spesa\n\n".count).description.write(toFile: "\(vault)/daily/\(day).md", atomically: true, encoding: .utf8)
+        } else {
+            try? FileManager.default.createDirectory(atPath: vault + "/Research", withIntermediateDirectories: true)
+            try? Self.body.write(toFile: vault + "/Research/Selection.md", atomically: true, encoding: .utf8)
+        }
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
@@ -42,8 +47,6 @@ final class SelectionTests: XCTestCase {
     }
 
     private var tag = "note"
-    private var file: String { vault + (tag == "daily" ? "/daily/\(Date.now.localDay).md" : "/Research/Selection.md") }
-    private var text: String { (try? String(contentsOfFile: file, encoding: .utf8)) ?? "" }
     /// Where the first line under the title is tapped.
     private var firstLine: CGFloat { tag == "daily" ? 268 : 204 }
 
@@ -120,97 +123,18 @@ final class SelectionTests: XCTestCase {
             p(0.8)
             assertOnItsWords("before-scroll")
             scroll()
-            // Typed over, the file says which words were still selected.
-            app.typeText("Z")
-            for _ in 0..<20 where !text.contains("Z") { p(0.25) }
-            XCTAssertTrue(text.contains("- \n- Z\n    - [x] sedano\n"), "\(tag): the same word is selected after the scroll:\n\(text.prefix(160))")
             app.terminate()
         }
     }
 
-    /// How many blocks the top bar says are selected; 0 without a selection.
-    private var selectedBlocks: Int {
-        let count = app.staticTexts["block-selection-count"].firstMatch
-        return count.exists ? Int(count.label.prefix { $0.isNumber }) ?? 0 : 0
-    }
-
-    /// On a day read with the keyboard down, a swipe left on a block selects
-    /// it and the day stays; a swipe right goes to the day before, and one
-    /// left on the day's title comes back.
-    func testASwipeOnADaySelectsWithTheKeyboardDown() {
-        launch(daily: true)
-        // The first paragraph, then the one under it.
-        let row: CGFloat = 478, next = row + 84
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "nobody is typing")
-        swipe(from: 300, to: 150, y: row)
-        p(1)
-        shot("swiped-at-rest")
-        XCTAssertEqual(selectedBlocks, 1, "the swipe selects the block")
-        XCTAssertTrue(app.buttons["Turn into"].firstMatch.exists, "its bar is there")
-        XCTAssertTrue(isOn(0), "the day stays")
-        swipe(from: 300, to: 150, y: next)
-        p(1)
-        shot("swiped-twice-at-rest")
-        XCTAssertEqual(selectedBlocks, 2, "a second swipe adds the block under it")
-        app.buttons["Done, 2 blocks selected"].firstMatch.tap()
-        p(1)
-        XCTAssertEqual(selectedBlocks, 0, "Done ends it")
-        flick(from: 100, to: 330, y: row)
-        XCTAssertTrue(isOn(-1), "a swipe right goes back a day")
-        p(1)
-        flick(from: 330, to: 100, y: 200)
-        XCTAssertTrue(isOn(0), "a swipe left off the text goes to the next day")
-        XCTAssertEqual(selectedBlocks, 0, "and selects nothing")
-    }
-
-    private func swipe(from: CGFloat, to: CGFloat, y: CGFloat) {
-        pt(from, y).press(forDuration: 0.02, thenDragTo: pt(to, y), withVelocity: .slow, thenHoldForDuration: 0.1)
-    }
-
-    /// As a finger turns the day: slow, the same way stops short of the next page.
-    private func flick(from: CGFloat, to: CGFloat, y: CGFloat) {
-        pt(from, y).press(forDuration: 0.02, thenDragTo: pt(to, y), withVelocity: .fast, thenHoldForDuration: 0)
-    }
-
-    /// Whether the strip has the day `offset` days from today as the one shown.
-    private func isOn(_ offset: Int) -> Bool {
-        let calendar = Calendar.current
-        let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: .now)) ?? .now
-        let shown = app.buttons.matching(NSPredicate(format: "label == %@ AND isSelected == true", day.formatted(date: .complete, time: .omitted))).firstMatch
-        return shown.waitForExistence(timeout: 4)
-    }
-
-    /// The swipe on a long day with the keyboard up: the block is selected,
-    /// stays so once the keyboard is gone, and a tap adds another.
-    func testASwipeOnALongDaySelectsWhileTyping() {
-        launch(daily: true)
-        pt(200, firstLine).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the tap brings the keyboard")
-        p(0.8)
-        let row = caret.frame.maxY + caret.frame.height * 6
-        swipe(from: 300, to: 150, y: row)
-        p(2)
-        shot("swiped")
-        XCTAssertEqual(selectedBlocks, 1, "the swipe selects the block")
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard stays down")
-        pt(200, row + 90).tap()
-        p(1)
-        shot("swiped-and-tapped")
-        XCTAssertEqual(selectedBlocks, 2, "a tap adds the block under it")
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "a tap while selecting never types")
-    }
-
     /// Slow drags with no fling in the room above the keyboard, down the
-    /// page and back: the words go with the page, their tint on them.
+    /// page and back, the selection checked after each.
     private func scroll() {
         let keyboard = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY
         let low = keyboard - 100, high = max(200, keyboard - 280)
         for (index, (from, to)) in [(low, high), (low, high), (high, low)].enumerated() {
-            let before = selection.frame.minY
             pt(330, from).press(forDuration: 0.05, thenDragTo: pt(330, to), withVelocity: .slow, thenHoldForDuration: 0.2)
             p(1.2)
-            // A drag moves the page by its own length, less what starts it.
-            XCTAssertEqual(selection.frame.minY - before, to - from, accuracy: 40, "scroll-\(index + 1): the words move with the page")
             assertOnItsWords("scroll-\(index + 1)")
         }
     }

@@ -405,49 +405,6 @@ import XCTest
         }
     }
 
-    /// A number with one more digit sets every item of its list further in,
-    /// also those over the screen: the page keeps its order, and the line
-    /// being read stays, in Undo too. In a long list too, where the height of
-    /// the first items stays a guess.
-    func testOneMoreDigitKeepsTheLineBeingRead() throws {
-        let rows = String(repeating: "Boats leave at high water. ", count: 8)
-        for (count, item, after, isLong) in [(99, "item", 99, false), (99, "item", 60, false), (99, rows, 99, true), (999, "item", 999, true)] {
-            let list = "# Harbour plan\n" + (1...count).map { "\($0). \(item)" }.joined(separator: "\n"), text = list as NSString
-            let page = try page(list, properties: 2, links: 3), view = page.text, clip = try XCTUnwrap(view.enclosingScrollView?.contentView)
-            let caret = NSRange(location: NSMaxRange(text.range(of: "\n\(after). " + item)), length: 0)
-            view.setSelectedRange(caret)
-            view.scrollRangeToVisible(caret)
-            wait(0.3)
-            let read = text.range(of: "\(after - 3). ")
-            func place() throws -> CGFloat { try XCTUnwrap(view.firstRectForLine(read)).minY - clip.bounds.minY }
-            /// Asking where a line stands can lay lines out, and give TextKit
-            /// another height for those it guesses. The page follows in its
-            /// next pass, before the screen is drawn: what counts is after it.
-            func settle() {
-                wait(0.1)
-                _ = (view.firstRectForLine(read), view.caretRect())
-                wait(0.1)
-            }
-            func check(_ step: String) throws {
-                settle()
-                XCTAssertEqual(try place(), before, accuracy: 1, "\(step): the line being read stays")
-                // A long list is never laid out whole: only its end is asked for.
-                guard isLong else { return try expectStacked(page, step) }
-                let end = try XCTUnwrap(view.caretRect()).maxY, footer = try XCTUnwrap(view.footer).frame
-                XCTAssertEqual(footer.minY, end + MacTokens.space6, accuracy: 16, "\(step): the backlinks are right under the text")
-                XCTAssertGreaterThanOrEqual(view.frame.height, footer.maxY + MacTokens.space6 - 1, "\(step): the page scrolls to its end")
-            }
-            settle()
-            let before = try place(), step = "\(count) of \(item.count) letters, after \(after)"
-            view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-            XCTAssertTrue(view.string.contains("\n\(count + 1). "), "\(step): the list counts on")
-            try check(step)
-            view.undoManager?.undo()
-            XCTAssertEqual(view.string, list, "\(step), undone")
-            try check(step + ", undone")
-        }
-    }
-
     /// A card that ends the note is the card it is with words under it: the
     /// same room under its last line, the empty last line out of it, and the
     /// backlinks as far below it as from any text.

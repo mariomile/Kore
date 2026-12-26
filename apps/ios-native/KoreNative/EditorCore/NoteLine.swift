@@ -95,20 +95,6 @@ struct NoteLine {
         return range.location + head.range(at: 3).location
     }
 
-    /// `range` is words that no edit can make part of its mark, or of another
-    /// line's: past the letter they start with.
-    func isInWords(_ range: NSRange) -> Bool {
-        let start = words
-        guard start < range.location, NSMaxRange(range) <= end else { return false }
-        return text.rangeOfCharacter(from: .letters, range: text.rangeOfComposedCharacterSequence(at: start)).location == start
-    }
-
-    /// Whether `replacement` over `range` changes the words of one line, and
-    /// neither what the line is nor where another one stands.
-    static func isOnlyWords(_ range: NSRange, _ replacement: String, in text: NSString) -> Bool {
-        !replacement.contains(where: \.isNewline) && NoteLine(at: range.location, in: text).isInWords(range)
-    }
-
     /// The `^id` that names the line, the space before it included but for its marker's.
     var id: NSRange? {
         guard let tail = BlockIds.tail(of: text.substring(with: NSRange(location: range.location, length: end - range.location))) else { return nil }

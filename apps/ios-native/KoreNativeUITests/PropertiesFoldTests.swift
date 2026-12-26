@@ -59,74 +59,6 @@ final class PropertiesFoldTests: XCTestCase {
         shot("v323-title-chevron-folded")
     }
 
-    /// The properties open and close from the title's chevron, and the title,
-    /// the file's own name, stays, under a cover and an icon too: screenshots
-    /// all along the way.
-    func testTheTitleStaysStillWhileThePropertiesFold() throws {
-        let vault = (env["KORE_VAULT"] ?? "/nonexistent") + "-title"
-        try? FileManager.default.removeItem(atPath: vault)
-        try FileManager.default.createDirectory(atPath: vault, withIntermediateDirectories: true)
-        let sea = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 400)).image { context in
-            UIColor.systemTeal.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 800, height: 400))
-        }
-        try sea.pngData()?.write(to: URL(fileURLWithPath: vault + "/sea.png"))
-        for (note, look) in [("Harbour plan", ""), ("Harbour card", "icon: 🌊\ncover: sea.png\n")] {
-            try "---\n\(look)status: active\ndue: 2031-03-04\narea: Harbour\nowner: Lina\n---\nWords under the properties.\n"
-                .write(toFile: vault + "/\(note).md", atomically: true, encoding: .utf8)
-        }
-        for note in ["Harbour plan", "Harbour card"] {
-            let tag = "title-still-\(note.suffix(4))"
-            app.terminate()
-            app.launchArguments[1] = vault
-            app.launch()
-            _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
-            app.open(URL(string: "korenative://open?path=\(note.replacingOccurrences(of: " ", with: "%20")).md")!)
-            let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
-            if allow.waitForExistence(timeout: 2) { allow.tap() }
-
-            let title = app.staticTexts["note-inline-title"].firstMatch, chevron = app.buttons["properties-title-fold"].firstMatch
-            XCTAssertTrue(title.waitForExistence(timeout: 6), "\(note): the title is the file's name")
-            XCTAssertEqual(chevron.label, "Hide properties", "\(note): they start open")
-            p(1)
-            shot("\(tag)-open")
-            // Then once more while writing, where the note is short enough to keep its title over the keyboard.
-            for (step, turns) in note == "Harbour plan" ? [("reading", 6), ("writing", 2)] : [("reading", 6)] {
-                if step == "writing" {
-                    // The text's first line, just under the properties.
-                    let foot = app.buttons["add-property"].firstMatch.frame.maxY
-                    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: foot + 16)).tap()
-                    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up")
-                    p(1)
-                }
-                let place = title.frame, rest = try pixels(in: place)
-                XCTAssertGreaterThan(Set(rest).count, 8, "\(note): the title shows")
-                for turn in 1...turns {
-                    chevron.tap()
-                    for frame in 1...4 {
-                        let moved = zip(try pixels(in: place), rest).count { abs(Int($0) - Int($1)) > 40 }
-                        XCTAssertLessThan(moved, rest.count / 200, "\(note), \(step), tap \(turn), frame \(frame): the title is as it was")
-                        if frame == 1, turn <= 2 { shot("\(tag)-\(step)-moving-\(turn)") }
-                    }
-                    p(0.8)
-                    if turn == 1 { shot("\(tag)-\(step)-closed") }
-                }
-                XCTAssertEqual(title.frame, place, "\(note), \(step)")
-            }
-        }
-    }
-
-    /// What the screen shows in `area`, as bytes.
-    private func pixels(in area: CGRect) throws -> [UInt8] {
-        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage), scale = CGFloat(image.width) / app.frame.width
-        let cut = try XCTUnwrap(image.cropping(to: area.applying(CGAffineTransform(scaleX: scale, y: scale)).integral))
-        var bytes = [UInt8](repeating: 0, count: cut.width * cut.height)
-        let context = try XCTUnwrap(CGContext(data: &bytes, width: cut.width, height: cut.height, bitsPerComponent: 8, bytesPerRow: cut.width,
-                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
-        context.draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height))
-        return bytes
-    }
-
     /// A value wider than the screen is cut short in its row: the icons keep
     /// the title's edge and nothing runs off the right.
     func testWideValuesStayOnThePage() throws {
@@ -165,7 +97,6 @@ final class PropertiesFoldTests: XCTestCase {
             }
             let runs = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'runs, '")).firstMatch
             XCTAssertTrue(runs.waitForExistence(timeout: 6), note)
-            if note == "Typed" { app.buttons.matching(NSPredicate(format: "label ENDSWITH 'not in Episode'")).firstMatch.tap() }
             p(0.6)
             shot("v325-properties-wide-\(note.lowercased())")
             let screen = app.frame

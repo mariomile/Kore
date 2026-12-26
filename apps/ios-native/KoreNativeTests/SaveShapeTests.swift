@@ -6,12 +6,12 @@ import XCTest
 final class SaveShapeTests: XCTestCase {
     private var root: URL!
 
-    override func setUp() async throws {
+    override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("shape-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
-    override func tearDown() async throws {
+    override func tearDownWithError() throws {
         VaultIndex.forget(root)
         try FileManager.default.removeItem(at: root)
     }
@@ -102,30 +102,5 @@ final class SaveShapeTests: XCTestCase {
             for _ in 0..<200 where store.notes.first?.path != "A.md" { try await Task.sleep(for: .milliseconds(20)) }
             XCTAssertEqual(store.notes.map(\.path), ["A.md", "B.md"], "\(text.utf8.count) bytes")
         }
-    }
-
-    /// A day is no note of All notes, but its folder counts and lists it, and
-    /// typing in it leaves the lists alone as a note does.
-    func testTheDailyFolderHoldsItsDays() async throws {
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("daily"), withIntermediateDirectories: true)
-        let text = "Lunch with Ada.\n\n" + String(repeating: "Words. ", count: 60)
-        let store = try await store(["A.md": "# A\n", "daily/2026-02-03.md": text, "daily/2026-02-04.md": "Rain.\n"])
-        XCTAssertEqual(store.notes.map(\.path), ["A.md"])
-        XCTAssertEqual(store.noteCount(in: "daily"), 2)
-
-        store.didSave(path: "daily/2026-02-03.md", text: text)
-        XCTAssertEqual(store.days.map(\.path), ["daily/2026-02-03.md", "daily/2026-02-04.md"])
-        let seen = (store.revision, store.notesVersion)
-        store.didSave(path: "daily/2026-02-03.md", text: text + "More")
-        XCTAssertEqual(store.revision, seen.0)
-        XCTAssertEqual(store.notesVersion, seen.1)
-
-        store.didSave(path: "daily/2026-02-05.md", text: "A new day.\n")
-        XCTAssertEqual(store.noteCount(in: "daily"), 3)
-        XCTAssertEqual(store.notes.map(\.path), ["A.md"])
-
-        try FileManager.default.removeItem(at: root.appendingPathComponent("daily/2026-02-04.md"))
-        await store.notesChangedOnDisk([], removed: ["daily/2026-02-04.md"])
-        XCTAssertEqual(store.days.map(\.path), ["daily/2026-02-05.md", "daily/2026-02-03.md"])
     }
 }

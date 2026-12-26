@@ -48,7 +48,6 @@ import XCTest
 
     func testTheCaretIsAsTallAsTheFirstLetterWillBe() async throws {
         for marked in ["Tide\n\n# ^\n\nEnd", "Tide\n\n## ^\n\nEnd", "Tide\n\n### ^", "Tide\n\n> ^\n\nEnd", "Tide\n\n> ^", "Tide\n\n- ^\n\nEnd",
-                       "- a\n  b\n  ^\n- c", "- a\n  b\n  ^", "- a\n  ```\n  x\n  ^\n  ```\n- c",
                        "| a | b |\n|---|---|\n|^ |\n\nEnd", "| a | b |\n|---|---|\n| ^ | |", "|^ | |\n|---|---|\n| 1 | 2 |",
                        "| a | |\n|---|---|\n| | ^|"] {
             let view = try await editor(marked), name = marked.debugDescription

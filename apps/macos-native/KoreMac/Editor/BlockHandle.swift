@@ -143,8 +143,8 @@ extension MacNoteTextView {
         let card = textStorage?.attribute(.macBlock, at: line.location, effectiveRange: nil) as? MacBlock
         var indent = card?.inset ?? (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
         textStorage?.enumerateAttribute(.macMarker, in: line) { value, _, stop in
-            guard let marker = value as? MacListMarker else { return }
-            indent = marker.start
+            guard let marker = value as? MacListMarker, let step = onGripStep?() else { return }
+            indent = marker.center - step / 2
             stop.pointee = true
         }
         let left = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0) + indent
@@ -220,10 +220,6 @@ extension MacNoteTextView {
         if let row = (fragment as? MacPageFragment)?.titleRow {
             // A page's card: the row of its title.
             frame = NSRect(x: frame.minX, y: frame.minY + row.minY, width: frame.width, height: row.height)
-        } else if let row = fragment as? MacMarkerFragment, let cells = row.cells, let origin = row.cellsOrigin {
-            // A table's row in cells: their first line, not the folded one.
-            let words = cells.cells.lazy.compactMap { cells.rects(of: $0.range).first }.first
-            frame = NSRect(x: frame.minX, y: frame.minY + origin.y, width: frame.width, height: words?.height ?? cells.height)
         } else if let first = fragment.textLineFragments.first {
             let bounds = first.typographicBounds
             frame = NSRect(x: frame.minX, y: frame.minY + bounds.minY, width: frame.width, height: bounds.height)
@@ -369,7 +365,7 @@ extension EditorSession {
         guard let block = styler.gripBlock(at: line, in: text) else { return nil }
         let isPage = styler.pages.contains { $0.line == line }
         // Under an open page the depth counts from the page.
-        let lead = styler.zoomedItem(in: text)?.lead(of: line, in: text) ?? 0
+        let lead = styler.hiddenLead(of: line, in: text)
         let item = ListItem.parse(text.substring(with: NSRange(location: line.location + lead, length: line.length - lead)))
         // A code block, table or X card is one block: no Turn into, no Date, no link.
         // A callout has no line of its own for a Date.
@@ -390,11 +386,10 @@ extension EditorSession {
                         // Any other kind takes a page back to an ordinary block.
                         guard let line = self?.unmarkPage(line) else { return }
                         let text = view.string as NSString
-                        let edits = prefix == "1. " ? BlockOps.numbered([BlockModel.block(at: line, in: text)], in: text)
-                            : [BlockOps.turned(line, into: prefix, keepIndent: keep, in: text)]
-                        guard let edit = BlockOps.merged(edits, in: text), edit.replacement != text.substring(with: edit.range) else { return }
+                        let edit = BlockOps.turned(line, into: prefix, keepIndent: keep, in: text)
+                        guard edit.replacement != text.substring(with: edit.range) else { return }
                         self?.replace(edit.range, with: edit.replacement)
-                        self?.renumber(around: line.location)
+                        self?.renumber(around: edit.range.location)
                     }
                 })
             }
@@ -473,14 +468,11 @@ extension EditorSession {
                 self?.onBlock(line) { _, _ in _ = self?.moveBlock(up: up) }
             })
         }
-        for (name, icon, step) in [("Outdent", "IndentDecrease", -1), ("Indent", "IndentIncrease", 1)] {
-            if step < 0 ? item.map({ $0.depth > 0 }) == true : BlockModel.canIndent(line, in: text) {
-                menu.addItem(BlockMenuItem(name, icon: icon) { [weak self] in self?.indent(block, by: step) })
-            } else if ItemText.canStep(line, back: step < 0, in: text, fences: styler.fences) {
-                menu.addItem(BlockMenuItem(name, icon: icon) { [weak self] in
-                    self?.onBlock(line) { _, _ in _ = self?.textView?.press(step < 0 ? .backtab : .tab) }
-                })
-            }
+        if item.map({ $0.depth > 0 }) == true {
+            menu.addItem(BlockMenuItem("Outdent", icon: "IndentDecrease") { [weak self] in self?.indent(block, by: -1) })
+        }
+        if BlockModel.canIndent(line, in: text) {
+            menu.addItem(BlockMenuItem("Indent", icon: "IndentIncrease") { [weak self] in self?.indent(block, by: 1) })
         }
 
         menu.addItem(.separator())
@@ -541,21 +533,22 @@ extension EditorSession {
         }
     }
 
-    /// One step deeper or shallower for `blocks` (`BlockOps.steps`), written as
-    /// one edit, and their numbered lists counted again. Where `selection` is
-    /// then; nil when nothing moved.
+    /// One step of the note's own indent deeper or shallower for every line of
+    /// `blocks` (in text order, none inside another), written as one edit, and
+    /// their numbered lists counted again. Where `selection` is then; nil when
+    /// nothing moved.
     func nest(_ blocks: [NSRange], by step: Int, keeping selection: NSRange) -> NSRange? {
         guard let view = textView else { return nil }
         let text = view.string as NSString
         let zoomed = styler.zoomedItem(in: text)
         let unit = zoomed?.hang.hasSuffix("\t") == true ? "\t" : BlockModel.indentUnit(text)
         // A step starts after what an open page hides, and never moves its title.
-        let moving = BlockOps.steps(of: blocks, by: step, unit: unit, in: text, fences: styler.fences) { zoomed?.lead(of: $0, in: text) ?? 0 }
-        let moves = moving.edits.filter { edit in zoomed.map { !NSLocationInRange(edit.range.location, $0.root) } ?? true }
+        let moves = blocks.flatMap { BlockOps.shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) { zoomed?.lead(of: $0, in: text) ?? 0 } }
+            .filter { edit in zoomed.map { !NSLocationInRange(edit.range.location, $0.root) } ?? true }
         guard let whole = BlockOps.merged(moves, in: text), replace(whole.range, with: whole.replacement) else { return nil }
-        let starts = BlockOps.moved(moving.blocks.map(\.location), by: moves)
+        let starts = BlockOps.moved(blocks.map(\.location), by: moves)
         if step > 0 { for start in starts { openBullets(over: start) } }
-        let numbers: [BlockOps.Edit] = BlockOps.renumbered(around: starts, after: .shifted, in: view.string as NSString).map { ($0.range, $0.number) }
+        let numbers: [BlockOps.Edit] = BlockOps.renumbered(around: starts, in: view.string as NSString).map { ($0.range, $0.number) }
         if let counted = BlockOps.merged(numbers, in: view.string as NSString) { replace(counted.range, with: counted.replacement) }
         let ends = [moves, numbers].reduce([selection.location, NSMaxRange(selection)]) { BlockOps.moved($0, by: $1) }
         return NSRange(location: ends[0], length: ends[1] - ends[0])

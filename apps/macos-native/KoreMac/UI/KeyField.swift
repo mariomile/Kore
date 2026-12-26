@@ -20,16 +20,12 @@ struct KeyField: NSViewRepresentable {
     var submitBack: (() -> Void)? = nil
     /// ⌥Return: what else the lit row can do.
     var submitOption: (() -> Void)? = nil
-    /// Esc; without it the key goes on, to the button that answers it.
-    var cancel: (() -> Void)? = nil
-    var enter: () -> Void = {}
+    var cancel: () -> Void = {}
     var leave: () -> Void = {}
     /// Names the field to the page's key watch and the flows.
     var id: String? = nil
     /// Long text runs over as many lines as its frame holds.
     var wraps = false
-    /// Takes the keyboard as it lands, else at the first click or request.
-    var opens = true
     /// Opens with its text selected, else with the caret at its end.
     var selectsAll = true
     /// A higher number asks for the keyboard again, the text selected or
@@ -46,9 +42,7 @@ struct KeyField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
-        field.opens = opens
         field.selectsAll = selectsAll
-        field.entered = { [weak coordinator = context.coordinator] in coordinator?.parent.enter() }
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -100,26 +94,18 @@ struct KeyField: NSViewRepresentable {
     /// before, there is no window to ask).
     final class Field: NSTextField {
         private var asked = false
-        var opens = true
         var selectsAll = true
-        var entered: () -> Void = {}
         /// The suggestion card is open over this field.
         var suggesting: () -> Bool = { false }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard opens, !asked, let window else { return }
+            guard !asked, let window else { return }
             asked = true
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window === window else { return }
                 self.takeKeyboard()
             }
-        }
-
-        override func becomeFirstResponder() -> Bool {
-            guard super.becomeFirstResponder() else { return false }
-            entered()
-            return true
         }
 
         func takeKeyboard() {
@@ -180,7 +166,7 @@ struct KeyField: NSViewRepresentable {
                 parent.submitBack?(); return true
             case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) where parent.submitOption != nil: parent.submitOption?(); return true
             case #selector(NSResponder.insertNewline(_:)): parent.submit(); return true
-            case #selector(NSResponder.cancelOperation(_:)) where parent.cancel != nil: parent.cancel?(); return true
+            case #selector(NSResponder.cancelOperation(_:)): parent.cancel(); return true
             case #selector(NSResponder.moveDown(_:)) where parent.keys != nil: parent.keys?(.down); return true
             case #selector(NSResponder.moveUp(_:)) where parent.keys != nil: parent.keys?(.up); return true
             default: return false

@@ -282,7 +282,7 @@ enum BlockModel {
 
     /// Where the blocks that trade places start: under the properties and the
     /// note's `# ` title, which stay on top whatever moves.
-    static func firstBlock(in text: NSString) -> Int {
+    private static func firstBlock(in text: NSString) -> Int {
         let body = frontmatter(text).map(NSMaxRange) ?? 0
         let words = text.rangeOfCharacter(from: notBlank, range: NSRange(location: body, length: text.length - body))
         guard words.location != NSNotFound else { return body }
@@ -334,32 +334,31 @@ enum BlockModel {
         return #"(?:^|\n)( *)"# + item + #"[^\n]*+(?:\n(?![ \t]*"# + item + #")(?:\1[ \t][^\n]*+|[ \t]*(?=\n|$)))*+\n\1 {"# + "\(spaces)}" + item
     }
 
-    /// The list item the words on `line`, set in, are under: the first less
-    /// indented line above, and so on up, reaches it. Nil for code or words set
-    /// in on their own. `walks` keeps each answer for the lines below.
-    static func item(over line: NSRange, in text: NSString, walks: LazyWalks = LazyWalks()) -> NSRange? {
+    /// Whether the words on `line`, set in, are under a list item: the first
+    /// less indented line above, and so on up, reaches one. Code or words set
+    /// in on their own are not. `walks` keeps each answer for the lines below.
+    static func isUnderItem(_ line: NSRange, in text: NSString, walks: LazyWalks) -> Bool {
         var width = width(of: text.substring(with: line)), cursor = line.location
-        var item: NSRange?
+        var isUnder = false
         while cursor > 0, width > 0 {
             let above = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
             let words = text.substring(with: above), inset = self.width(of: words)
             cursor = above.location
             if isBlank(words) || inset > width { continue }
             if inset == width {
-                guard let known = walks.itemOver[above.location] else { continue }
-                item = known
+                guard let known = walks.underItem[above.location] else { continue }
+                isUnder = known
                 break
             }
-            if isItem(words) { item = above; break }
+            if isItem(words) { isUnder = true; break }
             width = inset
         }
-        walks.itemOver[line.location] = .some(item)
-        return item
+        walks.underItem[line.location] = isUnder
+        return isUnder
     }
 
     /// Whether the list item on `line` can nest one step deeper: it needs an
     /// item above it at the same depth or deeper, as Tauri's sink-list-item.
-    /// What is set in under that item, its text or its code, is part of it.
     static func canIndent(_ line: NSRange, in text: NSString) -> Bool {
         let lineText = text.substring(with: line)
         guard isItem(lineText), line.location > 0 else { return false }
@@ -370,8 +369,7 @@ enum BlockModel {
             let t = text.substring(with: prev)
             cursor = prev.location
             if isBlank(t) { continue }
-            if isItem(t) { return self.width(of: t) >= width }
-            if self.width(of: t) <= width { return false }
+            return isItem(t) && self.width(of: t) >= width
         }
         return false
     }
@@ -422,74 +420,62 @@ enum BlockModel {
     /// indent. An X post's card is an atom and never folds.
     static func parentItems(in text: NSString, skipping protected: (frontmatter: NSRange?, fences: [NSRange])? = nil) -> [(line: NSRange, children: NSRange)] {
         let protected = protected ?? protectedRanges(text)
+        let length = text.length
+        guard length > 0 else { return [] }
+        // Read once as UTF-16 and walked by hand: this runs on every key in
+        // a note with lists, and substrings per line cost a frame on a long one.
+        let c = UnsafeMutablePointer<unichar>.allocate(capacity: length)
+        defer { c.deallocate() }
+        text.getCharacters(c, range: NSRange(location: 0, length: length))
         var out: [(line: NSRange, children: NSRange)] = []
         // Open items, outermost first, and where the last line under each ends.
-        var open: [(line: NSRange, width: Int, end: Int?)] = []
+        var open: [(line: NSRange, width: Int, end: Int?, stars: Bool)] = []
         func close(below width: Int) {
             while let top = open.last, top.width >= width {
                 open.removeLast()
                 guard let end = top.end else { continue }
                 if !open.isEmpty { open[open.count - 1].end = max(open[open.count - 1].end ?? 0, end) }
-                if text.range(of: "**", range: top.line).location != NSNotFound, EditorSyntax.xCard(text, top.line) != nil { continue }
+                if top.stars, EditorSyntax.xCard(text, top.line) != nil { continue }
                 out.append((top.line, NSRange(location: NSMaxRange(top.line), length: end - NSMaxRange(top.line))))
             }
         }
-        eachLine(in: text, skipping: protected) { line in
-            guard !line.isBlank else { return }
-            close(below: line.width)
-            if !open.isEmpty { open[open.count - 1].end = NSMaxRange(line.range) }
-            if !line.isFence, startsItem(line, in: text) { open.append((line.range, line.width, nil)) }
+        var fences = protected.fences.makeIterator()
+        var fence = fences.next()
+        var i = protected.frontmatter.map(NSMaxRange) ?? 0
+        while i < length {
+            let start = i
+            var width = 0
+            while i < length, c[i] == 32 || c[i] == 9 { width += c[i] == 9 ? 4 : 1; i += 1 }
+            let lead = i
+            var stars = false
+            while i < length, c[i] != 10, c[i] != 13 {
+                if c[i] == 42, i + 1 < length, c[i + 1] == 42 { stars = true }
+                i += 1
+            }
+            if i < length, c[i] == 13 { i += 1 }
+            if i < length, c[i] == 10 { i += 1 }
+            var line = NSRange(location: start, length: i - start)
+            guard lead < length, c[lead] != 10, c[lead] != 13 else { continue }
+            while let f = fence, NSMaxRange(f) <= start { fence = fences.next() }
+            let inFence = fence.map { $0.location == start } ?? false
+            close(below: width)
+            // A fence is one line here: its opener's indent places it.
+            if inFence, let f = fence { line = NSUnionRange(line, f); i = max(i, NSMaxRange(f)) }
+            if !open.isEmpty { open[open.count - 1].end = NSMaxRange(line) }
+            if !inFence, startsItem(c, length, lead) { open.append((line, width, nil, stars)) }
         }
         close(below: 0)
         return out.sorted { $0.line.location < $1.line.location }
     }
 
-    /// A line as one pass over the note meets it. A code block is one line,
-    /// placed by its opener's indent.
-    struct Line {
-        let range: NSRange
-        /// Where its whitespace ends, and how wide that is.
-        let lead: Int, width: Int
-        let isBlank: Bool, isFence: Bool
-    }
-
-    /// Every line under the properties. The characters are read in one go and
-    /// walked by hand: this runs on every key in a note with lists, and
-    /// substrings per line cost a frame on a long one.
-    static func eachLine(in text: NSString, skipping protected: (frontmatter: NSRange?, fences: [NSRange]), _ visit: (Line) -> Void) {
-        let length = text.length
-        guard length > 0 else { return }
-        let units = UnsafeMutablePointer<unichar>.allocate(capacity: length)
-        defer { units.deallocate() }
-        text.getCharacters(units, range: NSRange(location: 0, length: length))
-        var fences = protected.fences.makeIterator()
-        var fence = fences.next()
-        var at = protected.frontmatter.map(NSMaxRange) ?? 0
-        while at < length {
-            let start = at
-            var width = 0
-            while at < length, units[at] == 32 || units[at] == 9 { width += units[at] == 9 ? 4 : 1; at += 1 }
-            let lead = at
-            while at < length, units[at] != 10, units[at] != 13 { at += 1 }
-            let isBlank = at == lead
-            if at < length, units[at] == 13 { at += 1 }
-            if at < length, units[at] == 10 { at += 1 }
-            var range = NSRange(location: start, length: at - start)
-            while let open = fence, NSMaxRange(open) <= start { fence = fences.next() }
-            let block = isBlank ? nil : fence.flatMap { $0.location == start ? $0 : nil }
-            if let block { range = NSUnionRange(range, block); at = max(at, NSMaxRange(range)) }
-            visit(Line(range: range, lead: lead, width: width, isBlank: isBlank, isFence: block != nil))
-        }
-    }
-
-    /// `listPattern` where the words of `line` start: a `-`, `*` or `+` (a
-    /// `[ ]` box may follow) or a number and a dot, then a space.
-    private static func startsItem(_ line: Line, in text: NSString) -> Bool {
-        let end = NSMaxRange(line.range), first = text.character(at: line.lead)
-        if first == 45 || first == 42 || first == 43 { return line.lead + 1 < end && text.character(at: line.lead + 1) == 32 }
-        var at = line.lead
-        while at < end, (48...57).contains(text.character(at: at)) { at += 1 }
-        return at > line.lead && at + 1 < end && text.character(at: at) == 46 && text.character(at: at + 1) == 32
+    /// `listPattern` at `i`: a `-`, `*` or `+` (a `[ ]` box may follow) or
+    /// a number and a dot, then a space.
+    private static func startsItem(_ c: UnsafeMutablePointer<unichar>, _ length: Int, _ i: Int) -> Bool {
+        guard i < length else { return false }
+        if c[i] == 45 || c[i] == 42 || c[i] == 43 { return i + 1 < length && c[i + 1] == 32 }
+        var j = i
+        while j < length, (48...57).contains(c[j]) { j += 1 }
+        return j > i && j + 1 < length && c[j] == 46 && c[j + 1] == 32
     }
 
     // MARK: Folded bullets

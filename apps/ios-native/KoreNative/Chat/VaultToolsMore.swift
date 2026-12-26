@@ -68,9 +68,9 @@ extension VaultTools {
     static let memoryToolNames: Set<String> = Set(memoryDefinitions.compactMap { $0["name"] as? String })
 
     /// Every definition offered for this vault: the memory tools only in a
-    /// cyber-brain vault, as Kore's chat does; pages only where one can be shown.
+    /// cyber-brain vault, as Kore's chat does.
     var definitions: [[String: Any]] {
-        Self.baseDefinitions + Self.moreDefinitions + Self.tagDefinitions + (memory == nil ? [] : Self.memoryDefinitions) + (pages == nil ? [] : PageTools.definitions)
+        Self.baseDefinitions + Self.moreDefinitions + Self.tagDefinitions + (memory == nil ? [] : Self.memoryDefinitions)
     }
 
     /// The memory writer, or nil when the vault is not a cyber-brain vault.

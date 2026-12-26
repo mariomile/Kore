@@ -121,7 +121,8 @@ final class NoteKeysEditorTests: XCTestCase {
         case .tab: view.doCommand(by: #selector(NSResponder.insertTab(_:)))
         case .backtab: view.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
         case .type(let words):
-            for letter in words { view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) }
+            // Lines come at once, as a paste writes them.
+            for part in words.contains("\n") ? [words] : words.map(String.init) { view.insertText(part, replacementRange: NSRange(location: NSNotFound, length: 0)) }
         // Typed already: what it finds first is what Return picks.
         case .pick:
             view.session?.slash.update()

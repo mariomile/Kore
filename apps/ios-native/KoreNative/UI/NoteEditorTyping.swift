@@ -6,6 +6,12 @@ extension NoteEditor.Coordinator {
         textView.undoableKey(text, over: range) { leavesKey(range, text, in: textView) }
     }
 
+    /// Words that come whole, pasted or dropped, written where the rules for
+    /// keys and posts put them; false when they only go in at `range`.
+    func takes(_ words: String, over range: NSRange, in view: UITextView) -> Bool {
+        !view.undoableKey(words, over: range) { leavesKey(range, words, in: view, isKey: false) }
+    }
+
     /// Before Undo or Redo writes `change`: when whole lines, a fence's marks
     /// or the properties come or go, lines away from it can read otherwise.
     func willUndo(_ change: TextHistory.Change, in view: UITextView) {
@@ -21,7 +27,7 @@ extension NoteEditor.Coordinator {
     }
 
     /// What the key does is written here (false), or UIKit writes it (true).
-    private func leavesKey(_ range: NSRange, _ text: String, in textView: UITextView) -> Bool {
+    private func leavesKey(_ range: NSRange, _ text: String, in textView: UITextView, isKey: Bool = true) -> Bool {
         keyTyped = DispatchTime.now().uptimeNanoseconds
         // Dictation and Japanese or Chinese input compose in marked text:
         // nothing rewrites or restyles it until the words are committed.
@@ -67,7 +73,7 @@ extension NoteEditor.Coordinator {
             return false
         }
         if text.isEmpty { return !press(.delete(range), after: justTyped, in: textView) }
-        guard range.length == 0, range == textView.selectedRange, text == " " || text == "\t" || !composesWords(textView) else { return true }
+        guard range == textView.selectedRange, !isKey || text == " " || text == "\t" || !composesWords(textView) else { return true }
         return !press(.type(text), in: textView)
     }
 

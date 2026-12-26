@@ -40,24 +40,23 @@ struct ClaudeCodeEngine: ChatEngine {
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path
+        let mcp = McpServers.resolved()
         let own = OwnMcp.enabled(root)
         // Photos and PDFs ride as content blocks on the stream-json input,
         // which stays open for the CLI's permission questions until the answer ends.
         let input = AgentCLI.input(history, accepts: [.image, .document])
         let privatePaths = AgentCLI.privatePaths(in: tools.vault)
-        return AgentCLI.withPageTools(tools) { servers, environment in
-            AgentCLI.stream(
-                name: "claude",
-                missing: Self.missing,
-                arguments: arguments(root: root, privatePaths: privatePaths, mcp: servers, own: own),
-                root: root,
-                environment: environment,
-                input: Self.fence + "\n" + Self.userLine(input) + "\n",
-                keepStdinOpen: true,
-                friendly: Self.friendly,
-                reader: ClaudeCodeLines(root: root, privatePaths: privatePaths, allowOwnTools: own)
-            )
-        }
+        return AgentCLI.stream(
+            name: "claude",
+            missing: Self.missing,
+            arguments: arguments(root: root, privatePaths: privatePaths, mcp: mcp.servers, own: own),
+            root: root,
+            environment: mcp.env,
+            input: Self.fence + "\n" + Self.userLine(input) + "\n",
+            keepStdinOpen: true,
+            friendly: Self.friendly,
+            reader: ClaudeCodeLines(root: root, privatePaths: privatePaths, allowOwnTools: own)
+        )
     }
 
     // MARK: The run
@@ -70,7 +69,7 @@ struct ClaudeCodeEngine: ChatEngine {
             // Whatever mode the user's own Claude Code starts in; `fence`
             // answers for each file.
             "--permission-mode", "default",
-            "--append-system-prompt", system + "\n\n" + Self.rules(mcp),
+            "--append-system-prompt", system + "\n\n" + Self.rules,
             "--settings", Self.settings(root: root, privatePaths: privatePaths, mcp: mcp.map(\.name)),
         ]
         // By default the user's global MCP servers never ride a vault run:
@@ -99,13 +98,9 @@ struct ClaudeCodeEngine: ChatEngine {
     }
 
     /// What this CLI run adds to Kore's brief: its own tools and the vault's conventions.
-    private static func rules(_ servers: [McpServer]) -> String {
-        rules + AgentCLI.pageRules(servers)
-    }
-
     private static let rules = """
     You are working inside the user's vault: the current directory, a folder of Markdown files the app picks up live.
-    Look notes up with Glob (e.g. "daily/2026-*.md") and Read before you answer; change them with Write and Edit. Never try any other tool, apart from the mcp__ ones you are given.
+    Look notes up with Glob (e.g. "daily/2026-*.md") and Read before you answer; change them with Write and Edit. Never try any other tool.
     """ + "\n" + AgentCLI.vaultRules
 
     /// Asks the CLI to put every use of a file to Kore first (`permits`). A
@@ -131,8 +126,6 @@ struct ClaudeCodeEngine: ChatEngine {
         let deny = fenced.flatMap { ["Read(\($0))", "Write(\($0))", "Edit(\($0))"] }
             + anchor(privatePaths.filter { !isNote($0) }).map { "Read(\($0))" }
             + readOnly.flatMap { ["Write(\($0))", "Edit(\($0))"] }
-            // A page is written by the page tools, which try it first.
-            + (mcp.contains(PageToolProtocol.name) ? ["Write", "Edit"].map { "\($0)(\(anchored)/\(PageTools.folder)/**)" } : [])
             + ["Grep", "Bash", "WebSearch", "WebFetch"]
         let permissions = ["allow": mcp.map { "mcp__\($0)" }, "deny": deny]
         let json = try? JSONSerialization.data(withJSONObject: ["permissions": permissions])
@@ -227,10 +220,7 @@ final class ClaudeCodeLines: AgentLineReader {
             send(controlResponse(json))
             return []
         case "stream_event":
-            guard topLevel, let event = json["event"] as? [String: Any] else { return [] }
-            if event["type"] as? String == "content_block_start", let block = event["content_block"] as? [String: Any],
-               let tool = Self.pageTool(block["name"] as? String) { return [.chat(.calling(tool))] }
-            guard event["type"] as? String == "content_block_delta",
+            guard topLevel, let event = json["event"] as? [String: Any], event["type"] as? String == "content_block_delta",
                   let delta = event["delta"] as? [String: Any], delta["type"] as? String == "text_delta",
                   let text = delta["text"] as? String else { return [] }
             return [.chat(.text(text))]
@@ -240,7 +230,7 @@ final class ClaudeCodeLines: AgentLineReader {
         case "assistant":
             return blocks(json).flatMap { block -> [AgentLine] in
                 guard block["type"] as? String == "tool_use", let id = block["id"] as? String,
-                      let name = block["name"] as? String, Self.pageTool(name) == nil else { return [] }
+                      let name = block["name"] as? String else { return [] }
                 let input = block["input"] as? [String: Any] ?? [:]
                 var line = activity(tool: name, input: input)
                 line.aside = topLevel ? nil : true
@@ -264,13 +254,6 @@ final class ClaudeCodeLines: AgentLineReader {
         default:
             return []
         }
-    }
-
-    /// The page tool a call names: PageToolServer tells the chat what it did.
-    private static func pageTool(_ name: String?) -> String? {
-        let prefix = "mcp__\(PageToolProtocol.name)__"
-        guard let name, name.hasPrefix(prefix) else { return nil }
-        return String(name.dropFirst(prefix.count))
     }
 
     /// The CLI asks before each use of a file (`fence`) and, in an opted-in

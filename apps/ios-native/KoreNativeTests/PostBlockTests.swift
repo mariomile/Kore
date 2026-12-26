@@ -195,6 +195,11 @@ final class PostBlockTests: XCTestCase {
         XCTAssertEqual(spared(NSRange(location: end, length: 3), ""), NSRange(location: end + 1, length: 2), "nor do the words under it")
     }
 
+    func testABlockWrittenOverRightAboveAPostKeepsItsMarker() {
+        let text = parse("- one\nP^").text, line = NSRange(location: 0, length: post(in: text).location)
+        XCTAssertEqual(PostBlock.change(line, typing: "x", caret: line, in: text), .edit(.init(range: NSRange(location: 2, length: 3), text: "x", caret: 3)))
+    }
+
     func testTheCaretStaysInTheZoom() {
         let (text, _) = parse("Above\nP\nBelow^"), one = post(in: text)
         let zoom = NSRange(location: one.location, length: one.length + 1)

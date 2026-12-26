@@ -13,21 +13,50 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         super.tearDown()
     }
 
-    func testAPageHidesComesBackAndStaysHiddenAfterARelaunch() {
+    func testAPageMovesToMorePagesStaysThereAndComesBackToItsPlace() {
         var app = launchFresh()
         let graph = element(app, "sidebar.nav.Graph")
         graph.rightClick()
-        let hide = app.menuItems["Hide Graph"].firstMatch
-        XCTAssertTrue(hide.waitForExistence(timeout: 5), "a page's right click offers Hide")
+        let hide = app.menuItems["Move to More pages"].firstMatch
+        XCTAssertTrue(hide.waitForExistence(timeout: 5), "a page's right click takes it out of the row")
         shot(app, "sidebar-arrange-page-menu")
         hide.click()
         XCTAssertTrue(graph.waitForNonExistence(timeout: 5), "Graph leaves the top row")
 
         app = relaunch(app)
-        XCTAssertFalse(element(app, "sidebar.nav.Graph").exists, "Graph is still hidden after a relaunch")
-        show(app, "Graph")
+        XCTAssertFalse(element(app, "sidebar.nav.Graph").exists, "Graph is still out of the row after a relaunch")
+        keep(app, "Graph")
         XCTAssertTrue(element(app, "sidebar.nav.Graph").waitForExistence(timeout: 5), "Graph is back")
         XCTAssertEqual(pageOrder(app), pages, "Graph came back to its place")
+    }
+
+    /// The pages used less are one click away in the •••, open or closed
+    /// sidebar, and any of them can have a button.
+    func testMorePagesOpensTheOthersAndGivesOneAButton() {
+        var app = launchFresh()
+        element(app, "sidebar.nav.more").click()
+        for page in ["Bases", "Insights", "Activity", "Browser"] {
+            XCTAssertTrue(inMore(app, page).waitForExistence(timeout: 5), "the ••• has \(page)")
+        }
+        shot(app, "sidebar-more-pages")
+        inMore(app, "Activity").click()
+        XCTAssertTrue(app.staticTexts["Activity"].firstMatch.waitForExistence(timeout: 15), "Activity opens")
+        shot(app, "sidebar-more-activity")
+
+        keep(app, "Insights")
+        XCTAssertTrue(element(app, "sidebar.nav.Sym-chart").waitForExistence(timeout: 5), "Insights has a button")
+        shot(app, "sidebar-more-kept")
+        app = relaunch(app)
+        XCTAssertTrue(element(app, "sidebar.nav.Sym-chart").exists, "and keeps it after a relaunch")
+
+        app.typeKey("\\", modifierFlags: .command)
+        sleep(1)
+        XCTAssertTrue(element(app, "rail.more").exists, "the closed sidebar has the ••• too")
+        element(app, "rail.more").click()
+        XCTAssertTrue(inMore(app, "Browser").waitForExistence(timeout: 5))
+        shot(app, "sidebar-more-strip")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey("\\", modifierFlags: .command)
     }
 
     func testPagesMoveByMenuAndByDragAndStayMoved() {
@@ -132,7 +161,11 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         shot(app, "sidebar-pinned-day-dark")
         fold(app, ["Pinned"])
         element(app, "sidebar.nav.Graph").rightClick()
-        choose(app, "Hide Graph")
+        choose(app, "Move to More pages")
+        element(app, "sidebar.nav.more").click()
+        XCTAssertTrue(inMore(app, "Graph").waitForExistence(timeout: 5), "the ••• has it")
+        shot(app, "sidebar-more-pages-dark")
+        app.typeKey(.escape, modifierFlags: [])
         drag(element(app, "sidebar.nav.Chat"), onto: element(app, "sidebar.nav.Pencil"))
         options(app, "Folders")
         choose(app, "Hide section")
@@ -189,6 +222,23 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(hidden.waitForExistence(timeout: 5), "the sidebar says something is hidden")
         hidden.click()
         choose(app, "Show \(title)")
+    }
+
+    /// A page in the open •••, not its twin in the Go menu.
+    private func inMore(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+        app.menus.containing(.menuItem, identifier: "Show in sidebar").menuItems[title].firstMatch
+    }
+
+    /// Gives a page in the ••• a button.
+    private func keep(_ app: XCUIApplication, _ title: String) {
+        element(app, "sidebar.nav.more").click()
+        let list = app.menuItems["Show in sidebar"].firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 5), "the ••• offers a button")
+        list.click()
+        let item = list.menuItems[title].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "for \(title)")
+        item.click()
+        sleep(1)
     }
 
     private func drag(_ item: XCUIElement, onto target: XCUIElement) {

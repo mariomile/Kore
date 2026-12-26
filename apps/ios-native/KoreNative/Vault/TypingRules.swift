@@ -3,8 +3,7 @@ import Foundation
 /// Meowdown's typing rules, on the raw Markdown line (Tauri's editor is the
 /// spec): the plain-text substitutions (substitution.ts: `->` → `→`, `--` →
 /// `—`, …, on a typed space or at Return, never in code) and the task input
-/// rules (listInputRules: `[] ` and `[x] ` start a task, `+ ` a circle task, and
-/// `1. ` or `- ` before an item's words change its kind).
+/// rules (listInputRules: `[] ` and `[x] ` start a task, `+ ` a circle task).
 /// Pure, so the Mac and iPhone editors apply the same edits.
 enum TypingRules {
     /// A replacement in the offsets of the line's text before the caret.
@@ -42,9 +41,6 @@ enum TypingRules {
     }
     private static let task = try! NSRegularExpression(pattern: #"^([ \t]*)(?:([-*+]) )?\[([ xX]?)\]\s$"#)
     private static let circle = try! NSRegularExpression(pattern: #"^([ \t]*)\+\s$"#)
-    /// Another kind's marker typed before an item's words: `1. ` in a bullet, `- ` in a number.
-    private static let otherKind = try! NSRegularExpression(
-        pattern: #"^([ \t]*)(?:(?:[-*+] (?:\#(TaskMarks.box) )?)(\d{1,3}\. )|(?:[-*+] \#(TaskMarks.box)|\d+\.) ([-*] ))$"#)
     /// A list item's marker: Meowdown's text starts after it.
     private static let itemMarker = try! NSRegularExpression(pattern: #"^[ \t]*(?:(?:[-*+]|\d+[.)]) (?:\#(TaskMarks.box) )?)?"#)
     private static let dashes = try! NSRegularExpression(pattern: #"^(?:-[ \t]*)+$"#)
@@ -64,10 +60,6 @@ enum TypingRules {
         }
         if let m = circle.firstMatch(in: before, range: whole) {
             return Edit(range: whole, replacement: ns.substring(with: m.range(at: 1)) + "+ [ ] ", original: before, undoable: false)
-        }
-        if let match = otherKind.firstMatch(in: before, range: whole) {
-            let marker = match.range(at: match.range(at: 2).location == NSNotFound ? 3 : 2)
-            return Edit(range: whole, replacement: ns.substring(with: match.range(at: 1)) + ns.substring(with: marker), original: before, undoable: false)
         }
         return substitution(before, rules: typed, suffix: " ", undoable: true)
     }

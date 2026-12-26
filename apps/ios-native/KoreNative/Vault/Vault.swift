@@ -31,8 +31,7 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
 
     /// The name as a source at the foot of a page: a day with its weekday and
     /// year ("Tue, December 22nd, 2026"), since a list's days can be years apart.
-    var sourceTitle: String { Self.dayTitle(title) }
-    static func dayTitle(_ title: String) -> String { day(titled: title).map { DatePrefs.dayLabel($0) } ?? title }
+    var sourceTitle: String { Self.day(titled: title).map { DatePrefs.dayLabel($0) } ?? title }
 
     /// The day a note titled by its date is about.
     static func day(titled title: String) -> Date? { title.utf8.count == 10 ? isoDay.date(from: title) : nil }
@@ -203,13 +202,12 @@ struct Vault: Sendable {
         index?.rows("SELECT note_path FROM note_keys WHERE key = ?", [.text(TextRules.fold(name))]) { $0.text(0) }.first
     }
 
-    /// The newest notes whose title, alias or path holds `query`, as the index
+    /// The newest notes whose title or path holds `query`, as the index
     /// stands: for a picker on the main thread.
     func titled(_ query: String, limit: Int) -> [NoteSummary] {
         index?.rowsNow("""
             SELECT \(NoteSummary.columns) FROM notes n
-            WHERE n.kind = 'note' AND (instr(n.title_key, ?1) > 0 OR instr(n.path_key, ?2) > 0
-              OR n.path IN (SELECT note_path FROM note_claims WHERE instr(key, ?1) > 0)) ORDER BY n.mtime DESC, n.path LIMIT \(limit)
+            WHERE n.kind = 'note' AND (instr(n.title_key, ?1) > 0 OR instr(n.path_key, ?2) > 0) ORDER BY n.mtime DESC, n.path LIMIT \(limit)
             """, [.text(TextRules.fold(query)), .text(TextRules.foldPath(query))]) { NoteSummary($0) } ?? []
     }
 

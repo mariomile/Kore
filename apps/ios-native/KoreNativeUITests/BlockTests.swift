@@ -99,7 +99,7 @@ final class BlockTests: XCTestCase {
         p(1.2)
         shot("v20-blocks-date")
         app.buttons["Tomorrow"].firstMatch.tap()
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now)!.formatted(.iso8601.year().month().day())
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now)!.localDay
         XCTAssertTrue(waitForFile { $0.contains("- [ ] Second idea [[\(tomorrow)]]") }, "Date added the day: \(file)")
         shot("v20-blocks-dated")
         app.buttons["Done, 1 block selected"].firstMatch.tap()

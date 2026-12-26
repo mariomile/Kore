@@ -10,8 +10,6 @@ enum MacRoute: Hashable, Codable {
     case allNotes
     case tasks
     case graph
-    /// A part of the whole vault's map: a group, two of them, the notes with no links.
-    case graphPart(GraphPart)
     /// One note's neighbourhood on the map (••• > Local graph).
     case localGraph(String)
     /// The notes closest in meaning to one note (••• > Similar notes, ⌥⌘S).
@@ -48,7 +46,7 @@ enum MacRoute: Hashable, Codable {
         case .today, .day: "open.daily"
         case .allNotes: "open.allNotes"
         case .tasks: "open.tasks"
-        case .graph, .graphPart: "open.graph"
+        case .graph: "open.graph"
         case .localGraph: "open.localGraph"
         case .similar: "open.similar"
         case .chat: "open.chat"
@@ -144,6 +142,18 @@ final class MacSession {
     /// Settings stays built while its card travels back to its button
     /// (SettingsSheet says when it has arrived).
     var settingsBuilt = false
+
+    /// The palette with `query` already typed, also when it is open.
+    func openPalette(on query: String) {
+        quickOpenSeed = query
+        showsQuickOpen = true
+    }
+
+    /// What the palette starts from, once.
+    func takeQuickOpenSeed() -> String? {
+        defer { if quickOpenSeed != nil { quickOpenSeed = nil } }
+        return quickOpenSeed
+    }
 
     /// Settings (the card over the window) on one page.
     func openSettings(_ page: SettingsSheet.Page) {
@@ -473,9 +483,6 @@ final class MacSession {
 
     // MARK: Navigation
 
-    @ObservationIgnored let graphWalk = GraphWalk()
-    @ObservationIgnored let vaultMaps = VaultMaps()
-
     func go(_ next: MacRoute) {
         guard next != route else { return }
         ActionSignpost.begin(next.signpost)
@@ -575,22 +582,8 @@ final class MacSession {
     }
 
     /// `next` in one pane of the tab in front, which takes the focus.
-    /// Goes to `next` in the pane that asked for it while it showed `page`:
-    /// nothing when the person has moved on meanwhile.
-    func go(_ next: MacRoute, in pane: MacPane.ID?, from page: MacRoute) {
-        guard let pane else { return route == page ? go(next) : () }
-        guard tabs[active].panes.contains(where: { $0.id == pane && $0.route == page }) else { return }
-        go(next, in: pane)
-    }
-
-    /// The page `pane` shows now; without one, the page in use.
-    func route(in pane: MacPane.ID?) -> MacRoute {
-        guard let pane else { return route }
-        return tabs.lazy.compactMap { $0.pane(pane) }.first?.route ?? route
-    }
-
-    func go(_ next: MacRoute, in pane: MacPane.ID?) {
-        if let pane { focusPane(pane) }
+    func go(_ next: MacRoute, in pane: MacPane.ID) {
+        focusPane(pane)
         go(next)
     }
 
@@ -886,7 +879,6 @@ final class MacSession {
         case .allNotes: "All notes"
         case .tasks: "Tasks"
         case .graph: "Graph"
-        case .graphPart(let part): "Graph · " + vaultMaps.title(of: part, in: store)
         case .localGraph(let path): "Graph · " + (store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
         case .similar(let path): "Similar · " + (store?.note(at: path)?.displayTitle
@@ -1112,8 +1104,7 @@ final class MacSession {
         switch link {
         case .daily(let day): go(.day(day))
         case .search(let query):
-            quickOpenSeed = query
-            showsQuickOpen = true
+            openPalette(on: query)
         case .note(let target):
             if let note = linkedNote(target) { go(.note(note.path)) }
         case .capture(let line):

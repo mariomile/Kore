@@ -104,7 +104,7 @@ extension NoteEditor.Coordinator {
     func run(_ command: NoteTextView.Command) {
         guard let view = textView, !runOnPost(command, in: view) else { return }
         switch command {
-        case .bullets, .checklist:
+        case .bullets, .numbers, .checklist:
             if prefixLines(command, in: view) { Haptics.selection(); textViewDidChange(view); return }
         default: break
         }
@@ -125,7 +125,7 @@ extension NoteEditor.Coordinator {
         case .wikiLink: insertWikiLink(in: view); return
         case .heading(let level): setBlockPrefix(level == 0 ? "" : String(repeating: "#", count: level) + " ", in: view)
         case .bullets: setBlockPrefix(lineParts(view).marker.hasPrefix("- ") && !lineParts(view).marker.contains("[") ? "" : "- ", in: view)
-        case .numbers: Haptics.selection(); press(.numbered, in: view); updateCapabilities(in: view); return
+        case .numbers: setBlockPrefix(lineParts(view).marker.range(of: #"^\d+\. $"#, options: .regularExpression) != nil ? "" : "\(nextNumber(in: view)). ", in: view)
         case .checklist: cycleTask(in: view)
         case .toggleDone:
             let parts = lineParts(view)
@@ -338,8 +338,11 @@ extension NoteEditor.Coordinator {
 
     /// Plain, then bullet, then numbered, then plain again.
     private func cycleList(in view: UITextView) {
-        if lineParts(view).marker.range(of: #"^([-*+]|\d+\.) $"#, options: .regularExpression) != nil {
-            press(.numbered, in: view)
+        let marker = lineParts(view).marker
+        if marker.range(of: #"^[-*+] $"#, options: .regularExpression) != nil {
+            setBlockPrefix("\(nextNumber(in: view)). ", in: view)
+        } else if marker.range(of: #"^\d+\. $"#, options: .regularExpression) != nil {
+            setBlockPrefix("", in: view)
         } else {
             setBlockPrefix("- ", in: view)
         }
@@ -351,12 +354,12 @@ extension NoteEditor.Coordinator {
         setBlockPrefix(marker.contains("[") ? "" : "- [ ] ", in: view)
     }
 
-    /// Indent and Outdent do what Tab and Shift-Tab do; words set in on their
-    /// own, which have no level, still come out.
+    /// Indent and Outdent: the caret's block, or over several lines what Tab
+    /// and Shift-Tab do.
     private func indentSelection(by step: Int, in view: UITextView) {
-        let before = view.textStorage.string
-        press(step > 0 ? .tab : .backtab, in: view)
-        if step < 0, view.selectedRange.length == 0, view.textStorage.string == before {
+        if FormatBar.Target(view.selectedRange, in: view.textStorage.string as NSString) == .lines {
+            press(step > 0 ? .tab : .backtab, in: view)
+        } else {
             shiftIndent(by: step, in: view)
             textViewDidChange(view)
         }
@@ -396,17 +399,15 @@ extension NoteEditor.Coordinator {
         let text = view.textStorage.string as NSString
         if FormatBar.Target(view.selectedRange, in: text) == .lines {
             let lines = text.lineRange(for: view.selectedRange), fences = self.fences
-            let canStep = { step in
-                BlockOps.canShift(lines, by: step, in: text, fences: fences) || ItemText.canStep(lines, back: step < 0, in: text, fences: fences)
-            }
-            bar.update(.init(outdent: canStep(-1), indent: canStep(1), moveUp: false, moveDown: false))
+            bar.update(.init(outdent: BlockOps.canShift(lines, by: -1, in: text, fences: fences),
+                             indent: BlockOps.canShift(lines, by: 1, in: text, fences: fences), moveUp: false, moveDown: false))
             return
         }
         let line = caretLine(text, view.selectedRange.location)
         guard line.length > 0 else { bar.update(.init(outdent: false, indent: false, moveUp: false, moveDown: false)); return }
         let lineText = text.substring(with: line)
         let lead = lineText.prefix { $0 == " " || $0 == "\t" }
-        bar.update(.init(outdent: !lead.isEmpty, indent: BlockModel.canIndent(line, in: text) || ItemText.canStep(line, back: false, in: text, fences: fences),
+        bar.update(.init(outdent: !lead.isEmpty, indent: BlockModel.canIndent(line, in: text),
                          moveUp: BlockModel.sibling(of: line, up: true, in: text, fences: styler.fences(in: text)) != nil,
                          moveDown: BlockModel.sibling(of: line, up: false, in: text, fences: styler.fences(in: text)) != nil))
     }

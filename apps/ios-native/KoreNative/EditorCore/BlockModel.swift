@@ -334,32 +334,31 @@ enum BlockModel {
         return #"(?:^|\n)( *)"# + item + #"[^\n]*+(?:\n(?![ \t]*"# + item + #")(?:\1[ \t][^\n]*+|[ \t]*(?=\n|$)))*+\n\1 {"# + "\(spaces)}" + item
     }
 
-    /// The list item the words on `line`, set in, are under: the first less
-    /// indented line above, and so on up, reaches it. Nil for code or words set
-    /// in on their own. `walks` keeps each answer for the lines below.
-    static func item(over line: NSRange, in text: NSString, walks: LazyWalks = LazyWalks()) -> NSRange? {
+    /// Whether the words on `line`, set in, are under a list item: the first
+    /// less indented line above, and so on up, reaches one. Code or words set
+    /// in on their own are not. `walks` keeps each answer for the lines below.
+    static func isUnderItem(_ line: NSRange, in text: NSString, walks: LazyWalks) -> Bool {
         var width = width(of: text.substring(with: line)), cursor = line.location
-        var item: NSRange?
+        var isUnder = false
         while cursor > 0, width > 0 {
             let above = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
             let words = text.substring(with: above), inset = self.width(of: words)
             cursor = above.location
             if isBlank(words) || inset > width { continue }
             if inset == width {
-                guard let known = walks.itemOver[above.location] else { continue }
-                item = known
+                guard let known = walks.underItem[above.location] else { continue }
+                isUnder = known
                 break
             }
-            if isItem(words) { item = above; break }
+            if isItem(words) { isUnder = true; break }
             width = inset
         }
-        walks.itemOver[line.location] = .some(item)
-        return item
+        walks.underItem[line.location] = isUnder
+        return isUnder
     }
 
     /// Whether the list item on `line` can nest one step deeper: it needs an
     /// item above it at the same depth or deeper, as Tauri's sink-list-item.
-    /// What is set in under that item, its text or its code, is part of it.
     static func canIndent(_ line: NSRange, in text: NSString) -> Bool {
         let lineText = text.substring(with: line)
         guard isItem(lineText), line.location > 0 else { return false }
@@ -370,8 +369,7 @@ enum BlockModel {
             let t = text.substring(with: prev)
             cursor = prev.location
             if isBlank(t) { continue }
-            if isItem(t) { return self.width(of: t) >= width }
-            if self.width(of: t) <= width { return false }
+            return isItem(t) && self.width(of: t) >= width
         }
         return false
     }

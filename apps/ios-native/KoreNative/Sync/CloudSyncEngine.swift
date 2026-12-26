@@ -645,6 +645,8 @@ actor CloudSyncEngine {
         let untouched = if let localSource, let shared, known != nil { NoteMerge.same(localSource, shared) } else { false }
 
         guard let theirs = change.source else {
+            // Also of a note never here: a move may have passed through it.
+            movedAway[change.path] = change.movedTo
             if localSource != nil, state.synced(change.path) == nil, !vault.lists(change.path) {
                 // Never here: the disk found another note, whose name has other capitals.
                 state.forget(change.path)
@@ -657,8 +659,6 @@ actor CloudSyncEngine {
                 pending.insert(change.path)
                 return
             }
-            // Also of a note never here: a move may have passed through it.
-            movedAway[change.path] = change.movedTo
             // Deleted in Kore Cloud. A note born here since this device
             // joined was never the one deleted there: it stays.
             if localSource == nil || untouched || (known == nil && state.joining) {

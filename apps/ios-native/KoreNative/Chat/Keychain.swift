@@ -128,9 +128,10 @@ enum Keychain {
     private static func write(_ value: String, _ account: String, whileLocked: Bool = false) {
         guard let item = base(account) else { return }
         let data = Data(value.utf8)
-        var update: [String: Any] = [kSecValueData as String: data]
-        #if !os(macOS)
-        update[kSecAttrAccessible as String] = accessible(whileLocked: whileLocked)
+        #if os(macOS)
+        let update: [String: Any] = [kSecValueData as String: data]
+        #else
+        let update: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: accessible(whileLocked: whileLocked)]
         #endif
         if SecItemUpdate(item as CFDictionary, update as CFDictionary) == errSecItemNotFound {
             var add = item

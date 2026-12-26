@@ -36,7 +36,18 @@ final class VaultIndex: @unchecked Sendable {
     /// Deletes what was kept of a vault that left this device.
     static func forget(_ root: URL) {
         open.withLock { $0[place(root)] = nil }
-        delete(file(for: root))
+        let file = file(for: root)
+        delete(file)
+        let name = file.deletingPathExtension().lastPathComponent + ".", folder = file.deletingLastPathComponent()
+        for kept in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where kept.hasPrefix(name) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(kept))
+        }
+    }
+
+    /// A file of something else worked out from the vault's notes, beside the
+    /// index and, like it, this device's alone: it goes when the vault does.
+    static func companion(_ name: String, for root: URL) -> URL {
+        file(for: root).deletingPathExtension().appendingPathExtension(name)
     }
 
     /// One spelling for a path: iOS hands out its folders both with and

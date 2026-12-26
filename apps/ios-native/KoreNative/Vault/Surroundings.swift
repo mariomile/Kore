@@ -35,6 +35,13 @@ struct MissingLink: Hashable, Sendable {
     let relation: String?
 }
 
+/// A name the vault's notes link and no note has.
+struct MissingName: Hashable, Sendable {
+    let name: String
+    /// How many notes link it.
+    let links: Int
+}
+
 /// A note with every link from it and to it: what the Graph draws around it,
 /// and what the notes to follow are picked from.
 struct Surroundings: Sendable {
@@ -140,22 +147,49 @@ extension Vault {
     /// not one: every day is there to open.
     private func missingLinks(in path: String) -> [MissingLink] {
         let open = index?.rows("""
-            SELECT l.pos_from, l.relation FROM links l
-            WHERE l.source_path = ?1 AND l.kind = 'wiki' AND (l.target_key != '' OR l.target_path_key IS NOT NULL)
-              AND NOT EXISTS (SELECT 1 FROM note_claims c WHERE c.key = l.target_key)
-              AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.path_key = l.target_path_key)
-            ORDER BY l.pos_from
+            SELECT l.pos_from, l.relation FROM links l WHERE l.source_path = ?1 AND \(Self.isOpen) ORDER BY l.pos_from
             """, [.path(path)]) { (from: Int($0.int(0)), relation: $0.optional(1)) } ?? []
         guard !open.isEmpty, let text = try? read(path) as NSString else { return [] }
         var seen = Set<MissingLink>()
         return open.compactMap { link in
-            guard link.from < text.length, let match = Self.linkAt.firstMatch(in: text as String, range: NSRange(location: link.from, length: text.length - link.from)) else { return nil }
-            let target = text.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespaces)
-            let name = (target as NSString).lastPathComponent as NSString
-            guard !target.isEmpty, NoteSummary.day(titled: name as String) == nil, name.pathExtension.isEmpty || VaultPath.classify(target) == nil else { return nil }
+            guard let target = Self.target(at: link.from, in: text), Self.isNoteName(target) else { return nil }
             let missing = MissingLink(target: target, relation: link.relation)
             return seen.insert(missing).inserted ? missing : nil
         }
+    }
+
+    /// The names linked and not written yet, most linked first, and how many
+    /// there are; the first `limit` come as they are written. Waits for the
+    /// index and reads files, so off the main thread.
+    func missingNames(limit: Int) -> (count: Int, first: [MissingName]) {
+        let open = (index?.rows("""
+            SELECT l.target_key, count(DISTINCT l.source_path), l.source_path, min(l.pos_from) FROM links l
+            WHERE l.target_key != '' AND \(Self.isOpen) GROUP BY l.target_key ORDER BY 2 DESC, l.target_key
+            """) { (key: $0.text(0), links: Int($0.int(1)), source: $0.text(2), from: Int($0.int(3))) } ?? []).filter { Self.isNoteName($0.key) }
+        return (open.count, open.prefix(limit).map { link in
+            // The text can be newer than the index: the key stands in for what is no longer there.
+            let written = (try? read(link.source) as NSString).flatMap { Self.target(at: link.from, in: $0) }.map { ($0 as NSString).lastPathComponent }
+            return MissingName(name: written.flatMap { NoteType.fold($0) == NoteType.fold(link.key) ? $0 : nil } ?? link.key, links: link.links)
+        })
+    }
+
+    /// A link `l` of the index that no note answers to.
+    private static let isOpen = """
+        l.kind = 'wiki' AND (l.target_key != '' OR l.target_path_key IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM note_claims c WHERE c.key = l.target_key)
+          AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.path_key = l.target_path_key)
+        """
+
+    /// Whether a link's target could be a note's: not a day, not a file.
+    private static func isNoteName(_ target: String) -> Bool {
+        let name = (target as NSString).lastPathComponent as NSString
+        return !target.isEmpty && NoteSummary.day(titled: name as String) == nil && (name.pathExtension.isEmpty || VaultPath.classify(target) == nil)
+    }
+
+    /// The target of the wiki link that starts at `place`, as written.
+    private static func target(at place: Int, in text: NSString) -> String? {
+        guard place < text.length, let match = linkAt.firstMatch(in: text as String, range: NSRange(location: place, length: text.length - place)) else { return nil }
+        return text.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespaces)
     }
 
     /// The target of the wiki link a range starts at.

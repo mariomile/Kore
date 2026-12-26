@@ -417,10 +417,19 @@ import XCTest
             let caret = NSRange(location: NSMaxRange(text.range(of: "\n\(after). " + item)), length: 0)
             view.setSelectedRange(caret)
             view.scrollRangeToVisible(caret)
-            wait(0.4)
+            wait(0.3)
             let read = text.range(of: "\(after - 3). ")
             func place() throws -> CGFloat { try XCTUnwrap(view.firstRectForLine(read)).minY - clip.bounds.minY }
+            /// Asking where a line stands can lay lines out, and give TextKit
+            /// another height for those it guesses. The page follows in its
+            /// next pass, before the screen is drawn: what counts is after it.
+            func settle() {
+                wait(0.1)
+                _ = (view.firstRectForLine(read), view.caretRect())
+                wait(0.1)
+            }
             func check(_ step: String) throws {
+                settle()
                 XCTAssertEqual(try place(), before, accuracy: 1, "\(step): the line being read stays")
                 // A long list is never laid out whole: only its end is asked for.
                 guard isLong else { return try expectStacked(page, step) }
@@ -428,13 +437,12 @@ import XCTest
                 XCTAssertEqual(footer.minY, end + MacTokens.space6, accuracy: 16, "\(step): the backlinks are right under the text")
                 XCTAssertGreaterThanOrEqual(view.frame.height, footer.maxY + MacTokens.space6 - 1, "\(step): the page scrolls to its end")
             }
+            settle()
             let before = try place(), step = "\(count) of \(item.count) letters, after \(after)"
             view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-            wait(0.1)
             XCTAssertTrue(view.string.contains("\n\(count + 1). "), "\(step): the list counts on")
             try check(step)
             view.undoManager?.undo()
-            wait(0.1)
             XCTAssertEqual(view.string, list, "\(step), undone")
             try check(step + ", undone")
         }

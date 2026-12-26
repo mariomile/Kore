@@ -17,10 +17,16 @@ final class BackHistoryTests: XCTestCase {
 
     /// Opens `title` from the shown note's incoming backlinks, at its foot.
     private func follow(_ title: String) {
-        // The backlink row: the one beside its references toggle (other
-        // tabs keep buttons with the same title in the tree). The section
-        // starts closed, so the toggle may read Expand.
-        let toggles = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Collapse references from \(title)", "Expand references from \(title)")).allElementsBoundByIndex.filter(\.isHittable)
+        // The section starts closed, its header line alone.
+        let isRow = NSPredicate(format: "label IN %@", ["Collapse \(title)", "Expand \(title)"])
+        if !app.buttons.matching(isRow).allElementsBoundByIndex.contains(where: \.isHittable) {
+            let header = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Incoming backlink'")).allElementsBoundByIndex.first(where: \.isHittable)
+            header?.tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        // The source's name: the one on the row that folds it (other tabs
+        // keep buttons with the same title in the tree).
+        let toggles = app.buttons.matching(isRow).allElementsBoundByIndex.filter { app.frame.intersects($0.frame) }
         let row = app.buttons.matching(NSPredicate(format: "label == %@", title)).allElementsBoundByIndex
             .first { candidate in toggles.contains { abs($0.frame.midY - candidate.frame.midY) < 2 } }
         guard let row else {

@@ -1,0 +1,1 @@
+../../../../ios-native/KoreNative/UI/WritingToolsGuard.swift

@@ -43,6 +43,15 @@ final class EditorIMETests: XCTestCase {
         XCTAssertEqual(h.marked, "- 한글|", "IME-03: syllables compose after the marker")
     }
 
+    /// The selected item keeps its line and its marker, as with typed letters.
+    func testIME21_aWordComposedOverABlockTakesItsWordsAlone() {
+        let h = EditorHarness("- a\n[- b\n]- c")
+        defer { h.tearDown() }
+        compose(h, ["に", "日本"])
+        commit(h)
+        XCTAssertEqual(h.marked, "- a\n- 日本|\n- c", "IME-21: the item under it stays on its line")
+    }
+
     func testIME04_returnThatCommitsACandidateIsNotAListReturn() {
         let h = EditorHarness("- |")
         defer { h.tearDown() }
@@ -87,6 +96,18 @@ final class EditorIMETests: XCTestCase {
         commit(h)
         h.save()
         XCTAssertEqual(h.file, "a日本", "IME-10: the committed words are saved")
+    }
+
+    func testIME13_boldAfterACompositionIsUndoneAlone() {
+        let h = EditorHarness("- a|")
+        defer { h.tearDown() }
+        compose(h, ["に", "日本"])
+        commit(h)
+        h.select(NSRange(location: 3, length: 2))
+        h.bar(.bold)
+        XCTAssertEqual(h.text, "- a**日本**", "IME-13: bold")
+        h.undo()
+        XCTAssertEqual(h.text, "- a日本", "IME-13: Undo takes the bold back and leaves the word")
     }
 
     func testIME11_autocorrectIsOneUndoStep() {

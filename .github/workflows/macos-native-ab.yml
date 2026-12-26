@@ -90,19 +90,13 @@ jobs:
           size=0; still=0
           for _ in $(seq 1 90); do
             sleep 10
-            now=$(find ~/Library/Application\ Support ~/Library/Containers/*/Data/Library/Application\ Support \
-              \( -path '*Semantic/*.vectors' -o -path '*Semantic/*.plist' \) -exec stat -f %z {} + 2>/dev/null | sort -n | tail -1)
+            now=$(find ~/Library -path '*Semantic/*.plist' -exec stat -f %z {} + 2>/dev/null | sort -n | tail -1)
             if [ -n "$now" ] && [ "$now" = "$size" ]; then still=$((still + 1)); else still=0; fi
             size=$now
             [ "$still" -ge 6 ] && break
           done
           echo "warm-up: ${size:-no} bytes of meanings, unchanged for ${still}0 s"
           kill $(cat app.pid) 2>/dev/null || true
-          # A build's first bench is slow on every row, whichever build it is:
-          # each runs once uncounted before the rounds.
-          mkdir -p ab/uncounted
-          run "$base_app" "$PWD/ab/uncounted/base.json"
-          run "$head_app" "$PWD/ab/uncounted/head.json"
           for round in $(seq 1 "$RUNS"); do
             # The order swaps every round: whoever runs second finds a warmer machine.
             if [ $((round % 2)) = 1 ]; then order="head base"; else order="base head"; fi

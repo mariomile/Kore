@@ -9,17 +9,27 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.56 (2026-12-26)
+## 0.2.57 (2026-12-26)
 
 > The caret stands between two letters, and the arrows move it
 
 ### Faster
 - A note that many others link to types and scrolls about twice as fast.
+- Typing in a long table restyles the row you are on, not the whole table.
 
 ### Fixed
+- **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
 - The right arrow moves the caret on from before the first letter of a list, a task, a quote or a heading.
 - The caret stands before a letter, no longer over its edge.
+- Shift with the arrows selects from a line's first word on, never the hidden marker before it.
+- Typing or pasting over a selected block replaces that block alone: the next one stays on its own line.
+- In a note with pages, deleting a word from a line's edge joins the lines, and the line keeps its words.
+- The rows of a table stay where they are while you edit one of them.
 - The menu of notes and tags opens only as you type, never when the caret passes over a link.
+- Rename and the other small windows that ask for words always have the keyboard as they open.
+- Leaving a zoomed block in a long note goes back to the line you were reading.
+- Showing or hiding a note's properties leaves its title still.
+- The graph has its tags' colours when it is the page Kore opens on.
 - Kore's icon fills its place in the Dock, with no light frame around it.
 
 ## 0.2.55 (2026-12-25)

@@ -8,23 +8,22 @@ import XCTest
 @MainActor final class EditorWorkTests: XCTestCase {
     private let table = "| Name | Notes |\n| --- | --- |\n| A | short |\n| Longer name | x |\n"
 
-    private func advanceAll(_ text: NSString, width: CGFloat, measured: inout Int) -> EditorSyntax.TableLayout? {
-        var layout = EditorSyntax.TableLayout()
+    private func advanceAll(_ text: NSString, width: CGFloat) -> (layout: EditorSyntax.TableLayout, measured: Int)? {
+        var layout = EditorSyntax.TableLayout(), measured = 0
         var i = 0
         while i < text.length {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
-            guard layout.advance(text, line, active: false, width: width, pad: 12, measure: { cell, _ in
+            guard layout.advance(text, line, active: false, on: EditorSyntax.TablePage(width: width, pad: 12, margin: 8) { cell, _ in
                 measured += 1
                 return CGFloat(cell.count * 7)
             }) else { return nil }
             i = NSMaxRange(line)
         }
-        return layout
+        return (layout, measured)
     }
 
     func testATableIsMeasuredOncePerPass() throws {
-        var measured = 0
-        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 600, measured: &measured))
+        let (layout, measured) = try XCTUnwrap(advanceAll(table as NSString, width: 600))
         // Three rows with two cells each; the separator row is never measured.
         XCTAssertEqual(measured, 6)
         XCTAssertTrue(layout.last)
@@ -91,9 +90,8 @@ import XCTest
         for (early, settled) in zip(shown, view.blockWashes) { XCTAssertEqual(early.minY, settled.minY, accuracy: 0.5) }
     }
 
-    func testATableWiderThanThePageHasNoGrid() throws {
-        var measured = 0
-        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60, measured: &measured))
+    func testATableWithNoRoomForItsColumnsHasNoGrid() throws {
+        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60)).layout
         XCTAssertTrue(layout.edges.isEmpty)
     }
 
@@ -117,7 +115,7 @@ import XCTest
     func testPlainTextIsNoTable() {
         var layout = EditorSyntax.TableLayout()
         let text = "just a line\n" as NSString
-        XCTAssertFalse(layout.advance(text, NSRange(location: 0, length: text.length), active: false, width: 600, pad: 12) { _, _ in 1 })
+        XCTAssertFalse(layout.advance(text, NSRange(location: 0, length: text.length), active: false, on: EditorSyntax.TablePage(width: 600, pad: 12, margin: 8) { _, _ in 1 }))
     }
 
     func testNoFenceMeansNoFenceScan() {

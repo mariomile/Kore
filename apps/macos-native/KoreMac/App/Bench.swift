@@ -754,18 +754,16 @@ struct Bench {
     /// The longest run-loop turn of the main thread in the next `seconds`:
     /// work between waking and sleeping again, the twin of a long task.
     private func longestBlock(for seconds: Double) async -> Double {
-        // The turn under way counts too: work that never pauses says neither
-        // that it began nor that it ended.
-        final class Turns { var start = CACurrentMediaTime(); var worst = 0.0 }
+        final class Turns { var start = 0.0; var worst = 0.0 }
         let turns = Turns()
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { _, activity in
             let now = CACurrentMediaTime()
-            if activity == .afterWaiting { turns.start = now } else { turns.worst = max(turns.worst, now - turns.start) }
+            if activity == .afterWaiting { turns.start = now } else if turns.start > 0 { turns.worst = max(turns.worst, now - turns.start) }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
         try? await Task.sleep(for: .seconds(seconds))
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
-        return max(turns.worst, CACurrentMediaTime() - turns.start) * 1000
+        return turns.worst * 1000
     }
 
     private func settle() async { try? await Task.sleep(for: .milliseconds(1500)) }

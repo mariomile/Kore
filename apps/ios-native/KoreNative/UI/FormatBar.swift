@@ -17,6 +17,14 @@ final class FormatBar: UIView {
         /// Acts on selected words; shown in place of the line tools while there is a selection.
         var formats: Bool { [.bold, .italic, .strike, .code, .highlight, .webLink].contains(self) }
 
+        func isShown(for target: Target) -> Bool {
+            switch target {
+            case .caret: !formats
+            case .words: formats
+            case .lines: formats || self == .outdent || self == .indent
+            }
+        }
+
         var icon: String {
             switch self {
             case .slash: "Slash"
@@ -65,6 +73,18 @@ final class FormatBar: UIView {
         var repeats: Bool { [.moveUp, .moveDown].contains(self) }
     }
 
+    /// What the tools act on: the caret's line, selected words, or the lines a
+    /// longer selection reaches, whose items move in and out together.
+    enum Target {
+        case caret, words, lines
+
+        init(_ selection: NSRange, in text: NSString) {
+            if selection.length == 0 { self = .caret } else {
+                self = text.rangeOfCharacter(from: .newlines, options: [], range: selection).length > 0 ? .lines : .words
+            }
+        }
+    }
+
     /// One suggestion chip: a note for `[[`, a tag for `#`.
     struct Suggestion {
         let id: String
@@ -83,11 +103,16 @@ final class FormatBar: UIView {
         var outdent = false, indent = true, moveUp = false, moveDown = false
     }
 
-    private let onAction: (Action) -> Void
+    var onAction: (Action) -> Void
     /// The tools this bar offers; nil is all of them. A one-line field (a
     /// task's text) has no lists, indents, images or slash menu.
     private let only: Set<Action>?
     private let actions = UIStackView()
+    /// The line and format tools, scrolling beside Hide keyboard.
+    private let tools = UIStackView()
+    /// The tools not made yet, last first.
+    private var unmade = Array(Action.allCases.reversed())
+    private var making: CADisplayLink?
     private let suggestionsScroll = UIScrollView()
     private let suggestions = UIStackView()
     private var shown: [String] = []
@@ -98,7 +123,7 @@ final class FormatBar: UIView {
     private var buttons: [Action: UIButton] = [:]
     private var repeatTimer: Timer?
     private var capabilities = Capabilities()
-    private var showingFormats = false
+    private var target = Target.caret
 
     /// The keyboard gives its accessory this height.
     override var intrinsicContentSize: CGSize {
@@ -134,7 +159,9 @@ final class FormatBar: UIView {
         }
     }
 
-    init(only: Set<Action>? = nil, onAction: @escaping (Action) -> Void) {
+    /// `whole: false` leaves the tools to `makeAhead` or `finish`: they are
+    /// most of what a bar costs, too much for one frame.
+    init(only: Set<Action>? = nil, whole: Bool = true, onAction: @escaping (Action) -> Void = { _ in }) {
         self.only = only
         self.onAction = onAction
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.toolsHeight))
@@ -145,7 +172,6 @@ final class FormatBar: UIView {
         // keyboard slides in or out.
         backgroundColor = Tokens.surfaceApp
 
-        let tools = UIStackView()
         tools.axis = .horizontal
         tools.alignment = .center
         tools.spacing = 0
@@ -163,34 +189,6 @@ final class FormatBar: UIView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         stack.addArrangedSubview(toolsScroll)
-
-        for action in Action.allCases {
-            var config = UIButton.Configuration.plain()
-            // Tauri's formatting toolbar: 20px icons in the muted ink.
-            config.image = UIImage.kore(action.icon, size: 20)
-            config.baseForegroundColor = Tokens.textMuted
-            let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
-                Haptics.selection()
-                self?.onAction(action)
-            })
-            button.configurationUpdateHandler = { b in
-                b.configuration?.baseForegroundColor = b.isSelected ? Tokens.accent : Tokens.textMuted.withAlphaComponent(b.isEnabled ? 1 : 0.4)
-                b.configuration?.background.backgroundColor = b.isSelected ? Tokens.surfaceActive : .clear
-                b.configuration?.background.cornerRadius = 22
-            }
-            button.accessibilityLabel = action.label
-            button.widthAnchor.constraint(equalToConstant: 44).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 44).isActive = true
-            if action.repeats {
-                let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
-                hold.minimumPressDuration = 0.5
-                button.addGestureRecognizer(hold)
-            }
-            button.accessibilityIdentifier = "format-\(action)"
-            button.isHidden = action.formats || !offers(action)
-            buttons[action] = button
-            if action == .dismiss { stack.addArrangedSubview(button) } else { tools.addArrangedSubview(button) }
-        }
 
         NSLayoutConstraint.activate([
             // Tauri's formatting toolbar: flat, full width, 44 high, 4 pt in from each side.
@@ -230,16 +228,79 @@ final class FormatBar: UIView {
             suggestions.trailingAnchor.constraint(equalTo: suggestionsScroll.contentLayoutGuide.trailingAnchor),
             suggestions.bottomAnchor.constraint(equalTo: suggestionsScroll.frameLayoutGuide.bottomAnchor, constant: -Tokens.space2),
         ])
+        if whole { finish() }
     }
 
-    /// The format tools in place of the line tools while words are
-    /// selected, and back. Crossfades, so the bar never jumps.
-    func showFormats(_ on: Bool) {
-        guard on != showingFormats else { return }
-        showingFormats = on
+    // MARK: Its tools
+
+    /// Makes the bar ready before it is asked for, a tool in each frame.
+    func makeAhead(width: CGFloat) {
+        guard making == nil, !unmade.isEmpty else { return }
+        frame.size.width = width
+        let link = CADisplayLink(target: self, selector: #selector(makeNext))
+        link.add(to: .main, forMode: .common)
+        making = link
+    }
+
+    @objc private func makeNext() {
+        guard let action = unmade.popLast() else {
+            making?.invalidate()
+            making = nil
+            return
+        }
+        make(action)
+        layoutIfNeeded()
+    }
+
+    /// Makes whatever is still missing, now.
+    func finish() {
+        while let action = unmade.popLast() { make(action) }
+    }
+
+    private func make(_ action: Action) {
+        var config = UIButton.Configuration.plain()
+        // Tauri's formatting toolbar: 20px icons in the muted ink.
+        config.image = UIImage.kore(action.icon, size: 20)
+        config.baseForegroundColor = Tokens.textMuted
+        let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            Haptics.selection()
+            self?.onAction(action)
+        })
+        button.configurationUpdateHandler = { b in
+            b.configuration?.baseForegroundColor = b.isSelected ? Tokens.accent : Tokens.textMuted.withAlphaComponent(b.isEnabled ? 1 : 0.4)
+            b.configuration?.background.backgroundColor = b.isSelected ? Tokens.surfaceActive : .clear
+            b.configuration?.background.cornerRadius = 22
+        }
+        button.accessibilityLabel = action.label
+        button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        if action.repeats {
+            let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+            hold.minimumPressDuration = 0.5
+            button.addGestureRecognizer(hold)
+        }
+        button.accessibilityIdentifier = "format-\(action)"
+        button.isHidden = !action.isShown(for: target) || !offers(action)
+        buttons[action] = button
+        if action == .dismiss { actions.addArrangedSubview(button) } else { tools.addArrangedSubview(button) }
+    }
+
+    /// Another text takes the bar: the line tools, nothing suggested.
+    func reset() {
+        UIView.performWithoutAnimation {
+            show([])
+            turn(to: .caret)
+        }
+    }
+
+    /// The tools for what is selected now: the format tools in place of the
+    /// line tools over words. Crossfades, so the bar never jumps.
+    func turn(to new: Target) {
+        guard new != target else { return }
+        target = new
         UIView.transition(with: actions, duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.15, options: .transitionCrossDissolve) {
             for (action, button) in self.buttons where action != .dismiss {
-                button.isHidden = action.formats != on || !self.offers(action)
+                button.isHidden = !action.isShown(for: new) || !self.offers(action)
             }
         }
     }

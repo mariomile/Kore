@@ -19,7 +19,7 @@ final class CollectionsFlowTests: KoreFlowTestCase {
         XCTAssertFalse(app.buttons["Loose pages"].exists, "and not the one on none")
         shot("collection-reusable")
 
-        tap(app.buttons["New"].firstMatch)
+        tap(card.buttons["New"].firstMatch)
         let made = { () -> String? in
             (FileManager.default.enumerator(atPath: self.vault.path)?.compactMap { $0 as? String } ?? [])
                 .first { $0.hasSuffix(".md") && ($0 as NSString).lastPathComponent.hasPrefix("Untitled") }

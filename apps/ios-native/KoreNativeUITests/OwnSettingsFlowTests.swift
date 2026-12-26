@@ -52,7 +52,7 @@ final class OwnSettingsFlowTests: KoreFlowTestCase {
         }
         XCTAssertTrue(row("Raised beds").exists, "the note about tomatoes")
         shot("meaning-on")
-        try openSettings("Vault")
+        try openSettings("Vault", row: "vault-card")
         flip("Find notes by meaning", to: false)
         app.terminate()
         launch(theme: scheme)
@@ -60,7 +60,7 @@ final class OwnSettingsFlowTests: KoreFlowTestCase {
         XCTAssertFalse(app.staticTexts["Related by meaning"].firstMatch.waitForExistence(timeout: 4), "words only")
         XCTAssertFalse(row("Raised beds").exists)
         shot("meaning-off")
-        try openSettings("Vault")
+        try openSettings("Vault", row: "vault-card")
         flip("Find notes by meaning", to: true)
     }
 

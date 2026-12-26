@@ -10,7 +10,7 @@ final class MemoryFlowTests: KoreFlowTestCase {
         try openSettings("Connect Agents")
         for name in ["Claude", "ChatGPT", "Grok"] { XCTAssertTrue(app.staticTexts[name].firstMatch.waitForExistence(timeout: 4), name) }
         shot("agents")
-        tap(app.buttons["Memory"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Memory'")).firstMatch)
         XCTAssertTrue(app.navigationBars["Memory"].waitForExistence(timeout: 5))
         let session = app.staticTexts["Atlas brief"].firstMatch
         XCTAssertTrue(session.waitForExistence(timeout: 5), "the written session is listed")

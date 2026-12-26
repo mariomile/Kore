@@ -147,7 +147,8 @@ class KoreFlowTestCase: XCTestCase {
     /// Picks `path` in the open panel showing now: Go to Folder, then its button.
     func choose(_ app: XCUIApplication, _ path: String, button: String) {
         let pick = app.buttons[button].firstMatch
-        XCTAssertTrue(pick.waitForExistence(timeout: 10), "the panel shows \(button)")
+        // A Mac's first open panel can take longer than any after it.
+        XCTAssertTrue(pick.waitForExistence(timeout: 40), "the panel shows \(button)")
         app.typeKey("g", modifierFlags: [.command, .shift])
         sleep(1)
         app.typeText(path + "\r")

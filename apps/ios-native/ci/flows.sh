@@ -73,7 +73,8 @@ for scheme in $schemes; do
     xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
     xcrun simctl keychain "$DEVICE" reset
     xcrun simctl install "$DEVICE" "$app"
-    xcrun simctl privacy "$DEVICE" grant microphone app.kore.native.proto
+    # Contacts asks on a screen of its own, which no flow can press.
+    for data in microphone contacts; do xcrun simctl privacy "$DEVICE" grant "$data" app.kore.native.proto; done
     xcrun simctl ui "$DEVICE" appearance "$scheme"
     TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" TEST_RUNNER_KORE_FLOW_CLOUD="http://127.0.0.1:$cloud" \
     TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \

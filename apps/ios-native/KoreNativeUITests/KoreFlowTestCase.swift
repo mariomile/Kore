@@ -53,11 +53,11 @@ class KoreFlowTestCase: XCTestCase {
         XCTAssertTrue(condition(), what, file: file, line: line)
     }
 
-    /// Settings, then its page `title`.
-    func openSettings(_ title: String) throws {
+    /// Settings, then its page `title`, through the `row` that opens it.
+    func openSettings(_ title: String, row: String? = nil) throws {
         try open("settings")
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8), "Settings")
-        tap(app.buttons[title].firstMatch)
+        tap(app.buttons[row ?? title].firstMatch)
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), title)
     }
 
@@ -87,7 +87,6 @@ class KoreFlowTestCase: XCTestCase {
     /// so only the first time.
     func allow() {
         let yes = springboard.alerts.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Allow' OR label == 'OK' OR label == 'Continue'"))
-        // Contacts asks twice: may Kore see them, then which.
         for _ in 0..<2 where yes.firstMatch.waitForExistence(timeout: 4) {
             let full = yes.matching(NSPredicate(format: "label CONTAINS 'Full'")).firstMatch
             (full.exists ? full : yes.firstMatch).tap()

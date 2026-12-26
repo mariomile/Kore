@@ -1,7 +1,8 @@
 import XCTest
 
 /// The phone's own data in Kore: people from Contacts, meetings from
-/// Calendar, photos in a chat. The simulator has the contacts and the photos;
+/// Calendar, photos in a chat. The simulator has the contacts and the photos,
+/// and ci/flows.sh lets Kore read the contacts;
 /// the meeting is one the app adds for this test (`-KoreSeedEvent`).
 final class PhoneDataFlowTests: KoreFlowTestCase {
     func testAContactBecomesAPersonsNote() throws {
@@ -9,7 +10,6 @@ final class PhoneDataFlowTests: KoreFlowTestCase {
         launch(theme: scheme)
         try openSettings("Connected apps")
         flip("Suggest contacts", to: true)
-        allow()
         shot("contacts-on")
         app.terminate()
         launch(theme: scheme)

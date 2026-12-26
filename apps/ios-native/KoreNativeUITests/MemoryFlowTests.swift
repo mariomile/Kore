@@ -2,7 +2,7 @@ import XCTest
 
 /// What the agents remember, in Connect Agents: the sessions they wrote up,
 /// one opened, and the overview, over bench/make-memory-vault.py's vault.
-final class MemoryFlowTests: KoreFlowCase {
+final class MemoryFlowTests: KoreFlowTestCase {
     override var vault: URL { URL(fileURLWithPath: env["KORE_VAULT"] ?? "/nonexistent") }
 
     func testAgentsAndMemory() throws {

@@ -1,7 +1,7 @@
 import XCTest
 
 /// A flow with a new, empty vault of its own, gone when it ends. Screenshots go to `$KORE_SHOTS/<name>-<light|dark>.png`.
-class KoreFlowCase: XCTestCase {
+class KoreFlowTestCase: XCTestCase {
     let app = XCUIApplication()
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     /// Its name is also the key the test Kore Cloud knows it by.

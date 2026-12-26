@@ -3,7 +3,7 @@ import XCTest
 /// The phone's own data in Kore: people from Contacts, meetings from
 /// Calendar, photos in a chat. The simulator has the contacts and the photos;
 /// the meeting is one the app adds for this test (`-KoreSeedEvent`).
-final class PhoneDataFlowTests: KoreFlowCase {
+final class PhoneDataFlowTests: KoreFlowTestCase {
     func testAContactBecomesAPersonsNote() throws {
         try write("# Guests\n\n", to: "Guests.md")
         launch(theme: scheme)

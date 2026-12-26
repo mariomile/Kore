@@ -2,7 +2,7 @@ import XCTest
 
 /// Settings that change the app itself, kept over a restart: the look,
 /// haptics, search by meaning, and the speed it measures.
-final class OwnSettingsFlowTests: KoreFlowCase {
+final class OwnSettingsFlowTests: KoreFlowTestCase {
     func testAThemeRepaintsKoreAndStays() throws {
         defer {
             // The other flows start from the phone's own look.

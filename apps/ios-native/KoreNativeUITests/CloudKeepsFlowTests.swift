@@ -3,7 +3,7 @@ import XCTest
 /// What Kore Cloud keeps for this iPhone: a note's earlier versions, the
 /// notes deleted on another device, and the folders and names the Mac's vault
 /// has. Kore Cloud is ci/flow-cloud.py, at KORE_FLOW_CLOUD.
-final class CloudKeepsFlowTests: KoreFlowCase {
+final class CloudKeepsFlowTests: KoreFlowTestCase {
     /// ci/flow-cloud.py gives this key the layout of a vault kept in Obsidian.
     override var vaultName: String { "obsidian" }
 

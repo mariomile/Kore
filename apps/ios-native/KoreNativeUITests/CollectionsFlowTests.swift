@@ -2,7 +2,7 @@ import XCTest
 
 /// Two ways Tauri picks notes that Native once left empty: a collection kept
 /// in a note of its own, and a type others build on.
-final class CollectionsFlowTests: KoreFlowCase {
+final class CollectionsFlowTests: KoreFlowTestCase {
     func testAReusableCollectionListsAndMakesItsNotes() throws {
         try write("---\nkore: tag\nproperties:\n  - key: shelf\n    name: Shelf\n    type: relation\n---\n", to: "tags/book.md")
         try write("# North shelf\n", to: "North shelf.md")

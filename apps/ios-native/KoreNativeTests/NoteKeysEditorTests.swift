@@ -30,7 +30,8 @@ final class NoteKeysEditorTests: XCTestCase {
         case .forwardDelete: harness.forwardDelete()
         case .tab: harness.tab()
         case .backtab: harness.shiftTab()
-        case .type(let words): harness.type(words)
+        // Lines come at once, as a paste writes them.
+        case .type(let words): words.contains("\n") ? harness.key(words) : harness.type(words)
         case .pick(let command):
             harness.coordinator.updateSlash(in: harness.view)
             harness.coordinator.run(command)

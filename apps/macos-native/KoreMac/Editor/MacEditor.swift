@@ -402,8 +402,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var movedTo: String?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
-    /// Where the note was scrolled before a zoom, to come back to.
-    var zoomScroll: CGFloat?
+    /// Where the note was read before a zoom, to come back to.
+    var beforeZoom: BeforeZoom?
     /// The caret goes where it is put, into text the page hides too: after a
     /// hidden `^id` (Return at its line's end), on a card's line (a block verb).
     private(set) var caretRulesOff = false

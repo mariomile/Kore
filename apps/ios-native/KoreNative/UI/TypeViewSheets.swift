@@ -276,8 +276,8 @@ struct TypeViewOptionsSheet: View {
                         }
                         .tint(Color(token: Tokens.accent))
                         .frame(minHeight: KoreLayout.target)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color(token: Tokens.surface))
+                        .padding(.horizontal, Tokens.rowPadding)
+                        .sheetRow()
                     }
                     PageRow(label: "Sort", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
                     if !groupChoices.isEmpty {

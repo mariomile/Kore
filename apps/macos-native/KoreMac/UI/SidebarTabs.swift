@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 extension MacRoute {
     /// The mark a tab carries (Tauri's open-tab-icon.tsx): the same glyph as
     /// the page's row in the sidebar.
-    var tabIcon: String {
+    @MainActor var tabIcon: String {
         switch self {
         case .today, .day: "Pencil"
         case .allNotes, .note: "Note"
@@ -21,7 +21,7 @@ extension MacRoute {
         case .activity: "History"
         case .trash: "Trash"
         case .base: "LayoutGrid"
-        case .file(let path): path.lowercased().hasSuffix(".html") ? "Globe" : "Note"
+        case .file(let path): MacSession.current?.store?.pages.entry(path)?.symbol ?? (path.lowercased().hasSuffix(".html") ? "Globe" : "Note")
         case .outside(let path): OutsideFile.kind(of: (path as NSString).pathExtension)?.icon ?? "Note"
         case .library: "Book"
         case .browser: "Globe"
@@ -139,19 +139,16 @@ struct CollapsedRail: View {
     /// its buttons; the page's own gutter is part of them.
     static var width: CGFloat { 48 - MacLook.current.gutter }
     @Environment(MacSession.self) private var session
-    @State private var room = NavFit.room(inStrip: .infinity)
 
     var body: some View {
         VStack(spacing: MacTokens.space1) {
             RailButton(icon: "Search", help: "Search  ⌘K") { session.showsQuickOpen = true }
             AudioMemoButton()
-            SidebarPages(room: room) { row in
+            SidebarPages { pages in
                 VStack(spacing: MacTokens.space1) {
-                    ForEach(row.shown, id: \.self) { page in
+                    ForEach(pages, id: \.self) { page in
                         RailButton(icon: page.icon, help: page.help, active: page.holds(session.route)) { session.go(page.route) }
                     }
-                    MorePages(row: row) { active in RailFace(icon: "MoreHorizontal", active: active) }
-                        .accessibilityIdentifier("rail.more")
                 }
             }
             .padding(.top, MacTokens.space3)
@@ -172,9 +169,6 @@ struct CollapsedRail: View {
         .padding(.top, MacTokens.space1)
         .padding(.leading, SidebarAxis.inset)
         .frame(width: Self.width, alignment: .leading)
-        // The height it is given, not the one its buttons would like.
-        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-        .onGeometryChange(for: Int.self) { NavFit.room(inStrip: $0.size.height) } action: { room = $0 }
     }
 }
 
@@ -185,26 +179,18 @@ private struct RailButton: View {
     let help: String
     var active = false
     let action: () -> Void
-
-    var body: some View {
-        Button(action: action) { RailFace(icon: icon, active: active) }
-            .buttonStyle(.korePlain)
-            .iconHelp(help)
-    }
-}
-
-/// What a strip's button shows, a menu's too.
-private struct RailFace: View {
-    let icon: String
-    var active = false
     @State private var hovering = false
 
     var body: some View {
-        KoreIcon(name: icon)
-            .foregroundStyle(active ? MacTokens.accent : hovering ? MacTokens.text : MacTokens.textSecondary)
-            .frame(width: 32, height: 32)
-            .background(Circle().fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
-            .contentShape(Circle())
-            .onHover { hovering = $0 }
+        Button(action: action) {
+            KoreIcon(name: icon)
+                .foregroundStyle(active ? MacTokens.accent : hovering ? MacTokens.text : MacTokens.textSecondary)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.korePlain)
+        .onHover { hovering = $0 }
+        .iconHelp(help)
     }
 }

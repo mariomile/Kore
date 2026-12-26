@@ -43,7 +43,7 @@ struct SyncReviewSections: View {
         return KoreButtonRow(row: KoreRow(glyph: glyph, title: name, subtitle: subtitle, accessory: note ? .chevron : .none, glyphTint: Tokens.warning)) {
             guard note else { return }
             IntentInbox.shared.openPath = path
-            closeSettings?()
+            closeSettings()
         }
     }
 }

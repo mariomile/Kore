@@ -2,7 +2,6 @@ import SwiftUI
 
 /// ⌘K: Kore's command palette: a wide panel over a soft wash, what matches on
 /// the left, the selected note read on the right, the keys along the foot.
-/// ⌘P opens the same one on its pages and commands (`>`).
 /// Type to search the vault (the index's full text when there is one), or
 /// press a filter; Return opens, or makes a note of that name.
 struct QuickOpen: View {
@@ -50,13 +49,12 @@ struct QuickOpen: View {
         }
         .onAppear {
             front = PaletteCommand.FrontNote(in: session)
-            if let seed = session.takeQuickOpenSeed() { query = seed }
+            if let seed = session.quickOpenSeed { query = seed; session.quickOpenSeed = nil }
+            store.pages.list()
             refresh()
             withAnimation(MacTokens.smooth) { lifted = true }
         }
         .onChange(of: query) { _, _ in picked = nil; refresh() }
-        // ⌘K, ⌘P or a search link while it is already open. ⌘K over a search keeps its words.
-        .onChange(of: session.quickOpenSeed) { _, _ in if let seed = session.takeQuickOpenSeed(), commandMode || !seed.isEmpty { type(seed) } }
         .task(id: pending?.kind) { await loadChoices() }
         // For when a click in the panel took the keys from its field.
         .onKeyPress(.downArrow) { step(.down); return .handled }
@@ -168,6 +166,7 @@ struct QuickOpen: View {
 
     enum Row: Hashable {
         case note(NoteSummary)
+        case page(LivePageEntry)
         case command(PaletteCommand)
         /// A saved search, on the empty palette: picking it types it.
         case saved(SavedSearch)
@@ -180,8 +179,8 @@ struct QuickOpen: View {
         /// What Return does to it, as the foot says.
         var verb: String {
             switch self {
-            case .note: "Open"
-            case .command(let command): command.group == .commands ? "Run" : "Open"
+            case .note, .page: "Open"
+            case .command: "Run"
             case .saved: "Search"
             case .choice: "Add filter"
             case .create: "Create"
@@ -223,31 +222,25 @@ struct QuickOpen: View {
     private var sections: [Section] {
         func some(_ title: String, _ rows: [Row]) -> Section? { rows.isEmpty ? nil : Section(title: title, rows: rows) }
         if commandMode {
-            let rest = trimmed.dropFirst().trimmingCharacters(in: .whitespaces)
-            return PaletteCommand.Group.allCases.compactMap { some($0.rawValue, commands(in: [$0], matching: rest)) }
+            let rest = trimmed.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
+            return [some("Commands", commands.filter { rest.isEmpty || $0.matches(rest) }.map(Row.command))].compactMap(\.self)
         }
         let choices = self.choices
         if let pending, !choices.isEmpty { return [Section(title: pending.kind.heading, rows: choices.map(Row.choice))] }
         let words = asked
         return [
             some("Saved searches", trimmed.isEmpty ? saved.map(Row.saved) : []),
-            some("Pages", pages),
+            // The few pages of the vault, by name, before its many notes.
+            some("Live pages", pages.map(Row.page)),
             some(words.isEmpty ? "Recent" : "Notes", results.map(Row.note)),
             some("Related by meaning", related.map(Row.note)),
-            some("Commands", words.isEmpty ? [] : commands(in: [.commands], matching: words)),
+            some("Commands", words.isEmpty ? [] : commands.filter { $0.matches(words.lowercased()) }.map(Row.command)),
         ].compactMap(\.self)
     }
 
-    /// Kore's pages and its Settings pages that the words name, over the notes that say them.
-    private var pages: [Row] { PaletteCommand.pages(matching: asked).map(Row.command) }
+    private var pages: [LivePageEntry] { SearchHelp.isPlain(query) ? store.pages.named(trimmed) : [] }
 
-    /// The commands of `groups` that `words` find, group by group; all of them for no words.
-    private func commands(in groups: [PaletteCommand.Group], matching words: String) -> [Row] {
-        let words = words.lowercased()
-        return groups.flatMap { group in
-            PaletteCommand.all.filter { $0.group == group && $0.applies(in: session) && (words.isEmpty || $0.matches(words)) }
-        }.map(Row.command)
-    }
+    private var commands: [PaletteCommand] { PaletteCommand.all.filter { $0.applies(in: session) } }
 
     /// The row that stays under the list: a note of the name typed, or this
     /// search kept when it has filters.
@@ -257,16 +250,14 @@ struct QuickOpen: View {
         return choices.isEmpty && !commandMode && SavedSearches.offers(words, saved: saved) ? .save(words) : nil
     }
 
-    /// The row Return opens before an arrow is pressed: the first note that
-    /// says the words, with the saved searches and the pages above it, else a
-    /// page they name, else a new note. One only close in meaning is never
-    /// opened for a name just typed.
+    /// The row Return opens before an arrow is pressed: the first page or note that
+    /// says the words, with the saved searches above it, else a new note.
+    /// One only close in meaning is never opened for a name just typed.
     private func selected(in sections: [Section]) -> Row? {
         let pinned = self.pinned, rows = sections.flatMap(\.rows) + [pinned].compactMap(\.self)
         if let picked, rows.contains(picked) { return picked }
-        if let page = PaletteCommand.page(named: asked, over: results), rows.contains(.command(page)) { return .command(page) }
+        if let first = pages.first { return .page(first) }
         if let first = results.first, rows.contains(.note(first)) { return .note(first) }
-        if let page = pages.first, rows.contains(page) { return page }
         if case .create? = pinned { return pinned }
         return rows.first
     }
@@ -350,6 +341,7 @@ struct QuickOpen: View {
     private func open(_ row: Row) {
         switch row {
         case .note(let note): session.go(.note(note.path))
+        case .page(let page): session.go(.file(page.path))
         case .create(let title):
             if let note = store.createLinkedNote(title) { session.go(.note(note.path)) }
         case .command(let command): command.run(session, store)
@@ -376,83 +368,15 @@ struct QuickOpen: View {
 
 /// One palette command (Tauri lib/commands/app-commands.ts): a title, its
 /// search words, an icon, and what it does.
-enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
-    case today, allNotes, tasks, chat, graph, canvases, memory, bases, insights, activity, browser, trash
-    case settings, syncSettings, aiSettings, connectAgents, connectedApps, appearance, writingSettings, vaultSettings, about
-    case newNote, newCanvas, newType, randomNote, newTab, closeTab, back, forward, nextDay, previousDay
-    case toggleSidebar, versionHistory, focusMode, whatsNew, shortcuts
+enum PaletteCommand: String, CaseIterable, Hashable {
+    case today, allNotes, tasks, graph, chat, canvases, bases, memory, insights, activity, newNote, newCanvas
+    case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
+    case toggleSidebar, versionHistory, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
     case replaceInVault, audioMemo, summarizeNote, toggleTheme, showLogs
     case focusPaneLeft, focusPaneRight, focusPaneAbove, focusPaneBelow
     case copyLink, copyAppLink, copyPath, makePrivate, attachFile, exportHTML, renameNote, pinNote
 
     static let all = allCases
-
-    /// The headings the palette lists them under, in order.
-    enum Group: String, CaseIterable {
-        case pages = "Pages", settings = "Settings", commands = "Commands"
-
-        /// What one of them is, over its name in the preview.
-        var kind: String {
-            switch self {
-            case .pages: "Page"
-            case .settings: "Settings"
-            case .commands: "Command"
-            }
-        }
-    }
-
-    var group: Group {
-        if page != nil { return .pages }
-        return self == .settings || settingsPage != nil ? .settings : .commands
-    }
-
-    /// The page of Kore it opens.
-    var page: MacRoute? {
-        switch self {
-        case .today: .today
-        case .allNotes: .allNotes
-        case .tasks: .tasks
-        case .chat: .chat
-        case .graph: .graph
-        case .canvases: .canvases
-        case .memory: .memory
-        case .bases: .base("", nil)
-        case .insights: .insights
-        case .activity: .activity
-        case .browser: .browser
-        case .trash: .trash
-        default: nil
-        }
-    }
-
-    /// The page of Settings it opens.
-    var settingsPage: SettingsSheet.Page? {
-        switch self {
-        case .syncSettings: .sync
-        case .aiSettings: .ai
-        case .connectAgents: .agents
-        case .connectedApps: .integrations
-        case .appearance: .appearance
-        case .writingSettings: .writing
-        case .vaultSettings: .vault
-        case .about: .about
-        default: nil
-        }
-    }
-
-    /// The pages of Kore and of Settings a search names.
-    static func pages(matching words: String) -> [PaletteCommand] {
-        all.filter { $0.group != .commands }.named(by: words)
-    }
-
-    /// The page whose whole name was typed, unless one of the `notes` found
-    /// has that name too. Never a page of Settings: "Sync" or "Writing" are
-    /// words people look for in their notes.
-    static func page(named words: String, over notes: [NoteSummary]) -> PaletteCommand? {
-        func named(_ title: String) -> Bool { title.caseInsensitiveCompare(words) == .orderedSame }
-        guard !notes.contains(where: { named($0.title) }) else { return nil }
-        return all.first { $0.group == .pages && named($0.title) }
-    }
 
     var title: String {
         switch self {
@@ -466,7 +390,6 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .memory: "Memory"
         case .insights: "Insights"
         case .activity: "Activity"
-        case .browser: "Browser"
         case .newNote: "New note"
         case .newCanvas: "New canvas"
         case .newType: "New type"
@@ -482,6 +405,8 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .versionHistory: "Version history"
         case .focusMode: "Toggle focus mode"
         case .settings: "Settings"
+        case .connectAgents: "Connect Agents"
+        case .appearance: "Appearance"
         case .whatsNew: "What's new"
         case .shortcuts: "Keyboard shortcuts"
         case .copyLink: "Copy link"
@@ -501,8 +426,6 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .exportHTML: "Export as HTML…"
         case .renameNote: "Rename…"
         case .pinNote: "Pin"
-        case .syncSettings, .aiSettings, .connectAgents, .connectedApps, .appearance, .writingSettings, .vaultSettings, .about:
-            settingsPage?.title ?? "Settings"
         }
     }
 
@@ -582,9 +505,6 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         }
     }
 
-    /// The words at the end of its row: the shortcut, or where it is.
-    var detail: String? { shortcut ?? (settingsPage == nil ? nil : "Settings") }
-
     var keywords: [String] {
         switch self {
         case .today: ["today", "journal", "day"]
@@ -595,9 +515,8 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
         case .bases: ["base", "obsidian", "views", "dashboard", "database", "table", "kanban"]
         case .memory: ["agents", "sessions", "episodes", "remember", "loops", "decisions", "cyber-brain"]
-        case .insights: ["stats", "heatmap", "most linked", "dashboard", "usage"]
+        case .insights: ["stats", "heatmap", "most linked", "dashboard"]
         case .activity: ["changes", "history", "agents", "undo", "log"]
-        case .browser: ["web", "internet"]
         case .newNote: ["create", "note"]
         case .newCanvas: ["create", "canvas", "whiteboard"]
         case .newType: ["create", "type", "schema", "database"]
@@ -610,14 +529,8 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .versionHistory: ["versions", "history", "restore", "undo", "changes"]
         case .focusMode: ["focus", "zen", "dim", "writing"]
         case .settings: ["preferences", "options"]
-        case .syncSettings: ["kore cloud", "github", "backup", "devices"]
-        case .aiSettings: ["ai", "model", "provider", "api key"]
         case .connectAgents: ["agents", "mcp", "claude", "codex", "other ai"]
-        case .connectedApps: ["apps", "integrations", "calendar", "readwise", "granola"]
         case .appearance: ["theme", "dark", "light", "font", "accent"]
-        case .writingSettings: ["editor", "templates", "dates"]
-        case .vaultSettings: ["storage", "folder", "backup"]
-        case .about: ["version", "update"]
         case .whatsNew: ["changelog", "release", "version"]
         case .shortcuts: ["keyboard", "keys", "hotkeys"]
         case .copyLink, .copyAppLink: ["link", "copy", "share"]
@@ -637,14 +550,22 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         }
     }
 
-    /// A page's is the one its tab and the sidebar show.
     var icon: String {
-        if let icon = page?.tabIcon ?? settingsPage?.icon { return icon }
-        return switch self {
-        case .newCanvas: "BoardView"
+        switch self {
+        case .today: "CalendarDays"
+        case .allNotes: "Note"
+        case .tasks: "Checklist"
+        case .graph: "Graph"
+        case .chat: "Chat"
+        case .canvases, .newCanvas: "BoardView"
+        case .bases: "TableView"
         case .newNote: "NotePlus"
+        case .memory: "Bot"
+        case .insights: "Sym-chart"
+        case .activity: "History"
         case .newType: "Plus"
         case .randomNote: "Sparkles"
+        case .trash: "Trash"
         case .newTab: "Plus"
         case .closeTab: "Close"
         case .back: "ChevronLeft"
@@ -654,7 +575,8 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .toggleSidebar: "PanelLeft"
         case .versionHistory: "History"
         case .focusMode: "Pencil"
-        case .settings: "Settings"
+        case .settings, .appearance: "Settings"
+        case .connectAgents: "Bot"
         case .whatsNew: "Info"
         case .shortcuts: "Sym-keyboard"
         case .copyLink, .copyAppLink: "Link"
@@ -671,8 +593,6 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .exportHTML: "Note"
         case .renameNote: "Pencil"
         case .pinNote: "Pin"
-        // Pages have theirs above.
-        default: "Note"
         }
     }
 
@@ -681,13 +601,22 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
     }
 
     @MainActor func run(_ session: MacSession, _ store: VaultStore) {
-        if let page { return session.go(page) }
-        if let settingsPage { return session.openSettings(settingsPage) }
         switch self {
+        case .today: session.go(.today)
+        case .allNotes: session.go(.allNotes)
+        case .tasks: session.go(.tasks)
+        case .graph: session.go(.graph)
+        case .chat: session.go(.chat)
+        case .canvases: session.go(.canvases)
+        case .bases: session.go(.base("", nil))
+        case .memory: session.go(.memory)
+        case .insights: session.go(.insights)
+        case .activity: session.go(.activity)
         case .newNote: session.newNote()
         case .newCanvas: if let path = CanvasesPage.create(in: store) { session.go(.canvas(path)) }
         case .newType: session.editingType = .new
         case .randomNote: FileActions.openRandom(store: store, session: session)
+        case .trash: session.go(.trash)
         case .newTab: session.newTab()
         case .closeTab: session.closeActiveTab()
         case .back: session.goBack()
@@ -700,6 +629,8 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
             UserDefaults.standard.set(!MacAppearance.focusMode, forKey: MacAppearance.focusModeKey)
             NotificationCenter.default.post(name: .koreFocusMode, object: nil)
         case .settings: session.showsSettings = true
+        case .connectAgents: session.openSettings(.agents)
+        case .appearance: session.openSettings(.appearance)
         case .whatsNew: session.showsWhatsNew = true
         case .shortcuts: session.showsShortcuts = true
         case .replaceInVault: session.replacing = VaultReplaceRequest(seed: "")
@@ -723,8 +654,6 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
             case .renameNote: FileActions.rename(note, store: store, session: session)
             default: break
             }
-        // Pages open above.
-        default: break
         }
     }
 }

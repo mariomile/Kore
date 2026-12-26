@@ -6,8 +6,7 @@ import XCTest
 final class SidebarLayoutTests: XCTestCase {
     func testAFreshInstallStacksAsTauriWithTheLibraryHidden() {
         let layout = SidebarLayout()
-        XCTAssertEqual(layout.pages.map(\.rawValue), ["daily", "allNotes", "tasks", "chat", "graph", "canvases", "memory", "bases", "insights", "activity", "browser"])
-        XCTAssertEqual(layout.shownPages.map(\.rawValue), ["daily", "allNotes", "tasks", "chat", "graph", "canvases", "memory"], "the others wait in the •••")
+        XCTAssertEqual(layout.pages.map(\.rawValue), ["daily", "allNotes", "tasks", "chat", "graph", "canvases", "memory"])
         XCTAssertEqual(layout.sections.map(\.rawValue), ["pinned", "folders", "types", "tags", "library"])
         XCTAssertEqual(layout.hidden, [.section(.library)])
     }
@@ -16,8 +15,7 @@ final class SidebarLayoutTests: XCTestCase {
     /// button for, lands before the page that follows it by default.
     func testAStoredOrderKeepsItsPlacesAndTakesInWhatItDoesNotName() {
         let layout = SidebarLayout(pages: ["chat", "memory", "daily", "chat", "newNote"], sections: ["tags", "pinned"], hidden: ["graph", "types", "gone", "graph"])
-        XCTAssertEqual(layout.pages, [.allNotes, .tasks, .chat, .graph, .canvases, .memory, .daily, .bases, .insights, .activity, .browser])
-        XCTAssertEqual(layout.shownPages, [.allNotes, .tasks, .chat, .canvases, .memory, .daily], "a row arranged before stays as it was")
+        XCTAssertEqual(layout.pages, [.allNotes, .tasks, .chat, .graph, .canvases, .memory, .daily])
         XCTAssertEqual(layout.sections, [.folders, .types, .tags, .pinned, .library])
         XCTAssertEqual(layout.hidden, [.page(.graph), .section(.types)])
     }
@@ -48,29 +46,10 @@ final class SidebarLayoutTests: XCTestCase {
 
     func testAHiddenItemComesBackInItsPlace() {
         var layout = SidebarLayout()
-        layout.hide(.tasks)
+        layout.hide(.page(.tasks))
         XCTAssertFalse(layout.shownPages.contains(.tasks))
-        XCTAssertNil(layout.show(.tasks, room: 7, available: SidebarPage.allCases))
+        layout.show(.page(.tasks))
         XCTAssertEqual(layout.shownPages.prefix(3), [.daily, .allNotes, .tasks])
-        layout.hide(.folders)
-        layout.show(.folders)
-        XCTAssertEqual(layout.shownSections, [.pinned, .folders, .types, .tags])
-    }
-
-    func testAPageAddedToAFullRowTakesTheLastPlace() {
-        var layout = SidebarLayout()
-        XCTAssertEqual(layout.show(.insights, room: 7, available: SidebarPage.allCases), .memory, "it says which page made way")
-        XCTAssertEqual(layout.shownPages, [.daily, .allNotes, .tasks, .chat, .graph, .canvases, .insights, .memory])
-        layout.hide(.insights)
-        XCTAssertEqual(layout, { var fresh = SidebarLayout(); fresh.move(.insights, onto: .memory); return fresh }())
-    }
-
-    /// Without a memory in the vault six pages show, so there is room for one more.
-    func testAPageAddedToARowWithRoomPushesNothing() {
-        var layout = SidebarLayout()
-        XCTAssertNil(layout.show(.activity, room: 7, available: SidebarPage.allCases.filter { $0 != .memory }))
-        XCTAssertEqual(layout.shownPages.last, .activity)
-        XCTAssertEqual(SidebarLayout(added: layout.added.map(\.rawValue)), layout, "and it is kept")
     }
 }
 

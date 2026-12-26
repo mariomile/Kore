@@ -329,8 +329,9 @@ extension NoteEditor.Coordinator {
         }
         if selection.length > 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
            address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil {
-            if let link = InlineFormat.pastedLink(address, over: selection, in: view.textStorage.string as NSString) {
-                write(link.text, over: selection, in: view)
+            let words = (view.textStorage.string as NSString).substring(with: selection)
+            if !words.contains("\n"), !words.contains("]") {
+                write("[\(words)](\(address))", over: selection, in: view)
                 return true
             }
         }
@@ -372,10 +373,9 @@ extension NoteEditor.Coordinator {
         // A paste is a step of Undo by itself, not more of the word before it.
         view.editorUndo?.seal()
         defer { view.editorUndo?.seal() }
-        if !takes(words, over: range, in: view) {
-            view.edit(range, words, selecting: NSRange(location: range.location + (words as NSString).length, length: 0))
-            textViewDidChange(view)
-        }
+        guard textView(view, shouldChangeTextIn: range, replacementText: words) else { return }
+        view.edit(range, words, selecting: NSRange(location: range.location + (words as NSString).length, length: 0))
+        textViewDidChange(view)
         revealCaret(in: view)
     }
 

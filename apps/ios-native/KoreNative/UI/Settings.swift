@@ -4,7 +4,7 @@ import SwiftUI
 /// The Settings pages, in the Mac sidebar's order and clusters
 /// (mobile/settings-home.tsx). Vault has no row: the card above the list is
 /// its way in.
-enum SettingsPage: Hashable, Identifiable, CaseIterable {
+enum SettingsPage: Hashable, Identifiable {
     case vault, sync, ai, agents, connected, appearance, writing, about
 
     var id: Self { self }

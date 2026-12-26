@@ -166,8 +166,10 @@ struct MacTypeEditor: View {
                 }
             }
             if isNew {
-                KeyField(text: $name, placeholder: "Type name, like Project or Book", size: MacTokens.textLg, weight: .semibold,
-                         accessibilityLabel: "Type name", submit: save)
+                TextField("", text: $name, prompt: Text("Type name, like Project or Book").foregroundStyle(MacTokens.textMuted))
+                    .textFieldStyle(.plain)
+                    .font(MacTokens.font(MacTokens.textLg, .semibold))
+                    .foregroundStyle(MacTokens.text)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(displayName).font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)

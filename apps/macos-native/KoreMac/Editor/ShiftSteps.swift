@@ -4,11 +4,10 @@ import AppKit
 /// row, and the other stays (`fixedEnd`).
 ///
 /// These steps never leave the end that moves where nobody sees it, and from a
-/// line's first word, or over marks out of sight, it steps as the caret does
-/// (`FirstWordSteps`). Next to a hidden marker AppKit can also lose the end
-/// that stays; the step is then made again from the end that moves. Whole
-/// blocks are left to `BlockSelect`, and a selection whose fixed end Kore never
-/// saw to AppKit.
+/// line's first word it steps as the caret does (`FirstWordSteps`). Next to a
+/// hidden marker AppKit can also lose the end that stays; the step is then
+/// made again from the end that moves. Whole blocks are left to `BlockSelect`,
+/// and a selection whose fixed end Kore never saw to AppKit.
 extension MacNoteTextView {
     private typealias Direction = NSTextSelectionNavigation.Direction
 
@@ -52,49 +51,29 @@ extension MacNoteTextView {
         extend(.down, by: .letter) { super.moveDownAndModifySelection(sender) }
     }
 
-    /// The end of the selection that the next key with Shift moves, the caret
-    /// when nothing is selected; nil when Kore never saw which one stays.
-    var movingEnd: Int? {
-        let selected = selectedRange()
-        return switch fixedEnd {
-        case _ where selected.length == 0: selected.location
-        case selected.location: NSMaxRange(selected)
-        case NSMaxRange(selected): selected.location
-        default: nil
-        }
-    }
-
     private func extend(_ direction: Direction, by reach: Reach, appKitStep: () -> Void) {
-        let selected = selectedRange()
+        let selected = selectedRange(), ends = [selected.location, NSMaxRange(selected)]
         // Only a key: a delete by word asks for AppKit's own range (`deleteShown`).
-        guard arrow?.extends == true, session?.blockMode != true, let moving = movingEnd else { return appKitStep() }
-        let fixed = selected.location == moving ? NSMaxRange(selected) : selected.location
-        if direction != .up, direction != .down {
-            let next = place(forward: isForward(direction, at: moving), from: moving, by: reach)
-            if isOwnStep(from: moving, to: next) {
-                guard let next else { return }
-                return select(settled(held(next, by: reach, at: fixed, from: moving), from: moving, fixed: fixed), back: next < fixed)
-            }
+        guard arrow?.extends == true, session?.blockMode != true,
+              let fixed = selected.length == 0 ? selected.location : fixedEnd, ends.contains(fixed) else { return appKitStep() }
+        let moving = selected.location == fixed ? NSMaxRange(selected) : selected.location
+        if direction != .up, direction != .down, isFirstWord(moving) {
+            guard let next = place(forward: isForward(direction, at: moving), from: moving, by: reach) else { return }
+            return select(from: fixed, to: shown(held(next, by: reach, at: fixed, from: moving), from: moving))
         }
-        // Past the marks beside it: a step that ends among them shows nothing.
-        let start = direction == .up || direction == .down ? moving : isForward(direction, at: moving) ? afterMarks(moving) : beforeMarks(moving)
-        func ownStep() -> Int { held(step(direction, by: reach, from: start), by: reach, at: fixed, from: moving) }
+        func ownStep() -> Int { held(step(direction, by: reach, from: moving), by: reach, at: fixed, from: moving) }
         var isAsked = false
         // AppKit may have lost the end that stays, or have moved that one and
         // found nowhere to go: neither says where the other end lands.
         extending = { found in
             isAsked = true
             let isLost = found == selected || (found.location != fixed && NSMaxRange(found) != fixed)
-            var end = isLost ? ownStep() : found.location == fixed ? NSMaxRange(found) : found.location
-            if start != moving, self.seenPlace(end) == self.seenPlace(moving) { end = ownStep() }
-            return self.settled(end, from: moving, fixed: fixed)
+            let end = isLost ? ownStep() : found.location == fixed ? NSMaxRange(found) : found.location
+            return self.range(from: fixed, to: self.shown(end, from: moving))
         }
         appKitStep()
         extending = nil
-        if !isAsked {
-            let end = ownStep()
-            select(settled(end, from: moving, fixed: fixed), back: end < fixed)
-        }
+        if !isAsked { select(from: fixed, to: shown(ownStep(), from: moving)) }
     }
 
     /// A word's step stops at the end that stays, as AppKit's does, and turns
@@ -103,17 +82,8 @@ extension MacNoteTextView {
         reach == .word && min(moving, end) < fixed && fixed < max(moving, end) ? fixed : end
     }
 
-    /// What is selected once the end that moves is where it goes (`shown`): a
-    /// mark is in it only with the one it goes with, and with no letter left
-    /// the caret is back at the end that stays.
-    private func settled(_ proposed: Int, from moving: Int, fixed: Int) -> NSRange {
-        let end = shown(proposed, from: moving)
-        let taken = wholePairs(in: NSRange(location: min(fixed, end), length: abs(end - fixed)))
-        return taken.length > 0 ? taken : NSRange(location: seenPlace(fixed), length: 0)
-    }
-
     /// Where the end that moves can be seen: past a folded section and a line
-    /// out of sight, the way it goes and in its column, and out of a marker.
+    /// out of sight, the way it goes, and out of a marker.
     private func shown(_ proposed: Int, from moving: Int) -> Int {
         guard proposed != moving else { return proposed }
         let back = proposed < moving
@@ -121,7 +91,7 @@ extension MacNoteTextView {
         while let line = unseenLine(at: NSRange(location: end, length: 0)) {
             let next = back ? line.location - 1 : NSMaxRange(line)
             guard next >= 0, next != end else { break }
-            end = pastFolds(arrow?.column.map { place(at: $0, next) } ?? next, back: back)
+            end = pastFolds(next, back: back)
         }
         return firstWord(after: end) ?? end
     }
@@ -134,11 +104,16 @@ extension MacNoteTextView {
         }
     }
 
+    private func range(from fixed: Int, to end: Int) -> NSRange {
+        NSRange(location: min(fixed, end), length: abs(end - fixed))
+    }
+
     /// AppKit takes the start of a range it is given as the end that stays, so
     /// one that grows backward is its answer to a key that goes back.
-    private func select(_ taken: NSRange, back: Bool) {
+    private func select(from fixed: Int, to end: Int) {
+        let taken = range(from: fixed, to: end)
         var isAsked = false
-        if back, taken.length > 0 {
+        if end < fixed {
             extending = { _ in
                 isAsked = true
                 return taken
@@ -147,7 +122,7 @@ extension MacNoteTextView {
             extending = nil
         }
         if !isAsked { setSelectedRange(taken) }
-        scrollRangeToVisible(NSRange(location: back ? taken.location : NSMaxRange(taken), length: 0))
+        scrollRangeToVisible(NSRange(location: end, length: 0))
     }
 
     /// Where a caret at `offset` goes, by AppKit's own rules; from the text's

@@ -30,7 +30,7 @@ extension MacNoteTextView {
 
     /// The place nearest to `column` on the last row of the line ending at
     /// `edge`, or on the first row of the one starting there.
-    func place(at column: CGFloat, _ edge: Int) -> Int {
+    private func place(at column: CGFloat, _ edge: Int) -> Int {
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: edge) else { return edge }
         manager.ensureLayout(for: NSTextRange(location: start))
@@ -60,14 +60,11 @@ extension MacNoteTextView {
     }
 
     /// Where the words of the line at `offset` start, when `offset` is before
-    /// them: in the spaces that only nest the line, or in a marker drawn as a
-    /// dot, a box or a title, where a letter would break the block. With the
-    /// syntax shown the marker is text like any other.
+    /// them: in a marker drawn as a dot, a box or a title, where a letter would
+    /// break the block. With the syntax shown the marker is text like any other.
     func firstWord(after offset: Int) -> Int? {
-        guard let styler else { return nil }
-        let text = string as NSString, line = BlockModel.line(at: offset, in: text)
-        let lead = line.location + styler.hiddenLead(of: line, in: text)
-        let words = styler.marks == .hide && inFence?(offset) != true ? max(lead, NoteLine(at: offset, in: text).words) : lead
+        guard let styler, styler.marks == .hide, inFence?(offset) != true else { return nil }
+        let text = string as NSString, words = NoteLine(at: offset, in: text).words
         return offset < words && (!closesPosts || PostBlock.at(offset, in: text) == nil) ? words : nil
     }
 
@@ -77,14 +74,8 @@ extension MacNoteTextView {
     /// or the next key would type over it, unseen.
     func outOfMarker(_ proposed: NSRange) -> NSRange {
         guard isRestoring || (proposed.length == 0 && (isPressing || arrow != nil)),
-              let words = firstWord(after: proposed.location), NSMaxRange(proposed) <= words else { return seen(proposed) }
+              let words = firstWord(after: proposed.location), NSMaxRange(proposed) <= words else { return proposed }
         return NSRange(location: words, length: 0)
-    }
-
-    /// Where an arrow or a press puts the caret among marks out of sight.
-    private func seen(_ proposed: NSRange) -> NSRange {
-        guard proposed.length == 0, isPressing || arrow != nil else { return proposed }
-        return NSRange(location: seenPlace(proposed.location), length: 0)
     }
 
     /// Where an arrow or a press puts the caret: never in a folded section,

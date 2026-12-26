@@ -8,7 +8,7 @@ final class BlockReachTests: XCTestCase {
 
     private func line(_ word: String) -> NSRange { text.lineRange(for: text.range(of: word)) }
 
-    private func step(_ range: NSRange, _ anchor: BlockReach.Anchor?, up: Bool) -> (range: NSRange, anchor: BlockReach.Anchor)? {
+    private func step(_ range: NSRange, _ anchor: NSRange?, up: Bool) -> (range: NSRange, anchor: NSRange)? {
         BlockReach.step(from: range, anchor: anchor, up: up, in: text) { line in
             BlockModel.isBlank(self.text.substring(with: line)) ? nil : line
         }
@@ -16,9 +16,9 @@ final class BlockReachTests: XCTestCase {
 
     func testUpGrowsPastEmptyLinesAndDownGivesTheBlockBack() throws {
         let two = line("two"), one = line("one")
-        let grown = try XCTUnwrap(step(two, nil, up: true))
+        let grown = try XCTUnwrap(step(two, two, up: true))
         XCTAssertEqual(grown.range, NSUnionRange(one, two))
-        XCTAssertEqual(grown.anchor, .bottom)
+        XCTAssertEqual(grown.anchor, two)
         let all = try XCTUnwrap(step(grown.range, grown.anchor, up: true))
         XCTAssertEqual(all.range, NSRange(location: 0, length: text.length))
         XCTAssertNil(step(all.range, all.anchor, up: true), "nothing above the first block")
@@ -29,12 +29,12 @@ final class BlockReachTests: XCTestCase {
 
     func testDownGrowsFromTheTopAndUpGivesItBack() throws {
         let keep = line("keep"), one = line("one")
-        let grown = try XCTUnwrap(step(keep, nil, up: false))
+        let grown = try XCTUnwrap(step(keep, keep, up: false))
         XCTAssertEqual(grown.range, NSUnionRange(keep, one))
         XCTAssertEqual(try XCTUnwrap(step(grown.range, grown.anchor, up: true)).range, keep)
     }
 
-    /// Blocks picked with no end known to stay: a press grows them its way.
+    /// Blocks picked by dragging have no anchor: a press grows them its way.
     func testWithoutAnAnchorASelectionGrows() throws {
         let one = line("one"), two = line("two")
         XCTAssertEqual(try XCTUnwrap(step(NSUnionRange(one, two), nil, up: true)).range.location, 0)

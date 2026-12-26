@@ -822,7 +822,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = s.string as NSString
         guard text.length > 0 else { return }
         let whole = text.paragraphRange(for: NSRange(location: min(range.location, text.length), length: min(range.length, text.length - min(range.location, text.length))))
-        rowRooms = TableRowRoom.kept(in: whole, of: s, key: .macTable, column: columnWidth, textSize: Self.bodySize) { ($0 as? MacTableRow)?.room }
+        rowRooms = TableRowRoom.kept(in: whole, of: s, text, key: .macTable, column: columnWidth, textSize: Self.bodySize) { ($0 as? MacTableRow)?.room }
         s.setAttributes(baseAttributes, range: whole)
         s.removeAttribute(.macMarker, range: whole)
         xWalks = LazyWalks()
@@ -902,7 +902,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: at(NSRange(location: $0, length: 1))) } }
         // Wrapped cells are drawn over a folded line, where the caret would have
         // no height: its row lies as text, whatever the syntax setting.
-        guard !active, !table.edges.isEmpty, !(table.wraps && editingLine) else { muted(); keepRoom(s, content, line, table, style: p); return }
+        if active || editingLine && (table.wraps || table.edges.isEmpty) { muted(); keepRoom(s, content, line, table, style: p); return }
+        guard !table.edges.isEmpty else { muted(); return }
         if table.wraps { wrapCells(s, text, content, line, table, cells); return }
         // The columns fit the line to the point, and hidden marks still take a
         // hair each: after an empty last column they would wrap to a row of
@@ -959,7 +960,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         let p = NSMutableParagraphStyle()
         p.lineHeightMultiple = 1.15
-        let row = TableCells(cells, of: content, in: s, table: table, least: ((body.ascender - body.descender + body.leading) * 1.15).rounded(.up)) { shown, _ in
+        let row = TableCells(cells, of: content, in: s, text, table: table, least: ((body.ascender - body.descender + body.leading) * 1.15).rounded(.up)) { shown, _ in
             let whole = NSRange(location: 0, length: shown.length)
             shown.removeAttribute(.macTable, range: whole)
             shown.addAttribute(.paragraphStyle, value: p, range: whole)

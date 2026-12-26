@@ -53,13 +53,15 @@ struct TableRowRoom {
 
     /// The rooms of the rows in `range`, by where each row starts, as `room`
     /// reads them off the attribute `key`: asked before the lines lose it.
-    static func kept(in range: NSRange, of text: NSAttributedString, key: NSAttributedString.Key, column: CGFloat, textSize: CGFloat,
+    /// `text` is the characters of `styled`, taken once: asked of a text
+    /// storage they are a copy of the whole note.
+    static func kept(in range: NSRange, of styled: NSAttributedString, _ text: NSString, key: NSAttributedString.Key, column: CGFloat, textSize: CGFloat,
                      room: (Any) -> TableRowRoom?) -> [Int: TableRowRoom] {
         var kept: [Int: TableRowRoom] = [:]
-        text.enumerateAttribute(key, in: range) { value, run, _ in
+        styled.enumerateAttribute(key, in: range) { value, run, _ in
             guard let found = value.flatMap(room), found.column == column, found.textSize == textSize else { return }
             // What is typed before the row's first letter wears the row above's: the row's own comes last.
-            kept[(text.string as NSString).paragraphRange(for: run).location] = found
+            kept[text.paragraphRange(for: run).location] = found
         }
         return kept
     }
@@ -89,15 +91,15 @@ final class TableCells: NSObject {
     /// heights are kept: a long table holds no text system for each cell.
     private static let page = ParagraphSetter()
 
-    /// The `cells` of the row `content` of `text`, as they are styled now, in
-    /// the columns of `table`. `least` is one line of text, for a row with no
+    /// The `cells` of the row `content` of `styled`, whose characters are
+    /// `text`, as they are styled now, in the columns of `table`. `least` is one line of text, for a row with no
     /// words; `prepare` makes a cell's words, at a range of the row, a
     /// paragraph of their own.
-    init(_ cells: [NSRange], of content: NSRange, in text: NSAttributedString, table: EditorSyntax.TableLayout, least: CGFloat,
+    init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, table: EditorSyntax.TableLayout, least: CGFloat,
          prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
         self.cells = zip(cells, zip(table.edges, table.widths)).map { cell, column in
-            let range = Self.words(of: cell, in: text.string as NSString, from: content.location)
-            let words = NSMutableAttributedString(attributedString: text.attributedSubstring(from: NSRange(location: content.location + range.location, length: range.length)))
+            let range = Self.words(of: cell, in: text, from: content.location)
+            let words = NSMutableAttributedString(attributedString: styled.attributedSubstring(from: NSRange(location: content.location + range.location, length: range.length)))
             prepare(words, range)
             return Cell(text: words, range: range, left: column.0 + table.pad, width: column.1)
         }

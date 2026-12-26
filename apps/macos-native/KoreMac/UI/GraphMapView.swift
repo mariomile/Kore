@@ -66,19 +66,11 @@ struct GraphMapView: View {
             .pointerStyle(dragged != .zero ? .grabActive : board.spot == nil ? .default : .link)
             .focusable()
             .focused($hasKeys)
-            .focusEffectDisabled()
-            .overlay {
-                // What the keys are on says so itself.
-                if hasKeys, board.spot == nil {
-                    RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).strokeBorder(MacTokens.accent, lineWidth: 2)
-                        .padding(MacTokens.space1)
-                        .allowsHitTesting(false)
-                }
-            }
+            .graphKeysRing(hasKeys, isOnSpot: board.spot != nil)
             .onKeyPress(keys: [.upArrow, .leftArrow, .downArrow, .rightArrow, .return, .escape, .delete, "+", "=", "-"], action: press)
             .accessibilityElement()
-            .accessibilityLabel("Map of the vault")
-            .accessibilityValue(board.spoken)
+            // macOS drops the value of an element with no role of its own.
+            .accessibilityLabel(board.spoken.isEmpty ? "Map of the vault" : "Map of the vault, \(board.spoken)")
             .accessibilityIdentifier("graph.map")
     }
 
@@ -86,10 +78,10 @@ struct GraphMapView: View {
 
     private func press(_ key: KeyPress) -> KeyPress.Result {
         switch key.key {
-        case .upArrow: board.step(toward: CGSize(width: 0, height: -1))
-        case .downArrow: board.step(toward: CGSize(width: 0, height: 1))
-        case .leftArrow: board.step(toward: CGSize(width: -1, height: 0))
-        case .rightArrow: board.step(toward: CGSize(width: 1, height: 0))
+        case .upArrow: step(0, -1)
+        case .downArrow: step(0, 1)
+        case .leftArrow: step(-1, 0)
+        case .rightArrow: step(1, 0)
         case .return:
             guard let spot = board.spot else { return .ignored }
             enter(spot, true)
@@ -102,6 +94,11 @@ struct GraphMapView: View {
         default: board.zoom(by: 1.3)
         }
         return .handled
+    }
+
+    private func step(_ across: Double, _ down: Double) {
+        board.step(toward: CGSize(width: across, height: down))
+        AccessibilityNotification.Announcement(board.spoken).post()
     }
 }
 

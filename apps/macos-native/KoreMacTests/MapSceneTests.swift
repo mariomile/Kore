@@ -118,6 +118,14 @@ final class MapSceneTests: XCTestCase {
         XCTAssertEqual(GraphPart.group("Work/Harbor.md").after([Departure(path: "Work", movedTo: "Archive")]), .group("Archive/Harbor.md"))
     }
 
+    func testAGroupFitsWithTheGroundAroundIt() throws {
+        let harbor = try group("Harbor")
+        for room in [CGSize(width: 732, height: 290), CGSize(width: 700, height: 640)] {
+            let camera = MapCamera(fitting: map.geometry.box(of: [harbor]), in: room), pad = MapScene.pad(at: camera.scale)
+            XCTAssertTrue(CGRect(origin: .zero, size: room).contains(camera.screen(map.geometry.boxes[harbor]).insetBy(dx: -pad, dy: -pad)))
+        }
+    }
+
     func testZoomKeepsWhatIsUnderThePointer() {
         let camera = MapCamera(fitting: map.geometry.box(of: []), in: room), point = CGPoint(x: 300, y: 200)
         let closer = camera.zoomed(by: 2, about: point, fitted: camera.scale)

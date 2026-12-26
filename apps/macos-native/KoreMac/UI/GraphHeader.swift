@@ -1,3 +1,5 @@
+import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 
 /// The top line of the Graph, the same over the vault's map and a note's
@@ -27,7 +29,9 @@ struct GraphHeader<Options: View>: View {
                     .accessibilityAddTraits(.isHeader)
             }
             if let count {
-                Text(count).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().lineLimit(1).layoutPriority(-1)
+                Text(count).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().lineLimit(1)
+                    // The search field gives way first.
+                    .layoutPriority(1)
             }
             Spacer(minLength: MacTokens.space2)
             GraphSearchButton(title: visibility.split ? "Find" : search.prompt) { isFinding = true }
@@ -101,6 +105,35 @@ private struct GraphSearchButton: View {
         .onPointer { isHovering = $0 }
         .accessibilityIdentifier("graph.goto")
     }
+}
+
+/// Shows that the keys reached a map of the Graph with Tab. After a click or
+/// a search the person already knows, and what the arrows are on says so itself.
+private struct GraphKeysRing: ViewModifier {
+    let hasKeys: Bool
+    let isOnSpot: Bool
+    @State private var isTabbed = false
+
+    func body(content: Content) -> some View {
+        content
+            .focusEffectDisabled()
+            .overlay {
+                if hasKeys, isTabbed, !isOnSpot {
+                    RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).strokeBorder(MacTokens.accent, lineWidth: 2)
+                        .padding(MacTokens.space1)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onChange(of: hasKeys) {
+                let event = NSApp.currentEvent
+                isTabbed = hasKeys && event?.type == .keyDown && event?.keyCode == UInt16(kVK_Tab)
+            }
+    }
+}
+
+extension View {
+    /// The mark of the keys on a map of the Graph, `isOnSpot` when they are on a dot or a group.
+    func graphKeysRing(_ hasKeys: Bool, isOnSpot: Bool) -> some View { modifier(GraphKeysRing(hasKeys: hasKeys, isOnSpot: isOnSpot)) }
 }
 
 /// What the Graph remembers of how it is looked at, on both its maps.

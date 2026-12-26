@@ -45,7 +45,9 @@ final class GraphMapFlowUITests: KoreFlowTestCase {
             XCTAssertTrue(row(app, "Orchard").exists, "with the groups its links reach")
             shot(app, "graph-map-group-\(theme)")
 
-            row(app, "Orchard").click()
+            let linked = words("Orchard", in: element(app, "graph.panel"))
+            for _ in 0..<10 where !linked.isHittable { element(app, "graph.panel").scroll(byDeltaX: 0, deltaY: -60) }
+            linked.click()
             XCTAssertTrue(isOpen(app, "Harbor and Orchard"), "a linked group opens what is between the two")
             sleep(1)
             shot(app, "graph-map-pair-\(theme)")
@@ -71,7 +73,7 @@ final class GraphMapFlowUITests: KoreFlowTestCase {
         sleep(2)
         map.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.02)).click()
         app.typeKey(.rightArrow, modifierFlags: [])
-        XCTAssertFalse((map.value as? String ?? "").isEmpty, "an arrow lights a group")
+        XCTAssertTrue(map.label.hasSuffix(" notes"), "an arrow lights a group and says which")
         shot(app, "graph-map-keys")
         app.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(element(app, "graph.panel").waitForExistence(timeout: 10), "Return goes into it")

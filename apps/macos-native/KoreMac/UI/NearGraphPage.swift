@@ -177,15 +177,7 @@ private struct NearMapPane: View {
         .onTapGesture { hasKeys = true }
         .focusable()
         .focused($hasKeys)
-        .focusEffectDisabled()
-        .overlay {
-            // The dot the keys are on says so itself.
-            if hasKeys, model.lit.isEmpty {
-                RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).strokeBorder(MacTokens.accent, lineWidth: 2)
-                    .padding(MacTokens.space1)
-                    .allowsHitTesting(false)
-            }
-        }
+        .graphKeysRing(hasKeys, isOnSpot: !model.lit.isEmpty)
         .onKeyPress(keys: [.upArrow, .leftArrow, .downArrow, .rightArrow, .return, .delete], action: press)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0; lay() }
         .onChange(of: Drawn(groups: near.groups, further: near.further, tag: tag, suggestions: model.suggestions, style: style)) { lay() }

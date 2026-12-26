@@ -8,12 +8,13 @@ struct MapCamera: Equatable, Sendable {
     static let closest = 4.0
     /// How close a group is brought: two notes must not fill the screen.
     private static let closestFit = 3.2
-    private static let margin = (side: 28.0, top: 34.0, bottom: 14.0)
+    private static let margin = (side: 18.0, top: 30.0, bottom: 6.0)
 
     init() {}
 
-    /// Shows `box`, in map units, in a view of `room`.
-    init(fitting box: CGRect, in room: CGSize) {
+    /// Shows `box`, in map units, with the ground around its dots, in a view of `room`.
+    init(fitting dots: CGRect, in room: CGSize) {
+        let box = dots.insetBy(dx: -MapScene.ground, dy: -MapScene.ground)
         let width = max(1, room.width - 2 * Self.margin.side), height = max(1, room.height - Self.margin.top - Self.margin.bottom)
         scale = min(Self.closestFit, width / max(1, box.width), height / max(1, box.height))
         origin = CGPoint(x: room.width / 2 - scale * box.midX, y: Self.margin.top + height / 2 - scale * box.midY)

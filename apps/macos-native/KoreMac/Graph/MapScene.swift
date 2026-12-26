@@ -88,7 +88,9 @@ struct MapScene {
     // MARK: What is in full
 
     /// The ground around a group's dots.
-    static func pad(at scale: Double) -> Double { max(5, 15 * scale) }
+    static func pad(at scale: Double) -> Double { max(5, ground * scale) }
+    /// The same in the map's units.
+    static let ground = 15.0
 
     /// How large a dot is: a little smaller once names stand beside it.
     static func dotShare(at zoom: Double) -> Double { zoom > 1.4 ? 0.74 : 0.86 }

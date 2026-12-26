@@ -215,6 +215,10 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 # The caret on a line with a mark and no words (CaretFlowUITests).
 for theme in ("light", "dark"):
     (root / f"Caret flow {theme}.md").write_text(f"# Caret flow {theme}\n\nHigh tide at nine.\n")
+# Left and right from an item's first word (ArrowFlowUITests): the note starts with one, as a day's does.
+for theme in ("light", "dark"):
+    (root / f"Arrow flow {theme}.md").write_text("- Dune and reef\n- [x] Sail to the cape\n- Quay at noon\n")
+(root / "Link walk.md").write_text("High water\n\n## [[Recipes]] by the pier\n\nLow tide at noon\n")
 # Media that plays in the note (MediaFlowUITests): files both ways a line names one, and a YouTube video with moments.
 for name in ("clip.mp4", "clip.webm", "memo.m4a"):
     (root / "attachments").mkdir(exist_ok=True); shutil.copy(pathlib.Path(__file__).parent / "media" / name, root / "attachments" / ("flow-" + name))

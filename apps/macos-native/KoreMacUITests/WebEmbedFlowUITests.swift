@@ -28,7 +28,7 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         shot(app, "web-embed-shown")
         XCTAssertEqual(frames.firstMatch.frame.minY, rowTop, accuracy: 4, "the frame opens where its row was, never over the lines above")
         screenShot("web-embed-shown-screen")
-        XCTAssertGreaterThan(inks(in: app.staticTexts["Hello widget"]), 50, "the markup is painted, not only read out")
+        XCTAssertGreaterThan(inks(in: app.staticTexts["Hello widget"].firstMatch), 50, "the markup is painted, not only read out")
         XCTAssertTrue((app.textViews.firstMatch.value as? String ?? "").contains("```embed\nhttps://example.com"), "the fences are the note's own text")
     }
 

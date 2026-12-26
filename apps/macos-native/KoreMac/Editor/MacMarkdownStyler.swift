@@ -68,9 +68,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private(set) var pages: [PageBlocks.Page] = []
     /// Off where a page's lines must show, as in an earlier version's text.
     var cardsPages = true
-    /// Cards and folds that came, went or changed with an edit: `settle` lays
-    /// their lines out again once the edit is done.
-    private var movedLines: NSRange?
+    /// The lines of cards, folds and lists that came, went or changed with an
+    /// edit elsewhere: `settle` lays them out again once the edit is done.
+    private(set) var movedLines: NSRange?
     /// The list item the zoom shows, while lines are styled: its lines drop
     /// the whitespace that nests them (block-zoom.css `.kore-zoom-root`).
     private var zoomed: ZoomedItem?

@@ -613,7 +613,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         dirty = true
         if let textView { history.changed(in: textView) }
         agentMarks.typed()
-        if let storage = textView?.textStorage { styler.settle(in: storage) }
+        textView?.settleLines()
         checkForStrays()
         MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()

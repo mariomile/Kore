@@ -39,6 +39,18 @@ extension MacNoteTextView {
         return place
     }
 
+    /// Lays out again the lines an edit moved elsewhere. Those over the screen
+    /// may wrap again too, and TextKit only guesses their height from then on.
+    func settleLines() {
+        guard let styler, let textStorage, let moved = styler.movedLines else { return }
+        if heldPlace == nil, let layout = textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange,
+           moved.location < layout.offset(from: layout.documentRange.location, to: shown.location) {
+            heldPlace = readingPlace
+        }
+        styler.settle(in: textStorage)
+        keepPlace()
+    }
+
     /// Scrolls the page so the line it holds is back at its place. The note is
     /// laid out whole first. TextKit only guesses the height of lines it has
     /// not laid out: guessed above, the page slides under the reader once it

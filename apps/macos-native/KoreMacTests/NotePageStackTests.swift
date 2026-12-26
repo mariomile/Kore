@@ -406,16 +406,30 @@ import XCTest
     }
 
     /// The 100th number sets every item of its list further in, also those
-    /// above the screen: the page keeps its order at once.
+    /// over the screen: the page keeps its order, and the lines over the caret
+    /// stay under the reader's eyes.
     func testTheHundredthNumberKeepsTheOrder() throws {
-        let page = try page("# Harbour plan\n" + (1..<99).map { "\($0). item\n" }.joined() + "99. last", properties: 2, links: 3)
-        page.text.scrollToEndOfDocument(nil)
-        page.text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        wait(0.1)
-        XCTAssertTrue(page.text.string.hasSuffix("99. last\n100. "))
-        let caret = try XCTUnwrap(page.text.caretRect()), footer = try XCTUnwrap(page.text.footer).frame.minY
-        XCTAssertGreaterThanOrEqual(footer, caret.maxY + MacTokens.space6 - 1, "the backlinks are under the caret")
-        try expectStacked(page, "the 100th number")
+        let list = "# Harbour plan\n" + (1..<99).map { "\($0). item\n" }.joined() + "99. last", text = list as NSString
+        for item in ["99. last", "60. item"] {
+            let page = try page(list, properties: 2, links: 3), view = page.text, clip = try XCTUnwrap(view.enclosingScrollView?.contentView)
+            let caret = NSRange(location: NSMaxRange(text.range(of: item)), length: 0), read = text.range(of: item == "99. last" ? "90. item" : "55. item")
+            func place() throws -> CGFloat { try XCTUnwrap(view.firstRectForLine(read)).minY - clip.bounds.minY }
+            view.setSelectedRange(caret)
+            view.scrollRangeToVisible(caret)
+            wait(0.4)
+            let before = try place(), scrolled = clip.bounds.minY
+            view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            wait(0.1)
+            XCTAssertTrue(view.string.contains("\n100. "), "after \(item): the list counts on")
+            print("Executed hundredth, after \(item): the line read at \(before), now \(try place()), the page at \(scrolled), now \(clip.bounds.minY)")
+            if item == "99. last" {
+                let end = try XCTUnwrap(view.caretRect()).maxY, footer = try XCTUnwrap(view.footer).frame.minY
+                XCTAssertGreaterThanOrEqual(footer, end + MacTokens.space6 - 1, "the backlinks are under the caret")
+            } else {
+                XCTAssertEqual(try place(), before, accuracy: 1, "the lines over the caret stay")
+            }
+            try expectStacked(page, "after \(item)")
+        }
     }
 
     /// A card that ends the note is the card it is with words under it: the

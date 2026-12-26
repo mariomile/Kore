@@ -110,8 +110,8 @@ import XCTest
     /// it, against a listener of its own (WebRTC goes on calling for a while).
     func testNothingLeavesThePage() async throws {
         let probe = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../ci/live-page-network/probe.html"), encoding: .utf8)
-        let leaving = try XCTUnwrap(probe.range(of: #"const leaving = \{[\s\S]*?\n\}"#, options: .regularExpression)).lowerBound
-        let ways = ["all"] + probe[leaving...].matches(of: #/\n {2}'?([\w-]+)'?: \(\) =>/#).map { String($0.1) }
+        let leaving = try XCTUnwrap(probe.range(of: "const leaving = {")).upperBound
+        let ways = ["all"] + probe[leaving...].matches(of: #/\n *'?([\w-]+)'?: \(\) =>/#).map { String($0.1) }
         XCTAssertEqual(ways.count, 11, "\(ways)")
         func pages(_ ear: Ear) -> [String] {
             ways.map { probe.replacingOccurrences(of: "{{PORT}}", with: "\(ear.port)").replacingOccurrences(of: "{{WAY}}", with: $0) }

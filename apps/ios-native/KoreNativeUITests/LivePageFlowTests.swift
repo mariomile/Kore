@@ -61,6 +61,11 @@ final class LivePageFlowTests: XCTestCase {
         p(1)
     }
 
+    /// A page's own web process may take a slow simulator more than
+    /// 20 seconds to start. Longer than Kore waits before it says so, so that
+    /// a red's picture tells one that never came. Speed is the bench's to judge.
+    private static let opening: TimeInterval = 60
+
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
     private func shot(_ tag: String) {
@@ -94,7 +99,7 @@ final class LivePageFlowTests: XCTestCase {
         launch()
         open("People to get back to")
         let said = words("Nadia Flow asked for plan 4")
-        XCTAssertTrue(said.waitForExistence(timeout: 20), "the page shows who went quiet, and their last words")
+        XCTAssertTrue(said.waitForExistence(timeout: Self.opening), "the page shows who went quiet, and their last words")
         XCTAssertTrue(words("usually every week").waitForExistence(timeout: 5), "and their rhythm")
         p(1)
         shot("page")
@@ -125,7 +130,7 @@ final class LivePageFlowTests: XCTestCase {
     func testAPageIsPinnedAndDeleted() {
         launch()
         open("People to get back to")
-        XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: 20))
+        XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: Self.opening))
         app.buttons["Page actions"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Pin"].firstMatch.waitForExistence(timeout: 5))
         p(0.6)
@@ -139,7 +144,7 @@ final class LivePageFlowTests: XCTestCase {
         XCTAssertTrue(pin.waitForExistence(timeout: 10), "it is on the Notes home")
         shot("pinned")
         pin.tap()
-        XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: 20), "let in once, it does not ask again")
+        XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: Self.opening), "let in once, it does not ask again")
         app.buttons["Page actions"].firstMatch.tap()
         app.buttons["Delete"].firstMatch.tap()
         p(1)
@@ -154,7 +159,7 @@ final class LivePageFlowTests: XCTestCase {
         let note = "Projects/Booking flow.md", task = "Tell Leo about Booking flow"
         launch()
         open("Project desk")
-        XCTAssertTrue(words("Booking flow").waitForExistence(timeout: 20))
+        XCTAssertTrue(words("Booking flow").waitForExistence(timeout: Self.opening))
         let no = app.buttons["Keep it read-only"].firstMatch
         XCTAssertTrue(no.waitForExistence(timeout: 10), "it asks before it changes anything")
         p(1)
@@ -262,7 +267,7 @@ final class LivePageFlowTests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "chat-page").count, 1, "one page, one card")
         shot("chat-corrected")
         card.tap()
-        XCTAssertTrue(words("Harbour").waitForExistence(timeout: 20), "the card opens the page, with no question first")
+        XCTAssertTrue(words("Harbour").waitForExistence(timeout: Self.opening), "the card opens the page, with no question first")
         wait("as it was corrected") { isSaid("Orbit", over: "Harbour") }
         p(0.8)
         shot("chat-page")
@@ -322,7 +327,7 @@ final class LivePageFlowTests: XCTestCase {
         launch()
         open("Failing page")
         let problem = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This page has a problem'")).firstMatch
-        XCTAssertTrue(problem.waitForExistence(timeout: 20), "its error is on screen")
+        XCTAssertTrue(problem.waitForExistence(timeout: Self.opening), "its error is on screen")
         let drawn = words("Half a page")
         XCTAssertTrue(drawn.waitForExistence(timeout: 10), "over what it managed to draw")
         XCTAssertTrue(app.buttons["Ask to fix it"].firstMatch.waitForExistence(timeout: 5), "with the way out")
@@ -335,7 +340,7 @@ final class LivePageFlowTests: XCTestCase {
     func testTheLargestText() {
         launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         open("People to get back to")
-        XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: 20))
+        XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: Self.opening))
         p(1)
         shot("largest")
     }

@@ -234,24 +234,21 @@ import XCTest
     }
 
     /// Its web process never comes: no turn of the main thread passes here.
-    func testAPageThatNeverBeginsIsOpenedOnceMoreAndThenSaysSo() async throws {
+    func testAPageThatNeverBeginsIsWaitedForAndThenSaysSo() async throws {
         let vault = try PageVault(people), seat = stage.seat(page(titles), in: vault)
         seat.resume()
         let first = try XCTUnwrap(seat.host)
-        for _ in 0..<4 { seat.look() }
-        XCTAssertTrue(seat.host === first, "a slow start is waited for")
-        for _ in 0..<2 { seat.look() }
-        XCTAssertNotNil(seat.host)
-        XCTAssertFalse(seat.host === first, "then it is opened once more")
+        for _ in 0..<14 { seat.look() }
+        XCTAssertTrue(seat.host === first, "a slow start is waited for, not started over")
         XCTAssertNil(seat.pause)
-        for _ in 0..<9 { seat.look() }
+        seat.look()
         XCTAssertTrue(seat.isStopped)
         XCTAssertEqual(seat.pause?.action, "Reload", "and in the end the person can")
 
         seat.resume()
         let last = try XCTUnwrap(seat.host)
         stage.add(last.view)
-        for _ in 0..<4 { seat.look() }
+        for _ in 0..<14 { seat.look() }
         await until("it opens after all") { await last.title == "Ada Leo" && last.phase == .shown }
         for _ in 0..<2 { seat.look() }
         XCTAssertTrue(seat.host === last, "one that began is left alone")

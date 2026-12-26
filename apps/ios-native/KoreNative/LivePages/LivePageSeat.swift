@@ -38,10 +38,10 @@ import Observation
     /// Out of sight this long, a page keeps only its picture: coming back
     /// sooner finds it as it was left, scroll and all.
     private static let kept = Duration.seconds(30)
-    /// A page that has not begun after so many looks is opened once more, and
-    /// after so many Kore says so: a blank page tells nobody what to do. Ten
-    /// seconds, then twenty more, for a device with much else to do.
-    private static let looksToReopen = 5, looksToGiveUp = 15
+    /// A page that has not begun after so many looks, half a minute, is let
+    /// go: a blank one tells nobody what to do. Never opened again before
+    /// that by itself: on a busy device it would only start from nothing.
+    private static let looksToBegin = 15
 
     init(path: String, html: String, manifest: LivePageManifest, root: URL, index: @autoclosure @escaping () -> VaultIndex?,
          memory: LivePageMemory, acts: LivePageActs, theme: LivePageFrame.Theme) {
@@ -86,8 +86,7 @@ import Observation
         if let host { host.beat() } else { open() }
         guard let host else { return }
         unbegun = host.hasBegun || host.isCovered ? 0 : unbegun + 1
-        if unbegun == Self.looksToReopen { self.host = nil }
-        if unbegun == Self.looksToGiveUp { (self.host, isStopped) = (nil, true) }
+        if unbegun == Self.looksToBegin { (self.host, isStopped) = (nil, true) }
     }
 
     private func open() {

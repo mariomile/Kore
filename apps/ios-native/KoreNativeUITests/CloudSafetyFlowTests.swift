@@ -106,7 +106,7 @@ final class CloudSafetyFlowTests: XCTestCase {
     private func launch(_ key: String, start: String? = nil) {
         app.launchArguments = ["-KoreVaultPath", vault.path, "-KoreDemoKoreCloud", "device",
                                "-KoreDemoKoreCloudURL", cloud, "-KoreDemoKoreCloudKey", key,
-                               "-list.openOnFolders", "NO"]
+                               "-list.openOnFolders", "NO", "-editor.smoothCaret", "YES"]
         if let start { app.launchArguments += ["-KoreStartURL", start] }
         XCUIDevice.shared.appearance = suffix == "dark" ? .dark : .light
         app.launch()

@@ -1339,13 +1339,16 @@ final class MacNoteTextView: NSTextView {
             return
         }
         isPressing = true
-        defer { isPressing = false }
+        isDragging = event.clickCount == 1
+        defer { (isPressing, isDragging) = (false, false) }
         if pressInCells(event, at: point) { return }
         super.mouseDown(with: event)
     }
 
     /// AppKit follows a press on the text: the selection is the pointer's.
     private(set) var isPressing = false
+    /// The press takes letters, not whole words or lines as after two clicks.
+    private var isDragging = false
 
     /// Opens a web address (`flip`: the other way than Settings says); one of
     /// a video the note shows plays it from its moment.
@@ -1751,6 +1754,8 @@ final class MacNoteTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         var ranges = ranges
+        let before = selectedRange()
+        if ranges.count == 1, let extending { ranges = [NSValue(range: extending(ranges[0].rangeValue))] }
         if ranges.count == 1, isPressing { ranges = [NSValue(range: outOfBreak(ranges[0].rangeValue))] }
         if ranges.count == 1, isPressing || arrow != nil { ranges = [NSValue(range: outOfFolds(outOfMarker(ranges[0].rangeValue)))] }
         // A post is a closed block (PostBlock), before its own pictures: a
@@ -1767,11 +1772,25 @@ final class MacNoteTextView: NSTextView {
         let hadCells = selectsCells
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if hadCells || selectsCells { needsDisplay = true }
+        keepFixedEnd(from: before)
         if let made = substitution, selectedRange() != NSRange(location: NSMaxRange(made.range), length: 0) { substitution = nil }
         if let openedLine, BlockModel.line(at: selectedRange().location, in: string as NSString).location != openedLine.line { self.openedLine = nil }
         updateSelectedPicture()
         placePostRing()
         followCaretSoon()
+    }
+
+    /// The end of the selection that stays when Shift moves the other one
+    /// (`ShiftSteps`), where letters were selected from a caret by a key or a
+    /// drag. AppKit keeps its own and tells nobody.
+    private(set) var fixedEnd: Int?
+    /// What a key that extends the selection takes, given what AppKit found.
+    var extending: ((NSRange) -> NSRange)?
+
+    private func keepFixedEnd(from before: NSRange) {
+        let now = selectedRange(), kept = before.length == 0 ? before.location : fixedEnd
+        let stays = (arrow?.extends == true || isDragging) && (kept == now.location || kept == NSMaxRange(now))
+        fixedEnd = stays ? kept : nil
     }
 
     override func resignFirstResponder() -> Bool {
@@ -1822,7 +1841,7 @@ final class MacNoteTextView: NSTextView {
         let up = selector == #selector(moveUp(_:)), isVertical = up || selector == #selector(moveDown(_:))
         let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
         arrowColumn = nil
-        arrow = name.hasPrefix("move") ? Arrow(column: column) : nil
+        arrow = name.hasPrefix("move") ? Arrow(column: column, extends: name.hasSuffix("AndModifySelection:")) : nil
         defer { arrow = nil }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
@@ -1830,9 +1849,10 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// A key that moves the caret is being carried out: up and down keep
-    /// `column`.
+    /// `column`, and with Shift it `extends` the selection.
     struct Arrow {
         let column: CGFloat?
+        let extends: Bool
     }
     private(set) var arrow: Arrow?
 

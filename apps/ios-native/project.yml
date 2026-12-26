@@ -32,6 +32,11 @@ targets:
       - path: WhatsNew
         type: folder
         buildPhase: resources
+      # How the chat makes a page (skills/kore-pages).
+      - path: ../../skills
+        group: Shared
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: KoreWidgets
       - target: KoreShare

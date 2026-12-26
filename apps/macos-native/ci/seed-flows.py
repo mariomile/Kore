@@ -310,6 +310,24 @@ for agent, why, name, text in [
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# Live pages (LivePageFlowUITests): someone met every week until three months
+# ago, the page that shows it, and one whose script fails.
+for back in range(4):
+    met = datetime.date.today() - datetime.timedelta(days=120 - 7 * back)
+    (root / "Knowledge" / f"Flow call {back + 1}.md").write_text(
+        f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Flow call {back + 1}\n\nWe looked at the numbers.\n\nNadia Flow asked for plan {back + 1}.\n")
+(root / "Knowledge" / "Nadia Flow.md").write_text("---\ntags: [type/person]\nrole: Designer\n---\n# Nadia Flow\n\nRuns the studio.\n")
+# Projects that meetings stopped naming, for the page the chat makes. By link:
+# a name of one word is a word like any other (NameFinder).
+for weeks, names in ((24, "[[Garden]] and [[Orbit]]"), (21, "[[Orbit]]"), (17, "[[Garden]]"), (14, "[[Orbit]]"), (12, "[[Garden]] and [[Orbit]]"), (9, "[[Orbit]]"), (7, "[[Garden]]"), (5, "[[Garden]]")):
+    met = datetime.date.today() - datetime.timedelta(days=7 * weeks + 1)
+    (root / "Knowledge" / f"Weekly sync {weeks}.md").write_text(f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Weekly sync {weeks}\n\nWe talked about {names}.\n")
+(root / "Pages").mkdir(exist_ok=True)
+shutil.copy(pathlib.Path(__file__).resolve().parents[3] / "skills/kore-pages/people.html", root / "Pages" / "People.html")
+(root / "Pages" / "Failing.html").write_text("""<!doctype html><meta name="kore:page" content='{"name":"Failing page","reads":{"daily":true}}'><h1>Half a page</h1><script>drawTheRest()</script>\n""")
+# A page that ticks a task and changes a status, and the project it does it to.
+shutil.copy(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/live-page-acting.html", root / "Pages" / "Project desk.html")
+(root / "Knowledge" / "Booking flow.md").write_text("---\ntags: [project]\nstatus: Active\n---\n# Booking flow\n\nSold to gyms.\n\n- [ ] Tell Leo the yearly price\n")
 # A type with a field of every kind (PropertyRowsFlowUITests), and a note of it per test and theme with only its text filled in.
 (root / "tags").mkdir(exist_ok=True)
 fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Depth", "number"), ("until", "Until", "date"),

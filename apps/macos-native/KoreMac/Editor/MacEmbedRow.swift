@@ -65,17 +65,22 @@ struct MacEmbedNotice: View {
 /// own origin (`WebEmbedPage.frame`). A link clicked in either opens in the
 /// browser; their own scripts stay in the frame, as in Tauri's. Show holds
 /// for this card while its note is open: a note opened again asks again.
+/// Raw HTML is as tall as it draws (`HTMLCardSizer`); the row stays until
+/// that is known, so the card opens once, at its own height.
 final class MacFrameCard: NSView, WKNavigationDelegate, MacKeptCard {
     private let block: MacEmbedBlock
     private let edit: () -> Void
-    /// Show was pressed: the card's line takes the frame's height.
-    private let onShow: (CGFloat) -> Void
-    private var content: NSView?
+    /// The page is shown, or its markup changed height: the card's line takes it.
+    private let onHeight: (CGFloat) -> Void
+    private var row: NSView?
+    private var page: MacFramePage?
+    /// Raw HTML's: how tall its page draws.
+    private var sizer: HTMLCardSizer?
 
-    init(block: MacEmbedBlock, edit: @escaping () -> Void, onShow: @escaping (CGFloat) -> Void) {
+    init(block: MacEmbedBlock, edit: @escaping () -> Void, onHeight: @escaping (CGFloat) -> Void) {
         self.block = block
         self.edit = edit
-        self.onShow = onShow
+        self.onHeight = onHeight
         super.init(frame: .zero)
         if block.shown { showFrame() } else { showRow() }
         // The note turned private: the page goes at once, in a hidden tab too.
@@ -94,17 +99,18 @@ final class MacFrameCard: NSView, WKNavigationDelegate, MacKeptCard {
 
     override func layout() {
         super.layout()
-        content?.frame = bounds
+        page?.frame = sizer?.pageFrame(in: bounds) ?? bounds
+        row?.frame = bounds
     }
 
     override func removeFromSuperview() {
         super.removeFromSuperview()
-        (content as? WKWebView)?.stopLoading()
+        page?.stopLoading()
     }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        if let web = content as? MacSurfaceWebView { ink(web) }
+        if let page { ink(page) }
     }
 
     /// The iframe the card stands for; nil for raw HTML.
@@ -114,44 +120,67 @@ final class MacFrameCard: NSView, WKNavigationDelegate, MacKeptCard {
         let show: () -> Void = { [weak self] in self?.show() }
         if let iframe {
             let row = MacEmbedNotice(icon: "Globe", title: iframe.name, caption: "Embedded page. Nothing loads until you open it.", show: show, edit: edit)
-            place(NSHostingView(rootView: row.contextMenu {
+            place(row: NSHostingView(rootView: row.contextMenu {
                 Button("Open in browser") { if let url = URL(string: iframe.url) { NSWorkspace.shared.open(url) } }
             }))
         } else {
-            place(NSHostingView(rootView: MacEmbedNotice(icon: "Layers", eyebrow: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", show: show, edit: edit)))
+            place(row: NSHostingView(rootView: MacEmbedNotice(icon: "Layers", eyebrow: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", show: show, edit: edit)))
         }
     }
 
     private func show() {
+        guard !block.shown else { return }
         block.show()
         showFrame()
-        onShow(iframe?.height(in: bounds.width) ?? MacEmbedBlock.htmlFrameHeight)
+        if let iframe { onHeight(iframe.height(in: bounds.width)) }
     }
 
     private func showFrame() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.preferences.isElementFullscreenEnabled = iframe != nil
-        let web = MacSurfaceWebView(frame: bounds, configuration: config)
+        let web = MacFramePage(frame: bounds, configuration: config)
         web.navigationDelegate = self
         web.wantsLayer = true
         web.layer?.cornerRadius = MacTokens.radiusXl
         web.layer?.masksToBounds = true
         web.setAccessibilityLabel(iframe?.name ?? "HTML embed")
-        place(web)
+        page = web
+        addSubview(web, positioned: .below, relativeTo: row)
         web.takeSurface(css(.surface), under: MacTokens.ns(.surface))
         if let iframe {
+            dropRow()
             web.loadHTMLString(WebEmbedPage.frame(url: iframe.url, title: iframe.name), baseURL: WebEmbedPage.videoOrigin)
         } else {
+            sizer = HTMLCardSizer(web, viewport: { [weak self] in self?.window?.contentView?.bounds.height }) { [weak self] height, _ in self?.fitted(height) }
+            web.askWheel()
+            needsLayout = true
             web.loadHTMLString(WebEmbedPage.html(block.body, fontSize: MacMarkdownStyler.bodySize, text: css(.text)), baseURL: nil)
         }
     }
 
-    private func place(_ view: NSView) {
-        content?.removeFromSuperview()
+    private func fitted(_ height: CGFloat) {
+        dropRow()
+        page?.showPage()
+        needsLayout = true
+        guard let note = superview as? MacNoteTextView else { return onHeight(height) }
+        note.keepingPlace(under: frame) { onHeight(height) }
+    }
+
+    private func dropRow() {
+        row?.removeFromSuperview()
+        row = nil
+    }
+
+    private func place(row view: NSView) {
+        sizer = nil
+        page?.stopLoading()
+        page?.removeFromSuperview()
+        page = nil
+        dropRow()
         view.frame = bounds
         addSubview(view)
-        content = view
+        row = view
     }
 
     /// The theme's ink in place: a reload would lose what the widget holds.
@@ -160,11 +189,14 @@ final class MacFrameCard: NSView, WKNavigationDelegate, MacKeptCard {
         web.takeSurface(css(.surface), under: MacTokens.ns(.surface))
     }
 
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { (webView as? MacSurfaceWebView)?.showPage() }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // Raw HTML's shows once it is measured.
+        if sizer == nil { page?.showPage() }
+    }
 
     /// The theme may have changed (or the card joined its window) while it loaded.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if let web = webView as? MacSurfaceWebView { ink(web) }
+        if let page { ink(page) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -175,4 +207,78 @@ final class MacFrameCard: NSView, WKNavigationDelegate, MacKeptCard {
             decisionHandler(.allow)
         }
     }
+}
+
+/// The page of a shown embed. A web view takes every scroll over it, with
+/// nothing to scroll too: the note stood still under the pointer. Raw HTML
+/// is asked at the start of each scroll, and one nothing in it takes goes to
+/// the note, from its first event.
+final class MacFramePage: MacSurfaceWebView, WKScriptMessageHandler {
+    private static let handler = "wheel"
+    /// An answer comes within a frame or two; none comes from a page framed in the markup.
+    private static let patience: TimeInterval = 0.2
+    private enum Wheel { case page, note, asked([NSEvent]) }
+    private var wheel = Wheel.page
+    /// The page answers (raw HTML; an iframe's can't).
+    private var isAsked = false
+
+    /// Before the page loads: from then on it says who takes a scroll.
+    func askWheel() {
+        isAsked = true
+        let page = configuration.userContentController
+        page.add(WebEmbedPage.WeakMessages(self), contentWorld: .defaultClient, name: Self.handler)
+        page.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard isAsked else { return super.scrollWheel(with: event) }
+        let isStep = event.phase.isEmpty && event.momentumPhase.isEmpty // a mouse's wheel has no gesture
+        if event.phase.contains(.mayBegin) || event.phase.contains(.began) {
+            wheel = .asked([])
+        } else if isStep {
+            if case .asked = wheel {} else { wheel = .asked([]) }
+        }
+        switch wheel {
+        case .page: super.scrollWheel(with: event)
+        case .note: nextResponder?.scrollWheel(with: event)
+        case .asked(let events):
+            wheel = .asked(events.filter { event.timestamp - $0.timestamp < Self.patience } + [event])
+            super.scrollWheel(with: event)
+        }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let taken = message.body as? Bool, case .asked(let events) = wheel else { return }
+        wheel = taken ? .page : .note
+        if !taken { events.forEach { nextResponder?.scrollWheel(with: $0) } }
+    }
+
+    /// Says of each wheel whether something in the page takes it.
+    private static let script = """
+        (function () {
+          // Whether something under the pointer scrolls the wheel's way, or stands at that end.
+          function scroller(event) {
+            var sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY), by = sideways ? event.deltaX : event.deltaY, atEnd = false;
+            for (var at = event.target; at instanceof Element; at = at.parentElement) {
+              var style = getComputedStyle(at), flow = sideways ? style.overflowX : style.overflowY;
+              if (at === document.scrollingElement ? flow === 'hidden' : flow !== 'auto' && flow !== 'scroll') continue;
+              var from = sideways ? at.scrollLeft : at.scrollTop;
+              var room = sideways ? at.scrollWidth - at.clientWidth : at.scrollHeight - at.clientHeight;
+              if (by > 0 ? from < room - 1 : from > 0) return 'moves';
+              atEnd = atEnd || room > 1;
+            }
+            return atEnd ? 'atEnd' : 'none';
+          }
+          var scrolls = 0;
+          addEventListener('scroll', function () { scrolls++; }, { capture: true, passive: true });
+          addEventListener('wheel', function (event) {
+            var found = scroller(event), before = scrolls;
+            // Once the page's own listeners have run; at an end, once this very
+            // wheel may have brought it there, as pages scroll before they tell.
+            setTimeout(function () {
+              webkit.messageHandlers.\(handler).postMessage(found === 'moves' || event.defaultPrevented || scrolls > before);
+            }, found === 'atEnd' ? 40 : 0);
+          }, { capture: true, passive: true });
+        })();
+        """
 }

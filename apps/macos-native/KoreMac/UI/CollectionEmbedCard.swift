@@ -78,8 +78,6 @@ final class MacEmbedBlock: NSObject {
 
     /// An embed's row (a lock, or HTML or an iframe before Show): Tauri's size-8 tile in py-2.5.
     static let noticeHeight: CGFloat = 52
-    /// An HTML embed once shown (Tauri's frame, h-96).
-    static let htmlFrameHeight: CGFloat = 384
 
     /// The room a table card with `rows` rows takes.
     static func height(rows: Int) -> CGFloat {

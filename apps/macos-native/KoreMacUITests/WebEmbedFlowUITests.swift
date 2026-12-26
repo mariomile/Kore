@@ -21,15 +21,75 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         let rowTop = show.frame.midY - 26 // the row is 52 high, Show centred in it
         show.click()
         XCTAssertTrue(frames.firstMatch.waitForExistence(timeout: 20), "Show loads the frame")
-        let tall = expectation(for: NSPredicate { _, _ in frames.firstMatch.frame.height > 300 }, evaluatedWith: frames.firstMatch)
-        wait(for: [tall], timeout: 20)
         XCTAssertTrue(app.staticTexts["Hello widget"].waitForExistence(timeout: 20), "the markup is drawn")
         sleep(1)
+        let last = app.staticTexts["Raw HTML in a frame."].firstMatch.frame
+        XCTAssertEqual(frames.firstMatch.frame.maxY - last.maxY, 32, accuracy: 10, "the card ends with its content: no empty room under it")
         shot(app, "web-embed-shown")
         XCTAssertEqual(frames.firstMatch.frame.minY, rowTop, accuracy: 4, "the frame opens where its row was, never over the lines above")
         screenShot("web-embed-shown-screen")
         XCTAssertGreaterThan(inks(in: app.staticTexts["Hello widget"].firstMatch), 50, "the markup is painted, not only read out")
         XCTAssertTrue((app.textViews.firstMatch.value as? String ?? "").contains("```embed\nhttps://example.com"), "the fences are the note's own text")
+    }
+
+    /// The card follows its content, up to two thirds of the window, and a
+    /// scroll the page has no use for moves the note.
+    func testAnHTMLCardIsAsTallAsItsContent() {
+        // CI seeds "HTML height flow": a widget whose part opens past the window, with lines under it.
+        let app = launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
+        quickOpen(app, "HTML height flow")
+        let show = app.buttons["Show"].firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 20), "the fence is a row with Show")
+        show.click()
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'HTML embed'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20), "Show loads the frame")
+        func becomes(_ what: String, _ done: @escaping () -> Bool) {
+            wait(for: [expectation(for: NSPredicate { _, _ in done() }, evaluatedWith: nil)], timeout: 10)
+            XCTAssertTrue(done(), "\(what), got \(card.frame)")
+        }
+        becomes("closed, 60 pt") { abs(card.frame.height - 60) < 2 }
+        shot(app, "html-height-closed")
+
+        // The pointer rests on a card with nothing to scroll: the note moves.
+        let top = card.frame.minY
+        for sign in [CGFloat(-1), 1] where abs(card.frame.minY - top) < 5 {
+            card.scroll(byDeltaX: 0, deltaY: sign * 60)
+            sleep(1)
+        }
+        XCTAssertGreaterThan(abs(card.frame.minY - top), 5, "the note scrolls under the pointer")
+
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 40, dy: 20)).click()
+        let most = app.windows.firstMatch.frame.height * 2 / 3
+        becomes("open, two thirds of the window") { abs(card.frame.height - most) < 30 }
+        shot(app, "html-height-open")
+    }
+
+    /// A card out of sight above gets shorter: what is being read stays.
+    func testTheTextUnderAnHTMLCardStaysWhereItIsRead() {
+        // CI seeds "HTML place flow": a widget 300 tall that is 100 tall 20 s later, lines, then another one.
+        let app = launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
+        quickOpen(app, "HTML place flow")
+        let shows = app.buttons.matching(NSPredicate(format: "label == 'Show'"))
+        XCTAssertTrue(shows.firstMatch.waitForExistence(timeout: 20), "the first widget's row")
+        shows.firstMatch.click()
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'HTML embed'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20), "Show loads the frame")
+        wait(for: [expectation(for: NSPredicate { _, _ in abs(card.frame.height - 300) < 2 }, evaluatedWith: nil)], timeout: 10)
+
+        // The second widget's row is what is read, the first one above the window.
+        let row = shows.firstMatch, page = app.textViews.firstMatch, window = app.windows.firstMatch.frame
+        for sign in [CGFloat(-1), 1] {
+            for _ in 0..<6 where card.frame.maxY > window.minY { page.scroll(byDeltaX: 0, deltaY: sign * 150); usleep(300_000) }
+        }
+        sleep(1)
+        XCTAssertLessThan(card.frame.maxY, window.minY, "the card is out of sight")
+        XCTAssertTrue(window.contains(row.frame), "the other row is in it")
+        XCTAssertEqual(card.frame.height, 300, accuracy: 2, "not shorter yet")
+        let read = row.frame.minY
+        wait(for: [expectation(for: NSPredicate { _, _ in abs(card.frame.height - 100) < 2 }, evaluatedWith: nil)], timeout: 30)
+        XCTAssertEqual(row.frame.minY, read, accuracy: 2, "the row didn't move")
     }
 
     /// An iframe pasted in a note (Tauri's iframe-card-plugin.ts).

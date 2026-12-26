@@ -79,6 +79,16 @@ extension MacNoteTextView {
         scroll.reflectScrolledClipView(clip)
     }
 
+    /// Runs `change`, a new height for the card at `frame`: when the card is
+    /// above the window's top, the line being read stays where it is. A card
+    /// in sight is what is being used: its own top stays.
+    func keepingPlace(under frame: NSRect, _ change: () -> Void) {
+        let isAbove = enclosingScrollView.map { frame.maxY <= $0.contentView.bounds.minY } ?? false
+        heldPlace = isAbove ? heldPlace ?? readingPlace : nil
+        change()
+        keepPlace()
+    }
+
     /// How far the held line stands from its place.
     private func distance(from place: ReadingPlace) -> CGFloat? {
         guard let clip = enclosingScrollView?.contentView, let layout = textLayoutManager,

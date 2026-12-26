@@ -2005,9 +2005,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         case .embed(.html(let html)):
             let key = "h:\(html.hashValue)" + twin
             if first {
+                let row = EmbedBlock(.placeholder(icon: "Layers", title: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", tap: .show(key)), width: contentWidth)
+                // Shown, the row stays until its page is measured.
+                let height = embeds.height(key)
                 block = embeds.isShown(key)
-                    ? EmbedBlock(.web(WebSpec(key: key, source: .html(html), height: 384)), width: contentWidth)
-                    : EmbedBlock(.placeholder(icon: "Layers", title: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", tap: .show(key)), width: contentWidth)
+                    ? EmbedBlock(.web(WebSpec(key: key, source: .html(html), height: height ?? row.size.height)), width: contentWidth, waiting: height == nil ? row : nil)
+                    : row
             }
         }
         if caretInside {

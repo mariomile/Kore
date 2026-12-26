@@ -89,7 +89,7 @@ enum WebEmbedPage {
         <!doctype html><html style="\(inkVariable): \(text);"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>
-        :root { color-scheme: light dark; }
+        :root { color-scheme: light dark; overscroll-behavior: none; }
         body { margin: 0; font: \(fontSize)px -apple-system, system-ui, sans-serif; color: var(\(inkVariable)); background: transparent; }
         iframe { border: 0; max-width: 100%; }
         </style></head><body>\(markup)</body></html>

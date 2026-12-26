@@ -1079,6 +1079,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         attributes.merge(Self.hidden) { _, hidden in hidden }
         attributes[.macChip] = nil
         attributes[.macTask] = nil
+        attributes[.macHiddenMark] = nil
+        attributes[.macMarkPair] = nil
         s.setAttributes(attributes, range: NSRange(location: line.location, length: lead))
     }
 
@@ -1530,9 +1532,17 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let string = text as String
         var taken: [NSRange] = []
         func free(_ r: NSRange) -> Bool { !taken.contains { NSIntersectionRange($0, r).length > 0 } }
-        func hide(_ r: NSRange) {
-            guard r.length > 0 else { return }
-            if active { s.addAttributes(muted, range: r) } else { s.addAttributes(Self.hidden, range: r) }
+        /// Hides the marks around the words in `r`: its first `open` characters and its last `close`.
+        func hide(_ r: NSRange, open: Int, close: Int) {
+            for (mark, closes) in [(NSRange(location: r.location, length: open), false), (NSRange(location: NSMaxRange(r) - close, length: close), true)] {
+                if active {
+                    s.addAttributes(muted, range: mark)
+                    continue
+                }
+                s.addAttributes(Self.hidden, range: mark)
+                s.addAttribute(.macHiddenMark, value: true, range: mark)
+                s.addAttribute(.macMarkPair, value: MarkPair(length: mark.length, whole: r.length, closes: closes), range: NSRange(location: mark.location, length: 1))
+            }
         }
         // A chip's side padding: kern on the character before it and on its
         // last character, so the drawn pill never touches its neighbours.
@@ -1556,11 +1566,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // The marks around bold, struck or highlighted words. `paint` gets
         // each run of `r` that shows, with its font.
         func wrap(_ r: NSRange, mark: Int, _ paint: (NSRange, NSFont) -> Void) {
-            let ends = [NSRange(location: r.location, length: mark), NSRange(location: NSMaxRange(r) - mark, length: mark)]
             s.enumerateAttribute(.font, in: r) { value, run, _ in
                 if let font = value as? NSFont, font.pointSize > 1 { paint(run, font) }
             }
-            ends.forEach(hide)
+            hide(r, open: mark, close: mark)
         }
         // Comments are out of sight, as Obsidian keeps them; the caret's line shows them muted.
         if marks != .show {
@@ -1590,14 +1599,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     guard free(r) else { continue }
                     taken.append(r)
                     s.addAttributes([.font: MacTokens.mono(base.pointSize * 0.875), .backgroundColor: MacTokens.chipNS, .foregroundColor: MacTokens.ns(.text)], range: r)
-                    hide(NSRange(location: r.location, length: 1)); hide(NSRange(location: NSMaxRange(r) - 1, length: 1))
+                    hide(r, open: 1, close: 1)
                 case .footnote:
                     // `[^1]`: a small raised number; its words show on hover (`MacNoteTextView.Hover`).
                     guard free(r), marks != .show else { continue }
                     taken.append(r)
                     let id = m.range(at: 1)
-                    hide(NSRange(location: r.location, length: id.location - r.location))
-                    hide(NSRange(location: NSMaxRange(id), length: NSMaxRange(r) - NSMaxRange(id)))
+                    hide(r, open: id.location - r.location, close: NSMaxRange(r) - NSMaxRange(id))
                     if !active { footnoteNumber(s, id, base: base) }
                     s.addAttribute(.macFootnote, value: text.substring(with: id), range: r)
                 case .wiki:
@@ -1609,8 +1617,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     // In a table's cell the pipe before the alias is escaped: `[[target\|alias]]`.
                     if pipe.location != NSNotFound, target.hasSuffix("\\") { target.removeLast() }
                     let shown = pipe.location == NSNotFound ? inner : NSRange(location: inner.location + pipe.location + 1, length: inner.length - pipe.location - 1)
-                    hide(NSRange(location: r.location, length: shown.location - r.location))
-                    hide(NSRange(location: NSMaxRange(shown), length: NSMaxRange(r) - NSMaxRange(shown)))
+                    // A link that shows no name would be out of sight and yet in the file.
+                    guard shown.length > 0 else { continue }
+                    hide(r, open: shown.location - r.location, close: NSMaxRange(r) - NSMaxRange(shown))
+                    // An embed is one block, with its own steps (`ImageAtoms`).
+                    if text.character(at: r.location) == 33 {
+                        s.removeAttribute(.macHiddenMark, range: r)
+                        s.removeAttribute(.macMarkPair, range: r)
+                    }
                     if !active, pipe.location == NSNotFound, let day = Self.isoDay(target) {
                         // A linked day reads as Tauri's date chip, `Sun, Dec 13`.
                         dayChip(s, shown, label: Self.chipLabel(day), target: target, base: base)
@@ -1628,8 +1642,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .cursor: NSCursor.pointingHand], range: label)
                     underline(s, label)
                     if href.hasPrefix("http") { s.addAttribute(.macURL, value: href, range: label) } else { s.addAttribute(.macLink, value: href.removingPercentEncoding ?? href, range: label) }
-                    hide(NSRange(location: r.location, length: 1))
-                    hide(NSRange(location: NSMaxRange(label), length: NSMaxRange(r) - NSMaxRange(label)))
+                    hide(r, open: 1, close: NSMaxRange(r) - NSMaxRange(label))
                     mention(s, text, link: r, label: label, href: href, active: active, base: base)
                 case .bold, .italic:
                     let bold = MacAppearance.noteFont(base.pointSize, .semibold)
@@ -1982,6 +1995,10 @@ extension NSAttributedString.Key {
     static let macTask = NSAttributedString.Key("app.kore.mac.task")
     /// A footnote reference's id: its words show on hover.
     static let macFootnote = NSAttributedString.Key("app.kore.mac.footnote")
+    /// Marks out of sight among a line's words (`**`, `[[`, a link's address): the caret has one place around a run of them (`HiddenMarks`).
+    static let macHiddenMark = NSAttributedString.Key("app.kore.mac.hiddenMark")
+    /// On the first character of each hidden mark: the mark it goes with (`MarkPair`).
+    static let macMarkPair = NSAttributedString.Key("app.kore.mac.markPair")
 }
 
 /// The pill drawn behind a tag or a date (Tauri's tag and date chips).

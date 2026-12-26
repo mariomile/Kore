@@ -131,14 +131,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         .kern: 0,
     ]
 
+    private var hiddenMarks = HiddenMarks()
+
     /// A list line's own marker (`- `, `- [ ] `), invisible and taking no
     /// room, but in the body font: an empty item keeps a body-text line, so
     /// its caret is text height and its dot sits on the text's centre.
     /// The nesting indent before it is put away with `hideLead`, which gives
     /// a tab its stop: it has no width of its own to cancel.
     private func collapseMarker(_ s: NSMutableAttributedString, _ range: NSRange) {
-        s.addAttributes([.font: body, .foregroundColor: UIColor.clear], range: range)
-        s.closeRoom(of: range, hidden: hidden) { NSString(characters: [$0], length: 1).size(withAttributes: [.font: body]).width }
+        hiddenMarks.hide(range, of: s, in: body, hidden: hidden)
     }
 
     /// Tauri's iPhone prose (index.css): a 1.5 line, 0.4em between blocks,

@@ -185,22 +185,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private var muted: [NSAttributedString.Key: Any] { [.foregroundColor: MacTokens.ns(.textMuted)] }
 
-    /// A marker character's width in each font it stands in, measured once.
-    private var markWidths: [NSFont: [unichar: CGFloat]] = [:]
+    private var hiddenMarks = HiddenMarks()
 
     /// A marker that takes no room but keeps the height of a line in `font`
     /// (the body's), so the caret of a line with no words yet is text height.
     private func collapse(_ s: NSTextStorage, _ range: NSRange, in font: NSFont? = nil) {
-        let font = font ?? body
-        s.addAttributes([.font: font, .foregroundColor: NSColor.clear], range: range)
-        s.closeRoom(of: range, hidden: Self.hidden) { markWidth($0, in: font) }
-    }
-
-    private func markWidth(_ character: unichar, in font: NSFont) -> CGFloat {
-        if let known = markWidths[font]?[character] { return known }
-        let width = (NSString(characters: [character], length: 1)).size(withAttributes: [.font: font]).width
-        markWidths[font, default: [:]][character] = width
-        return width
+        hiddenMarks.hide(range, of: s, in: font ?? body, hidden: Self.hidden)
     }
 
     private func shownWidth(_ mark: String) -> CGFloat {

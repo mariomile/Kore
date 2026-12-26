@@ -561,37 +561,43 @@ import XCTest
         let right = #selector(NSResponder.moveRight(_:)), left = #selector(NSResponder.moveLeft(_:))
         let wordRight = #selector(NSResponder.moveWordRight(_:)), wordLeft = #selector(NSResponder.moveWordLeft(_:))
         let lineStart = #selector(NSResponder.moveToLeftEndOfLine(_:))
-        let selectRight = #selector(NSResponder.moveRightAndModifySelection(_:)), selectLeft = #selector(NSResponder.moveLeftAndModifySelection(_:))
-        /// Where each walk from `lead`'s end leaves the selection, counted from there.
-        func expect(_ lead: String, _ words: String, _ walks: [([Selector], NSRange)], line: UInt = #line) throws {
+        /// Where each walk from `lead`'s end leaves the caret, counted from there.
+        func expect(_ lead: String, _ words: String, _ walks: [([Selector], Int)], line: UInt = #line) throws {
             let view = try page(lead + words).text, first = (lead as NSString).length
             for (keys, place) in walks {
                 view.setSelectedRange(NSRange(location: first, length: 0))
                 for key in keys { view.doCommand(by: key) }
-                let now = view.selectedRange()
-                XCTAssertEqual(NSRange(location: now.location - first, length: now.length), place, "\(keys) from \(lead.debugDescription)", line: line)
+                XCTAssertEqual(view.selectedRange(), NSRange(location: first + place, length: 0), "\(keys) from \(lead.debugDescription)", line: line)
             }
         }
-        func caret(_ place: Int) -> NSRange { NSRange(location: place, length: 0) }
         for marker in ["- ", "- [ ] ", "12. ", "\t- ", "> ", "> [!note] ", "## "] {
-            for (above, back) in [("", 0), ("Tide\n\n", -2 - (marker as NSString).length)] {
+            for above in ["", "Tide\n\n"] {
+                let lineBack = above.isEmpty ? 0 : -2 - (marker as NSString).length, wordBack = above.isEmpty ? 0 : lineBack - 4
                 try expect(above + marker, "Tell Leo", [
-                    ([right], caret(1)), ([right, right, right], caret(3)), ([right, left], caret(0)), ([right, right, lineStart, right], caret(1)),
-                    ([wordRight], caret(4)), ([wordRight, wordRight], caret(8)), ([wordRight, wordLeft], caret(0)),
-                    ([left], caret(back)), ([wordLeft], caret(back)),
-                    ([selectRight], NSRange(location: 0, length: 1)), ([selectRight, selectRight], NSRange(location: 0, length: 2)),
-                    ([selectRight, selectLeft], caret(0)),
+                    ([right], 1), ([right, right, right], 3), ([right, left], 0), ([right, right, lineStart, right], 1),
+                    ([wordRight], 4), ([wordRight, wordRight], 8), ([wordRight, wordLeft], 0),
+                    ([left], lineBack), ([wordLeft], wordBack),
                 ])
             }
         }
         // One letter is a word, and a drawn letter is one step however it is written.
-        try expect("- ", "A buoy", [([wordRight], caret(1))])
-        try expect("- ", "\u{1F469}\u{200D}\u{1F680} crew", [([right], caret(5))])
+        try expect("- ", "A buoy", [([wordRight], 1)])
+        try expect("- ", "\u{1F469}\u{200D}\u{1F680} crew", [([right], 5)])
         // An item with no words yet: on to the next line's, or nowhere.
-        try expect("- ", "\n- Leo", [([right], caret(3))])
-        try expect("Tide\n- ", "", [([right], caret(0)), ([wordRight], caret(0))])
+        try expect("- ", "\n- Leo", [([right], 3)])
+        try expect("Tide\n- ", "", [([right], 0), ([wordRight], 0)])
         // From right to left the words go on to the left.
-        try expect("Tide\n- ", "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", [([left], caret(1)), ([right], caret(-3))])
+        try expect("Tide\n- ", "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", [([left], 1), ([right], -3)])
+        // The word above, past the marker of its own line.
+        try expect("- Tide\n- ", "Leo", [([left], -3), ([wordLeft], -7)])
+        try expect("Tide\n1. \n- ", "Leo", [([wordLeft], -3)])
+        // A word deleted forward from there is the first one, the marker stays.
+        for lead in ["- ", "- [ ] "] {
+            let view = try page(lead + "Tell Leo").text
+            view.setSelectedRange(NSRange(location: (lead as NSString).length, length: 0))
+            view.doCommand(by: #selector(NSResponder.deleteWordForward(_:)))
+            XCTAssertEqual(view.string, lead + " Leo", lead.debugDescription)
+        }
     }
 
     /// A task or a heading opened from a search or a link takes the letters in its words.

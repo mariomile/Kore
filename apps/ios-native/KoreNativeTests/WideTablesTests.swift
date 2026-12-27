@@ -96,13 +96,28 @@ final class WideTablesTests: XCTestCase {
         XCTAssertEqual(scroll.offset, 0, accuracy: 1)
     }
 
-    func testTheRowsUnderTheCaretsRowStay() throws {
-        let before = try XCTUnwrap(rect("Under it")).minY
+    /// The caret's row shows its Markdown across the page. With the room of
+    /// its cells for it nothing moves; a row with less opens, and all is back
+    /// in place once the caret is out.
+    func testOnlyARowWithNoRoomForItsMarkdownMovesTheOnesUnderIt() throws {
+        let over = try XCTUnwrap(rect("Over it")), before = try XCTUnwrap(rect("Under it")).minY
         for words in ["December", "b1m0", "b4m11"] {
             h.caret(place(words))
-            XCTAssertEqual(try XCTUnwrap(rect("Under it")).minY, before, accuracy: 0.05, "\(words): the caret came")
+            XCTAssertEqual(try XCTUnwrap(rect("Over it")), over, words)
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(rect("Under it")).minY, before - 0.05, "\(words): never less room")
             h.caret((h.text as NSString).length)
             XCTAssertEqual(try XCTUnwrap(rect("Under it")).minY, before, accuracy: 0.05, "\(words): the caret went")
+        }
+        h.tearDown()
+        let sentence = "for a plain sentence that goes on for much longer than a phone is wide, so it wraps over many lines"
+        let text = "Over it\n\n| Plant | Flowers | Watering | Fertilizer | Notes |\n|---|---|---|---|---|\n| rhododendron | springtime | generously | occasionally | \(sentence) |\n\nUnder it"
+        h = EditorHarness(raw: text, selection: NSRange(location: (text as NSString).length, length: 0))
+        h.view.layoutIfNeeded()
+        XCTAssertNotNil(try row("rhododendron").scroll)
+        let under = try XCTUnwrap(rect("Under it")).minY
+        for words in ["rhododendron", "occasionally", "so it wraps"] {
+            h.caret(place(words))
+            XCTAssertEqual(try XCTUnwrap(rect("Under it")).minY, under, accuracy: 0.05, "\(words): it has the room")
         }
     }
 

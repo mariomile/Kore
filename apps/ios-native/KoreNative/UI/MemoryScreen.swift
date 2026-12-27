@@ -1,14 +1,10 @@
 import SwiftUI
 
+/// Closes the Settings sheet, for a row that opens something in the app behind
+/// it. Nil on a page that is not in it, the ones Settings pushes on a tab's
+/// stack included: `OpenNoteAction.onTab` tells those.
 extension EnvironmentValues {
-    /// Closes Settings, for a row that opens something in the app behind it.
-    /// Nil says nothing about where a page is: it does not reach the pages
-    /// pushed further down Settings on the Daily stack.
     @Entry var closeSettings: (() -> Void)? = nil
-
-    /// A Memory page that is a route of a tab's stack, not a page of Settings:
-    /// what it opens goes over it, as another route.
-    @Entry var memoryOnTab = false
 }
 
 /// Memory (mobile/screens/memory.tsx), pushed from Notes or from Settings, Agents:
@@ -46,7 +42,6 @@ struct MemoryScreen: View {
         }
         .background(Color(token: Tokens.surfaceApp))
         .koreCollectionTitle("Memory", withBack: withBack)
-        .environment(\.memoryOnTab, withBack)
         .task(id: store.revision) { await load() }
     }
 
@@ -111,20 +106,19 @@ private struct FileButton<Label: View>: View {
     /// A row in a card: its content on the 32 column and the row press.
     var inCard = false
     @ViewBuilder let label: () -> Label
-    @Environment(\.memoryOnTab) private var onTab
     @Environment(\.closeSettings) private var closeSettings
     @Environment(\.openNote) private var openNote
     @Environment(VaultStore.self) private var store
 
     var body: some View {
         Button {
-            if onTab {
-                // Over Memory, so Back returns to it.
+            // Over Memory when it is a page of a tab, so Back returns to it.
+            guard !openNote.onTab else {
                 if let note = store.note(at: path) ?? store.vault.summary(of: path) { openNote(note) }
-            } else {
-                IntentInbox.shared.openPath = path
-                closeSettings?()
+                return
             }
+            IntentInbox.shared.openPath = path
+            closeSettings?()
         } label: { label().padding(.horizontal, inCard ? Tokens.rowPadding : 0).contentShape(Rectangle()) }
             .buttonStyle(KorePressStyle())
             .accessibilityHint("Opens the note")
@@ -253,7 +247,6 @@ private struct NoteName: View {
 
 private struct SessionList: View {
     let episodes: [MemoryEpisodeEntry]
-    @Environment(\.memoryOnTab) private var onTab
     @Environment(\.openNote) private var openNote
 
     /// Grouped by day, newest first, each with its agent's logo.
@@ -275,7 +268,7 @@ private struct SessionList: View {
                         title: entry.title, subtitle: MemoryWords.row(entry.episode), accessory: .chevron
                     )
                     // A tab's stack holds routes, so a file opened from the session goes over it.
-                    if onTab {
+                    if openNote.onTab {
                         KoreButtonRow(row: row) { openNote.route(.memorySession(entry)) }
                     } else {
                         KoreLinkRow(row: row) { SessionDetail(entry: entry) }
@@ -340,7 +333,6 @@ struct SessionDetail: View {
         }
         .background(Color(token: Tokens.surfaceApp))
         .koreCollectionTitle("Session", withBack: withBack)
-        .environment(\.memoryOnTab, withBack)
     }
 
     private func section<Content: View>(_ title: String, spacing: CGFloat, @ViewBuilder _ content: () -> Content) -> some View {

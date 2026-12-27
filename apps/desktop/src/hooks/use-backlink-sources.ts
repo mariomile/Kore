@@ -21,8 +21,6 @@ export interface BacklinkSources {
   groups: BacklinkSource[]
   /** Indexed inbound links before equal block contexts collapse for display. */
   count: number
-  /** True while the first load is in flight (`groups` is empty then). */
-  isLoading: boolean
   /**
    * True when the index query failed. This is the only backlinks source, so a
    * failure means the index is broken, not that the note is unlinked — render
@@ -85,7 +83,6 @@ export function useBacklinkSources(path: string): BacklinkSources {
     data,
     fetchNextPage,
     hasNextPage,
-    isPending,
     isError: queryIsError,
     isFetchingNextPage,
     isFetchNextPageError,
@@ -116,7 +113,6 @@ export function useBacklinkSources(path: string): BacklinkSources {
   return {
     groups,
     count: data?.pages[0]?.indexedLinkCount ?? 0,
-    isLoading: isPending,
     isError: queryIsError && data === undefined,
     hasNextPage,
     isFetchingNextPage,

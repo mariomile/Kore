@@ -14,7 +14,7 @@ import { gitAgentWrites, gitAgentWritesClear, gitCommitPaths, type AgentWrite } 
 /** Trailer naming the agent on its commits (`TRAILER` in `kore-note-policy`'s `agent_identity.rs`). */
 export const AGENT_TRAILER = 'Kore-Agent'
 
-/** Trailer with the reason the agent gave (`WHY_TRAILER` there). */
+/** Trailer with the reason the agent gave for a write. */
 export const WHY_TRAILER = 'Kore-Why'
 
 /** One agent's distinct paths written for one reason (or none). */

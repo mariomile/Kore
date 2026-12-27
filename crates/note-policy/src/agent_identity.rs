@@ -9,9 +9,6 @@ use serde::{Deserialize, Serialize};
 /// Trailer naming the agent on its commits, read by the app's activity log.
 pub const TRAILER: &str = "Kore-Agent";
 
-/// Trailer carrying the reason the agent gave for a write, when it gave one.
-pub const WHY_TRAILER: &str = "Kore-Why";
-
 /// Domain of the address an agent's commits carry.
 const EMAIL_DOMAIN: &str = "agents.kore";
 

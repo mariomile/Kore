@@ -264,25 +264,6 @@ export interface ParsedTask extends TaskMarker {
   tags: readonly string[]
 }
 
-/** Version of the extraction contract; bump on breaking shape changes.
- * 1 — Plan 03 baseline · 2 — `tasks: ParsedTask[]` (with `dueDate`) added (Plan 18) ·
- * 3 — tasks limited to round Meowdown `+ [ ]` / `+ [x]` syntax; square checklist
- * checkboxes are excluded.
- * 4 — task rows carry parent outline/list breadcrumbs.
- * 5 — `wikiLinks` includes frontmatter `[[…]]` occurrences (TDR 0005
- * relations), with file-absolute spans like every body link.
- * 6 — `tasks[].dueTime` from `@HH:MM` after the due-date link.
- * 7 — `tags` also carries the frontmatter `tags:` names, ahead of body
- * hashtags (TDR 0005 amendment).
- * 8 — `previewText`: the plain text without code, comments, and Obsidian
- * plugin syntax, for list-row previews.
- * 9 — `tasks[].section`: the nearest top-level heading above the task.
- * 10 — `memberTags`: the tags that make the note a member (frontmatter
- * `tags:` and a tag-only first or last paragraph), apart from mentions.
- * 11 — `tasks[].tags`: the tags on a task's own marker line.
- * 12 — `wikiLinks[].relation`: the frontmatter key a header link belongs to. */
-export const PARSED_NOTE_VERSION = 12
-
 /** The full parse of one note — the stable contract downstream plans depend on. */
 export interface ParsedNote {
   /** Graph-relative path; the note's identity in the first wave. */

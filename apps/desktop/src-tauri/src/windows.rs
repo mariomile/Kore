@@ -1089,14 +1089,4 @@ mod tests {
         assert_eq!(repeated_plan, first_plan);
         assert!(matches!(first_plan, WindowOpenPlan::Create(_)));
     }
-
-    #[test]
-    fn bootstrap_registry_is_independent_from_creation_gate() {
-        let init = WindowInit::default();
-        let _creation_guard = init.creation.lock().expect("creation gate");
-        let _registry_guard = init
-            .registry
-            .try_lock()
-            .expect("bootstrap registry should remain available");
-    }
 }

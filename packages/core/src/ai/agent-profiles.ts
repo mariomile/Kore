@@ -11,13 +11,7 @@ import {
   type VaultSkill,
   type VaultSkillsLayout,
 } from './vault-skills'
-import {
-  newAgentMemorySeed,
-  newAgentSoulSeed,
-  newSharedFactsSeed,
-  newSharedLogSeed,
-  newUserMemorySeed,
-} from './agent-profile-seeds'
+import { newAgentMemorySeed, newAgentSoulSeed, newUserMemorySeed } from './agent-profile-seeds'
 
 export * from './agent-profile-seeds'
 export * from './vault-skills'
@@ -299,7 +293,7 @@ export interface AgentPromptContext {
    * The vault keeps memory with its cyber-brain kit (Plan 35): Kore's own
    * `agents/` memory is off, skills come from the kit, and memory is
    * written only through the kit's tools. `tools` says whether this run
-   * carries them (the chat attaches `kore mcp` for an agent CLI).
+   * carries them.
    */
   memoryKit?: MemoryKitContext | null
 }
@@ -542,12 +536,6 @@ export async function createAgentProfile(options: {
 /** Seed the shared user profile if it does not exist yet. */
 export async function ensureUserMemoryNote(generation: number): Promise<void> {
   await createNoteIfAbsent(AGENT_USER_MEMORY_PATH, newUserMemorySeed(), generation)
-}
-
-/** Seed the shared memory space (facts + journal) if missing. */
-export async function ensureSharedMemoryNotes(generation: number): Promise<void> {
-  await createNoteIfAbsent(AGENT_SHARED_FACTS_PATH, newSharedFactsSeed(), generation)
-  await createNoteIfAbsent(AGENT_SHARED_LOG_PATH, newSharedLogSeed(), generation)
 }
 
 /**

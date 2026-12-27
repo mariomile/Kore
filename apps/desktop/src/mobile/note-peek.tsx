@@ -135,11 +135,11 @@ export function NotePeek({ target, onOpen, onDismissed, onDeleted }: NotePeekPro
                 <h2 className="line-clamp-2 text-lg font-semibold leading-snug text-text [overflow-wrap:anywhere]">
                   {title}
                 </h2>
-                {snippet === '' && row.propertyLine === undefined ? null : (
+                {snippet === '' ? null : (
                   <NoteCardPreview
                     path={row.path}
                     mtime={row.mtime}
-                    snippet={row.propertyLine ?? snippet}
+                    snippet={snippet}
                     resolveImageUrl={resolveImageUrl}
                     className="max-h-[40dvh]"
                   />

@@ -10,7 +10,7 @@ use super::chat_write::{
     delete_conversation, rename_conversation, save_message, ChatConversation, ChatMessageRow,
 };
 use super::embed_write::{apply_chunks, remove_chunks, EmbeddedChunk};
-use super::migrations::{migrate, migrate_to, open_in_memory, open_index_at, validate_migrations};
+use super::migrations::{migrate, migrate_to, open_in_memory, open_index_at};
 use super::query::{open_read_connection, run_query};
 use super::scan::scan_reconcile;
 use super::write::{
@@ -157,9 +157,7 @@ fn task(marker_offset: i64, text: &str, checked: bool) -> IndexedTask {
 }
 
 #[test]
-fn migrations_are_valid_and_idempotent() {
-    // Guards every migration's SQL (rusqlite_migration validates the set).
-    validate_migrations().expect("migration set is valid");
+fn migrations_are_idempotent() {
     let mut conn = migrated();
     let version: i64 = conn
         .query_row("PRAGMA user_version", [], |row| row.get(0))

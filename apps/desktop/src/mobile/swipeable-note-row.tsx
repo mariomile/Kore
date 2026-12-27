@@ -12,7 +12,7 @@ import { useSettings } from '@/providers/settings-provider'
  * virtualizer's size estimate, since most rows carry a preview. */
 export const NOTE_ROW_HEIGHT = 64
 
-/** A row with nothing under its title (no preview, no properties): one
+/** A row with no preview under its title: one
  * line, so it shrinks to the touch-target minimum instead of centering the
  * title in an empty second line's worth of space. */
 export const COMPACT_NOTE_ROW_HEIGHT = 44
@@ -31,10 +31,6 @@ export interface NoteRowModel {
   canDelete: boolean
   /** First content line; search hits carry highlighted match segments. */
   snippet: HighlightSegment[]
-  /** Compact `Name: value` summary on typed-tag routes — replaces the
-   * snippet line when set (the properties out-inform the first prose line
-   * there). Never '': the producer only sets lines with content. */
-  propertyLine?: string
 }
 
 /** A row's title as plain text, what the sort reads. */
@@ -80,10 +76,7 @@ export function SwipeableNoteRow({
   const { settings } = useSettings()
   const actionWidth = ACTION_BUTTON_WIDTH * (row.canDelete ? 3 : 1)
   const title = row.titleSegments.map((segment) => segment.text).join('')
-  const height =
-    row.propertyLine !== undefined || row.snippet.length > 0
-      ? NOTE_ROW_HEIGHT
-      : COMPACT_NOTE_ROW_HEIGHT
+  const height = row.snippet.length > 0 ? NOTE_ROW_HEIGHT : COMPACT_NOTE_ROW_HEIGHT
   const swipe = useNoteRowSwipe({
     actionWidth,
     revealed,
@@ -189,9 +182,7 @@ export function SwipeableNoteRow({
             {formatRecencyLabel(row.mtime, settings)}
           </span>
         </span>
-        {row.propertyLine !== undefined ? (
-          <span className="w-full truncate text-xs text-text-muted">{row.propertyLine}</span>
-        ) : row.snippet.length > 0 ? (
+        {row.snippet.length > 0 ? (
           <span className="w-full truncate text-xs text-text-muted">
             <HighlightedText segments={row.snippet} />
           </span>

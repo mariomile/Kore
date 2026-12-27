@@ -36,8 +36,3 @@ pub(super) fn migrate(conn: &mut Connection) -> AppResult<()> {
 pub(super) fn migrate_to(conn: &mut Connection, version: usize) -> AppResult<()> {
     kore_index_schema::migrate_to(conn, version).map_err(map_err)
 }
-
-#[cfg(test)]
-pub(super) fn validate_migrations() -> AppResult<()> {
-    kore_index_schema::validate().map_err(map_err)
-}

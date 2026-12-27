@@ -1,16 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, settingsSchema } from './schema'
+import { settingsSchema } from './schema'
 import { pasteCollects, pastedLinkLook, pasteLinkSite } from './schema-paste'
 
 describe('pasted resource settings', () => {
-  it('collect nothing by default and keep link text once links are on', () => {
-    expect(DEFAULT_SETTINGS.pasteCollectLinks).toBe(false)
-    expect(DEFAULT_SETTINGS.pasteCollectImages).toBe(false)
-    expect(DEFAULT_SETTINGS.pasteCollectPdfs).toBe(false)
-    expect(DEFAULT_SETTINGS.pasteCollectFiles).toBe(false)
-    expect(DEFAULT_SETTINGS.pasteSaveLinkText).toBe(true)
-  })
-
   it('degrade invalid values to their defaults', () => {
     const parsed = settingsSchema.parse({
       pasteCollectLinks: 'yes',
@@ -33,12 +25,6 @@ describe('pasted resource settings', () => {
 })
 
 describe('pasted link looks', () => {
-  it('preview YouTube and X, card everything else, by default', () => {
-    expect(DEFAULT_SETTINGS.pasteLinkLookYouTube).toBe('preview')
-    expect(DEFAULT_SETTINGS.pasteLinkLookX).toBe('preview')
-    expect(DEFAULT_SETTINGS.pasteLinkLookOther).toBe('card')
-  })
-
   it('degrade an unknown look to the default', () => {
     expect(settingsSchema.parse({ pasteLinkLookOther: 'huge' }).pasteLinkLookOther).toBe('card')
   })

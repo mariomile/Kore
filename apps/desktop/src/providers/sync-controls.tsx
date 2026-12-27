@@ -124,21 +124,12 @@ export function useSyncControls(): SyncControls | null {
       devices: fleet?.devices ?? null,
       storage: fleet?.storage ?? null,
       files: fleet?.files ?? null,
-      backups: { githubMirror: null },
-      setPrimary: async (next) => {
-        if (next !== primary) {
-          throw new Error('Switching the sync method is not available yet.')
-        }
-      },
       confirmDeletions: async () => {
         await (primary === 'kore-cloud' ? cloud?.confirmDeletions() : git?.confirmDeletions())
       },
       startPairing,
       removeDevice: access?.role === 'owner' ? removeDevice : null,
       refreshDevices,
-      connectLink: async () => {
-        throw new Error('Connect links for agents are not available yet.')
-      },
     }
   }, [
     graph,

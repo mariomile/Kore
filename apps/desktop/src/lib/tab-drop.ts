@@ -11,21 +11,6 @@ import type { PaneDropZone, PanesValue } from '@/providers/panes-provider'
  * never meant for it.
  */
 
-/** A dragging tab pill: which pane it comes from, and which tab it is. */
-export interface TabDragData {
-  readonly kind: 'tab'
-  readonly paneId: string
-  readonly tab: OpenTab
-}
-
-/** One of a pane's drop regions: its middle, or an edge that opens a pane there. */
-export interface ZoneDropData {
-  readonly kind: 'zone'
-  /** The pane, the main pane, or a split's root (its whole edge). */
-  readonly nodeId: string
-  readonly zone: PaneDropZone
-}
-
 export type TabDrop =
   | {
       readonly kind: 'reorder'
@@ -45,8 +30,7 @@ export function zoneDropId(nodeId: string, zone: PaneDropZone): string {
 }
 
 // `@kore/core` keeps its tab schema internal, so the payload is checked for
-// the one thing that makes it a tab, its `kind` discriminant, and typed from
-// the sortable's own declaration.
+// the one thing that makes it a tab, its `kind` discriminant.
 const tabShapeSchema = z.object({
   kind: z.enum([
     'note',

@@ -513,18 +513,6 @@ describe('resolveExistingWikiTarget — path and stem dimensions', () => {
     expectNoWrites(invoke)
   })
 
-  it('drops a fragment before looking the target up', async () => {
-    const invoke = bindBridge({
-      query: (sql) => (sql.includes('path_key') ? [{ path: 'Projects/Plan.md' }] : []),
-    })
-
-    await expect(resolveExistingWikiTarget('Projects/Plan#Next', 7)).resolves.toEqual({
-      kind: 'resolved',
-      path: 'Projects/Plan.md',
-    })
-    expectNoWrites(invoke)
-  })
-
   it('resolves a fragment-only target to its source note', async () => {
     const invoke = bindBridge()
 

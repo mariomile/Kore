@@ -1,8 +1,7 @@
-//! `<note>` argument resolution for `show`/`path`. The order mirrors
-//! `resolveWikiLink` (`packages/core/src/markdown/resolve.ts`) with a path
-//! convenience first-class for a CLI: calendar-valid `YYYY-MM-DD` → explicit
-//! graph path → frontmatter `id` → title fold-key → alias fold-key →
-//! filename-stem fold-key.
+//! `<note>` argument resolution for `show`/`path`. The order is the app's
+//! wiki-link order with a path convenience first-class for a CLI:
+//! calendar-valid `YYYY-MM-DD` → explicit graph path → frontmatter `id` →
+//! title fold-key → alias fold-key → filename-stem fold-key.
 //! Index-backed when the index is open, with a file scan deriving the same
 //! keys on a miss (or with no index at all).
 

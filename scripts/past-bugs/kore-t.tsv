@@ -259,7 +259,7 @@ e60d60cf0	.github/workflows/ci.yml#name: performance gate	fix(editor): link card
 d4142e29c	packages/core/src/actions/capture-drain.test.ts#never writes over a daily that is still an iCloud stub: stops, keeps the spool, requests the download	fix(capture): never write over a daily still downloading from iCloud (#372)
 6459242a7	apps/desktop/src/mobile/sync-status.test.ts#rests on Synced — the quiet tone the pill hides on	fix: call the notes folder a vault and separate sync from backup (#375)
 933e90a04	apps/desktop/src/editor/note-session.test.ts#closing with a parked conflict but a buffer equal to theirs copies nothing	fix(editor): save a conflict copy when a note closes with a parked conflict (#377)
-ef0f79fa9	packages/core/src/ai/agent-run-lock.test.ts#rejects a queued run as soon as its signal aborts, and the queue keeps moving	fix: terminal, chat and write robustness (B1, B3-B6, fsync) (#373)
+ef0f79fa9	apps/desktop/src-tauri/src/db/tests.rs#current_generation_does_not_wait_on_the_writer_lock	fix: terminal, chat and write robustness (B1, B3-B6, fsync) (#373)
 5cc3456c6	apps/desktop/src/editor/note-session.test.ts#a reconcile still reading when load() restarts is superseded by the load	fix(editor): drop stale disk reads when reconciling external changes (#371)
 796b5b480	apps/desktop/src/components/all-notes/note-card-preview.test.tsx#drops a leading tag line the card's footer already shows	fix(notes): aligned Notes header and readable cards (#359)
 48df4e8fb	apps/desktop/src/components/tags/property-editors.test.tsx#creates a new note from an untargeted relation into the collection named like the field	fix(properties): note properties panel (type chip, create from relation, property types) (#358)

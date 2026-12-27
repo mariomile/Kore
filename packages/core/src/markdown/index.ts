@@ -9,7 +9,6 @@ export {
   isPinned,
   isSensitivityPrivate,
   pinnedOrder,
-  PARSED_NOTE_VERSION,
   type Frontmatter,
   type GistFrontmatter,
   type Span,
@@ -157,10 +156,8 @@ export {
 } from './replace-scan'
 export {
   scanInlineWikiLinks,
-  scanInlineImages,
   scanInlineSegments,
   type InlineWikiLink,
-  type InlineImage,
   type InlineSegment,
 } from './scan'
 export {
@@ -211,13 +208,9 @@ export { subjectAliases } from './subject-aliases'
 export {
   normalizeWikiTarget,
   resolved,
-  resolveWikiLink,
-  resolveWikiLinkAsync,
   unresolved,
   type NormalizedTarget,
   type Resolution,
-  type WikiLookup,
-  type AsyncWikiLookup,
 } from './resolve'
 export { expandTemplatePlaceholders, type TemplatePlaceholderValues } from './template-placeholders'
 export { mergeTemplateFrontmatter } from './template-frontmatter'

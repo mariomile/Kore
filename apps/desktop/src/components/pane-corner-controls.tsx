@@ -15,8 +15,6 @@ import { MAIN_PANE_ID, usePanes } from '@/providers/panes-provider'
 import { useSidebar, useTabsInSidebar } from '@/providers/sidebar-provider'
 
 export interface PaneCorner {
-  /** The split button: every pane has one, so any page can split. */
-  splitMenu: boolean
   /** A pane of a split: it can close on its own. */
   closable: boolean
   /** The pane beside the context rail, while the rail is closed. */
@@ -59,7 +57,7 @@ export function usePaneCorner(paneId: string, nearestRail: boolean): PaneCorner 
     : railOpener
       ? CLEAR_CLASS.oneThenTwo
       : CLEAR_CLASS.one
-  return { splitMenu: true, closable, railOpener, clearClass }
+  return { closable, railOpener, clearClass }
 }
 
 interface PaneCornerControlsProps {

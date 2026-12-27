@@ -4,11 +4,10 @@ import { isWikiNodeName, wikiBracketStart } from './wiki-nodes'
 
 /**
  * Inline scanning for the editor (Plan 05). The editor decorates `[[wiki
- * links]]` and renders `![images](…)` inside text blocks; these scanners reuse
- * the **one canonical Lezer grammar** (shared with the indexer) so the editor
- * and the index can never disagree on what counts as a link or image —
- * including code contexts: `[[target]]` or `![x](y)` inside a code span is
- * literal text in both worlds.
+ * links]]` inside text blocks; these scanners reuse the **one canonical Lezer
+ * grammar** (shared with the indexer) so the editor and the index can never
+ * disagree on what counts as a link, including code contexts: `[[target]]`
+ * inside a code span is literal text in both worlds.
  */
 
 /** One `[[target]]` / `[[target|alias]]` occurrence within a scanned text. */
@@ -21,41 +20,6 @@ export interface InlineWikiLink {
   /** Span of the display text (the alias when present, else the target). */
   displayFrom: number
   displayTo: number
-}
-
-/** One `![alt](src)` image occurrence within a scanned text. */
-export interface InlineImage {
-  /** Span of the whole `![…](…)`, offsets relative to the scanned text. */
-  from: number
-  to: number
-  alt: string
-  src: string
-}
-
-/**
- * Find every inline image in a block's text content. Offsets are relative to
- * the input string; the caller maps them into document positions. Source
- * decomposition is shared with the indexer (`link-syntax.ts`), so the editor
- * renders exactly what the index records.
- */
-export function scanInlineImages(text: string): InlineImage[] {
-  if (!text.includes('![')) {
-    return []
-  }
-  const images: InlineImage[] = []
-  parseBody(text).iterate({
-    enter: (node) => {
-      if (node.name !== 'Image') {
-        return true
-      }
-      const parsed = parseInlineLink(text.slice(node.from, node.to))
-      if (parsed?.isImage) {
-        images.push({ from: node.from, to: node.to, alt: parsed.text, src: parsed.href })
-      }
-      return false
-    },
-  })
-  return images
 }
 
 /**

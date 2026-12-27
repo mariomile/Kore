@@ -313,8 +313,8 @@ filters.
   `reflect tag` still write the body hashtag, which stays valid forever; `reflect
   tag` leaves a note already declaring the tag in `tags:` alone, and `reflect
   untag` drops the `tags:` entry.
-- **Reprojection.** No SQL migration; `PROJECTION_VERSION` 26 and
-  `PARSED_NOTE_VERSION` 7 rebuild the projection on next open.
+- **Reprojection.** No SQL migration; `PROJECTION_VERSION` 26 rebuilds the
+  projection on next open.
 
 ## Amendment E (2026-11-11) — Where a tag sits decides membership; a tag in prose is a mention
 
@@ -336,8 +336,8 @@ about the tag (an Area picker offering meeting notes that mentioned `#area`).
   `packages/core/src/markdown/extract.ts`) feeds it. Every membership query
   (`carriesTagOrNested`, `carriesAnyTagOrNested`, tag types, the tag tree,
   persons, reusable collections, the CLI's `collection` and starting values)
-  filters `member = 1`. `PROJECTION_VERSION` 32 and `PARSED_NOTE_VERSION` 10
-  rebuild the projection once on next open.
+  filters `member = 1`. `PROJECTION_VERSION` 32 rebuilds the projection
+  once on next open.
 - **Relation picker.** Targets are the members of the relation's tag and its
   nested tags and `extends` descendants (`collectionTagKeys`), sorted by title
   when nothing is typed, up to 50.

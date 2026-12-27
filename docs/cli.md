@@ -1171,9 +1171,8 @@ The note tools (`create_note`, `append_to_note`, `edit_note`,
 `set_properties`) also leave a run record there through the kit's `log`
 command, in the line formats Kore Cloud uses, so an episode claims them;
 writes inside the kit's own system folder log themselves.
-`--memory-only` lists only `vault_guide`, these tools and `commit` (the Kore chat
-attaches the server this way, beside its own file tools), and `--agent
-<name>` names a stdio client for the run records.
+`--memory-only` lists only `vault_guide`, these tools and `commit`, and
+`--agent <name>` names a stdio client for the run records.
 
 On a vault that is a git repository, the stdio server commits in batches:
 each write tool call (kit or CLI alike, `set_properties` included) adds

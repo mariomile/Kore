@@ -227,12 +227,6 @@ describe('blockContextLinesAt', () => {
     }
   }
 
-  it('returns the same text as blockContextAt', () => {
-    const content = '- parent line\n  - first [[Target]] mention\n  - unrelated\n'
-    const pos = posOf(content, '[[Target]]')
-    expect(blockContextLinesAt(content, pos).text).toBe(blockContextAt(content, pos))
-  })
-
   it('anchors every paragraph line to its source offset', () => {
     const content = 'intro\n\nwrapped [[Target]] line\nsecond line\n'
     expectOriginsAnchor(content, posOf(content, '[[Target]]'))

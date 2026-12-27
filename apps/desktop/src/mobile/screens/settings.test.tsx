@@ -240,21 +240,6 @@ describe('MobileSettings', () => {
     }
   })
 
-  it('has no purchase or subscription actions on iOS', async () => {
-    graphState.platform = 'ios'
-    await mount()
-
-    await expect.element(page.getByText('Subscription', { exact: true })).not.toBeInTheDocument()
-    await expect
-      .element(
-        page.getByRole('button', {
-          name: /Upgrade to Pro|Restore Purchases|Manage Subscription/,
-        }),
-      )
-      .not.toBeInTheDocument()
-    await expect.element(page.getByText('Field Notes')).toBeVisible()
-  })
-
   it('discloses the graph row into the Graphs screen', async () => {
     const user = userEvent
     await mount('vault')

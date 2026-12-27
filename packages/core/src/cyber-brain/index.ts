@@ -1,6 +1,5 @@
 export {
   CYBER_BRAIN_CONTRACT_PATH,
-  cyberBrainDailyPath,
   isSafeVaultFolder,
   kitIsOlder,
   kitWritesEpisodes,
@@ -22,13 +21,10 @@ export {
   kitScriptStatus,
   kitUpdateAvailable,
   updateKit,
-  loadMemoryMcpServer,
   MEMORY_CHAT_AGENT,
-  MEMORY_MCP_SERVER_NAME,
-  memoryMcpServer,
   type KitScriptStatus,
 } from './trust'
-export { attachMemoryTools, memoryWriteForChat } from './chat'
+export { memoryWriteForChat } from './chat'
 export {
   checkMemoryHealth,
   episodeEntry,

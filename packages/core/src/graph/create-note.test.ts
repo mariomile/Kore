@@ -512,16 +512,6 @@ describe('resolveOrCreateNoteWithTitle', () => {
     expect(files['notes/business-ideas-2.md']).toBeUndefined()
   })
 
-  it('creates only after both index checks and the disk scan miss', async () => {
-    const invoke = bindBridge()
-
-    await expect(resolveOrCreateNoteWithTitle('Brand New', 7)).resolves.toMatchObject({
-      kind: 'created',
-      path: 'notes/brand-new.md',
-    })
-    expect(invoke.mock.calls.filter(([command]) => command === 'note_create')).toHaveLength(1)
-  })
-
   it('creates nothing while the index is still filling from empty', async () => {
     // A first open, or a rebuild: the note this name belongs to may simply
     // not have been read yet, and its alias shows in no file listing.

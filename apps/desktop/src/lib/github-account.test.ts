@@ -50,7 +50,7 @@ describe('fetchSignedInUser', () => {
     fakeKeychain({ 'github-auth': JSON.stringify({ kind: 'pat', token: 'ghp_abc' }) })
     httpFetch.mockResolvedValue(jsonResponse({ login: 'alex' }))
 
-    expect(await fetchSignedInUser()).toEqual({ login: 'alex', avatarUrl: null })
+    expect(await fetchSignedInUser()).toEqual({ login: 'alex' })
   })
 
   it('returns null without network when nothing is stored', async () => {

@@ -8,12 +8,10 @@
 
 /** `[text](href)` / `![alt](href)`, tolerating a "title" suffix and <bracketed> href. */
 const INLINE_LINK_RE =
-  /^(!?)\[([^\]]*)\]\(\s*(<[^>]*>|\S+?)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)$/
+  /^!?\[([^\]]*)\]\(\s*(<[^>]*>|\S+?)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)$/
 
 /** The decomposed parts of one inline link/image source span. */
 export interface InlineLinkParts {
-  /** True for the `![…](…)` image form. */
-  isImage: boolean
   /** Link text / image alt (may be empty). */
   text: string
   /** The href with any `<…>` brackets removed. */
@@ -29,11 +27,10 @@ export function parseInlineLink(source: string): InlineLinkParts | null {
   if (!match) {
     return null
   }
-  // All three groups are mandatory in INLINE_LINK_RE, so a successful match
+  // Both groups are mandatory in INLINE_LINK_RE, so a successful match
   // always populates them.
   return {
-    isImage: match[1] === '!',
-    text: match[2]!,
-    href: match[3]!.replaceAll(/^<|>$/g, ''),
+    text: match[1]!,
+    href: match[2]!.replaceAll(/^<|>$/g, ''),
   }
 }

@@ -47,27 +47,3 @@ export function newAgentMemorySeed(name: string): string {
 export function newUserMemorySeed(): string {
   return '# About you\n\nWhat your agents know about you — name, role, preferences, how you like to work. Agents keep this current; edit it any time.\n'
 }
-
-/** The seeded shared facts file. */
-export function newSharedFactsSeed(): string {
-  return [
-    '# Shared facts',
-    '',
-    'Durable facts and decisions every agent in this vault relies on. One',
-    'bullet per fact, updated in place, tagged with confidence and signed:',
-    '',
-    '- [certain] Example: the vault owner prefers concise replies — assistant, 2026-01-01',
-    '',
-  ].join('\n')
-}
-
-/** The seeded shared session journal. */
-export function newSharedLogSeed(): string {
-  return [
-    '# Agent journal',
-    '',
-    'One short entry per work session, appended by the agent that ran it —',
-    'what happened and what was learned. Newest at the bottom.',
-    '',
-  ].join('\n')
-}

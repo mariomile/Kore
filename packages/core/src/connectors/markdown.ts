@@ -58,8 +58,3 @@ export function indentContinuation(text: string, indent: string): string {
     .map((line, index) => (index === 0 || line.trim() === '' ? line.trimEnd() : `${indent}${line}`))
     .join('\n')
 }
-
-/** Append `block` to `source`, separated by exactly one blank line. */
-export function appendBlock(source: string, block: string): string {
-  return `${source.replace(/\s*$/, '')}\n\n${block.trim()}\n`
-}

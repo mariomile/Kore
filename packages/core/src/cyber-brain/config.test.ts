@@ -4,7 +4,6 @@ const readNote = vi.hoisted(() => vi.fn<(path: string) => Promise<string>>())
 vi.mock('../graph/commands', () => ({ readNote }))
 
 const {
-  cyberBrainDailyPath,
   isSafeVaultFolder,
   kitIsOlder,
   kitWritesEpisodes,
@@ -134,19 +133,6 @@ describe('isSafeVaultFolder', () => {
     for (const bad of ['', '/abs', 'a/../b', './x', 'a//b', String.raw`a\b`, '..']) {
       expect(isSafeVaultFolder(bad)).toBe(false)
     }
-  })
-})
-
-describe('cyberBrainDailyPath', () => {
-  it('spells the date the way the vault does', () => {
-    const config = parseCyberBrainConfig(MARIOVERSE)!
-    expect(cyberBrainDailyPath(config, '2026-11-09')).toBe('Journal/Daily/09-11-2026.md')
-    expect(cyberBrainDailyPath(config, '9 nov')).toBeNull()
-  })
-
-  it('is null when the brain keeps no daily notes', () => {
-    const config = parseCyberBrainConfig('---\ncyber_brain: "0.1"\n---\n')!
-    expect(cyberBrainDailyPath(config, '2026-11-09')).toBeNull()
   })
 })
 

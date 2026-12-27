@@ -1,5 +1,4 @@
 import { foldTag } from '../markdown'
-import { isAppError } from '../errors'
 import { readNote } from '../graph/commands'
 import { wikiNoteReference } from '../graph/note-reference'
 import {
@@ -133,34 +132,6 @@ export async function resolveCollectionNoteReference(
     }
   }
   return referenceResult(reference, await pathsForClaim(parsed.key))
-}
-
-/** Every valid definition, with reads bounded to indexed marker candidates. */
-export async function listCollectionDefinitions(): Promise<CollectionDefinition[]> {
-  const candidates = await db
-    .selectFrom('noteProperties')
-    .innerJoin('notes', 'notes.path', 'noteProperties.notePath')
-    .where('noteProperties.key', '=', COLLECTION_DEFINITION_MARKER_KEY)
-    .where('noteProperties.value', '=', 'true')
-    .where('noteProperties.valueType', '=', 'boolean')
-    .where('notes.kind', 'in', ['note', 'daily'])
-    .select('notes.path')
-    .orderBy('notes.titleKey')
-    .orderBy('notes.path')
-    .execute()
-  const parsed = await Promise.all(
-    candidates.map(async ({ path }) => {
-      try {
-        return parseCollectionDefinitionSource(await readNote(path), path)
-      } catch (cause) {
-        if (isAppError(cause) && cause.kind === 'notFound') {
-          return null
-        }
-        throw cause
-      }
-    }),
-  )
-  return parsed.filter((definition): definition is CollectionDefinition => definition !== null)
 }
 
 /** Resolve an id/path/title reference and verify that its note is a definition. */

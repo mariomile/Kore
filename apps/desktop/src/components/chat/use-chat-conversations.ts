@@ -7,8 +7,6 @@ import { conversationTitle } from '@/providers/chat-title'
 import { useGraph } from '@/providers/graph-provider'
 
 interface ChatConversations {
-  /** Whether the index is open, so history can be read at all. */
-  ready: boolean
   /** Persisted conversations, newest first; `undefined` while loading. */
   conversations: readonly ChatConversation[] | undefined
 }
@@ -18,18 +16,17 @@ interface ChatConversations {
  * that lists them (the conversation menu, the iPhone history sheet), kept
  * fresh by `invalidateChatQueries` after each save, rename, and delete.
  */
-export function useChatConversations(enabled = true): ChatConversations {
+export function useChatConversations(): ChatConversations {
   const { graph, indexGeneration } = useGraph()
   const bridgeReady = useBridgeReady()
-  const ready = bridgeReady && indexGeneration !== null
   const { data } = useQuery({
     // The graph root is part of the key: conversations belong to one graph,
     // and a graph switch must never serve the previous graph's cached list.
     queryKey: [CHAT_QUERY_SCOPE, 'conversations', graph?.root],
     queryFn: () => listChatConversations(),
-    enabled: ready && enabled,
+    enabled: bridgeReady && indexGeneration !== null,
   })
-  return { ready, conversations: data }
+  return { conversations: data }
 }
 
 /**

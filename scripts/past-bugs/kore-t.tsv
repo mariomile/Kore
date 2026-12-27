@@ -244,7 +244,7 @@ f34ef7605	apps/desktop/src/lib/note-frontmatter.test.ts#refuses a queued disk pa
 8bbaa8543	apps/desktop/src/components/chat/chat-screen.test.tsx#renders markdown while the reply is still streaming	fix(chat): settle steered replies and render streaming markdown (#254)
 f7b1223c4	apps/desktop/src/editor/note-editor.test.tsx#places the caret immediately on block clicks and keeps keyboard gliding	fix(editor): place the cursor immediately when clicking between blocks (#256)
 6b05d9b41	packages/core/src/ai/chat/stream-chat.test.ts#ends with an error event when the provider cannot be loaded	fix(startup): load the AI libraries on first use (#261)
-abde46cb0	apps/desktop/src/dev/vault-bench.test.ts#indexes, queries and lays out 5k notes	fix: keep search, graph and note lists fast on a 5k-note vault (#260)
+abde46cb0	packages/core/src/indexing/filtered-search.test.ts#promotes title matches, then bm25, pinned and recency on text search	fix: keep search, graph and note lists fast on a 5k-note vault (#260)
 d72b06700	.github/workflows/ci.yml#name: performance gate	fix: scrolling the daily notes no longer freezes on long days (#275)
 62b101144	packages/core/src/indexing/indexed-note.test.ts#previews the prose under an Obsidian query block, not the query	fix: note previews skip Obsidian plugin syntax and code (#291)
 2275bc40f	apps/desktop/src/components/pane-error-boundary.test.tsx#keeps a crash inside its pane, logs it, and recovers on reload	fix: one note that fails to render no longer blanks the whole app (#283)

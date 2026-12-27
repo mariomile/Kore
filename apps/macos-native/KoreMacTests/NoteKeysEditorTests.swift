@@ -61,6 +61,25 @@ final class NoteKeysEditorTests: XCTestCase {
         }
     }
 
+    /// A typing rule writes over the letters just typed (`1. ` makes a number
+    /// of a bullet, `-> ` an arrow): Undo goes on back past them.
+    func testWhatATypingRuleWritesOverIsUndoneToo() throws {
+        for typed in ["1. a", "[] a", "-> a", "+ a", "a -> b"] {
+            for keys in [[], [NoteKeyCase.Key.enter], [.enter, .tab]] {
+                let (text, selection) = NoteKeyCase.parse("- Tide‸\n\nEnd"), view = try open(text, page: nil)
+                view.setSelectedRange(selection)
+                for key in keys + [.type(typed)] { press(key, in: view) }
+                let written = view.string, undo = try XCTUnwrap(view.undoManager)
+                for pass in 1...2 {
+                    while undo.canUndo { undo.undo() }
+                    XCTAssertEqual(view.string, text, "undone, pass \(pass): \(typed) after \(keys)")
+                    while undo.canRedo { undo.redo() }
+                    XCTAssertEqual(view.string, written, "redone, pass \(pass): \(typed) after \(keys)")
+                }
+            }
+        }
+    }
+
     /// Each line and each cell takes its own marks, and one Undo takes them back.
     func testAMarkOverSeveralLinesIsOneStep() throws {
         for row in NoteKeyCase.marks {

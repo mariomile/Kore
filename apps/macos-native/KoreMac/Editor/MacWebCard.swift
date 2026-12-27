@@ -119,7 +119,7 @@ final class MacWebCard: NSView, WKScriptMessageHandler, WKNavigationDelegate {
 /// A web view that lies on the note as if it were clear. It paints the note's
 /// own surface instead: on macOS 27 a web view with `drawsBackground` off
 /// draws nothing at all, its words and pictures included (2026-12-22).
-final class MacSurfaceWebView: WKWebView {
+class MacSurfaceWebView: WKWebView {
     override init(frame: CGRect, configuration: WKWebViewConfiguration) {
         super.init(frame: frame, configuration: configuration)
         // Out of sight until its page starts: an empty web view is white, in the dark too.
@@ -132,9 +132,12 @@ final class MacSurfaceWebView: WKWebView {
     /// Puts `css`, the note's surface, behind the page: the one that is
     /// loaded, and any page loaded after, from its first frame.
     func takeSurface(_ css: String, under color: NSColor) {
-        let paint = "document.documentElement.style.backgroundColor = \(WebEmbedPage.quoted(css));"
+        let target = "document.documentElement.style.backgroundColor"
+        let paint = "\(target) = \(WebEmbedPage.quoted(css));"
         let scripts = configuration.userContentController
+        let others = scripts.userScripts.filter { !$0.source.hasPrefix(target) }
         scripts.removeAllUserScripts()
+        others.forEach(scripts.addUserScript)
         scripts.addUserScript(WKUserScript(source: paint, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         evaluateJavaScript(paint, completionHandler: nil)
         underPageBackgroundColor = color

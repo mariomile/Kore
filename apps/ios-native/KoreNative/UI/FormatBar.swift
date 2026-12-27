@@ -17,6 +17,18 @@ final class FormatBar: UIView {
         /// Acts on selected words; shown in place of the line tools while there is a selection.
         var formats: Bool { [.bold, .italic, .strike, .code, .highlight, .webLink].contains(self) }
 
+        /// The marks it puts on the words selected.
+        var mark: InlineFormat? {
+            switch self {
+            case .bold: .bold
+            case .italic: .italic
+            case .strike: .strike
+            case .code: .code
+            case .highlight: .highlight
+            default: nil
+            }
+        }
+
         func isShown(for target: Target) -> Bool {
             switch target {
             case .caret: !formats
@@ -307,9 +319,10 @@ final class FormatBar: UIView {
 
     /// The format tools the selection already has read as on: the accent
     /// ink on the pressed surface tone (one accent, state as tone).
-    func setActive(_ on: Set<Action>) {
-        for (action, button) in buttons where action.formats {
-            let active = on.contains(action)
+    func setActive(_ on: Set<InlineFormat>) {
+        for (action, button) in buttons {
+            guard let mark = action.mark else { continue }
+            let active = on.contains(mark)
             guard button.isSelected != active else { continue }
             button.isSelected = active
             button.accessibilityTraits = active ? [.button, .selected] : .button

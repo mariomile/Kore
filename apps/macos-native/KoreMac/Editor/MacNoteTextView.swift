@@ -123,7 +123,8 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     var marker: MacListMarker?
     var padding: CGFloat = 0
     weak var host: NSView?
-    static let box: CGFloat = 16
+    /// A task's circle is as tall as the text is set.
+    static var box: CGFloat { MacMarkdownStyler.bodySize }
 
     override var renderingSurfaceBounds: CGRect {
         let drawn = drawnFrame

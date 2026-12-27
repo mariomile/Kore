@@ -1887,15 +1887,21 @@ final class MacNoteTextView: NSTextView {
 
     override func doCommand(by selector: Selector) {
         let name = NSStringFromSelector(selector), before = selectedRange()
-        let up = selector == #selector(moveUp(_:)), isVertical = up || selector == #selector(moveDown(_:))
-        let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
+        let extends = name.hasSuffix("AndModifySelection:")
+        let start: Int? = switch selector {
+        case #selector(moveUp(_:)): before.location
+        case #selector(moveDown(_:)): NSMaxRange(before)
+        case #selector(moveUpAndModifySelection(_:)), #selector(moveDownAndModifySelection(_:)): movingEnd
+        default: nil
+        }
+        let column = start.flatMap(columnForArrows)
         arrowColumn = nil
-        arrow = name.hasPrefix("move") ? Arrow(column: column, extends: name.hasSuffix("AndModifySelection:")) : nil
+        arrow = name.hasPrefix("move") ? Arrow(column: column, extends: extends) : nil
         defer { arrow = nil }
         if takeMarks(toDelete: name) { return }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
-        if let column { arrowColumn = (selectedRange().location, column) }
+        if let column { arrowColumn = (extends ? movingEnd ?? selectedRange().location : selectedRange().location, column) }
     }
 
     /// A key that moves the caret is being carried out: up and down keep

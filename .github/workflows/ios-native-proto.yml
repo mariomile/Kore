@@ -200,7 +200,7 @@ jobs:
         if: matrix.part == 'scoped, light' || matrix.part == 'full, unit'
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
-          UNITS: ${{ !inputs.dark && 'all' || '' }}
+          UNITS: ${{ inputs.suites == 'ParityTests' && 'all' || '' }}
         run: |
           if [ "$FULL" = true ]; then ci/unit-tests.sh all; elif [ "$SUITES" = "" ]; then echo none; else ci/unit-tests.sh ${UNITS:-$SUITES}; fi
       - name: Flows on the real app

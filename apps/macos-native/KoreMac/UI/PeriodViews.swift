@@ -89,7 +89,7 @@ struct MacWeekHeader: View {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
                 Text(week.title)
                     .font(MacTokens.title)
-                    .kerning(-0.02 * MacTokens.textSubject)
+                    .kerning(-0.02 * MacTokens.titleSize)
                     .foregroundStyle(MacTokens.text)
                 Text(week.range).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
             }
@@ -201,7 +201,7 @@ struct MonthZoom: View {
                 HStack(spacing: MacTokens.space3) {
                     Text(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "en_US"))))
                         .font(MacTokens.title)
-                        .kerning(-0.02 * MacTokens.textSubject)
+                        .kerning(-0.02 * MacTokens.titleSize)
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(MacTokens.text)
                     Spacer(minLength: 0)

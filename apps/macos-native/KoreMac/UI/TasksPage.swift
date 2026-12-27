@@ -456,6 +456,7 @@ private struct GroupHeader: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .accessibilityIdentifier("tasks.group.\(group.id)")
     }
 
     private var waits: Bool { group.id == "approve" }

@@ -35,15 +35,21 @@ final class SharedTaskFlowUITests: KoreFlowTestCase {
         line.typeText(text + "\r")
     }
 
+    private func press(_ app: XCUIApplication, _ title: String) {
+        let button = app.buttons[title].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), title)
+        button.click()
+    }
+
     func testTodayShowsWhoHasWhat() {
         for dark in [false, true] {
             let app = open(dark: dark), look = dark ? "dark" : "light"
-            XCTAssertTrue(words(app, "To approve").exists)
+            XCTAssertTrue(element(app, "tasks.group.approve").exists, "what waits for an ok has a group of its own")
             XCTAssertFalse(words(app, "Check the invoices").exists, "what no agent started stays folded")
             XCTAssertFalse(words(app, "A line of an old checklist").exists, "a bare checkbox stays in its note")
             shot(app, "shared-tasks-today-\(look)")
             words(app, "Send the proposal to Lume").click()
-            XCTAssertTrue(words(app, "The draft is ready").waitForExistence(timeout: 10), "it opens on what was said")
+            XCTAssertTrue(element(app, "tasks.line").waitForExistence(timeout: 10), "it opens on what was said")
             sleep(1)
             shot(app, "shared-tasks-open-\(look)")
             app.typeKey(.escape, modifierFlags: [])
@@ -76,17 +82,17 @@ final class SharedTaskFlowUITests: KoreFlowTestCase {
         undo.click()
         waitForNote("undone, it waits for an ok again") { $0.contains("- [?] Send the proposal") && !$0.contains("Approved") }
 
-        XCTAssertTrue(words(app, "To approve").waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "tasks.group.approve").waitForExistence(timeout: 10))
         words(app, "Send the proposal to Lume").click()
-        app.buttons["Send back"].firstMatch.click()
+        press(app, "Send back")
         say(app, "Put the monthly price first")
         waitForNote("the agent works on it again") { $0.contains("- [/] Send the proposal") && $0.contains("Put the monthly price first") }
 
         words(app, "Compare three suppliers").click()
         say(app, "Ask for delivery times too")
         waitForNote("the comment is under its task") { $0.contains("Ask for delivery times too") && $0.contains("- [/] Compare three suppliers") }
-        app.buttons["Hand over"].firstMatch.click()
-        app.buttons["Grace"].firstMatch.click()
+        press(app, "Hand over")
+        press(app, "Grace")
         shot(app, "shared-tasks-hand-over")
         say(app, "Linus is away")
         waitForNote("Grace has it") { $0.contains("- [ ] Compare three suppliers @grace") && $0.contains("Linus is away") }

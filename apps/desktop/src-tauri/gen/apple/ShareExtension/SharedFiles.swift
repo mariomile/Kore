@@ -92,6 +92,19 @@ enum SharedFiles {
         }
     }
 
+    /// The file a provider will hand over, known before it is copied: its name
+    /// and kind, with nothing at its place yet.
+    static func expected(from provider: NSItemProvider, index: Int) -> SharedFile? {
+        guard let type = loadType(of: provider) else {
+            return nil
+        }
+        let place = URL(fileURLWithPath: "/expected/\(index)", isDirectory: true)
+        let name = fileName(
+            suggested: provider.suggestedName, source: place.appendingPathComponent("Shared file"),
+            extension: savedType(for: type).preferredFilenameExtension)
+        return SharedFile(url: place.appendingPathComponent(name), name: name)
+    }
+
     /// Remove the temporary copies `extract` made (`<folder>/<index>/<name>`),
     /// once they are spooled or the share is dropped.
     static func discard(_ files: [SharedFile]) {
@@ -114,20 +127,24 @@ enum SharedFiles {
         return registered.first { $0.conforms(to: .image) }
     }
 
+    /// The format a file is kept in: a photo few readers draw becomes a JPEG.
+    private static func savedType(for type: UTType) -> UTType {
+        type.conforms(to: .image) && !portableImageTypes.contains { type.conforms(to: $0) } ? .jpeg : type
+    }
+
     /// Copy one loaded file into `folder` under its shared name, a HEIC
     /// photo transcoded to JPEG on the way. Nil when the copy fails.
     private static func copy(
         _ source: URL, of type: UTType, named suggested: String?, index: Int, into folder: URL
     ) -> SharedFile? {
-        let transcode = type.conforms(to: .image) && !portableImageTypes.contains { type.conforms(to: $0) }
-        let target = transcode ? UTType.jpeg : type
+        let target = savedType(for: type)
         let name = fileName(suggested: suggested, source: source, extension: target.preferredFilenameExtension)
         // One subfolder per file keeps two "image.jpg"s from colliding.
         let slot = folder.appendingPathComponent("\(index)", isDirectory: true)
         let destination = slot.appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: slot, withIntermediateDirectories: true)
-            if transcode {
+            if target != type {
                 guard transcodeQueue.sync(execute: { transcodeToJpeg(source, to: destination) }) else {
                     return nil
                 }

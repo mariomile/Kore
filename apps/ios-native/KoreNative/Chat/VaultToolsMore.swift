@@ -68,9 +68,9 @@ extension VaultTools {
     static let memoryToolNames: Set<String> = Set(memoryDefinitions.compactMap { $0["name"] as? String })
 
     /// Every definition offered for this vault: the memory tools only in a
-    /// cyber-brain vault, as Kore's chat does.
+    /// cyber-brain vault, as Kore's chat does; pages only where one can be shown.
     var definitions: [[String: Any]] {
-        Self.baseDefinitions + Self.moreDefinitions + Self.tagDefinitions + (memory == nil ? [] : Self.memoryDefinitions)
+        Self.baseDefinitions + Self.moreDefinitions + Self.tagDefinitions + (memory == nil ? [] : Self.memoryDefinitions) + (pages == nil ? [] : PageTools.definitions)
     }
 
     /// The memory writer, or nil when the vault is not a cyber-brain vault.
@@ -125,11 +125,7 @@ extension VaultTools {
             throw ToolError.noMatch("This type has no definition yet, so it has no collection. Use list_recent_notes with the type to list its notes instead.")
         }
         var rows: [(summary: NoteSummary, values: [String: FrontmatterValue])] = []
-        // A type's collection takes the notes of the types that build on it,
-        // but never through a private definition.
-        let shared = vault.noteTypes().filter { !hidden($0.path) }
-        var seen = Set<String>()
-        for summary in ([tag] + shared.building(on: NoteType.fold(tag))).flatMap(vault.notes(tagged:)) where !hidden(summary.path) && seen.insert(summary.path).inserted {
+        for summary in vault.notes(tagged: tag) where !hidden(summary.path) {
             guard let text = try? vault.read(summary.path) else { continue }
             rows.append((summary, Dictionary(NoteText.frontmatterValues(text).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })))
             if rows.count >= 500 { break }

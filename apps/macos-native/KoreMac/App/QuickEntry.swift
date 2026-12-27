@@ -146,17 +146,20 @@ private struct QuickEntryView: View {
     let done: () -> Void
     @State private var text = ""
     @State private var target = Target.note.rawValue
-    /// The field takes the keyboard again at each rise: as SwiftUI's own focus,
-    /// it went to the picker for whoever moves between controls with the keyboard.
-    @State private var focus = 0
+    @FocusState private var focused: Bool
 
     private var asTask: Bool { target == Target.task.rawValue }
 
     var body: some View {
         let card = RoundedRectangle(cornerRadius: MacTokens.radius2xl, style: .continuous)
         VStack(alignment: .leading, spacing: MacTokens.space4) {
-            KeyField(text: $text, placeholder: asTask ? "Call Anna tomorrow" : "What do you want to remember?",
-                     size: 17, weight: .regular, accessibilityLabel: "Quick Entry", submit: submit, cancel: done, selectsAll: false, focusRequest: focus)
+            TextField(asTask ? "Call Anna tomorrow" : "What do you want to remember?", text: $text)
+                .textFieldStyle(.plain)
+                .font(MacTokens.font(17))
+                .foregroundStyle(MacTokens.text)
+                .accessibilityLabel("Quick Entry")
+                .focused($focused)
+                .onSubmit(submit)
                 .frame(height: 26)
             HStack(spacing: 14) {
                 SegmentedPicker(Target.allCases, selected: $target) { $0 == .task ? "Task  ⌘T" : "Today’s note" }
@@ -184,12 +187,13 @@ private struct QuickEntryView: View {
             .accessibilityHidden(true)
         }
         .padding(6)
+        .onAppear { focused = true }
         // The panel is kept between uses: each time it opens, the words take the keys.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
-            if note.object is QuickEntryPanel { focus += 1 }
+            if note.object is QuickEntryPanel { focused = true }
         }
         // A click on the picker takes the keys: hand them back to the words.
-        .onChange(of: target) { focus += 1 }
+        .onChange(of: target) { focused = true }
     }
 
     private func submit() {

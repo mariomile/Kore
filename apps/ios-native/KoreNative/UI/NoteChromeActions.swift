@@ -194,20 +194,13 @@ extension NoteChromeModel {
         let name = exportName, folder = (path as NSString).deletingLastPathComponent
         let palette = Palette.palette(UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
         return try await Task.detached(priority: .userInitiated) {
-            let page = RichText.page(body, title: name, palette: palette, vault: vault, folder: folder)
-            // Earlier pages, perhaps of a locked note, go: all but the last
-            // hour's, which a share sheet may still be copying.
-            let files = FileManager.default
-            let exports = files.temporaryDirectory.appendingPathComponent("export", isDirectory: true)
-            for old in (try? files.contentsOfDirectory(at: exports, includingPropertiesForKeys: [.creationDateKey])) ?? [] {
-                let made = (try? old.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
-                if made.timeIntervalSinceNow < -3600 { try? files.removeItem(at: old) }
+            let images = EditorImages(vault: vault, folder: folder)
+            let page = RichText.page(body, title: name, palette: palette) { source in
+                // A picture on the web stays a link to it, as on any page.
+                if ImageEmbed.isWeb(source) { return source }
+                return images.fileURL(source).flatMap(EditorImages.dataURI)
             }
-            let home = exports.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            try files.createDirectory(at: home, withIntermediateDirectories: true)
-            let file = home.appendingPathComponent(RichText.pageFileName(name))
-            try Data(page.utf8).write(to: file, options: .atomic)
-            return file
+            return try SentFile.write(Data(page.utf8), named: SentFile.name(name, ending: "html"))
         }.value
     }
 }

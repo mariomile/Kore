@@ -73,6 +73,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
+        text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
         text.saveFile = { [vault, weak session, weak text] data, name, ownName in
             guard let session, session.takesFiles(), let origin = PastedResources.origin(of: session.path, text: text?.string) else { return nil }
             return PastedResources.save(data, named: name, from: origin, in: vault) { data, name in
@@ -129,7 +130,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 switch block.kind {
                 case .collection(let fence):
                     guard let current = MacSession.current, let store = current.store else { return NSView() }
-                    return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions, onHeight: grow).environment(store).environment(current))
+                    return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
                 case .note(let embed):
                     guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
                     // The line keeps the room the card laid itself out in.
@@ -188,7 +189,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.textStorage?.delegate = session.styler
         session.styler.composing = { [weak text] in text?.hasMarkedText() ?? false }
         session.styler.screenEnd = { [weak text] in text?.embedRange.map(NSMaxRange) }
-        session.styler.onEdit = { [weak text] in text?.placeBeforeEdit?.move(withEditAt: $0, removed: $1, by: $2) }
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.prompt = placeholder
@@ -319,10 +319,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.textView?.layoutColumn()
     }
 
-    /// A page fills its place. Without an answer here SwiftUI measures it by
-    /// Auto Layout, all the rows under the text included, at every scroll.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
-        guard embedded else { return proposal.replacingUnspecifiedDimensions(by: .zero) }
+        guard embedded else { return nil }
         return CGSize(width: proposal.width ?? 640, height: nsView.intrinsicContentSize.height)
     }
 
@@ -404,8 +402,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var movedTo: String?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
-    /// Where the note was read before a zoom, to come back to.
-    var beforeZoom: BeforeZoom?
+    /// Where the note was scrolled before a zoom, to come back to.
+    var zoomScroll: CGFloat?
     /// The caret goes where it is put, into text the page hides too: after a
     /// hidden `^id` (Return at its line's end), on a card's line (a block verb).
     private(set) var caretRulesOff = false
@@ -434,8 +432,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         styler.onCalloutsToggled = { FoldMemory.write($0, for: path) }
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
-                guard let store = MacSession.current?.store else { return MacEmbedBlock.height(rows: 1) }
-                return MacEmbedBlock.height(fence, rows: store.selection(of: fence).notes.count)
+                guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }
+                return MacEmbedBlock.height(fence, rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
             }
         }
         // A rename, move or delete is about to take the file, or a folder it
@@ -616,7 +614,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         dirty = true
         if let textView { history.changed(in: textView) }
         agentMarks.typed()
-        textView?.settleLines()
+        if let storage = textView?.textStorage { styler.settle(in: storage) }
         checkForStrays()
         MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
@@ -659,8 +657,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.showBlockSelection(selectedBlocks())
         // The caret's line shows its Markdown, the one it left hides it.
         MainActor.assumeIsolated { find?.noteChanged() }
-        slash.update(typed: false)
-        links.update(typed: false)
+        slash.update()
+        links.update()
         selectionBar.update()
     }
 
@@ -764,8 +762,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // What any delete key takes is the shared rules' (NoteKeys).
         if let view = self.textView, view.isDeleting, replacementString == "", view.press(.delete(range)) { return false }
         agentMarks.edited(range, replacementString)
-        // Words move no other line of a list: a letter doesn't pay for it.
-        if replacementString.map({ NoteLine.isOnlyWords(range, $0, in: textView.string as NSString) }) != true { self.textView?.holdBeforeEdit() }
         return true
     }
 
@@ -1277,6 +1273,8 @@ final class PassthroughClipView: PageClipView {
 }
 
 
+/// A hosting view that tells the text view when its SwiftUI content changes
+/// height, so the column is laid out again on the next turn of the run loop.
 /// The editor's text column width, as the header, the title's properties and
 /// the footer read it.
 @Observable final class ColumnWidth {
@@ -1286,33 +1284,14 @@ final class PassthroughClipView: PageClipView {
 /// Content laid out at the column's width, so a hosting view's fitting
 /// size is its height at that width, not at its one-line ideal width (a
 /// long property list measured on one line, then wrapped, ran over the text).
-///
-/// Nothing in it moves with the host's height, which comes a moment after the
-/// content's while a section folds: it keeps its own height, or its lines
-/// would share out the host's and the title slide; and it hangs from the top,
-/// or SwiftUI would centre it, half above its place and half below.
+/// It hangs from the host's top: until the host has its new height, SwiftUI
+/// would centre it there, half above its place and half below.
 struct ColumnFrame<Content: View>: View {
     let column: ColumnWidth
     let content: Content
-    var body: some View {
-        content.frame(width: column.width, alignment: .topLeading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-    }
+    var body: some View { content.frame(width: column.width, alignment: .topLeading).frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading) }
 }
 
-extension NSView {
-    /// How tall a section over or under the text wants to be. The hosting view
-    /// answers for its content; `fittingSize` asks Auto Layout, which first
-    /// walks every view in it, and a long list of backlinks has hundreds.
-    var sectionHeight: CGFloat {
-        let own = intrinsicContentSize.height
-        return own == Self.noIntrinsicMetric ? fittingSize.height : own
-    }
-}
-
-/// A hosting view that tells the text view when its SwiftUI content changes
-/// height, so the column is laid out again on the next turn of the run loop.
 final class ColumnHost<Content: View>: NSHostingView<Content> {
     var onResize: (() -> Void)?
     /// Lays the page out at once when this height is a fold's (`PageFold`).
@@ -1329,7 +1308,7 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
     /// a frame that no longer fits the content asks for a new layout too.
     override func layout() {
         super.layout()
-        guard abs(sectionHeight - frame.height) > 0.5 else { return }
+        guard abs(fittingSize.height - frame.height) > 0.5 else { return }
         if landsFold?() != true { resizeSoon() }
     }
 

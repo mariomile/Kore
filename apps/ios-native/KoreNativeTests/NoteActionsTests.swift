@@ -343,12 +343,12 @@ final class NotePageExportTests: XCTestCase {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
             try picture.write(to: file)
             defer { try? FileManager.default.removeItem(at: file) }
-            let uri = try XCTUnwrap(RichText.dataURI(file)), start = "data:\(mime);base64,"
+            let uri = try XCTUnwrap(EditorImages.dataURI(file)), start = "data:\(mime);base64,"
             XCTAssertTrue(uri.hasPrefix(start), String(uri.prefix(40)))
             let shown = try XCTUnwrap(Data(base64Encoded: String(uri.dropFirst(start.count))).flatMap { UIImage(data: $0) })
             XCTAssertEqual(shown.size, CGSize(width: 2048, height: 1024))
         }
-        XCTAssertNil(RichText.dataURI(URL(fileURLWithPath: "/nowhere.png")))
+        XCTAssertNil(EditorImages.dataURI(URL(fileURLWithPath: "/nowhere.png")))
     }
 
     func testTablesRulesAndCallouts() {
@@ -374,8 +374,8 @@ final class NotePageExportTests: XCTestCase {
     }
 
     func testTheFileName() {
-        XCTAssertEqual(RichText.pageFileName("Q1/Q2: plan"), "Q1-Q2- plan.html")
-        XCTAssertEqual(RichText.pageFileName(" "), "note.html")
+        XCTAssertEqual(SentFile.name("Q1/Q2: plan", ending: "html"), "Q1-Q2- plan.html")
+        XCTAssertEqual(SentFile.name(" ", ending: "html"), "note.html")
     }
 }
 

@@ -87,11 +87,11 @@ final class ParityTests: XCTestCase {
     func testLazyContinuationTakesTheItemAbove() {
         let text = "- [ ] Check numbers\nLunch with Ada\nand Grace\n\nPlain\n  - nested\nmore\n## H\nafter" as NSString
         let line = { (s: String) in text.paragraphRange(for: text.range(of: s)) }
-        XCTAssertEqual(MarkdownStyler.lazyItem(text, line("Lunch with Ada")), 0)
-        XCTAssertEqual(MarkdownStyler.lazyItem(text, line("and Grace")), 0)
-        XCTAssertNil(MarkdownStyler.lazyItem(text, line("Plain")))
-        XCTAssertEqual(MarkdownStyler.lazyItem(text, line("more")), line("  - nested").location)
-        XCTAssertNil(MarkdownStyler.lazyItem(text, line("after")))
+        XCTAssertEqual(MarkdownStyler.lazyDepth(text, line("Lunch with Ada")), 0)
+        XCTAssertEqual(MarkdownStyler.lazyDepth(text, line("and Grace")), 0)
+        XCTAssertNil(MarkdownStyler.lazyDepth(text, line("Plain")))
+        XCTAssertEqual(MarkdownStyler.lazyDepth(text, line("more")), 1)
+        XCTAssertNil(MarkdownStyler.lazyDepth(text, line("after")))
         XCTAssertTrue(MarkdownStyler.continues(text, line("- [ ] Check")))
         XCTAssertFalse(MarkdownStyler.continues(text, line("and Grace")))
     }
@@ -113,10 +113,10 @@ final class ParityTests: XCTestCase {
     func testLazyContinuationStopsAtBlocks() {
         let text = "- item\n## Heading\n- two\n| a | b |\n---\ntags:\n  - x\n---\nText" as NSString
         let line = { (s: String) in text.paragraphRange(for: text.range(of: s)) }
-        XCTAssertNil(MarkdownStyler.lazyItem(text, line("## Heading")))
+        XCTAssertNil(MarkdownStyler.lazyDepth(text, line("## Heading")))
         XCTAssertFalse(MarkdownStyler.continues(text, line("- item")))
         XCTAssertFalse(MarkdownStyler.continues(text, line("- two")))
-        XCTAssertNil(MarkdownStyler.lazyItem(text, line("Text")))
+        XCTAssertNil(MarkdownStyler.lazyDepth(text, line("Text")))
     }
 
     /// A styling pass shares its lazy walks: every line reads the same with
@@ -128,11 +128,11 @@ final class ParityTests: XCTestCase {
         text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byParagraphs) { _, range, _, _ in lines.append(range) }
         let walks = LazyWalks()
         for line in lines {
-            XCTAssertEqual(MarkdownStyler.lazyItem(text, line, walks: walks), MarkdownStyler.lazyItem(text, line), text.substring(with: line))
+            XCTAssertEqual(MarkdownStyler.lazyDepth(text, line, walks: walks), MarkdownStyler.lazyDepth(text, line), text.substring(with: line))
             XCTAssertEqual(MarkdownStyler.continues(text, line, walks: walks), MarkdownStyler.continues(text, line), text.substring(with: line))
         }
         // The cap: 30 lines under an item still belong to it, the 31st does not.
-        XCTAssertEqual(MarkdownStyler.lazyItem(text, text.paragraphRange(for: text.range(of: "line 30\n"))), text.range(of: "- top").location)
-        XCTAssertNil(MarkdownStyler.lazyItem(text, text.paragraphRange(for: text.range(of: "line 31\n"))))
+        XCTAssertEqual(MarkdownStyler.lazyDepth(text, text.paragraphRange(for: text.range(of: "line 30\n"))), 0)
+        XCTAssertNil(MarkdownStyler.lazyDepth(text, text.paragraphRange(for: text.range(of: "line 31\n"))))
     }
 }

@@ -9,47 +9,16 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.58 (2026-12-27)
+## 0.2.56 (2026-12-26)
 
-> Collections you can use again
-
-### New
-- **[TableView] Reusable collections:** define a collection once and show it in any note.
-- **[GithubMark] Open a vault from GitHub:** open a vault you keep in a GitHub repository. It stays in sync.
-- **[Pin] Pinned tabs:** right-click a tab to pin it. "Close all" and "Close other tabs" leave it open.
-- Select several notes in a reusable collection: set a property on all of them, or remove them together.
-- Types can build on other types: a note has the properties of both.
-- Allow and update the vault's memory kit from the Memory page.
-- An agent's personality can have a model of its own.
-- See and change a property's key.
-- Give a new canvas a name and a folder as you make it.
-
-### Fixed
-- Exported HTML stands alone: tables, pictures and formatting are all in the file.
-
-## 0.2.57 (2026-12-27)
-
-> The caret stands between two letters, and the arrows move it
+> Wide tables keep their columns
 
 ### Faster
-- A note that many others link to types and scrolls about twice as fast.
 - Typing in a long table restyles the row you are on, not the whole table.
 
 ### Fixed
 - **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
-- The arrows go from letter to letter on every line, also where it starts with bold words or a link, and from one table cell to the next.
-- Typing or deleting beside bold, italic, code or a link never breaks it, and ⌘B at the end of bold words goes on plain.
-- The caret stands before a letter, no longer over its edge.
-- Shift with the arrows selects from a line's first word on, never the hidden marker before it.
-- Typing or pasting over a selected block replaces that block alone: the next one stays on its own line.
-- In a note with pages, deleting a word from a line's edge joins the lines, and the line keeps its words.
-- The rows of a table stay where they are while you edit one of them.
-- The menu of notes and tags opens only as you type, never when the caret passes over a link.
 - Rename and the other small windows that ask for words always have the keyboard as they open.
-- Leaving a zoomed block in a long note goes back to the line you were reading.
-- Showing or hiding a note's properties leaves its title still.
-- The graph has its tags' colours when it is the page Kore opens on.
-- Kore's icon fills its place in the Dock, with no light frame around it.
 
 ## 0.2.55 (2026-12-25)
 

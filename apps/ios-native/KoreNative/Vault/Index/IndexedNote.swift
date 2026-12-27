@@ -85,14 +85,16 @@ struct IndexedNote {
         var hasher = Hasher()
         hasher.combine(title)
         hasher.combine(preview)
+        hasher.combine(frontmatter.pin.isPinned)
+        hasher.combine(frontmatter.pin.order)
         hasher.combine(hasConflict)
+        hasher.combine(frontmatter.id)
         hasher.combine(aliases)
         hasher.combine(attachments)
         for tag in tags { hasher.combine(tag.key); hasher.combine(tag.isMember) }
         for task in tasks { hasher.combine(task.raw); }
         for link in links { hasher.combine(link.target); }
-        // Every field, also the ones that are no property: a reusable collection's rules are under `kore:`.
-        for (key, value) in frontmatter.entries { hasher.combine(key); hasher.combine(value) }
+        for property in properties { hasher.combine(property.key); hasher.combine(property.value) }
         return hasher.finalize()
     }
 
@@ -303,11 +305,7 @@ private struct BodyReader {
 
     private mutating func visit(_ node: MarkdownNode, in ancestors: [MarkdownNode]) {
         let span = TextSpan(from: node.from, to: node.to)
-        if node.kind.isMark || node.kind == .url || node.kind == .codeInfo || node.kind == .taskMarker {
-            cuts.append(span)
-        } else if node.kind == .horizontalRule || node.kind == .tableDelimiter {
-            cuts.append(TextSpan(from: node.from, to: node.to, text: [32]))
-        }
+        if let cut = PlainText.markup(node) { cuts.append(cut) }
         if let noise = PreviewText.noise(node, units) { previewNoise.append(noise) }
         switch node.kind {
         case .task: addTask(node, ancestors)
@@ -361,10 +359,7 @@ private struct BodyReader {
         var name = inner[..<(pipe ?? inner.endIndex)]
         if pipe != nil, name.last == 92 { name.removeLast() }
         let target = TextRules.unescape(TextRules.trim(TextRules.string(name)))
-        if node.kind == .wikilink, let pipe, !TextRules.unescape(TextRules.trim(TextRules.string(inner[(pipe + 1)...]))).isEmpty {
-            previewNoise.append(TextSpan(from: start, to: pipe + 1))
-            previewNoise.append(TextSpan(from: node.to - 2, to: node.to))
-        }
+        if node.kind == .wikilink { previewNoise += PlainText.hiddenHalf(node, units) }
         let link = IndexedNote.Link(isWiki: true, target: target, key: "", from: start + offset, to: node.to + offset)
         if node.kind == .wikiEmbed, let file = NoteReference.embeddedAttachment(target) {
             attachments.append(file)

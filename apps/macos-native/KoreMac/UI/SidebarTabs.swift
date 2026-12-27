@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 extension MacRoute {
     /// The mark a tab carries (Tauri's open-tab-icon.tsx): the same glyph as
     /// the page's row in the sidebar.
-    var tabIcon: String {
+    @MainActor var tabIcon: String {
         switch self {
         case .today, .day: "Pencil"
         case .allNotes, .note: "Note"
@@ -21,7 +21,7 @@ extension MacRoute {
         case .activity: "History"
         case .trash: "Trash"
         case .base: "LayoutGrid"
-        case .file(let path): path.lowercased().hasSuffix(".html") ? "Globe" : "Note"
+        case .file(let path): MacSession.current?.store?.pages.entry(path)?.symbol ?? (path.lowercased().hasSuffix(".html") ? "Globe" : "Note")
         case .outside(let path): OutsideFile.kind(of: (path as NSString).pathExtension)?.icon ?? "Note"
         case .library: "Book"
         case .browser: "Globe"
@@ -91,21 +91,18 @@ private struct SidebarTabRow: View {
             .lineLimit(1)
             .truncationMode(.tail)
             Spacer(minLength: 0)
-            // A pinned tab has no ×.
-            if !tab.isPinned {
-                Button { session.close(tab.id) } label: {
-                    KoreIcon(name: "Close", size: 12)
-                        .foregroundStyle(MacTokens.textMuted)
-                        .frame(width: 20, height: 20)
-                        .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.korePlain)
-                .opacity(active || hovering ? 1 : 0)
-                .help("Close tab  ⌘W")
-                .accessibilityLabel("Close tab")
-                .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
+            Button { session.close(tab.id) } label: {
+                KoreIcon(name: "Close", size: 12)
+                    .foregroundStyle(MacTokens.textMuted)
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear))
+                    .contentShape(Circle())
             }
+            .buttonStyle(.korePlain)
+            .opacity(active || hovering ? 1 : 0)
+            .help("Close tab  ⌘W")
+            .accessibilityLabel("Close tab")
+            .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
         }
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, SidebarAxis.glyphPad(20))
@@ -115,7 +112,6 @@ private struct SidebarTabRow: View {
             .toneFade(hovering).animation(MacTokens.snappy, value: active))
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
-        .modifier(TabClicks(tab: tab.id))
         .onHover { hovering = $0 }
         .help(session.title(of: tab.route))
         .draggable(TabDrag(tab: tab.id)) {

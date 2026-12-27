@@ -38,15 +38,12 @@ struct CanvasContent: View {
     @Environment(\.openNote) private var openNote
     @Environment(\.openURL) private var openURL
     @State private var state: Load = .loading
-    @State private var sight = CanvasSight()
 
     private enum Load { case loading, failed, ready(CanvasDocument) }
     private struct Reading: Equatable { let path: String, revision: Int }
 
     var body: some View {
-        board
-            .task(id: Reading(path: path, revision: revision)) { await load() }
-            .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { _ in sight.turn += 1 }
+        board.task(id: Reading(path: path, revision: revision)) { await load() }
     }
 
     @ViewBuilder private var board: some View {
@@ -62,10 +59,9 @@ struct CanvasContent: View {
                 Text("This canvas is empty").font(.inter(17, .semibold)).foregroundStyle(Color(token: Tokens.text))
             }
         case .ready(let canvas):
-            ZoomBoard(area: board(canvas), sight: sight) {
+            ZoomBoard(size: board(canvas).size) {
                 CanvasBoardView(canvas: canvas, area: board(canvas), outside: outside, open: open)
                     .environment(store)
-                    .environment(sight)
             }
             .ignoresSafeArea(.container, edges: .bottom)
             .accessibilityIdentifier("canvas-board")
@@ -85,7 +81,6 @@ struct CanvasContent: View {
         }.value
         // Half written by the app that saves it: the board shown stays.
         if parsed == nil, case .ready = state { return }
-        sight.turn += 1
         state = parsed.map(Load.ready) ?? .failed
     }
 
@@ -111,11 +106,10 @@ struct CanvasContent: View {
 
 /// Pinch and pan over a SwiftUI board, opening fitted to the screen.
 private struct ZoomBoard<Board: View>: UIViewRepresentable {
-    let area: CGRect
-    let sight: CanvasSight
+    let size: CGSize
     @ViewBuilder let board: () -> Board
 
-    func makeCoordinator() -> Coordinator { Coordinator(host: UIHostingController(rootView: board()), area: area, sight: sight) }
+    func makeCoordinator() -> Coordinator { Coordinator(host: UIHostingController(rootView: board())) }
 
     func makeUIView(context: Context) -> UIScrollView {
         let scroll = FittingScroll()
@@ -127,26 +121,19 @@ private struct ZoomBoard<Board: View>: UIViewRepresentable {
         let host = context.coordinator.host
         host.view.backgroundColor = .clear
         host.safeAreaRegions = []
-        host.view.frame = CGRect(origin: .zero, size: area.size)
+        host.view.frame = CGRect(origin: .zero, size: size)
         scroll.addSubview(host.view)
-        scroll.boardSize = area.size
+        scroll.boardSize = size
         return scroll
     }
 
     func updateUIView(_ scroll: UIScrollView, context: Context) {
         context.coordinator.host.rootView = board()
-        context.coordinator.area = area
     }
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
         let host: UIHostingController<Board>
-        var area: CGRect
-        private let sight: CanvasSight
-
-        init(host: UIHostingController<Board>, area: CGRect, sight: CanvasSight) {
-            (self.host, self.area, self.sight) = (host, area, sight)
-        }
-
+        init(host: UIHostingController<Board>) { self.host = host }
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { host.view }
         func scrollViewDidZoom(_ scrollView: UIScrollView) { (scrollView as? FittingScroll)?.center() }
 
@@ -159,19 +146,6 @@ private struct ZoomBoard<Board: View>: UIViewRepresentable {
                 view.subviews.forEach(apply)
             }
             if let view { apply(view) }
-            rest(scrollView)
-        }
-
-        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { rest(scrollView) }
-        func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { rest(scrollView) }
-        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate: Bool) {
-            if !willDecelerate { rest(scrollView) }
-        }
-
-        private func rest(_ scroll: UIScrollView) {
-            let zoom = scroll.zoomScale, shown = scroll.bounds
-            sight.rest(on: CGRect(x: shown.minX / zoom + area.minX, y: shown.minY / zoom + area.minY,
-                                  width: shown.width / zoom, height: shown.height / zoom), zoom: zoom)
         }
     }
 }
@@ -391,29 +365,27 @@ private struct CanvasCard: View {
     @ViewBuilder private func fileCard(_ file: String, subpath: String?) -> some View {
         if file.lowercased().hasSuffix(".md") {
             noteCard(file, subpath: subpath)
-        } else if VaultFile.Kind(extension: (file as NSString).pathExtension) == .image {
-            CanvasPhoto(url: url(of: file), frame: node.frame, open: { open(node) }) { fileRow(file) }
-                .id(file)
+        } else if VaultFile.Kind(extension: (file as NSString).pathExtension) == .image,
+                  let image = UIImage(contentsOfFile: url(of: file).path) {
+            Image(uiImage: image).resizable().scaledToFit()
+                .frame(width: node.frame.width, height: node.frame.height)
+                .onTapGesture { open(node) }
         } else {
-            fileRow(file)
-        }
-    }
-
-    private func fileRow(_ file: String) -> some View {
-        Button { open(node) } label: {
-            HStack(spacing: Tokens.space2) {
-                KoreIcon(name: CanvasDocument.isCanvas(file) ? "BoardView" : FileRoute.isBase(file) ? "TableView" : "Paperclip", size: 16)
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(FileRoute.opens(file) ? CanvasDocument.displayName(file) : (file as NSString).lastPathComponent)
-                        .font(.inter(14, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                    Text(CanvasDocument.isCanvas(file) ? "Canvas" : FileRoute.isBase(file) ? "Base" : file).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+            Button { open(node) } label: {
+                HStack(spacing: Tokens.space2) {
+                    KoreIcon(name: CanvasDocument.isCanvas(file) ? "BoardView" : FileRoute.isBase(file) ? "TableView" : "Paperclip", size: 16)
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(FileRoute.opens(file) ? CanvasDocument.displayName(file) : (file as NSString).lastPathComponent)
+                            .font(.inter(14, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                        Text(CanvasDocument.isCanvas(file) ? "Canvas" : FileRoute.isBase(file) ? "Base" : file).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                    }
                 }
+                .padding(.horizontal, Tokens.space4)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, Tokens.space4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .buttonStyle(RowPressStyle())
         }
-        .buttonStyle(RowPressStyle())
     }
 
     private func noteCard(_ file: String, subpath: String?) -> some View {

@@ -10,6 +10,28 @@ export function before(iso: string, ms: number): string {
   return new Date(Date.parse(iso) - ms).toISOString()
 }
 
+/** An answer kept in the `cache` table, and when it was worked out. */
+export interface Kept {
+  readonly value: string
+  readonly at: string
+}
+
+/** The answer kept under `name`, however old, or null. */
+export async function kept(db: D1Database, name: string): Promise<Kept | null> {
+  return await db.prepare(`SELECT value, at FROM cache WHERE name = ?1`).bind(name).first<Kept>()
+}
+
+/** Keep `value` under `name`, in place of what was there. */
+export async function keep(db: D1Database, name: string, { value, at }: Kept): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO cache(name, value, at) VALUES (?1, ?2, ?3)
+       ON CONFLICT(name) DO UPDATE SET value = excluded.value, at = excluded.at`,
+    )
+    .bind(name, value, at)
+    .run()
+}
+
 /** How long the folder map is reused. */
 export const FOLDERS_EVERY_MS = 60 * 60_000
 
@@ -24,11 +46,8 @@ export interface FolderCount {
  * for agents, not a ledger.
  */
 export async function folderMap(db: D1Database, now: string): Promise<FolderCount[]> {
-  const row = await db
-    .prepare(`SELECT value FROM cache WHERE name = 'folders' AND at > ?1`)
-    .bind(before(now, FOLDERS_EVERY_MS))
-    .first<{ value: string }>()
-  if (row !== null) {
+  const row = await kept(db, 'folders')
+  if (row !== null && row.at > before(now, FOLDERS_EVERY_MS)) {
     return JSON.parse(row.value) as FolderCount[]
   }
   const { results } = await db
@@ -38,13 +57,7 @@ export async function folderMap(db: D1Database, now: string): Promise<FolderCoun
        FROM notes WHERE deleted = 0 GROUP BY folder ORDER BY notes DESC`,
     )
     .all<FolderCount>()
-  await db
-    .prepare(
-      `INSERT INTO cache(name, value, at) VALUES ('folders', ?1, ?2)
-       ON CONFLICT(name) DO UPDATE SET value = excluded.value, at = excluded.at`,
-    )
-    .bind(JSON.stringify(results), now)
-    .run()
+  await keep(db, 'folders', { value: JSON.stringify(results), at: now })
   return results
 }
 

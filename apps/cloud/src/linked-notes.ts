@@ -37,15 +37,31 @@ function linkTextOf(column: string): string {
   ].reduce((text, [from, to]) => `replace(${text}, '${from}', '${to}')`, `lower(${column})`)
 }
 
-/** `target` as {@link linkTextOf} spells a link to it: SQLite's `lower` folds ASCII capitals only. */
-function linkText(target: string): string {
-  const folded = target.replaceAll(/[A-Z]/g, (letter) => letter.toLowerCase())
-  return `[[${folded.replaceAll(/[\\ ]/g, '')}]]`
+/** `text` as SQLite's `lower` has it, which folds ASCII capitals only. */
+function asciiLower(text: string): string {
+  return text.replaceAll(/[A-Z]/g, (letter) => letter.toLowerCase())
 }
+
+/** `target` as {@link linkTextOf} spells a link to it. */
+function linkText(target: string): string {
+  return `[[${asciiLower(target).replaceAll(/[\\ ]/g, '')}]]`
+}
+
+/** The most values D1 binds to one query. */
+const MAX_BOUND = 100
 
 /** `?1, ?2, …` for a list bound as parameters. */
 function parameters(values: readonly unknown[]): string {
   return values.map((_, index) => `?${index + 1}`).join(', ')
+}
+
+/** Where the paths in `folder` start and end: `0` is the character after `/`. */
+function folderRange(folder: string): readonly [start: string, end: string] {
+  return [`${folder}/`, `${folder}0`]
+}
+
+function byStart([left]: readonly [string, string], [right]: readonly [string, string]): number {
+  return left < right ? -1 : 1
 }
 
 /** What following links needs from the vault, every query on an index (`NoteStore.links`). */
@@ -93,6 +109,94 @@ export class LinkedNotes {
     return [
       ...new Map(found.flatMap(({ results }) => results).map((note) => [note.path, note])).values(),
     ]
+  }
+
+  /**
+   * Up to `limit` live notes in `folder` ('' for the vault) after the path
+   * `after`, in the order of their paths. The folders in `skip` are stepped
+   * over, not read.
+   */
+  async page(
+    folder: string,
+    after: string,
+    limit: number,
+    skip: readonly string[] = [],
+  ): Promise<LinkedNote[]> {
+    const [first, end] = folder === '' ? ['', '\u{10FFFF}'] : folderRange(folder)
+    const notes: LinkedNote[] = []
+    let from = after > first ? after : first
+    for (const [start, next] of [...skip.map(folderRange).toSorted(byStart), [end, end] as const]) {
+      const to = start < end ? start : end
+      if (from < to && notes.length < limit) {
+        const { results } = await this.#db
+          .prepare(
+            `SELECT ${LINKED_COLUMNS} FROM notes
+             WHERE path > ?1 AND path < ?2 AND +deleted = 0 ORDER BY path LIMIT ?3`,
+          )
+          .bind(from, to, limit - notes.length)
+          .all<LinkedNote>()
+        notes.push(...results)
+      }
+      from = next > from ? next : from
+    }
+    return notes
+  }
+
+  /** The text of the live notes at `paths`. */
+  async sources(paths: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const sources = new Map<string, string>()
+    for (let index = 0; index < paths.length; index += MAX_BOUND) {
+      const part = paths.slice(index, index + MAX_BOUND)
+      const { results } = await this.#db
+        .prepare(
+          `SELECT path, source FROM notes WHERE path IN (${parameters(part)}) AND +deleted = 0`,
+        )
+        .bind(...part)
+        .all<{ path: string; source: string }>()
+      for (const { path, source } of results) {
+        sources.set(path, source)
+      }
+    }
+    return sources
+  }
+
+  /**
+   * Live notes that may go by any of `names` (at most 40) in `aliases:`, up to
+   * 100. Many more may hold the name in a `[[link]]` alone, so those that hold
+   * it in words of their own come first.
+   */
+  async withAlias(names: readonly string[]): Promise<LinkedNote[]> {
+    const searchable = [...new Set(names)].filter(hasWords)
+    if (searchable.length === 0) {
+      return []
+    }
+    const words = [
+      ['[[', '|'],
+      ['"', ' '],
+      ["''", ' '],
+      ['[', ' '],
+      [',', ' '],
+    ].reduce(
+      (text, [from, to]) => `replace(${text}, '${from}', '${to}')`,
+      `lower(${frontmatterOf('source')})`,
+    )
+    const isNamed = searchable.map((_, index) => `instr(words, ?${index + 2}) > 0`).join(' OR ')
+    const { results } = await this.#db
+      .prepare(
+        `SELECT ${LINKED_COLUMNS} FROM notes WHERE id IN (
+           SELECT id FROM (
+             SELECT id, ${words} AS words FROM notes WHERE id IN (
+               SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?1 LIMIT 1000
+             ) AND +deleted = 0
+           ) ORDER BY ${isNamed} DESC LIMIT 100
+         )`,
+      )
+      .bind(
+        `alias* AND (${searchable.map(phraseOf).join(' OR ')})`,
+        ...searchable.map((name) => ` ${asciiLower(name)}`),
+      )
+      .all<LinkedNote>()
+    return results
   }
 
   /** Live notes whose frontmatter has a word starting with any of `keys` and holds any of `phrases` (at most 100). */

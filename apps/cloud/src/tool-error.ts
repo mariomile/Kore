@@ -13,6 +13,10 @@ export type ToolErrorCode =
   | 'AMBIGUOUS_TITLE'
   /** Something is already at that title or path. */
   | 'ALREADY_EXISTS'
+  /** The vault has no type by that name. */
+  | 'UNKNOWN_TYPE'
+  /** The type is not as it was when the caller read its schema. */
+  | 'SCHEMA_CHANGED'
   /** The note is not at the revision the caller expected. */
   | 'REVISION_CONFLICT'
   /** The idempotency key was already used for a different call. */

@@ -42,6 +42,11 @@ describe('frequent queries', () => {
       ['AGENTS.md', '---\ncyber_brain: "0.4"\n---\n# Brain\n'],
       ['System/identity/NOW.md', '# NOW\n\n- Kore speed first\n'],
       ['System/memory/episodes/2026/12/2026-12-08-1000-a.md', '# A\n\nnext: ship\n'],
+      [
+        'tags/meeting.md',
+        '---\nkore: tag\nproperties:\n  - { key: with, name: With, type: person }\n  - { key: about, name: About, type: relation, target: meeting }\n---\n',
+      ],
+      ['Meetings/Kickoff.md', '---\ntags: [Meeting]\nwith: "[[Kore]]"\n---\n# Kickoff\n'],
       ['Projects/Kore.md', '# Kore\n\n- Kore Cloud runs on D1 [source: chat; since: 2026-11-28]\n'],
     ] as const) {
       await store.write({ path, source, baseVersion: 0 })
@@ -62,6 +67,12 @@ describe('frequent queries', () => {
     await callTool(store, 'vault_guide', {}, OWNER)
     await callTool(store, 'brief', { topic: 'kore cloud' }, OWNER)
     await callTool(store, 'create_note', { title: 'Plan', folder: 'Projects/acme' }, OWNER)
+    const meeting = { type: 'Meeting', properties: { with: '[[Kore]]', about: '[[Nowhere]]' } }
+    await callTool(store, 'create_note', { title: 'Review', ...meeting }, OWNER)
+    await callTool(store, 'list_types', {}, OWNER)
+    const candidates = { type: 'Meeting', field: 'with', query: 'Kore' }
+    await callTool(store, 'resolve_relation_candidates', candidates, OWNER)
+    await callTool(store, 'check_notes', { cursor: 'Meetings/A' }, OWNER)
     await callTool(store, 'create_task', { text: 'Ship', assignee: 'Ada', note: 'Kore' }, OWNER)
     await callTool(store, 'list_tasks', {}, OWNER)
     await callTool(store, 'read_task', { task: 'abc123' }, OWNER)
@@ -76,6 +87,8 @@ describe('frequent queries', () => {
     await store.changes(0, 100)
     await files.changes(0, 100)
     fake.sqlite.prepare = prepare
+
+    expect(await store.byTitle('Review')).not.toBeNull()
 
     const reads = [...new Set(executed)].filter((sql) => /^\s*SELECT/i.test(sql))
     expect(reads.length).toBeGreaterThan(5)

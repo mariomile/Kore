@@ -71,6 +71,42 @@ describe('rows read', () => {
     expect(await store.history(path, 5)).toEqual([])
   })
 
+  it('reads a page of a large vault, stepping over a folder left out, and few rows for types', async () => {
+    const database = proxy.env.DB
+    const read: number[] = []
+    const counted = (statement: D1PreparedStatement): D1PreparedStatement =>
+      Object.assign(Object.create(statement) as D1PreparedStatement, {
+        bind: (...values: unknown[]) => counted(statement.bind(...values)),
+        all: async () => {
+          const result = await statement.all()
+          read.push(result.meta.rows_read)
+          return result
+        },
+      })
+    const store = new NoteStore(
+      Object.assign(Object.create(database) as D1Database, {
+        prepare: (sql: string) => counted(database.prepare(sql)),
+        batch: async (statements: D1PreparedStatement[]) => await database.batch(statements),
+      }),
+    )
+    const recipe = '---\nkore: tag\nproperties:\n  - { key: by, name: By, type: person }\n---\n'
+    await new NoteStore(database).writeMany([
+      { path: 'tags/recipe.md', source: recipe, baseVersion: 0 },
+      { path: 'Zoo/Pesto.md', source: '---\ntags: [recipe]\n---\n# Pesto\n', baseVersion: 0 },
+    ])
+    for (const [name, args] of [
+      ['list_types', {}],
+      ['check_notes', { skip: ['Areas'], limit: 5 }],
+      ['create_note', { title: 'Soup', type: 'recipe', properties: { by: '[[Title 9]]' } }],
+    ] as const) {
+      read.length = 0
+      const result = await callTool(store, name, args)
+      expect(result.isError, result.content[0]?.text).toBeUndefined()
+      expect(read.length).toBeGreaterThan(0)
+      expect(read.reduce((sum, rows) => sum + rows, 0)).toBeLessThan(FEW_ROWS)
+    }
+  })
+
   it('leaves the receipt of a write on D1 itself, and answers its repeat from it', async () => {
     const store = new NoteStore(proxy.env.DB)
     const args = { note: 'Title 7', markdown: 'Once.', idempotency_key: 'k' }

@@ -24,14 +24,13 @@ export const noteSchema = {
 export const whySchema = {
   type: 'string',
   description:
-    "One short sentence on why you are making this change, in the user's language. Kore shows it next to the change.",
+    "Why you make this change, in one short sentence in the user's language; Kore shows it",
 }
 /** What the note tools that change an existing note take; see {@link requireRevision}. */
 export const expectedRevisionSchema = {
   type: 'integer',
   minimum: 1,
-  description:
-    'The `revision` read_note gave you: refused with REVISION_CONFLICT when the note changed since',
+  description: 'The `revision` you read: refused when the note changed since',
 }
 
 export function limitSchema(fallback: number) {

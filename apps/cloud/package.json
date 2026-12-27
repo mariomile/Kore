@@ -16,6 +16,7 @@
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.2.4",
     "@kore/core": "workspace:*",
+    "@kore/utils": "workspace:*",
     "zod": "^4.4.3"
   },
   "devDependencies": {

@@ -1,5 +1,5 @@
-import { appendBodyTag } from '@kore/core/markdown/body-tag'
 import { splitFrontmatter, upsertFrontmatter } from '@kore/core/markdown/frontmatter'
+import { stripLeadingHeading } from '@kore/core/markdown/note-title'
 
 /**
  * The structural edits an agent may make, as pure source → source functions
@@ -52,26 +52,14 @@ export function replacePassage(
   return { source: source.slice(0, bodyOffset) + next }
 }
 
-/** A new note's source: H1 title, optional body, trailing tag line, frontmatter properties. */
+/** A new note's source: frontmatter, the title as its one H1, the body without the H1 it may open with. */
 export function newNoteSource(
   title: string,
   body: string,
-  tags: readonly string[],
-  properties: Record<string, unknown>,
+  properties: Readonly<Record<string, unknown>>,
 ): string {
-  const trimmed = body.replace(/^[\r\n]+/, '')
-  let source =
-    trimmed === ''
-      ? `# ${title}\n`
-      : trimmed.startsWith('# ')
-        ? trimmed
-        : `# ${title}\n\n${trimmed}`
-  if (!source.endsWith('\n')) {
-    source += '\n'
-  }
-  for (const tag of tags) {
-    source = appendBodyTag(source, tag) ?? source
-  }
+  const text = stripLeadingHeading(body).replaceAll(/^[\r\n]+|\s+$/g, '')
+  const source = text === '' ? `# ${title}\n` : `# ${title}\n\n${text}\n`
   return upsertFrontmatter(source, properties)
 }
 
@@ -86,9 +74,4 @@ export function patchProperties(
     patch[key] = undefined
   }
   return upsertFrontmatter(source, patch)
-}
-
-/** A tag name as the CLI accepts it: a letter, then letters, digits, `/`, `_` or `-`. */
-export function isTagName(tag: string): boolean {
-  return /^\p{L}[\p{L}\p{N}/_-]*$/u.test(tag)
 }

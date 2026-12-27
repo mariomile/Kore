@@ -65,15 +65,26 @@ function renderEmbeddedWikiLinks(title: string): string | null {
 }
 
 /**
+ * The level-1 ATX heading that opens a body, blank lines before it allowed.
+ * Indented four spaces it would be code, so three is the most.
+ */
+const LEADING_HEADING_RE = /^(?:[ \t]*\r?\n)* {0,3}#[ \t]([^\n]*)\n?/
+
+/** The text of the H1 that opens `body`, or null when it opens with anything else. */
+export function openingHeading(body: string): string | null {
+  const text = LEADING_HEADING_RE.exec(body)?.[1]
+  return text === undefined ? null : text.replace(/[ \t]#+\s*$/, '').trim()
+}
+
+/**
  * The body without its leading H1 line, for surfaces that present the title
  * separately — the note-grid card renders its own title row, so repeating
- * the heading inside the preview would say the note's name twice. Only a
- * level-1 ATX heading opening the body (blank lines before it allowed)
- * counts as the title; any later or deeper heading is content and stays.
- * The `#[ \t]` shape mirrors how the parser recognizes headings.
+ * the heading inside the preview would say the note's name twice. Only the
+ * heading {@link openingHeading} reads counts as the title; any later or
+ * deeper heading is content and stays.
  */
 export function stripLeadingHeading(body: string): string {
-  return body.replace(/^\s*#[ \t][^\n]*\n?/, '')
+  return body.replace(LEADING_HEADING_RE, '')
 }
 
 /** Whether a trimmed line is made only of `#tag`s the card already shows. */

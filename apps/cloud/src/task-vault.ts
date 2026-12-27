@@ -27,7 +27,7 @@ export function taskVault(store: NoteStore, caller: Caller): TaskVault {
         path: notePath(noteFileStemForTitle(TASKS_NOTE)),
         title: TASKS_NOTE,
         daily: null,
-        source: newNoteSource(TASKS_NOTE, '', [], {}),
+        source: newNoteSource(TASKS_NOTE, '', {}),
       }
       return unwritten
     },

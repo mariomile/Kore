@@ -186,6 +186,47 @@ describe('upsertFrontmatter', () => {
     )
   })
 
+  it('leaves every other key as it is written, whatever YAML would make of it', () => {
+    const before = [
+      'phone: 0551234567',
+      'alt: +390551234567',
+      'id: 12345678901234567890',
+      'price: 4.50 # each',
+      'tags: [ a,b ]',
+      '# about the next one',
+      `long: ${'word '.repeat(30)}end`,
+    ].join('\n')
+    const after = ['', 'text: |', '  one', '  # two', '', 'last:', ''].join('\n')
+    const source = `---  \n${before}\nstatus: draft # now${after}---\nBody\n`
+    expect(upsertFrontmatter(source, { status: 'done' })).toBe(
+      `---  \n${before}\nstatus: done # now${after}---\nBody\n`,
+    )
+    expect(upsertFrontmatter(source, { status: undefined, text: 'x', added: [1, '2'] })).toBe(
+      `---  \n${before}\ntext: |-\n  x\n\nlast:\nadded:\n  - 1\n  - "2"\n---\nBody\n`,
+    )
+  })
+
+  it('keeps the line endings of the file', () => {
+    expect(upsertFrontmatter('---\r\na: 1\r\nb: 2\r\n---\r\nBody\r\n', { a: [3], c: 'x' })).toBe(
+      '---\r\na:\r\n  - 3\r\nb: 2\r\nc: x\r\n---\r\nBody\r\n',
+    )
+    expect(upsertFrontmatter('Body\r\n', { a: 1 })).toBe('---\r\na: 1\r\n---\r\nBody\r\n')
+  })
+
+  it('updates keys that share a line', () => {
+    expect(upsertFrontmatter('---\n{ a: 1, b: 2 }\n---\nBody', { a: 3 })).toBe(
+      '---\n{ a: 3, b: 2 }\n---\nBody',
+    )
+    expect(upsertFrontmatter('---\n{ a: 1 }\n---\nBody', { a: undefined })).toBe('Body')
+  })
+
+  it('refuses a change that would leave a block no app can read', () => {
+    const shared = '---\na: &x 1\nb: *x\n---\nBody'
+    expect(() => upsertFrontmatter(shared, { a: undefined })).toThrow(/invalid YAML frontmatter/i)
+    const marked = '\u{FEFF}---\na: 1\n---\nBody'
+    expect(() => upsertFrontmatter(marked, { a: 2 })).toThrow(/byte-order mark/)
+  })
+
   it('refuses to update invalid frontmatter rather than dropping bytes', () => {
     expect(() => upsertFrontmatter('---\nfoo: [unclosed\n---\nbody', { id: 'x' })).toThrow(
       /invalid YAML frontmatter/i,

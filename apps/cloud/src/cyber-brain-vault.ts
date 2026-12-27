@@ -244,7 +244,7 @@ export async function queueCyberBrainMemory(
       { preconditions: [precondition], writes: write === null ? [] : [write], logs: [run] },
       { path, previousRevision: precondition.version, result: queued },
     )
-    if (done !== null) {
+    if (done) {
       return queued
     }
   }

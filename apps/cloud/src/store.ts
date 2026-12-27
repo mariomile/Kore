@@ -44,6 +44,7 @@ import {
 } from './schema'
 import { storedPaths } from './spelling'
 import type { FeedRead } from './sync'
+import { TagUse } from './tag-use'
 
 /** A live note as the store returns it. */
 export interface StoredNote {
@@ -329,6 +330,8 @@ export class NoteStore {
   readonly #onWrite: (seq: number) => void
   /** The notes at the other end of links. */
   readonly links: LinkedNotes
+  /** The tags the notes carry, and the types `tags/` makes of them. */
+  readonly tags: TagUse
 
   /** `onWrite` hears the newest `seq` after every batch that changed the vault. */
   constructor(
@@ -340,6 +343,7 @@ export class NoteStore {
     this.#now = now
     this.#onWrite = onWrite
     this.links = new LinkedNotes(db)
+    this.tags = new TagUse(db, now)
   }
 
   /** Create or upgrade the tables. Idempotent. */
@@ -603,6 +607,11 @@ export class NoteStore {
   /** Which of `paths` have a row, live or deleted, byte for byte. */
   async stored(paths: readonly string[]): Promise<ReadonlySet<string>> {
     return await storedPaths(this.#db, 'notes', paths)
+  }
+
+  /** The time by this store's clock, ISO in UTC: what its writes are stamped with. */
+  now(): string {
+    return this.#now()
   }
 
   /** Live note counts per top-level folder (`''` is the vault root); see {@link folderMap}. */

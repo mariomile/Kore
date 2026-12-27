@@ -7,7 +7,7 @@ import {
   isDatabaseError,
   isUndone,
 } from './d1-errors'
-import { type Operation, newOperation, receiptOwner } from './operations'
+import { type Operation, type Preview, newOperation, receiptOwner } from './operations'
 import type { Receipt, ReceiptName, Receipts } from './receipts'
 import type { NoteStore } from './store'
 import type { Args } from './tool'
@@ -22,10 +22,13 @@ export function writeAnswer(receipt: Receipt, replayed: boolean): Record<string,
     outcome: 'applied',
     previous_revision: receipt.previousRevision,
     revision: receipt.revision,
-    // The search index is written in the note's own transaction.
-    index_state: 'current',
-    replayed,
+    ...(replayed ? { replayed } : {}),
   }
+}
+
+/** What a dry run answers: the tool's own fields, then the notes it would write. */
+function previewAnswer({ result, writes }: Preview): Record<string, unknown> {
+  return { ...result, outcome: 'preview', writes }
 }
 
 /** The answer to a call whose key left `receipt` before: the same one, or a refusal when it asks for something else. */
@@ -133,8 +136,11 @@ export async function runWrite(
     }
   }
   try {
-    const { idempotency_key: _key, ...rest } = args
+    const { idempotency_key: _key, dry_run: _dryRun, ...rest } = args
     await run(rest, { ...caller, why: cleanWhy(args.why), operation })
+    if (operation.preview !== null) {
+      return previewAnswer(operation.preview)
+    }
     if (operation.receipt === null) {
       throw new Error(`${tool} answered without a receipt`)
     }

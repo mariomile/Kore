@@ -126,30 +126,56 @@ function storelessPreviews(code) {
     .map((match) => match.index)
 }
 
-/**
- * Stored values the class starts with as zeros, where zeros mean something
- * else: its initializer skips their defaults. A zeroed optional enum is its
- * first case, so only an enum that starts with `none` says "nothing".
- */
-function skippedDefaults(code) {
+/** The names of the classes that `sources` declare. */
+export function classNames(sources) {
+  return new Set(
+    sources.flatMap((source) =>
+      [...withoutComments(source).matchAll(/^[ \t]*(?:@?\w+ )*class ([A-Z]\w*)/gm)].map(
+        ([, name]) => name,
+      ),
+    ),
+  )
+}
+
+/** Apple's own classes; of its frameworks' names, only these few are values. */
+const APPLE_CLASS =
+  /^(?:UI|CA|NS|AV|WK)(?!Range$|EdgeInsets$|Offset$|Rect|Transform3D$|\w*(?:State|Style|Mode)$)[A-Z]\w*$/
+
+/** Whether an optional of `type` is nil when its bytes are zeros: a reference is, a value is not. */
+function isNilAtZero(type, classes) {
+  return (
+    type.includes('->') ||
+    /^(?:\[|any )|^(?:String|Set<.*>)$/.test(type) ||
+    APPLE_CLASS.test(type) ||
+    classes.has(type)
+  )
+}
+
+/** Whether zeros read as the value written after the `=`: an enum's first case is one. */
+function isZero(value, type, code) {
+  if (/^(?:nil|false|0|0\.0|\w*\.zero)$/.test(value)) return true
+  const [, owner = type, name] = /^([A-Z]\w*)?\.(\w+)$/.exec(value) ?? []
+  const first = new RegExp(String.raw`\benum ${owner}\b[^{]*\{\s*case (\w+)\b(?!\()`).exec(code)
+  return name !== undefined && first?.[1] === name
+}
+
+/** Stored values that don't begin as written, in the classes whose initializer leaves them zeroed. */
+function zeroedValues(code, classes) {
   const start = /^(?:final )?class (?:NoteTextView|HistoryTextView)\b[^\n]*\{/m.exec(code)
   if (!start) return []
   const open = start.index + start[0].length - 1
   const body = code.slice(open, closing(code, open))
-  const firstCases = new Map(
-    [...code.matchAll(/\benum (\w+)\b[^{\n]*\{\s*case (\w+)/g)].map(([, name, first]) => [
-      name,
-      first,
-    ]),
-  )
-  const stored =
-    /^ {4}(?:(?:private|fileprivate|private\(set\)|weak) )*(?:var|let) \w+(?:: ([^={\n]+?))?(?: = (.+)| \{ (?:didSet|willSet)\b.*)?$/gm
-  return [...body.matchAll(stored)]
-    .filter(([, type, value]) => {
-      if (value && !/^(?:nil\b|false\b|0\b|\w*\.(?:zero|none)\b)/.test(value)) return true
-      const isOptional = type?.endsWith('?') ?? false
-      const first = firstCases.get(type?.replace('?', '') ?? value?.match(/^(\w+)\./)?.[1])
-      return first !== undefined && (isOptional || first !== 'none')
+  const values =
+    /^ {4}((?:@?\w+(?:\(set\))? )*)(?:var|let) \w+(?:: ([^={\n]+?))?(?: = ([^\n]+?))?[ \t]*(?:$|\{(?=\s*(?:did|will)Set\b))/gm
+  return [...body.matchAll(values)]
+    .filter(([, words, type = '', value]) => {
+      if (/\b(?:static|weak)\b/.test(words)) return false
+      // A lazy value is kept as an optional of its type.
+      if (/\blazy\b/.test(words)) {
+        return !isNilAtZero(type || (/^[A-Z]\w*(?=\()/.exec(value)?.[0] ?? ''), classes)
+      }
+      if (value !== undefined && !isZero(value, type, code)) return true
+      return type.endsWith('?') && !isNilAtZero(type.slice(0, -1), classes)
     })
     .map((match) => open + match.index)
 }
@@ -249,10 +275,10 @@ export const RULES = {
       'Optimised Swift 6.4 mixes up two `return (index, …)` of one `addTask`: work the answer out in a function and return one tuple.',
   },
   'skipped-default': {
-    find: skippedDefaults,
+    find: zeroedValues,
     homes: [],
     instead:
-      "`init(usingTextLayoutManager:)` leaves a text view's stored values zeroed: make it optional or `lazy`, and an enum start with `case none`.",
+      "`init(usingTextLayoutManager:)` leaves a text view's stored values zeroed, and an optional number, range, tuple or enum is then not nil: use an optional or `lazy` class or list, or an enum whose first case is `none`.",
   },
   'storeless-preview': {
     find: storelessPreviews,
@@ -320,13 +346,16 @@ function withoutComments(source) {
     )
 }
 
-/** Every broken rule in a file, as `{ rule, line }`. */
-export function brokenRules(file, source) {
+/** Every broken rule in a file, as `{ rule, line }`; `classes` are the app's own. */
+export function brokenRules(file, source, classes = new Set()) {
   const code = withoutComments(source)
   return Object.entries(RULES).flatMap(([rule, { find, homes }]) =>
     homes.includes(basename(file))
       ? []
-      : find(code).map((index) => ({ rule, line: code.slice(0, index).split('\n').length })),
+      : find(code, classes).map((index) => ({
+          rule,
+          line: code.slice(0, index).split('\n').length,
+        })),
   )
 }
 
@@ -355,9 +384,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = execFileSync('git', ['ls-files', '--', ...APPS], { encoding: 'utf8' })
     .split('\n')
     .filter((file) => file.endsWith('.swift'))
+  const sources = new Map(files.map((file) => [file, readFileSync(file, 'utf8')]))
+  const classes = classNames([...sources.values()])
   const found = {}
-  for (const file of files) {
-    for (const { rule, line } of brokenRules(file, readFileSync(file, 'utf8'))) {
+  for (const [file, source] of sources) {
+    for (const { rule, line } of brokenRules(file, source, classes)) {
       ;((found[rule] ??= {})[file] ??= []).push(line)
     }
   }

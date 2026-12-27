@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { brokenRules, compare, RULES } from './check-native-rules.mjs'
+import { brokenRules, classNames, compare, RULES } from './check-native-rules.mjs'
 
 /** For each rule, code that breaks it on its first line and code that keeps it. */
 const SAMPLES = {
@@ -65,12 +65,19 @@ const SAMPLES = {
     broken: [
       'final class NoteTextView: HistoryTextView {\n    var laidOver: [UIView] = []\n}',
       'class HistoryTextView: UITextView {\n    private let motion = FoldMotion()\n}',
+      'class HistoryTextView: UITextView {\n    var picked: Int?\n}',
+      'class HistoryTextView: UITextView {\n    var picked: Int? = nil\n}',
+      'class HistoryTextView: UITextView {\n    lazy var width: CGFloat = 5\n}',
+      'class HistoryTextView: UITextView {\n    private var touch: (point: CGPoint, time: CFTimeInterval)?\n}',
       'final class NoteTextView: HistoryTextView {\n    private enum Key { case coming, written }\n    private var key: Key?\n}',
+      'final class NoteTextView: HistoryTextView {\n    private enum Key { case coming, none }\n    private var key = Key.none\n}',
+      'final class NoteTextView: HistoryTextView {\n    var shown: Panel?\n}',
     ],
     kept: [
       'final class NoteTextView: HistoryTextView {\n    var laidOver: [UIView]?\n    lazy var motion = FoldMotion()\n    var going = false\n    var top: CGFloat { 0 }\n    func draw() {\n        let rows = lines()\n    }\n}',
+      'final class NoteTextView: HistoryTextView {\n    private enum Key { case none, coming, written }\n    private var key = Key.none\n    private var other: Key = .none\n}',
+      'final class NoteTextView: HistoryTextView {\n    var onTap: ((CGPoint) -> Int?)?\n    var ticks: [Int: Double]?\n    var ring: UIView?\n    weak var panel: Panel?\n    var top: Int? { nil }\n    var pages: PageFill?\n    private static let keys = ["b"]\n}',
       'final class Pane: UIView {\n    var rows: [UIView] = []\n}',
-      'final class NoteTextView: HistoryTextView {\n    private enum Key { case none, coming, written }\n    private var key = Key.none\n}',
     ],
   },
   'storeless-preview': {
@@ -139,7 +146,9 @@ const SAMPLES = {
 }
 
 function rulesBrokenBy(source) {
-  return brokenRules('Page.swift', source).map(({ rule }) => rule)
+  return brokenRules('Page.swift', source, new Set(['FoldMotion', 'PageFill'])).map(
+    ({ rule }) => rule,
+  )
 }
 
 test('every rule has its samples', () => {
@@ -152,6 +161,16 @@ for (const [rule, { broken, kept }] of Object.entries(SAMPLES)) {
     for (const source of kept) assert.deepEqual(rulesBrokenBy(source), [], source)
   })
 }
+
+test('classes are read from the code, not from its comments', () => {
+  assert.deepEqual(
+    classNames([
+      '@MainActor final class PageFill: NSObject {\n}\n// class Old {\nstruct Place {}',
+      'class func make() {}\npublic class Panel {}',
+    ]),
+    new Set(['PageFill', 'Panel']),
+  )
+})
 
 test('the file that is home to a rule may use what it wraps', () => {
   assert.deepEqual(brokenRules('Vault/CivilDay.swift', SAMPLES['greenwich-day'].broken[1]), [])

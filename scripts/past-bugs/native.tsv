@@ -784,3 +784,4 @@ e6a80ae85	apps/macos-native/KoreMacTests/CaretHeightTests.swift#testTheFirstLett
 00d6b5724	apps/ios-native/KoreNativeTests/TauriKeychainTests.swift#testAKeyIsFiledForWhileLockedOnlyWhenAsked	fix(native-core): the Linux stand-in for the Keychain knows a locked iPhone
 13e7cde06	apps/ios-native/KoreNativeTests/ListLookTests.swift#testLeftFromTheFirstLineStaysUnderTheProperties	fix(ios-native): Left from the first line of a note with properties no longer closes the app [skip ci]
 25335a19f	apps/ios-native/KoreNativeTests/LeftCaretTests.swift#testAKeyboardBackLateDoesNotMoveThePage	fix(ios-native): the page stays where you read it also when the keyboard comes back late [skip ci]
+e98afa857	scripts/check-native-rules.mjs#'skipped-default': {	fix(ios): a note no longer opens as if a key were at work

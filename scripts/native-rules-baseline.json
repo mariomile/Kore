@@ -89,5 +89,8 @@
   "bare-list": {
     "apps/ios-native/KoreNative/UI/PerfSheet.swift": 1,
     "apps/ios-native/KoreNative/UI/TypeViewSheets.swift": 6
+  },
+  "skipped-default": {
+    "apps/ios-native/KoreNative/UI/NoteChrome.swift": 7
   }
 }

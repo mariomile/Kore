@@ -79,17 +79,25 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         wait(for: [expectation(for: NSPredicate { _, _ in abs(card.frame.height - 300) < 2 }, evaluatedWith: nil)], timeout: 10)
 
         // The second widget's row is what is read, the first one above the window.
+        // Out of sight a card may leave the tree a test reads.
         let row = shows.firstMatch, page = app.textViews.firstMatch, window = app.windows.firstMatch.frame
-        for sign in [CGFloat(-1), 1] {
-            for _ in 0..<6 where card.frame.maxY > window.minY { page.scroll(byDeltaX: 0, deltaY: sign * 150); usleep(300_000) }
-        }
+        func isAbove() -> Bool { !card.exists || card.frame.maxY <= window.minY }
+        var down = CGFloat(-1)
+        let start = card.frame.minY
+        page.scroll(byDeltaX: 0, deltaY: down * 60)
         sleep(1)
-        XCTAssertLessThan(card.frame.maxY, window.minY, "the card is out of sight")
+        if card.exists, card.frame.minY >= start { down = 1 }
+        for _ in 0..<8 where !isAbove() { page.scroll(byDeltaX: 0, deltaY: down * 100); usleep(300_000) }
+        sleep(1)
+        XCTAssertTrue(isAbove(), "the card is out of sight")
         XCTAssertTrue(window.contains(row.frame), "the other row is in it")
-        XCTAssertEqual(card.frame.height, 300, accuracy: 2, "not shorter yet")
         let read = row.frame.minY
-        wait(for: [expectation(for: NSPredicate { _, _ in abs(card.frame.height - 100) < 2 }, evaluatedWith: nil)], timeout: 30)
+        sleep(25)
         XCTAssertEqual(row.frame.minY, read, accuracy: 2, "the row didn't move")
+
+        for _ in 0..<12 where isAbove() { page.scroll(byDeltaX: 0, deltaY: down * -60); usleep(300_000) }
+        wait(for: [expectation(for: NSPredicate { _, _ in card.exists && abs(card.frame.height - 100) < 2 }, evaluatedWith: nil)], timeout: 10)
+        shot(app, "html-place-back")
     }
 
     /// An iframe pasted in a note (Tauri's iframe-card-plugin.ts).

@@ -137,7 +137,7 @@ function skippedDefaults(code) {
   const open = start.index + start[0].length - 1
   const body = code.slice(open, closing(code, open))
   const firstCases = new Map(
-    [...code.matchAll(/\benum (\w+)\b[^{\n]*\{\s*case (\w+)/g)].map(([, name, first]) => [
+    [...code.matchAll(/\benum (\w+)[^{\n]*\{\s*case (\w+)/g)].map(([, name, first]) => [
       name,
       first,
     ]),

@@ -18,6 +18,8 @@ the app.
 - **[Graph] A Graph you can walk:** your vault in groups of linked notes. Click one to go in, or put a note at the centre and add, name or remove its links there.
 - **[TableView] Reusable collections:** define a collection once and show it in any note.
 - **[GithubMark] Open a vault from GitHub:** open a vault you keep in a GitHub repository. It stays in sync.
+- Tasks you share with your agents: every row says who has it, and a filter shows yours or an agent's. Open one to read what was said, then approve it, send it back or hand it over.
+- Tasks lists what has a person, a date or a priority, and what you write in a day. Old checkboxes stay in their notes, one filter away.
 - Let a live page act, and you tick a task or change a property from it, with Undo. It asks you first, can't reach the internet and never sees a private note.
 - Share a live page as it stands: a PDF, a web page or an image.
 - Pin a tab from its right-click menu. "Close all" and "Close other tabs" leave it open.

@@ -43,6 +43,6 @@ final class DialogKeysFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 10), "Return saves the task")
         let end = Date().addingTimeInterval(15)
         while !text("Dialogflow errands.md").contains("crate"), Date() < end { usleep(300_000) }
-        XCTAssertEqual(text("Dialogflow errands.md"), "# Dialogflow errands\n\n- [ ] Send the dialogflowcrate\n", "the words typed took the old ones' place, once")
+        XCTAssertEqual(text("Dialogflow errands.md"), "# Dialogflow errands\n\n- [ ] Send the dialogflowcrate ^df0001\n", "the words typed took the old ones' place, once")
     }
 }

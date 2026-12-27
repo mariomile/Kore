@@ -233,11 +233,13 @@ import XCTest
                 var seen = 0
                 while Date() < end {
                     wait(0.008)
+                    // A spring gets its start time as it goes on screen: until
+                    // then nothing read here has been shown yet.
+                    guard (footer.animationKeys() ?? []).allSatisfy({ footer.animation(forKey: $0)?.beginTime != 0 }) else { continue }
                     let away = footer.settlingOffset, lines = drawn(root, 0)
                     seen += abs(away) > 30 ? 1 : 0
-                    // Ten points: less than a frame's way when the page is fastest.
-                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { $0.isUnder ? abs($0.offset - away) > 10 : abs($0.offset) > 0.5 }) else { continue }
-                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(Int(away)) away\nnow \(lines)\nlanded \(landed)\nat rest \(rest)")
+                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { abs($0.offset - ($0.isUnder ? away : 0)) > 1 }) else { continue }
+                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(away) away; now \(lines); landed \(landed); at rest \(rest)")
                     break
                 }
                 XCTAssertGreaterThan(seen, 2, "the page was seen on its way")

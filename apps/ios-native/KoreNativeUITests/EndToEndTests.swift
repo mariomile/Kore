@@ -187,7 +187,7 @@ final class EndToEndTests: XCTestCase {
         try choose()
         // A pick slides the sheet back from its list: the picture waits for the sheet at rest.
         let save = button("Save to", in: safari), title = safari.staticTexts["Save to Kore"].firstMatch
-        let atRest = { title.exists && title.isHittable && save.exists && save.isHittable && !safari.searchFields.firstMatch.exists }
+        func atRest() -> Bool { title.exists && title.isHittable && save.exists && save.isHittable && !safari.searchFields.firstMatch.exists }
         let end = Date.now.addingTimeInterval(12)
         while !atRest(), Date.now < end { p(0.25) }
         p(1)

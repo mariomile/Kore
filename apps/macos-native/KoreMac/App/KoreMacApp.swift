@@ -80,7 +80,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CloseKey.install()
         FrameMeter.shared.install()
         MainThreadWatch.shared.install()
-        MotionProbe.start()
         SystemReports.shared.start()
         KoreLinks.claimOnce()
     }

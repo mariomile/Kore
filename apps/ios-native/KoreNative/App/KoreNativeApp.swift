@@ -48,6 +48,7 @@ struct KoreNativeApp: App {
     @State private var keyboard = KeyboardWatch()
     /// The tab bar slides away while you scroll down a page.
     @State private var bar = BarVisibility.shared
+    @State private var blocks = BlockSelectionModel.shared
     /// Settings, Appearance: the theme's scheme and the rebuild that repaints the pages.
     @State private var appearance = AppearanceSignal.shared
 
@@ -60,6 +61,18 @@ struct KoreNativeApp: App {
     /// Kore Cloud sync, idle until this iPhone is connected.
     private var cloud: KoreCloudSync { session.cloud }
     private var github: GitHubSync { session.github }
+
+    /// The page fades into the app surface under the bar.
+    private var barFade: some View {
+        LinearGradient(stops: [.init(color: Color(token: Tokens.surfaceApp).opacity(0), location: 0),
+                               .init(color: Color(token: Tokens.surfaceApp).opacity(0.9), location: 0.5),
+                               .init(color: Color(token: Tokens.surfaceApp), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: KoreTabBar.clearance + Tokens.space6)
+            .ignoresSafeArea(edges: .bottom)
+            .opacity(bar.hidden || bar.button?.fadesPage == false ? 0 : 1)
+            .allowsHitTesting(false)
+    }
 
     init() {
         SpeedRecorder.shared.launched()
@@ -90,8 +103,16 @@ struct KoreNativeApp: App {
             // The chat grows out of the Chat button and shrinks back into it.
             NamespaceReader { chatZoom in
                 routed(pages(chatZoom: chatZoom)
+                    // A voice memo in progress: a pill above the tab bar.
                     .overlay(alignment: .bottom) {
-                        PagesPills(keyboard: keyboard) { FirstReadPill(progress: store.firstReadShown) }
+                        if !keyboard.visible, !blocks.active {
+                            VStack(spacing: Tokens.space2) {
+                                OperationsPills()
+                                FirstReadPill(progress: store.firstReadShown)
+                                AudioMemoPill()
+                            }
+                            .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
+                        }
                     }
                     // A held tab's recents, over everything (TabHold).
                     .overlay { TabHoldOverlay() }
@@ -100,7 +121,7 @@ struct KoreNativeApp: App {
                     .id(appearance.revision)
                     // Another vault: every screen and sheet is rebuilt on it.
                     .id(session.generation)
-                    .movesWithKeyboard(keyboard)
+                    .animation(.koreSnappy, value: keyboard.visible)
                     .onAppear { PerfBench.stamp("root_appear"); PerfBench.launchMark("launch_first_frame") }
                     // Under the keyboard too: while it slides away nothing behind
                     // the pages may show through.
@@ -158,7 +179,7 @@ struct KoreNativeApp: App {
                     .overlay(alignment: .bottom) {
                         if let notice = inbox.notice {
                             GlassToast(text: notice, icon: "Info")
-                                .tabBarRoom(keyboard)
+                                .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
                                 .id(notice)
                                 .task(id: notice) {
                                     try? await Task.sleep(for: .seconds(4))
@@ -170,7 +191,7 @@ struct KoreNativeApp: App {
                     .sheet(isPresented: $showsWhatsNew) { WhatsNewView() }
                     .fullScreenCover(isPresented: $showSearch, onDismiss: {
                         // Cancelled, or taken down by another sheet: the field goes back.
-                        PullSearch.shared.putBack(.koreSnappy)
+                        PullSearch.shared.putBack(.koreSnappy.reduced(UIAccessibility.isReduceMotionEnabled))
                     }) {
                         GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, closed: { coverSearch(false) })
                         .environment(store)
@@ -291,6 +312,14 @@ struct KoreNativeApp: App {
         }
     }
 
+    /// The front page's own button, in the tab bar's place.
+    private func pageButton(_ button: PageButton) -> some View {
+        PageButtonBar(button: button)
+            .frame(maxWidth: .infinity)
+            .background(alignment: .bottom) { barFade }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
     /// Kore's layout: three stacks kept alive under one floating bar,
     /// so each tab keeps its place, as in the Kore iPhone app.
     /// The size class lives in a view's environment, never the App's.
@@ -301,11 +330,17 @@ struct KoreNativeApp: App {
                 // there, beside the pages rather than over them.
                 HStack(spacing: 0) {
                     tabBar(vertical: true, chatZoom: chatZoom)
-                    // The rail stays: selected blocks' bar and a page's
-                    // own button stand under the page.
+                    // The rail stays: selected blocks get their bar
+                    // under the page, no wider than an iPhone's.
                     stacks
                         .safeAreaBar(edge: .bottom, spacing: 0) {
-                            RailBar(keyboard: keyboard)
+                            if blocks.active {
+                                BlockActionBar()
+                                    .panelWidth(upTo: 480)
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                            } else if !keyboard.visible, let button = bar.button {
+                                pageButton(button)
+                            }
                         }
                 }
             } else {
@@ -314,9 +349,25 @@ struct KoreNativeApp: App {
                 // lines read through it and nothing jumps when it
                 // slides away while you scroll down.
                 stacks
-                    .tabBarRoom(keyboard)
+                    .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
                     .safeAreaBar(edge: .bottom, spacing: 0) {
-                        PagesBar(keyboard: keyboard) { tabBar(vertical: false, chatZoom: chatZoom) }
+                        // Selected blocks: their action bar takes the tab bar's place.
+                        if blocks.active {
+                            BlockActionBar()
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        } else if !keyboard.visible, let button = bar.button {
+                            pageButton(button)
+                        } else if !keyboard.visible, !FocusMode.shared.active {
+                            tabBar(vertical: false, chatZoom: chatZoom)
+                                .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space6 : 0)
+                                .opacity(bar.hidden ? 0 : 1)
+                                .allowsHitTesting(!bar.hidden)
+                                // The page fades into the app surface
+                                // under the bar (the editor is UIKit
+                                // and gets no scroll edge effect), so
+                                // a line never reads through the glass.
+                                .background(alignment: .bottom) { barFade }
+                        }
                     }
             }
         }

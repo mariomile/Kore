@@ -33,20 +33,18 @@ final class BlockHoldMenu {
     private var card: UIView?
     private var menu: UIHostingController<BlockHoldMenuView>?
     private var timer: Timer?
-    private weak var source: LiftedCard?
+    private weak var source: UIView?
     private(set) var shown = false
     /// The finger let go: the menu takes taps.
     private(set) var settled = false
 
     /// The block lifted (`card`, the drag's own card in the text view): the
     /// menu comes after `restDelay` unless `cancel` comes first. The word at
-    /// `point` is read now, while nothing is selected yet, and the menu is
-    /// built and measured now, unseen, so that coming up it only moves.
-    func arm(card: LiftedCard, at point: CGPoint) {
+    /// `point` is read now, while nothing is selected yet.
+    func arm(card: UIView, at point: CGPoint) {
         dismiss(animated: false)
         source = card
         held = word(point)
-        prepare()
         timer = Timer.scheduledTimer(withTimeInterval: Self.restDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.show() }
         }
@@ -56,8 +54,8 @@ final class BlockHoldMenu {
     func cancel() {
         timer?.invalidate()
         timer = nil
-        guard !settled else { return }
-        dismiss(animated: shown)
+        guard shown, !settled else { return }
+        dismiss(animated: true)
     }
 
     /// The finger let go where it held: the menu stays and takes taps.
@@ -71,12 +69,14 @@ final class BlockHoldMenu {
         UIAccessibility.post(notification: .screenChanged, argument: menu?.view)
     }
 
-    /// The whole menu over the page, clear until `show`.
-    private func prepare() {
-        guard let source, let window = source.window else { return }
+    private func show() {
+        timer = nil
+        guard !shown, let source, let window = source.window, let snapshot = source.snapshotView(afterScreenUpdates: false) else { return }
+        shown = true
         let overlay = UIView(frame: window.bounds)
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         overlay.isUserInteractionEnabled = false
+        overlay.accessibilityViewIsModal = true
 
         // The page behind goes soft, as under a system context menu. The
         // material is ready blurred and only fades: a blur whose radius
@@ -96,28 +96,6 @@ final class BlockHoldMenu {
         blur.accessibilityTraits = .button
         overlay.addSubview(blur)
 
-        let host = UIHostingController(rootView: BlockHoldMenuView(word: held, close: { [weak self] in self?.close(keepSelection: $0) }))
-        host.view.backgroundColor = .clear
-        host.sizingOptions = []
-        let width = min(BlockHoldMenuView.width, window.bounds.width - 2 * Tokens.screenMargin)
-        let size = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
-        host.view.frame = place(CGSize(width: width, height: size.height), beside: source, in: window).menu
-        host.view.alpha = 0
-        overlay.addSubview(host.view)
-
-        window.addSubview(overlay)
-        self.overlay = overlay
-        self.blur = blur
-        self.menu = host
-    }
-
-    private func show() {
-        timer = nil
-        guard !shown, let source, let window = source.window, let overlay, let blur, let menu = menu?.view,
-              let snapshot = source.snapshotView(afterScreenUpdates: false) else { return dismiss(animated: false) }
-        shown = true
-        overlay.accessibilityViewIsModal = true
-
         // The lifted block, where it sits on the page, above the blur.
         let start = source.convert(source.bounds, to: window)
         snapshot.frame = start
@@ -126,27 +104,35 @@ final class BlockHoldMenu {
         snapshot.layer.shadowOpacity = 0.18
         snapshot.layer.shadowRadius = 20
         snapshot.layer.shadowOffset = CGSize(width: 0, height: 10)
-        snapshot.layer.shadowPath = source.outline
+        snapshot.layer.shadowPath = source.layer.shadowPath
         snapshot.accessibilityElementsHidden = true
-        overlay.insertSubview(snapshot, belowSubview: menu)
+        overlay.addSubview(snapshot)
 
-        let end = place(menu.bounds.size, beside: source, in: window)
-        menu.frame = end.menu
-        card = snapshot
+        let host = UIHostingController(rootView: BlockHoldMenuView(word: held, close: { [weak self] in self?.close(keepSelection: $0) }))
+        host.view.backgroundColor = .clear
+        host.sizingOptions = []
+        let width = min(BlockHoldMenuView.width, window.bounds.width - 2 * Tokens.screenMargin)
+        let size = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+        let place = Self.place(card: start, menu: CGSize(width: width, height: size.height), in: window.bounds.inset(by: window.safeAreaInsets))
+        host.view.frame = place.menu
+        overlay.addSubview(host.view)
+
+        window.addSubview(overlay)
+        self.overlay = overlay
+        self.blur = blur
+        self.card = snapshot
+        self.menu = host
 
         Haptics.impact(.light)
-        let reduce = ReduceMotion.isOn
-        menu.transform = reduce ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
-        UIView.koreAnimate(springDuration: 0.32, bounce: 0.18) {
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        host.view.alpha = 0
+        host.view.transform = reduce ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
+        UIView.animate(springDuration: 0.32, bounce: 0.18) {
             blur.alpha = 1
-            snapshot.frame = end.card
-            menu.alpha = 1
-            menu.transform = .identity
+            snapshot.frame = place.card
+            host.view.alpha = 1
+            host.view.transform = .identity
         }
-    }
-
-    private func place(_ menu: CGSize, beside source: UIView, in window: UIWindow) -> (card: CGRect, menu: CGRect) {
-        Self.place(card: source.convert(source.bounds, to: window), menu: menu, in: window.bounds.inset(by: window.safeAreaInsets))
     }
 
     /// Where the menu goes: under the block when it fits, else over it,
@@ -186,7 +172,7 @@ final class BlockHoldMenu {
         settled = false
         guard animated else { overlay.removeFromSuperview(); return }
         overlay.isUserInteractionEnabled = false
-        UIView.koreAnimate(springDuration: 0.25, bounce: 0, animations: {
+        UIView.animate(springDuration: 0.25, bounce: 0, animations: {
             blur?.alpha = 0
             menu?.view.alpha = 0
             card?.alpha = 0

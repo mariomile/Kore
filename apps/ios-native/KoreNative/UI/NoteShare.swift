@@ -1,4 +1,3 @@
-import CoreTransferable
 import UIKit
 
 /// What leaves Kore when a note is shared, from any menu: its text, never its
@@ -32,16 +31,6 @@ enum NoteShare {
         sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
         sheet.popoverPresentationController?.permittedArrowDirections = []
         top.present(sheet, animated: true)
-    }
-}
-
-/// The note's text, read only once the share sheet asks for it.
-struct NoteWords: Transferable {
-    let note: NoteSummary
-    let vault: Vault
-
-    static var transferRepresentation: some TransferRepresentation {
-        ProxyRepresentation { NoteShare.text($0.note, in: $0.vault) }
     }
 }
 

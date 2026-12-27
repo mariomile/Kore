@@ -1,6 +1,6 @@
 import Foundation
 
-/// A folder, a type or a live page pinned on the Notes home. Pins are a choice about the
+/// A folder or a type pinned on the Notes home. Pins are a choice about the
 /// vault, so every device shares them: `.kore.json` at the vault root, key
 /// `pinned`, in order:
 ///
@@ -10,24 +10,20 @@ import Foundation
 ///       { "type": "person" }
 ///     ]
 ///
-/// Pages have a list of their own, `"pinnedPages": ["Pages/People.html"]`: an
-/// older Kore, which writes back only the pins it knows, leaves it alone.
-///
 /// `label` renames the row without renaming the folder. Pinned notes stay
 /// where Kore keeps them, `pinned:` in the note's frontmatter, and follow the
 /// pinned folders and types. Every other key of the file is kept on write.
 struct VaultPin: Hashable, Identifiable, Sendable {
-    enum Kind: String, Sendable { case folder, type, page }
+    enum Kind: String, Sendable { case folder, type }
 
     let kind: Kind
-    /// The folder's or the page's graph-relative path, or the type's folded tag.
+    /// The folder's graph-relative path, or the type's folded tag.
     let target: String
     var label: String?
 
     var id: String { kind.rawValue + ":" + target }
 
     static let fileKey = "pinned"
-    static let pagesKey = "pinnedPages"
 
     init(kind: Kind, target: String, label: String? = nil) {
         self.kind = kind
@@ -61,9 +57,7 @@ struct VaultPin: Hashable, Identifiable, Sendable {
 
     private static func pins(in file: [String: Any]) -> [VaultPin] {
         var seen = Set<String>()
-        let places = ((file[fileKey] as? [Any]) ?? []).compactMap(VaultPin.init(json:))
-        let pages = ((file[pagesKey] as? [Any]) ?? []).compactMap { $0 as? String }.filter { !$0.isEmpty }.map { VaultPin(kind: .page, target: $0) }
-        return (places + pages).filter { seen.insert($0.id).inserted }
+        return ((file[fileKey] as? [Any]) ?? []).compactMap(VaultPin.init(json:)).filter { seen.insert($0.id).inserted }
     }
 
     /// Applies `change` to the pins the file holds now, read right before
@@ -74,9 +68,7 @@ struct VaultPin: Hashable, Identifiable, Sendable {
         var next: [VaultPin] = []
         try ConnectorSettingsStore.updateVaultFile(root: root) { file in
             next = change(pins(in: file))
-            file[fileKey] = next.filter { $0.kind != .page }.map(\.json)
-            let pages = next.filter { $0.kind == .page }.map(\.target)
-            file[pagesKey] = pages.isEmpty ? nil : pages
+            file[fileKey] = next.map(\.json)
         }
         return next
     }
@@ -117,12 +109,27 @@ extension VaultStore {
         (noteTags[path] ?? []).compactMap { key in types.first { $0.key == key } }
     }
 
-    /// Every note of a type or of one nested under it (`work` takes
-    /// `work/deep`), in the list's order.
-    func notes(ofType key: String) -> [NoteSummary] { notes.filter { isMember($0.path, of: key) } }
+    /// Every note of a type, of one nested under it (`work` takes
+    /// `work/deep`) or of one that builds on it, in the list's order.
+    /// `ownOnly` leaves out the types that build on it.
+    func notes(ofType key: String, ownOnly: Bool = false) -> [NoteSummary] {
+        notes(notes, ofType: key, ownOnly: ownOnly)
+    }
 
-    func isMember(_ path: String, of key: String) -> Bool {
-        noteTags[path]?.contains { $0 == key || $0.hasPrefix(key + "/") } == true
+    /// The ones of `listed` that `notes(ofType:)` takes.
+    func notes(_ listed: [NoteSummary], ofType key: String, ownOnly: Bool = false) -> [NoteSummary] {
+        let span = ownOnly ? [key] : [key] + types.building(on: key)
+        return listed.filter { carries($0.path, anyOf: span) }
+    }
+
+    /// The notes of the type `key`, as `notes(ofType:)` counts them.
+    func members(of key: String) -> [String] {
+        let span = [key] + types.building(on: key)
+        return noteTags.keys.filter { carries($0, anyOf: span) }
+    }
+
+    private func carries(_ path: String, anyOf keys: [String]) -> Bool {
+        noteTags[path]?.contains { tag in keys.contains { tag == $0 || tag.hasPrefix($0 + "/") } } == true
     }
 
     /// `notes(ofType:).count`, from one pass over the list for every type:
@@ -133,8 +140,10 @@ extension VaultStore {
         let (notes, noteTags, known) = (notes, noteTags, Set(types.map(\.key)))
         if let typeCounts { return typeCounts[key] ?? 0 }
         var counts: [String: Int] = [:]
+        let bases = types.bases
         for note in notes {
-            for type in Set((noteTags[note.path] ?? []).flatMap(TagCount.prefixes)) { counts[type, default: 0] += 1 }
+            let own = (noteTags[note.path] ?? []).flatMap(TagCount.prefixes)
+            for type in Set(own + own.flatMap { bases[$0] ?? [] }) { counts[type, default: 0] += 1 }
             if noteTags[note.path]?.contains(where: known.contains) != true { counts["", default: 0] += 1 }
         }
         typeCounts = counts
@@ -157,16 +166,14 @@ extension VaultStore {
     func isPinned(folder: String) -> Bool { pins.contains { $0.kind == .folder && $0.target == folder } }
     func isPinned(type key: String) -> Bool { pins.contains { $0.kind == .type && $0.target == key } }
 
-    func isPinned(page path: String) -> Bool { pins.contains { $0.kind == .page && $0.target == path } }
-
-    /// The pins drawn on the home: a pin whose folder or page is gone
+    /// The pins drawn on the home: a folder pin whose folder is gone
     /// (renamed or deleted on another device) is left out, its entry kept
-    /// in the file so it comes back with it.
+    /// in the file so it comes back with the folder.
     var shownPins: [VaultPin] {
         pins.filter { pin in
-            guard pin.kind != .type else { return true }
+            guard pin.kind == .folder else { return true }
             var directory: ObjCBool = false
-            return FileManager.default.fileExists(atPath: vault.root.appendingPathComponent(pin.target).path, isDirectory: &directory) && directory.boolValue == (pin.kind == .folder)
+            return FileManager.default.fileExists(atPath: vault.root.appendingPathComponent(pin.target).path, isDirectory: &directory) && directory.boolValue
         }
     }
 
@@ -186,13 +193,13 @@ extension VaultStore {
         updatePins { VaultPin.moved(id, onto: target, in: $0) }
     }
 
-    /// A folder renamed or moved: its pins, and those of what is inside, follow it.
+    /// A folder renamed or moved: its pins, and its subfolders', follow it.
     func movePins(under folder: String, to destination: String) {
         let prefix = folder + "/"
         updatePins { pins in
             pins.map { pin in
-                guard pin.kind != .type, pin.target == folder || pin.target.hasPrefix(prefix) else { return pin }
-                return VaultPin(kind: pin.kind, target: destination + pin.target.dropFirst(folder.count), label: pin.label)
+                guard pin.kind == .folder, pin.target == folder || pin.target.hasPrefix(prefix) else { return pin }
+                return VaultPin(kind: .folder, target: destination + pin.target.dropFirst(folder.count), label: pin.label)
             }
         }
     }

@@ -12,15 +12,13 @@ enum WebSandbox {
     }
 }
 
-/// Draws a web page as a PDF, the same on the Mac and the iPhone: its top for
-/// a card, or the whole of it. Its scripts are off. One page at a time, never
-/// on screen.
+/// Draws the top of a web page for its card, the same on the Mac and the
+/// iPhone. Its scripts are off. One page at a time, never on screen.
 @MainActor
 final class WebPagePicture: NSObject, WKNavigationDelegate {
-    private static let card = CGSize(width: 960, height: 600)
-    /// A page waits for WebKit to start, which a busy machine does slowly. A
-    /// whole page is asked for by someone who waits for it, as for one to open.
-    private static let limit: Duration = .seconds(15), wholeLimit: Duration = .seconds(30)
+    private static let size = CGSize(width: 960, height: 600)
+    /// The first page of a session waits for WebKit to start.
+    private static let limit: Duration = .seconds(15)
     private static var last: Task<Data, Error>?
 
     enum Failure: Error { case noSandbox, tooSlow, processEnded }
@@ -28,32 +26,27 @@ final class WebPagePicture: NSObject, WKNavigationDelegate {
     private var loaded: CheckedContinuation<Void, Error>?
 
     /// The page's top as a one-page PDF.
-    static func pdf(of html: String) async throws -> Data { try await draw(html, in: card, isWhole: false) }
-
-    /// The whole page on one sheet, however long, as it lies in a view of `size`.
-    static func sheet(of html: String, in size: CGSize) async throws -> Data { try await draw(html, in: size, isWhole: true) }
-
-    private static func draw(_ html: String, in size: CGSize, isWhole: Bool) async throws -> Data {
+    static func pdf(of html: String) async throws -> Data {
         let before = last
         let turn = Task { () async throws -> Data in
             _ = await before?.result
             try Task.checkCancellation()
-            return try await WebPagePicture().draw(html, in: size, isWhole: isWhole)
+            return try await WebPagePicture().draw(html)
         }
         last = turn
         return try await withTaskCancellationHandler { try await turn.value } onCancel: { turn.cancel() }
     }
 
-    private func draw(_ html: String, in size: CGSize, isWhole: Bool) async throws -> Data {
+    private func draw(_ html: String) async throws -> Data {
         guard let rules = await WebSandbox.blockEveryLoad() else { throw Failure.noSandbox }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.userContentController.add(rules)
-        let web = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: config)
+        let web = WKWebView(frame: CGRect(origin: .zero, size: Self.size), configuration: config)
         web.navigationDelegate = self
         let timeout = Task { [weak self] in
-            try? await Task.sleep(for: isWhole ? Self.wholeLimit : Self.limit)
+            try? await Task.sleep(for: Self.limit)
             self?.finish(.failure(Failure.tooSlow))
         }
         defer { timeout.cancel() }
@@ -61,24 +54,10 @@ final class WebPagePicture: NSObject, WKNavigationDelegate {
             loaded = continuation
             web.loadHTMLString(html, baseURL: nil)
         }
-        let part = WKPDFConfiguration()
-        let whole = isWhole ? try await web.evaluateJavaScript(Self.whole) as? [Double] : nil
-        part.rect = CGRect(origin: .zero, size: whole.map { CGSize(width: max(1, $0[0]), height: max(1, $0[1])) } ?? size)
-        return try await web.pdf(configuration: part)
+        let top = WKPDFConfiguration()
+        top.rect = CGRect(origin: .zero, size: Self.size)
+        return try await web.pdf(configuration: top)
     }
-
-    /// How wide and how long the page is: past its window, or shorter than
-    /// it, with no scroll bar to take room on a Mac that always shows them.
-    /// Kore's own scripts run though the page's are off.
-    private static let whole = """
-        (() => {
-          const root = document.documentElement
-          root.style.setProperty('scrollbar-width', 'none', 'important')
-          if (root.scrollHeight > innerHeight) return [root.scrollWidth, root.scrollHeight]
-          const ends = [root, ...document.body.querySelectorAll('*')].map((part) => part.getBoundingClientRect().bottom)
-          return [root.scrollWidth, Math.min(innerHeight, Math.ceil(ends.reduce((most, end) => Math.max(most, end), 0)))]
-        })()
-        """
 
     private func finish(_ result: Result<Void, Error>) {
         loaded?.resume(with: result)

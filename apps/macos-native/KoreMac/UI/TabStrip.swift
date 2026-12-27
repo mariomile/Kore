@@ -155,26 +155,30 @@ private struct TabPill: View {
             // The page's mark (a split's own), or its number while ⌥⌘ is held; then
             // every pane's page in reading order.
             TabMark(tab: tab, index: index, active: active)
-            Text(title)
-                .font(MacTokens.row)
-                .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 0)
-            Button { session.close(tab.id) } label: {
-                KoreIcon(name: "Close", size: 12)
-                    .foregroundStyle(MacTokens.textMuted)
-                    .frame(width: 16, height: 16)
-                    .contentShape(Circle())
+            // A pinned tab is its icon alone.
+            if !tab.isPinned {
+                Text(title)
+                    .font(MacTokens.row)
+                    .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+                Button { session.close(tab.id) } label: {
+                    KoreIcon(name: "Close", size: 12)
+                        .foregroundStyle(MacTokens.textMuted)
+                        .frame(width: 16, height: 16)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.korePlain)
+                .opacity(active || hovering ? 1 : 0)
+                .help("Close tab  ⌘W")
+                .accessibilityLabel("Close tab")
             }
-            .buttonStyle(.korePlain)
-            .opacity(active || hovering ? 1 : 0)
-            .help("Close tab  ⌘W")
-            .accessibilityLabel("Close tab")
         }
-        .padding(.leading, MacTokens.space3)
-        .padding(.trailing, MacTokens.space2)
-        .frame(width: tab.isSplit ? 200 : 128, height: Self.height)
+        .padding(.leading, tab.isPinned ? 0 : MacTokens.space3)
+        .padding(.trailing, tab.isPinned ? 0 : MacTokens.space2)
+        .frame(width: tab.isPinned ? 32 : tab.isSplit ? 200 : 128, height: Self.height)
+        .help(tab.isPinned ? title : "")
         .background {
             if look.isGlass {
                 Color.clear
@@ -200,6 +204,7 @@ private struct TabPill: View {
         .accessibilityAddTraits(active ? .isSelected : [])
         .contentShape(shape)
         .onTapGesture { session.select(tab.id) }
+        .modifier(TabClicks(tab: tab.id))
         .onHover { hovering = $0 }
         // Dragged along the strip it takes another tab's place; onto a pane,
         // it opens there or beside (PaneArea).
@@ -217,6 +222,47 @@ private struct TabPill: View {
             return true
         }
         .contextMenu { MenuItems(items: MenuAction.tab(tab, in: session)) }
+    }
+}
+
+/// The clicks a tab takes besides the plain one, in the strip and in the
+/// sidebar: a double click pins it, the middle button closes it.
+struct TabClicks: ViewModifier {
+    let tab: MacTab.ID
+    @Environment(MacSession.self) private var session
+
+    func body(content: Content) -> some View {
+        content
+            .simultaneousGesture(TapGesture(count: 2).onEnded { withAnimation(MacTokens.snappy) { session.togglePin(tab) } })
+            .overlay(MiddleClick { session.close(tab) })
+    }
+}
+
+/// Hears the middle button alone; every other event passes through it.
+private struct MiddleClick: NSViewRepresentable {
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+    func updateNSView(_ view: Catcher, context: Context) { view.action = action }
+
+    final class Catcher: NSView {
+        var action: () -> Void = {}
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            switch NSApp.currentEvent?.type {
+            case .otherMouseDown, .otherMouseUp, .otherMouseDragged: super.hitTest(point)
+            default: nil
+            }
+        }
+
+        override func otherMouseDown(with event: NSEvent) {
+            if event.buttonNumber != 2 { super.otherMouseDown(with: event) }
+        }
+
+        override func otherMouseUp(with event: NSEvent) {
+            guard event.buttonNumber == 2 else { return super.otherMouseUp(with: event) }
+            if bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+        }
     }
 }
 

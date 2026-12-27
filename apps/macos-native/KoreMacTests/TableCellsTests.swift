@@ -64,15 +64,72 @@ final class TableCellsTests: XCTestCase {
         XCTAssertEqual(view.attribute(.macLink, at: NSPoint(x: frame.midX, y: frame.midY)) as? String, "Watering can")
     }
 
+    /// An agent's mark and the name on a line it wrote stand by these boxes.
+    func testARowsWordsHaveTheirBoxesInTheCells() throws {
+        let (view, _, text) = try opened()
+        for name in ["Use it when", "rake", "hoe"] {
+            let words = text.range(of: name), boxes = view.wordBoxes(for: text.lineRange(for: words))
+            let frame = try XCTUnwrap(view.glyphRect(for: words))
+            XCTAssertTrue(boxes.contains { $0.midY > frame.minY && $0.midY < frame.maxY && $0.intersects(frame) }, "\(name): \(boxes) miss \(frame)")
+        }
+        XCTAssertEqual(view.tableCells(at: text.range(of: "| rake").location)?.hasWords, true, "a mark can stand on it")
+        let rake = view.wordBoxes(for: text.lineRange(for: text.range(of: "rake")))
+        let under = try XCTUnwrap(view.wordBoxes(for: text.lineRange(for: text.range(of: "tomatoes"))).first)
+        XCTAssertGreaterThan(rake.count, 2, "a box for each line the sentence wraps on")
+        XCTAssertLessThan(rake.map(\.maxY).max() ?? 999, under.minY, "all of them above the next row's")
+        XCTAssertEqual(view.wordBoxes(for: text.range(of: "Tools.\n")).count, 1, "a plain line has one")
+    }
+
     func testAKeyRestylesOneRow() throws {
         let (view, styler, text) = try opened()
         let storage = try XCTUnwrap(view.textStorage)
         let place = text.range(of: "for a plain").location + 3
+        view.setSelectedRange(NSRange(location: place, length: 0))
         styler.moveCaret(to: place, in: storage)
         XCTAssertNil(row(view, "rake")?.cells, "the caret's row shows its Markdown")
         let others = try XCTUnwrap(row(view, "hoe"))
-        storage.replaceCharacters(in: NSRange(location: place, length: 0), with: "x")
+        // Through the view, as a key comes: TextKit may then name the whole row as edited.
+        view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual((view.string as NSString).substring(with: NSRange(location: place, length: 1)), "x")
         XCTAssertTrue(row(view, "hoe") === others, "a row far from the key was styled again")
+    }
+
+    /// Nothing under a row moves as the caret comes, types and goes: its
+    /// Markdown keeps the room its cells had.
+    func testTheRowsUnderTheCaretsRowStay() throws {
+        for name in ["Use it when", "rake", "tomatoes", "hoe"] {
+            let (view, styler, text) = try opened()
+            let storage = try XCTUnwrap(view.textStorage), page = try XCTUnwrap(view.textLayoutManager)
+            let foot = { () throws -> CGFloat in
+                page.ensureLayout(for: page.documentRange)
+                return try XCTUnwrap(view.glyphRect(for: (view.string as NSString).range(of: "Under it"))).minY
+            }
+            let before = try foot(), place = text.range(of: name).location
+            styler.moveCaret(to: place, in: storage)
+            XCTAssertNil(row(view, name)?.cells, "\(name): the caret's row shows its Markdown")
+            XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): the caret came")
+            storage.replaceCharacters(in: NSRange(location: place, length: 0), with: " ")
+            XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): a key")
+            storage.replaceCharacters(in: NSRange(location: place, length: 1), with: "")
+            styler.moveCaret(to: storage.length, in: storage)
+            XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): the caret went")
+        }
+    }
+
+    /// With too many columns to wrap, the rows show their pipes at their own
+    /// height, not at the one their cells had.
+    func testRowsBackToTheirPipesKeepNoRoom() throws {
+        let (view, styler, text) = try opened()
+        let storage = try XCTUnwrap(view.textStorage)
+        styler.moveCaret(to: storage.length, in: storage)
+        let header = "| Tool | Use it when |\n|---|---|\n"
+        storage.replaceCharacters(in: text.range(of: header), with: "|" + String(repeating: " c |", count: 14) + "\n|" + String(repeating: "---|", count: 14) + "\n")
+        styler.styleTail(through: storage.length)
+        for name in ["rake", "tomatoes", "hoe"] {
+            let styled = try XCTUnwrap(row(view, name))
+            XCTAssertNil(styled.cells, "\(name): there is no room for its columns")
+            XCTAssertNil(styled.room, "\(name): its line keeps a room it has no words for")
+        }
     }
 
     /// What Find lays over a row's words reaches the cells they are drawn in.

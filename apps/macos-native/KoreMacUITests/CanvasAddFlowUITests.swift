@@ -8,6 +8,14 @@ final class CanvasAddFlowUITests: KoreFlowTestCase {
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         quickOpen(app, ">New canvas")
+        let name = element(app, "canvas.name")
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "the new canvas asks for its name")
+        // The name is selected: typing replaces it.
+        sleep(1)
+        app.typeText("Flow board")
+        XCTAssertTrue(element(app, "canvas.folder").exists, "and for the folder to save it in")
+        shot(app, "canvas-name")
+        app.typeKey(.return, modifierFlags: [])
 
         let group = app.buttons["Add group"]
         let tools = group.waitForExistence(timeout: 15)

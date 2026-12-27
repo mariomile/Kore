@@ -267,25 +267,15 @@ private struct MiniPage: View {
 
 // MARK: Empty page
 
-/// The greeting over a new chat's composer; in a chat opened to change a
-/// page, what it asks about that page.
+/// The greeting over a new chat's composer.
 struct ChatGreetingLine: View {
-    let page: LivePageEntry?
-
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space1) {
-            Text(page.map { "What should change in \($0.name)?" } ?? ChatGreeting.line(name: ChatSettings.name))
-                .font(MacTokens.font(MacTokens.textSubject, .bold))
-                .foregroundStyle(MacTokens.text)
-                .accessibilityIdentifier("chat.empty")
-            if page != nil {
-                Text("Kore tries every change on your notes before it keeps it.")
-                    .font(MacTokens.row)
-                    .foregroundStyle(MacTokens.textSecondary)
-            }
-        }
-        .padding(.horizontal, MacTokens.space4)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        Text(ChatGreeting.line(name: ChatSettings.name))
+            .font(MacTokens.font(MacTokens.textSubject, .bold))
+            .foregroundStyle(MacTokens.text)
+            .padding(.horizontal, MacTokens.space4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("chat.empty")
     }
 }
 

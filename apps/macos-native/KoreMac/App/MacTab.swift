@@ -20,9 +20,6 @@ struct MacPane: Identifiable, Equatable, Codable {
         route = next
     }
 
-    /// Another page in place of this one, which Back does not return to.
-    mutating func replace(_ next: MacRoute) { route = next }
-
     /// `steps` pages back at once, those between kept ahead; nothing past the first.
     mutating func goBack(_ steps: Int = 1) { Self.step(steps, from: &back, to: &forward, showing: &route) }
 
@@ -66,7 +63,7 @@ private extension [MacRoute] {
 struct MacTab: Identifiable, Equatable, Codable {
     let id = UUID()
     /// A tab comes back from the last launch with a new id; its panes keep theirs.
-    private enum CodingKeys: String, CodingKey { case panes, tree, focus, zoomed }
+    private enum CodingKeys: String, CodingKey { case panes, tree, focus, zoomed, pin = "pinned" }
     /// Its tree tiles exactly its panes, and it has the pane it focuses.
     var isWhole: Bool { Set(tree.leaves) == Set(panes.map(\.id)) && panes.count == tree.leaves.count && pane(focus) != nil }
     private(set) var panes: [MacPane]
@@ -74,6 +71,14 @@ struct MacTab: Identifiable, Equatable, Codable {
     private(set) var focus: MacPane.ID
     /// The pane zoomed to fill the tab (⌥⌘↩), nil when all show.
     private(set) var zoomed: MacPane.ID?
+    /// Optional, so tabs kept by a version without it still open.
+    private var pin: Bool?
+    /// A pinned tab leads the strip as its icon alone and stays when the
+    /// others are closed at once (open-tabs-provider.tsx).
+    var isPinned: Bool {
+        get { pin == true }
+        set { pin = newValue ? true : nil }
+    }
 
     init(route: MacRoute) { self.init(pane: MacPane(route: route)) }
 
@@ -106,9 +111,6 @@ struct MacTab: Identifiable, Equatable, Codable {
     func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
 
     mutating func visit(_ next: MacRoute) { panes[focused].visit(next) }
-    mutating func replace(_ next: MacRoute, in pane: MacPane.ID) {
-        if let at = panes.firstIndex(where: { $0.id == pane }) { panes[at].replace(next) }
-    }
     mutating func goBack(_ steps: Int = 1) { panes[focused].goBack(steps) }
     mutating func goForward(_ steps: Int = 1) { panes[focused].goForward(steps) }
 

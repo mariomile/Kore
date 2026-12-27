@@ -14,6 +14,8 @@ struct TypeArranged: View {
     var hidden: Set<String> = []
     /// Rows from elsewhere (a base) in place of the type's notes.
     var source: TypeSource?
+    /// Leaves out the types that build on this one (TypeViewState.ownOnly).
+    var ownOnly = false
     let open: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.writeFailed) private var writeFailed
@@ -23,7 +25,7 @@ struct TypeArranged: View {
 
     var body: some View {
         let properties = type.properties
-        let typeRows = keptOnce(TypeRowsKey(type: type, lens: lens, values: values, source: source, store: store)) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
+        let typeRows = keptOnce(TypeRowsKey(type: type, lens: lens, values: values, source: source, ownOnly: ownOnly, store: store)) { TypeLens.kept(type: type, lens: lens, values: values, source: source, ownOnly: ownOnly, store: store) }
         let rows = TypeLens.search(typeRows.kept, query, properties: properties)
         let shownType = type.showing(properties.filter { !hidden.contains($0.key) })
         Group {

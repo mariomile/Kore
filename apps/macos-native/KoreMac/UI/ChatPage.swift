@@ -537,7 +537,7 @@ struct MacMarkdownText: View {
         switch block {
         case .heading(let text, let level):
             Text(inline(text))
-                .font(MacTokens.font(level == 1 ? MacTokens.textLg : MacTokens.textBase, .semibold))
+                .font(MacTokens.font(size * (level == 1 ? 9 : 8) / 7, .semibold))
                 .foregroundStyle(MacTokens.text)
                 .padding(.top, MacTokens.space1)
         case .bullet(let text, let depth, let marker):
@@ -574,7 +574,7 @@ struct MacMarkdownText: View {
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(tint.opacity(0.09)))
         case .code(let text):
             ScrollView(.horizontal) {
-                Text(text).font(Font(MacTokens.mono(12.5))).foregroundStyle(MacTokens.text).padding(MacTokens.space3)
+                Text(text).font(Font(MacTokens.mono(size * 0.89))).foregroundStyle(MacTokens.text).padding(MacTokens.space3)
             }
             .scrollIndicators(.hidden)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))

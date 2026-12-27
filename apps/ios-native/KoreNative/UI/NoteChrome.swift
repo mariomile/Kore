@@ -756,6 +756,8 @@ final class NoteTextView: HistoryTextView {
     /// Room kept under the footer after it shrank, and the page's length without it.
     private var footerHold: CGFloat = 0
     private var footerHoldBase: CGFloat = 0
+    /// Added below the page by `raise`.
+    private var raisedRoom: CGFloat = 0
 
     /// The header, the fields and the footer measured, and the text's width.
     private func measureChrome(width: CGFloat) {
@@ -1409,6 +1411,29 @@ final class NoteTextView: HistoryTextView {
 
     private func clamped(_ y: CGFloat) -> CGFloat {
         min(max(-adjustedContentInset.top, y), max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height))
+    }
+
+    /// Scrolls until `band` of the page is over `top` on screen, or as much of
+    /// it as fits with its start in sight; nothing when it already is. A page
+    /// that ends too soon for that gets room below, until `giveRaisedRoomBack`.
+    func raise(_ band: ClosedRange<CGFloat>, above top: CGFloat) {
+        guard window != nil else { return }
+        let foot = convert(CGPoint(x: 0, y: top), from: nil).y
+        let hidden = min(band.upperBound - foot, band.lowerBound - contentOffset.y - adjustedContentInset.top)
+        guard hidden > 0 else { return }
+        let y = contentOffset.y + hidden, short = y - clamped(y)
+        if short > 0 {
+            raisedRoom += short
+            contentInset.bottom += short
+        }
+        setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    func giveRaisedRoomBack() {
+        guard raisedRoom > 0 else { return }
+        let room = raisedRoom
+        raisedRoom = 0
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : KoreTokensGen.Motion.glide.duration) { self.contentInset.bottom -= room }
     }
 
     /// UIKit's own works the place out before it has laid the text there

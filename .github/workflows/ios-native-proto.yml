@@ -47,6 +47,9 @@ on:
         description: Also take the main screens, light and dark
         type: boolean
         default: false
+      shot_side:
+        description: Longest side, in pixels, of the pictures in the log. 2622 keeps them whole, for What's new
+        default: '900'
       release:
         description: Test a Release build, which AnimationTests and TypeTableSpeedTests need
         type: boolean
@@ -238,7 +241,9 @@ jobs:
         run: ci/shots.sh
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
-        run: ci/log-shots.sh 900
+        env:
+          SHOT_SIDE: ${{ inputs.shot_side || '900' }}
+        run: ci/log-shots.sh "$SHOT_SIDE"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

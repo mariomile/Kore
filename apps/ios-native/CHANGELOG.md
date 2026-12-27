@@ -33,6 +33,7 @@ words for the person using the app: what they can now do, what works better.
 - What you type is always on the page, also in a long note that has just opened.
 - Search keeps the list in view until the first results arrive.
 - What an agent changed far down a tall table is marked beside its row.
+- Keep and Undo for an agent's change never cover the line they are about.
 - A renamed folder keeps its choice to show the notes from its subfolders.
 
 ## 0.3.55 (2026-12-27)

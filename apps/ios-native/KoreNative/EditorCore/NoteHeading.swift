@@ -62,3 +62,24 @@ struct NoteHeading: Hashable, Sendable {
         return found
     }
 }
+
+// Here and not beside the ids: the widgets and the share sheet compile those
+// without the note's headings.
+extension BlockIds {
+    /// The offset of the line `fragment` names in `text`: the line ending in
+    /// `^id` (for an id alone on its line, the line above), or the heading
+    /// whose words match. Nil when the note has no such line.
+    static func offset(of fragment: String, in text: String) -> Int? {
+        guard fragment.hasPrefix("^") else { return NoteHeading.named(fragment, in: text)?.location }
+        let ns = text as NSString
+        var lines: [NSRange] = []
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byLines, .substringNotRequired]) { _, range, _, _ in
+            lines.append(range)
+        }
+        let wanted = String(fragment.dropFirst()).lowercased()
+        guard let index = lines.firstIndex(where: { id(of: ns.substring(with: $0))?.lowercased() == wanted }) else { return nil }
+        let line = ns.substring(with: lines[index])
+        let alone = line.trimmingCharacters(in: .whitespaces).hasPrefix("^")
+        return alone && index > 0 ? lines[index - 1].location : lines[index].location
+    }
+}

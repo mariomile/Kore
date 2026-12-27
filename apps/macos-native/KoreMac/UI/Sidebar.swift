@@ -113,7 +113,7 @@ struct Sidebar: View {
         }
         .coordinateSpace(.named(reorder.space))
         // The Library is offered back only on a Mac that has agent folders.
-        let hidden = layout.hidden.filter { $0 != .section(.library) || !libraryRoots.isEmpty }
+        let hidden = layout.hiddenSections.filter { $0 != .library || !libraryRoots.isEmpty }
         if !hidden.isEmpty { HiddenSidebarItems(items: hidden) }
     }
 

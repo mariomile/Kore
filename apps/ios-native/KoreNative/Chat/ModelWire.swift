@@ -19,7 +19,7 @@ struct ModelWire: Sendable {
         let lines = Lines { continuation in
             let task = Task {
                 do {
-                    for try await line in bytes.lines { continuation.yield(line) }
+                    for try await line in bytes.wireLines { continuation.yield(line) }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)

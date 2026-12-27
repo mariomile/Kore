@@ -17,7 +17,7 @@ struct OpenFromGitHubSheet: View {
 
     static let tokenAccount = "github-vault-token"
 
-    private var ref: GitHubRepo? { GitHubRepo.parse(repo) }
+    private var ref: GitHubRepoRef? { GitHubAPI.parseRepo(repo) }
     private var usingSaved: Bool { savedToken != nil && !usingAnother }
     private var canSubmit: Bool { ref != nil && (usingSaved || !token.trimmingCharacters(in: .whitespaces).isEmpty) && !pending }
 
@@ -78,7 +78,7 @@ struct OpenFromGitHubSheet: View {
                         .foregroundStyle(Color(token: Tokens.textMuted))
                     Spacer(minLength: Tokens.space2)
                     Button("Get a token") {
-                        openURL((ref ?? GitHubRepo(owner: "", name: "")).tokenURL)
+                        if let url = GitHubEndpoints.newTokenURL(owner: ref?.owner, name: ref?.name) { openURL(url) }
                     }
                     .font(.inter(13, .medium))
                     .foregroundStyle(Color(token: Tokens.textSecondary))

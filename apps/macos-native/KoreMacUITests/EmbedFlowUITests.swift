@@ -123,12 +123,10 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         pickBoth()
         named(app, "Remove from collection").click()
         for title in books { XCTAssertTrue(row(title).waitForNonExistence(timeout: 10), "\(title) leaves the view") }
-        // The flow before may leave another note out: only these two count.
-        func leftOut() -> [String] { let out = noteText(definition).components(separatedBy: "exclude:").last ?? ""; return books.filter { out.contains("- \($0).md") } }
-        XCTAssertTrue(comesTrue { leftOut() == books }, noteText(definition))
+        XCTAssertTrue(comesTrue { books.allSatisfy { noteText(definition).contains("- \($0).md") } }, noteText(definition))
         for title in books { addBack(app, title) }
         for title in books { XCTAssertTrue(row(title).waitForExistence(timeout: 10), "\(title) is back") }
-        XCTAssertTrue(comesTrue { leftOut().isEmpty }, noteText(definition))
+        XCTAssertTrue(comesTrue { noteText(definition).contains("exclude: []") }, noteText(definition))
     }
 
     /// Add notes at the card's foot, by name.

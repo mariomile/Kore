@@ -338,7 +338,10 @@ import XCTest
 
     func testAPageIsSentWholeInEachOfItsForms() async throws {
         let seat = stage.seat(long(), in: try PageVault(people))
-        _ = try await open(seat)
+        let host = try await open(seat)
+        // Less than the view where the Mac always shows its scroll bars.
+        let width = await withCheckedContinuation { (done: CheckedContinuation<Double, Never>) in host.measure("document.documentElement.clientWidth") { done.resume(returning: $0 as? Double ?? 0) } }
+        XCTAssertEqual(width, 400, accuracy: 20)
 
         let sheet = try await file(.pdf, of: seat), paper = try XCTUnwrap(PDFDocument(url: sheet))
         XCTAssertEqual(sheet.lastPathComponent, "Test.pdf")
@@ -346,7 +349,7 @@ import XCTest
         let words = try XCTUnwrap(paper.string), box = try XCTUnwrap(paper.page(at: 0)).bounds(for: .mediaBox)
         for word in ["Ada", "Leo", "Scrolled words", "Last words", "Snapshot from Kore"] { XCTAssertTrue(words.contains(word), "\(word) in \(words.suffix(200))") }
         XCTAssertFalse(words.contains("Closed words"), "what is closed is not in the file")
-        XCTAssertEqual(box.width, 400, accuracy: 1)
+        XCTAssertEqual(box.width, width, accuracy: 1, "as wide as it lay on the screen")
         XCTAssertGreaterThan(box.height, 4000, "below the screen too")
 
         let image = try await file(.image, of: seat), picture = try XCTUnwrap(LivePagePicture.image(Data(contentsOf: image)))

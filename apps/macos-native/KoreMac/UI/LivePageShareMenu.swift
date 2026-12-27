@@ -49,7 +49,8 @@ import UniformTypeIdentifiers
     }
 }
 
-/// The system's share sheet for one file, with a way to keep it on this Mac.
+/// The system's share sheet for one file, which copies it too, with a way to
+/// keep it on this Mac.
 @MainActor private final class LivePageShareSheet: NSObject, NSSharingServicePickerDelegate {
     private let file: URL
     private let picker: NSSharingServicePicker
@@ -74,7 +75,7 @@ import UniformTypeIdentifiers
     }
 
     func sharingServicePicker(_ picker: NSSharingServicePicker, sharingServicesForItems items: [Any], proposedSharingServices proposed: [NSSharingService]) -> [NSSharingService] {
-        proposed + [service("Copy", icon: "Copy", Self.copyFile), service("Save…", icon: "Folder", Self.saveFile)]
+        proposed + [service("Save…", icon: "Folder", Self.saveFile)]
     }
 
     func sharingServicePicker(_ picker: NSSharingServicePicker, didChoose service: NSSharingService?) {
@@ -83,19 +84,6 @@ import UniformTypeIdentifiers
 
     private func service(_ title: String, icon: String, _ run: @escaping @MainActor (URL) -> Void) -> NSSharingService {
         NSSharingService(title: title, image: NSImage.kore(icon, size: 16, color: .labelColor) ?? NSImage(), alternateImage: nil) { [file] in run(file) }
-    }
-
-    /// The file for the Finder and for mail, and what is in it for the rest,
-    /// which stays when the file is gone.
-    private static func copyFile(_ file: URL) {
-        Task {
-            let data = await Task.detached(priority: .userInitiated) { try? Data(contentsOf: file) }.value
-            let item = NSPasteboardItem()
-            item.setString(file.absoluteString, forType: .fileURL)
-            if let data, let type = UTType(filenameExtension: file.pathExtension) { item.setData(data, forType: .init(type.identifier)) }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.writeObjects([item])
-        }
     }
 
     private static func saveFile(_ file: URL) {

@@ -67,10 +67,12 @@ final class WebPagePicture: NSObject, WKNavigationDelegate {
     }
 
     /// How wide and how long the page is: past its window, or shorter than
-    /// it. Kore's own scripts run though the page's are off.
+    /// it, with no scroll bar to take room on a Mac that always shows them.
+    /// Kore's own scripts run though the page's are off.
     private static let whole = """
         (() => {
           const root = document.documentElement
+          root.style.setProperty('scrollbar-width', 'none', 'important')
           if (root.scrollHeight > innerHeight) return [root.scrollWidth, root.scrollHeight]
           const ends = [root, ...document.body.querySelectorAll('*')].map((part) => part.getBoundingClientRect().bottom)
           return [root.scrollWidth, Math.min(innerHeight, Math.ceil(ends.reduce((most, end) => Math.max(most, end), 0)))]

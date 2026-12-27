@@ -113,7 +113,7 @@ struct ChatFile: Identifiable, Hashable, Sendable {
 /// the chats (never in the vault), as ChatImages. A message keeps only refs.
 enum ChatFiles {
     static let folder: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = URL.applicationSupportDirectory
         return base.appendingPathComponent("Chats/Files", isDirectory: true)
     }()
 

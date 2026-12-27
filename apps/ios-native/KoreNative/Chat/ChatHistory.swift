@@ -21,7 +21,7 @@ final class ChatHistory {
     /// chat deleted right after a save stays deleted.
     nonisolated private static let disk = DispatchQueue(label: "app.kore.chats", qos: .userInitiated)
     nonisolated private static let folder: URL = DemoChats.folder ?? {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = URL.applicationSupportDirectory
         return base.appendingPathComponent("Chats", isDirectory: true)
     }()
 

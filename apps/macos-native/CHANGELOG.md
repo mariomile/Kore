@@ -25,9 +25,6 @@ the app.
 ### Fixed
 - What another app writes in the same instant Kore saves or syncs a note stays.
 
-### Fixed
-- Showing or hiding the properties moves the text under them smoothly, also in a note whose title is its first line.
-
 ## 0.2.57 (2026-12-27)
 
 > The caret stands between two letters, and the arrows move it

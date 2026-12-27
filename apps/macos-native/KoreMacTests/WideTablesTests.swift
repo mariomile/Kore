@@ -13,6 +13,8 @@ final class WideTablesTests: XCTestCase {
     private var view: MacNoteTextView!
     private var styler: MacMarkdownStyler!
     private var layout: MacEditorLayout!
+    /// The page has a part on screen only in a window.
+    private var window: NSWindow!
     private var text: NSString { view.string as NSString }
 
     override func setUp() async throws { try open() }
@@ -29,13 +31,22 @@ final class WideTablesTests: XCTestCase {
         view.textStorage?.delegate = styler
         styler.setColumnWidth(360, in: try XCTUnwrap(view.textStorage))
         view.string = Self.note
+        window?.close()
+        window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(view)
+        window.orderFront(nil)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         let page = try XCTUnwrap(view.textLayoutManager)
         page.ensureLayout(for: page.documentRange)
+        page.textViewportLayoutController.layoutViewport()
         view.placeWideTables()
     }
 
-    override func tearDown() async throws { (view, styler, layout) = (nil, nil, nil) }
+    override func tearDown() async throws {
+        window?.close()
+        (view, styler, layout, window) = (nil, nil, nil, nil)
+    }
 
     private func row(_ words: String) throws -> MacTableRow { try XCTUnwrap(view.tableRow(at: text.range(of: words).location)) }
     private func scroll() throws -> TableScroll { try XCTUnwrap(row("bed 1").scroll) }
@@ -107,9 +118,14 @@ final class WideTablesTests: XCTestCase {
         styler.moveCaret(to: last.location, in: try XCTUnwrap(view.textStorage))
         let page = try XCTUnwrap(view.textLayoutManager)
         page.ensureLayout(for: page.documentRange)
+        page.textViewportLayoutController.layoutViewport()
         view.placeWideTables()
         let under = try XCTUnwrap(view.glyphRect(for: text.range(of: "Under it")))
-        for bar in try XCTUnwrap(view.wideTables).stage.pressable { XCTAssertLessThan(bar.frame.minY, under.minY) }
+        let stage = try XCTUnwrap(view.wideTables).stage
+        stage.showBar(of: try scroll())
+        let bars = stage.pressable
+        XCTAssertFalse(bars.isEmpty)
+        for bar in bars { XCTAssertLessThan(bar.frame.minY, under.minY) }
     }
 
     /// With the Markdown shown everywhere nothing is laid over it, and
@@ -147,12 +163,6 @@ final class WideTablesTests: XCTestCase {
 
     /// Moving a table draws nothing again: a frame of it is far inside 8.3 ms.
     func testAScrollKeepsUp() throws {
-        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView?.addSubview(view)
-        window.orderFront(nil)
-        defer { window.close() }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         let scroll = try scroll()
         var frames: [Double] = []
         for step in 1...120 {

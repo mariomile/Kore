@@ -622,12 +622,13 @@ struct Bench {
         action()
         await nextFrame()
         let ms = (CACurrentMediaTime() - t0) * 1000
-        // Observe the actual end of the card animation, independently of
-        // the first frame. Keep the same 700 ms observation window.
+        // Until the card is seen in its place, within half a point. Its
+        // spring stays on the layer after that, for as long as nothing else
+        // has Core Animation look. Keep the same 700 ms observation window.
         let deadline = CACurrentMediaTime() + 0.7
         var settled: Double?
         if panel, let layer = MacSession.find(PaneArea.self, in: window.contentView)?.layer {
-            while layer.isSettling, CACurrentMediaTime() < deadline {
+            while let seen = layer.presentation()?.frame, !Self.isClose(seen, layer.frame), CACurrentMediaTime() < deadline {
                 try? await Task.sleep(for: .milliseconds(8))
             }
             settled = (CACurrentMediaTime() - t0) * 1000
@@ -637,6 +638,10 @@ struct Bench {
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), sleep, .commonModes)
         try? await Task.sleep(for: .milliseconds(300))
         return Motion(ms: ms, turn: turns.worst * 1000, lost: Double(turns.lost), settled: settled)
+    }
+
+    private static func isClose(_ one: CGRect, _ other: CGRect) -> Bool {
+        abs(one.minX - other.minX) < 0.5 && abs(one.maxX - other.maxX) < 0.5
     }
 
     private mutating func scrollPasses(_ scroll: NSScrollView, metric: String, step: CGFloat, turn: Bool) async {

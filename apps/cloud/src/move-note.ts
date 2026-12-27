@@ -97,7 +97,7 @@ export async function moveNote(
       'NOT_FOUND',
     )
   }
-  requireRevision(note, expectedRevision)
+  requireRevision(note, expectedRevision, caller)
   if ((await store.get(to)) !== null) {
     throw new ToolError(`A note already exists at "${to}". Pick another path.`, 'ALREADY_EXISTS')
   }

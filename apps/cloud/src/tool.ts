@@ -76,15 +76,19 @@ export function expectedRevision(args: Args): number | undefined {
   return value
 }
 
-export function limitArg(args: Args, fallback: number, max: number): number {
-  const value = args.limit
+export function positiveArg(args: Args, key: string): number | undefined {
+  const value = args[key]
   if (value === undefined || value === null) {
-    return fallback
+    return undefined
   }
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
-    throw new ToolError('`limit` must be a positive integer')
+    throw new ToolError(`\`${key}\` must be a positive integer`)
   }
-  return Math.min(value, max)
+  return value
+}
+
+export function limitArg(args: Args, fallback: number, max: number): number {
+  return Math.min(positiveArg(args, 'limit') ?? fallback, max)
 }
 
 export function recordArg(args: Args, key: string): Record<string, unknown> {

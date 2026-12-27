@@ -1,6 +1,6 @@
 import { noteBasenameKey } from '@kore/core/graph/note-reference'
 import { dateFromDailyPath } from '@kore/core/graph/paths'
-import { parseNote } from '@kore/core/markdown/extract'
+import { parseFrontmatter, splitFrontmatter } from '@kore/core/markdown/frontmatter'
 import { foldKey } from '@kore/core/markdown/keys'
 import {
   before,
@@ -456,7 +456,7 @@ export class NoteStore {
       .bind(`${phraseOf(key)} AND alias*`)
       .all<{ path: string; source: string }>()
     for (const { path, source } of aliased.results) {
-      const { aliases } = parseNote({ path, source }).frontmatter
+      const { aliases } = parseFrontmatter(splitFrontmatter(source).raw).data
       if (aliases.some((alias) => foldKey(alias) === key)) {
         claims.push({ path, rank: RANK_ALIAS })
       }

@@ -104,7 +104,10 @@ function vault(): unknown {
 
 describe('a write over Kore Cloud', () => {
   it('is tried here with every tool that writes', () => {
-    const tools = toolsFor(grok, true).filter(({ annotations }) => !annotations.readOnlyHint)
+    // A batch only calls the others: note-operations.test.ts has it.
+    const tools = toolsFor(grok, true).filter(
+      ({ name, annotations }) => !annotations.readOnlyHint && name !== 'apply_note_operations',
+    )
     expect(WRITES.map(([tool]) => tool).toSorted()).toEqual(
       tools.map(({ name }) => name).toSorted(),
     )

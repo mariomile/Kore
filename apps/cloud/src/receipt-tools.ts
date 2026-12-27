@@ -1,7 +1,9 @@
+import type { Caller } from './caller'
 import { receiptOwner } from './operations'
 import { RECEIPT_DAYS } from './receipts'
-import { type Tool, READS, stringArg } from './tool'
-import { writeAnswer } from './write-call'
+import type { NoteStore } from './store'
+import { type Args, type Tool, READS, stringArg } from './tool'
+import { type WriteAnswer, runWrite, writeAnswer } from './write-call'
 
 /** What every write tool takes; see `receipts.ts`. */
 const idempotencyKeySchema = {
@@ -15,11 +17,13 @@ const dryRunSchema = {
   description: 'true: answer with what this would write, writing nothing',
 }
 
-/** A write tool as it is offered: repeatable under a key of the client's, and open to a dry run. */
-export function asWriteTool(tool: Tool): Tool {
-  if (tool.annotations.readOnlyHint) {
-    return tool
-  }
+/** A write tool as it is offered: each call of it is one {@link runWrite}. */
+export interface WriteTool extends Tool {
+  run: (store: NoteStore, args: Args, caller: Caller) => Promise<WriteAnswer>
+}
+
+/** `tool`, which writes, made repeatable under a key of the client's and open to a dry run. */
+export function asWriteTool(tool: Tool): WriteTool {
   return {
     ...tool,
     inputSchema: {
@@ -29,6 +33,14 @@ export function asWriteTool(tool: Tool): Tool {
         tool.inputSchema.properties,
       ),
     },
+    run: async (store, args, caller) =>
+      await runWrite(
+        store,
+        tool.name,
+        args,
+        caller,
+        async (rest, writer) => await tool.run(store, rest, writer),
+      ),
   }
 }
 
@@ -38,7 +50,7 @@ const STATUS_WRITES = 10
 /** Asks for the receipt of an earlier write. */
 export const STATUS_TOOL: Tool = {
   name: 'get_operation_status',
-  description: `What became of a write of yours, when its answer was an error or never came: pass its operation_id or the idempotency_key you gave it. \`applied\` comes with the first answer; \`not_found\` means no such write went in so far: repeat the call with the same idempotency_key, which never writes twice. With neither, your last ${STATUS_WRITES} writes. Kept ${RECEIPT_DAYS} days.`,
+  description: `What became of a write of yours, when its answer was an error or never came: pass its operation_id or the idempotency_key you gave it. \`applied\` comes with the first answer; \`not_found\` means no such write went in so far: repeat the call with the same idempotency_key, which never writes twice. The key of a batch lists the operations of it that went in. With neither, your last ${STATUS_WRITES} writes. Kept ${RECEIPT_DAYS} days.`,
   inputSchema: {
     type: 'object',
     properties: { operation_id: { type: 'string' }, idempotency_key: { type: 'string' } },
@@ -62,8 +74,12 @@ export const STATUS_TOOL: Tool = {
       }
     }
     const receipt = await receipts.find(name)
-    return receipt === null
+    if (receipt !== null) {
+      return { ...writeAnswer(receipt, true), tool: receipt.tool, at: receipt.at }
+    }
+    const batch = key === undefined ? [] : await receipts.ofBatch(key)
+    return batch.length === 0
       ? { outcome: 'not_found' }
-      : { ...writeAnswer(receipt, true), tool: receipt.tool, at: receipt.at }
+      : { results: batch.map(({ id, receipt: part }) => ({ id, ...writeAnswer(part, true) })) }
   },
 }

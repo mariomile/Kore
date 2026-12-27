@@ -18,8 +18,11 @@ const ID_ONLY_RE = /^[ \t]*\^[\da-z-]+[ \t]*$/i
  */
 const HIDDEN_TAIL_RE = /(?:^|[ \t])\^[\da-z-]{4,}[ \t]*$/i
 const LIST_ITEM_RE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/
-/** A code fence, also one nested in a list item or opening one (``- ```sh``). */
-const FENCE_RE = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(`{3,}|~{3,})/
+/**
+ * A code fence, also one nested in a list item or opening one (``- ```sh``).
+ * Backticks that close on their own line are inline code, not a fence.
+ */
+const FENCE_RE = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(`{3,}(?!.*`)|~{3,})/
 
 /** True for a string Obsidian accepts as a block id. */
 export function isBlockId(id: string): boolean {

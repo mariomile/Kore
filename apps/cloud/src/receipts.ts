@@ -53,6 +53,11 @@ export function toReceipt(value: unknown): Receipt {
   return { ...row, previousRevision, result: resultSchema.parse(JSON.parse(result)) }
 }
 
+/** The key of operation `id` in the batch called `key`: `ofBatch` finds them all again. */
+export function batchKey(key: string, id: string): string {
+  return `${key}/${id}`
+}
+
 /** The start of every operation id made at `now`: ids sort by time, so old receipts are one range. */
 export function operationIdPrefix(now: number): string {
   return `op_${now.toString(36).padStart(9, '0')}`
@@ -126,6 +131,19 @@ export class Receipts {
       .bind(value, this.#owner)
       .first()
     return row === null ? null : toReceipt(row)
+  }
+
+  /** What went in of the batch called `key`, by the ids its operations had there. */
+  async ofBatch(key: string): Promise<{ id: string; receipt: Receipt }[]> {
+    const prefix = batchKey(key, '')
+    const { results } = await this.#db
+      .prepare(
+        `SELECT *, substr(key, length(?2) + 1) AS part FROM operations
+         WHERE owner = ?1 AND key > ?2 AND key < ?2 || char(1114111) ORDER BY id`,
+      )
+      .bind(this.#owner, prefix)
+      .all<{ part: string }>()
+    return results.map((row) => ({ id: row.part, receipt: toReceipt(row) }))
   }
 
   /** The last `limit` receipts, newest first. */

@@ -1,7 +1,7 @@
 import type { CloudWrite } from './client'
 import { dateFromDailyPath, isNotePath as isGraphNotePath } from '../graph/paths'
-import { parseNote } from '../markdown/extract'
 import { parseFrontmatter, splitFrontmatter } from '../markdown/frontmatter'
+import { scanNote } from '../markdown/note-scan'
 
 /** What the store keeps beside a note's source so search and lookups work. */
 export interface NoteMeta {
@@ -30,10 +30,9 @@ export function noteWrite(path: string, source: string, baseVersion: number): Cl
   return { path, source, baseVersion, meta: { title, tags, text } }
 }
 
-/** Title, tags, text and daily date, by the same parser the app indexes with. */
+/** Title, tags, text and daily date, by a scan light enough for a batch of notes in one request. */
 export function describeNote(path: string, source: string): NoteMeta {
-  const note = parseNote({ path, source })
-  return { title: note.title, tags: note.tags, text: note.text, daily: dateFromDailyPath(path) }
+  return { ...scanNote(path, source), daily: dateFromDailyPath(path) }
 }
 
 /**

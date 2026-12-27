@@ -64,6 +64,10 @@ describe('blockIdsIn / withoutBlockIds', () => {
     )
   })
 
+  it('takes backticks closed on their own line for inline code, not a fence', () => {
+    expect(blockIdsIn('- ```code``` in a line ^a1b2\n\npara ^c3d4')).toEqual(['a1b2', 'c3d4'])
+  })
+
   it('removes markers and id-only lines', () => {
     expect(withoutBlockIds('- one ^a1b2\n| t |\n^d4e5\nx^2')).toBe('- one\n| t |\nx^2')
   })

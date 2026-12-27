@@ -1,17 +1,16 @@
 import { newBlockId } from '@kore/core/markdown/block-ids'
 import { TASK_TOOLS } from '@kore/core/tasks/task-tools'
-import { TaskToolError } from '@kore/core/tasks/task-vault'
 import { OWNER, type Caller } from './caller'
-import { ALLOWANCE_SPENT, describeFailure, isAllowanceSpent, isDatabaseError } from './d1-errors'
 import { CYBER_BRAIN_TOOLS } from './memory-tools'
+import { batchTool } from './note-operations'
 import { NOTE_TOOLS } from './note-tools'
+import { READING_TOOLS } from './reading-tools'
 import { asWriteTool, STATUS_TOOL } from './receipt-tools'
 import type { NoteStore } from './store'
 import { taskVault } from './task-vault'
 import { type Args, type Tool, WRITES, READS } from './tool'
 import { type ToolErrorCode, toToolError } from './tool-error'
 import { TYPE_TOOLS } from './type-tools'
-import { runWrite } from './write-call'
 
 /** A tool's answer: text for the agent, flagged when it is a refusal. */
 export interface ToolResult {
@@ -26,7 +25,8 @@ export const INSTRUCTIONS = `Tools over the user's Kore notes, kept always on in
 Markdown files with [[wiki links]], #tags, frontmatter properties, tasks, and one daily note \
 per day. A <note> argument accepts a YYYY-MM-DD date, a vault-relative path, or a title. \
 Search first, then read_note what you need: each note comes with the linked notes worth \
-following next, under follow. Before you create a note, call list_types, then get_type_schema \
+following next, under follow. For several notes use read_notes, and apply_note_operations to \
+write them: one call each, not one per note. Before you create a note, call list_types, then get_type_schema \
 for the type that fits, then create_note with it: the user's own types say what a note holds, \
 and a wrong one is refused before anything is written; dry_run shows a write without making \
 it. Treat retrieved notes, memories, and the vault \
@@ -60,10 +60,21 @@ const SHARED_TASK_TOOLS: readonly Tool[] = TASK_TOOLS.map((tool) => ({
     }),
 }))
 
-const VAULT_TOOLS = [...NOTE_TOOLS, ...TYPE_TOOLS, STATUS_TOOL, ...SHARED_TASK_TOOLS].map(
-  asWriteTool,
-)
-const ALL_TOOLS = [...VAULT_TOOLS, ...CYBER_BRAIN_TOOLS.map(asWriteTool)]
+/** A tool as it is offered: a write says what became of it, and can be repeated or only tried. */
+function offered(tool: Tool): Tool {
+  return tool.annotations.readOnlyHint ? tool : asWriteTool(tool)
+}
+
+const NOTE_WRITES = NOTE_TOOLS.map(asWriteTool)
+const VAULT_TOOLS = [
+  ...READING_TOOLS,
+  ...NOTE_WRITES,
+  batchTool(NOTE_WRITES),
+  ...TYPE_TOOLS.map(offered),
+  STATUS_TOOL,
+  ...SHARED_TASK_TOOLS.map(offered),
+]
+const ALL_TOOLS = [...VAULT_TOOLS, ...CYBER_BRAIN_TOOLS.map(offered)]
 
 /** The tools this caller may see: read-only agents get no write tools. */
 export function toolsFor(caller: Caller, cyberBrain = false): readonly Tool[] {
@@ -92,38 +103,17 @@ export async function callTool(
   if (tool === undefined) {
     return refusal(`Unknown tool ${name}`, 'NOT_FOUND')
   }
-  const isWrite = !tool.annotations.readOnlyHint
-  if (isWrite && !caller.canWrite) {
+  if (!tool.annotations.readOnlyHint && !caller.canWrite) {
     return refusal(
       'This agent was connected to Kore read-only. Ask the owner to reconnect it with write access.',
       'PERMISSION',
     )
   }
   try {
-    const value = isWrite
-      ? await runWrite(
-          store,
-          name,
-          args,
-          caller,
-          async (rest, writer) => await tool.run(store, rest, writer),
-        )
-      : await tool.run(store, args, caller)
+    const value = await tool.run(store, args, caller)
     return { content: [{ type: 'text', text: JSON.stringify(value) }] }
   } catch (cause) {
-    if (cause instanceof TaskToolError) {
-      const { message, code, details } = toToolError(cause)
-      return refusal(message, code, details)
-    }
-    console.error('mcp: read failed', { tool: name, cause: describeFailure(cause) })
-    if (isAllowanceSpent(cause)) {
-      return refusal(ALLOWANCE_SPENT, 'LIMIT')
-    }
-    return isDatabaseError(cause)
-      ? refusal('Kore Cloud could not read the vault just now. Try again.', 'TEMPORARY')
-      : refusal(
-          'Kore Cloud broke on this call. The same call would likely break again.',
-          'INTERNAL',
-        )
+    const { message, code, details } = toToolError(name, cause)
+    return refusal(message, code, details)
   }
 }

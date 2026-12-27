@@ -2,20 +2,16 @@ import { appendBlock, patchProperties, replacePassage } from './edits'
 import { InvalidFrontmatterError } from '@kore/core/markdown/frontmatter'
 import { refuseApproval } from '@kore/core/tasks/task-vault'
 import { linkingNotes, moveNote } from './move-note'
-import { followFrom, neighborhood, sameTitle } from './note-links'
 import { isNoteFolder } from './note'
 import { createNote } from './new-note'
-import { resolveNote, rewrite } from './note-writes'
+import { rewrite } from './note-writes'
 import {
   type Args,
   type Tool,
   WRITES,
   expectedRevision,
   expectedRevisionSchema,
-  limitArg,
-  limitSchema,
   noteSchema,
-  READS,
   recordArg,
   requiredArg,
   stringArg,
@@ -25,7 +21,6 @@ import {
 } from './tool'
 import { ToolError } from './tool-error'
 import { checkPatch } from './type-check'
-import { vaultContract } from './vault-contract'
 
 /** `create_note`'s `folder`, trimmed of a trailing `/`, or undefined for the vault's new-note folder. */
 function noteFolder(args: Args): string | undefined {
@@ -56,93 +51,8 @@ function patchedProperties(...change: Parameters<typeof patchProperties>): strin
   }
 }
 
-/** The tools that read and write notes. */
+/** The tools that write notes. */
 export const NOTE_TOOLS: readonly Tool[] = [
-  {
-    name: 'vault_guide',
-    description:
-      "Start here, once per session, before reading or writing. Returns the vault's agent contract (the user's rules for every agent: where memory, decisions and new notes go, what not to touch; null when the vault has none) and a map of its folders with note counts. Follow the contract over your own defaults.",
-    inputSchema: { type: 'object', properties: {} },
-    annotations: READS,
-    run: async (store) => {
-      const contract = await vaultContract(store)
-      return {
-        contract: contract === null ? null : { path: contract.path, text: contract.source },
-        folders: await store.folders(),
-      }
-    },
-  },
-  {
-    name: 'search',
-    description:
-      'Full-text search over every note: titles weigh most, then tags, then body text. Words match regardless of accents and the last word matches as a prefix. Returns paths, titles and the matching passage.',
-    inputSchema: {
-      type: 'object',
-      properties: { query: { type: 'string' }, limit: limitSchema(20) },
-      required: ['query'],
-    },
-    annotations: READS,
-    run: async (store, args) => {
-      const results = await store.search(requiredArg(args, 'query'), limitArg(args, 20, 50))
-      return { results }
-    },
-  },
-  {
-    name: 'read_note',
-    description:
-      "Read one note's full Markdown content, with its path, title, daily date and revision, and `follow`: up to five linked notes worth reading next, best first, each with why (the relation that ties it, a newer version, a link in the text). Follow the ones your task needs; note_neighborhood has the rest. `sameTitle` lists the paths of other notes with this title, when there are any: check you got the one you meant.",
-    inputSchema: { type: 'object', properties: { note: noteSchema }, required: ['note'] },
-    annotations: READS,
-    run: async (store, args) => {
-      const note = await resolveNote(store, requiredArg(args, 'note'))
-      return {
-        path: note.path,
-        title: note.title,
-        daily: note.daily,
-        updatedAt: note.updatedAt,
-        revision: note.version,
-        content: note.source,
-        follow: await followFrom(store, note),
-        ...(await sameTitle(store, note)),
-      }
-    },
-  },
-  {
-    name: 'note_neighborhood',
-    description:
-      'The notes linked with a note, in both directions, newest first: each with its path, title, type, and the relations that tie it in (the property a link is the value of, such as owner or project; null for a link in the text), `out` when this note names it and `in` when it names this note. Daily notes are included. Use it when the `follow` list of read_note is not enough.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        note: noteSchema,
-        relation: { type: 'string', description: 'Only links under this property, e.g. project' },
-        limit: limitSchema(30),
-      },
-      required: ['note'],
-    },
-    annotations: READS,
-    run: async (store, args) => {
-      const note = await resolveNote(store, requiredArg(args, 'note'))
-      const relation = stringArg(args, 'relation') ?? null
-      const { notes, isCut } = await neighborhood(store, note, relation)
-      const shown = limitArg(args, 30, 100)
-      return {
-        path: note.path,
-        title: note.title,
-        truncated: isCut || notes.length > shown,
-        notes: notes.slice(0, shown),
-      }
-    },
-  },
-  {
-    name: 'recent_notes',
-    description: 'The most recently updated notes, newest first.',
-    inputSchema: { type: 'object', properties: { limit: limitSchema(20) } },
-    annotations: READS,
-    run: async (store, args) => {
-      return { notes: await store.recent(limitArg(args, 20, 100)) }
-    },
-  },
   {
     name: 'append_to_note',
     description: 'Append a Markdown block to the end of an existing note, after one blank line.',
@@ -165,7 +75,7 @@ export const NOTE_TOOLS: readonly Tool[] = [
         ({ path, source }) => ({
           source: appendBlock(source, markdown),
           change: { kind: 'append', markdown },
-          result: { path, appended: true },
+          result: { path },
         }),
         caller,
       )
@@ -216,7 +126,7 @@ export const NOTE_TOOLS: readonly Tool[] = [
           return {
             source: edited.source,
             change: { kind: 'edit', oldText, newText },
-            result: { path, edited: true },
+            result: { path },
           }
         },
         caller,
@@ -318,7 +228,7 @@ export const NOTE_TOOLS: readonly Tool[] = [
           return {
             source: patchedProperties(source, set, unset),
             change: { kind: 'properties', keys: [...Object.keys(set), ...unset] },
-            result: { path, updated: true, ...(warnings.length === 0 ? {} : { warnings }) },
+            result: { path, ...(warnings.length === 0 ? {} : { warnings }) },
             basedOn,
           }
         },

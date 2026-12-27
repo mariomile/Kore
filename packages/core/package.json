@@ -24,6 +24,7 @@
     "./markdown/block-ids": "./src/markdown/block-ids.ts",
     "./markdown/edit": "./src/markdown/edit.ts",
     "./markdown/note-title": "./src/markdown/note-title.ts",
+    "./markdown/note-page": "./src/markdown/note-page.ts",
     "./markdown/note-tag": "./src/markdown/note-tag.ts",
     "./markdown/template-placeholders": "./src/markdown/template-placeholders.ts",
     "./x/post-card": "./src/x/post-card.ts",

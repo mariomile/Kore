@@ -13,13 +13,25 @@ import type { NoteStore } from './store'
 import type { Args } from './tool'
 import { ToolError } from './tool-error'
 
+/** The answer of a write call: what became of it, and beside that the tool's own fields. */
+export interface WriteAnswer {
+  /** `applied`, `unchanged` when the note already was as asked, or `preview` for a dry run. */
+  readonly outcome?: unknown
+  /** The note written, and its revision before and after; a dry run has none. */
+  readonly path?: string
+  readonly previous_revision?: number
+  readonly revision?: number
+  readonly [field: string]: unknown
+}
+
 /** What a write answers: the tool's own fields, then what became of the write. */
-export function writeAnswer(receipt: Receipt, replayed: boolean): Record<string, unknown> {
+export function writeAnswer(receipt: Receipt, replayed: boolean): WriteAnswer {
   return {
+    // A write that found nothing to change says so in its result.
+    outcome: 'applied',
     ...receipt.result,
     path: receipt.path,
     operation_id: receipt.id,
-    outcome: 'applied',
     previous_revision: receipt.previousRevision,
     revision: receipt.revision,
     ...(replayed ? { replayed } : {}),
@@ -27,12 +39,12 @@ export function writeAnswer(receipt: Receipt, replayed: boolean): Record<string,
 }
 
 /** What a dry run answers: the tool's own fields, then the notes it would write. */
-function previewAnswer({ result, writes }: Preview): Record<string, unknown> {
+function previewAnswer({ result, writes }: Preview): WriteAnswer {
   return { ...result, outcome: 'preview', writes }
 }
 
 /** The answer to a call whose key left `receipt` before: the same one, or a refusal when it asks for something else. */
-function replay(receipt: Receipt, operation: Operation): Record<string, unknown> {
+function replay(receipt: Receipt, operation: Operation): WriteAnswer {
   if (receipt.request !== operation.request) {
     throw new ToolError(
       `This idempotency_key was already used for another ${receipt.tool} call. Nothing was written: use a new key for a new change.`,
@@ -47,7 +59,7 @@ function replay(receipt: Receipt, operation: Operation): Record<string, unknown>
 function nothingWritten(cause: unknown, operation: Operation): ToolError {
   const details = { operation_id: operation.id }
   if (isAllowanceSpent(cause)) {
-    return new ToolError(`${ALLOWANCE_SPENT} Nothing was written.`, 'LIMIT', details)
+    return new ToolError(`${ALLOWANCE_SPENT} Nothing was written.`, 'ALLOWANCE', details)
   }
   return isDatabaseError(cause)
     ? new ToolError(
@@ -87,7 +99,7 @@ async function settle(
   name: ReceiptName,
   operation: Operation,
   cause: unknown,
-): Promise<Record<string, unknown>> {
+): Promise<WriteAnswer> {
   const isRefusal = cause instanceof TaskToolError
   if (isRefusal && operation.key === null) {
     throw cause
@@ -121,7 +133,7 @@ export async function runWrite(
   args: Args,
   caller: Caller,
   run: (args: Args, writer: Caller) => Promise<unknown>,
-): Promise<Record<string, unknown>> {
+): Promise<WriteAnswer> {
   const operation = await newOperation(tool, args)
   const { id, key } = operation
   const name = key === null ? { id } : { key }

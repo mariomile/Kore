@@ -33,7 +33,7 @@ struct VaultTools: Sendable {
         tool("list_daily_notes", "The user's daily notes for the last days, newest first, with their text.",
              ["days": int("How many days back, 1 to 14. Default 3.")], required: []),
         tool("list_tags", "List every tag in the vault with how many notes carry it and, for a type, the icon its definition stores (an emoji, or icon:<name> from list_tag_icons; none when unset) and how many properties it declares. Call it before changing a type\u{2019}s look or configuration, and to answer which types the user has. Private notes are not counted.", [:], required: []),
-        tool("list_tasks", "Open tasks (unchecked checkboxes) across the vault, today's daily note first.",
+        tool("list_tasks", "Open tasks across the vault, today's daily note first: checkboxes that have a person, a date or a priority, and those written in a day. Read a note for its other checkboxes.",
              ["limit": int("How many tasks to return (default 20, at most 50)")], required: []),
         tool("add_to_today", "Add a line to the end of today's daily note, as a task when asked.",
              ["text": str("The line to add, plain text."), "task": ["type": "boolean", "description": "Add it as an open task."]], required: ["text"]),

@@ -212,6 +212,17 @@ final class PageBlocksTests: XCTestCase {
         XCTAssertEqual(PageBlocks.preview(of: PageBlocks.all(in: trip)[0].body, in: trip), "Hotel · Food · Lunch")
     }
 
+    // MARK: Name
+
+    /// With no name, nothing of its marks reads as one.
+    func testAPageWithNoNameHasNone() {
+        for mark in ["- ", "  - ", "1. ", "- [ ] ", "- ## ", "- [x] # "] {
+            XCTAssertEqual(EmbedSyntax.pageTitle("\(mark)^page-ef34ab"), "", mark)
+            XCTAssertEqual(EmbedSyntax.pageTitle("\(mark)Trip ^page-ef34ab"), "Trip", mark)
+        }
+        XCTAssertEqual(EmbedSyntax.pageTitle("Trip"), "Trip")
+    }
+
     // MARK: Copies
 
     func testACopyOfAPageIsAPageOfItsOwn() {

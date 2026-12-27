@@ -24,7 +24,7 @@ enum BlockZoomPath {
 
     /// A crumb's words: the line without its markers, ids, links and tags.
     static func title(_ line: String) -> String {
-        var title = EmbedSyntax.pageTitle(line.trimmingCharacters(in: .whitespacesAndNewlines))
+        var title = EmbedSyntax.pageTitle(line.trimmingCharacters(in: .newlines))
         title = title.replacingOccurrences(of: #"(^|\s)#\p{L}[\p{L}\p{N}/_-]*"#, with: "$1", options: .regularExpression)
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)

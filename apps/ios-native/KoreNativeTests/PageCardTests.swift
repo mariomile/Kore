@@ -102,7 +102,7 @@ final class PageCardTests: XCTestCase {
         for hidden in ["Rome first", "Two nights"] {
             XCTAssertLessThan((h.view.textStorage.attribute(.font, at: range(h, hidden).location, effectiveRange: nil) as? UIFont)?.pointSize ?? 99, 1, "\(hidden) is in the card")
         }
-        h.coordinator.flush()
+        h.save()
         XCTAssertEqual(h.file, h.text)
         h.undo()
         XCTAssertEqual(h.text.debugDescription, note.debugDescription, "one Undo")

@@ -245,9 +245,9 @@ enum EmbedSyntax {
 
     /// The card's title: the first line without its list marker, task box, a title's marks and id, as plain words.
     static func pageTitle(_ line: String) -> String {
-        var text = line.replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: #"^\s*(([-*+]|\d+\.) (\#(TaskMarks.box) )?)?(#{1,6} )?"#, with: "", options: .regularExpression)
-        return plain(text)
+        // The marks first: with no name, the space before the id is theirs.
+        let words = line.replacingOccurrences(of: #"^\s*(([-*+]|\d+\.) (\#(TaskMarks.box) )?)?(#{1,6} )?"#, with: "", options: .regularExpression)
+        return plain(words.replacingOccurrences(of: #"(?:^|\s+)\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression))
     }
 
     /// Two lines of what the children say: text only, joined by a middle dot.

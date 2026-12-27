@@ -189,24 +189,28 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     /// Tags' and dates' pills, behind their text, one per line they sit on.
     private func drawChips(at point: CGPoint, in context: CGContext) {
         guard let string = (textElement as? NSTextParagraph)?.attributedString else { return }
+        // A plain paragraph needs neither chip colours nor a font lookup.
+        lazy var font = MacTokens.inter(MacMarkdownStyler.bodySize)
         var fills: [MacChip: CGColor] = [:]
-        var ink = NSColor.labelColor
-        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
-            fills[.accent] = MacTokens.tagFillNS.cgColor
-            fills[.neutral] = MacTokens.chipNS.cgColor
-            fills[.mention] = MacTokens.ns(.surfaceActive).cgColor
-            ink = MacTokens.ns(.text)
-        }
-        let font = MacTokens.inter(MacMarkdownStyler.bodySize)
         string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, range, _ in
-            guard let raw = value as? Int, let chip = MacChip(rawValue: raw), let fill = fills[chip] else { return }
+            guard let raw = value as? Int, let chip = MacChip(rawValue: raw) else { return }
+            if fills[chip] == nil {
+                (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                    switch chip {
+                    case .accent: fills[chip] = MacTokens.tagFillNS.cgColor
+                    case .neutral: fills[chip] = MacTokens.chipNS.cgColor
+                    case .mention: fills[chip] = MacTokens.ns(.surfaceActive).cgColor
+                    }
+                }
+            }
+            guard let fill = fills[chip] else { return }
             if chip == .mention, let mention = string.attribute(.macMention, at: range.location, effectiveRange: nil) as? MacMention {
                 drawMention(mention, range, fill: fill, at: point, in: context)
                 return
             }
             let chipFont = string.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont ?? font
             let label = (string.attribute(.macChipLabel, at: range.location, effectiveRange: nil) as? String).map {
-                NSAttributedString(string: $0, attributes: [.font: chipFont, .foregroundColor: ink])
+                NSAttributedString(string: $0, attributes: [.font: chipFont, .foregroundColor: MacTokens.ns(.text)])
             }
             for line in textLineFragments {
                 let span = NSIntersectionRange(line.characterRange, range)
@@ -334,53 +338,42 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         drawChevron(at: point, in: context)
         super.draw(at: point, in: context)
         guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }
-        var ink = NSColor.gray.cgColor, accent = ink, onAccent = ink, muted = ink, full = ink, warning = ink
-        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
-            ink = MacTokens.ns(.textSecondary).cgColor
-            accent = MacTokens.ns(.accentFill).withAlphaComponent(0.55).cgColor
-            onAccent = MacTokens.ns(.textOnAccent).cgColor
-            muted = MacTokens.ns(.textMuted).cgColor
-            full = MacTokens.ns(.accent).cgColor
-            warning = NSColor(MacTokens.warning).cgColor
-        }
         drawPill(for: marker.kind, at: point, in: context)
         context.saveGState()
-        switch marker.kind {
-        case .bullet where marker.folded:
-            // Folded shut: an accent dot in a soft accent halo (Meowdown's collapsed bullet).
-            var dot = ink, halo = ink
-            (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
-                dot = MacTokens.ns(.accentFill).cgColor
-                halo = MacTokens.ns(.accentFill).withAlphaComponent(0.35).cgColor
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            switch marker.kind {
+            case .bullet where marker.folded:
+                let dot = MacTokens.ns(.accentFill)
+                context.setFillColor(dot.withAlphaComponent(0.35).cgColor)
+                context.fillEllipse(in: frame.insetBy(dx: -3, dy: -3))
+                context.setFillColor(dot.cgColor)
+                context.fillEllipse(in: frame)
+            case .bullet:
+                context.setFillColor(MacTokens.ns(.textSecondary).cgColor)
+                context.fillEllipse(in: frame)
+            case .task(.todo):
+                context.setStrokeColor(MacTokens.ns(.textMuted).cgColor)
+                context.setLineWidth(1.5)
+                context.strokeEllipse(in: frame.insetBy(dx: 0.75, dy: 0.75))
+            case .task(.done):
+                context.setFillColor(MacTokens.ns(.accentFill).withAlphaComponent(0.55).cgColor)
+                context.fillEllipse(in: frame)
+                context.setStrokeColor(MacTokens.ns(.textOnAccent).cgColor)
+                context.setLineWidth(1.6)
+                context.setLineCap(.round)
+                context.setLineJoin(.round)
+                // The view is flipped: y grows down.
+                context.move(to: CGPoint(x: frame.minX + frame.width * 0.28, y: frame.minY + frame.height * 0.52))
+                context.addLine(to: CGPoint(x: frame.minX + frame.width * 0.44, y: frame.minY + frame.height * 0.68))
+                context.addLine(to: CGPoint(x: frame.minX + frame.width * 0.73, y: frame.minY + frame.height * 0.36))
+                context.strokePath()
+            case .task(let state):
+                // In progress, dropped, deferred: drawn the same on the iPhone.
+                TaskGlyph.draw(state, in: frame, accent: MacTokens.ns(.accent).cgColor, muted: MacTokens.ns(.textMuted).cgColor,
+                               warning: NSColor(MacTokens.warning).cgColor, context: context)
+            case .ordered:
+                break
             }
-            context.setFillColor(halo)
-            context.fillEllipse(in: frame.insetBy(dx: -3, dy: -3))
-            context.setFillColor(dot)
-            context.fillEllipse(in: frame)
-        case .bullet:
-            context.setFillColor(ink)
-            context.fillEllipse(in: frame)
-        case .task(.todo):
-            context.setStrokeColor(muted)
-            context.setLineWidth(1.5)
-            context.strokeEllipse(in: frame.insetBy(dx: 0.75, dy: 0.75))
-        case .task(.done):
-            context.setFillColor(accent)
-            context.fillEllipse(in: frame)
-            context.setStrokeColor(onAccent)
-            context.setLineWidth(1.6)
-            context.setLineCap(.round)
-            context.setLineJoin(.round)
-            // The view is flipped: y grows down.
-            context.move(to: CGPoint(x: frame.minX + frame.width * 0.28, y: frame.minY + frame.height * 0.52))
-            context.addLine(to: CGPoint(x: frame.minX + frame.width * 0.44, y: frame.minY + frame.height * 0.68))
-            context.addLine(to: CGPoint(x: frame.minX + frame.width * 0.73, y: frame.minY + frame.height * 0.36))
-            context.strokePath()
-        case .task(let state):
-            // In progress, dropped, deferred: drawn the same on the iPhone.
-            TaskGlyph.draw(state, in: frame, accent: full, muted: muted, warning: warning, context: context)
-        case .ordered:
-            break
         }
         context.restoreGState()
     }

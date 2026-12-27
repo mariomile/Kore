@@ -177,15 +177,18 @@ struct ChatJumps: ViewModifier {
         showPrevious = false
         lastJump = nil
         kept = .question
-        withAnimation(.koreSmooth.reduced(reduceMotion)) { proxy.scrollTo(question, anchor: room.anchor) }
+        keep()
     }
 
-    /// Puts the page back where it was left, after a height changed.
+    /// Puts the page where it belongs, again after a height changed: a question
+    /// on its way to the top takes the new height without a jump.
     private func keep() {
         guard !scrolling else { return }
         switch kept {
         case .end: proxy.scrollTo(end, anchor: .bottom)
-        case .question: if let question = room.question { proxy.scrollTo(question, anchor: room.anchor) }
+        case .question:
+            guard let question = room.question else { return }
+            withAnimation(.koreSmooth.reduced(reduceMotion)) { proxy.scrollTo(question, anchor: room.anchor) }
         case nil: break
         }
     }

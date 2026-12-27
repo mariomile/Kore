@@ -70,11 +70,12 @@ struct MacChatJumps: ViewModifier {
     private func ask(_ question: UUID) {
         room.question = question
         keeping = true
-        withAnimation(MacTokens.smooth) { toQuestion() }
+        toQuestion()
     }
 
     private func toQuestion() {
-        if let question = room.question { proxy.scrollTo(question, anchor: room.anchor) }
+        guard let question = room.question else { return }
+        withAnimation(MacTokens.smooth) { proxy.scrollTo(question, anchor: room.anchor) }
     }
 
     private func toEnd() {

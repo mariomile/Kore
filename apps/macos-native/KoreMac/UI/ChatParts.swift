@@ -2,7 +2,7 @@ import SwiftUI
 
 // The chat's visual pieces on the Mac (mock
 // native-mac/chat-models-2026-12-22): the model chip and its menu with the
-// effort, the split's notes as pills over the field, the empty page, and the
+// effort, the open notes as pills over the field, the empty page, and the
 // notes a reply changed. Text on the page, no cards. The sections come from
 // the shared Chat/ModelSections.swift, so the iPhone's menu lists the same.
 
@@ -190,23 +190,50 @@ struct EffortPicker: View {
 
 // MARK: Context over the field
 
-/// The notes the next message carries: "In this split" and the split's notes
-/// (each can be taken off), then the notes added with + or @.
-struct ChatContextPills: View {
-    @Bindable var chat: ChatController
+/// Tells the chat which notes are open around it: they ride every message, and
+/// `ChatContextPills` shows them. One for the window, not one per chat page:
+/// the pages share a conversation, and one kept off screen misses changes.
+struct ChatOpenNotes: View {
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+
+    private struct Key: Equatable {
+        let paths: [String]
+        let version: Int
+    }
 
     var body: some View {
+        Color.clear
+            .onChange(of: Key(paths: session.chatNotePaths, version: store.notesVersion), initial: true) { _, key in
+                session.chat.showOpen(key.paths.compactMap { store.note(at: $0) }, vault: store.vault)
+            }
+    }
+}
+
+/// The notes the next message carries: the one the chat was opened on, "In
+/// this split" and the split's notes (each can be taken off), then the notes
+/// added with + or @.
+struct ChatContextPills: View {
+    @Bindable var chat: ChatController
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        let split = Set(session.splitNotePaths)
+        let beside = chat.openContext.filter { split.contains($0.path) }
         ScrollView(.horizontal) {
             HStack(spacing: MacTokens.space2) {
-                if !chat.splitContext.isEmpty {
+                ForEach(chat.openContext.filter { !split.contains($0.path) }) { note in
+                    NotePill(note: note) { chat.leftOut.insert(note.path) }
+                }
+                if !beside.isEmpty {
                     HStack(spacing: MacTokens.space1) {
                         KoreIcon(name: "SplitRight", size: 12)
                         Text("In this split").font(MacTokens.font(MacTokens.textXs))
                     }
                     .foregroundStyle(MacTokens.textMuted)
                     .fixedSize()
-                    ForEach(chat.splitContext) { note in
-                        NotePill(note: note) { chat.hiddenSplit.insert(note.path) }
+                    ForEach(beside) { note in
+                        NotePill(note: note) { chat.leftOut.insert(note.path) }
                     }
                 }
                 ForEach(chat.attached) { note in

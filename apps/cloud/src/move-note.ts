@@ -1,5 +1,6 @@
 import { isNotePath as isGraphNotePath } from '@kore/core/graph/paths'
 import type { Caller } from './caller'
+import { noteWriteEntry } from './cyber-brain-runs'
 import type { Refuse } from './cyber-brain-tools'
 import { followLinks, planLinkMove } from './follow-links'
 import { MAX_SOURCE_BYTES, byteLength } from './note'
@@ -11,9 +12,7 @@ import type { NoteStore, WriteRequest } from './store'
  * Each costs two parses of the note (respell its links, then index it), about
  * 0.3 ms per KB: measured locally on a real vault, 0.7 ms fixed and 4.1 ms
  * per linker at p95. Five is the bound a push already gives unparsed writes
- * (`MAX_UNPARSED_PUSH_WRITES`), and less than the ~32 ms the cyber-brain run
- * log costs every write tool in a memory vault, so the cap is not what decides
- * whether a request fits the CPU budget. The rest go to `failed` for edit_note.
+ * (`MAX_UNPARSED_PUSH_WRITES`). The rest go to `failed` for edit_note.
  */
 export const MAX_LINK_REWRITES = 5
 
@@ -42,9 +41,11 @@ export interface MoveResult {
   failed: MoveFailure[]
 }
 
-/** What the run log needs beside the result. */
-export interface MovedNote extends MoveResult {
-  title: string
+export interface MoveOptions {
+  /** The note's text at `to`, when the move rewrites it in the same batch (a throw moves nothing); its text at `from` otherwise. */
+  readonly rewrite?: (source: string) => string
+  /** An agent's own move, which leaves a run record; a connector's settings job leaves none. */
+  readonly logsRun?: boolean
 }
 
 /**
@@ -56,7 +57,8 @@ export interface MovedNote extends MoveResult {
  * so Kore Cloud and every device treat it as a move, not a deletion (no
  * Recently deleted entry, no mass-deletion count). A linking note edited
  * between the read and the batch keeps its old link and is reported in
- * `failed`; the move does not wait on it.
+ * `failed`; the move does not wait on it. A run log keeps the links it quotes:
+ * it says what was written then.
  */
 export async function moveNote(
   store: NoteStore,
@@ -64,9 +66,8 @@ export async function moveNote(
   destination: string,
   caller: Caller,
   refuse: Refuse,
-  /** The note's text at `to`, when the move rewrites it in the same batch (a throw moves nothing); its text at `from` otherwise. */
-  rewrite?: (source: string) => string,
-): Promise<MovedNote> {
+  { rewrite, logsRun = false }: MoveOptions = {},
+): Promise<MoveResult> {
   // One spelling for every new path (`spelling.ts`); `from` is taken as it is stored.
   const to = destination.normalize('NFC')
   const by = { author: caller.agent, why: caller.why ?? null }
@@ -114,7 +115,7 @@ export async function moveNote(
   if (own.left !== null) {
     failed.push({ path: to, reason: own.left })
   }
-  const rewrites: WriteRequest[] = []
+  let rewrites: WriteRequest[] = []
   for (const linker of others.slice(0, MAX_LINK_REWRITES)) {
     const { source, left } = followLinks(linker.source, move)
     if (left !== null) {
@@ -137,32 +138,44 @@ export async function moveNote(
     })
   }
 
-  const outcomes = await store.writeManyIf(
-    [
-      { path: from, version: note.version },
-      { path: to, version: 0 },
-    ],
-    [
+  // Each round that loses a race drops the linking notes that changed, so the
+  // record in the same commit names exactly the notes it rewrote.
+  for (;;) {
+    const rewritten = rewrites.map(({ path }) => path)
+    const run = logsRun
+      ? await noteWriteEntry(
+          store,
+          { kind: 'move', path: to, from, title: note.title, linkers: rewritten },
+          caller,
+        )
+      : null
+    const writes: WriteRequest[] = [
       { path: from, source: null, baseVersion: note.version, ...by, movedTo: to },
       { path: to, source: own.source, baseVersion: 0, ...by },
       ...rewrites,
-    ],
-  )
-  if (outcomes === null) {
-    refuse(
-      `"${from}" changed, or a note appeared at "${to}", while moving it. Nothing was moved; read it again and retry.`,
-    )
-  }
-  const rewritten: string[] = []
-  for (const [index, request] of rewrites.entries()) {
-    if (outcomes[index + 2]?.status === 'ok') {
-      rewritten.push(request.path)
-    } else {
+    ]
+    const result = await store.commit({
+      preconditions: writes.map(({ path, baseVersion }) => ({ path, version: baseVersion })),
+      writes,
+      logs: run === null ? [] : [run],
+    })
+    if (result !== null) {
+      return { from, to, rewritten, failed }
+    }
+    const versions = await store.versions(rewritten)
+    const unchanged = rewrites.filter(({ path, baseVersion }) => versions.get(path) === baseVersion)
+    const changed = rewrites.filter((request) => !unchanged.includes(request))
+    if (changed.length === 0) {
+      refuse(
+        `"${from}" changed, or a note appeared at "${to}", while moving it. Nothing was moved; read it again and retry.`,
+      )
+    }
+    for (const { path } of changed) {
       failed.push({
-        path: request.path,
+        path,
         reason: 'changed while moving, so its links stay old. Read it and fix them',
       })
     }
+    rewrites = unchanged
   }
-  return { from, to, rewritten, failed, title: note.title }
 }

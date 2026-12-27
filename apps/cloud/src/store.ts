@@ -22,12 +22,14 @@ import {
   spellsLink,
 } from './link-names'
 import { LinkedNotes } from './linked-notes'
+import { type LogEntry, type LogTail, logEntryStatement, readLogTail } from './log-entries'
 import { describeNote } from './note'
 import {
   AFTER_MIGRATIONS,
   BLOCK_ID_NOTES,
   HISTORY_DAYS,
   MIGRATIONS,
+  NOT_A_RUN_LOG,
   OPEN_TASK_NOTES,
   SCHEMA,
 } from './schema'
@@ -44,6 +46,9 @@ export interface StoredNote {
   seq: number
   updatedAt: string
 }
+
+/** A live note without its text, as lists show it. */
+export type NoteSummary = Pick<StoredNote, 'path' | 'title' | 'daily' | 'updatedAt'>
 
 /** One entry of the change feed: a live note, or a deletion (`source: null`). */
 export interface Change {
@@ -258,6 +263,26 @@ const PRECONDITION = `INSERT INTO counters(name, value) SELECT 'precondition', N
 /** How D1 (and SQLite) report the {@link PRECONDITION} that aborted a batch. */
 const PRECONDITION_FAILED = /NOT NULL constraint failed: counters\.value/
 
+/**
+ * Writes that go in together, all or nothing on `preconditions`. A write whose
+ * own version check fails is refused alone, so a write that must not be missing
+ * from the rest needs its version among the preconditions too.
+ */
+export interface VaultCommit {
+  readonly preconditions: readonly WritePrecondition[]
+  readonly writes: readonly WriteRequest[]
+  /** Records for the logs that tell of these writes, in the same transaction. */
+  readonly logs: readonly LogEntry[]
+}
+
+/** What a {@link VaultCommit} did. */
+export interface CommitResult {
+  /** One per write, in order; see {@link NoteStore.writeMany}. */
+  readonly outcomes: WriteOutcome[]
+  /** One per log record: false when its file is full. */
+  readonly logged: boolean[]
+}
+
 /** Quote every term so input is never FTS5 syntax; the last one matches as a prefix. */
 export function ftsQuery(query: string): string {
   const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? []
@@ -451,14 +476,15 @@ export class NoteStore {
   }
 
   /** Live notes, most recently written first. */
-  async recent(limit: number): Promise<StoredNote[]> {
+  async recent(limit: number): Promise<NoteSummary[]> {
     const { results } = await this.#db
       .prepare(
-        `SELECT ${ROW_COLUMNS} FROM notes WHERE deleted = 0 ORDER BY updated_at DESC LIMIT ?1`,
+        `SELECT path, title, daily, updated_at AS updatedAt FROM notes
+         WHERE deleted = 0 ORDER BY updated_at DESC LIMIT ?1`,
       )
       .bind(limit)
-      .all<NoteRow>()
-    return results.map(toStored)
+      .all<NoteSummary>()
+    return results
   }
 
   /**
@@ -488,7 +514,7 @@ export class NoteStore {
            SELECT rowid, rank
            FROM notes_fts WHERE notes_fts MATCH ?1 AND rank MATCH '${RANK}' ORDER BY rank LIMIT ?2
          ) hits CROSS JOIN notes n ON n.id = hits.rowid
-         WHERE n.deleted = 0 ORDER BY hits.rank`,
+         WHERE n.deleted = 0 AND n.${NOT_A_RUN_LOG} ORDER BY hits.rank`,
       )
       .bind(`"source" ${words}`.trim(), limit)
       .all<NoteRow>()
@@ -528,7 +554,7 @@ export class NoteStore {
         `SELECT ${ROW_COLUMNS} FROM notes WHERE id IN (
            SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?1
            UNION SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?2
-         ) AND +deleted = 0
+         ) AND +deleted = 0 AND ${NOT_A_RUN_LOG}
          AND (?4 IS NULL OR instr(replace(lower(source), ' ', ''), '[[' || ?4) > 0
            OR instr(replace(lower(source), ' ', ''), '[[/' || ?4) > 0)
          ORDER BY instr(source, '[[' || ?5) = 0 LIMIT ?3`,
@@ -543,7 +569,7 @@ export class NoteStore {
     const { results } = await this.#db
       .prepare(
         `SELECT ${ROW_COLUMNS} FROM notes INDEXED BY notes_open_tasks
-         WHERE ${OPEN_TASK_NOTES} ORDER BY path`,
+         WHERE ${OPEN_TASK_NOTES} AND ${NOT_A_RUN_LOG} ORDER BY path`,
       )
       .all<NoteRow>()
     return results.map(toStored)
@@ -554,7 +580,7 @@ export class NoteStore {
     const { results } = await this.#db
       .prepare(
         `SELECT ${ROW_COLUMNS} FROM notes INDEXED BY notes_block_ids
-         WHERE ${BLOCK_ID_NOTES} AND instr(source, ?1) > 0 ORDER BY path`,
+         WHERE ${BLOCK_ID_NOTES} AND ${NOT_A_RUN_LOG} AND instr(source, ?1) > 0 ORDER BY path`,
       )
       .bind(` ^${id}`)
       .all<NoteRow>()
@@ -624,32 +650,35 @@ export class NoteStore {
    * succeeds with its current version.
    */
   async writeMany(requests: readonly WriteRequest[]): Promise<WriteOutcome[]> {
-    return (await this.writeManyIf([], requests)) ?? []
+    const result = await this.commit({ preconditions: [], writes: requests, logs: [] })
+    return result?.outcomes ?? []
   }
 
   /**
    * {@link writeMany}, all or nothing on `preconditions`: when any fails,
    * the whole batch rolls back and this returns null, having written
-   * nothing. Once they hold, each request's own version check still decides
-   * that write alone, as in `writeMany`.
+   * nothing. Once they hold, the log records go in, and each write's own
+   * version check still decides that write alone, as in `writeMany`.
    */
-  async writeManyIf(
-    preconditions: readonly WritePrecondition[],
-    requests: readonly WriteRequest[],
-  ): Promise<WriteOutcome[] | null> {
-    if (requests.length === 0) {
-      return []
+  async commit({
+    preconditions,
+    writes: requests,
+    logs,
+  }: VaultCommit): Promise<CommitResult | null> {
+    if (requests.length === 0 && logs.length === 0) {
+      return { outcomes: [], logged: [] }
     }
+    const reserved = requests.length + logs.length
     const now = this.#now()
     const guards = preconditions.map(({ path, version }) =>
       this.#db.prepare(PRECONDITION).bind(path, version),
     )
     const statements: D1PreparedStatement[] = [
       ...guards,
-      this.#db.prepare(RESERVE_SEQ).bind(requests.length),
+      this.#db.prepare(RESERVE_SEQ).bind(reserved),
     ]
     for (const [index, request] of requests.entries()) {
-      const offset = requests.length - 1 - index
+      const offset = reserved - 1 - index
       if (request.source === null) {
         statements.push(
           this.#db
@@ -690,6 +719,11 @@ export class NoteStore {
         )
       }
     }
+    for (const [index, entry] of logs.entries()) {
+      statements.push(
+        logEntryStatement(this.#db, entry, seqAt(String(logs.length - 1 - index)), now),
+      )
+    }
     // A note that became private takes its history out of Kore Cloud with it,
     // once it is gone (a lost race leaves both the note and its history).
     const purged = requests.filter((request) => request.source === null && request.purge === true)
@@ -719,23 +753,22 @@ export class NoteStore {
       }
       throw error
     }
-    const outcomes: (WriteOutcome | null)[] = requests.map((_, index) => {
-      const row = results[guards.length + index + 1]?.results[0]
-      return row === undefined ? null : { status: 'ok', version: row.version, seq: row.seq }
-    })
-    const newest = Math.max(
-      0,
-      ...outcomes.map((outcome) => (outcome?.status === 'ok' ? outcome.seq : 0)),
-    )
+    const written = results
+      .slice(guards.length + 1, guards.length + 1 + reserved)
+      .map((result) => result.results[0])
+    const outcomes: (WriteOutcome | null)[] = written
+      .slice(0, requests.length)
+      .map((row) =>
+        row === undefined ? null : { status: 'ok', version: row.version, seq: row.seq },
+      )
+    const logged = written.slice(requests.length).map((row) => row !== undefined)
+    const newest = Math.max(0, ...written.map((row) => row?.seq ?? 0))
     if (newest > 0) {
       this.#onWrite(newest)
     }
     const lost = requests.filter((_, index) => outcomes[index] === null).map(({ path }) => path)
-    if (lost.length === 0) {
-      return outcomes as WriteOutcome[]
-    }
-    const current = await this.#rows(lost)
-    return outcomes.map((outcome, index) => {
+    const current = lost.length === 0 ? new Map<string, NoteRow>() : await this.#rows(lost)
+    const settled = outcomes.map((outcome, index): WriteOutcome => {
       if (outcome !== null) {
         return outcome
       }
@@ -750,6 +783,12 @@ export class NoteStore {
         source: row === undefined || row.deleted === 1 ? null : row.source,
       }
     })
+    return { outcomes: settled, logged }
+  }
+
+  /** The last `characters` of a log file, read without the rest of it. */
+  async logTail(path: string, characters: number): Promise<LogTail> {
+    return await readLogTail(this.#db, path, characters)
   }
 
   /** A note's kept versions, newest first (the live one is not among them). */
@@ -828,6 +867,12 @@ export class NoteStore {
 
   async holdDeletions(held: boolean): Promise<void> {
     await setDeletionHold(this.#db, 'notes', this.#now(), held)
+  }
+
+  /** The versions of the live notes at `paths`; none for a path without one. */
+  async versions(paths: readonly string[]): Promise<ReadonlyMap<string, number>> {
+    const rows = paths.length === 0 ? [] : [...(await this.#rows(paths)).values()]
+    return new Map(rows.filter((row) => row.deleted === 0).map((row) => [row.path, row.version]))
   }
 
   async #rows(paths: readonly string[]): Promise<Map<string, NoteRow>> {

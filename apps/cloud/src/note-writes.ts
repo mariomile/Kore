@@ -1,9 +1,9 @@
 import { collisionStem, noteFileStemForTitle, notePath } from '@kore/core/graph/paths'
 import { TaskToolError as ToolError } from '@kore/core/tasks/task-vault'
 import type { Caller } from './caller'
-import { logNoteWrite, type NoteWrite } from './cyber-brain-runs'
+import { noteWriteEntry, type NoteWrite } from './cyber-brain-runs'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
-import type { NoteStore, StoredNote } from './store'
+import type { NoteStore, StoredNote, WriteRequest } from './store'
 
 /** How an agent's tool call finds a note and writes to it, shared by every tool. */
 
@@ -53,30 +53,43 @@ export function guardSource(source: string): void {
   }
 }
 
+/** What a write did to the note, for its run record: everything but where the note is. */
+export type NoteChange = NoteWrite extends infer Write
+  ? Write extends NoteWrite
+    ? Omit<Write, 'path' | 'title'>
+    : never
+  : never
+
+/** One attempt of {@link rewrite}: the note's next text, and what changed for the run record. */
+export interface NoteEdit {
+  readonly source: string
+  readonly change: NoteChange
+}
+
 /**
  * Read the note, apply `edit`, and write it back guarded by the version that
  * was read. When another writer got there first, reread and reapply, so the
  * edit always lands on the current text and never replaces someone else's.
+ * The run record goes in with it, in the same transaction.
  */
 export async function rewrite(
   store: NoteStore,
   reference: string,
-  edit: (source: string) => string,
+  edit: (source: string) => NoteEdit,
   caller: Caller,
-): Promise<StoredNote & { written: number }> {
+): Promise<StoredNote> {
   let note = await resolveNote(store, reference)
   for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt += 1) {
-    const next = edit(note.source)
-    guardSource(next)
-    const outcome = await store.write({
-      path: note.path,
-      source: next,
-      baseVersion: note.version,
-      author: caller.agent,
-      why: caller.why,
+    const { path, title, version } = note
+    const { source, change } = edit(note.source)
+    guardSource(source)
+    const written = await commitNote(store, { path, source, baseVersion: version }, caller, {
+      ...change,
+      path,
+      title,
     })
-    if (outcome.status === 'ok') {
-      return { ...note, source: next, version: outcome.version, written: outcome.version }
+    if (written !== null) {
+      return { ...note, source, version: written }
     }
     const current = await store.get(note.path)
     if (current === null) {
@@ -87,9 +100,23 @@ export async function rewrite(
   throw new ToolError(`${note.path} kept changing while you wrote to it. Read it and try again.`)
 }
 
-/** The run record every note write leaves in a cyber-brain vault. */
-export async function logWrite(store: NoteStore, write: NoteWrite, caller: Caller): Promise<void> {
-  await logNoteWrite(store, write, caller, guardSource, refuse)
+/**
+ * Write one note with its run record; null, with nothing written, when the
+ * note is no longer at the version the write is based on. Answers its version.
+ */
+export async function commitNote(
+  store: NoteStore,
+  write: Pick<WriteRequest, 'path' | 'source' | 'baseVersion'>,
+  caller: Caller,
+  record: NoteWrite,
+): Promise<number | null> {
+  const entry = await noteWriteEntry(store, record, caller)
+  const result = await store.commit({
+    preconditions: [{ path: write.path, version: write.baseVersion }],
+    writes: [{ ...write, author: caller.agent, why: caller.why }],
+    logs: entry === null ? [] : [entry],
+  })
+  return result?.outcomes[0]?.version ?? null
 }
 
 /** {@link ToolError} as a function, for helpers that take how to refuse. */
@@ -109,15 +136,8 @@ export async function createNote(
   for (let ordinal = 1; ordinal <= CREATE_ATTEMPTS; ordinal += 1) {
     const name = collisionStem(stem, ordinal)
     const path = folder === undefined ? notePath(name) : `${folder}/${name}.md`
-    const outcome = await store.write({
-      path,
-      source,
-      baseVersion: 0,
-      author: caller.agent,
-      why: caller.why,
-    })
-    if (outcome.status === 'ok') {
-      await logWrite(store, { kind: 'create', path, title }, caller)
+    const record = { kind: 'create', path, title } as const
+    if ((await commitNote(store, { path, source, baseVersion: 0 }, caller, record)) !== null) {
       return path
     }
   }

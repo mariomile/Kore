@@ -10,7 +10,8 @@ import {
 } from '@kore/core/cyber-brain/format'
 import { parseFrontmatter, splitFrontmatter } from '@kore/core/markdown/frontmatter'
 import type { Caller } from './caller'
-import type { NoteStore } from './store'
+import type { LogEntry } from './log-entries'
+import type { NoteStore, WritePrecondition, WriteRequest } from './store'
 
 export const WRITE_ATTEMPTS = 3
 
@@ -79,33 +80,6 @@ export function agentSlug(name: string | null): string {
     .replaceAll(/^-+|-+$/g, '')
     .slice(0, 40)
   return slug === '' ? 'kore-cloud' : slug
-}
-
-/** Create or append a line/block to `path` with optimistic concurrency retry. */
-async function appendOrCreate(
-  store: NoteStore,
-  path: string,
-  initial: string,
-  append: (existing: string) => string,
-  author: string | null,
-  guardSource: (source: string) => void,
-  refuse: (message: string) => never,
-): Promise<void> {
-  for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt += 1) {
-    const current = await store.get(path)
-    const next = current === null ? append(initial) : append(current.source)
-    guardSource(next)
-    const outcome = await store.write({
-      path,
-      source: next,
-      baseVersion: current?.version ?? 0,
-      author,
-    })
-    if (outcome.status === 'ok') {
-      return
-    }
-  }
-  refuse(`${path} kept changing while writing. Try again.`)
 }
 
 export interface CyberBrainRememberArgs {
@@ -199,83 +173,47 @@ function transitEntry(
   return { entry, kind, since }
 }
 
-/** Append transit lines to the agent's file for today, skipping lines already there. */
-export async function appendTransit(
+/** What {@link transitWrite} asks of a commit; `write` is null when the file holds every entry already. */
+export interface TransitWrite {
+  readonly precondition: WritePrecondition
+  readonly write: WriteRequest | null
+}
+
+/** The write that adds `entries` to the agent's transit file for today, on the text as it is now. */
+export async function transitWrite(
   store: NoteStore,
   path: string,
   entries: readonly string[],
   today: string,
   caller: Caller,
   guardSource: GuardSource,
-  refuse: Refuse,
-): Promise<void> {
-  await appendOrCreate(
-    store,
-    path,
-    `# Transit ${today}\n`,
-    (existing) => {
-      const lines = existing.split(/\r?\n/)
-      const fresh = entries.filter((entry) => !lines.includes(entry))
-      return fresh.length === 0
-        ? existing
-        : `${existing.replace(/\s*$/, '\n')}${fresh.map((entry) => `${entry}\n`).join('')}`
-    },
-    caller.agent,
-    guardSource,
-    refuse,
-  )
+): Promise<TransitWrite> {
+  const current = await store.get(path)
+  const existing = current?.source ?? `# Transit ${today}\n`
+  const baseVersion = current?.version ?? 0
+  const precondition = { path, version: baseVersion }
+  const lines = existing.split(/\r?\n/)
+  const fresh = entries.filter((entry) => !lines.includes(entry))
+  if (fresh.length === 0) {
+    return { precondition, write: null }
+  }
+  const source = `${existing.replace(/\s*$/, '\n')}${fresh.map((entry) => `${entry}\n`).join('')}`
+  guardSource(source)
+  return { precondition, write: { path, source, baseVersion, author: caller.agent } }
 }
 
-/** The run log of a month and the record to append to it (SPEC 4.5). */
-export function runWrite(
+/** One run by `caller`, as the record to add to this month's run log (SPEC 4.5). */
+export function runEntry(
   system: string,
   now: Clock,
-  record: string,
-): { path: string; header: string; record: string } {
+  caller: Caller,
+  run: Omit<Parameters<typeof formatCyberBrainRunRecord>[0], 'iso' | 'agent'>,
+): LogEntry {
   return {
     path: `${system}/runs/${now.month}.md`,
     header: `---\ndescription: Run log for ${now.month}, one record per agent run with the exact lines written.\nsensitivity: personal\n---\n# Runs ${now.month}\n`,
-    record,
-  }
-}
-
-/**
- * Check the run log can take the record before any memory is written, so an
- * oversized or private run log fails cleanly with nothing written.
- */
-export async function precheckRun(
-  store: NoteStore,
-  run: ReturnType<typeof runWrite>,
-  guardSource: GuardSource,
-): Promise<void> {
-  const current = await store.get(run.path)
-  guardSource(`${(current?.source ?? run.header).replace(/\s*$/, '\n')}\n${run.record}\n`)
-}
-
-/**
- * Append the run record. The memory is already written: a race or limit here
- * fails soft (`false`) rather than inviting a retry that would write it twice.
- */
-export async function appendRun(
-  store: NoteStore,
-  run: ReturnType<typeof runWrite>,
-  caller: Caller,
-  guardSource: GuardSource,
-  refuse: Refuse,
-): Promise<boolean> {
-  try {
-    await appendOrCreate(
-      store,
-      run.path,
-      run.header,
-      (existing) => `${existing.replace(/\s*$/, '\n')}\n${run.record}\n`,
-      caller.agent,
-      guardSource,
-      refuse,
-    )
-    return true
-  } catch {
-    return false
+    record: formatCyberBrainRunRecord({ iso: now.iso, agent: agentSlug(caller.agent), ...run }),
+    author: caller.agent,
   }
 }
 
@@ -291,19 +229,28 @@ export async function queueCyberBrainMemory(
   const now = clock()
   const item = transitEntry(args, now.today, await memoryGuard(store, system, refuse), refuse)
   const path = transitPath(system, caller, now.today)
-  const run = runWrite(
-    system,
-    now,
-    formatCyberBrainRunRecord({
-      iso: now.iso,
-      agent: agentSlug(caller.agent),
-      skill: 'remember',
-      summary: `queued ${item.kind}: ${collapseOneLine(args.text).slice(0, 120)}`,
-      writes: [`${path} | (none) | ${item.entry}`],
-    }),
-  )
-  await precheckRun(store, run, guardSource)
-  await appendTransit(store, path, [item.entry], now.today, caller, guardSource, refuse)
-  const runLogged = await appendRun(store, run, caller, guardSource, refuse)
-  return { path, queued: true, since: item.since, runLogged }
+  const run = runEntry(system, now, caller, {
+    skill: 'remember',
+    summary: `queued ${item.kind}: ${collapseOneLine(args.text).slice(0, 120)}`,
+    writes: [`${path} | (none) | ${item.entry}`],
+  })
+  for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt += 1) {
+    const { precondition, write } = await transitWrite(
+      store,
+      path,
+      [item.entry],
+      now.today,
+      caller,
+      guardSource,
+    )
+    const result = await store.commit({
+      preconditions: [precondition],
+      writes: write === null ? [] : [write],
+      logs: [run],
+    })
+    if (result !== null) {
+      return { path, queued: true, since: item.since, runLogged: result.logged[0] === true }
+    }
+  }
+  return refuse(`${path} kept changing while writing. Try again.`)
 }

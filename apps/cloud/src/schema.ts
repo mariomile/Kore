@@ -25,6 +25,16 @@ export const FILE_NAME = `replace(path, rtrim(path, replace(path, '/', '')), '')
  */
 export const OPEN_TASK_NOTES = `deleted = 0 AND (instr(source, '[ ] ') + instr(source, '[/] ') + instr(source, '[?] ') + instr(source, '[>] ')) > 0`
 
+/** A memory's monthly run logs, as a GLOB: `System/runs/2026-12.md`. */
+const RUN_LOGS = '*/runs/[0-9][0-9][0-9][0-9]-[0-9][0-9].md'
+
+/**
+ * Leaves the run logs out of a query that hands whole notes to the Worker.
+ * They quote every task, link and fact agents write, so they match nearly any
+ * lookup, and at 400 KB each no request can afford to read one.
+ */
+export const NOT_A_RUN_LOG = `path NOT GLOB '${RUN_LOGS}'`
+
 /** The live notes that may hold a `^id`: full-text search leaves ids out, so a closed task is found here. */
 export const BLOCK_ID_NOTES = `deleted = 0 AND instr(source, ' ^') > 0`
 
@@ -282,13 +292,15 @@ export const MIGRATIONS: readonly string[] = [
  * as the owner (`author` null), so with the writer alone a phone replacing
  * the Mac's text within ten minutes left no copy of it (2026-12-13 audit). A
  * restore states its reason (`why`), so the text it replaces is always kept
- * too. Its earlier forms, `notes_snapshot` and `notes_snapshot_device`,
- * looked at less and kept fewer columns, so they are dropped for this one.
+ * too. A run log that only grew keeps no copy: the new text holds all of the
+ * old one, and a copy per run would fill the database (400 KB each by the end
+ * of a busy month). The trigger's earlier forms are dropped for this one.
  */
 export const AFTER_MIGRATIONS: readonly string[] = [
   `DROP TRIGGER IF EXISTS notes_snapshot`,
   `DROP TRIGGER IF EXISTS notes_snapshot_device`,
-  `CREATE TRIGGER IF NOT EXISTS notes_snapshot_v3 BEFORE UPDATE OF version ON notes
+  `DROP TRIGGER IF EXISTS notes_snapshot_v3`,
+  `CREATE TRIGGER IF NOT EXISTS notes_snapshot_v4 BEFORE UPDATE OF version ON notes
     WHEN old.deleted = 0 AND (
       new.deleted = 1
       OR old.author IS NOT new.author
@@ -298,7 +310,8 @@ export const AFTER_MIGRATIONS: readonly string[] = [
         SELECT 1 FROM note_versions v WHERE v.path = old.path
           AND v.replaced_at > strftime('%Y-%m-%dT%H:%M:%fZ', new.updated_at, '-${SNAPSHOT_MINUTES} minutes')
       )
-    )
+    ) AND NOT (new.deleted = 0 AND old.path GLOB '${RUN_LOGS}'
+      AND substr(new.source, 1, length(old.source)) = old.source)
   BEGIN
     INSERT INTO note_versions(path, version, source, author, written_at, replaced_at, replaced_by,
       deleted, device, replaced_by_device, why)

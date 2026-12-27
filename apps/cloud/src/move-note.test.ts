@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { type FakeD1, fakeD1 } from './d1-fake'
 import { MAX_LINK_REWRITES, linkingNotes } from './move-note'
-import { NoteStore, type WriteOutcome, type WritePrecondition, type WriteRequest } from './store'
+import { NoteStore, type CommitResult, type VaultCommit } from './store'
 import { callTool } from './tools'
 
 let store: NoteStore
@@ -27,24 +27,22 @@ async function seed(notes: Record<string, string>, on: NoteStore = store): Promi
   )
 }
 
-/** A store where another writer edits `path` just before the move's guarded batch runs. */
+/** A store where another writer edits `path`, once, just before the move's guarded batch runs. */
 class RacedStore extends NoteStore {
   path = ''
 
-  override async writeManyIf(
-    preconditions: readonly WritePrecondition[],
-    requests: readonly WriteRequest[],
-  ): Promise<WriteOutcome[] | null> {
-    // Only the move's guarded batch: the edit below goes through writeMany too.
-    const current = preconditions.length > 0 ? await this.get(this.path) : null
+  override async commit(commit: VaultCommit): Promise<CommitResult | null> {
+    // Only the move's guarded batch: the edit below is a commit too.
+    const current = commit.preconditions.length > 0 ? await this.get(this.path) : null
     if (current !== null) {
+      this.path = ''
       await this.write({
-        path: this.path,
+        path: current.path,
         source: `${current.source}\nedited meanwhile\n`,
         baseVersion: current.version,
       })
     }
-    return await super.writeManyIf(preconditions, requests)
+    return await super.commit(commit)
   }
 }
 
@@ -336,6 +334,7 @@ describe('move_note', () => {
     })
     expect((await raced.get('l.md'))?.source).toBe('# L\n\n[[a/x]]\n\nedited meanwhile\n')
     expect((await raced.get('b/x.md'))?.source).toBe('# X\n')
+    expect(raced.path).toBe('')
   })
 
   it(`rewrites at most ${MAX_LINK_REWRITES} linking notes and names the rest as failed`, async () => {

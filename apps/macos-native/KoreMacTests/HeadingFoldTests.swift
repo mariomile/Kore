@@ -18,7 +18,11 @@ import XCTest
         styler.titleFromFirstHeading = true
         let storage = NSTextStorage(string: note)
         storage.delegate = styler
+        // In one edit, as the editor does: AppKit gives a paragraph the style
+        // of its first character after each, here the spaces that nest a line.
+        storage.beginEditing()
         styler.restyleAll(storage)
+        storage.endEditing()
         return storage
     }
 

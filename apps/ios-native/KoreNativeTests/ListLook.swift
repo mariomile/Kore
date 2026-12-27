@@ -28,9 +28,11 @@ struct ListLook {
         "0 1|1. a\n1 2|   - b\n1|   c\n0 1|2. d",
         "0 1|- [ ] a\n1 2|    - b\n1|    c",
         "0 1|- a\n·|  ```\n1|  let words = 1\n·|  ```\n1|  after",
+        "0 1|- item\n·|\n1|  ## Inside\n·|\n1|  under it\n·|\n0 1|- ## Plan\n·|\n1|  held\n·|\n0|## After",
+        "0|Steps\n·|\n0 1|1. ## First\n·|\n1|   its words",
     ]
 
-    /// From a mark to its words: 26 points on the iPhone, 27 on the Mac.
+    /// From a mark to its words: 26 points on the iPhone, 31 on the Mac.
     let step: CGFloat
     /// How far in its panel code is.
     let codeInset: CGFloat
@@ -59,7 +61,9 @@ struct ListLook {
             guard let last = places.last else { continue }
             let marks = NoteLine(at: line.location, in: text), first = line.location + words.prefix { $0 == " " || $0 == "\t" }.utf16.count
             let inset = code.contains { NSLocationInRange(line.location, $0) } ? codeInset : 0
-            XCTAssertEqual(try letter(max(first, marks.words)), last * step + inset, accuracy: 1, "the words of \(words.debugDescription)", file: file, line: caller)
+            // A title's words come after its hashes, which take no room.
+            let shown = marks.heading.map(NSMaxRange) ?? max(first, marks.words)
+            XCTAssertEqual(try letter(shown), last * step + inset, accuracy: 1, "the words of \(words.debugDescription)", file: file, line: caller)
             guard places.count == 2 else { continue }
             let start = places[0] * step
             switch marks.item?.kind {

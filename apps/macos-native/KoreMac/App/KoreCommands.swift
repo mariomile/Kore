@@ -30,6 +30,7 @@ struct KoreCommands: Commands {
             Divider()
             Button("Open Vault…") { session.chooseVault() }
             Button("Open from GitHub…") { session.opensFromGitHub = true }
+            LivePageShareCommands(session: session)
             Divider()
             // Here and not in .saveItem: macOS 27 never shows that group, and
             // its own Close, the window's, stands there on ⌘W.

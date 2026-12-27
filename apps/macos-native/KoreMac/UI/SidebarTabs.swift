@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 extension MacRoute {
     /// The mark a tab carries (Tauri's open-tab-icon.tsx): the same glyph as
     /// the page's row in the sidebar.
-    var tabIcon: String {
+    @MainActor var tabIcon: String {
         switch self {
         case .today, .day: "Pencil"
         case .allNotes, .note: "Note"
@@ -21,7 +21,7 @@ extension MacRoute {
         case .activity: "History"
         case .trash: "Trash"
         case .base: "LayoutGrid"
-        case .file(let path): path.lowercased().hasSuffix(".html") ? "Globe" : "Note"
+        case .file(let path): MacSession.current?.store?.pages.entry(path)?.symbol ?? (path.lowercased().hasSuffix(".html") ? "Globe" : "Note")
         case .outside(let path): OutsideFile.kind(of: (path as NSString).pathExtension)?.icon ?? "Note"
         case .library: "Book"
         case .browser: "Globe"

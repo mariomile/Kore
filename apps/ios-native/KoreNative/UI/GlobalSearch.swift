@@ -67,6 +67,7 @@ struct GlobalSearchSheet: View {
     @Binding var seed: String
     let open: (NoteSummary) -> Void
     let openPage: (SearchPage) -> Void
+    let openFile: (FileRoute) -> Void
     /// Takes the cover down, once nothing of it shows.
     let closed: () -> Void
     @Environment(VaultStore.self) private var store
@@ -98,7 +99,7 @@ struct GlobalSearchSheet: View {
         let found = typed.isEmpty ? nil : results
         // The first letter leaves the recent notes there until its answer lands.
         let notes = found?.notes ?? recentOnce(store.notesVersion) { store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } }
-        let pages = pagesHere.named(by: found?.words ?? "")
+        let pages = pagesHere.named(by: found?.words ?? ""), livePages = store.pages.named(found?.words ?? "")
         VStack(spacing: 0) {
             HStack(spacing: Tokens.space2) {
                 SearchPill(placeholder: SearchPill.anything, text: $query, focused: $focused, lit: true)
@@ -120,25 +121,30 @@ struct GlobalSearchSheet: View {
                 if !pages.isEmpty {
                     SearchPageCard(pages: pages, open: leave(for:))
                         .opacity(arrived ? 1 : 0)
-                    if !notes.isEmpty {
-                        SectionLabel(text: "Notes")
-                            .padding(.horizontal, Tokens.sectionInset)
-                            .padding(.top, Tokens.space4)
-                            .opacity(arrived ? 1 : 0)
-                    }
+                }
+                LivePageRows(pages: livePages) { page in leave { openFile(.page(page)) } }
+                    .padding(.top, pages.isEmpty || livePages.isEmpty ? 0 : Tokens.space4)
+                    .opacity(arrived ? 1 : 0)
+                    .animation(.koreFade, value: arrived)
+                if !pages.isEmpty, !notes.isEmpty {
+                    SectionLabel(text: "Notes")
+                        .padding(.horizontal, Tokens.sectionInset)
+                        .padding(.top, Tokens.space4)
+                        .opacity(arrived ? 1 : 0)
                 }
                 GlobalSearchRows(notes: notes, words: found?.words ?? "", zoom: zoom, arrived: arrived, typeOf: { [store] in store.types(of: $0).first }, open: leave(for:))
                     .equatable()
             }
             .scrollPosition($place)
             .scrollDismissesKeyboard(.immediately)
-            .overlay { emptyState(typed: typed, answered: found != nil, found: !notes.isEmpty || !pages.isEmpty).opacity(arrived ? 1 : 0) }
+            .overlay { emptyState(typed: typed, answered: found != nil, found: !notes.isEmpty || !pages.isEmpty || !livePages.isEmpty).opacity(arrived ? 1 : 0) }
         }
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea().opacity(arrived ? 1 : 0).animation(.koreFade, value: arrived))
         .presentationBackground(.clear)
         .onAppear {
             arrive()
             if !seed.isEmpty { query = seed; seed = "" }
+            store.pages.list()
             let index = store.vault.index
             Task.detached(priority: .userInitiated) { index?.warm() }
         }

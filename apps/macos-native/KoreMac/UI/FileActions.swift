@@ -222,7 +222,7 @@ extension FileActions {
         guard let text = try? store.vault.read(note.path) else { return }
         let title = note.displayTitle
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = RichText.pageFileName(title)
+        panel.nameFieldStringValue = SentFile.name(title, ending: "html")
         panel.allowedContentTypes = [.html]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let body = String(NoteText.splitFrontmatter(text).1), palette = MacAppearance.palette

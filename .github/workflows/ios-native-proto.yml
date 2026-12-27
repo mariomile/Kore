@@ -201,7 +201,7 @@ jobs:
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
-          if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh all; fi
+          if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
       - name: Flows on the real app
         if: ${{ !cancelled() && matrix.part != 'full, unit' }}
         env:

@@ -513,6 +513,7 @@ struct NoteListScreen: View {
         switch pin.kind {
         case .folder: go(folder: pin.target)
         case .type: go(type: pin.target)
+        case .page: go(FileRoute.page(pin.target))
         }
     }
 
@@ -573,6 +574,7 @@ struct NoteListScreen: View {
             if let pending = ParsedSearchQuery.pendingTag(in: query) {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
             }
+            LivePageRows(pages: foundPages) { go(FileRoute.page($0)) }
             items(notes, files)
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
@@ -1021,9 +1023,20 @@ struct NoteListScreen: View {
         }
     }
 
-    /// A board or a base has its own screen; the rest opens in Quick Look.
+    /// A board, a base or a live page has its own screen; the rest opens in Quick Look.
     private func open(_ file: VaultFile) {
-        if file.kind == .canvas || file.kind == .base { go(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
+        if file.kind == .canvas || file.kind == .base {
+            go(FileRoute.of(file.path))
+        } else if let page = FileRoute.page(at: file.path, in: store) {
+            go(page)
+        } else {
+            preview = store.vault.url(for: file.path)
+        }
+    }
+
+    /// The live pages named by the words searched in the whole vault.
+    private var foundPages: [LivePageEntry] {
+        folder == nil && filterCount == 0 && searching ? store.pages.named(searchText(query)) : []
     }
 
     /// Close in meaning and not already among the matches; they join the
@@ -1273,7 +1286,7 @@ struct NoteListScreen: View {
         guard notes.isEmpty, files.isEmpty else { return nil }
         if answer != nil {
             // No word matches, but notes close in meaning: those show instead.
-            guard relatedShown.isEmpty else { return nil }
+            guard relatedShown.isEmpty, foundPages.isEmpty else { return nil }
             return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))

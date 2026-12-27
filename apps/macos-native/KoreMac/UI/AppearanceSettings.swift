@@ -42,15 +42,12 @@ struct AppearanceSettings: View {
             }
         }
         SettingsSection("Style") {
-            HStack(spacing: MacTokens.space3) {
+            CardGrid {
                 ForEach(MacLook.allCases) { style in
                     PreviewCard(style.label, lit: look == style, action: { look = style }) {
                         SchemePreview(theme: previewTheme, dark: currentDark, look: style)
                     }
                 }
-                // Three cards on the theme's five columns: every card is as wide.
-                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
             }
             .modifier(CardGridInset())
             if look.isGlass {
@@ -124,21 +121,32 @@ private struct CardGridInset: ViewModifier {
     }
 }
 
-/// Kore's grey, the sixteen hues and the one picked by hand, as one row of dots.
+/// Kore's grey, the sixteen hues and the one picked by hand: one row of
+/// dots, two where one has no room.
 private struct AccentDots: View {
     let selected: String
     let pick: (KoreAccent) -> Void
 
     var body: some View {
-        // The dots share out the card's width: a fixed row pushed the whole
-        // sheet past a small window's frame.
-        HStack(spacing: 0) {
-            ForEach(KoreAccent.allCases) { accent in
-                Dot(accent: accent, lit: accent.rawValue == selected) { pick(accent) }
+        let all = KoreAccent.allCases, half = (all.count + 1) / 2
+        ViewThatFits(in: .horizontal) {
+            row(all[...])
+            VStack(spacing: 0) {
+                row(all[..<half])
+                row(all[half...])
             }
         }
         .padding(.horizontal, MacTokens.space3)
         .padding(.vertical, 6)
+    }
+
+    /// The dots share out the card's width.
+    private func row(_ accents: ArraySlice<KoreAccent>) -> some View {
+        HStack(spacing: 0) {
+            ForEach(accents) { accent in
+                Dot(accent: accent, lit: accent.rawValue == selected) { pick(accent) }
+            }
+        }
     }
 
     private struct Dot: View {
@@ -154,7 +162,7 @@ private struct AccentDots: View {
                 swatch
                     .frame(width: 22, height: 22)
                     .scaleEffect(hovering ? 1.12 : 1)
-                    .frame(maxWidth: .infinity)
+                    .frame(minWidth: 28, maxWidth: .infinity)
                     .frame(height: 32)
                     .contentShape(Rectangle())
             }

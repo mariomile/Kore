@@ -10,7 +10,9 @@ extension LayoutNode {
         case .scrollView, .table, .outline, .collectionView: .scroller
         default: .other
         }
-        name = String(words.split(whereSeparator: \.isNewline).first ?? "").replacingOccurrences(of: #"\d+"#, with: "#", options: .regularExpression)
+        // A count, or a moment ("Today, 9:14am"), reads the same in every run.
+        name = String(words.split(whereSeparator: \.isNewline).first ?? "")
+            .replacingOccurrences(of: #"\w+, \d+:\d+\s?[ap]m|\d+"#, with: "#", options: .regularExpression)
         frame = item.frame
         // A scroll bar's own parts lie over the rows by design.
         children = item.children.filter { $0.elementType != .scrollBar }.map(LayoutNode.init)

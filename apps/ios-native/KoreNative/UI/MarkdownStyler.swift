@@ -1014,8 +1014,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         guard card.first else { return }
         // The byline: the name in ink, the handle, day and pill quiet.
         let local = NSRange(location: 0, length: content.length)
-        let labels = Self.link.matches(in: lineText, range: local).map { $0.range(at: 1) }
-            + Self.wiki.matches(in: lineText, range: local).map { m in
+        let labels = EditorSyntax.link.matches(in: lineText, range: local).map { $0.range(at: 1) }
+            + EditorSyntax.wiki.matches(in: lineText, range: local).map { m in
                 m.range(at: 2).location == NSNotFound ? m.range(at: 1) : NSRange(location: m.range(at: 2).location + 1, length: m.range(at: 2).length - 1)
             }
         for label in labels {
@@ -1224,7 +1224,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // A comment is out of sight, a footnote its small number; not in code.
         if shown.contains("%%") || shown.contains("[^") {
             for r in comments(shown).reversed() { shown = (shown as NSString).replacingCharacters(in: r, with: "") }
-            let inCode = code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range)
+            let inCode = EditorSyntax.code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range)
             for m in NoteMarks.footnote.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).reversed()
             where !inCode.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
                 numbers += ((shown as NSString).substring(with: m.range(at: 1)) as NSString)
@@ -1667,12 +1667,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Inline
 
-    private static let code = try! NSRegularExpression(pattern: #"`[^`\n]+`"#)
-    private static let strike = try! NSRegularExpression(pattern: #"~~[^~\n]+~~"#)
-    private static let highlight = try! NSRegularExpression(pattern: #"==[^=\n]+=="#)
-    private static let wiki = try! NSRegularExpression(pattern: #"\[\[([^\]|\n]+)(\|[^\]\n]+)?\]\]"#)
-    // The address may hold balanced parentheses (`…/Kore_(film)`).
-    private static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#)
     private static let tag = try! NSRegularExpression(pattern: #"(?<![\w#/])#[\p{L}\p{N}_/-]+"#)
 
     /// A link in body text reads medium (`linkWeight`), a named web link as a
@@ -1687,7 +1681,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
         // Each pattern runs only on a line that holds its mark: a styling
         // pass over a long note is mostly plain lines.
-        let codes = lineText.contains("`") ? Self.code.matches(in: lineText, range: local) : []
+        let codes = lineText.contains("`") ? EditorSyntax.code.matches(in: lineText, range: local) : []
         for m in codes {
             s.addAttributes([.font: Tokens.mono(Tokens.bodySize - 2), .backgroundColor: Tokens.surfaceActive], range: at(m.range))
             ends(m.range, 1).forEach { marker(s, at($0), active: active) }
@@ -1695,8 +1689,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Nothing inside a hidden comment draws or answers a tap.
         let comments = Self.comments(lineText)
         let shown = { (m: NSTextCheckingResult) in active || !comments.contains { NSIntersectionRange($0, m.range).length > 0 } }
-        let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local).filter(shown) : []
-        let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local).filter(shown) : []
+        let wikis = lineText.contains("[[") ? EditorSyntax.wiki.matches(in: lineText, range: local).filter(shown) : []
+        let links = lineText.contains("](") ? EditorSyntax.link.matches(in: lineText, range: local).filter(shown) : []
         let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local).filter(shown) : []
         let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local).filter(shown) : []
         if lineText.contains("*") || lineText.contains("_") {
@@ -1725,13 +1719,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 ends(m.range, 1).forEach { marker(s, at($0), active: active) }
             }
         }
-        for m in lineText.contains("~~") ? Self.strike.matches(in: lineText, range: local) : [] {
+        for m in lineText.contains("~~") ? EditorSyntax.strike.matches(in: lineText, range: local) : [] {
             s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
         }
         // `==words==`: a highlighter pen in the accent's tone (Meowdown's highlight mark).
         if lineText.contains("==") {
-            for m in Self.highlight.matches(in: lineText, range: local) {
+            for m in EditorSyntax.highlight.matches(in: lineText, range: local) {
                 s.addAttribute(.backgroundColor, value: Tokens.accentSoft, range: at(m.range))
                 ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             }

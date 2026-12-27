@@ -63,6 +63,18 @@ enum EditorSyntax {
         (?<![\s\\])_(?![\w_])
         """#, options: .allowCommentsAndWhitespace)
 
+    /// `~~words~~`, `==words==` and `` `code` ``. Marks sit against their words.
+    static let strike = try! NSRegularExpression(pattern: #"~~(?=\S)(.+?)(?<=\S)~~"#)
+    static let highlight = try! NSRegularExpression(pattern: #"==(?=\S)(.+?)(?<=\S)=="#)
+    static let code = try! NSRegularExpression(pattern: #"`[^`\n]+`"#)
+
+    // MARK: Links
+
+    /// `[[Note]]` and `[[Note|words]]`: the note, then its `|words`.
+    static let wiki = try! NSRegularExpression(pattern: #"\[\[([^\]|\n]+)(\|[^\]\n]+)?\]\]"#)
+    /// `[words](address)`. The address may hold balanced parentheses (`…/Kore_(film)`).
+    static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#)
+
     // MARK: Dividers
 
     /// `---`, `* * *`, `___`: three or more of one mark, spaces between.

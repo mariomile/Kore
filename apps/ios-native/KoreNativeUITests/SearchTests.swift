@@ -116,7 +116,7 @@ final class SearchTests: XCTestCase {
         expect("#work ", shows: ["Deep work", "Draft ideas", "Roadmap", "Old idea"], hides: ["Pinned thing", "Garden"])
         shot("work-tag")
         expect("#work -#draft", shows: ["Deep work", "Roadmap", "Old idea"], hides: ["Draft ideas"])
-        let tenDaysAgo = Calendar.current.date(byAdding: .day, value: -10, to: .now)!.formatted(.iso8601.year().month().day())
+        let tenDaysAgo = Calendar.current.date(byAdding: .day, value: -10, to: .now)!.localDay
         expect("#work updated:>\(tenDaysAgo)", shows: ["Deep work", "Draft ideas"], hides: ["Old idea"])
         expect("updated:<\(tenDaysAgo) #work", shows: ["Old idea"], hides: ["Deep work", "Draft ideas"])
         expect("prop:status=reading", shows: ["Deep work", "Roadmap"], hides: ["Draft ideas"])
@@ -352,7 +352,7 @@ final class SearchTests: XCTestCase {
         p(1)
         app.typeText("First task")
         app.buttons["Save"].firstMatch.tap()
-        let today = Date().formatted(.iso8601.year().month().day())
+        let today = Date().localDay
         waitFor("the task went into today's daily note") {
             (try? String(contentsOfFile: empty + "/daily/\(today).md", encoding: .utf8))?.contains("- [ ] First task") == true
         }

@@ -18,13 +18,4 @@ final class VaultPathTests: XCTestCase {
         }
         XCTAssertTrue(wrong.isEmpty, wrong.prefix(20).joined(separator: "\n"))
     }
-
-    func testAssetsHoldNotesButNotDescriptions() {
-        XCTAssertEqual(VaultPath.classify("assets/caption.md"), .note)
-        XCTAssertEqual(VaultPath.classify("audio-memos/transcript.md"), .note)
-        XCTAssertNil(VaultPath.classify("assets/photo.png.kore.md"))
-        XCTAssertNil(VaultPath.classify("Assets/scans/lease.pdf.kore.md"))
-        XCTAssertEqual(VaultPath.classify("notes/plan.kore.md"), .note)
-        XCTAssertEqual(VaultPath.classify("assets/lease.pdf"), .attachment)
-    }
 }

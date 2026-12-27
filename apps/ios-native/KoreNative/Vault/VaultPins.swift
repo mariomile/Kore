@@ -109,12 +109,27 @@ extension VaultStore {
         (noteTags[path] ?? []).compactMap { key in types.first { $0.key == key } }
     }
 
-    /// Every note of a type or of one nested under it (`work` takes
-    /// `work/deep`), in the list's order.
-    func notes(ofType key: String) -> [NoteSummary] { notes.filter { isMember($0.path, of: key) } }
+    /// Every note of a type, of one nested under it (`work` takes
+    /// `work/deep`) or of one that builds on it, in the list's order.
+    /// `ownOnly` leaves out the types that build on it.
+    func notes(ofType key: String, ownOnly: Bool = false) -> [NoteSummary] {
+        notes(notes, ofType: key, ownOnly: ownOnly)
+    }
 
-    func isMember(_ path: String, of key: String) -> Bool {
-        noteTags[path]?.contains { $0 == key || $0.hasPrefix(key + "/") } == true
+    /// The ones of `listed` that `notes(ofType:)` takes.
+    func notes(_ listed: [NoteSummary], ofType key: String, ownOnly: Bool = false) -> [NoteSummary] {
+        let span = ownOnly ? [key] : [key] + types.building(on: key)
+        return listed.filter { carries($0.path, anyOf: span) }
+    }
+
+    /// The notes of the type `key`, as `notes(ofType:)` counts them.
+    func members(of key: String) -> [String] {
+        let span = [key] + types.building(on: key)
+        return noteTags.keys.filter { carries($0, anyOf: span) }
+    }
+
+    private func carries(_ path: String, anyOf keys: [String]) -> Bool {
+        noteTags[path]?.contains { tag in keys.contains { tag == $0 || tag.hasPrefix($0 + "/") } } == true
     }
 
     /// `notes(ofType:).count`, from one pass over the list for every type:
@@ -125,8 +140,10 @@ extension VaultStore {
         let (notes, noteTags, known) = (notes, noteTags, Set(types.map(\.key)))
         if let typeCounts { return typeCounts[key] ?? 0 }
         var counts: [String: Int] = [:]
+        let bases = types.bases
         for note in notes {
-            for type in Set((noteTags[note.path] ?? []).flatMap(TagCount.prefixes)) { counts[type, default: 0] += 1 }
+            let own = (noteTags[note.path] ?? []).flatMap(TagCount.prefixes)
+            for type in Set(own + own.flatMap { bases[$0] ?? [] }) { counts[type, default: 0] += 1 }
             if noteTags[note.path]?.contains(where: known.contains) != true { counts["", default: 0] += 1 }
         }
         typeCounts = counts

@@ -205,9 +205,8 @@ extension Vault {
 
     /// Every tag and every prefix it is nested under, each with the notes
     /// that are it or a tag below it: the sidebar's tag tree (TagTree.swift).
-    func tagTree(excludingPrivate: Bool = false) -> [TagNode] {
-        let visible = excludingPrivate ? " AND n.is_private = 0 AND n.size >= 0" : ""
-        let rows = index?.rows("SELECT t.note_path, t.tag, t.tag_key FROM tags t JOIN notes n ON n.path = t.note_path WHERE n.kind = 'note' AND t.member = 1\(visible)", [], {
+    func tagTree() -> [TagNode] {
+        let rows = index?.rows("SELECT t.note_path, t.tag, t.tag_key FROM tags t JOIN notes n ON n.path = t.note_path WHERE n.kind = 'note' AND t.member = 1", [], {
             (path: $0.text(0), tag: $0.text(1), key: $0.text(2))
         }) ?? []
         let walk = Self.tagWalk(rows, nested: true)

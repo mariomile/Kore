@@ -1,8 +1,7 @@
 import SwiftUI
 
 // The pieces of the Notes tab (vault v2): the home's Pinned card, the folder
-// tree, the types list, a type's notes, and the round icon
-// and pill a folder or a type wears.
+// tree, the types list, and the pill a type wears.
 
 extension Notification.Name {
     /// Opens a type's page on the Notes tab (`object`: its folded key).
@@ -11,28 +10,6 @@ extension Notification.Name {
     static let koreOpenFolder = Notification.Name("koreOpenFolder")
     /// The Notes tab tapped while on its root: back to its home.
     static let koreNotesHome = Notification.Name("koreNotesHome")
-}
-
-/// A folder's or a type's round icon: the accent glyph on its soft tone.
-struct PlaceIcon: View {
-    let symbol: String
-    var glyph: String? = nil
-    var size: CGFloat = 44
-    var muted = false
-
-    var body: some View {
-        ZStack {
-            Circle().fill(Color(token: muted ? Tokens.surfaceHover : Tokens.accentSoft))
-            if let glyph {
-                Text(glyph).font(.system(size: size * 0.45))
-            } else {
-                KoreIcon(name: symbol, size: size * 0.45)
-                    .foregroundStyle(Color(token: muted ? Tokens.textSecondary : Tokens.accentSoftText))
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
 }
 
 /// A type as a pill: its icon and name, neutral (surfaceHover, textSecondary).
@@ -105,11 +82,13 @@ struct PlaceGlyph: View {
 
 /// One row of the home, on one line: the glyph in its slot, the name, how
 /// many notes it holds, a chevron. No tile behind the glyph.
-private struct PlaceRow: View {
+struct PlaceRow: View {
     let icon: String
     var glyph: String? = nil
     let title: String
     var count: Int? = nil
+    /// Where the place is, in the count's spot.
+    var detail: String? = nil
     /// The row's action in the accent (Add folder or type).
     var accent = false
     var chevron = true
@@ -138,6 +117,9 @@ private struct PlaceRow: View {
                             .monospacedDigit()
                             .foregroundStyle(Color(token: Tokens.textSecondary))
                             .accessibilityLabel(counted(count))
+                    }
+                    if let detail {
+                        Text(detail).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                     }
                     if chevron && !editing {
                         KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
@@ -186,6 +168,7 @@ struct NotesHomeList: View, Equatable {
     let open: (VaultPin) -> Void
     let allNotes: () -> Void
     let canvases: () -> Void
+    let memory: () -> Void
     let recentlyDeleted: () -> Void
     let openNote: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
@@ -195,6 +178,7 @@ struct NotesHomeList: View, Equatable {
     @State private var dragging: String?
     /// Nil until the vault's boards are counted.
     @State private var boards: Int?
+    @State private var hasMemory = false
 
     var body: some View {
         let pinnedNotes = store.pinned
@@ -204,6 +188,7 @@ struct NotesHomeList: View, Equatable {
             Card {
                 PlaceRow(icon: "Notes", title: "All notes", count: store.notes.count, action: allNotes)
                 PlaceRow(icon: "BoardView", title: "Canvases", count: boards, counted: { "\($0) \($0 == 1 ? "canvas" : "canvases")" }, action: canvases)
+                if hasMemory { PlaceRow(icon: "Notebook", title: "Memory", action: memory) }
                 if cloud.connected || VersionsDemo.on {
                     PlaceRow(icon: "Trash", title: "Recently deleted", action: recentlyDeleted)
                 }
@@ -270,12 +255,14 @@ struct NotesHomeList: View, Equatable {
         }
         .onChange(of: empty) { _, now in if now { editing = false } }
         .sheet(isPresented: $adding) { PinPickerSheet().environment(store) }
-        .task(id: store.vault.root) { await countBoards() }
-        .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { _ in Task { await countBoards() } }
+        .task(id: store.vault.root) { await readPlaces() }
+        .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { _ in Task { await readPlaces() } }
     }
 
-    private func countBoards() async {
+    /// What the first card says that the notes' list doesn't hold.
+    private func readPlaces() async {
         let vault = store.vault
+        hasMemory = await MemoryStore.isSetUp(root: vault.root)
         boards = await Task.detached(priority: .utility) { CanvasLibrary.entries(vault.files()).count { !$0.archived } }.value
     }
 
@@ -723,193 +710,5 @@ struct TypesListView: View {
                 }
             }
         }
-    }
-}
-
-/// A type's notes: one row each with the first fields that have a value.
-/// A type whose home gives each note its own folder lists those folders,
-/// with the note's status and how many notes each holds.
-struct TypeNotesView: View {
-    let type: NoteType
-    let zoom: Namespace.ID
-    var query = ""
-    var sort: NoteListScreen.Sort = .titleAsc
-    /// Cards in two columns instead of rows (the folder page's grid).
-    var grid = false
-    let open: (NoteSummary) -> Void
-    let openFolder: (String) -> Void
-    @Environment(VaultStore.self) private var store
-    @State private var values: [String: [String: FrontmatterValue]] = [:]
-
-    var body: some View {
-        // A folder per note: only the notes whose folder sits in the home
-        // are its folders (one filed elsewhere is no subfolder here).
-        let typed = store.notes(ofType: type.key)
-        let all = sort.ordered(type.isFolderNoteHome ? typed.filter { type.holds(folder: $0.folder) } : typed, opened: sort == .openedDesc ? store.opens : [:])
-        let words = TypeSearch.words(query)
-        let notes = words.isEmpty ? all : all.filter { TypeSearch.matches(words, title: $0.displayTitle, cells: cells($0)) }
-        Group {
-            if notes.isEmpty && !words.isEmpty {
-                EmptyState(title: "No matches", icon: "SearchOff", message: TypeLens.noMatch(in: type.name, query: query))
-                    .padding(.top, 40)
-                    .frame(maxWidth: .infinity)
-            } else if notes.isEmpty {
-                EmptyState(title: "No \(type.name.lowercased()) yet", icon: type.symbol ?? "Sym-widget", message: "Tap + to write the first one.")
-                    .padding(.top, 60)
-                    .frame(maxWidth: .infinity)
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionLabel(text: type.isFolderNoteHome ? "Folders" : type.name, count: notes.count)
-                        .padding(.horizontal, Tokens.sectionInset)
-                        .padding(.bottom, Tokens.space2)
-                    if grid {
-                        cards(notes)
-                    } else if type.isFolderNoteHome {
-                        // Folders are navigation rows: in a card.
-                        Card {
-                            ForEach(notes) { note in folderRow(note) }
-                        }
-                    } else {
-                        // Notes are free rows on the app background.
-                        VStack(spacing: 0) {
-                            ForEach(notes) { note in
-                                NoteRowButton(note: note, zoom: zoom, open: open, swipe: true) { noteRow(note) }
-                            }
-                        }
-                        .padding(.horizontal, Tokens.screenMargin)
-                    }
-                }
-            }
-        }
-        .task(id: all.map(\.path) + [String(store.revision)]) {
-            let vault = store.vault, paths = all.map(\.path)
-            let read = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
-            values = read
-        }
-    }
-
-    /// Every field of the note as its row shows it, for the search.
-    private func cells(_ note: NoteSummary) -> [String] {
-        let stored = values[note.path] ?? [:]
-        return type.properties.compactMap { property in
-            stored[property.key].map { $0.items.map(NoteField.linkLabel).joined(separator: ", ") }
-        }
-    }
-
-    /// The first two of the type's fields that hold a short value, then the day.
-    private func subtitle(_ note: NoteSummary) -> String {
-        let stored = values[note.path] ?? [:]
-        let parts = type.properties.compactMap { property -> String? in
-            guard let value = stored[property.key], !value.items.isEmpty else { return nil }
-            let text = value.items.map(NoteField.linkLabel).joined(separator: ", ")
-            return text.count > 32 ? nil : text
-        }
-        return (Array(parts.prefix(2)) + [note.modified.koreShort]).joined(separator: " · ")
-    }
-
-    /// The type's status (a status or select field), with its option's
-    /// colour for the dot, as the table's badge shows it.
-    private func status(_ note: NoteSummary) -> (text: String, color: OptionColor)? {
-        let stored = values[note.path] ?? [:]
-        guard let property = type.properties.first(where: { $0.type == "status" }) ?? type.properties.first(where: { $0.type == "select" }),
-              let text = stored[property.key]?.items.first else { return nil }
-        return (text, OptionColor.of(text, colors: property.shownColors))
-    }
-
-    private func noteRow(_ note: NoteSummary) -> some View {
-        HStack(spacing: KoreLayout.glyphGap) {
-            PlaceGlyph(symbol: type.symbol ?? "Note", glyph: type.glyph)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(note.displayTitle)
-                    .font(.kore(.row, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                Text(subtitle(note))
-                    .font(.kore(.secondary))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Tokens.cardPadding)
-        .frame(minHeight: KoreLayout.rowNote)
-        .contentShape(Rectangle())
-    }
-
-    /// The grid: a folder per note as a compact card (Tauri's subfolder
-    /// cards), other notes as the Notes tab's cards, two columns dealt row
-    /// by row so the order still reads left to right.
-    private func cards(_ notes: [NoteSummary]) -> some View {
-        CardColumns(items: notes, content: { .note($0) }) { note in
-            if type.isFolderNoteHome {
-                folderCard(note)
-            } else {
-                NoteRowButton(note: note, zoom: zoom, open: open) { NoteCard(note: note, type: type) }
-            }
-        }
-        .padding(.horizontal, Tokens.screenMargin)
-    }
-
-    private func folderCard(_ note: NoteSummary) -> some View {
-        Button { openFolder(note.folder) } label: {
-            VStack(alignment: .leading, spacing: Tokens.space2) {
-                KoreGlyph(name: "Folder").frame(maxWidth: .infinity, alignment: .leading)
-                Text(note.displayTitle)
-                    .font(.kore(.row, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                HStack(spacing: Tokens.space1) {
-                    if let status = status(note) {
-                        Circle().fill(Color(token: Tokens.optionDot(status.color))).frame(width: Tokens.space2, height: Tokens.space2)
-                        Text(status.text)
-                        Text("·")
-                    }
-                    let count = store.noteCount(in: note.folder)
-                    Text(count == 1 ? "1 note" : "\(count) notes")
-                }
-                .font(.kore(.secondary))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .lineLimit(1)
-            }
-            .padding(Tokens.cardPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
-            .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
-        }
-        .buttonStyle(KorePressStyle(shape: AnyShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))))
-        .accessibilityLabel(note.displayTitle)
-    }
-
-    private func folderRow(_ note: NoteSummary) -> some View {
-        Button { openFolder(note.folder) } label: {
-            HStack(spacing: KoreLayout.glyphGap) {
-                KoreGlyph(name: "Folder")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(note.displayTitle)
-                        .font(.kore(.row))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .lineLimit(1)
-                    HStack(spacing: Tokens.space1) {
-                        if let status = status(note) {
-                            Circle().fill(Color(token: Tokens.optionDot(status.color))).frame(width: Tokens.space2, height: Tokens.space2)
-                            Text(status.text)
-                            Text("·")
-                        }
-                        let count = store.noteCount(in: note.folder)
-                        Text(count == 1 ? "1 note" : "\(count) notes")
-                    }
-                    .font(.kore(.secondary))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .lineLimit(1)
-                }
-                Spacer(minLength: Tokens.space2)
-                KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-            }
-            .padding(.horizontal, Tokens.rowPadding)
-            .frame(minHeight: KoreLayout.rowDouble)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(KorePressStyle())
     }
 }

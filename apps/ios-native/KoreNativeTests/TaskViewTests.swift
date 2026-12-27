@@ -1,8 +1,7 @@
 import XCTest
 @testable import Kore_Native
 
-// Tasks: the Projects view (task-views.ts), due times (task-due.ts) and
-// their reminders.
+// Tasks: the Projects view (task-views.ts), due times (task-due.ts).
 
 final class TaskViewTests: XCTestCase {
     private let layout = DailyLayout.load(root: URL(fileURLWithPath: "/nonexistent-kore-vault"))
@@ -75,11 +74,6 @@ final class TaskViewTests: XCTestCase {
         let set = TaskDates.settingDue(TaskDates.iso.date(from: "2026-12-11"), time: "15:30", in: line)
         XCTAssertEqual(set, "- [ ] call Ada [[2026-12-11]] @15:30")
         XCTAssertEqual(TaskDates.settingDue(nil, in: set), "- [ ] call Ada")
-    }
-
-    func testReminderBody() {
-        XCTAssertEqual(TaskReminders.body(words: "Call Ada", time: "15:00"), "Call Ada · 15:00")
-        XCTAssertEqual(TaskReminders.body(words: "  ", time: "15:00"), "Open task at 15:00")
     }
 
     // MARK: Views

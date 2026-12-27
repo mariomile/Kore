@@ -56,7 +56,7 @@ enum PastedResources {
         let isPrivate: Bool
 
         /// The card's `sources` entry: `[[folder/Note]]`.
-        var sourceLink: String { "[[" + wikiLinkSafe(source.hasSuffix(".md") ? String(source.dropLast(3)) : source) + "]]" }
+        var sourceLink: String { "[[" + LinkText.label(source.hasSuffix(".md") ? String(source.dropLast(3)) : source) + "]]" }
     }
 
     /// The origin of a paste into the note at `path` whose text is `text`:
@@ -175,28 +175,27 @@ enum PastedResources {
 
     /// A card's text before its properties: the heading, its tag, the link.
     static func cardBody(_ kind: Kind, title: String, target: String) -> String {
-        let (heading, label) = cardTitle(kind, title)
+        let heading = heading(kind, title)
         let destination = target.replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
-        return "# \(heading)\n\n#\(kind.rawValue)\n\n\(kind == .image ? "!" : "")[\(label)](\(destination))\n"
+        return "# \(heading)\n\n#\(kind.rawValue)\n\n\(kind == .image ? "!" : "")[\(heading)](\(destination))\n"
     }
 
-    private static func cardTitle(_ kind: Kind, _ title: String) -> (heading: String, label: String) {
-        let safe = wikiLinkSafe(title)
-        let heading = safe.isEmpty ? kind.label : safe
-        return (heading, heading.replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: ""))
+    private static func heading(_ kind: Kind, _ title: String) -> String {
+        let safe = LinkText.label(title)
+        return safe.isEmpty ? kind.label : safe
     }
 
     /// The placeholder title (the host) swapped for the page's own in the
     /// heading and the link's words; a heading the user changed stays.
     static func retitled(_ text: String, from placeholder: String, to title: String?) -> String {
-        guard let title, !wikiLinkSafe(title).isEmpty else { return text }
-        let old = cardTitle(.link, placeholder), new = cardTitle(.link, title)
+        guard let title, !LinkText.label(title).isEmpty else { return text }
+        let old = heading(.link, placeholder), new = heading(.link, title)
         let (_, body) = NoteText.splitFrontmatter(text)
         let head = String(text[..<body.startIndex])
         let rest = String(body)
-        guard rest.hasPrefix("# \(old.heading)\n") else { return text }
-        var next = "# \(new.heading)\n" + rest.dropFirst("# \(old.heading)\n".count)
-        if let label = next.range(of: "[\(old.label)](") { next.replaceSubrange(label, with: "[\(new.label)](") }
+        guard rest.hasPrefix("# \(old)\n") else { return text }
+        var next = "# \(new)\n" + rest.dropFirst("# \(old)\n".count)
+        if let label = next.range(of: "[\(old)](") { next.replaceSubrange(label, with: "[\(new)](") }
         return head + next
     }
 
@@ -229,13 +228,6 @@ enum PastedResources {
 
     private static func isVaultPath(_ path: String) -> Bool {
         !path.isEmpty && !path.contains("\\") && !path.contains("\n") && path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
-    }
-
-    /// Tauri's `wikiLinkSafe`: brackets, pipes and line breaks become spaces, runs of space one.
-    static func wikiLinkSafe(_ text: String) -> String {
-        text.replacingOccurrences(of: #"[\[\]|\r\n]"#, with: " ", options: .regularExpression)
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
     }
 
     /// Tauri's `hashContent`: SHA-256 of the UTF-8 text, in hex.

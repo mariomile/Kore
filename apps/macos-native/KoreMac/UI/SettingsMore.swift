@@ -11,7 +11,6 @@ import SwiftUI
 struct ConnectedAppsSettings: View {
     enum Card: Hashable { case connector(ConnectorID), readwise, x, calendar }
 
-    @Environment(MacSession.self) private var session
     @State private var open: Card?
     private let sync = ConnectorSync.shared
     private let calendar = MacDayEvents.shared
@@ -179,9 +178,9 @@ private struct ConnectorDetail: View {
     private var outcome: String {
         switch sync.outcome[id] {
         case .failed(let why): return "Failed: \(why)"
-        case .synced(let created, let updated):
+        case .synced(let created):
             let at = sync.current(id).lastSyncedAt.map { " · \(RelativeDay.recency($0))" } ?? ""
-            return created + updated == 0 ? "Up to date\(at)" : "\(created) new, \(updated) updated\(at)"
+            return created == 0 ? "Up to date\(at)" : "\(created) new\(at)"
         case nil:
             return sync.current(id).lastSyncedAt.map { "Synced \(RelativeDay.recency($0))" } ?? "Not run yet"
         }
@@ -245,7 +244,7 @@ private struct XBookmarksDetail: View {
         }
         SettingsButton(title: model.busy ? "Opening X…" : "Connect X", kind: .primary,
                        disabled: model.busy || clientId.trimmingCharacters(in: .whitespaces).isEmpty) {
-            Task { if let page = await model.connect(clientId: clientId, clientSecret: "") { NSWorkspace.shared.open(page) } }
+            Task { if let page = await model.connect(clientId: clientId) { NSWorkspace.shared.open(page) } }
         }
         .padding(.horizontal, MacTokens.space4)
         .padding(.bottom, MacTokens.space2)

@@ -1,16 +1,9 @@
 import XCTest
 
 /// Vaults: first run, iCloud Drive, switching, new vault, GitHub, delete
-/// (bench/screenshots/v20-vault-*). The tests need a fresh install, so run
-/// them one at a time with the app uninstalled in between:
-///
-///     xcrun simctl uninstall <udid> app.kore.native.proto
-///     TEST_RUNNER_KORE_ICLOUD=<dir with vault folders> TEST_RUNNER_KORE_SHOTS=<dir> \
-///       TEST_RUNNER_KORE_GITHUB=http://127.0.0.1:8123 \
-///       xcodebuild test-without-building -only-testing:KoreNativeUITests/VaultTests/testICloudFirstRun …
-///
-/// `KORE_ICLOUD` stands in for the iCloud container's `Documents/` (a folder
-/// of vault folders); `KORE_GITHUB` is a stand-in for api.github.com.
+/// (bench/screenshots/v20-vault-*). Each test needs a fresh install, so
+/// ci/flows.sh runs them one at a time with the app uninstalled in between.
+/// `KORE_GITHUB` is a stand-in for api.github.com: bench/sync/mock-remote.py.
 final class VaultTests: XCTestCase {
     let app = XCUIApplication()
 
@@ -21,9 +14,20 @@ final class VaultTests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// Stands in for iCloud Drive's Kore folder: Atlas, with a note not
+    /// downloaded yet, and Zeta, with one note.
+    private func makeICloud() throws -> String {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("KoreICloud-\(UUID().uuidString)")
+        for (path, text) in ["Atlas/Welcome.md": "# Welcome\n", "Atlas/.Launch plan.md.icloud": "", "Zeta/Only note.md": "# Only note\n"] {
+            let file = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        }
+        return root.path
+    }
+
     private func launch(_ extra: [String] = []) {
         var args = ["-list.openOnFolders", "NO", "-editor.textSize", "17"]
-        if let icloud = env["KORE_ICLOUD"] { args += ["-KoreICloudRoot", icloud] }
         if let github = env["KORE_GITHUB"] { args += ["-KoreGitHubAPI", github] }
         app.launchArguments = args + extra
         app.launch()
@@ -92,8 +96,9 @@ final class VaultTests: XCTestCase {
 
     // MARK: First run on iCloud, switching, remembered across launches
 
-    func testICloudFirstRun() {
-        launch()
+    func testICloudFirstRun() throws {
+        let icloud = try ["-KoreICloudRoot", makeICloud()]
+        launch(icloud)
         wait(text(containing: "We found your notes in iCloud Drive"), "onboarding")
         wait(app.buttons["Atlas"], "the iCloud vault Atlas")
         wait(app.buttons["Zeta"], "the iCloud vault Zeta")
@@ -151,7 +156,7 @@ final class VaultTests: XCTestCase {
 
         // Remembered across launches.
         app.terminate()
-        launch()
+        launch(icloud)
         wait(daily, "the app, with no first run")
         XCTAssertFalse(text(containing: "Welcome to Kore").exists, "no onboarding on the second launch")
         p(2)
@@ -222,7 +227,7 @@ final class VaultTests: XCTestCase {
         let token = app.secureTextFields["Token"]
         token.tap()
         token.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
-        token.typeText("good-token")
+        token.typeText("ghp_mocktoken")
         app.buttons["Open"].firstMatch.tap()
         wait(app.buttons["Open anyway"], "the public repository question")
         shot("github-public")

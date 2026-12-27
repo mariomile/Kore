@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.58'
-    CURRENT_PROJECT_VERSION: '202612262211'
+    MARKETING_VERSION: '0.2.60'
+    CURRENT_PROJECT_VERSION: '202612271100'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -93,7 +93,16 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
         group: Shared
       # What a key does to a note, and to an open page: one set of rules.
+      - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
+        group: Shared
+      # The words a mark or a link goes around, line by line and cell by cell.
+      - path: ../ios-native/KoreNative/EditorCore/SelectedWords.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/InlinePairs.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NoteHeading.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
         group: Shared
@@ -126,6 +135,8 @@ targets:
       # Which vault files play or draw in a note.
       - path: ../ios-native/KoreNative/UI/VaultMedia.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/VideoRatio.swift
+        group: Shared
       # Task states, comments and footnotes, read the same on both apps.
       - path: ../ios-native/KoreNative/UI/NoteMarks.swift
         group: Shared
@@ -133,6 +144,8 @@ targets:
         group: Shared
       # The pages of diagram and formula cards (Pele, KaTeX), both apps' own.
       - path: ../ios-native/KoreNative/UI/WebEmbedPage.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/HTMLCardFit.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/BlockZoomPath.swift
         group: Shared
@@ -159,12 +172,19 @@ targets:
       # Apple Contacts in the [[ suggestions (Tauri's link menu).
       - path: ../ios-native/KoreNative/UI/ContactSuggestions.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/AppleContacts.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/BasePage.swift
         group: Shared
       # The grid of cards and what is in them (each app's inks: CardStyle).
       - path: ../ios-native/KoreNative/UI/CardGrid.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/FileCardContent.swift
+        group: Shared
+      # The Graph around one note: its map and what its page knows.
+      - path: ../ios-native/KoreNative/UI/NearMapView.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/NearGraphModel.swift
         group: Shared
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
@@ -345,7 +365,13 @@ targets:
   KoreMacUITests:
     type: bundle.ui-testing
     platform: macOS
-    sources: [KoreMacUITests]
+    sources:
+      - KoreMacUITests
+      # The check that an animation loses no frame, shared with the iPhone.
+      - path: ../ios-native/KoreNativeUITests/MotionCheck.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/Speed/MotionLog.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:
@@ -386,6 +412,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/BlockGapsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockGapStepsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/InlineMarksTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/TextChangeTests.swift
         group: Shared
@@ -470,6 +498,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/SearchHelpTests.swift
         group: Shared
+      # Search by meaning: the file its vectors are in, and its best few.
+      - path: ../ios-native/KoreNativeTests/MeaningFileTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SemanticRankTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/FolderTreeTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatReplyPartsTests.swift
@@ -481,6 +514,17 @@ targets:
       - path: ../ios-native/KoreNativeTests/ChatRowsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatHistoryTests.swift
+        group: Shared
+      # The notes to follow, the relations of a note and its map.
+      - path: ../ios-native/KoreNativeTests/FollowNotesTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/RelationTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/RelationSuggestionTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/NearMapTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/VaultToolsLinksTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
         group: Shared
@@ -499,6 +543,12 @@ targets:
       - path: ../ios-native/KoreNativeTests/SourceQuoteTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/FieldsOutsideTypeTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CanvasLibraryTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CollectionDefinitionTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

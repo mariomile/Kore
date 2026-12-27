@@ -139,6 +139,11 @@ for theme in ("light", "dark"):
 (root / "Undoflow.md").write_text("# Undoflow\n\nQuay line.\n\n- [x] Undoflow task\n")
 # Turn into a callout and back (BlockFlowUITests): an item with a child, from the block's menu.
 (root / "Callout flow.md").write_text("# Callout flow\n\nBefore it.\n\n- Calloutflow plan\n\t- Calloutflow child\n\nAfter it.\n")
+# A numbered list inside a bullet (NestedNumbersFlowUITests): one to type, one whose
+# numbers are only words, as in an answer copied from elsewhere.
+(root / "Numbers flow.md").write_text("# Numbers flow\n\n- Numbersflow plan")
+answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tickets**", "Two for the train.", "**3. Keys**", "Under the pot."])
+(root / "Answer flow.md").write_text(f"# Answer flow\n\n- Answerflow plan\n  - **1. Pack**\n\n{answer}\n- After it\n")
 # Callouts with a fold sign (BlockFlowUITests): one starts shut, one open with a title of two lines.
 (root / "Callout fold flow.md").write_text("# Callout fold flow\n\n> [!note]- Foldflow packing\n> - Tickets\n> - Charger\n\n> [!tip]+ Foldflow plan for the three days in the mountains, with the huts, the trains and the two evenings in town\n> Leave before eight.\n\nAfter them.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
@@ -310,6 +315,9 @@ for name in ("Agentwhy flow", "Agentback flow"):
 beds = "# Agenttable flow\n\nWhat a season of the garden takes.\n\n%sWater them in the evening.\n"
 table = "| Beds planted by the end of spring | Seedlings for a whole season | Baskets picked by early autumn |\n|---|---|---|\n| 4 | 48 | 12 |\n| 6 | 72 | 18 |\n| 8 | 96 | 24 |\n| about 11 | about 130 | 33 |\n\n"
 (root / "Agenttable flow.md").write_text(beds % "")
+# A table taller than the page, the owner's but for one row far down.
+tall = "# Agenttall flow\n\nEvery bed of the garden.\n\n| Bed | Seedlings | Place |\n|---|---|---|\n" + "".join(f"| Bed {n} | {n * 6} | North wall |\n" for n in range(1, 81)) + "\nWater them in the evening.\n"
+(root / "Agenttall flow.md").write_text(tall)
 git("add", "-A")
 git("commit", "-qm", "Kore sync")
 for agent, why, name, text in [
@@ -317,9 +325,10 @@ for agent, why, name, text in [
     ("Codex", None, "Agentmade flow", "# Agentmade flow\n\nThe press list, one name a line.\n"),
     ("Codex", None, "Agentlist flow", "# Agentlist flow\n\nWho gets the beta.\n"),
     ("ChatGPT", None, "Agenttable flow", beds % table),
+    ("ChatGPT", None, "Agenttall flow", tall.replace("| Bed 50 | 300 | North wall |", "| Bed 50 | 300 | South wall |")),
     ("Gemini", "The demo needs a room", "Agentback flow", plan % "Agentback flow" + "- Book the demo room\n"),
 ]:
-    ((root if name == "Agenttable flow" else week) / f"{name}.md").write_text(text)
+    ((root if name.startswith("Agentta") else week) / f"{name}.md").write_text(text)
     git("add", "-A")
     git("commit", "-q", f"--date={int(time.time()) - 7200} +0000", "-m", f"Update {name}", "-m", f"Kore-Agent: {agent}" + (f"\nKore-Why: {why}" if why else ""))
 git("mv", "Undo flow.md", "Undo flow moved.md")

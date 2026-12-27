@@ -83,11 +83,12 @@ final class TableCellsTests: XCTestCase {
     /// written: the next column stands in line past them all, and a link's icon
     /// is inside its own column.
     func testAPillKeepsTheNextColumnInLine() throws {
-        let (view, _, _) = try opened("Words\n\n| Seen | Bed |\n|---|---|\n| 2019-05-14 | one |\n| [[2019-05-15]] | two |\n| [Seeds](https://example.com/seeds) | three |\n| #garden | four |\n| soon | five |\n\nEnd")
+        let (view, _, _) = try opened("Words\n\n| Seen | Bed |\n|---|---|\n| 2019-05-14 | one |\n| [[2019-05-15]] | two |\n| [Seeds](https://example.com/seeds) | three |\n| #garden | four |\n| soon | five |\n\nEnd\n\n| No. | Shop |\n|---|---|\n| 1 | [Bulbs](https://example.com/bulbs) |\n| 2 | market |\n")
         let left = { (words: String) in try XCTUnwrap(view.glyphRect(for: (view.string as NSString).range(of: words)), words).minX }
         let beds = try ["one", "two", "three", "four", "five"].map(left)
         XCTAssertLessThan((beds.max() ?? 999) - (beds.min() ?? 0), 1, "\(beds)")
         XCTAssertGreaterThanOrEqual(try left("Seeds") - (try left("soon")), MacMention.lead - 1, "the icon's room")
+        XCTAssertEqual(try left("Bulbs") - (try left("market")), MacMention.lead, accuracy: 1, "in a later column too")
         for pill in ["2019-05-14", "2019-05-15", "Seeds", "#garden"] {
             let words = try XCTUnwrap(view.glyphRect(for: (view.string as NSString).range(of: pill)), pill)
             XCTAssertLessThan(words.maxX, beds[0], pill)

@@ -979,8 +979,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             // The cell's own spaces take no room; the padding does it.
             s.addAttributes(Self.hidden, range: NSRange(whole.location..<words.location))
             s.addAttributes(Self.hidden, range: NSRange(NSMaxRange(words)..<NSMaxRange(whole)))
-            Self.openMention(s, at: words)
-            return s.wordsWidth(words)
+            return s.wordsWidth(Self.openMention(s, at: words))
         }
         p.firstLineHeadIndent += table.lead(of: widths.first ?? 0, in: 0)
         s.addAttribute(.paragraphStyle, value: p, range: line)
@@ -1034,12 +1033,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                                                      room: TableRowRoom(height: row.height, column: columnWidth, textSize: Self.bodySize), scroll: table.scroll), range: line)
     }
 
-    /// The icon of a web link that opens a cell has its room on the character
-    /// before it, which is out of the cell: its own `[` keeps it.
-    private static func openMention(_ s: NSMutableAttributedString, at words: NSRange) {
+    /// Gives the icon of a web link that opens a cell its room, and answers
+    /// with the cell's words and that room. The room goes on the space before
+    /// the link: TextKit places the character right after a kern halfway
+    /// through it, and that has to be the hidden `[`, not the first letter,
+    /// which the pill is drawn from. A cell with no space there has it on the
+    /// `[`; so has a wrapped one, whose pill starts where its line does.
+    @discardableResult
+    private static func openMention(_ s: NSMutableAttributedString, at words: NSRange) -> NSRange {
         guard words.length > 1, s.attribute(.macMention, at: words.location + 1, effectiveRange: nil) != nil,
-              s.attribute(.macMention, at: words.location, effectiveRange: nil) == nil else { return }
-        s.addAttribute(.kern, value: MacMention.lead, range: NSRange(location: words.location, length: 1))
+              s.attribute(.macMention, at: words.location, effectiveRange: nil) == nil else { return words }
+        let hasSpace = words.location > 0 && s.mutableString.character(at: words.location - 1) == 32
+        let from = hasSpace ? words.location - 1 : words.location
+        s.addAttribute(.kern, value: MacMention.lead, range: NSRange(location: from, length: 1))
+        return NSRange(from..<NSMaxRange(words))
     }
 
     /// A cell's width as it reads, away from the caret: styled in a row of its own.
@@ -1052,8 +1059,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         defer { editingLine = wasEditing }
         styleInline(s, row, NSRange(location: 0, length: row.length), active: false, base: face)
         let place = NSRange(location: 2, length: (words as NSString).length)
-        Self.openMention(s, at: place)
-        return ceil(s.wordsWidth(place))
+        // Its spaces take no room, as in the note.
+        s.addAttributes(Self.hidden, range: NSRange(location: 1, length: 1))
+        return ceil(s.wordsWidth(Self.openMention(s, at: place)))
     }
 
     /// One line of a code block's card: `padding: 0.75em 1em`, monospaced

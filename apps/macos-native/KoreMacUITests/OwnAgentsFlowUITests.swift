@@ -150,17 +150,16 @@ final class OwnAgentsFlowUITests: KoreFlowTestCase {
         pick(app, "Sonnet", from: model)
         XCTAssertTrue(comesTrue(within: 5) { (model.label + model.title).contains("Sonnet") }, "Claude Code is the one")
         automation(app, "Quietflow", asks: "Write the quay report", gate: "true")
-        click(app, "Run now")
-        click(app, "Run history")
+        press(app, "run", "Quietflow")
+        press(app, "history", "Quietflow")
         XCTAssertTrue(named(app, "Skipped: the gate script found nothing to do").waitForExistence(timeout: 20), "a quiet gate wakes no agent")
         XCTAssertTrue(noteText("Routineflow report.md").isEmpty, "so nothing is written")
         shot(app, "automation-skipped")
         delete(app, "Quietflow")
 
         automation(app, "Reportflow", asks: "Write the quay report", gate: nil)
-        click(app, "Run now")
-        XCTAssertTrue(named(app, "Run history").waitForExistence(timeout: 40), "the run ends")
-        click(app, "Run history")
+        press(app, "run", "Reportflow")
+        press(app, "history", "Reportflow", within: 40)
         shot(app, "automation-ran")
         XCTAssertTrue(noteText("Routineflow report.md").contains("Nothing new at the quay."), "the agent wrote its note")
         XCTAssertTrue(holding(app, "Routineflow report").waitForExistence(timeout: 20), "the history says which")
@@ -182,6 +181,14 @@ final class OwnAgentsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(element(app, "automation.edit.\(name)").waitForExistence(timeout: 10), "\(name) is listed")
     }
 
+    /// Presses a button of one automation's row: the vault can hold others.
+    private func press(_ app: XCUIApplication, _ button: String, _ name: String, within seconds: Double = 10) {
+        let found = element(app, "automation.\(button).\(name)")
+        XCTAssertTrue(found.waitForExistence(timeout: seconds), "\(name) has its \(button)")
+        reveal(app, found)
+        found.click()
+    }
+
     private func delete(_ app: XCUIApplication, _ name: String) {
         element(app, "automation.delete.\(name)").click()
         XCTAssertTrue(element(app, "automation.edit.\(name)").waitForNonExistence(timeout: 5), "\(name) is gone")
@@ -200,7 +207,7 @@ final class OwnAgentsFlowUITests: KoreFlowTestCase {
         shot(app, "own-mcp")
         app.typeKey(.escape, modifierFlags: [])
         ask(app, "model-claude-cli/sonnet", "Which servers do you have?")
-        XCTAssertTrue(holding(app, "Servers: tidesflow.").waitForExistence(timeout: 40), "Claude Code starts with it")
+        XCTAssertTrue(holding(app, "Servers: kore-pages, tidesflow.").waitForExistence(timeout: 40), "Claude Code starts with it")
 
         openSettings(app, page: "AI in Kore")
         click(app, "Delete tidesflow")

@@ -253,6 +253,9 @@ private struct MiddleClick: NSViewRepresentable {
             }
         }
 
+        /// Nor does it stand between VoiceOver and the tab under it.
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
+
         override func otherMouseDown(with event: NSEvent) {
             if event.buttonNumber != 2 { super.otherMouseDown(with: event) }
         }

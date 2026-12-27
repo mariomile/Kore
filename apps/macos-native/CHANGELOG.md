@@ -9,6 +9,19 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.59 (2026-12-29)
+
+> Scrolling is smoother, and the text moves with the properties
+
+### Faster
+- Scrolling a note is smoother, and cards and link previews do less work.
+
+### Fixed
+- Showing or hiding the properties moves the text under them smoothly, also in a note whose title is its first line.
+- Shift-Down then Shift-Up gives back the block it just took, not another one.
+- Links to PDFs with spaces, parentheses or # in their name open, and a PDF that isn't in the vault says so instead of making an empty note.
+- The month keeps your place when you visit another tab, and Esc closes it there too.
+
 ## 0.2.58 (2026-12-28)
 
 > Lists hold lists, and Kore no longer stops for a moment while an agent writes
@@ -24,9 +37,6 @@ the app.
 
 ### Fixed
 - What another app writes in the same instant Kore saves or syncs a note stays.
-
-### Fixed
-- Showing or hiding the properties moves the text under them smoothly, also in a note whose title is its first line.
 
 ## 0.2.57 (2026-12-27)
 

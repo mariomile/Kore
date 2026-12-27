@@ -36,6 +36,7 @@ struct NearGraphPage: View {
         .task(id: Reading(request: request, isFront: isReady)) {
             guard isReady else { return }
             await model.load(request, vault: store.vault)
+            guard !Task.isCancelled else { return }
             colors = GraphColors(noteTags: store.noteTags)
         }
         .onChange(of: store.noteTags) { colors = GraphColors(noteTags: store.noteTags) }

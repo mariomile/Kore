@@ -45,11 +45,14 @@ const SAMPLES = {
     broken: [
       '.task(id: path) {\n    rows = await store.rows(of: path)\n}',
       '.task(id: path) {\n    let found = await store.rows(of: path)\n    rows = found\n}',
+      '.task(id: words) {\n    await store.lookup(words) { notes in\n        found = notes\n    }\n    isDone = true\n}',
     ],
     kept: [
       '.task(id: path) {\n    let found = await store.rows(of: path)\n    guard !Task.isCancelled else { return }\n    rows = found\n}',
       '.task(id: path) { rows = store.rows(of: path) }',
       '.task(id: path) { await store.load(path) }',
+      '.task(id: isBusy) {\n    guard isBusy, (try? await Task.sleep(for: .milliseconds(120))) != nil else { return }\n    isLate = true\n}',
+      '.task(id: words) {\n    await store.lookup(words) { notes in\n        found = notes\n    }\n}',
     ],
   },
   'task-tuple': {

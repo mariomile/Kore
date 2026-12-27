@@ -44,8 +44,18 @@ function lateAnswers(code) {
     const body = code.slice(open, closing(code, open))
     const answer = /\bawait\b/.exec(body)
     if (!answer) continue
-    const after = body.slice(answer.index)
     const line = body.slice(0, answer.index).split('\n').at(-1) ?? ''
+    // A sleep that says it was cut short has asked.
+    if (
+      /\(try\? $/.test(line) &&
+      /^await Task\.sleep\([^\n]*\) != nil else/.test(body.slice(answer.index))
+    ) {
+      continue
+    }
+    // What a closure given to the awaited call sets is that call's to guard.
+    const given = /^await [^\n]*\{ \w+ in(?=\n)/.exec(body.slice(answer.index))
+    const from = given ? closing(body, answer.index + given[0].lastIndexOf('{')) : answer.index
+    const after = body.slice(from)
     const sets = /^[ \t]*(?:self\.)?[a-z]\w*(?:\.\w+)* = /m
     const direct = /(?:^|[{;])\s*(?:self\.)?[a-z]\w*(?:\.\w+)* = [^=]*$/.test(line)
     if ((direct || sets.test(after)) && !/isCancelled|checkCancellation/.test(after)) {

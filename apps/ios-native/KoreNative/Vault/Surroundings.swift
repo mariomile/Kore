@@ -94,13 +94,13 @@ extension Vault {
     /// second step from a note. Waits for the index, so off the main thread.
     func linkedNotes(with paths: [String]) -> [String: [LinkedNote]] {
         guard let index else { return [:] }
-        return Dictionary(uniqueKeysWithValues: Set(paths).map { path in
+        return Dictionary(Set(paths).map { path in
             (path, index.rows("""
                 SELECT \(LinkedNote.columns) FROM notes n
                 WHERE n.path != ?1 AND n.path IN (SELECT target_path FROM backlinks WHERE source_path = ?1 UNION SELECT source_path FROM backlinks WHERE target_path = ?1)
                 ORDER BY n.mtime DESC, n.path
                 """, [.path(path)]) { LinkedNote($0, replaced: []) })
-        })
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The notes worth reading after the one at `path`, best first: what comes

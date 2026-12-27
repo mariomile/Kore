@@ -78,7 +78,7 @@ struct VaultMap: Sendable {
         geometry = MapGeometry(notes: count, links: links.links, groups: members, arrangement: arrangement, radii: radii, degrees: degrees, bonds: bonds)
         folderTitles = Self.titles(of: Set(links.notes.map(\.folder)))
         folded = links.notes.map { Self.fold($0.title) }
-        places = Dictionary(uniqueKeysWithValues: links.notes.indices.map { (links.notes[$0].path, $0) })
+        places = Dictionary(links.notes.indices.map { (links.notes[$0].path, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// A note's dot, in the map's own units.
@@ -126,10 +126,10 @@ struct VaultMap: Sendable {
 
     private static func titles(of folders: Set<String>) -> [String: String] {
         let named = Dictionary(grouping: folders) { folderName($0) }
-        return Dictionary(uniqueKeysWithValues: folders.map { folder in
+        return Dictionary(folders.map { folder in
             let name = folderName(folder)
             return (folder, named[name]?.count == 1 ? name : folder.split(separator: "/").suffix(2).joined(separator: "/"))
-        })
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     static func folderName(_ folder: String) -> String { folder.split(separator: "/").last.map(String.init) ?? "" }

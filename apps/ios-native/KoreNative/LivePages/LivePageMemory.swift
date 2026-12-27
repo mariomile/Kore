@@ -25,12 +25,19 @@ struct LivePageMemory: Sendable {
 
     private func read(_ name: String) -> Data? { try? Data(contentsOf: folder.appendingPathComponent(name)) }
 
-    private func write(_ data: Data, _ name: String) {
+    /// Whether it was kept: a full disk is told in the log.
+    @discardableResult private func write(_ data: Data, _ name: String) -> Bool {
         if !FileManager.default.fileExists(atPath: folder.path) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             Self.keepOutOfBackups(folder)
         }
-        try? data.write(to: folder.appendingPathComponent(name), options: .atomic)
+        do {
+            try data.write(to: folder.appendingPathComponent(name), options: .atomic)
+            return true
+        } catch {
+            print("[kore-native] live page: \(name) not kept: \(error.localizedDescription)")
+            return false
+        }
     }
 
     private static func keepOutOfBackups(_ folder: URL) {
@@ -79,7 +86,9 @@ struct LivePageMemory: Sendable {
     }
 
     func answer(_ changes: LivePageManifest.Changes, in reads: LivePageManifest.Scope, _ isAllowed: Bool) {
-        if let data = try? JSONEncoder().encode(Answer(changes: changes, reads: reads, isAllowed: isAllowed)) { write(data, "changes.json") }
+        guard let data = try? JSONEncoder().encode(Answer(changes: changes, reads: reads, isAllowed: isAllowed)), !write(data, "changes.json") else { return }
+        // An older yes must not stand in for this answer: the page asks again.
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("changes.json"))
     }
 
     // MARK: Versions

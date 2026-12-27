@@ -26,7 +26,7 @@ d76b531e3	scripts/check-native-rules.mjs#'lost-undo': {	fix(native): editor pari
 e6bf503bb	apps/ios-native/KoreNativeTests/EditorUIRowsATests.swift#testCAR17_emptyBulletCaretAfterTheHiddenMarker	fix(native): list marker keeps a body-text line, dot centred on the x-height, nesting tabs take no room
 2ce269275	near apps/ios-native/KoreNativeUITests/AIFlowTests.swift	fix(native): Tauri parity for Settings (pushed page, bordered cards) and Tasks (Inbox group, date on the right)
 c615434fa	apps/ios-native/KoreNativeTests/SyncSafetyTests.swift#testAPageTooLargeForTheWorkerIsAskedInSmallerOnes	fix(native): Tauri parity for note page, Notes home, filters; Kore Cloud pull survives large pages
-29b427a88	apps/ios-native/KoreNativeUITests/DailyHeaderTests.swift#testHeaderAndXCard	fix(native): Daily header keeps the month clear, Tauri day title, X card byline, card lists, heading folds
+29b427a88	apps/ios-native/KoreNativeUITests/DailyHeaderTests.swift#testTodayPillStandsClearOfTheMonth	fix(native): Daily header keeps the month clear, Tauri day title, X card byline, card lists, heading folds
 892b93985	apps/ios-native/KoreNativeTests/CloudFileSyncTests.swift#testAFailingDownloadStillUploadsThisDevicesFiles	fix(native): file sync keeps uploading past a bad download, confirms only the shown deletion
 d8a133380	apps/ios-native/KoreNativeUITests/CaretTests.swift#testCaretOnTheEmptyLastLineAfterOtherBlocks	fix(native): full caret on the empty line after the last block
 fccd4d387	apps/ios-native/KoreNativeTests/BaseEngineTests.swift#testReadsThisAsNullAsCoreDoes	fix(native): bases read YAML block scalars and escapes as core does
@@ -147,7 +147,7 @@ beba0d971	scripts/check-native-rules.mjs#'bare-page': {	fix(ios-native): the pag
 8180f09fc	apps/ios-native/KoreNativeTests/CloudLayoutTests.swift#testAMemoInTheOldFolderStillWaits	fix(ios-native): the Mac's layout goes with its Kore Cloud, and memos in the old folder still transcribe
 0f09a81a0	apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test19TheBarNamesTheSectionAndOpensTheOutline	fix(ios-native): the outline's list closes with its note and gives focus back
 bb3d60321	apps/ios-native/KoreNativeTests/TagMembershipTests.swift#testRemovingATagFromATextOfTags	fix(ios-native): removing a tag leaves code and links alone, the fields footer on the text edge
-f59db9696	apps/ios-native/KoreNativeTests/AITests.swift#testARecordingGoesInTheAttachmentFolder	fix(native): one attachment folder, memos where new notes go
+f59db9696	apps/ios-native/KoreNativeTests/AudioMemoTests.swift#testARecordingGoesInTheAttachmentFolder	fix(native): one attachment folder, memos where new notes go
 60dc784f4	scripts/check-native-pointer.test.mjs#a hairline laid over a control is found, however the overlay is written	fix(macos-native): the hairline over the selection bar and Reopen pill takes no clicks
 c98a1c0bc	apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test17ATypedNoteShowsItsTagsAndNoEmptyCard	fix(ios-native): a note header shows all its tags, a round back button, no empty card
 3033c1fb1	build	fix(macos-native): the bar pill's accessibility action names the default
@@ -265,7 +265,7 @@ bf364a7b2	apps/ios-native/KoreNativeTests/NoteMarksEditorTests.swift#testAnEmbed
 01d1fd358	apps/ios-native/KoreNativeTests/BlockGapsTests.swift#testReturnOnAFinishedLinksNameLeavesTheLink	fix(ios-native): Return on a finished link's name leaves the link, and never splits one mid-line
 d0d69469f	scripts/check-native-rules.mjs#'stale-text': {	fix(ios-native): a footnote card goes to its words where they are now, not where they were when it opened
 f52d29796	apps/ios-native/KoreNativeUITests/GesturesTests.swift#testChatPreviousMessageAndLatest	fix(ios-native): the chat's Previous message pill measures the scroll from the end
-1044a249a	apps/macos-native/KoreMacTests/SimilarNotesTests.swift#testSeedsReachTheParagraphsFurtherDown	fix(macos-native): second review of the missing flows
+1044a249a	apps/ios-native/KoreNativeTests/SemanticRankTests.swift#testSeedsReachTheParagraphsFurtherDown	fix(macos-native): second review of the missing flows
 d2d1013d9	apps/macos-native/KoreMacTests/EmbedFenceTests.swift#testANoteMadePrivateWhileOpenLocksAShownEmbed	fix(macos-native): embeds ask again on every open, lock as soon as a note turns private, and equal fences each keep a card
 e2dbd8024	apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testASelectionPassesAnEmptyLine	fix(macos-native): a block selection resting on an empty line keeps its cards
 0c4b5dfcc	apps/ios-native/KoreNativeTests/TabHoldTests.swift#testTheMenuStandsBesideTheRailOnIPad	fix(ios-native): selected blocks get their bar on iPad, a slide needs the finger to go along the bar
@@ -404,9 +404,9 @@ fbb657b4b	apps/macos-native/KoreMacTests/LeadingEdgeTests.swift#testContentTooWi
 aba7acccd	apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testLongOptionsStayInsideThePicker	fix(macos-native): other popovers keep their content inside too
 09f5038b2	apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testLongOptionsStayInsideThePicker	fix(macos-native): long options stay inside the property picker
 d4644161e	apps/macos-native/KoreMacTests/SidebarFitTests.swift#testControlsOfEverySizeShareTheAxis	fix(macos-native): the sidebar's icons and controls share one axis on each side
-b9663b595	apps/desktop/src-tauri/gen/apple/ShareExtensionTests/Tests/ShareIngressTests/ShareStateTests.swift#testCancelledWhileReadingSavesNothing	fix(ios-native): a cancelled share saves nothing, and its wake holds up in the odd cases
+b9663b595	apps/ios-native/ShareSheetTests/Tests/ShareSheetTests/ShareStateTests.swift#testCancelledWhileReadingSavesNothing	fix(ios-native): a cancelled share saves nothing, and its wake holds up in the odd cases
 59b5b438a	apps/ios-native/KoreNativeTests/CalloutBlockTests.swift#testEveryListTouchedCounts	fix(ios-native): Turn into keeps every word, and counts neighbours as one list
-02b3af7d7	apps/macos-native/KoreMacTests/SidebarFitTests.swift#testTheLastPagesGiveWayToTheMenu	fix(macos-native): the sidebar opens at the width it was last let go at, and its icons hold still
+02b3af7d7	apps/macos-native/KoreMacTests/SidebarFitTests.swift#testTheRowIsNeverWiderThanItsRoom	fix(macos-native): the sidebar opens at the width it was last let go at, and its icons hold still
 9fd33c744	apps/macos-native/KoreMacUITests/SidebarResizeFlowUITests.swift#testPulledPastItsNarrowestItClosesAndTheEdgeOpensItAgain	fix(macos-native): a narrow sidebar stays whole, and closes when pulled past its narrowest
 193082c97	apps/ios-native/KoreNativeTests/EditorUIRowsATests.swift#testSEL04_theLinksTwoTapsNeverWaitForEachOther	fix(ios-native): a double tap on a link no longer opens it at times
 f9f700142	apps/ios-native/KoreNativeTests/VaultIndexTests.swift#testAPageSearchShowsTheRestOnceRead	fix(ios-native): search answers at once while notes are still being read

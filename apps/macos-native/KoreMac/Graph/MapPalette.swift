@@ -40,7 +40,7 @@ struct MapPalette: Sendable {
     }
 
     private static func places(_ lenses: [MapLens?], in entries: [Entry]) -> [Int] {
-        let places = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.lens, $0) })
+        let places = Dictionary(entries.enumerated().map { ($1.lens, $0) }, uniquingKeysWith: { first, _ in first })
         return lenses.map { $0.flatMap { places[$0] } ?? entries.count - 1 }
     }
 

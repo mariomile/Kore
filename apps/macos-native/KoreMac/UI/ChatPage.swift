@@ -479,7 +479,7 @@ private struct ChatMessageView: View {
 /// The answer's Markdown as the chat draws it: paragraphs, lists, headings,
 /// quotes and code, with `[[Note]]` links that open the note.
 struct MacMarkdownText: View {
-    let markdown: String
+    var markdown = ""
     /// The body size: the chat's setting, or a preview's own.
     var size = MacAppearance.chatSize
     /// The running text's ink; headings stay in the full one.
@@ -495,13 +495,17 @@ struct MacMarkdownText: View {
     /// sources, never the user's own notes.
     var sources = false
     @State private var titles = ReplyTitles()
-    /// Words to mark in it: what a search looked for.
-    var marks: [String] = []
-    /// What was read of it: other marks alone parse nothing again.
+    /// Quick Open parses a preview off the main thread. Its marks and
+    /// blocks arrive together, so a keystroke never re-marks the old excerpt.
+    struct Preview: Sendable {
+        let blocks: [Block]
+        let words: [String]
+    }
+    var preview: Preview?
+    private var marks: [String] { preview?.words ?? [] }
     @State private var read = Reading()
 
     @MainActor private final class Reading {
-        let blocks = Once<String, [Block]>()
         private var lines: [String: AttributedString] = [:]
 
         func inline(_ text: String, make: () -> AttributedString) -> AttributedString {
@@ -516,18 +520,28 @@ struct MacMarkdownText: View {
         if selectable { content.textSelection(.enabled) } else { content.textSelection(.disabled) }
     }
 
-    private var content: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            let blocks = marks.isEmpty ? Self.blocks(markdown, streaming: streaming, embeds: embeds) : read.blocks(markdown) { Self.blocks(markdown, embeds: embeds) }
-            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block, arriving: streaming && index == blocks.count - 1)
-                    .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
+    @ViewBuilder private var content: some View {
+        if let preview {
+            LazyVStack(alignment: .leading, spacing: MacTokens.space2) {
+                rows(preview.blocks)
             }
+            .tint(MacTokens.accent)
+        } else {
+            VStack(alignment: .leading, spacing: MacTokens.space2) {
+                rows(Self.blocks(markdown, streaming: streaming, embeds: embeds))
+            }
+            .tint(MacTokens.accent)
         }
-        .tint(MacTokens.accent)
     }
 
-    enum Block {
+    private func rows(_ blocks: [Block]) -> some View {
+        ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+            view(block, arriving: streaming && index == blocks.count - 1)
+                .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
+        }
+    }
+
+    enum Block: Sendable {
         case heading(String, Int), bullet(String, Int, String), quote(String), callout(kind: String, title: String, text: String), code(String), collection(CollectionFence), table(ReplyTable), embed(ReplyEmbed), rule, paragraph(String)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
@@ -628,7 +642,7 @@ struct MacMarkdownText: View {
         return read.inline(text) { Self.inline(text, title: title) }.marking(marks)
     }
 
-    static func blocks(_ source: String, streaming: Bool = false, embeds: Bool = true) -> [Block] {
+    nonisolated static func blocks(_ source: String, streaming: Bool = false, embeds: Bool = true) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil, language = ""
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }

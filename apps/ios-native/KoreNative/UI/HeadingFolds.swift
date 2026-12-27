@@ -20,24 +20,26 @@ enum HeadingFolds {
     static func sections(_ text: NSString, title: NSRange? = nil, scan: NoteScan? = nil,
                          protected: (frontmatter: NSRange?, fences: [NSRange])? = nil) -> [Section] {
         let scan = scan ?? NoteScan(text)
-        var heads: [(line: NSRange, level: Int, key: String)] = []
+        var heads: [(line: NoteLine, key: String)] = []
         var seen: [String: Int] = [:]
         var fenced = false
         for line in scan.lines {
             let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
             if raw.hasPrefix("```") { fenced.toggle(); continue }
-            guard !fenced, let level = level(raw) else { continue }
+            guard !fenced, BlockModel.isHeading(raw), case let head = NoteLine(line, in: text), head.isTitle, let level = head.level else { continue }
             if level == 1, line.location == 0 || line.location == title?.location { continue }
-            let words = raw.dropFirst(level).trimmingCharacters(in: .whitespaces)
+            let words = raw.drop { " \t#".contains($0) }.trimmingCharacters(in: .whitespaces)
             let base = "\(level):\(words)"
             let n = seen[base, default: 0]
             seen[base] = n + 1
-            heads.append((line, level, "\(base):\(n)"))
+            heads.append((head, "\(base):\(n)"))
         }
+        guard !heads.isEmpty else { return callouts(text, scan: scan) + items(text, scan: scan, protected: protected) }
+        let fences = protected?.fences ?? BlockModel.fences(in: text)
         let headings = heads.enumerated().map { i, head in
-            let start = NSMaxRange(head.line)
-            let end = heads[(i + 1)...].first { $0.level <= head.level }?.line.location ?? text.length
-            return Section(line: head.line, body: NSRange(location: start, length: max(0, end - start)), key: head.key)
+            let start = NSMaxRange(head.line.range)
+            let end = BlockModel.sectionEnd(of: head.line, before: heads[(i + 1)...].map(\.line), in: text, fences: fences)
+            return Section(line: head.line.range, body: NSRange(location: start, length: max(0, end - start)), key: head.key)
         }
         return headings + callouts(text, scan: scan) + items(text, scan: scan, protected: protected)
     }
@@ -72,12 +74,6 @@ enum HeadingFolds {
             return !fenced && raw.contains("[!")
         }
         return FoldSection.callouts(in: text, heads: heads)
-    }
-
-    private static func level(_ line: String) -> Int? {
-        let hashes = line.prefix { $0 == "#" }.count
-        guard (1...6).contains(hashes), line.dropFirst(hashes).first == " " else { return nil }
-        return hashes
     }
 }
 

@@ -481,7 +481,7 @@ extension EditorSession {
         for (name, icon, step) in [("Outdent", "IndentDecrease", -1), ("Indent", "IndentIncrease", 1)] {
             if step < 0 ? item.map({ $0.depth > 0 }) == true : BlockModel.canIndent(line, in: text) {
                 menu.addItem(BlockMenuItem(name, icon: icon) { [weak self] in self?.indent(block, by: step) })
-            } else if ItemText.canStep(line, back: step < 0, in: text, fences: styler.fences) {
+            } else if item == nil, BlockOps.canStep([line], by: step, in: text, fences: styler.fences) {
                 menu.addItem(BlockMenuItem(name, icon: icon) { [weak self] in
                     self?.onBlock(line) { _, _ in _ = self?.textView?.press(step < 0 ? .backtab : .tab) }
                 })

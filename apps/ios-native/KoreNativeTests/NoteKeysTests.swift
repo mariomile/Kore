@@ -32,7 +32,7 @@ final class NoteKeysTests: XCTestCase {
 
     /// Past what the page draws as a dot, a box or a title, in each kind of line.
     func testWhereALinesWordsStart() {
-        for marked in ["‸Tide", "- ‸Tide", "\t- ‸Tide", "- [ ] ‸Tide", "12. ‸Tide", "## ‸Tide", "> ‸Tide", "> - ‸Tide", "- ‸", "‸***", "‸",
+        for marked in ["‸Tide", "- ‸Tide", "\t- ‸Tide", "- [ ] ‸Tide", "12. ‸Tide", "## ‸Tide", "- ## ‸Tide", "- [ ] # ‸Tide", "- a\n  ## ‸Tide", "a\n‸  ## Tide", "> ‸Tide", "> - ‸Tide", "- ‸", "‸***", "‸",
                        "> [!note] ‸Tide", "> [!note]- ‸Tide", "> [!tip]‸", "> [!note] Tide\n> ‸Leo", "> Tide\n> ‸[!note] Leo"] {
             let (text, caret) = NoteKeyCase.parse(marked)
             XCTAssertEqual(NoteLine(at: caret.location, in: text as NSString).words, caret.location, marked.debugDescription)
@@ -73,7 +73,9 @@ final class NoteKeysTests: XCTestCase {
             (["b"], 1, "1. a\n\nb\n\n2. c\n", "1. a\n\n   b\n\n2. c\n"),
             (["b"], -1, "1. a\n\n   b\n\n2. c\n", "1. a\n\nb\n\n2. c\n"),
             (["b"], 1, "a\n\nb\n", "a\n\nb\n"),
-            (["b", "- c"], 1, "- a\n\nb\n- c\n", "- a\n\nb\n  - c\n"),
+            (["b", "- c"], 1, "- a\n\nb\n- c\n", "- a\n\n  b\n  - c\n"),
+            (["b", "### c", "> d"], 1, "- ## a\nb\n\n### c\n\n> d\n\n### e\n", "- ## a\n  b\n\n  ### c\n\n  > d\n\n### e\n"),
+            (["### c", "> d"], -1, "- ## a\n  b\n\n  ### c\n\n  > d\n", "- ## a\n  b\n\n### c\n\n> d\n"),
             (["```", "  - b"], -1, "```\n  code\n```\n- a\n  - b\n", "```\n  code\n```\n- a\n- b\n"),
         ]
         for (blocks, step, text, expect) in cases {

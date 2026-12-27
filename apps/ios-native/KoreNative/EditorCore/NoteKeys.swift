@@ -207,9 +207,14 @@ private struct Draft {
 
     /// Before a heading's first word the whole heading goes down, a line of
     /// words above it. Cut there, the title of a note was left empty.
+    /// An item that is a title goes down with its marks, an empty item above it.
     private mutating func moveHeadingDown(_ line: NoteLine) -> Bool {
         guard let marker = line.heading, caret <= NSMaxRange(marker), line.end > NSMaxRange(marker) else { return false }
-        pushDown(line)
+        guard let item = line.item else { pushDown(line); return true }
+        guard caret > marker.location else { return false }
+        let next = "\n" + item.next(isFolded: false)
+        apply(Edit(range: NSRange(location: marker.location, length: 0), text: next, caret: caret + (next as NSString).length))
+        isCounted = true
         return true
     }
 
@@ -219,14 +224,19 @@ private struct Draft {
         apply(Edit(range: edit.range, text: edit.text, caret: edit.caret + caret - line.range.location))
     }
 
+    /// A title's marks go: it is plain words, where it stands.
+    private mutating func takeOff(_ marks: NSRange, of line: NoteLine) {
+        apply(line.item == nil ? BlockGaps.emptying(marks, marker: true, in: text) : Edit(range: marks, text: "", caret: marks.location))
+    }
+
     private mutating func leaveHeading(_ line: NoteLine) -> Bool {
         guard caret == line.end, let marker = line.heading, caret >= NSMaxRange(marker) else { return false }
         if line.end == NSMaxRange(marker) {
-            apply(BlockGaps.emptying(marker, marker: true, in: text))
+            takeOff(marker, of: line)
             return true
         }
-        guard isBulletAfterHeading, line.hasWords(after: marker) else { return false }
-        write("\n- ", over: selection)
+        guard line.item == nil, isBulletAfterHeading, line.hasWords(after: marker) else { return false }
+        write("\n" + line.indent(upTo: marker.location) + "- ", over: selection)
         return true
     }
 
@@ -396,7 +406,7 @@ private struct Draft {
     private mutating func backspace(_ range: NSRange) -> Bool {
         let line = NoteLine(at: caret, in: text)
         if let heading = line.heading, NSMaxRange(heading) == caret, !line.isLiteral {
-            apply(BlockGaps.emptying(heading, marker: true, in: text))
+            takeOff(heading, of: line)
             return true
         }
         if let item = line.item(endingAt: caret), !line.isLiteral {
@@ -609,7 +619,7 @@ private struct Draft {
     // MARK: Tab
 
     /// A list item sinks under the one above or lifts, with what is under it,
-    /// and words go into the item above or come out;
+    /// and any other block goes under the item above or comes out;
     /// code takes or gives a tab, a table goes cell to cell; anywhere else
     /// nothing, never a stray tab in the words.
     mutating func tab(back: Bool) -> Bool {
@@ -628,8 +638,8 @@ private struct Draft {
             // A selection that began in the indentation gone is shorter by it.
             let moved = BlockModel.line(at: line.range.location, in: text).length - line.range.length
             select(NSRange(location: caret, length: max(0, end + moved - caret)))
-        } else if case let lines = text.lineRange(for: selection), let moves = ItemText.step(lines, back: back, in: text) {
-            if isOneLine { step(moves) } else { move(lines, by: moves) }
+        } else if isOneLine, line.item == nil || line.item?.kind == .quote || line.item?.isQuoted == true {
+            step(BlockOps.steps(of: [line.range], by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)).edits)
         }
         return true
     }
@@ -670,7 +680,7 @@ private struct Draft {
         apply(Edit(range: move.range, text: move.replacement, caret: move.caret))
     }
 
-    /// Every item the selection reaches, one level in or out, or every line of
+    /// Every block the selection reaches, one level in or out, or every line of
     /// code when it holds no more; the lines stay selected. False when nothing
     /// in it has a level.
     private mutating func shiftLines(back: Bool) -> Bool {

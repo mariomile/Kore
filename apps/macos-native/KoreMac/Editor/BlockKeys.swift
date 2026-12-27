@@ -54,7 +54,7 @@ extension EditorSession {
         if case .nest(let step) = key {
             // Words go into the item above and come out, as with Tab.
             guard lines.contains(where: { ListItem.parse(text.substring(with: $0)) != nil })
-                || ItemText.canStep(lines[0], back: step < 0, in: text, fences: styler.fences) else { return false }
+                || BlockOps.canStep(lines, by: step, in: text, fences: styler.fences) else { return false }
             guard !blockMode else { nestSelectedBlocks(by: step); return true }
             // It is Tab: what is under each item moves with it.
             return view.press(step > 0 ? .tab : .backtab)

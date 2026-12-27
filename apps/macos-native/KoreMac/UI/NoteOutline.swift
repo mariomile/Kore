@@ -134,20 +134,12 @@ extension NoteOutline {
         let offset: Int
     }
 
-    /// The note's headings, fences skipped.
+    /// The note's headings, those under an item too.
     nonisolated static func headings(_ text: String) -> [Heading] {
-        var inFence = false
-        var out: [Heading] = []
-        var offset = 0
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            defer { offset += line.utf16.count + 1 }
-            if line.hasPrefix("```") { inFence.toggle(); continue }
-            guard !inFence, line.hasPrefix("#"), let level = MacMarkdownStyler.headingLevel(String(line)) else { continue }
-            // As a reader sees it: no `[[ ]]`, link syntax, marks or block id.
-            let words = String(line.dropFirst(level + 1)).replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
-            out.append(Heading(level: level, title: EmbedSyntax.plain(words), offset: offset))
+        let text = text as NSString
+        return NoteHeadings.all(in: text).compactMap { heading in
+            heading.level.map { Heading(level: $0, title: NoteHeadings.words(of: heading, in: text), offset: heading.range.location) }
         }
-        return out
     }
 
     /// The section being read at `reading` (a character offset at the view's

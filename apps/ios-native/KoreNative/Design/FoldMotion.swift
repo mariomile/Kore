@@ -120,10 +120,7 @@ extension CALayer {
     /// One made while the others were on their way joins them where they are.
     func settle(with lead: CALayer) {
         for key in lead.settleKeys where animation(forKey: key) == nil {
-            guard let move = lead.animation(forKey: key)?.copy() as? CAAnimation else { continue }
-            // A layer that joins the page a frame later starts no later for it.
-            if superlayer == nil, move.beginTime == 0 { move.beginTime = CACurrentMediaTime() }
-            add(move, forKey: key)
+            if let move = lead.animation(forKey: key) { add(move, forKey: key) }
         }
     }
 

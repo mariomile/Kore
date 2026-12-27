@@ -19,7 +19,7 @@ struct TypedNumber {
     let isMarked: Bool
 
     private static let pattern = try! NSRegularExpression(
-        pattern: #"^([ \t]*)(#{1,6} |[-*+] (?:\#(TaskMarks.box) )?|> ?)?(?:(\*\*|__)(\d{1,3})[.)]\3|(\*\*|__|\*|_)?(\d{1,3})([.)])) +(?=\S)"#)
+        pattern: #"^([ \t]*)(#{1,6} |[-*+] (?:\#(TaskMarks.box) )?|\d+\. |> ?)?(?:(\*\*|__)(\d{1,3})[.)]\3|(\*\*|__|\*|_)?(\d{1,3})([.)])) +(?=\S)"#)
 
     init?(_ line: NSRange, in text: NSString) {
         let raw = text.substring(with: line) as NSString
@@ -42,7 +42,8 @@ extension BlockOps {
     /// written in their words, and of what is under each its text. They go on
     /// from the item above with the number before theirs, which comes along.
     /// Nil when none of them has one, or the first is in the middle of a count.
-    static func typedNumbers(_ lines: [NSRange], in text: NSString) -> [Edit]? {
+    /// What is under them ends at `limit`, or where the last one's block does.
+    static func typedNumbers(_ lines: [NSRange], upTo limit: Int? = nil, in text: NSString) -> [Edit]? {
         guard let first = lines.first(where: { TypedNumber($0, in: text)?.isItem == false }), let opening = TypedNumber(first, in: text),
               opening.value == 1 || first == lines[0] || TypedNumbers.previous(first, to: opening, in: text) != nil else { return nil }
         let fences = BlockModel.fences(in: text)
@@ -54,11 +55,50 @@ extension BlockOps {
         }
         // What an item has under its text goes with it.
         let holder = BlockModel.isItem(text.substring(with: first)) ? nil : BlockModel.item(over: first, in: text)
-        let end = (lines + [holder].compactMap { $0 }).map { NSMaxRange(BlockModel.block(at: $0, in: text, fences: fences)) }.max() ?? start
+        let end = limit ?? (lines + [holder].compactMap { $0 }).map { NSMaxRange(BlockModel.block(at: $0, in: text, fences: fences)) }.max() ?? start
         var list = TypedNumbers(heads: heads)
         return BlockModel.blocks(in: NSRange(location: start, length: end - start), of: text) { line in
             fences.first { $0.location == line.location } ?? line
         }.flatMap { list.edits($0, in: text) }
+    }
+
+    /// Where what is pasted over `selection` starts to be lines of its own:
+    /// the line's start when it opens the words there, else the caret.
+    static func pasteStart(_ selection: NSRange, in text: NSString) -> Int {
+        let line = NoteLine(at: selection.location, in: text)
+        return line.words >= selection.location ? line.range.location : selection.location
+    }
+
+    /// What makes real items of the numbers written in the words of a paste
+    /// that went in from `start` (`pasteStart`) to the caret at `end`, and
+    /// where the caret goes. Only a count does, one number after the other
+    /// from 1, in words or items: a numbered title is a title. Of what was
+    /// there only the numbers of the list they are in change, to count on.
+    /// Nil for any other paste.
+    static func pastedNumbers(from start: Int, to end: Int, in text: NSString) -> (edit: Edit, caret: Int)? {
+        let protected = BlockModel.protectedRanges(text)
+        guard start < end, start >= protected.frontmatter.map(NSMaxRange) ?? 0 else { return nil }
+        var values: Set<Int> = [], isWritten = false
+        let lines = BlockModel.blocks(in: NSRange(location: start, length: end - start), of: text) { line in
+            protected.fences.first { $0.location == line.location } ?? line
+        }.filter { line in
+            guard line.location >= start, let number = TypedNumber(line, in: text), number.value == 1 || values.contains(number.value - 1) else { return false }
+            let read = NoteLine(line, in: text)
+            guard read.heading == nil, read.item?.kind != .task, read.item?.kind != .quote else { return false }
+            values.insert(number.value)
+            if !number.isItem, number.value > 1 { isWritten = true }
+            return true
+        }
+        let last = NSMaxRange(BlockModel.line(at: end - 1, in: text))
+        guard isWritten, let edits = typedNumbers(lines, upTo: last, in: text), let edit = merged(edits, in: text) else { return nil }
+        let caret = moved(end, by: edits), counted = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        let numbers = renumbered(around: start, in: counted).map { Edit(range: $0.range, replacement: $0.number) }
+        guard let count = merged(numbers, in: counted) else { return (edit, caret) }
+        // Both as one edit of the text as it is.
+        let written = NSRange(location: edit.range.location, length: (edit.replacement as NSString).length), all = NSUnionRange(written, count.range)
+        let both = NSMutableString(string: counted.substring(with: all))
+        both.replaceCharacters(in: NSRange(location: count.range.location - all.location, length: count.range.length), with: count.replacement)
+        return ((NSRange(location: all.location, length: all.length - written.length + edit.range.length), both as String), moved(caret, by: numbers))
     }
 }
 

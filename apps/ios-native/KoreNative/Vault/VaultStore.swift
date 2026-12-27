@@ -95,8 +95,8 @@ final class VaultStore {
     /// looks at the whole vault.
     @ObservationIgnored var onLocalChange: (@MainActor ([String]?) -> Void)?
 
-    /// What another device or app took from its path, or may have: the Mac's
-    /// open pages follow what moved and leave what is gone.
+    /// What another device or app took from its path, or may have: the open
+    /// pages follow what moved, and on the Mac leave what is gone.
     @ObservationIgnored var onTakenAway: (@MainActor ([Departure]) -> Void)?
 
     init(vault: Vault, id: String) {
@@ -634,6 +634,22 @@ final class VaultStore {
         NotificationCenter.default.post(name: .koreRetireEditor, object: path, userInfo: ["revive": true])
     }
 
+    /// Another device moved notes. The words being typed in one reach its new
+    /// path first; then its pages go on there (`fileMoves`). A page whose words
+    /// can't be written stays: it is the only place that has them.
+    func follow(_ left: [Departure]) async {
+        let vault = self.vault
+        for departure in left {
+            guard let new = departure.movedTo, Vault.present(vault.url(for: new)) else { continue }
+            moving.append(departure.path)
+            defer { moved(departure.path) }
+            NotificationCenter.default.post(name: .koreNoteMoved, object: departure)
+            guard await NoteWrites.shared.settled(vault.url(for: new)), vault.root == self.vault.root else { continue }
+            fileMoves.append((departure.path, new))
+            revision += 1
+        }
+    }
+
     /// Renames a note, and the links to it. Returns its new summary.
     /// `oldTitle` is the title it had, when a new one names the file.
     func rename(_ note: NoteSummary, to title: String, oldTitle: String? = nil) async throws -> NoteSummary {
@@ -884,15 +900,16 @@ final class VaultStore {
         let vault = self.vault
         let gone = Set(removed).union(changed)
         await Task.detached(priority: .userInitiated) { vault.index?.wrote(changed + removed) }.value
-        var asked: Int, read: [(note: NoteSummary, tags: [String])], next: [NoteSummary], touchedDays: [NoteSummary]
+        var asked: Int, read: [(note: NoteSummary, tags: [String])], next: [NoteSummary], nextDays: [NoteSummary]
         // Merged off the main thread too, and again when the list changed
         // meanwhile: the answer is older than it.
         repeat {
             asked = notesVersion
-            let listed = notes
-            (read, next, touchedDays) = await Task.detached(priority: .userInitiated) {
+            let listed = notes, listedDays = days
+            (read, next, nextDays) = await Task.detached(priority: .userInitiated) {
                 let read = changed.compactMap { row(vault, $0) }
-                return (read, listed.replacing(gone, with: read.map(\.note)), vault.days().filter { gone.contains($0.path) })
+                return (read, listed.replacing(gone, with: read.map(\.note)),
+                        listedDays.replacing(gone, with: vault.days().filter { gone.contains($0.path) }))
             }.value
         } while asked != notesVersion
         let rows = read
@@ -901,8 +918,7 @@ final class VaultStore {
         for path in gone { tags[path] = nil }
         for (note, found) in rows where !found.isEmpty { tags[note.path] = found }
         notes = next
-        // Only the days sync touched: another may have been saved here meanwhile.
-        if !touchedDays.isEmpty { days = (days + touchedDays).sorted { $0.modified > $1.modified } }
+        if nextDays != days { days = nextDays }
         noteTags = tags
         revision += 1
         if gone.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }

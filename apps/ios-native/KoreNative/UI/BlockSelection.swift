@@ -737,7 +737,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// The blocks become to-dos due on `day`, listed in Tasks.
     func remind(_ day: Date) {
         guard let view else { return }
-        let date = day.formatted(.iso8601.year().month().day())
+        let date = CivilDay(day).stored
         eachBlock { start in
             if staysAsIs(start) { return }
             let text = view.textStorage.string as NSString
@@ -943,4 +943,8 @@ extension NSTextLineFragment {
         guard let font, bounds.height < 2 * font.lineHeight else { return nil }
         return glyphOrigin.y - (font.ascender + font.descender) / 2 - bounds.height / 2
     }
+
+    /// The middle of the letters, in the fragment's coordinates: where what
+    /// follows the last word is centred. The box's own middle is above them.
+    var lettersMidY: CGFloat { typographicBounds.midY + (lettersDrop ?? 0) }
 }

@@ -43,8 +43,8 @@ Apple can compile are named in `appleOnly` in `Package.swift`. That list only
 gets shorter: split a file so its plain half compiles everywhere before you add
 one.
 
-`Linux/` holds the system modules (`CryptoKit`, `Network`, `os`, `SQLite3`,
-`libxml2`) under Apple's names, with only what the core uses.
+`Linux/` holds the system modules (`Accelerate`, `CryptoKit`, `Network`,
+`os`, `SQLite3`, `libxml2`) under Apple's names, with only what the core uses.
 
 A green run here is about the logic. Speed, the keyboard, the look, iCloud and
 a disk that ignores capitals are checked in the apps.

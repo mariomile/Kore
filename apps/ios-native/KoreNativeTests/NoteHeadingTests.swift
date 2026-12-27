@@ -25,6 +25,18 @@ final class NoteHeadingTests: XCTestCase {
         XCTAssertEqual(NoteHeading.all(in: text).map(\.name), ["Real", "Untitled heading"])
     }
 
+    func testATabOrTheSpaceOptionTypesOpensAHeadingToo() {
+        XCTAssertEqual(NoteHeading.all(in: "##\tPlan\r\n##\u{A0}Goals\n##\nwords").map(\.text), ["Plan", "Goals"])
+    }
+
+    func testALinkFindsItsHeadingByTheWordsAReaderSees() {
+        let text = "---\n# plan\n---\n```\n# Plan\n```\n## [[Linear]] ^abc12\n## Plan\n## Plan"
+        XCTAssertEqual(NoteHeading.named("plan", in: text)?.location, (text as NSString).range(of: "## Plan").location)
+        XCTAssertEqual(NoteHeading.named("linear", in: text)?.text, "Linear")
+        XCTAssertEqual(NoteHeading.named("**Plan**", in: text)?.text, "Plan")
+        XCTAssertNil(NoteHeading.named("Goals", in: text))
+    }
+
     func testTheSectionBeingReadIsTheLastHeadingAboveTheLine() {
         let headings = NoteHeading.all(in: "## A\none\n## B\ntwo\n## C\nthree")
         XCTAssertEqual(NoteHeading.reading(headings, at: 0), 0)

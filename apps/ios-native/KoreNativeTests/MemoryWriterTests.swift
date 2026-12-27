@@ -285,6 +285,11 @@ final class VaultToolsMoreTests: XCTestCase {
         XCTAssertEqual(page.text, "One two")
     }
 
+    func testAPageKeepsItsWordsBesideCodeInComments() {
+        let page = WebPages.extract("<body><!-- <script src=\"old.js\"> --><p>One</p><script>a = '<!--'</script><svg/><p>Two</p><svg><title>x</title></svg></body>", plain: false)
+        XCTAssertEqual(page.text, "One\nTwo")
+    }
+
     func testWebPagesRefuseWhatKoreRefuses() {
         XCTAssertThrowsError(try WebPages.open("file:///etc/passwd"))
         XCTAssertThrowsError(try WebPages.open("ftp://example.com"))

@@ -175,28 +175,27 @@ enum PastedResources {
 
     /// A card's text before its properties: the heading, its tag, the link.
     static func cardBody(_ kind: Kind, title: String, target: String) -> String {
-        let (heading, label) = cardTitle(kind, title)
+        let heading = heading(kind, title)
         let destination = target.replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
-        return "# \(heading)\n\n#\(kind.rawValue)\n\n\(kind == .image ? "!" : "")[\(label)](\(destination))\n"
+        return "# \(heading)\n\n#\(kind.rawValue)\n\n\(kind == .image ? "!" : "")[\(heading)](\(destination))\n"
     }
 
-    private static func cardTitle(_ kind: Kind, _ title: String) -> (heading: String, label: String) {
+    private static func heading(_ kind: Kind, _ title: String) -> String {
         let safe = LinkText.label(title)
-        let heading = safe.isEmpty ? kind.label : safe
-        return (heading, heading.replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: ""))
+        return safe.isEmpty ? kind.label : safe
     }
 
     /// The placeholder title (the host) swapped for the page's own in the
     /// heading and the link's words; a heading the user changed stays.
     static func retitled(_ text: String, from placeholder: String, to title: String?) -> String {
         guard let title, !LinkText.label(title).isEmpty else { return text }
-        let old = cardTitle(.link, placeholder), new = cardTitle(.link, title)
+        let old = heading(.link, placeholder), new = heading(.link, title)
         let (_, body) = NoteText.splitFrontmatter(text)
         let head = String(text[..<body.startIndex])
         let rest = String(body)
-        guard rest.hasPrefix("# \(old.heading)\n") else { return text }
-        var next = "# \(new.heading)\n" + rest.dropFirst("# \(old.heading)\n".count)
-        if let label = next.range(of: "[\(old.label)](") { next.replaceSubrange(label, with: "[\(new.label)](") }
+        guard rest.hasPrefix("# \(old)\n") else { return text }
+        var next = "# \(new)\n" + rest.dropFirst("# \(old)\n".count)
+        if let label = next.range(of: "[\(old)](") { next.replaceSubrange(label, with: "[\(new)](") }
         return head + next
     }
 

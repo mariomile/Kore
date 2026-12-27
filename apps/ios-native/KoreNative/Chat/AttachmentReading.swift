@@ -11,6 +11,7 @@ enum AttachmentReading {
         var text = ""
     }
 
+    /// What a PDF or a picture holds; nothing for a file that is neither.
     static func contents(of url: URL) -> Contents {
         if url.pathExtension.lowercased() == "pdf" {
             guard let pdf = PDFDocument(url: url) else { return Contents() }

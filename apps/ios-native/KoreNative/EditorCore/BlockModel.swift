@@ -43,10 +43,11 @@ enum BlockModel {
     static func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     static func isHeading(_ line: String) -> Bool { headingLevel(line) != nil }
 
-    /// 1 to 6 for a heading: that many `#`, then a space.
+    /// 1 to 6 for a heading: that many `#`, then a space, a tab or the space
+    /// that Option types.
     static func headingLevel(_ line: String) -> Int? {
         let level = line.prefix { $0 == "#" }.count
-        guard (1...6).contains(level), line.dropFirst(level).first == " " else { return nil }
+        guard (1...6).contains(level), let gap = line.dropFirst(level).first, gap.isWhitespace, !gap.isNewline else { return nil }
         return level
     }
 

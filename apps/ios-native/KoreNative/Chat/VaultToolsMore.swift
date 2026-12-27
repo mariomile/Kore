@@ -378,9 +378,8 @@ enum WebPages {
         if plain { return ("", html.trimmingCharacters(in: .whitespacesAndNewlines)) }
         func strip(_ s: String, _ pattern: String, _ with: String = " ") -> String { s.replacingOccurrences(of: pattern, with: with, options: [.regularExpression, .caseInsensitive]) }
         let title = decode(strip(MemoryText.first(#"<title[^>]*>(.*?)</title>"#, in: html, options: [.caseInsensitive, .dotMatchesLineSeparators])?[1] ?? "", #"\s+"#))
-        var s = html
-        for tag in ["script", "style", "noscript", "svg", "head", "template"] { s = strip(s, "(?s)<\(tag)\\b[^>]*>.*?</\(tag)>") }
-        s = s.replacingOccurrences(of: #"(?s)<!--.*?-->"#, with: " ", options: [.regularExpression])
+        // In one pass: whichever opens first holds the other, as in a browser.
+        var s = strip(html, #"(?s)<!--.*?-->|<(script|style|noscript|svg|head|template)\b[^>]*(?<!/)>.*?</\1>"#)
         s = strip(s, #"</(p|div|li|tr|h[1-6]|section|article|header|footer|ul|ol|table|blockquote|pre)>|<br\s*/?>"#, "\n")
         s = strip(s, #"<[^>]+>"#, "")
         s = decode(s).replacingOccurrences(of: #"[ \t\u00A0]+"#, with: " ", options: .regularExpression)

@@ -51,24 +51,17 @@ enum BlockIds {
     /// `^id` (for an id alone on its line, the line above), or the heading
     /// whose words match. Nil when the note has no such line.
     static func offset(of fragment: String, in text: String) -> Int? {
+        guard fragment.hasPrefix("^") else { return NoteHeading.named(fragment, in: text)?.location }
         let ns = text as NSString
         var lines: [NSRange] = []
         ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byLines, .substringNotRequired]) { _, range, _, _ in
             lines.append(range)
         }
-        if fragment.hasPrefix("^") {
-            let wanted = String(fragment.dropFirst()).lowercased()
-            guard let index = lines.firstIndex(where: { id(of: ns.substring(with: $0))?.lowercased() == wanted }) else { return nil }
-            let line = ns.substring(with: lines[index])
-            let alone = line.trimmingCharacters(in: .whitespaces).hasPrefix("^")
-            return alone && index > 0 ? lines[index - 1].location : lines[index].location
-        }
-        let wanted = fragment.lowercased()
-        return lines.first { range in
-            let line = ns.substring(with: range)
-            guard let words = line.range(of: #"^#{1,6} +"#, options: .regularExpression) else { return false }
-            return line[words.upperBound...].trimmingCharacters(in: .whitespaces).lowercased() == wanted
-        }?.location
+        let wanted = String(fragment.dropFirst()).lowercased()
+        guard let index = lines.firstIndex(where: { id(of: ns.substring(with: $0))?.lowercased() == wanted }) else { return nil }
+        let line = ns.substring(with: lines[index])
+        let alone = line.trimmingCharacters(in: .whitespaces).hasPrefix("^")
+        return alone && index > 0 ? lines[index - 1].location : lines[index].location
     }
 
     /// The edit that gives `line` (no newline) an id when it has none, and

@@ -131,7 +131,7 @@ final class LivePageFlowTests: XCTestCase {
         launch()
         open("People to get back to")
         XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: Self.opening))
-        for (format, tag) in [("PDF", "pdf"), ("Image", "image"), ("PDF", "pdf-2"), ("Image", "image-2"), ("Web page", "web")] {
+        for (format, tag) in [("PDF", "pdf"), ("Image", "image"), ("Web page", "web")] {
             app.buttons["Page actions"].firstMatch.tap()
             let share = app.buttons["Share"].firstMatch
             XCTAssertTrue(share.waitForExistence(timeout: 10), "a page that stands can be sent")
@@ -145,12 +145,7 @@ final class LivePageFlowTests: XCTestCase {
             // The words of a failure leave after some seconds, so both are looked for at once.
             let failure = app.staticTexts["Couldn’t share the page"].firstMatch, began = Date()
             while !sheet.exists, !failure.exists, Date().timeIntervalSince(began) < 100 { p(0.2) }
-            // [DEBUG-share] "failed" in the line is what the run's log keeps.
-            let isRefused = failure.exists, waited = Int(Date().timeIntervalSince(began))
-            p(0.5)
-            let told = (try? String(contentsOfFile: vault + "/.share-debug.txt", encoding: .utf8)) ?? "nothing told"
-            print("[DEBUG-share] failed=\(isRefused) \(tag) after \(waited) s: \(told)")
-            XCTAssertFalse(isRefused, "the \(tag) was not made: Kore said so after \(Int(Date().timeIntervalSince(began))) s")
+            XCTAssertFalse(failure.exists, "the \(tag) was not made: Kore said so after \(Int(Date().timeIntervalSince(began))) s")
             XCTAssertTrue(sheet.exists, "the system's share sheet opens on the \(tag)")
             let copy = app.descendants(matching: .any)["Copy"].firstMatch
             XCTAssertTrue(copy.waitForExistence(timeout: 60), "with what the file can be sent to: a simulator's first sheet stands empty for a while")

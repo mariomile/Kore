@@ -159,9 +159,7 @@ import Observation
         for _ in 0..<3 {
             guard let host else { break }
             let snapshot = try await host.snapshot(title: manifest.name, line: LivePageFormat.line(at: Date()), light: light, dark: dark)
-            WebPagePicture.step("snapshot") // [DEBUG-share]
             let data = try await snapshot.file(format)
-            WebPagePicture.step("file")
             if await !host.mayHoldPrivate() {
                 let name = format.fileName(of: manifest.name)
                 return try await Task.detached(priority: .userInitiated) { try SentFile.write(data, named: name) }.value

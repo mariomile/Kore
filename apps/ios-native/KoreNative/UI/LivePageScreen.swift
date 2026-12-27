@@ -139,17 +139,12 @@ struct LivePageScreen: View {
         isMaking = true
         Task {
             defer { isMaking = false }
-            // [DEBUG-share]
-            (WebPagePicture.steps, WebPagePicture.began) = ([], Date())
-            var cause = "none"
-            defer { try? "\(cause); \(WebPagePicture.steps.joined(separator: ", "))".write(to: store.vault.root.appending(path: ".share-debug.txt"), atomically: true, encoding: .utf8) }
             do {
                 let file = try await seat.file(format, light: .phone(isDark: false, typeSize: typeSize, top: 0), dark: .phone(isDark: true, typeSize: typeSize, top: 0))
                 // Left meanwhile: a sheet over another screen is about nothing on it.
                 guard seat.isSeen else { SentFile.remove(file); return }
                 NoteShare.show([file]) { wasSent in if !wasSent { SentFile.remove(file) } }
             } catch {
-                cause = "\(error)"
                 guard seat.isSeen else { return }
                 Haptics.notify(.warning)
                 news = LivePageNews(words: "Couldn’t share the page", icon: "AlertTriangle", action: ("Try again", { send(format) }))

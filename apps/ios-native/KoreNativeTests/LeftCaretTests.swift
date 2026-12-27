@@ -50,8 +50,11 @@ final class LeftCaretTests: XCTestCase {
                     NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared)
                     NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: UIApplication.shared)
                 }
+                // Styled to its end, and the ask that came with the caret answered.
+                h.fill()
                 h.view.setContentOffset(CGPoint(x: 0, y: 900), animated: false)
                 h.view.layoutIfNeeded()
+                XCTAssertGreaterThan(h.view.contentOffset.y, 800, "\(name): the page is away from the caret")
                 h.view.styledAway = true
                 h.view.scrollRectToVisible(h.view.caretRect(for: h.view.selectedTextRange!.end), animated: false)
                 XCTAssertGreaterThan(h.view.contentOffset.y, 800, "\(name): styling alone moves nothing")

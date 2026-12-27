@@ -63,11 +63,4 @@ enum TagMembership {
         guard let first = text.firstIndex(where: { !Unit.isWhite(Int($0)) }), let last = text.lastIndex(where: { !Unit.isWhite(Int($0)) }) else { return [] }
         return text[first...last]
     }
-
-    /// A note's member tags, folded: frontmatter first, then membership lines.
-    static func memberTags(frontmatter: [String], body: String) -> [String] {
-        var keys: [String] = []
-        for tag in frontmatter.map(fold) + lineTags(body) where !tag.isEmpty && !keys.contains(tag) { keys.append(tag) }
-        return keys
-    }
 }

@@ -28,7 +28,6 @@ enum Granola {
     struct TranscriptLine: Decodable {
         let speaker: Speaker?
         let text: String
-        let start_time: String?
     }
 
     struct CalendarEvent: Decodable { let scheduled_start_time: String? }
@@ -172,7 +171,7 @@ enum Granola {
             fields: ["title": title, "date": date ?? "", "time": time?.replacingOccurrences(of: ":", with: ".") ?? "",
                      "month": date.map { String($0.prefix(7)) } ?? "", "year": date.map { String($0.prefix(4)) } ?? "",
                      "folder": folderNames(note).first ?? ""],
-            source: source, merge: { _ in nil }, adopts: nil, day: nil, title: title)
+            source: source, day: nil, title: title)
         if let alias = documentID(note) { out.aliases = [alias] }
         if let date { out.day = (date, time) }
         return out

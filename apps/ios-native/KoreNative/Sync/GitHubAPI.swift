@@ -141,8 +141,6 @@ enum GitHubCredential: Codable, Equatable, Sendable {
             try c.encodeIfPresent(clientId, forKey: .clientId)
         }
     }
-
-    var isApp: Bool { if case .app = self { true } else { false } }
 }
 
 /// Signing in and keeping the token fresh. A GitHub App refresh token works

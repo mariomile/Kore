@@ -62,8 +62,6 @@ enum MotionDemo {
         session.go(.today)
         await pause(0.6)
 
-        if ProcessInfo.processInfo.arguments.contains("-KorePaneCheck") { return }
-
         // The sidebar's nav row: the selected disc glides button to button.
         for route in [MacRoute.allNotes, .tasks, .chat, .graph, .today] {
             session.go(route)
@@ -155,7 +153,6 @@ private final class FrameRecorder: @unchecked Sendable {
     private var shots: [(URL, Double)] = []
     private var running = true
     private let lock = NSLock()
-    private var thread: Thread?
 
     init(window: Int) { self.window = window }
 
@@ -178,7 +175,6 @@ private final class FrameRecorder: @unchecked Sendable {
         }
         thread.qualityOfService = .utility
         thread.start()
-        self.thread = thread
     }
 
     /// Stops, writes the movie, returns its frame count.

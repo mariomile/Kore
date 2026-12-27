@@ -508,15 +508,11 @@ extension NoteProperties {
     }()
 }
 
-/// A property's value as Kore shows it: tags as tag chips, a select in its
-/// colour, a [[link]] as a link, a date in words, a yes/no as a box.
+/// A property's value as Kore shows it when it is not edited in place: a
+/// [[link]] as a link, a date in words, a yes/no as a box.
 struct PropertyDisplay: View {
     let value: FrontmatterValue
-    let field: SchemaProperty?
-    let key: String
     @Environment(MacSession.self) private var session
-
-    static func label(_ key: String) -> String { key.prefix(1).uppercased() + key.dropFirst() }
 
     var body: some View {
         switch value {
@@ -526,20 +522,10 @@ struct PropertyDisplay: View {
                 if on { Circle().fill(MacTokens.accentFill); KoreIcon(name: "Check", size: 10).foregroundStyle(MacTokens.textOnAccent) }
             }
             .frame(width: 14, height: 14)
-        case .list(let items) where key == "tags":
-            chips(items.map { "#" + $0 })
         case .list(let items):
-            if field.map({ ["select", "multiselect", "status"].contains($0.type) }) == true {
-                ChipFlow(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:]) } }
-            } else {
-                Text(items.joined(separator: ", ")).foregroundStyle(MacTokens.text).lineLimit(2)
-            }
-        case .string(let text) where key == "tags":
-            chips(text.split(separator: ",").map { "#" + $0.trimmingCharacters(in: .whitespaces) })
+            Text(items.joined(separator: ", ")).foregroundStyle(MacTokens.text).lineLimit(2)
         case .string(let text):
-            if let field, ["select", "status"].contains(field.type), !text.isEmpty {
-                OptionBadge(option: text, colors: field.colors)
-            } else if text.hasPrefix("[["), text.hasSuffix("]]") {
+            if text.hasPrefix("[["), text.hasSuffix("]]") {
                 let target = String(text.dropFirst(2).dropLast(2)).components(separatedBy: "|")
                 Button { session.openLink(target[0]) } label: {
                     Text(target.last ?? target[0]).foregroundStyle(MacTokens.accent).lineLimit(1)
@@ -552,16 +538,6 @@ struct PropertyDisplay: View {
             }
         case .number:
             Text(value.text).foregroundStyle(MacTokens.text).monospacedDigit()
-        }
-    }
-
-    private func chips(_ tags: [String]) -> some View {
-        ChipFlow(spacing: MacTokens.space1) {
-            ForEach(tags, id: \.self) { tag in
-                Text(tag).font(MacTokens.control).foregroundStyle(MacTokens.accentSoftText)
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.tagFill))
-            }
         }
     }
 

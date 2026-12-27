@@ -23,25 +23,8 @@ enum NoteShare {
     /// The share sheet over whatever is on screen; `closed` once it is gone,
     /// true when something was done with them.
     @MainActor static func show(_ items: [Any], closed: ((Bool) -> Void)? = nil) {
-        show(items, waitingUntil: Date(timeIntervalSinceNow: 2), closed: closed)
-    }
-
-    @MainActor private static func show(_ items: [Any], waitingUntil end: Date, closed: ((Bool) -> Void)?) {
         var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
-        var isMoving = false
-        while let next = top?.presentedViewController {
-            isMoving = isMoving || next.isBeingDismissed || next.transitionCoordinator != nil
-            top = next
-        }
-        // A file that took a moment to make can be ready while the menu it was
-        // picked from still closes: a sheet put over that goes away with it.
-        if isMoving, Date() < end {
-            Task {
-                try? await Task.sleep(for: .milliseconds(20))
-                show(items, waitingUntil: end, closed: closed)
-            }
-            return
-        }
+        while let next = top?.presentedViewController { top = next }
         guard let top else { closed?(false); return }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let closed { sheet.completionWithItemsHandler = { activity, wasDone, _, _ in

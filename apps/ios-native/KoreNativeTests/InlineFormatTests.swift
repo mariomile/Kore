@@ -12,7 +12,7 @@ final class InlineFormatTests: XCTestCase {
         let close = (marked as NSString).range(of: "]")
         let text = marked.replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "") as NSString
         let selection = NSRange(location: open.location, length: close.location - open.location - 1)
-        guard let edit = kind.toggle(in: text, selection: selection) else { return marked }
+        let edit = kind.toggle(in: text, selection: selection)
         let out = text.replacingCharacters(in: edit.range, with: edit.text) as NSString
         let end = NSMaxRange(edit.selection)
         return out.substring(to: edit.selection.location) + "[" + out.substring(with: edit.selection) + "]" + out.substring(from: end)

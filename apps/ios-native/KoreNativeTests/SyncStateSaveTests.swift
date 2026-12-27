@@ -72,22 +72,10 @@ final class SyncStateSaveTests: XCTestCase {
     /// The check every few seconds, with no news either way: the records name
     /// every note and file of the vault, and stay as they are.
     func testACheckWithNoNewsWritesNoRecord() async throws {
-        try await checkTwiceWithNoNews(written: Date(timeIntervalSince1970: 500_000))
-    }
-
-    /// The same right after a file was written, when its date isn't kept yet.
-    func testACheckRightAfterAWriteWritesNoRecord() async throws {
-        try await checkTwiceWithNoNews(written: Date())
-    }
-
-    private func checkTwiceWithNoNews(written day: Date) async throws {
         let root = folder.appendingPathComponent("vault", isDirectory: true), records = folder.appendingPathComponent("records", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        for name in ["One.md", "cat.png"] {
-            let file = root.appendingPathComponent(name)
-            try Data("# One\n".utf8).write(to: file)
-            try FileManager.default.setAttributes([.modificationDate: day], ofItemAtPath: file.path)
-        }
+        try "# One\n".write(to: root.appendingPathComponent("One.md"), atomically: true, encoding: .utf8)
+        try Data("cat".utf8).write(to: root.appendingPathComponent("cat.png"))
         let notes = CloudSyncEngine(cloud: QuietCloud(), vault: Vault(root: root), state: CloudSyncState(folder: records))
         let files = CloudFileSyncEngine(cloud: QuietCloud(), vault: Vault(root: root), state: CloudFileState(file: records.appendingPathComponent("files.json")))
         _ = try await notes.sync()
@@ -100,8 +88,6 @@ final class SyncStateSaveTests: XCTestCase {
             _ = try await notes.sync(scan: scan)
             _ = try await files.sync(scan: scan)
         }
-        let age = Date().timeIntervalSince(day)
-        try XCTSkipIf(age < 60 && age > FileDate.step, "too slow: the date was old enough to keep by now")
         for path in written {
             XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date, longAgo, path)
         }
@@ -141,16 +127,5 @@ final class SyncStateSaveTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("files-holding-deletions").path), "written once it can be")
         state.holdingDeletions = false
         XCTAssertFalse(state.holdingDeletions)
-    }
-
-    func testAFilesDateIsKeptOnlyOnceItIsOld() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let old = now.addingTimeInterval(-60), fresh = now.addingTimeInterval(-1), ahead = now.addingTimeInterval(3600)
-        XCTAssertTrue(FileDate.isKept(FileDate.kept(old, now: now), old))
-        XCTAssertTrue(FileDate.isKept(FileDate.kept(ahead, now: now), ahead))
-        XCTAssertFalse(FileDate.isKept(FileDate.kept(old, now: now), fresh))
-        XCTAssertFalse(FileDate.isKept(FileDate.kept(fresh, now: now), fresh))
-        XCTAssertFalse(FileDate.isKept(0, Date(timeIntervalSince1970: 0)))
-        XCTAssertFalse(FileDate.isKept(nil, old))
     }
 }

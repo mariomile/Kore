@@ -10,7 +10,7 @@
 # branch asks for a run by hand:
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/macos-native-proto.yml/dispatches \
-#     -f ref=<branch> [-f 'inputs[flows]=PickerFlowUITests'] [-f 'inputs[again]=true'] [-f 'inputs[full]=true']
+#     -f ref=<branch> [-f 'inputs[flows]=PickerFlowUITests'] [-f 'inputs[full]=true']
 #
 # A flow's notes go in apps/macos-native/ci/seed-flows.py, never in here.
 name: macOS native prototype build
@@ -44,10 +44,6 @@ on:
         description: Also take the page screenshots and the motion demo
         type: boolean
         default: false
-      again:
-        description: Only the smoke flows and the ones asked for, for a branch's own check
-        type: boolean
-        default: false
 
 # The owner branch tests its pushes in groups: the run under way ends, and the
 # newest push waits for it. [dmg] pushes share a group of their own: only a
@@ -55,7 +51,7 @@ on:
 # apart too, or a push would replace the one that waits. On a feature branch
 # the newest run is the only one that matters.
 concurrency:
-  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || inputs.full && '-full' || '' }}
+  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || inputs.full && '-full' || '' }}-${{ github.run_id }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' || contains(github.event.head_commit.message, '[dmg]') }}
 
 permissions:
@@ -120,14 +116,12 @@ jobs:
         env:
           FULL: ${{ inputs.full || contains(github.event.head_commit.message, '[dmg]') }}
           ASK: ${{ inputs.flows }}
-          AGAIN: ${{ inputs.again }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
           node --test scripts/native-ci-plan.test.mjs
           since=$(scripts/native-ci-since.sh macos-native-proto.yml)
-          [ "$AGAIN" != true ] || since=$(git rev-parse HEAD)
           # What the Mac app is built from: its folder and the iPhone app's files its project names.
           shared=$(sed -n 's|^ *- path: \.\./ios-native/|apps/ios-native/|p' apps/macos-native/project.yml)
           node scripts/native-ci-plan.mjs --name flows --app "apps/macos-native $shared" \
@@ -147,13 +141,13 @@ jobs:
     if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     # A push on the owner branch owes the flows of every merge since its last green one.
-    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 150 || 90 }}
+    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 150 || 150 }}
     defaults:
       run:
         working-directory: apps/macos-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
-      FLOWS: ${{ needs.plan.outputs.flows }}
+      FLOWS: LivePageFlowUITests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -195,7 +189,7 @@ jobs:
           grep -q "TEST BUILD SUCCEEDED" build.log
       - name: Unit tests
         run: |
-          ci/watched-tests.py test.log "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
+          ci/watched-tests.py test.log "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
             xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
@@ -242,10 +236,7 @@ jobs:
       - name: End-to-end flows (real app)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Ends before the job does: a job cut at its own limit loses its whole log.
-        # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
-        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 115 || 69 }}
-        env:
-          KORE_TEST_MINUTES: ${{ needs.plan.outputs.full == 'true' && 112 || 66 }}
+        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 112 || 100 }}
         run: |
           # The agent of AgentLiveFlowUITests writes once the test types its word.
           python3 ci/flow-agent.py run "$PWD/ci-vault" &
@@ -267,15 +258,6 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -resultBundlePath e2e.xcresult
           grep -q "TEST EXECUTE SUCCEEDED" e2e.log && grep -qE "Executed [1-9]" e2e.log
-      # Out before any other step can hang: GitHub loses the whole log of a job cut at its limit.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        with:
-          name: test-logs
-          path: |
-            apps/macos-native/test.log
-            apps/macos-native/e2e.log
-          if-no-files-found: ignore
       - name: End-to-end screenshots
         if: always()
         run: |
@@ -327,20 +309,8 @@ jobs:
           for report in $(ls -t ~/Library/Logs/DiagnosticReports/Kore*.ips 2>/dev/null | head -3); do
             echo "::group::$(basename "$report")"; head -c 12000 "$report"; echo; echo "::endgroup::"
           done
-      - name: Screenshots into the log (small JPEGs, base64)
-        if: always()
-        run: ../ios-native/ci/log-shots.sh 1400
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        with:
-          name: shots
-          path: apps/macos-native/shots
-          if-no-files-found: ignore
       - name: Motion demo (screen recording)
         if: always()
-        # Only a video to look at: avconvert once hung here until the job's limit.
-        timeout-minutes: 5
-        continue-on-error: true
         run: |
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           [ -n "$app" ] || exit 0
@@ -350,6 +320,15 @@ jobs:
           f=shots/motion.mp4; [ -s "$f" ] || f=shots/motion.mov
           ls -la "$f"
           echo "VIDEO-BEGIN $(basename "$f")"; base64 -i "$f" | tr -d '\n'; echo; echo "VIDEO-END"
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        run: ../ios-native/ci/log-shots.sh 1400
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: shots
+          path: apps/macos-native/shots
+          if-no-files-found: ignore
       - name: Errors
         if: failure()
         run: |

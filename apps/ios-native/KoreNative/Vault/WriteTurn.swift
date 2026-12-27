@@ -176,14 +176,13 @@ extension Vault {
         case .taken, .refused: throw CocoaError(.fileWriteNoPermission)
         }
         let old = desk.node
-        if (try? isStill(desk.file)) == true, desk.empty(of: old) { return }
+        if (try? isStill(desk.file)) == true, desk.node == old { return }
         // The newest text goes back, also one written as they traded again.
         for _ in 0..<rounds {
             let theirs = try? Data(contentsOf: desk.file)
             switch desk.trade() {
             case .done:
-                let mine = desk.node
-                guard let theirs, let next = try? Data(contentsOf: desk.file), next != here || !desk.empty(of: mine) else { throw WrittenMeanwhile() }
+                guard let theirs, let next = try? Data(contentsOf: desk.file), next != here else { throw WrittenMeanwhile() }
                 here = theirs
             case .gone:
                 // Their text takes the empty place, never a new file's.
@@ -193,7 +192,7 @@ extension Vault {
             }
         }
         // Theirs is never the one to go: this write is decided again.
-        desk.giveBack()
+        _ = renamed(desk.file, to: target)
         throw WrittenMeanwhile()
     }
 
@@ -205,22 +204,18 @@ extension Vault {
     /// rename, which iCloud follows.
     static func move(_ one: URL, _ other: URL, _ way: Way) -> Moved {
         guard !other.path.contains("/Mobile Documents/") else { return .notHere }
-        if systemMove(one.path, to: other.path, way) == 0 { return .done }
+        #if canImport(Darwin)
+        let result = renamex_np(one.path, other.path, UInt32(way == .trade ? RENAME_SWAP : RENAME_EXCL))
+        #else
+        let result = renameat2(AT_FDCWD, one.path, AT_FDCWD, other.path, way == .trade ? 2 : 1)
+        #endif
+        if result == 0 { return .done }
         return switch errno {
         case ENOENT: .gone
         case EEXIST: .taken
         case ENOTSUP, EINVAL, ENOSYS: canMove(other, way) ? .again : .notHere
         default: .refused
         }
-    }
-
-    /// The system's own call. `folder` is an open one that `one` is a name in.
-    static func systemMove(_ one: String, in folder: Int32 = AT_FDCWD, to other: String, _ way: Way) -> Int32 {
-        #if canImport(Darwin)
-        return renameatx_np(folder, one, AT_FDCWD, other, UInt32(way == .trade ? RENAME_SWAP : RENAME_EXCL))
-        #else
-        return renameat2(folder, one, AT_FDCWD, other, way == .trade ? 2 : 1)
-        #endif
     }
 
     /// Whether the disk says it can: then a refusal was of the moment, never a

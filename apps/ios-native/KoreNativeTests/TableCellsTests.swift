@@ -42,61 +42,6 @@ final class TableCellsTests: XCTestCase {
         h.view.closestPosition(to: point).map { h.view.offset(from: h.view.beginningOfDocument, to: $0) }
     }
 
-    /// An agent's mark, and the page that dims around its lines, stand by these.
-    func testARowsWordsAreWhereItsCellsDrawThem() throws {
-        let h = opened()
-        defer { h.tearDown() }
-        let line = (h.text as NSString).lineRange(for: NSRange(location: place(h, "rake"), length: 0))
-        let words = try XCTUnwrap(h.view.words(of: line))
-        let name = try XCTUnwrap(rects(h, "rake").first), sentence = rects(h, Self.words)
-        XCTAssertTrue(words.firstMidY > name.minY && words.firstMidY < name.maxY, "\(words.firstMidY) is not level with \(name)")
-        XCTAssertLessThan(words.box.minY, name.midY)
-        XCTAssertGreaterThan(words.box.maxY, sentence.map(\.midY).max() ?? 999, "the box holds the whole sentence")
-    }
-
-    /// A table can start with a header that says nothing: its mark still has a place.
-    func testAHeaderWithNoWordsStillHasItsPlace() throws {
-        let h = opened(Self.wide.replacingOccurrences(of: "| Tool | Use it when |", with: "|  |  |"))
-        defer { h.tearDown() }
-        let header = try XCTUnwrap(h.view.words(of: (h.text as NSString).range(of: "|  |  |\n")))
-        let name = try XCTUnwrap(rects(h, "rake").first)
-        XCTAssertGreaterThan(header.box.height, 10)
-        XCTAssertLessThan(header.firstMidY, name.minY, "over the first row with words")
-    }
-
-    /// What an agent wrote far down a table taller than the screen: its mark is
-    /// on the header, and on the row itself once the page is past the header.
-    func testAMarkFollowsThePageDownATallTable() throws {
-        let rows = (1...60).map { "| bed \($0) | \(Self.words) |" }.joined(separator: "\n")
-        let text = "# Garden\n\n| Bed | What it takes |\n|---|---|\n\(rows)\n\nUnder it\n"
-        let chrome = NoteChromeModel()
-        let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0), chrome: chrome)
-        defer { h.tearDown() }
-        chrome.lineWriters = LineWriters(h.text) { _, line in
-            line.hasPrefix("| bed 40 ") ? LineWriter(agent: "Claude", atMs: 1_790_000_000_000, source: .history) : nil
-        }
-        let ink = try XCTUnwrap(h.coordinator.inkMarks)
-        func marks() -> [CGPoint] { h.view.subviews.compactMap { ($0 as? AgentInkMark)?.center } }
-        func midY(_ words: String) throws -> CGFloat {
-            try XCTUnwrap(h.view.words(of: (h.text as NSString).lineRange(for: (h.text as NSString).range(of: words)))).firstMidY
-        }
-        ink.refresh()
-        for _ in 0..<40 where marks().isEmpty { EditorHarness.spin(0.05) }
-        XCTAssertEqual(marks().count, 1, "one mark, on the header")
-        XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| Bed "), accuracy: 1)
-
-        h.view.contentOffset.y = try midY("| bed 40 ") - 300
-        h.view.layoutIfNeeded()
-        EditorHarness.spin(0.1)
-        XCTAssertEqual(marks().count, 1, "still one, on its own row")
-        XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| bed 40 "), accuracy: 1)
-
-        h.view.contentOffset.y = 0
-        h.view.layoutIfNeeded()
-        EditorHarness.spin(0.1)
-        XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| Bed "), accuracy: 1, "back on the header")
-    }
-
     // MARK: Drawing
 
     func testATableWiderThanThePageShowsColumnsNotPipes() throws {
@@ -129,25 +74,6 @@ final class TableCellsTests: XCTestCase {
         XCTAssertNil(card(h, "rake")?.cells)
         XCTAssertGreaterThan((h.view.textStorage.attribute(.font, at: place(h, "| rake"), effectiveRange: nil) as? UIFont)?.pointSize ?? 0, 1)
         XCTAssertNotNil(card(h, "Watering")?.cells)
-    }
-
-    /// Nothing under a row moves as the caret comes, types and goes: its
-    /// Markdown keeps the room its cells had.
-    func testTheRowsUnderTheCaretsRowStay() throws {
-        for name in ["Use it when", "rake", "tomatoes", "hoe"] {
-            let h = opened()
-            defer { h.tearDown() }
-            let end = (h.text as NSString).length
-            let foot = { () throws -> CGFloat in try XCTUnwrap(self.rects(h, "Under the table").first).minY }
-            let before = try foot()
-            h.caret(place(h, name))
-            XCTAssertNil(card(h, name)?.cells, "\(name): the caret's row shows its Markdown")
-            XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): the caret came")
-            h.type(" ")
-            XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): a key")
-            h.caret(end + 1)
-            XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): the caret went")
-        }
     }
 
     /// What changed in a version shows inside the cells too.

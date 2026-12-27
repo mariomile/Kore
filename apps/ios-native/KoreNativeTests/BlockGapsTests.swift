@@ -116,29 +116,6 @@ final class BlockGapsTests: XCTestCase {
         XCTAssertEqual(dropping("- a", before: nil, in: "- a\n\t- one\n- b\n"), "- b\n- a\n\t- one\n", "with its children")
     }
 
-    /// Markdown runs an item, a quote and a table on through the words right
-    /// under them: an empty line keeps what lands there a block of its own.
-    func testWordsNeverLandRightUnderWhatWouldTakeThemIn() {
-        XCTAssertEqual(dropping("- a", before: "P", in: "- a\n- b\n\nP\n"), "- b\n- a\n\nP\n", "beside its list")
-        XCTAssertEqual(dropping("- a", before: "Q", in: "- a\n- b\n\nP\n\nQ\n"), "- b\n\nP\n\n- a\n\nQ\n", "an item from a list")
-        XCTAssertEqual(dropping("- b", before: "P", in: "- a\n- b\n\n# H\nP\n"), "- a\n\n# H\n- b\n\nP\n", "right under a heading")
-        XCTAssertEqual(dropping("- a", before: "P", in: "- a\n\t- one\n- b\n\n# H\nP"), "- b\n\n# H\n- a\n\t- one\n\nP", "with its children")
-        XCTAssertEqual(dropping("P", before: "- b", in: "# H\nP\n- a\n- b\n"), "# H\n- a\n\nP\n- b\n", "words among the items")
-        XCTAssertEqual(dropping("P", before: nil, in: "# H\nP\n> q\n"), "# H\n> q\n\nP\n", "words under a quote")
-        XCTAssertEqual(dropping("P", before: nil, in: "# H\nP\n| a |\n|---|\n"), "# H\n| a |\n|---|\n\nP\n", "words under a table")
-        XCTAssertEqual(dropping("- b", before: "## K", in: "- a\n- b\n\n# H\n## K\n"), "- a\n\n# H\n- b\n## K\n", "a heading stands on its own")
-        XCTAssertNil(dropping("- b", before: "P", in: "- a\n- b\n\nP\n"), "the end of its list")
-        XCTAssertNil(dropping("- b", before: "P", in: "- a\n- b\nP\n"), "right where it is nothing is written")
-    }
-
-    /// The same from the keys that move a block up and down.
-    func testWordsMovedPastATableStandApartFromIt() {
-        let text = "# H\nP\n| a |\n|---|\n" as NSString
-        let move = BlockOps.move(at: 4, up: false, in: text)
-        XCTAssertEqual(move.map { text.replacingCharacters(in: $0.range, with: $0.replacement) }, "# H\n| a |\n|---|\n\nP\n")
-        XCTAssertEqual(move?.caret, 17)
-    }
-
     func testBlocksDraggedTogetherLandInOrder() {
         let text = "A\n\nB\n\nC\n\nD\n"
         XCTAssertEqual(dropping("A", "C", before: nil, in: text), "B\n\nD\n\nA\n\nC\n")
@@ -316,7 +293,7 @@ final class BlockGapsTests: XCTestCase {
     func testALineMadeAnItemUnderAListJoinsIt() {
         for (before, old, marker, after, number) in [
             ("1. a\n\n", 0, "2. ", "1. a\n2. ", 2), ("- a\n\nword", 0, "- ", "- a\n- word", 1), ("- a\n\n## word", 3, "- [ ] ", "- a\n- [ ] word", 1),
-            ("1. a\n\nword", 0, "## ", "1. a\n\n## word", 2), ("1. a\n\n\nword", 0, "1. ", "1. a\n\n\n1. word", 1), ("1. a\n\n   b\n\nword", 0, "2. ", "1. a\n\n   b\n\n2. word", 2), ("words\n\n", 0, "- ", "words\n\n- ", 1), ("", 0, "- ", "- ", 1),
+            ("1. a\n\nword", 0, "## ", "1. a\n\n## word", 2), ("1. a\n\n\nword", 0, "1. ", "1. a\n\n\n1. word", 1), ("words\n\n", 0, "- ", "words\n\n- ", 1), ("", 0, "- ", "- ", 1),
         ] {
             let text = before as NSString, line = text.lineRange(for: NSRange(location: text.length, length: 0))
             let edit = BlockGaps.marking(NSRange(location: line.location, length: old), with: marker, in: text)

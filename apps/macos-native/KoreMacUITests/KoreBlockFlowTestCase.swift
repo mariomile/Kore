@@ -43,38 +43,4 @@ class KoreBlockFlowTestCase: KoreFlowTestCase {
         XCTAssertTrue(onBlock, "the block handle shows on \(words)")
         return grip
     }
-
-    /// The note's editor, once it holds `words`.
-    func editor(_ app: XCUIApplication, holding words: String) -> XCUIElement {
-        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", words)).firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: 20), "the note with \(words) opens")
-        return editor
-    }
-
-    /// Inside the first word of the line holding `words`: just right of its handle.
-    func start(of words: String, _ app: XCUIApplication, in editor: XCUIElement) -> XCUICoordinate {
-        grip(app, on: words, in: editor).coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 24, dy: 0))
-    }
-
-    /// The block's menu, Turn into, `kind`. Where macOS 27 keeps the open
-    /// menu out of the app's elements it is typed through, as in `pick`.
-    func turn(_ app: XCUIApplication, _ words: String, in editor: XCUIElement, into kind: String, shot name: String) {
-        grip(app, on: words, in: editor).click()
-        let turn = app.menuItems["Turn into"].firstMatch
-        let item = turn.menuItems[kind].firstMatch
-        let listed = turn.waitForExistence(timeout: 4)
-        if listed {
-            turn.hover()
-            XCTAssertTrue(item.waitForExistence(timeout: 5), "Turn into offers \(kind)")
-        } else {
-            app.typeText("turn")
-            app.typeKey(.rightArrow, modifierFlags: [])
-            app.typeText(kind.lowercased())
-        }
-        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screen.name = name
-        screen.lifetime = .keepAlways
-        add(screen)
-        if listed { item.click() } else { app.typeKey(.return, modifierFlags: []) }
-    }
 }

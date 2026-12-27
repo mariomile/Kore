@@ -100,6 +100,14 @@ enum AIWrites {
         return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
     }
 
+    /// A tool wrote the file: the screens showing it reload. Activity lists
+    /// the notes, and a live page is none.
+    @MainActor static func landed(_ path: String) {
+        guard !LivePageDocument.isWeb(path) else { return Vault.filesChanged([path]) }
+        record(path)
+        noteChanged(path)
+    }
+
     static func record(_ path: String) {
         var list = entries.filter { $0.path != path }
         list.insert(Entry(path: path, date: .now), at: 0)

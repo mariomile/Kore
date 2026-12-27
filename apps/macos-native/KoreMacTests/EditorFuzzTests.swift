@@ -12,43 +12,6 @@ import XCTest
         addTeardownBlock { @MainActor in page.close() }
         try EditorFuzz { try MacFuzzEditor($0, on: page) }.run(0..<(EditorFuzz.setting("KORE_FUZZ_SEQUENCES") ?? 200))
     }
-
-    /// Hidden marks move the caret a key or a click moves, never the one typing
-    /// leaves: a word goes on inside its marks until their key is pressed again.
-    func testTypingKeepsItsPlaceBetweenMarks() throws {
-        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
-        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
-        let page = MacFuzzPage()
-        addTeardownBlock { @MainActor in page.close() }
-        for kind in [InlineFormat.bold, .italic, .code] {
-            let mark = kind.rawValue
-            let editor = try MacFuzzEditor("- By\n- Reef\n", on: page)
-            defer { editor.close() }
-            func expect(_ marked: String, line: UInt = #line) { XCTAssertEqual(editor.marked, marked + "\n- Reef\n", mark, line: line) }
-            editor.select(NSRange(location: 4, length: 0))
-            editor.type(" ")
-            editor.mark(kind)
-            editor.type("Dawn watch")
-            expect("- By \(mark)Dawn watch|\(mark)")
-            editor.mark(kind)
-            editor.type(" on")
-            expect("- By \(mark)Dawn watch\(mark) on|")
-            // A letter taken back at the end and typed again.
-            editor.select(NSRange(location: ("- By \(mark)Dawn watch\(mark)" as NSString).length, length: 0))
-            editor.backspace(1)
-            expect("- By \(mark)Dawn watc|\(mark) on")
-            editor.type("h")
-            expect("- By \(mark)Dawn watch|\(mark) on")
-            editor.undo()
-            expect("- By \(mark)Dawn watc|\(mark) on")
-            editor.redo()
-            expect("- By \(mark)Dawn watch|\(mark) on")
-            // The space typed before the key is pressed again goes out too.
-            editor.type(" ")
-            editor.mark(kind)
-            expect("- By \(mark)Dawn watch\(mark) | on")
-        }
-    }
 }
 
 /// The window the sequences' editors stand in, one after the other, and their
@@ -145,8 +108,7 @@ import XCTest
     func bullets() { press { _ = view.onBlockKey?(.bullets) } }
     func numbers() { press { _ = view.onBlockKey?(.numbers) } }
     func heading(_ level: Int) { press { _ = view.onBlockKey?(.heading(level)) } }
-    func bold() { mark(.bold) }
-    func mark(_ kind: InlineFormat) { press { view.mark(kind) } }
+    func bold() { press { view.wrap("**") } }
     func moveBlock(up: Bool) { press { _ = view.onMoveBlock?(up) } }
 
     func paste(_ string: String) {

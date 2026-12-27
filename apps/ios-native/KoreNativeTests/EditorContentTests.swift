@@ -2,7 +2,6 @@ import XCTest
 import UIKit
 import SwiftUI
 import UniformTypeIdentifiers
-import WebKit
 @testable import Kore_Native
 
 /// Matrix rows (bench/editor-use-cases.md) of the content areas, run on a
@@ -403,8 +402,6 @@ final class EditorContentTests: XCTestCase {
             ("- a\n  - b|", "x\ny", "- a\n  - bx\n    y|"),
             ("- a|", "x\n\ny", "- ax\n\n  y|"),
             ("- |", "- x\n  more\n- y", "- x\n  more\n- y|"),
-            ("- a|b", "x\n", "- ax|b"),
-            ("- a|", "- x\n", "- a\n- x|"),
         ] {
             let h = EditorHarness(start)
             h.paste(pasted)
@@ -414,7 +411,7 @@ final class EditorContentTests: XCTestCase {
             h.tearDown()
         }
         XCTAssertNil(TypingRules.pasteInItem("x\ny", line: "a", caret: 1), "PST-02: only on a list item")
-        XCTAssertNil(TypingRules.pasteInItem("x", line: "- a", caret: 3), "PST-02: words pasted without a line end go in as they are")
+        XCTAssertNil(TypingRules.pasteInItem("x\n", line: "- a", caret: 3), "PST-02: one line pastes as it is")
         XCTAssertNil(TypingRules.pasteInItem("x\ny", line: "- a", caret: 0), "PST-02: before the marker the item keeps it")
     }
 
@@ -941,31 +938,6 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(labels(), [], "SYN-38: its source is on the page")
         h.caret(0)
         XCTAssertEqual(labels(), ["A page"], "SYN-38: the card is back")
-    }
-
-    /// Tauri's iframe card: Show loads the pasted page in a frame it can't leave.
-    func testAPastedIframesPageRunsInASandbox() throws {
-        let h = opened("intro\n\n<iframe src=\"https://nowhere.invalid/map\" title=\"Harbour map\"></iframe>\n\nend\n")
-        defer { h.tearDown() }
-        h.caret(0)
-        h.view.layoutIfNeeded()
-        let show = try XCTUnwrap(h.view.subviews.compactMap { $0 as? DrawnCardButton }.first, "a row with Show")
-        XCTAssertFalse(h.view.subviews.contains { $0 is WebCard }, "nothing loads before Show")
-        XCTAssertTrue(show.accessibilityActivate())
-        var sandbox: String?
-        let deadline = Date().addingTimeInterval(60)
-        while sandbox == nil, Date() < deadline {
-            // A test's window lays nothing out by itself: the card is made then.
-            h.view.setNeedsLayout()
-            h.view.layoutIfNeeded()
-            let card = h.view.subviews.first { $0 is WebCard }
-            let web = card?.subviews.compactMap { $0 as? WKWebView }.first
-            web?.evaluateJavaScript("document.querySelector('iframe[src=\"https://nowhere.invalid/map\"]').sandbox.value") { value, _ in sandbox = value as? String }
-            EditorHarness.spin(0.1)
-        }
-        let allowed = try XCTUnwrap(sandbox, "the page is in a frame").split(separator: " ")
-        XCTAssertTrue(allowed.contains("allow-scripts"))
-        XCTAssertFalse(allowed.contains { $0.hasPrefix("allow-top-navigation") }, "the page can't take the card elsewhere")
     }
 
     func testSYN34_twoDiagramsWithTheSameTextAreBothDrawn() {

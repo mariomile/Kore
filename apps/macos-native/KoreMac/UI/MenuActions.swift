@@ -12,13 +12,15 @@ struct MenuAction {
     var shortcut: KeyboardShortcut?
     var destructive = false
     var enabled = true
+    /// The one in force: a check beside it.
+    var isOn = false
     let kind: Kind
 
     static let divider = MenuAction(kind: .divider)
 
-    static func button(_ title: String, icon: String? = nil, shortcut: KeyboardShortcut? = nil, enabled: Bool = true, destructive: Bool = false,
+    static func button(_ title: String, icon: String? = nil, shortcut: KeyboardShortcut? = nil, enabled: Bool = true, destructive: Bool = false, isOn: Bool = false,
                        _ action: @escaping () -> Void) -> MenuAction {
-        MenuAction(title: title, icon: icon, shortcut: shortcut, destructive: destructive, enabled: enabled, kind: .button(action))
+        MenuAction(title: title, icon: icon, shortcut: shortcut, destructive: destructive, enabled: enabled, isOn: isOn, kind: .button(action))
     }
 
     static func submenu(_ title: String, icon: String? = nil, _ items: [MenuAction]) -> MenuAction {
@@ -232,6 +234,7 @@ extension NSMenu {
             case let .button(action):
                 let entry = BlockMenuItem(item.title, icon: item.icon, destructive: item.destructive, run: action)
                 entry.isEnabled = item.enabled
+                entry.state = item.isOn ? .on : .off
                 addItem(entry)
             case let .submenu(children):
                 let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")

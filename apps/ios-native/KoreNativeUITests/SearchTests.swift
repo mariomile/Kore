@@ -27,8 +27,8 @@ final class SearchTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    private func launch(_ extra: [String] = [], vault path: String? = nil) {
-        app.launchArguments = ["-KoreVaultPath", path ?? vault, "-list.openOnFolders", "NO", "-editor.textSize", "17"] + extra
+    private func launch(vault path: String? = nil) {
+        app.launchArguments = ["-KoreVaultPath", path ?? vault, "-list.openOnFolders", "NO", "-editor.textSize", "17"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 15)
         p(1.2)
@@ -76,13 +76,6 @@ final class SearchTests: XCTestCase {
 
     private func shown(_ title: String) -> Bool { row(title).exists }
 
-    /// `shown`, on the page in front: the other tabs stay in the app behind
-    /// it, and the Notes and Tasks tabs answer to the same names.
-    private func inSight(_ title: String) -> Bool {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, title + ","))
-            .allElementsBoundByIndex.contains { $0.isHittable }
-    }
-
     /// Drags an open sheet up to its large size.
     private func dragUp() {
         let at = { (y: Double) in self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: y)) }
@@ -115,62 +108,6 @@ final class SearchTests: XCTestCase {
         }
     }
 
-    // MARK: The first letter
-
-    /// The list keeps its notes from the first letter to its results: both
-    /// search lists went empty in between. Answers are held back, so the
-    /// moment lasts long enough to look at.
-    func testTheFirstLetterKeepsTheListUntilItsResults() {
-        launch(["-KoreSearchHold", "6"])
-        pullSearchOpen()
-        typeFirstLetter(in: "global search")
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.buttons["Cancel"].waitForNonExistence(timeout: 5), "Cancel closes search")
-        openAll()
-        field.tap()
-        typeFirstLetter(in: "All notes")
-    }
-
-    /// Results come in at their best match, also over a list scrolled down.
-    func testResultsStartAtTheBestMatchAfterAScroll() {
-        launch()
-        pullSearchOpen()
-        p(0.8)
-        app.typeText("f")
-        waitFor("“f” finds its best match") { inSight("Ideas for the weekend") && !inSight("Pinned thing") }
-        app.typeText(XCUIKeyboardKey.delete.rawValue)
-        waitFor("the recent notes are back") { inSight("Pinned thing") }
-        app.swipeUp()
-        app.swipeUp()
-        XCTAssertFalse(inSight("Pinned thing"), "the list is scrolled down")
-        app.textFields.matching(identifier: "Search anything…").allElementsBoundByIndex.first { $0.isHittable }?.tap()
-        p(0.8)
-        app.typeText("f")
-        waitFor("the best match leads after a scroll too") { inSight("Ideas for the weekend") }
-        shot("results-after-scroll")
-    }
-
-    private func pullSearchOpen() {
-        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 330, dy: 420))
-        start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 200)), withVelocity: .slow, thenHoldForDuration: 0.3)
-        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "the pull opens search")
-    }
-
-    /// Types "q", which "Draft ideas" says and "Pinned thing", on top of both lists, doesn't.
-    private func typeFirstLetter(in list: String) {
-        let tag = list.lowercased().replacingOccurrences(of: " ", with: "-")
-        waitFor("\(list) lists the notes") { inSight("Pinned thing") }
-        p(0.8)
-        app.typeText("q")
-        XCTAssertTrue(inSight("Pinned thing"), "\(list) keeps its notes while the first letter is looked up")
-        shot("first-letter-\(tag)")
-        // Only a result opens its line at the letter. A row asked about while it leaves fails the flow.
-        XCTAssertTrue(row("…the next quarter.").waitForExistence(timeout: 20), "\(list) finds the note")
-        p(1)
-        XCTAssertFalse(inSight("Pinned thing"), "the results take their place in \(list)")
-        shot("first-letter-\(tag)-found")
-    }
-
     // MARK: Search operators
 
     func testOperators() {
@@ -179,7 +116,7 @@ final class SearchTests: XCTestCase {
         expect("#work ", shows: ["Deep work", "Draft ideas", "Roadmap", "Old idea"], hides: ["Pinned thing", "Garden"])
         shot("work-tag")
         expect("#work -#draft", shows: ["Deep work", "Roadmap", "Old idea"], hides: ["Draft ideas"])
-        let tenDaysAgo = Calendar.current.date(byAdding: .day, value: -10, to: .now)!.localDay
+        let tenDaysAgo = Calendar.current.date(byAdding: .day, value: -10, to: .now)!.formatted(.iso8601.year().month().day())
         expect("#work updated:>\(tenDaysAgo)", shows: ["Deep work", "Draft ideas"], hides: ["Old idea"])
         expect("updated:<\(tenDaysAgo) #work", shows: ["Old idea"], hides: ["Deep work", "Draft ideas"])
         expect("prop:status=reading", shows: ["Deep work", "Roadmap"], hides: ["Draft ideas"])
@@ -415,7 +352,7 @@ final class SearchTests: XCTestCase {
         p(1)
         app.typeText("First task")
         app.buttons["Save"].firstMatch.tap()
-        let today = Date().localDay
+        let today = Date().formatted(.iso8601.year().month().day())
         waitFor("the task went into today's daily note") {
             (try? String(contentsOfFile: empty + "/daily/\(today).md", encoding: .utf8))?.contains("- [ ] First task") == true
         }

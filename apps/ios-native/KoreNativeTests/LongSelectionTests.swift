@@ -24,7 +24,7 @@ final class LongSelectionTests: XCTestCase {
     /// UIKit draws the selection there once.
     func testEverythingSelectedStaysLitWhileThePageScrolls() throws {
         let scene = try EditorHarness.scene()
-        for path in ["daily/2026-12-25.md", "notes/Long.md"] {
+        for path in Array(repeating: "daily/2026-12-25.md", count: 10) + ["notes/Long.md"] {
             let h = EditorHarness(raw: Self.day, selection: NSRange(location: 0, length: 0), path: path)
             defer { h.tearDown() }
             h.window.windowScene = scene

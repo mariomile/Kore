@@ -3,13 +3,23 @@ import AppKit
 /// Where a page is being read: the first line wholly in sight, and how far
 /// under the window's top it stands.
 struct ReadingPlace {
-    fileprivate let line: NSTextLocation
+    /// Where the line starts in the text.
+    fileprivate var line: Int
     fileprivate let offset: CGFloat
     /// The text's length when it was taken: once words are written, `line` is
     /// another line.
-    fileprivate let length: Int
+    fileprivate var length: Int
     /// Where the page is scrolled to keep it.
     fileprivate var scroll: CGFloat
+    /// The note is laid out whole to keep it, which no key has time for, nor
+    /// a very long note.
+    fileprivate(set) var isWhole = true
+
+    /// An edit over the line moves it along.
+    mutating func move(withEditAt location: Int, removed: Int, by delta: Int) {
+        length += delta
+        if location < line { line = max(location, line + (location + removed <= line ? delta : 0)) }
+    }
 }
 
 /// A page whose lines wrap again keeps the line being read where it was, for
@@ -20,19 +30,23 @@ extension MacNoteTextView {
     /// but for the way out of a zoom, which lays out only the line it goes to.
     static let heldLength = 60_000
 
-    /// Nil at the page's top, which the header holds in place by itself, and
-    /// in a row of a longer page, which scrolls nothing.
+    /// How far over the line being read, in characters, a key lays out again
+    /// the lines it moved. The height of those further up stays a guess.
+    static let settledLength = 3_000
+
+    /// Nil at the page's top, which the header holds in place by itself, and in
+    /// a row of a longer page, which scrolls nothing.
     var readingPlace: ReadingPlace? {
         guard !embedded, let clip = enclosingScrollView?.contentView, let manager = textLayoutManager,
-              let content = manager.textContentManager else { return nil }
+              let length = textStorage?.length else { return nil }
         let top = clip.bounds.minY - textContainerOrigin.y
         guard top > 0, let first = manager.textLayoutFragment(for: CGPoint(x: 0, y: top)) else { return nil }
         var place: ReadingPlace?
         manager.enumerateTextLayoutFragments(from: first.rangeInElement.location, options: []) { fragment in
             for line in fragment.textLineFragments {
-                guard let start = content.location(fragment.rangeInElement.location, offsetBy: line.characterRange.location) else { continue }
+                let start = manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location) + line.characterRange.location
                 let offset = fragment.layoutFragmentFrame.minY + line.typographicBounds.minY - top
-                place = ReadingPlace(line: start, offset: offset, length: string.utf16.count, scroll: clip.bounds.minY)
+                place = ReadingPlace(line: start, offset: offset, length: length, scroll: clip.bounds.minY)
                 if offset >= 0 { return false }
             }
             return true
@@ -40,35 +54,87 @@ extension MacNoteTextView {
         return place
     }
 
-    /// Where the paragraph at the view's top third starts. Asked of the text's
-    /// own layout: AppKit's `characterIndexForInsertion` hit-tests the whole
-    /// window first, every row under the text included.
+    /// Taken before the first edit of a key: once the text has changed,
+    /// TextKit has let go of the lines and names another one, or none.
+    func holdBeforeEdit() {
+        guard placeBeforeEdit == nil, let place = readingPlace else { return }
+        placeBeforeEdit = place
+        DispatchQueue.main.async { [weak self] in self?.placeBeforeEdit = nil }
+    }
+
+    /// Lays out again the lines an edit moved elsewhere. Those over the screen
+    /// are laid out at once too, as far as a key has time for, and the line
+    /// being read stays: AppKit would look for the caret on guessed heights.
+    func settleLines() {
+        guard let styler, let textStorage, let moved = styler.movedLines else { return }
+        styler.settle(in: textStorage)
+        guard var place = placeBeforeEdit, place.length == textStorage.length, moved.location < place.line,
+              let clip = enclosingScrollView?.contentView, let layout = textLayoutManager,
+              let first = layout.location(layout.documentRange.location, offsetBy: max(moved.location, place.line - Self.settledLength)),
+              let line = layout.location(layout.documentRange.location, offsetBy: place.line),
+              let over = NSTextRange(location: first, end: line) else { return }
+        let hasScrolled = abs(clip.bounds.minY - place.scroll) > 0.5
+        bring(place, back: over)
+        // The lines further up are guessed again as TextKit learns of others.
+        place.scroll = clip.bounds.minY
+        place.isWhole = false
+        heldPlace = place
+        // An undo had already gone to its caret.
+        if hasScrolled { scrollRangeToVisible(selectedRange()) }
+    }
+
+    /// Where the paragraph at the view's top third starts, or the text's end
+    /// when the text stops above it. Read off the lines on screen: TextKit
+    /// guesses its way to a point in the text, and for one under a note that
+    /// had just got shorter it was seen never to come back.
     var readingOffset: Int? {
         let visible = visibleRect
-        guard visible.height > 0, let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
-        let point = CGPoint(x: 0, y: visible.minY + visible.height / 3 - textContainerOrigin.y)
-        var paragraph = fragment(at: point)?.rangeInElement.location
-        // After a jump the text there may not be laid out yet.
-        if paragraph == nil, point.y >= 0, point.y < layout.usageBoundsForTextContainer.maxY {
-            layout.textViewportLayoutController.layoutViewport()
-            paragraph = fragment(at: point)?.rangeInElement.location
+        guard visible.height > 0, let layout = textLayoutManager, let length = textStorage?.length else { return nil }
+        let third = visible.minY + visible.height / 3 - textContainerOrigin.y
+        guard third >= 0 else { return 0 }
+        if let shown = shownParagraph(at: third) { return shown }
+        // After a jump the lines there are not on screen yet.
+        layout.textViewportLayoutController.layoutViewport()
+        return shownParagraph(at: third) ?? length
+    }
+
+    /// Where the paragraph at `height` in the text starts, of those TextKit
+    /// last put on screen, or the text's end when they reach it above there.
+    private func shownParagraph(at height: CGFloat) -> Int? {
+        guard let layout = textLayoutManager, let shown = embedRange,
+              let first = layout.location(layout.documentRange.location, offsetBy: shown.location) else { return nil }
+        var isBelowFirst = false, found: Int?
+        layout.enumerateTextLayoutFragments(from: first, options: .ensuresLayout) { fragment in
+            guard let start = fragment.paragraphStart, start < NSMaxRange(shown) else { return false }
+            let frame = fragment.layoutFragmentFrame
+            isBelowFirst = isBelowFirst || frame.minY <= height
+            if frame.maxY > height { found = start }
+            return frame.maxY <= height
         }
-        guard let paragraph else { return point.y < 0 ? 0 : string.utf16.count }
-        return content.offset(from: content.documentRange.location, to: paragraph)
+        guard isBelowFirst else { return nil }
+        return found ?? (NSMaxRange(shown) == textStorage?.length ? textStorage?.length : nil)
     }
 
     /// Scrolls the page so the line it holds is back at its place. The note is
-    /// laid out whole first, unless it is very long. TextKit only guesses the
-    /// height of lines it has not laid out: guessed above, the page slides
-    /// under the reader once it learns it; guessed below, a scroll can jump
-    /// over hundreds of lines.
+    /// laid out whole first, but for a key or a very long note. TextKit only
+    /// guesses the height of lines it has not laid out: guessed above, the page
+    /// slides under the reader once it learns it; guessed below, a scroll can
+    /// jump over hundreds of lines.
     func keepPlace() {
         guard var place = heldPlace, !isLayingOut, let scroll = enclosingScrollView, let layout = textLayoutManager else { return }
-        guard string.utf16.count == place.length else { heldPlace = nil; return }
-        let clip = scroll.contentView
+        guard textStorage?.length == place.length else { heldPlace = nil; return }
+        bring(place, back: place.isWhole ? layout.documentRange : nil)
+        place.scroll = scroll.contentView.bounds.minY
+        heldPlace = place
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    /// Scrolls the page so the line is at its place, once `lines` are laid out.
+    private func bring(_ place: ReadingPlace, back lines: NSTextRange?) {
+        guard let clip = enclosingScrollView?.contentView, let layout = textLayoutManager else { return }
         layingOut {
             for _ in 0..<4 {
-                layOut(for: place.line, in: layout)
+                if let lines { layout.ensureLayout(for: lines) }
                 guard let away = distance(from: place), abs(away) > 0.5 else { break }
                 clip.setBoundsOrigin(NSPoint(x: clip.bounds.minX, y: max(0, clip.bounds.minY + away)))
                 // First as tall as the text, or the scroll is cut short.
@@ -76,45 +142,44 @@ extension MacNoteTextView {
                 layout.textViewportLayoutController.layoutViewport()
             }
         }
-        place.scroll = clip.bounds.minY
-        heldPlace = place
-        scroll.reflectScrolledClipView(clip)
+    }
+
+    /// Runs `change`, a new height for the card at `frame`: when the card is
+    /// above the window's top, the line being read stays where it is. A card
+    /// in sight is what is being used: its own top stays.
+    func keepingPlace(under frame: NSRect, _ change: () -> Void) {
+        let isAbove = enclosingScrollView.map { frame.maxY <= $0.contentView.bounds.minY } ?? false
+        heldPlace = isAbove ? heldPlace ?? readingPlace : nil
+        change()
+        keepPlace()
     }
 
     /// Where `place`'s line starts in the text now, once `zoom` was written in:
     /// a line after the block moved with it, one inside may be gone, and the
     /// block's first stands for it.
     func offset(of place: ReadingPlace, writtenIn zoom: NSRange?) -> Int? {
-        guard let content = textLayoutManager?.textContentManager else { return nil }
-        let start = content.offset(from: content.documentRange.location, to: place.line)
-        let written = string.utf16.count - place.length
-        guard written != 0, let zoom, start > zoom.location else { return start }
-        return start >= NSMaxRange(zoom) - written ? start + written : zoom.location
+        guard let length = textStorage?.length else { return nil }
+        let written = length - place.length
+        guard written != 0, let zoom, place.line > zoom.location else { return place.line }
+        return place.line >= NSMaxRange(zoom) - written ? place.line + written : zoom.location
     }
 
     /// Goes to the line that starts at `offset`, where `place` had it on the
     /// page, and holds it there.
     func goBack(to place: ReadingPlace, at offset: Int) {
-        guard let content = textLayoutManager?.textContentManager,
-              let line = content.location(content.documentRange.location, offsetBy: min(offset, string.utf16.count)) else { return }
-        heldPlace = ReadingPlace(line: line, offset: place.offset, length: string.utf16.count, scroll: place.scroll)
+        guard let length = textStorage?.length else { return }
+        heldPlace = ReadingPlace(line: min(offset, length), offset: place.offset, length: length, scroll: place.scroll,
+                                 isWhole: length <= Self.heldLength)
         keepPlace()
-    }
-
-    /// Lays out what `line` needs to be found: the note, or in a very long one
-    /// the line itself.
-    private func layOut(for line: NSTextLocation, in layout: NSTextLayoutManager) {
-        let document = layout.documentRange
-        guard string.utf16.count > Self.heldLength else { return layout.ensureLayout(for: document) }
-        let next = layout.location(line, offsetBy: 1) ?? document.endLocation
-        if let range = NSTextRange(location: line, end: next) { layout.ensureLayout(for: range) }
     }
 
     /// How far the held line stands from its place.
     private func distance(from place: ReadingPlace) -> CGFloat? {
         guard let clip = enclosingScrollView?.contentView, let layout = textLayoutManager,
-              let content = layout.textContentManager, let fragment = layout.textLayoutFragment(for: place.line) else { return nil }
-        let start = content.offset(from: fragment.rangeInElement.location, to: place.line)
+              let at = layout.location(layout.documentRange.location, offsetBy: place.line) else { return nil }
+        layout.ensureLayout(for: NSTextRange(location: at))
+        guard let fragment = layout.textLayoutFragment(for: at) else { return nil }
+        let start = layout.offset(from: fragment.rangeInElement.location, to: at)
         let line = fragment.textLineFragments.last { $0.characterRange.location <= start }
         let top = fragment.layoutFragmentFrame.minY + (line?.typographicBounds.minY ?? 0) + textContainerOrigin.y
         return top - place.offset - clip.bounds.minY

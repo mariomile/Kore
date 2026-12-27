@@ -125,6 +125,11 @@ final class ConnectorSync {
     /// An automatic pass: every connected, enabled source that is due.
     func pass() {
         guard !holds() else { return }
+        // A credential the Keychain refused at launch (iOS started Kore with
+        // the iPhone locked) is read again.
+        for def in ConnectorDef.all where !connected.contains(def.id) && ConnectorSettingsStore.token(def.id) != nil {
+            connected.insert(def.id)
+        }
         let now = Date()
         for def in ConnectorDef.all where connected.contains(def.id) && current(def.id).enabled {
             if ConnectorSettingsStore.isDue(current(def.id), now: now, sessionStart: sessionStart) { syncNow(def.id) }

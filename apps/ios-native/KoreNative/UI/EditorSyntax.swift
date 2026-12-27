@@ -63,6 +63,18 @@ enum EditorSyntax {
         (?<![\s\\])_(?![\w_])
         """#, options: .allowCommentsAndWhitespace)
 
+    /// `~~words~~`, `==words==` and `` `code` ``. Marks sit against their words.
+    static let strike = try! NSRegularExpression(pattern: #"~~(?=\S)(.+?)(?<=\S)~~"#)
+    static let highlight = try! NSRegularExpression(pattern: #"==(?=\S)(.+?)(?<=\S)=="#)
+    static let code = try! NSRegularExpression(pattern: #"`[^`\n]+`"#)
+
+    // MARK: Links
+
+    /// `[[Note]]` and `[[Note|words]]`: the note, then its `|words`.
+    static let wiki = try! NSRegularExpression(pattern: #"\[\[([^\]|\n]+)(\|[^\]\n]+)?\]\]"#)
+    /// `[words](address)`. The address may hold balanced parentheses (`…/Kore_(film)`).
+    static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#)
+
     // MARK: Dividers
 
     /// `---`, `* * *`, `___`: three or more of one mark, spaces between.
@@ -320,13 +332,13 @@ enum EditorSyntax {
 /// paragraph's walk up reached (nil: none). Long runs of continuation lines
 /// then cost one walk, not one per line of up to 30 paragraphs each.
 final class LazyWalks {
-    struct Item { let depth: Int; let steps: Int }
+    struct Item { let location: Int; let steps: Int }
     var found: [Int: Item?] = [:]
     /// The X post last met, and the indented lines last found to be in none:
     /// each of a post's lines asks which post it is in, and a post can be
     /// hundreds of lines long.
     var post: (item: NSRange, post: NSRange)?
     var noPost: NSRange?
-    /// Whether the words set in that start here are under a list item.
-    var underItem: [Int: Bool] = [:]
+    /// The list item over the words set in that start here, if there is one.
+    var itemOver: [Int: NSRange?] = [:]
 }

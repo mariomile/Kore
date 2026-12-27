@@ -1506,8 +1506,8 @@ final class NoteTextView: HistoryTextView {
     // MARK: Task ticks
 
     /// When each just-ticked task's paragraph (keyed by where it starts) was
-    /// ticked; its `MarkerFragment` draws the box's spring and the strike's
-    /// sweep from this, redrawn every frame for half a second. Optional, as
+    /// ticked, or a fold's line turned; its `MarkerFragment` draws the box's
+    /// spring, the strike's sweep and the arrow's turn from this, redrawn every frame for half a second. Optional, as
     /// every stored property here: `init(usingTextLayoutManager:)` leaves
     /// them zeroed, without running Swift's initial values.
     private var ticks: [Int: CFTimeInterval]?
@@ -1522,7 +1522,7 @@ final class NoteTextView: HistoryTextView {
         tickLink = link
     }
 
-    /// Seconds since the paragraph starting at `location` was ticked, while it animates.
+    /// Seconds since the paragraph starting at `location` was ticked or turned, while it animates.
     func tickAge(at location: NSTextLocation) -> CFTimeInterval? {
         guard let ticks, let content = textLayoutManager?.textContentManager else { return nil }
         let offset = content.offset(from: content.documentRange.location, to: location)

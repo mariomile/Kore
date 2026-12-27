@@ -40,6 +40,8 @@ enum NoteKeys {
         var substitution: Substitution?
         /// One level of a list, when `text` is a part of the note.
         var indentUnit: String?
+        /// The caret is in the title of a page that hides the lines under it.
+        var isShut = false
     }
 
     struct Outcome: Equatable {
@@ -96,6 +98,7 @@ private struct Draft {
     private let isBulletAfterHeading: Bool
     private let undoable: NoteKeys.Substitution?
     private let ownUnit: String?
+    private let isShut: Bool
     private var isCounted = false
     private var isShifted = false
     private(set) var outcome: NoteKeys.Outcome
@@ -106,6 +109,7 @@ private struct Draft {
         isBulletAfterHeading = page.isBulletAfterHeading
         undoable = page.substitution
         ownUnit = page.indentUnit
+        isShut = page.isShut
         outcome = NoteKeys.Outcome(edits: [], selection: page.selection)
     }
 
@@ -245,8 +249,8 @@ private struct Draft {
         guard let item = NoteLine(line.range, upTo: caret, in: text).item else { return false }
         if line.end == NSMaxRange(item.marker) {
             leave(item)
-        } else if let folded = BlockModel.returnAfterFoldedBullet(caret, in: text) {
-            // After the lines a folded bullet hides, which stay its own.
+        } else if let folded = BlockModel.returnAfterFoldedBullet(caret, in: text, isShut: isShut) {
+            // After the lines a folded bullet or a closed page hides, which stay its own.
             apply(Edit(range: NSRange(location: folded.at, length: 0), text: folded.insert, caret: folded.caret))
         } else {
             let isFolded = item.kind == .bullet && BlockModel.bulletFoldEdit(line.range, in: text, open: true) != nil

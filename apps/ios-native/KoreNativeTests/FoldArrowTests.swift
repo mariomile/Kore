@@ -22,6 +22,8 @@ final class FoldArrowTests: XCTestCase {
         ("heading 3", "### One H\nunder"),
         ("heading 6", "###### One H\nunder"),
         ("a callout", "> [!note]- One H\n> under"),
+        ("a page", "- One H ^page-abc123\n  - under"),
+        ("a wrapped page", "- \(String(repeating: "word ", count: 24))H ^page-abc123\n  - under"),
     ]
 
     func testTheChevronIsLevelWithTheLettersAtEveryTextSize() {

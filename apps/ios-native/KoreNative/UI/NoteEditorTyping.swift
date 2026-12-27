@@ -92,7 +92,7 @@ extension NoteEditor.Coordinator {
     func press(_ key: NoteKeys.Key, after last: NoteKeys.Substitution? = nil, in view: UITextView) -> Bool {
         let page = NoteKeys.Page(text: view.textStorage.string as NSString, selection: view.selectedRange,
                                  isBulletAfterHeading: EditorPrefs.bulletAfterHeading, substitution: last)
-        guard let outcome = outcome(of: key, on: page) else { return false }
+        guard let outcome = OpenPage.press(key, on: page, open: styler.openPages) else { return false }
         func carryOut() {
             for edit in outcome.edits { apply(edit, in: view) }
             if view.selectedRange != outcome.selection { view.selectedRange = outcome.selection }
@@ -109,12 +109,6 @@ extension NoteEditor.Coordinator {
         if case .type = key { return true }
         if !outcome.edits.isEmpty { revealCaret(in: view) }
         return true
-    }
-
-    /// A zoomed block takes its keys as a page of its own: its first line stays the title.
-    private func outcome(of key: NoteKeys.Key, on page: NoteKeys.Page) -> NoteKeys.Outcome? {
-        guard let zoom = styler.zoom else { return NoteKeys.press(key, on: page) }
-        return OpenPage(zoom, in: page.text)?.press(key, selection: page.selection, isBulletAfterHeading: page.isBulletAfterHeading, substitution: page.substitution)
     }
 
     /// Whether the keyboard builds words in marked text: its first letter can

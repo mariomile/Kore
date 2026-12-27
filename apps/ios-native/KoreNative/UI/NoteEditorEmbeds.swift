@@ -35,6 +35,10 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             guard let self, let view else { return }
             openBlock(tap, at: offset, in: view)
         }
+        web.turn = { [weak self, weak view] key in
+            guard let self, let view else { return }
+            toggleFold(key, in: view)
+        }
         web.isSelecting = { [weak self] in self?.blockSelector?.active == true }
         view.webEmbeds = web
         self.web = web
@@ -138,9 +142,8 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             guard let url = vault.attachmentURL(name) else { Haptics.notify(.warning); return }
             FilePreview.show(url, from: view)
         case .page:
-            guard let range = styler.widgetRange(at: offset) else { return }
             Haptics.impact(.light)
-            zoom(into: range)
+            zoomBlock(at: offset)
         case .web(let address):
             guard let url = URL(string: address) else { return }
             Haptics.selection()
@@ -161,28 +164,28 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     /// Turn into: Page, for the selected blocks: one becomes a page (and a
     /// page stays one), several go into a page together.
     func makePage(of blocks: [NSRange]) {
-        guard let view = textView else { return }
-        let text = view.textStorage.string as NSString, name = styler.titleLineRange(in: text)?.location
-        // The note keeps its own title.
-        let blocks = blocks.filter { $0.location != name }
-        guard let first = blocks.first else { return refusePage(PageBlocks.notAPage) }
-        guard blocks.count > 1 || !PageBlocks.isTitle(BlockModel.line(at: first.location, in: text), in: text) else { return }
+        guard let view = textView, let first = blocks.first else { return }
+        let text = view.textStorage.string as NSString, title = styler.titleLineRange(in: text)
+        let others = blocks.filter { $0.location != title?.location }
+        if others.count == 1, PageBlocks.isTitle(BlockModel.line(at: others[0].location, in: text), in: text) { return }
         turnPage(blocks, at: first.location, in: view)
         blocksEdited()
     }
 
     /// One undo step; says why when it can't.
     private func turnPage(_ blocks: [NSRange], at location: Int, in view: UITextView) {
-        switch PageBlocks.turned(blocks, at: location, in: view.textStorage.string as NSString) {
+        let text = view.textStorage.string as NSString
+        let hidden = styler.foldableSections(text).filter { $0.isFolded(styler.folded) }.map(\.body)
+        switch PageBlocks.turned(blocks, at: location, hidden: hidden, title: styler.titleLineRange(in: text), in: text) {
         case .refused(let why): refusePage(why)
         case .edit(let range, let replacement):
             leavePage(changedBy: [(range, replacement)])
-            let (edit, title) = PageBlocks.landing((range, replacement), zoom: styler.zoom, in: view.textStorage.string as NSString)
+            let (edit, title) = PageBlocks.landing((range, replacement), open: styler.openPages, in: view.textStorage.string as NSString)
             styler.needsFullRestyle = true
             view.edit(edit.range, edit.replacement)
             // A card is no place for the caret, which goes on under it.
             let text = view.textStorage.string as NSString, shown = styler.zoom ?? NSRange(location: 0, length: text.length)
-            let caret = PageBlocks.stepped(title, from: 0, over: PageBlocks.closed(PageBlocks.all(in: text), zoom: styler.zoom), within: shown, in: text)
+            let caret = PageBlocks.stepped(title, from: 0, over: PageBlocks.closed(PageBlocks.all(in: text), open: styler.openPages), within: shown, in: text)
             view.selectedRange = NSRange(location: caret, length: 0)
             Haptics.notify(.success)
         }

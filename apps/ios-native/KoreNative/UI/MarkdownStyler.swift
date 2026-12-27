@@ -109,12 +109,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             range.location >= from
                 && !blocks.fences.contains { NSIntersectionRange($0, range).length > 0 }
                 && !blocks.widgets.contains { NSIntersectionRange($0.range, range).length > 0 }
+                && !sections(text).contains { $0.isPage && NSIntersectionRange($0.whole, range).length > 0 }
         }
     }
 
-    /// The headings folded in this note, by `HeadingFolds.key`: their
-    /// sections fold away behind the chevron (Tauri's heading-fold plugin).
+    /// The folds a person turned in this note, by their key: the headings
+    /// folded away behind their chevron (Tauri's heading-fold plugin), the
+    /// callouts turned from how they are written, the pages open where they are.
     var folded: Set<String> = []
+    var openPages: PageBlocks.Open { .init(zoom: zoom, inPlace: folded) }
     /// The text's width, which pictures fit into.
     var contentWidth: CGFloat = 320
     /// False in a `private: true` note: no link card, favicon or page title
@@ -512,7 +515,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // opened the next line's syntax on every key.
             else if old > editedRange.location { caret = min(max(old + delta, editedRange.location), NSMaxRange(editedRange)) }
         }
-        if needsFullRestyle || editedRange.length > Self.slice * 2 || touched.contains("```") || shape == .unknown && isCodeReshaped(text, editedRange, by: delta) || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
+        if needsFullRestyle || editedRange.length > Self.slice * 2 || touched.contains("```") || shape == .unknown && isCodeReshaped(text, editedRange, by: delta) || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
             restyleAll(textStorage, edited: editedRange)
         } else {
@@ -542,6 +545,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 range = NSUnionRange(range, onScreen(rows.range, around: lines, in: text))
             }
             if shape != .plain { range = leftBehind(under: range, textStorage, text) }
+            // A closed page says on its title's line what the lines in it say.
+            if let page = closedPage(over: lines.location, in: text) { range = NSUnionRange(range, page.line) }
             if shape != .plain, drawnFolds.changed(to: folds(text), by: editedRange, delta: delta, outside: range) {
                 restyleAll(textStorage, edited: editedRange)
             } else {
@@ -672,7 +677,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             for section in foldedSections where section.body.holds(caret: offset, in: text) {
                 line = NSUnionRange(line, NSUnionRange(section.line, section.body))
             }
-            // A fence or a page reads as one piece: all of it again.
+            // A fence reads as one piece: all of it again.
             if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }) { line = NSUnionRange(line, widget.range) }
             storage.beginEditing()
             style(storage, in: line)
@@ -755,13 +760,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return (piece.isCard ? corner : line, corner)
     }
 
+    /// The closed page that stands for the line at `location`, the outermost one.
+    func closedPage(over location: Int, in text: NSString) -> HeadingFolds.Section? {
+        foldableSections(text).first { $0.isPage && $0.isFolded(folded) && NSLocationInRange(location, $0.whole) }
+    }
+
     /// The card, the callout, the table or the fence `line` is in.
     func piece(at line: NSRange, in text: NSString) -> (range: NSRange, isCard: Bool)? {
-        // A page zoomed into shows its lines, not its card.
-        let widget = blocks.widgets.map(\.range).first { widget in
-            NSLocationInRange(line.location, widget) && !(zoom.map { NSLocationInRange($0.location, widget) } ?? false)
-        }
-        if let widget { return (widget, true) }
+        let card = blocks.widgets.first { NSLocationInRange(line.location, $0.range) }?.range ?? closedPage(over: line.location, in: text)?.whole
+        if let card { return (card, true) }
         return BlockModel.whole(at: line, in: text, fences: fences(in: text)).map { ($0, false) }
     }
 
@@ -793,11 +800,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         pending = []
         style(storage, in: NSRange(location: 0, length: storage.length))
         storage.endEditing()
-    }
-
-    /// The lines of the card (a fence, a page) holding `offset`.
-    func widgetRange(at offset: Int) -> NSRange? {
-        blocks.widgets.first { NSLocationInRange(offset, $0.range) }?.range
     }
 
     /// The note's code fences from the last styling pass, for `BlockModel`
@@ -863,6 +865,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return sections(text).filter { !NSLocationInRange(zoom.location, $0.whole) }
     }
 
+    /// Whether the lines of `section` are out of sight now.
+    func isShut(_ section: HeadingFolds.Section) -> Bool { drawnFolds.hidden.contains(section.body) }
+
     /// The sections folded away: a folded one shows while the caret is in it.
     private func folds(_ text: NSString) -> DrawnFolds {
         let sections = foldableSections(text)
@@ -884,6 +889,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let linesBegan = Self.probe == nil ? 0 : DispatchTime.now().uptimeNanoseconds
         defer { if let probe = Self.probe { probe("lines", Double(DispatchTime.now().uptimeNanoseconds - linesBegan) / 1e6) } }
         let hiddenBodies = drawnFolds.hidden
+        // Where the pages open where they are end, a card's room above what follows.
+        let pageEnds = Set(sections.lazy.filter { $0.isPage && !hiddenBodies.contains($0.body) }.map { NSMaxRange($0.body) })
         let foldable = Dictionary(sections.map { ($0.line.location, $0) }, uniquingKeysWith: { first, _ in first })
         var location = range.location
         let end = NSMaxRange(range)
@@ -900,7 +907,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                       !(caret.map { $0 >= tags.location && $0 <= NSMaxRange(tags) } ?? false) {
                 collapse(storage, line)
             } else if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }), styleWidget(storage, text, line, widget) {
-                // A card stands for this fence or page.
+                // A card stands for this fence.
             } else if let properties = blocks.frontmatter, NSIntersectionRange(properties, line).length > 0 {
                 // Kore shows them as fields, never as raw YAML (the Mac, Tauri).
                 storage.addAttributes(hidden, range: line)
@@ -915,6 +922,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                     storage.addAttribute(.paragraphStyle, value: p, range: line)
                 }
                 colourCode(storage, text, fence: fence, line: line)
+            } else if line.location != zoom?.location, PageBlocks.isTitle(line, in: text) {
+                let section = foldable[line.location], shut = section.map { hiddenBodies.contains($0.body) } ?? true
+                stylePage(storage, text, content, body: section?.body, closed: shut, active: active)
+                hideBlockId(storage, text, content, active: active)
+                if let section { storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: shut), range: line) }
             } else if let card = EditorSyntax.xCard(text, line, walks: walks) {
                 styleCardLine(storage, text, content, line, card, active: active)
             } else if var callout = EditorSyntax.callout(text, line) {
@@ -959,6 +971,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                     storage.addAttribute(.koreFold, value: FoldMark(key: HeadingFolds.properties, folded: titleFold), range: line)
                 }
             }
+            if pageEnds.contains(NSMaxRange(line)) { endPage(storage, line) }
             wash(storage, text, content)
             location = NSMaxRange(line)
         }
@@ -1524,6 +1537,33 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.addAttribute(.koreMarker, value: ListMarker(kind: kind, room: listStep), range: line)
     }
 
+    /// A page's title in the note (`PageRow`): the line's own words, its mark
+    /// put away for the page's icon. The one being read full size is an
+    /// ordinary item, with its lines under it.
+    private func stylePage(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, body: NSRange?, closed: Bool, active: Bool) {
+        let lineText = text.substring(with: line), at = columns.item(at: line.location), font = PageRow.titleFont
+        let row = PageRow(lineText, body: body.map { text.substring(with: $0) } ?? "", closed: closed, written: active, start: at.start, words: at.words, width: contentWidth)
+        let p = listIndent(at: at.words)
+        row.space(p)
+        s.addAttribute(.font, value: font, range: line)
+        if let found = Self.pageMark.firstMatch(in: lineText, range: NSRange(location: 0, length: line.length)) {
+            let lead = found.range(at: 1).length
+            hideLead(s, NSRange(location: line.location, length: lead), p)
+            collapseMarker(s, NSRange(location: line.location + lead, length: found.range.length - lead))
+        }
+        s.addAttributes([.paragraphStyle: p, .korePage: row], range: line)
+        styleInline(s, lineText, line, active: active, linkFont: font)
+    }
+    private static let pageMark = try! NSRegularExpression(pattern: #"^(\s*)(?:[-*+]|\d+\.) (?:\#(TaskMarks.box) )?"#)
+
+    /// The last line of a page that is open where it is.
+    private func endPage(_ s: NSTextStorage, _ line: NSRange) {
+        guard let style = s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle, style !== collapsedParagraph,
+              style.paragraphSpacing < PageRow.foot, let p = style.mutableCopy() as? NSMutableParagraphStyle else { return }
+        p.paragraphSpacing = PageRow.foot
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+    }
+
     /// Where the item starts whose lazy continuation `line` is: the item just
     /// above it, through any continuation lines between. Nil when the line
     /// is blank or the paragraph above is not a list item. A paragraph more
@@ -2041,10 +2081,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return count == 0 ? "" : "#\(count)"
     }
 
-    /// A line of a fence or a page that stands as a card: the card on its
-    /// first line, every line folded away until the caret goes in (a page
-    /// reads as its list while zoomed into it). False when the lines read as
-    /// ordinary text.
+    /// A line of a fence that stands as a card: the card on its first line,
+    /// every line folded away until the caret goes in. False when the lines
+    /// read as ordinary text.
     private func styleWidget(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, _ widget: Widget) -> Bool {
         let caretInside = caret.map { NSLocationInRange($0, widget.range) || $0 == NSMaxRange(widget.range) } ?? false
         let first = line.location == widget.range.location
@@ -2052,13 +2091,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         var block: EmbedBlock?
         var linkCard: LinkCard?
         switch widget.kind {
-        case .page:
-            if caretInside { return false }
-            if let zoom, NSLocationInRange(zoom.location, widget.range) { return false }
-            if first {
-                let lines = text.substring(with: widget.range).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-                block = EmbedBlock(.page(title: EmbedSyntax.pageTitle(lines.first ?? ""), preview: EmbedSyntax.pagePreview(Array(lines.dropFirst()))), width: contentWidth)
-            }
         case .mermaid(let source):
             let key = "m:\(source.hashValue)" + twin
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .mermaid(source), height: embeds.height(key) ?? 200)), width: contentWidth) }
@@ -2171,14 +2203,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Multi-line blocks
 
-    /// A fence or a list item that draws as a card: its lines and what it is.
+    /// A fence that draws as a card: its lines and what it is.
     struct Widget {
         enum Kind {
             case mermaid(String)
             case math(String)
             case embed(EmbedSyntax.Embed)
             case collection(CollectionFence)
-            case page
         }
         var range: NSRange
         var kind: Kind
@@ -2190,7 +2221,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         var widgets: [Widget]
 
         /// `range` grown to the whole of every card it touches (a diagram,
-        /// an embed, a page): one is drawn from all of its lines.
+        /// an embed): one is drawn from all of its lines.
         func whole(_ range: NSRange) -> NSRange {
             widgets.map(\.range).filter { NSIntersectionRange($0, range).length > 0 }.reduce(range) { NSUnionRange($0, $1) }
         }
@@ -2217,9 +2248,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private static func blockRanges(_ text: NSString) -> Blocks {
         let (frontmatter, fences) = BlockModel.protectedRanges(text)
-        var blocks = Blocks(frontmatter: frontmatter, fences: fences, widgets: fences.compactMap { fenceWidget(text, $0) })
-        blocks.widgets += PageBlocks.all(in: text, skipping: (frontmatter, fences)).map { Widget(range: $0.block, kind: .page) }
-        return blocks
+        return Blocks(frontmatter: frontmatter, fences: fences, widgets: fences.compactMap { fenceWidget(text, $0) })
     }
 
     /// A closed ` ```mermaid ` or ` ```math `, or a well-formed ` ```embed ` fence is a card.
@@ -2267,8 +2296,10 @@ extension NSAttributedString.Key {
     static let koreCard = NSAttributedString.Key("app.kore.card")
     /// On a paragraph that is one web link: the card drawn above it.
     static let koreLinkCard = NSAttributedString.Key("app.kore.linkCard")
-    /// On a paragraph that draws as an `EmbedBlock` (an embedded note, a page, a diagram).
+    /// On a paragraph that draws as an `EmbedBlock` (an embedded note, a diagram).
     static let koreBlock = NSAttributedString.Key("app.kore.block")
+    /// On a page's title line: its `PageRow`.
+    static let korePage = NSAttributedString.Key("app.kore.page")
     /// On a web link's text: the address a tap opens outside Kore.
     static let koreURL = NSAttributedString.Key("app.kore.url")
     /// On a heading's paragraph: its fold chevron.
@@ -2452,17 +2483,19 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
             let linkCard = first[.koreLinkCard] as? LinkCard
             let chips = first[.koreChips] as? DateChips
             let block = first[.koreBlock] as? EmbedBlock
+            let page = first[.korePage] as? PageRow
             let fold = first[.koreFold] as? FoldMark
             let byline = first[.koreByline] as? XByline
             let titleIcon = first[.koreTitleIcon] as? TitleIcon
             let divider = first[.koreRule] != nil
-            if divider || titleIcon != nil || marker != nil || images != nil || card != nil || linkCard != nil || chips != nil || block != nil || fold != nil || byline != nil {
+            if divider || titleIcon != nil || marker != nil || images != nil || card != nil || linkCard != nil || chips != nil || block != nil || page != nil || fold != nil || byline != nil {
                 let fragment = MarkerFragment(textElement: textElement, range: range)
                 fragment.marker = marker
                 fragment.images = images
                 fragment.card = card
                 fragment.linkCard = linkCard
                 fragment.block = block
+                fragment.page = page
                 fragment.chips = chips
                 fragment.fold = fold
                 fragment.byline = byline
@@ -2487,6 +2520,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     var card: CardPart?
     var linkCard: LinkCard?
     var block: EmbedBlock?
+    var page: PageRow?
     var chips: DateChips?
     var fold: FoldMark?
     var byline: XByline?
@@ -2495,6 +2529,8 @@ final class MarkerFragment: NSTextLayoutFragment {
     weak var host: UITextView?
 
     private static let box: CGFloat = 17
+    /// The box of a fold's arrow.
+    static let arrow: CGFloat = 24
 
     /// The text's width (the card spans it).
     private var textWidth: CGFloat {
@@ -2513,12 +2549,15 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// too: without it the next line was drawn over the card and the card,
     /// outside its own fragment, took no tap.
     override var topMargin: CGFloat {
-        guard block != nil || linkCard != nil || images != nil || card != nil,
+        guard block != nil || page != nil || linkCard != nil || images != nil || card != nil,
               let start = textLayoutManager?.documentRange.location, rangeInElement.location.compare(start) == .orderedSame,
               let style = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         else { return super.topMargin }
         return style.paragraphSpacingBefore
     }
+
+    /// Seconds since its box was ticked or its fold turned, while that shows.
+    private var turnAge: CFTimeInterval? { (host as? NoteTextView)?.tickAge(at: rangeInElement.location) }
 
     /// The gutter sits left of the text, outside the glyph bounds TextKit
     /// would otherwise clip the drawing to; a springing box reaches a little
@@ -2618,9 +2657,8 @@ final class MarkerFragment: NSTextLayoutFragment {
         while end > line.characterRange.location, let scalar = UnicodeScalar(text.character(at: end - 1)),
               CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
         let bounds = line.typographicBounds
-        let x = bounds.minX + line.locationForCharacter(at: end).x + Tokens.space2
-        let size: CGFloat = 24
-        return CGRect(x: x, y: line.lettersMidY - size / 2, width: size, height: size)
+        let x = bounds.minX + line.locationForCharacter(at: end).x + (page?.unnamedWidth ?? 0) + Tokens.space2
+        return CGRect(x: x, y: line.lettersMidY - Self.arrow / 2, width: Self.arrow, height: Self.arrow)
     }
 
     /// The folded heading's key when `point` is on its chevron (a 44pt target).
@@ -2629,15 +2667,19 @@ final class MarkerFragment: NSTextLayoutFragment {
         return fold.key
     }
 
-    /// The card's frame from this fragment's top-left, at the text column.
+    /// The card's frame from this fragment's top-left, at the text column; a
+    /// page's is around its title.
     var blockFrame: CGRect? {
-        block.map { CGRect(x: columnLeft, y: Tokens.space1, width: $0.size.width, height: $0.size.height) }
+        if let page, let first = textLineFragments.first, let last = ownLines.last {
+            return page.frame(top: first.typographicBounds.minY, bottom: last.typographicBounds.maxY, left: columnLeft, width: textWidth)
+        }
+        return block.map { CGRect(x: columnLeft, y: Tokens.space1, width: $0.size.width, height: $0.size.height) }
     }
 
     /// What a tap on the card under `point` (in this fragment's own coordinates) does.
     func blockTap(at point: CGPoint) -> EmbedBlock.Tap? {
-        guard let block, let frame = blockFrame, frame.contains(point) else { return nil }
-        return block.tap
+        guard let card: any DrawnCard = page ?? block, let frame = blockFrame, frame.contains(point) else { return nil }
+        return card.tap
     }
 
     /// The link card's frame in this fragment's own coordinates.
@@ -2693,6 +2735,12 @@ final class MarkerFragment: NSTextLayoutFragment {
             context.setFillColor(Tokens.rule.resolvedColor(with: host?.traitCollection ?? .current).cgColor)
             context.fill(dividerFrame.offsetBy(dx: point.x, dy: point.y))
         }
+        if let page, let frame = blockFrame?.offsetBy(dx: point.x, dy: point.y), let line = textLineFragments.first {
+            let traits = host?.traitCollection ?? UITraitCollection.current
+            UIGraphicsPushContext(context)
+            page.draw(in: frame, middle: point.y + line.lettersMidY, traits: traits)
+            UIGraphicsPopContext()
+        }
         if let card {
             UIGraphicsPushContext(context)
             drawCard(card, at: point)
@@ -2746,10 +2794,15 @@ final class MarkerFragment: NSTextLayoutFragment {
         if let fold, let frame = foldFrame {
             UIGraphicsPushContext(context)
             let traits = host?.traitCollection ?? UITraitCollection.current
-            let r = frame.offsetBy(dx: point.x, dy: point.y)
+            // Just turned, it swings from where it was.
+            let left = turnAge.map { 1 - min(1, $0 / Tokens.durationBase) } ?? 0
+            context.saveGState()
+            context.translateBy(x: point.x + frame.midX, y: point.y + frame.midY)
+            context.rotate(by: (fold.folded ? 1 : -1) * left * left * .pi / 2)
             UIImage.kore(fold.folded ? "ChevronRight" : "ChevronDown", size: 16)?
-                .withTintColor(Tokens.textMuted.resolvedColor(with: traits), renderingMode: .alwaysOriginal)
-                .draw(in: CGRect(x: r.midX - 8, y: r.midY - 8, width: 16, height: 16))
+                .withTintColor((page == nil ? Tokens.textMuted : Tokens.textSecondary).resolvedColor(with: traits), renderingMode: .alwaysOriginal)
+                .draw(in: CGRect(x: -8, y: -8, width: 16, height: 16))
+            context.restoreGState()
             UIGraphicsPopContext()
         }
         if images != nil {
@@ -2794,7 +2847,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         defer { UIGraphicsPopContext() }
         switch marker.kind {
         case .task(let state):
-            let age = (host as? NoteTextView)?.tickAge(at: rangeInElement.location)
+            let age = turnAge
             // Squeezed at the tap, a touch over, then still.
             let size = Self.box * (age.map { 1 - 0.3 * exp(-7 * $0) * cos(12 * $0) } ?? 1)
             let frame = mark.insetBy(dx: (Self.box - size) / 2, dy: (Self.box - size) / 2)

@@ -180,6 +180,84 @@ final class PageCardTests: XCTestCase {
         }
     }
 
+    private func isShown(_ h: EditorHarness, _ words: String) -> Bool {
+        (h.view.textStorage.attribute(.font, at: range(h, words).location, effectiveRange: nil) as? UIFont)?.pointSize ?? 0 > 1
+    }
+
+    private func arrow(_ h: EditorHarness, _ title: String) throws -> MarkerFragment {
+        try XCTUnwrap(try fragment(h, at: range(h, title).location) as? MarkerFragment)
+    }
+
+    /// The arrow opens a page where it is: its lines show under the title,
+    /// which stays in its place; the file and Undo know nothing of it.
+    func testTheArrowOpensAPageWhereItIs() throws {
+        let note = "Before\n\n- Trip ^page-ab12cd\n  - Hotel\n  - Two\n    - Three ^page-ef34ab\n      - Four\n\nAfter|", path = "notes/\(UUID().uuidString).md"
+        let h = EditorHarness(note, path: path, page: true)
+        defer { h.tearDown(); FoldMemory.write([], for: path) }
+        let title = range(h, "- Trip").location, before = h.text
+        let closed = try card(h, at: title), words = try words(h, at: title)
+        XCTAssertFalse(isShown(h, "Hotel"), "a page is born closed")
+        XCTAssertGreaterThanOrEqual(try self.words(h, at: range(h, "After").location).minY, closed.maxY, "nothing over the card")
+
+        let row = try arrow(h, "- Trip"), at = try XCTUnwrap(row.foldFrame)
+        XCTAssertEqual(row.foldKey(at: CGPoint(x: at.midX + 21, y: at.midY + 21)), "page-ab12cd", "a finger's room around it")
+        h.coordinator.toggleFold("page-ab12cd", in: h.view)
+        XCTAssertTrue(isShown(h, "Hotel"))
+        XCTAssertFalse(isShown(h, "Four"), "the page in it stays closed")
+        XCTAssertEqual(try self.words(h, at: title), words, "the title stays where it was")
+        XCTAssertGreaterThan(try self.words(h, at: range(h, "- Hotel").location).minY, words.maxY)
+        XCTAssertEqual(try arrow(h, "- Trip").page?.closed, false)
+        XCTAssertEqual(h.text, before)
+        XCTAssertFalse(h.view.undoManager?.canUndo ?? false, "opening is no edit")
+
+        let opened = try card(h, at: title), inset = h.view.textContainerInset
+        let hit = try XCTUnwrap(h.coordinator.blockTap(at: CGPoint(x: opened.maxX - 12 + inset.left, y: opened.midY + inset.top), in: h.view))
+        XCTAssertEqual(hit.tap, .page, "the rest of the title opens it full size")
+
+        h.coordinator.toggleFold("page-ef34ab", in: h.view)
+        XCTAssertTrue(isShown(h, "Four"), "a page in a page opens too")
+        h.coordinator.toggleFold("page-ab12cd", in: h.view)
+        XCTAssertFalse(isShown(h, "Four"))
+        XCTAssertEqual(try card(h, at: title), closed)
+        h.coordinator.toggleFold("page-ab12cd", in: h.view)
+        XCTAssertTrue(isShown(h, "Four"), "the page in it was left open")
+        XCTAssertEqual(FoldMemory.read(path), ["page-ab12cd", "page-ef34ab"], "as this device left them")
+    }
+
+    /// Closed with the caret in it, a page keeps the caret at the end of its title.
+    func testAPageClosedAroundTheCaretKeepsItOnTheTitle() {
+        let path = "notes/\(UUID().uuidString).md", h = EditorHarness("- Trip ^page-ab12cd\n  - Hotel\n\nAfter|", path: path, page: true)
+        defer { h.tearDown(); FoldMemory.write([], for: path) }
+        h.coordinator.toggleFold("page-ab12cd", in: h.view)
+        h.caret(range(h, "Hotel").location + 2)
+        h.coordinator.toggleFold("page-ab12cd", in: h.view)
+        XCTAssertEqual(h.view.selectedRange, NSRange(location: 6, length: 0))
+        XCTAssertFalse(isShown(h, "Hotel"))
+        // It shows while the caret is in it; its arrow closes what shows.
+        h.caret(range(h, "Hotel").location + 2)
+        XCTAssertTrue(isShown(h, "Hotel"))
+        h.coordinator.toggleFold("page-ab12cd", in: h.view)
+        XCTAssertFalse(isShown(h, "Hotel"))
+    }
+
+    func testAnEmptyPageHasNoArrow() throws {
+        let h = EditorHarness("- Trip ^page-ab12cd\n- ^page-ef34ab\n  - Hotel\n\nAfter|", page: true)
+        defer { h.tearDown() }
+        XCTAssertNil(try arrow(h, "- Trip").foldFrame, "nothing in it to open")
+        let unnamed = try XCTUnwrap(try arrow(h, "- ^page").foldFrame)
+        XCTAssertGreaterThan(unnamed.minX, 100, "after the words that stand for its name")
+    }
+
+    /// Written in where it is, a page's title says the new name at once, and
+    /// what its lines say follows them.
+    func testAClosedPageSaysWhatChangesInIt() throws {
+        let h = EditorHarness("- Trip ^page-ab12cd\n  - Hotel\n\nAfter|", page: true)
+        defer { h.tearDown() }
+        h.view.edit(range(h, "Hotel"), "Two nights in a hotel")
+        h.caret(range(h, "After").location)
+        XCTAssertEqual(try arrow(h, "- Trip").page?.spoken?.value, "Two nights in a hotel")
+    }
+
     /// Each takes the same room on the first line as further down.
     func testACardTakesTheSameRoomOnTheFirstLine() throws {
         let post = "- **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n  > Words of the post."

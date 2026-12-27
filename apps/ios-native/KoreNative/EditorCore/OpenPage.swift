@@ -29,6 +29,43 @@ struct OpenPage {
         (text, lines) = Self.read(note, zoom, item)
     }
 
+    /// What `key` does on `page`, a note with the pages of `open` open in it;
+    /// nil when it is the text view's own.
+    static func press(_ key: NoteKeys.Key, on page: NoteKeys.Page, open: PageBlocks.Open) -> NoteKeys.Outcome? {
+        if let titled = pressInTitle(key, on: page, open: open) { return titled }
+        guard let zoom = open.zoom else { return NoteKeys.press(key, on: page) }
+        return OpenPage(zoom, in: page.text)?.press(key, selection: page.selection, isBulletAfterHeading: page.isBulletAfterHeading, substitution: page.substitution)
+    }
+
+    /// In the title of a page that is one block of what is shown, a Return at
+    /// its end starts the first line in it, or the line after it when it is
+    /// closed; no delete takes what makes it a page. Any other key acts on it
+    /// as on any item.
+    private static func pressInTitle(_ key: NoteKeys.Key, on page: NoteKeys.Page, open: PageBlocks.Open) -> NoteKeys.Outcome? {
+        let text = page.text, selection = page.selection, at: Int
+        switch key {
+        case .enter, .lineBreak: at = selection.location
+        case .delete(let range): at = min(selection.location, range.location)
+        case .type, .tab, .backtab, .numbered, .pick: return nil
+        }
+        let line = BlockModel.line(at: at, in: text)
+        guard line.location != open.zoom?.location, PageBlocks.isTitle(line, in: text),
+              let shown = PageBlocks.all(in: text).first(where: { $0.line == line }), NSMaxRange(selection) <= NSMaxRange(shown.block),
+              let inside = OpenPage(shown.block, in: text), let title = inside.item?.title(in: text) else { return nil }
+        // Over all of it, or before its first word, it is an item among others.
+        if selection.length > 0 ? selection.location < title.location : key == .enter && at <= title.location && title.length > 0 { return nil }
+        if selection.length == 0, selection.location >= NSMaxRange(title), NSLocationInRange(selection.location, line), !open.contains(shown) {
+            guard case .delete(let range) = key else {
+                var page = page
+                page.isShut = true
+                return NoteKeys.press(.enter, on: page)
+            }
+            // What follows its words is out of sight: nothing joins them.
+            if range.location >= selection.location { return .init(edits: [], selection: selection) }
+        }
+        return inside.press(key, selection: selection, isBulletAfterHeading: page.isBulletAfterHeading, substitution: page.substitution)
+    }
+
     /// What `key` does in the page; nil when it is the text view's own.
     func press(_ key: NoteKeys.Key, selection: NSRange, isBulletAfterHeading: Bool = true, substitution: NoteKeys.Substitution? = nil) -> NoteKeys.Outcome? {
         // What follows the page is out of sight: nothing joins it.

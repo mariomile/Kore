@@ -38,6 +38,44 @@ final class OpenPageTests: XCTestCase {
         }
     }
 
+    /// A page that is one block of the note: its title keeps what makes it a
+    /// page, and Return goes in it when it is open there, under it when closed.
+    func testKeysInTheTitleOfAPageInTheNote() {
+        let page = "- Trip‸ ^page-ab12cd\n  - Hotel\n- Next", outer = "- Italy ^page-zz99zz\n  - Trip‸ ^page-ab12cd\n    - Hotel\n  - Next"
+        let rows: [(note: String, key: NoteKeyCase.Key, open: Bool, left: String)] = [
+            (page, .enter, true, "- Trip ^page-ab12cd\n  - ‸\n  - Hotel\n- Next"),
+            (page, .enter, false, "- Trip ^page-ab12cd\n  - Hotel\n- ‸\n- Next"),
+            (outer, .enter, true, "- Italy ^page-zz99zz\n  - Trip ^page-ab12cd\n    - ‸\n    - Hotel\n  - Next"),
+            (outer, .enter, false, "- Italy ^page-zz99zz\n  - Trip ^page-ab12cd\n    - Hotel\n  - ‸\n  - Next"),
+            ("- ‸Trip ^page-ab12cd\n  - Hotel", .enter, true, "- \n- ‸Trip ^page-ab12cd\n  - Hotel"),
+            ("- ‸Trip ^page-ab12cd\n  - Hotel", .enter, false, "- \n- ‸Trip ^page-ab12cd\n  - Hotel"),
+            ("- Tr‸ip ^page-ab12cd\n  - Hotel", .enter, true, "- Tr ^page-ab12cd\n  - ‸ip\n  - Hotel"),
+            ("- ‸Trip ^page-ab12cd\n  - Hotel", .backspace, true, "- ‸Trip ^page-ab12cd\n  - Hotel"),
+            ("- ‸Trip ^page-ab12cd\n  - Hotel", .backspace, false, "- ‸Trip ^page-ab12cd\n  - Hotel"),
+            (page, .forwardDelete, true, "- Trip‸Hotel ^page-ab12cd\n- Next"),
+            (page, .forwardDelete, false, page),
+            (page, .backspace, false, "- Tri‸ ^page-ab12cd\n  - Hotel\n- Next"),
+            ("- Trip ^page-ab12cd\n  ‸plan\n- Next", .backspace, true, "- Trip‸plan ^page-ab12cd\n- Next"),
+            ("- a\n- Trip‸ ^page-ab12cd\n  - Hotel", .tab, true, "- a\n  - Trip‸ ^page-ab12cd\n    - Hotel"),
+        ]
+        for zoomed in [false, true] {
+            for (note, key, isOpen, left) in rows where !zoomed || note == outer {
+                var (text, selection) = NoteKeyCase.parse(note)
+                let all = NSRange(location: 0, length: (text as NSString).length)
+                let range = NSRange(location: selection.location - (key == .backspace ? 1 : 0), length: 1), pressed = key.pressed(deleting: range)
+                let open = PageBlocks.Open(zoom: zoomed ? all : nil, inPlace: isOpen ? ["page-ab12cd"] : [])
+                if let done = OpenPage.press(pressed, on: .init(text: text as NSString, selection: selection), open: open) {
+                    for edit in done.edits { text = (text as NSString).replacingCharacters(in: edit.range, with: edit.text) }
+                    selection = done.selection
+                } else if pressed == .delete(range) {
+                    text = (text as NSString).replacingCharacters(in: range, with: "")
+                    selection.location = range.location
+                }
+                XCTAssertEqual(NoteKeyCase.mark(text, selection).debugDescription, left.debugDescription, "\(key), open \(isOpen), zoomed \(zoomed): \(note.debugDescription)")
+            }
+        }
+    }
+
     /// A view does all of its work after each edit: a long list that counts on is one.
     func testALongListCountsOnInOneEdit() throws {
         let items = { (numbers: ClosedRange<Int>) in numbers.map { "  \($0). a" }.joined(separator: "\n") }

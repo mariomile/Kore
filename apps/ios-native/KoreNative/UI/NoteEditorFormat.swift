@@ -34,7 +34,7 @@ extension NoteEditor.Coordinator {
         top?.present(host, animated: true)
     }
 
-    /// Folds or unfolds a heading's section, remembered for this note,
+    /// Folds or unfolds a heading's section or a page, remembered for this note,
     /// or a bullet, written in the file as Tauri and the Mac write it.
     func toggleFold(_ key: String, in view: UITextView) {
         if key == HeadingFolds.properties {
@@ -61,9 +61,18 @@ extension NoteEditor.Coordinator {
             textViewDidChange(view)
             return
         }
-        if styler.folded.contains(key) { styler.folded.remove(key) } else { styler.folded.insert(key) }
+        let text = view.textStorage.string as NSString
+        guard let section = styler.sections(text).first(where: { $0.key == key }) else { return }
+        // What shows turns: a folded one is open while the caret is in it.
+        let shutting = !styler.isShut(section)
+        if section.isFolded(styler.folded) != shutting { styler.folded.formSymmetricDifference([key]) }
         FoldMemory.write(styler.folded, for: path)
         Haptics.selection()
+        (view as? NoteTextView)?.animateTick(at: section.line.location)
+        // The caret inside waits at the title's end.
+        if shutting, section.body.holds(caret: view.selectedRange.location, in: text) {
+            view.selectedRange = NSRange(location: NSMaxRange(section.line) - 1, length: 0)
+        }
         view.textStorage.beginEditing()
         styler.restyleAll(view.textStorage)
         view.textStorage.endEditing()

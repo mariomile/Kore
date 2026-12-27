@@ -44,7 +44,9 @@ enum PageBlocks {
     static func isTitle(_ line: NSRange, in text: NSString) -> Bool { id(of: line, in: text) != nil }
 
     private static func id(of line: NSRange, in text: NSString) -> String? {
-        EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text)))
+        // Asked of every line that is styled: most end here.
+        guard text.range(of: "^page-", options: .literal, range: line).location != NSNotFound else { return nil }
+        return EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text)))
     }
 
     /// Every page of `text`, outer and nested, top to bottom.
@@ -257,4 +259,9 @@ enum PageBlocks {
             return tail.idOnly ? nil : (line as NSString).substring(to: tail.start)
         }.joined(separator: "\n")
     }
+}
+
+extension FoldSection {
+    /// A page open or closed where it is (`PageBlocks.Page.fold`).
+    var isPage: Bool { key.hasPrefix("page-") }
 }

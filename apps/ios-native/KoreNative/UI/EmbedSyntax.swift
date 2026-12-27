@@ -258,7 +258,7 @@ enum EmbedSyntax {
     static func pagePreview(_ children: [String]) -> String {
         let text = children
             .map { $0.replacingOccurrences(of: #"^\s*([-*+]|\d+[.)])\s+(\#(TaskMarks.box)\s+)?|^\s*#{1,6}\s+|^\s*>\s?"#, with: "", options: .regularExpression) }
-            .map { plain($0.replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)) }
+            .map { plain($0.replacingOccurrences(of: #"(?:^|\s+)\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)) }
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
         return text.count <= 140 ? text : String(text.prefix(140)).trimmingCharacters(in: .whitespaces) + "…"

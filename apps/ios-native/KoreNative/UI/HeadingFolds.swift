@@ -4,7 +4,9 @@ import UIKit
 /// the next heading at its level or above) folds away behind a chevron at
 /// the end of the heading line. A bullet with lines under it folds the same
 /// way (Tauri's collapsed item): its children go, the bullet stays. Its fold
-/// is in the file, as Tauri and the Mac write it: a `+ ` marker. Only the drawing changes, never the file.
+/// is in the file, as Tauri and the Mac write it: a `+ ` marker. A page opens
+/// and closes where it is the same way, closed until it is opened. Only the
+/// drawing changes, never the file.
 /// A fold is remembered by the heading's key (level, words and how many
 /// identical headings come before it), so it survives edits elsewhere,
 /// reloads and syncs; renaming a folded heading unfolds it.
@@ -34,24 +36,25 @@ enum HeadingFolds {
             seen[base] = n + 1
             heads.append((head, "\(base):\(n)"))
         }
-        guard !heads.isEmpty else { return callouts(text, scan: scan) + items(text, scan: scan, protected: protected) }
+        let rest = callouts(text, scan: scan) + items(text, scan: scan, protected: protected) + PageBlocks.all(in: text, skipping: protected).compactMap(\.fold)
+        guard !heads.isEmpty else { return rest }
         let fences = protected?.fences ?? BlockModel.fences(in: text)
         let headings = heads.enumerated().map { i, head in
             let start = NSMaxRange(head.line.range)
             let end = BlockModel.sectionEnd(of: head.line, before: heads[(i + 1)...].map(\.line), in: text, fences: fences)
             return Section(line: head.line.range, body: NSRange(location: start, length: max(0, end - start)), key: head.key)
         }
-        return headings + callouts(text, scan: scan) + items(text, scan: scan, protected: protected)
+        return headings + rest
     }
 
-    /// Bullets with children: folded when written `+ ` (never in `folded`,
-    /// which is the headings'). Keyed by their words, counted like headings.
+    /// Bullets with children, pages aside: folded when written `+ ` (never in
+    /// `folded`). Keyed by their words, counted like headings.
     private static func items(_ text: NSString, scan: NoteScan, protected: (frontmatter: NSRange?, fences: [NSRange])?) -> [Section] {
         guard scan.hasListItem else { return [] }
         var seen: [String: Int] = [:]
         return BlockModel.parentItems(in: text, skipping: protected).compactMap { item in
             let raw = text.substring(with: item.line)
-            guard BlockModel.isBullet(raw) else { return nil }
+            guard BlockModel.isBullet(raw), !PageBlocks.isTitle(item.line, in: text) else { return nil }
             let words = raw.replacingOccurrences(of: BlockModel.listPattern, with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let base = "\(listKey)\(words)"

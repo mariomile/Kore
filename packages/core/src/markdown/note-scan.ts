@@ -38,14 +38,24 @@ const QUOTE_MARK = /^[ \t]*>/
 /** A rule, a heading's underline, or the row of dashes under a table's first, on a trimmed line. */
 const RULE = /^(?:\|?[ \t]*:?-+:?(?:[ \t]*\|[ \t]*:?-+:?)*[ \t]*\|?|[*_=-]{3,})$/
 
-/** Blocks over several lines whose text is no Markdown: a remark, raw HTML, a formula. */
-const RAW_BLOCKS = [
-  { start: /^<!--/, end: '-->' },
-  { start: /^\$\$(?!\$)/, end: '$$' },
-  ...['pre', 'script', 'style', 'textarea'].map((tag) => ({
-    start: new RegExp(String.raw`^<${tag}\b`, 'i'),
-    end: `</${tag}>`,
-  })),
+/** A block over several lines whose text is no Markdown. */
+interface RawBlock {
+  readonly opens: (text: string) => boolean
+  /** Whether the text of a line, past what opens the block, ends it. */
+  readonly closes: (text: string) => boolean
+}
+
+/** A formula, a remark, raw HTML. A formula's `$$` stand alone: `$$ · Italian` is a price. */
+const RAW_BLOCKS: readonly RawBlock[] = [
+  { opens: (text) => text === '$$', closes: (text) => text === '$$' },
+  { opens: (text) => text.startsWith('<!--'), closes: (text) => text.includes('-->') },
+  ...['pre', 'script', 'style', 'textarea'].map((tag) => {
+    const opening = new RegExp(String.raw`^<${tag}\b`, 'i')
+    return {
+      opens: (text: string) => opening.test(text),
+      closes: (text: string) => text.includes(`</${tag}>`),
+    }
+  }),
 ]
 
 /** A line of a note's body, and what the lines before it make of it. */
@@ -68,8 +78,7 @@ function linesOf(body: string): BodyLine[] {
   let listText: number | null = null
   // Four spaces make code of a line, unless it goes on with a list or a paragraph.
   let mayIndent = true
-  /** What ends the raw block the lines are in, if any. */
-  let rawEnd: string | null = null
+  let raw: RawBlock | null = null
   for (const { line: ended, fenced, isFence } of scanLines(body.split('\n'))) {
     const line = ended.replace(/\r$/, '')
     const text = line.trim()
@@ -77,18 +86,18 @@ function linesOf(body: string): BodyLine[] {
     const isIndented = !isBlank && indentOf(line) >= 4
     const isInList: boolean = listText !== null && indentOf(line) >= listText
     // `$$` opens and closes: the one that opens is not what ends it.
-    const afterOpening: string = rawEnd === null ? text.slice(2) : text
-    if (rawEnd === null && !fenced && !isIndented && !isInList) {
-      rawEnd = RAW_BLOCKS.find(({ start }) => start.test(text))?.end ?? null
+    const afterOpening: string = raw === null ? text.slice(2) : text
+    if (raw === null && !fenced && !isIndented && !isInList) {
+      raw = RAW_BLOCKS.find(({ opens }) => opens(text)) ?? null
     }
-    const isNested: boolean = isInList || rawEnd !== null
+    const isNested: boolean = isInList || raw !== null
     const isCode: boolean = fenced || (isIndented && mayIndent && listText === null)
     lines.push({ line, from, isCode, isFence, isNested })
     if (!isBlank && !isIndented && !isNested) {
       listText = LIST_MARK.exec(line)?.[0].length ?? null
     }
-    if (rawEnd !== null && afterOpening.includes(rawEnd)) {
-      rawEnd = null
+    if (raw?.closes(afterOpening) === true) {
+      raw = null
     }
     mayIndent = isBlank || isCode || ATX_HEADING_RE.test(line) || RULE.test(text)
     from += ended.length + 1
@@ -149,8 +158,9 @@ const CODE = /(?<!`)(?<ticks>`+)(?!`)(?<code>(?:(?!\n[ \t]*\n)[\s\S])+?)(?<!`)\k
 const LINK =
   /!?\[(?<label>[^[\]\n]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?<title>[ \t]+"[^"\n]*")?[ \t]*\)/
 const URL_TEXT = /<?\bhttps?:\/\/[^\s<>|]+>?/
-/** Where a link by reference leads (`[label]: https://…`). */
-const REFERENCE = /(?<=^ {0,3}\[[^\]\n]+\]:)[ \t]*\S+/
+/** Where a link by reference leads (`[label]: page.md "Title"`), and nothing more on its line. */
+const REFERENCE =
+  /(?<=^ {0,3}\[[^\]\n]+\]:)(?<target>[ \t]*\S+)(?=(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$)/
 const WIKI_LINK = /!?\[\[(?<wiki>[^[\]\n]*)\]\]/
 const INLINE = new RegExp(
   [CODE, WIKI_LINK, LINK, REFERENCE, URL_TEXT].map(({ source }) => source).join('|'),
@@ -165,6 +175,7 @@ interface InlineParts {
   readonly wiki?: string
   readonly label?: string
   readonly title?: string
+  readonly target?: string
 }
 
 /** A line of Markdown without the marks that say what block it is, or its hidden id. */
@@ -191,10 +202,13 @@ function readProse(lines: readonly string[], tags: Map<string, string>): string 
   let words = ''
   let end = 0
   for (const match of markdown.matchAll(INLINE)) {
-    const { code, wiki, label, title = '' }: InlineParts = match.groups ?? {}
+    const { code, wiki, label, title = '', target }: InlineParts = match.groups ?? {}
     const before = markdown.slice(end, match.index)
     mentions += `${before}.${label ?? ''}`
-    words += `${before}${code ?? wiki?.replaceAll('|', ' ') ?? (label === undefined ? ' ' : label + title)}`
+    // A one-word line of a talk, `[Ada]: hello`, looks like a reference: its word stays.
+    const word = target === undefined || /https?:/i.test(target) ? ' ' : target
+    words += before
+    words += code ?? wiki?.replaceAll('|', ' ') ?? (label === undefined ? word : label + title)
     end = match.index + match[0].length
   }
   collectTags(mentions + markdown.slice(end), [], tags)

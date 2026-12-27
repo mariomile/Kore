@@ -51,6 +51,9 @@ const FAILURES: Record<ToolErrorCode, Failure> = {
   INTERNAL: { outcome: 'failed' },
 }
 
+/** Arguments of the write tools that a batch takes once, for all of its operations. */
+const OF_THE_BATCH: ReadonlySet<string> = new Set(['idempotency_key', 'dry_run'])
+
 /** One operation of a batch: a call of `tool`. */
 interface NoteOperation {
   readonly id: string
@@ -81,6 +84,17 @@ function readOperations(value: unknown, tools: readonly WriteTool[]): NoteOperat
     const tool = byName.get(op)
     return tool === undefined ? [] : [{ id: id ?? String(index + 1), tool, args }]
   })
+  for (const { id, tool, args } of operations) {
+    const takes = Object.keys(tool.inputSchema.properties).filter((name) => !OF_THE_BATCH.has(name))
+    const stray = Object.keys(args).find((name) => !takes.includes(name))
+    if (stray !== undefined) {
+      throw new ToolError(
+        OF_THE_BATCH.has(stray)
+          ? `Operation "${id}" has its own \`${stray}\`: pass it once, beside \`operations\`. Nothing was written.`
+          : `Operation "${id}" has \`${stray}\`, which ${tool.name} does not take: ${takes.join(', ')}. Nothing was written.`,
+      )
+    }
+  }
   const ids = operations.map(({ id }) => id)
   const twice = ids.find((id, index) => ids.indexOf(id) < index)
   if (twice !== undefined) {
@@ -99,15 +113,15 @@ function namesIn(args: Args): string[] {
   })
 }
 
-/** Every name of the notes `args` are for: the ones given, and those of the note that is there. */
+/** Every name of the notes `args` are for: the ones given, and the path of the note that is there. */
 async function allNamesOf(store: NoteStore, args: Args): Promise<string[]> {
   const given = namesIn(args)
   if (typeof args.note !== 'string') {
     return given
   }
   try {
-    const { path, title } = await resolveNoteToWrite(store, args.note)
-    return [...given, path, title]
+    const { path } = await resolveNoteToWrite(store, args.note)
+    return [...given, path]
   } catch (cause) {
     if (cause instanceof ToolError) {
       return given
@@ -189,7 +203,7 @@ export function batchTool(tools: readonly WriteTool[]): Tool {
           type: 'array',
           maxItems: MAX_OPERATIONS,
           description:
-            '`op` and the arguments of that tool, and an `id` of your own if you like. An expected_revision is the one you read before the batch',
+            '`op` and the arguments of that tool but idempotency_key and dry_run, and an `id` of your own if you like. An expected_revision is the one you read before the batch',
           items: {
             type: 'object',
             properties: {

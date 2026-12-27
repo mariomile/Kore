@@ -28,10 +28,11 @@ export function asWriteTool(tool: Tool): WriteTool {
     ...tool,
     inputSchema: {
       ...tool.inputSchema,
-      properties: Object.assign(
-        { idempotency_key: idempotencyKeySchema, dry_run: dryRunSchema },
-        tool.inputSchema.properties,
-      ),
+      properties: {
+        idempotency_key: idempotencyKeySchema,
+        dry_run: dryRunSchema,
+        ...tool.inputSchema.properties,
+      },
     },
     run: async (store, args, caller) =>
       await runWrite(

@@ -40,6 +40,14 @@ const NOTES = {
   'a rule under a paragraph': '# A\n\n## Two\n\nKeep it.\n\n---\n\nAnd this.\n',
   'a formula in a list': '# A\n\n- $$\n  # x\n  $$\n\n## B\n',
   'prices that are no formula': '# A\n\n$$$ cheap\n\n## B\n',
+  'a price that opens a line': '# A\n\n$$ · Italian\n\n## Menu\n\n$$ · French\n\n## Two\n',
+  'a formula left open': '# A\n\n$$\nx\n\n## no\n\nfoo $$ bar\n',
+  'a fence that shows a fence': '# A\n\n```\n```js\n# no\n```\n\n## B #yes\n',
+  footnotes:
+    '# A\n\nOne[^1].\n\n[^1]: Zanzibar report\n[^2]: [[notes/n0]], page 4\n[^3]: #urgent then\n',
+  'links by reference':
+    "# A\n\n[a][one] #yes\n\n[one]: https://a.example/#no\n[two]: https://b.example 'Two words'\n[three]: https://c.example (Three)\n",
+  'a talk with times': '# A\n\n[Ada]: hello there\n\n[10:32]: good morning\n',
   'titles in raw blocks': '<pre>\n<b>x</b>\n# one\n</pre>\n\n$$\n# two\n$$\n\n# Bread\n',
   empty: '',
 }
@@ -75,6 +83,10 @@ describe.each([...Object.entries(NOTES), ...WINDOWS_NOTES])('a scan of %s', (_, 
       expect(source.slice(from).split('\n')[0]).toContain(text)
     }
   })
+})
+
+it('keeps the only word of a line of a talk, which the grammar takes for a reference', () => {
+  expect(words(scanNote('a.md', '[Ada]: hello\n').text)).toEqual(['ada', 'hello'])
 })
 
 it('scans a post saved in a note as the post, not as its data', () => {

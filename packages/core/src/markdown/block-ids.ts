@@ -144,7 +144,9 @@ export function* scanLines(lines: readonly string[]): Generator<ScannedLine> {
       fence = FENCE_RE.exec(line)?.[1] ?? null
       yield { line, fenced: fence !== null, isFence: fence !== null }
     } else {
-      const isFence = line.trim().startsWith(fence)
+      // The one that closes has no word after it: ```` ```js ```` inside code is code.
+      const marks = line.trim()
+      const isFence: boolean = marks.startsWith(fence) && !marks.replaceAll(fence.charAt(0), '')
       fence = isFence ? null : fence
       yield { line, fenced: true, isFence }
     }

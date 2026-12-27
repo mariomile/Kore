@@ -10,6 +10,8 @@ import type { Receipt } from './receipts'
 interface OwnWrite {
   readonly from: number
   readonly to: number
+  /** The batch moved the note, which counts its revisions anew since. */
+  readonly isMoved: boolean
 }
 
 /** By the path each note is at now. */
@@ -20,7 +22,11 @@ export function addOwnWrites(own: OwnWrites, receipt: Receipt): void {
   const { path, previousRevision, revision, movedFrom = path, alsoWrote } = receipt
   const add = (source: string, target: string, before: number, to: number): void => {
     const earlier = own.get(source)
-    own.set(target, { from: earlier?.to === before ? earlier.from : before, to })
+    own.set(target, {
+      from: earlier?.to === before ? earlier.from : before,
+      to,
+      isMoved: source !== target || earlier?.isMoved === true,
+    })
   }
   add(movedFrom, path, previousRevision, revision)
   for (const other of alsoWrote) {
@@ -31,8 +37,8 @@ export function addOwnWrites(own: OwnWrites, receipt: Receipt): void {
 /**
  * Whether the note at `path`, now at `revision`, is as the caller read it at
  * `expected`, but for the batch's own writes. A moved note counts its
- * revisions anew, so the one read may come round again in someone else's
- * hands: once the batch wrote to the note, only its own last one will do.
+ * revisions anew, so the number read may come round again over someone else's
+ * change: of one the batch moved, only the revision it was moved from will do.
  */
 export function isAsRead(
   own: OwnWrites | undefined,
@@ -41,5 +47,8 @@ export function isAsRead(
   revision: number,
 ): boolean {
   const write = own?.get(path)
-  return revision === (write?.from === expected ? write.to : expected)
+  if (write?.from === expected) {
+    return revision === write.to
+  }
+  return revision === expected && write?.isMoved !== true
 }

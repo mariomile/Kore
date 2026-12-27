@@ -1,3 +1,4 @@
+import type { ToolInputSchema } from '@kore/core/tasks/task-tools'
 import type { Caller } from './caller'
 import type { NoteTarget } from './note-writes'
 import type { NoteStore } from './store'
@@ -11,7 +12,7 @@ export interface Tool {
   name: string
   description: string
   /** Its arguments, as JSON Schema. */
-  inputSchema: Record<string, unknown>
+  inputSchema: ToolInputSchema
   annotations: { readOnlyHint: boolean; destructiveHint: false; idempotentHint: boolean }
   run: (store: NoteStore, args: Args, caller: Caller) => Promise<unknown>
 }

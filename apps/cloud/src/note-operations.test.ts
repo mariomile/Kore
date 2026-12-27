@@ -324,6 +324,45 @@ describe('apply_note_operations', () => {
     expect((await store.get('archive/n0.md'))?.source).toBe('# Note 0\n\nMine.\n')
   })
 
+  it('takes no change made before a move for the note the caller read', async () => {
+    await store.write({ path: 'notes/n0.md', source: '# Note 0\n\nMine.\n', baseVersion: 1 })
+    const results = await apply([
+      { op: 'move_note', from: 'notes/n0.md', to: 'archive/n0.md' },
+      {
+        op: 'set_properties',
+        note: 'archive/n0.md',
+        set: { status: 'done' },
+        expected_revision: 1,
+      },
+    ])
+    expect(results).toMatchObject([{ outcome: 'applied' }, { code: 'REVISION_CONFLICT' }])
+    expect((await store.get('archive/n0.md'))?.source).toBe('# Note 0\n\nMine.\n')
+  })
+
+  it('goes on with another note of the same title as one that failed', async () => {
+    for (const folder of ['a', 'b']) {
+      await store.write({ path: `${folder}/readme.md`, source: '# Readme\n', baseVersion: 0 })
+    }
+    const add = { op: 'append_to_note', markdown: 'Added.' }
+    const results = await apply([
+      { ...add, note: 'a/readme.md', expected_revision: 9 },
+      { ...add, note: 'b/readme.md' },
+    ])
+    expect(results).toMatchObject([{ code: 'REVISION_CONFLICT' }, { outcome: 'applied' }])
+  })
+
+  it('rewrites a link to the moved note that opens a footnote', async () => {
+    await store.write({
+      path: 'notes/hub.md',
+      source: '# Hub\n\n[^1]: [[notes/n0]], page 4\n[^2]: [[notes/n0]]\n',
+      baseVersion: 0,
+    })
+    await apply([{ op: 'move_note', from: 'notes/n0.md', to: 'archive/n0.md' }])
+    expect(await sourceOf('hub')).toBe(
+      '# Hub\n\n[^1]: [[archive/n0]], page 4\n[^2]: [[archive/n0]]\n',
+    )
+  })
+
   it('keeps the keys of batches and of single calls apart', async () => {
     const added = (id: string) => [{ op: 'append_to_note', id, note: 'Note 0', markdown: 'Added.' }]
     const keys = [
@@ -343,13 +382,6 @@ describe('apply_note_operations', () => {
     })
   })
 
-  it('lets no operation out of a dry run', async () => {
-    const before = vault()
-    const operation = { op: 'append_to_note', note: 'Note 0', markdown: 'x', dry_run: false }
-    expect(await apply([operation], { dry_run: true })).toMatchObject([{ outcome: 'preview' }])
-    expect(vault()).toEqual(before)
-  })
-
   it('refuses a batch it cannot read whole, before any write', async () => {
     const before = vault()
     const good = { op: 'append_to_note', note: 'Note 0', markdown: 'Added.' }
@@ -365,6 +397,9 @@ describe('apply_note_operations', () => {
         /the id "a"/,
       ],
       [[{ ...good, markdown: 'x'.repeat(100_001) }], /smaller batches/],
+      [[good, { ...good, dry_run: true }], /"2" has its own `dry_run`/],
+      [[good, { ...good, idempotency_key: 'mine' }], /"2" has its own `idempotency_key`/],
+      [[good, { ...good, text: 'x' }], /"2" has `text`[\s\S]*note, markdown/],
     ]
     for (const [operations, message] of refused) {
       expect(await call('apply_note_operations', { operations, idempotency_key: 'k' })).toEqual({

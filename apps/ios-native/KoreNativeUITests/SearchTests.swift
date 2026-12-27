@@ -164,8 +164,10 @@ final class SearchTests: XCTestCase {
         app.typeText("q")
         XCTAssertTrue(inSight("Pinned thing"), "\(list) keeps its notes while the first letter is looked up")
         shot("first-letter-\(tag)")
-        waitFor("the results take their place in \(list)") { !inSight("Pinned thing") }
-        XCTAssertTrue(inSight("Draft ideas"), "\(list) finds the note")
+        // Only a result opens its line at the letter. A row asked about while it leaves fails the flow.
+        XCTAssertTrue(row("…the next quarter.").waitForExistence(timeout: 20), "\(list) finds the note")
+        p(1)
+        XCTAssertFalse(inSight("Pinned thing"), "the results take their place in \(list)")
         shot("first-letter-\(tag)-found")
     }
 

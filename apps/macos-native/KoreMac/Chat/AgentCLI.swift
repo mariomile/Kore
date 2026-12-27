@@ -40,28 +40,6 @@ enum AgentCLI {
         return env
     }
 
-    /// A process's output split on "\n" only: a JSON line may carry U+2028,
-    /// where Foundation's `bytes.lines` would cut it in two.
-    static func lines(_ handle: FileHandle) -> AsyncThrowingStream<String, Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task.detached {
-                var buffer = Data()
-                do {
-                    for try await byte in handle.bytes {
-                        if byte != 0x0A { buffer.append(byte); continue }
-                        continuation.yield(String(decoding: buffer, as: UTF8.self))
-                        buffer.removeAll(keepingCapacity: true)
-                    }
-                    if !buffer.isEmpty { continuation.yield(String(decoding: buffer, as: UTF8.self)) }
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
-    }
-
     static func binary(_ name: String) -> String? {
         for dir in searchPath.split(separator: ":") {
             let path = "\(dir)/\(name)"
@@ -287,7 +265,7 @@ enum AgentCLI {
                 var failure: String?
                 var finished = false
                 do {
-                    reading: for try await line in lines(output.fileHandleForReading) {
+                    reading: for try await line in output.fileHandleForReading.bytes.wireLines {
                         for event in reader.read(line, send: send) {
                             switch event {
                             case .chat(let chat): continuation.yield(chat)

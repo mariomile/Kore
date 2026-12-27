@@ -23,10 +23,10 @@ struct CollectionCalendar: View {
             HStack(spacing: MacTokens.space2) {
                 Text(month.formatted(.dateTime.month(.wide).year())).font(MacTokens.headline).foregroundStyle(MacTokens.text)
                 Spacer(minLength: 0)
-                step("ChevronLeft", -1)
+                step("ChevronLeft", -1, "Previous month")
                 Button("Today") { month = Self.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() }
                     .buttonStyle(.korePlain).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
-                step("ChevronRight", 1)
+                step("ChevronRight", 1, "Next month")
             }
             HStack(spacing: MacTokens.space1) {
                 ForEach(Array(Self.weekdays.enumerated()), id: \.offset) { _, name in
@@ -52,11 +52,12 @@ struct CollectionCalendar: View {
         .padding(.top, MacTokens.space2)
     }
 
-    private func step(_ icon: String, _ by: Int) -> some View {
+    private func step(_ icon: String, _ by: Int, _ name: String) -> some View {
         Button { month = Self.calendar.date(byAdding: .month, value: by, to: month) ?? month } label: {
             KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .iconHelp(name)
     }
 
     private static var weekdays: [String] {

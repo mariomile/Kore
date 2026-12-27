@@ -167,7 +167,7 @@ extension NoteEditor.Coordinator {
         let name = target.dropFirst().trimmingCharacters(in: .whitespaces)
         let found = name.hasPrefix("^")
             ? Self.blockLocation(String(name.dropFirst()), in: view.textStorage.string)
-            : NoteHeading.sections(in: view.textStorage.string).first { $0.text.caseInsensitiveCompare(name) == .orderedSame }?.location
+            : NoteHeading.named(name, in: view.textStorage.string)?.location
         guard let found else {
             Haptics.notify(.warning)
             return true

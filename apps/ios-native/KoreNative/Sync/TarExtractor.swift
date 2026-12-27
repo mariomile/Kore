@@ -23,11 +23,13 @@ final class TarExtractor {
 
     init(root: URL) { self.root = root }
 
+    /// Takes the next bytes, in pieces of any size, and writes what they complete.
     func feed(_ data: Data) throws {
         buffer.append(data)
         while try step() {}
     }
 
+    /// Closes the file still open. A stream that ends early is not reported.
     func finish() throws {
         if case .file(let handle, _, _) = state { try handle?.close() }
     }

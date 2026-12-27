@@ -21,6 +21,7 @@ the app.
 - Scrolling a note is smoother, and cards and link previews do less work.
 
 ### Fixed
+- Deleting a large part of a note could, rarely, freeze Kore for good.
 - Showing or hiding the properties moves the text under them smoothly, also in a note whose title is its first line.
 - Shift-Down then Shift-Up gives back the block it just took, not another one.
 - Deleting next to a table, or in one, never breaks its cells.

@@ -199,6 +199,17 @@ enum BlockModel {
         return NSRange(location: line.location, length: end - line.location)
     }
 
+    /// `blocks` without those another one holds, top to bottom: one inside
+    /// another is that block's, one card and one count.
+    static func outermost(_ blocks: [NSRange]) -> [NSRange] {
+        var kept: [NSRange] = []
+        for block in blocks.sorted(by: { ($0.location, $1.length) < ($1.location, $0.length) }) {
+            if let last = kept.last, block.location == last.location || NSLocationInRange(block.location, last) { continue }
+            kept.append(block)
+        }
+        return kept
+    }
+
     /// The blocks `range` covers, top to bottom, each as `block` reads the
     /// line it starts on. A line that is nobody's (`block` gives nil: a blank
     /// line, the title) is passed over, never the end of the walk.

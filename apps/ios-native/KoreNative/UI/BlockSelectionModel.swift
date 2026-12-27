@@ -62,7 +62,9 @@ final class BlockSelectionModel {
     }
 
     private(set) var state = State()
-    var active: Bool { state.count > 0 }
+    /// Blocks are selected. Kept apart from the count, so a slide that adds a
+    /// block at every step redraws the number and not every page that asks.
+    private(set) var active = false
     /// The sheet open over the selection (Turn into, Move, Date, More), from
     /// the bar or the block's hold menu; `BlockActionSheets` presents it. It
     /// ends with the selection, so the next one never opens on a sheet.
@@ -71,15 +73,24 @@ final class BlockSelectionModel {
 
     func publish(_ state: State, from selector: BlockSelector) {
         if let owner, owner !== selector { owner.clear() }
-        owner = state.count > 0 ? selector : nil
-        if owner == nil { sheet = nil }
-        withAnimation(.smooth(duration: 0.3)) { self.state = state }
+        owner = selector
+        withAnimation(.smooth(duration: 0.3)) {
+            if !active { active = true }
+            self.state = state
+        }
     }
+
+    /// The count while a finger slides along the rings: what the selection
+    /// allows is published once it lifts.
+    func count(_ count: Int) { state.count = count }
 
     func release(_ selector: BlockSelector) {
         guard owner === selector else { return }
         owner = nil
         sheet = nil
-        withAnimation(.smooth(duration: 0.3)) { state = State() }
+        withAnimation(.smooth(duration: 0.3)) {
+            active = false
+            state = State()
+        }
     }
 }

@@ -163,6 +163,31 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(selectedBlocks, 0, "and selects nothing")
     }
 
+    /// On a day, sliding along the rings selects what it passes and the day
+    /// stays; at the bar over the page's end the page scrolls on and what
+    /// comes in is selected too. Beside the rings the page still scrolls.
+    func testSlidingAlongTheRingsOfADaySelects() {
+        launch(daily: true)
+        let row: CGFloat = 478, ring = app.frame.width - 24
+        swipe(from: 300, to: 150, y: row)
+        p(1)
+        XCTAssertEqual(selectedBlocks, 1, "the swipe selects the block")
+        pt(ring, row).press(forDuration: 0.02, thenDragTo: pt(ring, row + 168), withVelocity: .slow, thenHoldForDuration: 0.1)
+        p(0.8)
+        shot("ring-slide")
+        XCTAssertEqual(selectedBlocks, 3, "the two under it too")
+        XCTAssertTrue(isOn(0), "the day stays")
+        let bar = app.buttons["Turn into"].firstMatch.frame.minY
+        pt(ring, row + 168).press(forDuration: 0.02, thenDragTo: pt(ring, bar - 20), withVelocity: .slow, thenHoldForDuration: 2)
+        p(0.8)
+        shot("ring-slide-edge")
+        let picked = selectedBlocks
+        XCTAssertGreaterThan(picked, 8, "the page went on under the finger")
+        pt(200, 600).press(forDuration: 0.02, thenDragTo: pt(200, 300), withVelocity: .slow, thenHoldForDuration: 0.1)
+        p(0.8)
+        XCTAssertEqual(selectedBlocks, picked, "a drag beside the rings scrolls and selects nothing")
+    }
+
     private func swipe(from: CGFloat, to: CGFloat, y: CGFloat) {
         pt(from, y).press(forDuration: 0.02, thenDragTo: pt(to, y), withVelocity: .slow, thenHoldForDuration: 0.1)
     }

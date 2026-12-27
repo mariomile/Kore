@@ -242,8 +242,9 @@ extension NoteEditor.Coordinator {
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard let view = textView else { return false }
         if g === linkDoubleTap { return blockSelector?.active != true && link(at: g.location(in: view), in: view) != nil }
-        // While blocks are selected every tap adds or drops one.
-        if blockSelector?.active == true { return true }
+        // While blocks are selected every tap adds or drops one, and no hold
+        // of ours may keep a finger resting on a ring from sliding (RingSlide).
+        if blockSelector?.active == true { return g is UITapGestureRecognizer }
         let point = g.location(in: view)
         // While a post's words are open, a tap on the post closes them; one
         // anywhere else places the caret there, which closes them too.

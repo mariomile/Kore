@@ -122,6 +122,16 @@ final class AgentInkMarks {
         return corners.count { $0 < top }
     }
 
+    /// `near` and the rest of the table, callout or code it ends in: what an
+    /// agent wrote further down that piece has its mark up here, on its top.
+    private func withTail(of near: NSRange, in text: NSString) -> NSRange {
+        let foot = NSMaxRange(near)
+        guard foot < text.length, blocks.contains(where: { $0.range.location >= foot }),
+              let piece = styler.piece(at: text.lineRange(for: NSRange(location: foot, length: 0)), in: text)?.range,
+              NSIntersectionRange(piece, near).length > 0 else { return near }
+        return NSUnionRange(near, piece)
+    }
+
     /// Puts each mark near the screen at its line, one to a line: the newest
     /// block's where two share a table or a card. A table's stands at its corner
     /// until that scrolls off the top, then at the line the agent wrote.
@@ -132,7 +142,8 @@ final class AgentInkMarks {
         let unseen = blocks.isEmpty ? [] : styler.unseen(text)
         corners = []
         var worn: [Int: (block: AgentBlock, boxed: Bool)] = [:]
-        for block in blocks where near.map({ NSIntersectionRange(block.range, $0).length > 0 }) ?? true {
+        let reach = near.map { withTail(of: $0, in: text) }
+        for block in blocks where reach.map({ NSIntersectionRange(block.range, $0).length > 0 }) ?? true {
             guard let first = block.lines.lazy.compactMap({ self.styler.markedLine(for: text.lineRange(for: $0.range), in: text, unseen: unseen) }).first else { continue }
             var line = first.line
             if let corner = first.corner, let y = view.words(of: corner)?.firstMidY {

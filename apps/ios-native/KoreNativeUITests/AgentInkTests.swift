@@ -121,8 +121,8 @@ final class AgentInkTests: XCTestCase {
         XCTAssertEqual(marks.count, 1, "one mark, after the line it wrote")
     }
 
-    /// A row an agent wrote far down a table taller than the screen: the
-    /// table's corner is out of sight, so the mark stands beside the row.
+    /// A row an agent wrote far down a table taller than the screen: the mark
+    /// is at the table's corner, and beside the row once that is out of sight.
     func testARowFarDownATallTableWearsItsMark() throws {
         continueAfterFailure = false
         let path = "Projects/Garden beds.md", row = "| Bed 50 | 300 | South wall |"
@@ -138,10 +138,14 @@ final class AgentInkTests: XCTestCase {
         let screen = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 160)
         var seen: XCUIElement? { app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.first { screen.contains($0.frame) } }
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
-        for _ in 0..<20 where seen == nil {
+        func scroll() {
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
             p(0.4)
         }
+        XCTAssertNotNil(seen, "the table's corner wears the agent's mark")
+        shot("agent-ink-tall-table-top")
+        for _ in 0..<2 { scroll() }
+        for _ in 0..<20 where seen == nil { scroll() }
         let found = try XCTUnwrap(seen, "the row wears the agent's mark on the screen")
         shot("agent-ink-tall-table")
         found.tap()

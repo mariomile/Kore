@@ -223,9 +223,10 @@ final class MacAgentMarks {
     private func marks(in text: NSString, _ view: MacNoteTextView, _ visible: NSRange) -> [Mark] {
         var marks = writing.filter { visible.touches($0.line) }.map { Mark(id: .writing($0.agent), agent: $0.agent, kind: .writing, line: $0.line) }
         var worn = Set(marks.map(\.line.location))
+        let reach = withTail(of: visible, in: text)
         let near = blocks.filter { one in
             // Its writing sign speaks for what an agent is writing.
-            visible.touches(one.block.range) && !writing.contains { $0.agent == one.block.agent && (one.block.isLive || one.block.range.touches($0.line)) }
+            reach.touches(one.block.range) && !writing.contains { $0.agent == one.block.agent && (one.block.isLive || one.block.range.touches($0.line)) }
         }
         for one in near.sorted(by: { $0.block.atMs > $1.block.atMs }) {
             guard let (line, boxed) = markedLine(of: one.block, in: text, view, visible), visible.touches(line), worn.insert(line.location).inserted else { continue }
@@ -235,6 +236,16 @@ final class MacAgentMarks {
             marks.append(Mark(id: .shows, agent: show.agent, kind: .showing, line: last))
         }
         return marks
+    }
+
+    /// `visible` and the rest of the table, callout or code it ends in: what an
+    /// agent wrote further down that piece has its mark up here, on its top.
+    private func withTail(of visible: NSRange, in text: NSString) -> NSRange {
+        let foot = NSMaxRange(visible)
+        guard foot <= text.length, blocks.contains(where: { $0.block.range.location > foot }),
+              let piece = BlockModel.whole(at: text.lineRange(for: NSRange(location: foot, length: 0)), in: text, fences: session.styler.fences),
+              visible.touches(piece) else { return visible }
+        return NSUnionRange(visible, piece)
     }
 
     /// The first line of `block` that shows, or the first of the table, callout or code

@@ -92,6 +92,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
         group: Shared
+      # A table wider than the page: how far it is scrolled, and its rows as they move.
+      - path: ../ios-native/KoreNative/EditorCore/TableScroll.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TableStage.swift
+        group: Shared
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
         group: Shared

@@ -198,7 +198,7 @@ extension EditorSyntax {
             // The caret is still where it was before the edit.
             if let caret = page.caret, caret >= lines.location { page.caret = max(lines.location, caret + delta) }
             let old = (edges, wraps)
-            if read(changed, in: text, page) { setColumns(on: page) } else { measureAll(text, on: page) }
+            if read(changed, in: text, page) { setColumns(in: text, on: page) } else { measureAll(text, on: page) }
             return old == (edges, wraps) ? .words : .columns
         }
 
@@ -268,15 +268,16 @@ extension EditorSyntax {
         mutating func settle(_ text: NSString, _ line: NSRange, on page: TablePage) -> NSRange? {
             guard text.length > 0, advance(text, line, active: true, on: page), let first = rows.first, let last = rows.last else { return nil }
             let block = NSUnionRange(first, last)
-            guard !holdsCaret(page) else { return nil }
-            if measurements.isEmpty { measureAll(text, on: page) } else if isHeld { setColumns(on: page) }
+            guard !holdsCaret(text, page) else { return nil }
+            if measurements.isEmpty { measureAll(text, on: page) } else if isHeld { setColumns(in: text, on: page) }
             guard let drawn = page.drawn(first.location), (drawn.scroll == nil) != (scroll == nil) else { return nil }
             return block
         }
 
-        private func holdsCaret(_ page: TablePage) -> Bool {
-            guard let caret = page.caret, let first = rows.first, let last = rows.last else { return false }
-            return caret >= first.location && caret <= NSMaxRange(last)
+        private func holdsCaret(_ text: NSString, _ page: TablePage) -> Bool {
+            guard let caret = page.caret, let first = rows.first, let last = rows.last, caret >= first.location else { return false }
+            // At the end of a note that ends with the table, the caret is still in its last row.
+            return caret < NSMaxRange(last) || caret == NSMaxRange(last) && caret == text.length && text.character(at: caret - 1) != 10
         }
 
         /// Starts over on the next row asked for; the cells it measured stay known.
@@ -306,7 +307,7 @@ extension EditorSyntax {
             for index in rows.indices where index != 1 { _ = read(index, in: text, page) }
             let drawn = page.drawn(rows[0].location)
             scroll = drawn?.scroll ?? scroll
-            setColumns(on: page, wasDrawn: drawn != nil)
+            setColumns(in: text, on: page, wasDrawn: drawn != nil)
         }
 
         /// Measures one row's cells; false when a column lost its longest
@@ -351,9 +352,9 @@ extension EditorSyntax {
         /// while there is room for them all. When there is none the table is
         /// wider than the page and scrolls. It never starts or stops to while
         /// the caret is in it: until then words may break, or the pipes show.
-        private mutating func setColumns(on page: TablePage, wasDrawn: Bool = true) {
+        private mutating func setColumns(in text: NSString, on page: TablePage, wasDrawn: Bool = true) {
             let fits = fitColumns(on: page)
-            let scrolls = wasDrawn && holdsCaret(page) ? scroll != nil : !fits
+            let scrolls = wasDrawn && holdsCaret(text, page) ? scroll != nil : !fits
             isHeld = scrolls == fits
             guard scrolls else { scroll = nil; return }
             spreadColumns(on: page)
@@ -622,6 +623,13 @@ extension EditorSyntax {
     /// `[[Note|label]]` stay in their cell), from the start of the row; the
     /// pipes' offsets too.
     static func tableCells(_ row: String) -> (cells: [NSRange], pipes: [Int]) { cells(Array(row.utf16)) }
+
+    /// The column of the cell at `place`, in the row it is in.
+    static func column(at place: Int, in text: NSString) -> Int {
+        let row = text.lineRange(for: NSRange(location: place, length: 0))
+        let cells = tableCells(text.substring(with: row)).cells
+        return cells.firstIndex { place - row.location <= NSMaxRange($0) } ?? max(0, cells.count - 1)
+    }
 
     /// Where the words of `cell` stand in `text`, the spaces around them left
     /// out; an empty cell's place is after its first space.

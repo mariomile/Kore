@@ -241,17 +241,26 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             tone = MacTokens.ns(.surfaceHover).cgColor
         }
-        let frame = layoutFragmentFrame
-        let top = point.y - openingRoom + MacTokens.space2
-        let bottom = point.y - openingRoom + drawnFrame.height - (row.last ? MacTokens.space2 : 0)
-        guard bottom - top > 1 else { return }
-        let band = CGRect(x: point.x - frame.minX + padding, y: top, width: columnWidth - 2 * padding, height: bottom - top)
+        let band = tableSlice(row).offsetBy(dx: point.x - layoutFragmentFrame.minX, dy: point.y - layoutFragmentFrame.minY)
+        guard band.height > 1 else { return }
         context.saveGState()
         context.setFillColor(tone)
         context.addPath(CGPath(roundedRect: band, cornerWidth: MacTokens.radiusMd, cornerHeight: MacTokens.radiusMd, transform: nil))
         context.fillPath()
         context.restoreGState()
     }
+
+    /// The row's part of its table, in the text container: the room over the
+    /// first row and under the last is the page's.
+    func tableSlice(_ row: MacTableRow) -> CGRect {
+        let top = layoutFragmentFrame.minY - openingRoom + (row.first ? MacTokens.space2 : 0)
+        let foot = layoutFragmentFrame.minY - openingRoom + drawnFrame.height - (row.last ? MacTokens.space2 : 0)
+        return CGRect(x: padding, y: top, width: columnWidth - 2 * padding, height: max(0, foot - top))
+    }
+
+    /// Drawn away from its page, as a picture of the line: the words of a wide
+    /// table are not laid over it there.
+    var isPicture = false
 
     /// The table row this line is, when its words wrap inside their columns.
     var cells: TableCells? {
@@ -269,6 +278,11 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     private func drawBlock(at point: CGPoint, in context: CGContext) {
         guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0 else { return }
         if let row = string.attribute(.macTable, at: 0, effectiveRange: nil) as? MacTableRow {
+            if row.scroll != nil, let cells = row.cells, !isPicture, let tables = (host as? MacNoteTextView)?.wideTables {
+                // The words of a table wider than the page are laid over the text.
+                tables.stage.redraw(row, lent: cells.lent(to: self))
+                return
+            }
             drawTable(row, at: point, in: context)
             if let cells = row.cells, let origin = cellsOrigin {
                 cells.draw(at: CGPoint(x: point.x + origin.x, y: point.y + origin.y), lent: cells.lent(to: self), host: host as? NSTextView, in: context)
@@ -552,6 +566,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func scrollRangeToVisible(_ range: NSRange) {
+        revealCell(at: range.location, isCaret: range.length == 0)
         guard embedded else { return super.scrollRangeToVisible(range) }
         guard let rect = glyphRect(for: range) ?? firstRectForLine(range),
               let outer = enclosingScrollView?.superview else { return }
@@ -612,8 +627,11 @@ final class MacNoteTextView: NSTextView {
         var views: [NSView] = [titleAccessory, zoomBar, header, footer].compactMap { $0 }
         views += postWords?.views ?? []
         views += embedViews.values.sorted { $0.frame.minY < $1.frame.minY }
+        views += wideTables?.stage.pressable ?? []
         return views + (agentViews?() ?? [])
     }
+    /// The tables wider than the page, once the note shows one.
+    var wideTables: MacWideTables?
     /// What agents wrote or show here, laid over the text (MacAgentMarks).
     var agentViews: (() -> [NSView])?
     /// Told once the text is laid out and its cards are placed.
@@ -800,6 +818,7 @@ final class MacNoteTextView: NSTextView {
             placeTitleAccessory()
         }
         if !cardedBlocks.isEmpty { placeBlockCards() }
+        placeWideTables()
         placePostRing()
         postWords?.place()
         guard embedRange != nil else { return }
@@ -1251,6 +1270,7 @@ final class MacNoteTextView: NSTextView {
         let point = convert(event.locationInWindow, from: nil)
         placeGrip(at: point)
         hoverLogo(at: point)
+        if let table = wideTable(at: point) { wideTables?.stage.showBar(of: table) }
         onPointer?(point)
         let target = (attribute(.macLink, at: point) as? String).map(Hover.link)
             ?? (attribute(.macFootnote, at: point) as? String).map(Hover.footnote)
@@ -1817,6 +1837,8 @@ final class MacNoteTextView: NSTextView {
         let hadCells = selectsCells
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if hadCells || selectsCells { needsDisplay = true }
+        // A table wider than the page follows the caret, or the end that moved.
+        revealCell(at: selectedRange().movedEnd(since: before), isCaret: selectedRange().length == 0)
         keepFixedEnd(from: before)
         if let made = substitution, selectedRange() != NSRange(location: NSMaxRange(made.range), length: 0) { substitution = nil }
         if let openedLine, BlockModel.line(at: selectedRange().location, in: string as NSString).location != openedLine.line { self.openedLine = nil }

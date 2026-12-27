@@ -54,17 +54,20 @@ struct TableSample {
         TableSample(name: "marks", cells: [["**Bed**", "`code`"], ["**1**", "a **bold** word"], ["~~2~~", #"red \| white"#]]),
         TableSample(name: "a total in bold", cells: [["Plant", "Cost"], ["Mint", "4.50"], ["**Total**", "**12.00**"]], sides: [.leading, .trailing]),
         TableSample(name: "tags first", cells: [["Tag", "Use"], ["#garden", "beds"], ["#house", "pots"]], isClosed: false),
+        TableSample(name: "more columns than the page", cells: [["Plant", "January", "February", "March", "April", "May", "June", "Whole year"], ["Mint", "120.50", "98.00", "131.25", "99.10", "87.40", "102.75", "639.00"], ["**Everything**", "**1,120.50**", "**998.00**", "**1,131.25**", "**999.10**", "**987.40**", "**1,102.75**", "**6,339.00**"]], sides: [.leading] + Array(repeating: .trailing, count: 7)),
+        TableSample(name: "more columns, words and links", cells: [["Tool", "Where", "Who has it", "Needs", "Bought", "Notes"], ["rake", "the shed", "[[Roses|the roses]]", "sharpening", "2021", long], ["hoe", "", "nobody", "`nothing`", "2019", "by the<br>gate"]]),
+        TableSample(name: "more columns, no outer pipes", cells: [["Bed", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], ["1", "watering", "weeding", "watering", "planting", "watering", "resting"]], isClosed: false),
         TableSample(name: "one column", cells: [["Bed"], ["1"], ["2"]]),
         TableSample(name: "empty header", cells: [["", ""], ["Mint", "daily"]]),
         TableSample(name: "other letters", cells: [["Größe", "Ελλάδα"], ["città", "Москва"], ["日本", "🌱 seeds"]]),
     ]
 
     /// `count` more, the same ones for the same `seed`.
-    static func made(_ count: Int, seed: UInt64) -> [TableSample] {
+    static func made(_ count: Int, seed: UInt64, columns: ClosedRange<Int> = 1...4) -> [TableSample] {
         var random = Seeded(state: seed)
         let words = ["mint", "sage", "roses", "the", "wall", "water", "daily", "a", "12.00", "tomatoes", "deep", "pot", "**tired**", "`weeds`", "[[Roses|bed]]", "in"]
         return (0..<count).map { number in
-            let columns = Int.random(in: 1...4, using: &random), rows = Int.random(in: 2...7, using: &random)
+            let columns = Int.random(in: columns, using: &random), rows = Int.random(in: 2...7, using: &random)
             let most = [2, 5, 18].randomElement(using: &random)!
             let isClosed = columns == 1 || Bool.random(using: &random)
             let cells = (0..<rows).map { row in
@@ -93,7 +96,7 @@ struct TableSample {
     // MARK: What is wrong
 
     /// The faults a reader would see in the table as it is drawn on a page
-    /// `width` wide: `isHidden` tells of a character, `lines` where words
+    /// `width` wide, or as wide as the table once it scrolls: `isHidden` tells of a character, `lines` where words
     /// stand, a frame for each line they take, from the page's left edge.
     func faults(width: CGFloat, isHidden: (Int) -> Bool, lines: (NSRange) -> [CGRect]) -> [String] {
         let text = note as NSString
@@ -103,7 +106,7 @@ struct TableSample {
             frames.append(range.cells.map { $0.length > 0 ? lines($0) : [] })
             for (column, cell) in range.cells.enumerated() where cell.length > 0 {
                 if frames[row][column].isEmpty { faults.append("row \(row) column \(column) has no words in sight") }
-                if cells[0].count <= 3 { faults += broken(cell, in: text, lines).map { "row \(row) breaks the word \($0)" } }
+                faults += broken(cell, in: text, lines).map { "row \(row) breaks the word \($0)" }
             }
         }
         for (row, next) in zip(frames, frames.dropFirst()).enumerated() {

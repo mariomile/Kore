@@ -82,12 +82,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The columns of the table styled last, kept from one pass to the next:
     /// a long table styles over many, and each would measure all of it.
     private var tables = EditorSyntax.TableLayout()
-    /// The room of the wrapped table rows being styled, as they were before.
-    private var rowRooms: [Int: TableRowRoom] = [:]
-    private var tablePage: EditorSyntax.TablePage {
+    /// The table rows being styled, as they were before.
+    private var drawnRows = DrawnRows()
+    private func tablePage(in storage: NSTextStorage) -> EditorSyntax.TablePage {
         EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [body, marks] in
             Self.cellWidth($0, header: $1, body: body, commentsShow: marks == .show)
-        }, added: letters.width)
+        }, added: letters.width, caret: caret) { [drawnRows] row in
+            if let drawn = drawnRows.tables[row] { return drawn }
+            guard row < storage.length, let drawn = storage.attribute(.macTable, at: row, effectiveRange: nil) as? MacTableRow else { return nil }
+            return .init(scroll: drawn.scroll)
+        }
     }
     private let letters = LetterWidths(regular: MacAppearance.noteFont(MacMarkdownStyler.bodySize), heavy: MacAppearance.noteFont(MacMarkdownStyler.bodySize, .semibold),
                                        tracking: MacTokens.trackingSnug * MacMarkdownStyler.bodySize)
@@ -244,7 +248,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
         let lines = text.paragraphRange(for: editedRange)
-        let tableChange = tables.edit(text, lines, delta: delta, on: tablePage)
+        let tableChange = tables.edit(text, lines, delta: delta, on: tablePage(in: textStorage))
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
         // An equal embed typed or pasted above another shifts which is which.
@@ -551,6 +555,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         }
         for fold in folds(turnedByCaretFrom: old, to: offset, in: text) { style(storage, in: fold.whole) }
+        // The caret leaving a table lets it scroll sideways, or fit the page again.
+        if let was, was.location < text.length, storage.attribute(.macTable, at: was.location, effectiveRange: nil) != nil,
+           let rows = tables.settle(text, was, on: tablePage(in: storage)), let shown = untilScreenEnd(rows, in: storage) {
+            style(storage, in: shown)
+        }
         if let was { style(storage, in: was) }
         if let now { style(storage, in: now) }
         storage.endEditing()
@@ -858,7 +867,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = s.string as NSString
         guard text.length > 0 else { return }
         let whole = text.paragraphRange(for: NSRange(location: min(range.location, text.length), length: min(range.length, text.length - min(range.location, text.length))))
-        rowRooms = TableRowRoom.kept(in: whole, of: s, text, key: .macTable, column: columnWidth, textSize: Self.bodySize) { ($0 as? MacTableRow)?.room }
+        drawnRows = DrawnRows(in: whole, of: s, text, key: .macTable, column: columnWidth, textSize: Self.bodySize) { value in
+            (value as? MacTableRow).map { ($0.room, $0.scroll) }
+        }
+        defer { drawnRows = DrawnRows() }
         s.setAttributes(baseAttributes, range: whole)
         s.removeAttribute(.macMarker, range: whole)
         xWalks = LazyWalks()
@@ -910,7 +922,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// the separator row out of sight until the caret is on it, as a block
     /// break. The caret's row shows its Markdown;
     /// in a table wider than the page the words wrap inside their columns,
-    /// and one with too many columns for that keeps its pipes.
+    /// and one with too many columns for that scrolls sideways.
     private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange,
                                 _ table: EditorSyntax.TableLayout, active: Bool) {
         let pad = MacTokens.space3
@@ -922,7 +934,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         p.paragraphSpacingBefore = table.above
         p.paragraphSpacing = table.below
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, scroll: table.scroll), range: line)
         let lineText = text.substring(with: content)
         let at = { (r: NSRange) in NSRange(location: content.location + r.location, length: r.length) }
         let (cells, pipes) = EditorSyntax.tableCells(lineText)
@@ -984,12 +996,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The caret's row in a table that wraps is no lower than its cells were:
     /// the rows under it stay where they are.
     private func keepRoom(_ s: NSTextStorage, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, style p: NSMutableParagraphStyle) {
-        guard let room = rowRooms[line.location], table.wraps || table.edges.isEmpty else { return }
+        guard let room = drawnRows.rooms[line.location], table.wraps || table.edges.isEmpty else { return }
         let markdown = NSMutableAttributedString(attributedString: s.attributedSubstring(from: content))
         markdown.removeAttribute(.macTable, range: NSRange(location: 0, length: markdown.length))
         p.paragraphSpacing = table.below + TableCells.spare(in: room, under: markdown, style: p)
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, room: room), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, room: room, scroll: table.scroll), range: line)
     }
 
     /// A row whose words wrap inside their columns: each cell taken as it is
@@ -1020,7 +1032,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         folded.paragraphSpacing = table.below
         s.addAttribute(.paragraphStyle, value: folded, range: line)
         s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, cells: row,
-                                                     room: TableRowRoom(height: row.height, column: columnWidth, textSize: Self.bodySize)), range: line)
+                                                     room: TableRowRoom(height: row.height, column: columnWidth, textSize: Self.bodySize), scroll: table.scroll), range: line)
     }
 
     /// A cell's width as it reads: its Markdown syntax left out.
@@ -1411,7 +1423,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // A GFM table: one grid, its columns lined up.
-        if raw.contains("|"), tables.advance(text, line, active: active, on: tablePage) {
+        if raw.contains("|"), tables.advance(text, line, active: active, on: tablePage(in: s)) {
             styleTableLine(s, text, content, line, tables, active: active)
             return
         }
@@ -2085,8 +2097,10 @@ final class MacTableRow: NSObject {
     let cells: TableCells?
     /// The room those words take, or took before the caret came to the row.
     let room: TableRowRoom?
-    init(first: Bool, last: Bool, cells: TableCells? = nil, room: TableRowRoom? = nil) {
-        self.first = first; self.last = last; self.cells = cells; self.room = room
+    /// How far a table wider than the page is scrolled; nil when it fits.
+    let scroll: TableScroll?
+    init(first: Bool, last: Bool, cells: TableCells? = nil, room: TableRowRoom? = nil, scroll: TableScroll? = nil) {
+        self.first = first; self.last = last; self.cells = cells; self.room = room; self.scroll = scroll
     }
 }
 

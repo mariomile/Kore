@@ -9,6 +9,7 @@ import PackageDescription
 let appleOnly = [
     "EditorCore/HiddenMarker.swift",
     "EditorCore/TableCells.swift",
+    "EditorCore/TableStage.swift",
     "Search/SemanticIndex.swift",
     "Vault/CardFile.swift",
     "Vault/CardItem.swift",

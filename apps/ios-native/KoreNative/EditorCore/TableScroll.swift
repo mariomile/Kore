@@ -53,3 +53,12 @@ final class TableScroll {
         return (min(max(0, offset / farthest), 1) * (room - length), length)
     }
 }
+
+extension NSRange {
+    /// The end of this selection that moved since it was `last`: its far one
+    /// when both did, or none.
+    func movedEnd(since last: NSRange?) -> Int {
+        guard let last, location != last.location, NSMaxRange(self) == NSMaxRange(last) else { return NSMaxRange(self) }
+        return location
+    }
+}

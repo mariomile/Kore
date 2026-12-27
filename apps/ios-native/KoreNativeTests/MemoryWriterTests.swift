@@ -280,6 +280,11 @@ final class VaultToolsMoreTests: XCTestCase {
         XCTAssertEqual(page.text, "Hello\nOne <two>\nThree")
     }
 
+    func testAPagesCodeOverManyLinesIsNotItsText() {
+        let page = WebPages.extract("<body><script>\nvar a = 1\n</script><!-- a\nb --><p>One  \t\u{00A0} two</p><style>\np {}\n</style></body>", plain: false)
+        XCTAssertEqual(page.text, "One two")
+    }
+
     func testWebPagesRefuseWhatKoreRefuses() {
         XCTAssertThrowsError(try WebPages.open("file:///etc/passwd"))
         XCTAssertThrowsError(try WebPages.open("ftp://example.com"))

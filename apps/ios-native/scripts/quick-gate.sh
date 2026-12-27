@@ -45,6 +45,7 @@ done
 only=""
 for t in $unit; do only="$only -only-testing:KoreNativeTests/$t"; done
 echo "quick gate: unit ($unit)"
+fresh_light
 # shellcheck disable=SC2086
 "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
   -derivedDataPath build-chk $only > "$work/unit.log" 2>&1 || { tail -40 "$work/unit.log"; echo "quick gate: unit tests FAILED ($work/unit.log)" >&2; exit 1; }

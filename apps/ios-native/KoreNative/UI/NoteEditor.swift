@@ -50,13 +50,13 @@ struct NoteEditorScreen: View {
             .sheet(isPresented: $showAbout) { NoteAboutSheet(note: note) }
             .sheet(isPresented: $showVersions) {
                 NoteVersionsSheet(path: note.path) { picked in
-                    withAnimation(.snappy) { versionPreview = picked }
+                    withAnimation(.snappy.reduced(ReduceMotion.isOn)) { versionPreview = picked }
                 }
             }
             .overlay {
                 if let versionPreview {
                     NoteVersionOverlay(path: note.path, preview: versionPreview, isPrivate: chrome.link.isPrivate) {
-                        withAnimation(.snappy) { self.versionPreview = nil }
+                        withAnimation(.snappy.reduced(ReduceMotion.isOn)) { self.versionPreview = nil }
                     } restore: { source in
                         chrome.restoreVersion(source)
                     }
@@ -199,7 +199,7 @@ struct NoteEditorScreen: View {
                         // As Tauri's iPhone: the page goes quiet, the keyboard
                         // stays down, and the pill reads "Focus" until you type.
                         Button {
-                            withAnimation(.snappy) { FocusMode.shared.set(true) }
+                            withAnimation(.snappy.reduced(ReduceMotion.isOn)) { FocusMode.shared.set(true) }
                         } label: { MenuLabel("Focus mode", icon: "Maximize") }
                         if versioned { NoteChromeMenuItems.LineAuthors() }
                     }
@@ -221,7 +221,6 @@ struct NoteEditorScreen: View {
         chrome.vault = store.vault
         chrome.store = store
         chrome.fileTypes = store.types
-        chrome.addTag = { addingTag = true }
         let current = note
         chrome.moveTo = { folder in
             let store = self.store
@@ -509,7 +508,7 @@ struct NoteEditor: UIViewRepresentable {
             MainActor.assumeIsolated { FocusMode.light(view, active: FocusMode.shared.active) }
         }
         c.blockDrag = BlockDrag(view: view) { [weak c] in c?.didMoveBlock() }
-        let tags = TagActionsMenu(view: view)
+        let tags = TagActionsMenu(on: view)
         tags.open = { [weak c] tag in c?.openTagFromMenu(tag) }
         tags.convert = { [weak c] tag in c?.convertTaggedLineFromMenu(tag) }
         c.tagMenu = tags

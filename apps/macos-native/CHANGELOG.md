@@ -9,6 +9,47 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.60 (2026-12-28)
+
+> Collections you can use again
+
+### New
+- **[TableView] Reusable collections:** define a collection once and show it in any note.
+- **[GithubMark] Open a vault from GitHub:** open a vault you keep in a GitHub repository. It stays in sync.
+- **[Pin] Pinned tabs:** right-click a tab to pin it. "Close all" and "Close other tabs" leave it open.
+- Every page of Kore opens from the sidebar's ••• menu, ⌘K and ⌘P.
+- Select several notes in a reusable collection: set a property on all of them, or remove them together.
+- Types can build on other types: a note has the properties of both.
+- Allow and update the vault's memory kit from the Memory page.
+- An agent's personality can have a model of its own.
+- See and change a property's key.
+- Give a new canvas a name and a folder as you make it.
+
+### Fixed
+- Exported HTML stands alone: tables, pictures and formatting are all in the file.
+
+## 0.2.59 (2026-12-27)
+
+> Scrolling is smoother, and the text moves with the properties
+
+### New
+- **[Globe] Web pages in a note:** a page pasted as an iframe is a card with its title, and Show loads it there. Nothing loads before.
+- An HTML embed is as tall as what it holds, up to two thirds of the window.
+
+### Faster
+- Scrolling a note is smoother, and cards and link previews do less work.
+
+### Fixed
+- Showing or hiding the properties moves the text under them smoothly, also in a note whose title is its first line.
+- Shift-Down then Shift-Up gives back the block it just took, not another one.
+- Deleting next to a table, or in one, never breaks its cells.
+- A list item dragged before a paragraph no longer takes it in.
+- Bold, italic, highlight and links over several lines go around the words of each line and cell, so the marks never show and a table or list keeps its shape.
+- Typing the first letter in a new pane's search no longer empties the list before the results come.
+- What an agent changed far down a tall table, callout or code block shows its mark beside it.
+- Links to PDFs with spaces, parentheses or # in their name open, and a PDF that isn't in the vault says so instead of making an empty note.
+- The month keeps your place when you visit another tab, and Esc closes it there too.
+
 ## 0.2.58 (2026-12-27)
 
 > Lists hold lists, and Kore no longer stops for a moment while an agent writes

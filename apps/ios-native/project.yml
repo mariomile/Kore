@@ -175,6 +175,8 @@ targets:
             WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
+            CardItem+Reading.swift,
+            CardLook.swift,
             CardPictures.swift,
             CardPreview.swift,
             CardPreviews.swift,
@@ -202,6 +204,7 @@ targets:
             TypeLayouts.swift,
             TypeTableModel.swift,
             DayDigest.swift,
+            CollectionDefinition.swift,
             CollectionFence.swift,
             CanvasFile.swift,
             CanvasLibrary.swift,
@@ -276,17 +279,13 @@ targets:
     type: app-extension
     platform: iOS
     sources:
-      # The sheet is the Tauri app's own, the same files: its views, what it
-      # reads and what it remembers. KoreShare holds only what differs: where
-      # a share is written (CaptureInbox) and how the sheet opens.
       - path: KoreShare
-      - path: ../desktop/src-tauri/gen/apple/ShareExtension
-        excludes: [CaptureInbox.swift, ShareViewController.swift, Info.plist, '*.entitlements']
       - path: KoreNative/Sync/NoteMerge.swift
       # What moves a note writes its links through it (Vault.rewrite).
       - path: KoreNative/Sync/NoteSave.swift
       - path: KoreNative/Vault
-        excludes: [
+        excludes:
+          [
             VaultStore.swift,
             OutsideAdd.swift,
             OutsideFile.swift,
@@ -294,6 +293,8 @@ targets:
             WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
+            CardItem+Reading.swift,
+            CardLook.swift,
             CardPictures.swift,
             CardPreview.swift,
             CardPreviews.swift,
@@ -321,6 +322,7 @@ targets:
             TypeLayouts.swift,
             TypeTableModel.swift,
             DayDigest.swift,
+            CollectionDefinition.swift,
             CollectionFence.swift,
             CanvasFile.swift,
             CanvasLibrary.swift,
@@ -349,8 +351,6 @@ targets:
             BlockMoveLinks.swift,
             TaskMove.swift,
             TagLineConversion.swift,
-            # The sheet's own ShareLook, in ShareChoices.swift.
-            ShareLook.swift,
             ShareTargetList.swift,
             FolderTree.swift,
           ]
@@ -398,7 +398,7 @@ targets:
     sources:
       - path: KoreNativeUITests
       # What the app writes while something moves, read by MotionCheck.
-      - path: KoreNative/Perf/MotionLog.swift
+      - path: KoreNative/Speed/MotionLog.swift
     dependencies:
       - target: KoreNative
     settings:

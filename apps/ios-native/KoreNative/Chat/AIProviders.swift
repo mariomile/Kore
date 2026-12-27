@@ -17,7 +17,6 @@ enum AIProviderID: String, Codable, CaseIterable, Sendable {
 struct AIModelOption: Hashable, Sendable {
     let id: String
     let label: String
-    let contextWindow: Int
     /// What the model is for, as the composer's model menu shows it.
     var tier: ModelTier? = nil
     /// Release day (yyyy-MM-dd): the menu marks a model NEW for a month after it.
@@ -59,10 +58,10 @@ enum AICatalog {
     /// The App Review demo key: no network call, a canned reply (`app-review-demo.ts`).
     static let demoKey = "sk-demo"
 
-    private static func m(_ id: String, _ label: String, _ window: Int = 1_000_000,
+    private static func m(_ id: String, _ label: String,
                           _ tier: ModelTier? = nil, released: String? = nil, featured: Bool = false,
                           efforts: [ChatEffort] = []) -> AIModelOption {
-        AIModelOption(id: id, label: label, contextWindow: window, tier: tier, released: released, featured: featured, efforts: efforts)
+        AIModelOption(id: id, label: label, tier: tier, released: released, featured: featured, efforts: efforts)
     }
 
     // Current models and their effort levels checked 2026-12-22: Opus 5.6 and
@@ -70,38 +69,38 @@ enum AICatalog {
     // retired 2026-12-15 (Google reroutes it to Carbon).
     // The featured ones per provider: smartest, balanced, fastest.
     static let openAIModels = [
-        m("gpt-6.3-astra", "GPT-6.3 Astra", 1_050_000, .smartest, released: "2026-12-11", featured: true, efforts: ChatEffort.allCases),
-        m("gpt-6.2-sol", "GPT-6.2 Sol", 1_000_000, .balanced, featured: true, efforts: ChatEffort.allCases),
-        m("gpt-6-luna", "GPT-6 Luna", 1_000_000, .fastest, featured: true, efforts: ChatEffort.allCases),
-        m("gpt-6.2-astra", "GPT-6.2 Astra", 1_000_000, .smartest, efforts: ChatEffort.upToHigh), m("gpt-6.1-terra", "GPT-6.1 Terra", 1_000_000, .balanced, efforts: ChatEffort.allCases),
+        m("gpt-6.3-astra", "GPT-6.3 Astra", .smartest, released: "2026-12-11", featured: true, efforts: ChatEffort.allCases),
+        m("gpt-6.2-sol", "GPT-6.2 Sol", .balanced, featured: true, efforts: ChatEffort.allCases),
+        m("gpt-6-luna", "GPT-6 Luna", .fastest, featured: true, efforts: ChatEffort.allCases),
+        m("gpt-6.2-astra", "GPT-6.2 Astra", .smartest, efforts: ChatEffort.upToHigh), m("gpt-6.1-terra", "GPT-6.1 Terra", .balanced, efforts: ChatEffort.allCases),
         m("gpt-5.6-sol", "GPT-5.6 Sol", efforts: ChatEffort.upToHigh), m("gpt-5.6-terra", "GPT-5.6 Terra", efforts: ChatEffort.upToHigh), m("gpt-5.6-luna", "GPT-5.6 Luna", efforts: ChatEffort.upToHigh),
     ]
 
     static let providers: [AIProviderInfo] = [
         AIProviderInfo(id: .openai, label: "OpenAI", apiKeyRequired: true, keyPlaceholder: "sk-…", models: openAIModels),
         AIProviderInfo(id: .anthropic, label: "Anthropic", apiKeyRequired: true, keyPlaceholder: "sk-ant-…", models: [
-            m("claude-opus-5-6", "Claude Opus 5.6", 1_000_000, .smartest, released: "2026-12-21", featured: true, efforts: ChatEffort.allCases),
-            m("claude-sonnet-5-6", "Claude Sonnet 5.6", 1_000_000, .balanced, released: "2026-12-21", featured: true, efforts: ChatEffort.allCases),
-            m("claude-haiku-5-5", "Claude Haiku 5.5", 1_000_000, .fastest, featured: true, efforts: ChatEffort.allCases),
-            m("claude-fable-5-2", "Claude Fable 5.2", 1_000_000, .smartest, efforts: ChatEffort.allCases),
-            m("claude-opus-5-5", "Claude Opus 5.5", 1_000_000, .smartest, efforts: ChatEffort.allCases),
-            m("claude-sonnet-5-5", "Claude Sonnet 5.5", 1_000_000, .balanced, efforts: ChatEffort.allCases),
+            m("claude-opus-5-6", "Claude Opus 5.6", .smartest, released: "2026-12-21", featured: true, efforts: ChatEffort.allCases),
+            m("claude-sonnet-5-6", "Claude Sonnet 5.6", .balanced, released: "2026-12-21", featured: true, efforts: ChatEffort.allCases),
+            m("claude-haiku-5-5", "Claude Haiku 5.5", .fastest, featured: true, efforts: ChatEffort.allCases),
+            m("claude-fable-5-2", "Claude Fable 5.2", .smartest, efforts: ChatEffort.allCases),
+            m("claude-opus-5-5", "Claude Opus 5.5", .smartest, efforts: ChatEffort.allCases),
+            m("claude-sonnet-5-5", "Claude Sonnet 5.5", .balanced, efforts: ChatEffort.allCases),
             m("claude-fable-5", "Claude Fable 5", efforts: ChatEffort.allCases), m("claude-opus-5", "Claude Opus 5", efforts: ChatEffort.allCases), m("claude-sonnet-5", "Claude Sonnet 5", efforts: ChatEffort.allCases),
         ]),
         AIProviderInfo(id: .google, label: "Google Gemini", apiKeyRequired: true, keyPlaceholder: "AIza…", models: [
-            m("gemini-4-carbon", "Gemini 4 Carbon", 1_000_000, .smartest, featured: true, efforts: ChatEffort.upToHigh),
-            m("gemini-4-hydrogen", "Gemini 4 Hydrogen", 1_000_000, .balanced, featured: true, efforts: ChatEffort.upToHigh),
-            m("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite", 1_000_000, .fastest, featured: true, efforts: ChatEffort.upToHigh),
-            m("gemini-4-neon", "Gemini 4 Neon", 1_000_000, .balanced, efforts: ChatEffort.upToHigh), m("gemini-3.8-flash", "Gemini 3.8 Flash", 1_000_000, .fastest, efforts: ChatEffort.upToHigh),
+            m("gemini-4-carbon", "Gemini 4 Carbon", .smartest, featured: true, efforts: ChatEffort.upToHigh),
+            m("gemini-4-hydrogen", "Gemini 4 Hydrogen", .balanced, featured: true, efforts: ChatEffort.upToHigh),
+            m("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite", .fastest, featured: true, efforts: ChatEffort.upToHigh),
+            m("gemini-4-neon", "Gemini 4 Neon", .balanced, efforts: ChatEffort.upToHigh), m("gemini-3.8-flash", "Gemini 3.8 Flash", .fastest, efforts: ChatEffort.upToHigh),
         ]),
         AIProviderInfo(id: .openrouter, label: "OpenRouter", apiKeyRequired: true, keyPlaceholder: "sk-or-v1-…", models: [
-            m("openrouter/auto", "Auto Router", 2_000_000, featured: true),
-            m("~anthropic/claude-sonnet-latest", "Claude Sonnet Latest", 1_000_000, .balanced, featured: true, efforts: ChatEffort.upToHigh),
-            m("~openai/gpt-latest", "OpenAI GPT Latest", 1_000_000, featured: true, efforts: ChatEffort.upToHigh),
+            m("openrouter/auto", "Auto Router", featured: true),
+            m("~anthropic/claude-sonnet-latest", "Claude Sonnet Latest", .balanced, featured: true, efforts: ChatEffort.upToHigh),
+            m("~openai/gpt-latest", "OpenAI GPT Latest", featured: true, efforts: ChatEffort.upToHigh),
             m("openai/gpt-5.6-sol", "GPT-5.6 Sol", efforts: ChatEffort.upToHigh),
         ]),
         AIProviderInfo(id: .openAICompatible, label: "OpenAI-compatible", apiKeyRequired: false, keyPlaceholder: "Optional API key", models: [
-            m(defaultCompatibleModel, "Local model", 128_000, featured: true),
+            m(defaultCompatibleModel, "Local model", featured: true),
         ]),
         AIProviderInfo(id: .chatgpt, label: "ChatGPT", apiKeyRequired: false, keyPlaceholder: "No API key — uses Sign in with ChatGPT", models: openAIModels),
     ]
@@ -130,8 +129,8 @@ enum AICatalog {
     /// Speech-to-text models offered in Settings (`TRANSCRIPTION_MODEL_OPTIONS`).
     static func transcriptionModels(_ id: AIProviderID) -> [AIModelOption] {
         switch id {
-        case .openai: [m(openAITranscriptionModel, "GPT-4o mini Transcribe", 0), m("gpt-4o-transcribe", "GPT-4o Transcribe", 0), m(openAITranscriptionFallback, "Whisper", 0)]
-        case .google: [m(googleTranscriptionModel, "Gemini 3.5 Flash", 0), m(googleTranscriptionFallback, "Gemini 2.5 Flash", 0)]
+        case .openai: [m(openAITranscriptionModel, "GPT-4o mini Transcribe"), m("gpt-4o-transcribe", "GPT-4o Transcribe"), m(openAITranscriptionFallback, "Whisper")]
+        case .google: [m(googleTranscriptionModel, "Gemini 3.5 Flash"), m(googleTranscriptionFallback, "Gemini 2.5 Flash")]
         default: []
         }
     }

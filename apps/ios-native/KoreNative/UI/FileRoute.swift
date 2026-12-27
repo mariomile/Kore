@@ -8,6 +8,9 @@ enum FileRoute: Hashable {
     case base(String, view: String?)
     /// Every canvas in the vault as a card (Tauri's Canvases page).
     case canvases
+    /// What the agents remember, in a vault with a memory kit.
+    case memory
+    case memorySession(MemoryEpisodeEntry)
     /// Notes Kore Cloud keeps after they were deleted anywhere.
     case recentlyDeleted
     /// The Graph around a note.
@@ -34,6 +37,8 @@ enum FileRoute: Hashable {
         case .canvas(let path): CanvasScreen(path: path)
         case .base(let path, let view): BaseScreen(path: path, view: view)
         case .canvases: CanvasesScreen()
+        case .memory: MemoryScreen(withBack: true)
+        case .memorySession(let entry): SessionDetail(entry: entry, withBack: true)
         case .recentlyDeleted: RecentlyDeletedScreen()
         case .graph(let path): NearGraphScreen(path: path)
         case .outside(let grant): OutsideScreen(grant: grant)

@@ -151,10 +151,11 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(moved, "Top\nBottom\n| A |\n|---|\n| 1 |\n")
     }
 
+    /// Words right under a table would be a row of it: an empty line keeps them apart.
     func testMoveFromInsideTableMovesTheTable() {
         let text = "Top\n| A |\n|---|\n| 1 |\n"
         let t = text as NSString
-        XCTAssertEqual(apply(BlockOps.move(at: t.range(of: "| 1").location, up: true, in: t), to: text), "| A |\n|---|\n| 1 |\nTop\n")
+        XCTAssertEqual(apply(BlockOps.move(at: t.range(of: "| 1").location, up: true, in: t), to: text), "| A |\n|---|\n| 1 |\n\nTop\n")
     }
 
     func testLooseListItemsSwapAndKeepTheirGap() {

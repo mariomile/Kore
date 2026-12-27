@@ -64,11 +64,10 @@ extension MacNoteTextView {
         guard pipes.count > 1, let font = textStorage.attribute(.font, at: line.location + pipes[1], effectiveRange: nil) as? NSFont, font.pointSize <= 1,
               // A link's own pipe is a mark, and no cell ends there.
               !pipes.contains(where: { textStorage.attribute(.macHiddenMark, at: line.location + $0, effectiveRange: nil) != nil }) else { return nil }
-        let letters = CharacterSet(charactersIn: " \t").inverted, id = styler?.hiddenIdTail(at: line.location, in: text)?.location ?? NSMaxRange(line)
+        let id = styler?.hiddenIdTail(at: line.location, in: text)?.location ?? NSMaxRange(line)
         return cells.filter { line.location + $0.location < id }.map { cell in
-            let cell = NSRange(location: line.location + cell.location, length: cell.length), start = text.rangeOfCharacter(from: letters, range: cell).location
-            guard start != NSNotFound else { return (cell, NSRange(location: cell.location + min(1, cell.length), length: 0)) }
-            return (cell, NSRange(location: start, length: NSMaxRange(text.rangeOfCharacter(from: letters, options: .backwards, range: cell)) - start))
+            let cell = NSRange(location: line.location + cell.location, length: cell.length)
+            return (cell, EditorSyntax.words(ofCell: cell, in: text))
         }
     }
 }

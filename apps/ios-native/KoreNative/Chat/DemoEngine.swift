@@ -167,7 +167,7 @@ enum DemoChats {
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         HostEngines.all += ["claude", "openai", "gemini"].map { logo in
-            HostEngine(id: "demo-" + logo, name: logo.capitalized, logo: "Logo-" + logo, models: [AIModelOption(id: "demo", label: logo.capitalized, contextWindow: 200_000)],
+            HostEngine(id: "demo-" + logo, name: logo.capitalized, logo: "Logo-" + logo, models: [AIModelOption(id: "demo", label: logo.capitalized)],
                        make: { _, _, _ in DemoEngine() })
         }
         for chat in chats { try? JSONEncoder().encode(chat).write(to: folder.appendingPathComponent(chat.id.uuidString + ".json")) }

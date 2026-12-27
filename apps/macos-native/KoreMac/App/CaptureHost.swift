@@ -64,11 +64,8 @@ enum CaptureHost {
     }
 
     /// A manifest for each browser that is installed, none for the others.
-    /// Returns how many were written.
-    @discardableResult
-    static func registerManifests(in support: URL, host: URL) throws -> Int {
+    static func registerManifests(in support: URL, host: URL) throws {
         let fm = FileManager.default
-        var written = 0
         for folder in browserFolders {
             var isFolder: ObjCBool = false
             let browser = support.appendingPathComponent(folder)
@@ -76,9 +73,7 @@ enum CaptureHost {
             let hosts = browser.appendingPathComponent("NativeMessagingHosts")
             try write(manifest(host: host), to: hosts.appendingPathComponent(hostName + ".json"))
             try? fm.removeItem(at: hosts.appendingPathComponent(legacyHostName + ".json"))
-            written += 1
         }
-        return written
     }
 
     private static func write(_ data: Data, to url: URL) throws {

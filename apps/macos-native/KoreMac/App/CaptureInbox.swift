@@ -21,7 +21,6 @@ enum CaptureInbox {
     static let orphanAge: TimeInterval = 60 * 60
 
     struct Outcome: Equatable, Sendable {
-        var pending = 0
         var drained = 0
         /// Pages saved again the same day, refreshed in place.
         var deduped = 0
@@ -46,7 +45,7 @@ enum CaptureInbox {
             return (url.lastPathComponent, values?.contentModificationDate ?? .distantPast)
         }
         let spools = entries.filter { $0.name.hasSuffix(".json") }.sorted { ($0.modified, $0.name) < ($1.modified, $1.name) }
-        var outcome = Outcome(pending: spools.count)
+        var outcome = Outcome()
         var writer = Writer(vault: vault)
         for spool in spools {
             do {

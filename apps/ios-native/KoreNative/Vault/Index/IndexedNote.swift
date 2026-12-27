@@ -87,16 +87,14 @@ struct IndexedNote {
         var hasher = Hasher()
         hasher.combine(title)
         hasher.combine(preview)
-        hasher.combine(frontmatter.pin.isPinned)
-        hasher.combine(frontmatter.pin.order)
         hasher.combine(hasConflict)
-        hasher.combine(frontmatter.id)
         hasher.combine(aliases)
         hasher.combine(attachments)
         for tag in tags { hasher.combine(tag.key); hasher.combine(tag.isMember) }
         for task in tasks { hasher.combine(task.raw); }
         for link in links { hasher.combine(link.target); hasher.combine(link.relation) }
-        for property in properties { hasher.combine(property.key); hasher.combine(property.value) }
+        // Every field, also the ones that are no property: a reusable collection's rules are under `kore:`.
+        for (key, value) in frontmatter.entries { hasher.combine(key); hasher.combine(value) }
         return hasher.finalize()
     }
 

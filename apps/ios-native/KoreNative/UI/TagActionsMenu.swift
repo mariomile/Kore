@@ -5,14 +5,12 @@ import UIKit
 /// keeps the old behaviour; "Turn this line into a #tag note" makes a note
 /// from the line and leaves a link and the tag in its place.
 final class TagActionsMenu: NSObject, UIEditMenuInteractionDelegate {
-    private weak var view: UIView?
     private var interaction: UIEditMenuInteraction?
     private var shown: (tag: String, canConvert: Bool)?
     var open: (String) -> Void = { _ in }
     var convert: (String) -> Void = { _ in }
 
-    init(view: UIView) {
-        self.view = view
+    init(on view: UIView) {
         super.init()
         let interaction = UIEditMenuInteraction(delegate: self)
         view.addInteraction(interaction)

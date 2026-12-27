@@ -53,6 +53,54 @@ final class SearchFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(places.contains { !$0.contains("Readwise") }, "the other says another folder")
     }
 
+    /// A new pane's search keeps the recent notes from a letter to its
+    /// results: the list went empty at every one. Return opens
+    /// none of them. Answers are held back, so there is time to look.
+    func testANewPanesSearchKeepsItsNotesUntilTheResults() {
+        let app = launch(["-KoreSearchHold", "6"])
+        menu(app, "Split Right")
+        let field = app.textFields.matching(NSPredicate(format: "label == 'Open in this pane' OR placeholderValue BEGINSWITH 'Open a note'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the split shows its launcher")
+        // The notes listed under `heading` in the field's column, nil without that heading.
+        // The heading starts left of the field's words, and a row is a button.
+        // One picture of the screen: a question per row could outlast the wait.
+        let notes = { (heading: String) -> [String]? in
+            var texts: [XCUIElementSnapshot] = [], buttons: [XCUIElementSnapshot] = [], fields: [XCUIElementSnapshot] = []
+            func walk(_ element: XCUIElementSnapshot) {
+                switch element.elementType {
+                case .staticText: texts.append(element)
+                case .button: buttons.append(element)
+                case .textField where element.label == "Open in this pane" || element.placeholderValue?.hasPrefix("Open a note") == true: fields.append(element)
+                default: break
+                }
+                element.children.forEach(walk)
+            }
+            do { walk(try app.snapshot()) } catch { print("[e2e] launcher: no picture of the screen: \(error)") }
+            guard let column = fields.first?.frame.insetBy(dx: -40, dy: 0) else { return nil }
+            let under = { (element: XCUIElementSnapshot, top: CGFloat) in
+                element.frame.minY >= top && element.frame.minX >= column.minX && element.frame.maxX <= column.maxX
+            }
+            guard let title = texts.first(where: { under($0, column.maxY) && ($0.value as? String == heading || $0.label == heading) }) else { return nil }
+            return buttons.filter { under($0, title.frame.maxY) }.map(\.label)
+        }
+        let settled = { (heading: String) -> [String] in
+            for _ in 0..<20 where notes(heading) == nil { usleep(500_000) }
+            return notes(heading) ?? []
+        }
+        let recent = settled("Recent")
+        print("[e2e] launcher, recent: \(recent)")
+        XCTAssertFalse(recent.isEmpty, "the launcher lists the recent notes")
+        field.click()
+        field.typeText("a\r")
+        XCTAssertEqual(notes("Recent"), recent, "the recent notes stay while the letter is looked up")
+        shot(app, "launcher-first-letter")
+        let found = settled("Notes")
+        print("[e2e] launcher, found: \(found)")
+        XCTAssertFalse(found.isEmpty, "the results are listed")
+        XCTAssertNil(notes("Recent"), "they take the recent notes' place")
+        shot(app, "launcher-found")
+    }
+
     /// A folder's own Filter field finds a note by its text too, and its row
     /// says the sentence; the folder's other notes stay out.
     func testAFolderFilterFindsANoteByItsText() {

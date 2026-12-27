@@ -84,6 +84,12 @@ struct NoteLine {
 
     var marker: NSRange? { heading ?? item?.marker }
 
+    /// Where its words end: before the `^id` that names it.
+    var wordsEnd: Int { id?.location ?? end }
+
+    /// What ends it, a Windows newline whole; empty on a note's last line.
+    var newline: NSRange { NSRange(location: end, length: NSMaxRange(range) - end) }
+
     /// Where its words start: past its marker, and past the `[!kind]` a
     /// callout opens with. The page draws those in their own way, so a letter
     /// written before here breaks the block, and shows where nobody put it.
@@ -93,6 +99,20 @@ struct NoteLine {
               let head = EditorSyntax.calloutHead.firstMatch(in: text.substring(with: NSRange(location: range.location, length: end - range.location)),
                                                              range: NSRange(location: 0, length: end - range.location)) else { return start }
         return range.location + head.range(at: 3).location
+    }
+
+    /// `range` is words that no edit can make part of its mark, or of another
+    /// line's: past the letter they start with.
+    func isInWords(_ range: NSRange) -> Bool {
+        let start = words
+        guard start < range.location, NSMaxRange(range) <= end else { return false }
+        return text.rangeOfCharacter(from: .letters, range: text.rangeOfComposedCharacterSequence(at: start)).location == start
+    }
+
+    /// Whether `replacement` over `range` changes the words of one line, and
+    /// neither what the line is nor where another one stands.
+    static func isOnlyWords(_ range: NSRange, _ replacement: String, in text: NSString) -> Bool {
+        !replacement.contains(where: \.isNewline) && NoteLine(at: range.location, in: text).isInWords(range)
     }
 
     /// The `^id` that names the line, the space before it included but for its marker's.

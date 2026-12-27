@@ -23,6 +23,7 @@ struct TodayScreen: View {
     @State private var unread = UnreadUpdate.shared
     /// Kept, so the strip and the header move on at midnight by themselves.
     @State private var today = Calendar.current.startOfDay(for: .now)
+    @State private var blocks = BlockSelectionModel.shared
     /// The day the page has come to rest on.
     @State private var day = Calendar.current.startOfDay(for: .now)
     /// The day the pager is heading to while it moves: the strip's circle
@@ -69,15 +70,15 @@ struct TodayScreen: View {
         .background(PinchIn(enabled: !zoomed) {
             Haptics.impact(.light)
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            withAnimation(.koreSmooth) { zoomed = true }
+            withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = true }
         })
         .overlay {
             if zoomed {
                 MonthZoom(origin: heading ?? day, open: { target in
                     go(to: target)
-                    withAnimation(.koreSmooth) { zoomed = false }
+                    withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = false }
                 }, close: {
-                    withAnimation(.koreSmooth) { zoomed = false }
+                    withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = false }
                 })
                 .transition(reduceMotion ? .opacity : .scale(scale: 1.6).combined(with: .opacity))
             }
@@ -161,10 +162,14 @@ struct TodayScreen: View {
         WeekStrip.visibleDay(selected: heading ?? day, browsed: browsed)
     }
 
+    /// Selected blocks: how many and Done take the month's and the pills'
+    /// place, unless a block is being carried to a day.
+    private var selecting: Bool { blocks.active && !DayDrop.shared.active }
+
     private var header: some View {
         // The month stands beside Settings on every day, so the Today pill
         // never cuts its name; what blocks are doing is said in the middle.
-        HeaderColumns {
+        HeaderColumns(centred: selecting || dropTitle != nil) {
             // Pushed onto the Daily stack's path, so a rebuild of the page
             // under it never drops it.
             NavigationLink(value: SettingsRoute()) {
@@ -187,9 +192,8 @@ struct TodayScreen: View {
             .opacity(DayDrop.shared.active ? 0 : 1)
             .allowsHitTesting(!DayDrop.shared.active)
 
-            // Selected blocks: how many and Done take the month's and the pills' place.
-            WhileSelecting { BlockSelectionCount().headerCentred(true) } otherwise: { monthButton.headerCentred(dropTitle != nil) }
-            WhileSelecting { BlockSelectionDone().buttonStyle(HeaderPillStyle()) } otherwise: { pills }
+            if selecting { BlockSelectionCount() } else { monthButton }
+            if selecting { BlockSelectionDone().buttonStyle(HeaderPillStyle()) } else { pills }
         }
         .animation(.koreFade, value: DayDrop.shared.active)
     }
@@ -290,9 +294,10 @@ private struct HeaderPillStyle: ButtonStyle {
 }
 
 /// Three columns: the leading and trailing views at their own size, the
-/// middle one centred on the row (`headerCentred`) or beside the leading one,
-/// shrinking before it runs under either side.
+/// middle one centred on the row or beside the leading one, shrinking before
+/// it runs under either side.
 private struct HeaderColumns: Layout {
+    var centred: Bool
     var spacing: CGFloat = Tokens.space2
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -302,7 +307,6 @@ private struct HeaderColumns: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 3 else { return }
-        let centred = subviews[1][HeaderCentred.self]
         let leading = subviews[0].sizeThatFits(.unspecified).width + spacing
         let trailing = subviews[2].sizeThatFits(.unspecified).width + spacing
         let room = max(0, bounds.width - (centred ? 2 * max(leading, trailing) : leading + trailing))
@@ -312,15 +316,6 @@ private struct HeaderColumns: Layout {
         subviews[1].place(at: CGPoint(x: centred ? bounds.midX - width / 2 : bounds.minX + leading, y: bounds.midY), anchor: .leading,
                           proposal: ProposedViewSize(width: width, height: bounds.height))
     }
-}
-
-/// Said by the middle view itself, so the header never reads the selection.
-private struct HeaderCentred: LayoutValueKey {
-    static let defaultValue = false
-}
-
-private extension View {
-    func headerCentred(_ centred: Bool) -> some View { layoutValue(key: HeaderCentred.self, value: centred) }
 }
 
 /// One day's page: the day (in the accent on today), then the daily note.
@@ -359,13 +354,15 @@ private struct DayPage: View {
         }
         .environment(store)
         VStack(spacing: 0) {
-            NoteEditor(path: path, vault: store.vault, placeholder: "What’s on your mind?", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), pageHeaderFoot: Tokens.space5, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "What’s on your mind?", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), pageHeaderFoot: Tokens.space5, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { path, text in
                 store.didSave(path: path, text: text)
             })
             .modifier(AsksWhichVersion(path: path, title: DatePrefs.mobileDayTitle(day), chrome: chrome))
             // A new daily notes folder moves the day's file.
             .id(path)
         }
+        // Scrolled, the page fades out under the week instead of being cut there.
+        .overlay(alignment: .top) { ScrollEdgeFade(edge: .top, shown: chrome.scrolled, height: Tokens.space6) }
         .overlay(alignment: .bottom) {
             if chrome.clash { ClashBanner(chrome: chrome) }
         }
@@ -564,11 +561,11 @@ struct WeekStrip: View {
             }
         }
         .onChange(of: start, initial: true) { DayDrop.shared.days = days }
-        .animation(.koreSmooth, value: drop.hover)
+        .animation(.koreSmooth.reduced(reduceMotion), value: drop.hover)
         .animation(.koreFade, value: drop.active)
         // The circle slides however the day changed: a tap here, a page
         // swiped below, a jump from the month.
-        .animation(.koreSnappy, value: selected)
+        .animation(.koreSnappy.reduced(reduceMotion), value: selected)
         .gesture(
             DragGesture(minimumDistance: 24).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }

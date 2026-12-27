@@ -14,6 +14,10 @@ An app can also freeze without going silent: each flow gives up on it in 110
 seconds and the next one starts (45 in a row on 2026-12-25). FROZEN of them in
 a row stop the run the same way.
 
+The Mac itself can freeze: every test then starts and is given up on with no
+verdict at all (63 minutes lost so on 2026-12-26, WindowServer had hung).
+MUTE of them in a row stop the run too.
+
 Every NOTE seconds it says where the run is and how the Mac is doing, so a slow
 run shows where its time went. After KORE_TEST_MINUTES the run stops, red, with
 its result bundle closed.
@@ -33,6 +37,7 @@ SILENT = int(os.environ.get("KORE_TEST_SILENT", 240))
 LONGEST = int(os.environ.get("KORE_TEST_LONGEST", 660))
 HANGS = int(os.environ.get("KORE_TEST_HANGS", 3))
 FROZEN = int(os.environ.get("KORE_TEST_FROZEN", 5))
+MUTE = int(os.environ.get("KORE_TEST_MUTE", 3))
 NOTE = int(os.environ.get("KORE_TEST_NOTE", 120))
 MINUTES = float(os.environ.get("KORE_TEST_MINUTES", "inf"))
 # In the order they are ended: the app first, so its test can still fail by itself.
@@ -84,12 +89,19 @@ class Watch:
         self.done = 0
         self.hung = []
         self.unanswered, self.frozen = False, 0
+        self.mute = 0
 
     def hear(self, line):
         self.heard = time.monotonic()
         self.unanswered = self.unanswered or NO_ANSWER in line
         if case := CASE.search(line):
-            self.test, self.testing, self.since = case[1], case[2] == "started", self.heard
+            started = case[2] == "started"
+            # A start right after a start: the test before got no verdict.
+            if not started:
+                self.mute = 0
+            elif self.testing:
+                self.mute += 1
+            self.test, self.testing, self.since = case[1], started, self.heard
             if self.testing:
                 self.unanswered = False
             else:
@@ -111,6 +123,11 @@ class Watch:
             if (self.testing and now - self.heard > SILENT) or now - self.since > LONGEST:
                 if not self.end_hang(int(now - self.since)):
                     return
+            elif self.mute >= MUTE:
+                print(f"::error::hung: {self.mute} tests in a row ended with no verdict", flush=True)
+                self.hung.append(self.test)
+                self.stop("the Mac no longer runs tests")
+                return
             # Once the next test has its app up, so there is a stack to read.
             elif self.testing and self.frozen >= FROZEN and now - self.since > 30:
                 print(f"::error::hung: {self.frozen} tests in a row got no answer from the app", flush=True)

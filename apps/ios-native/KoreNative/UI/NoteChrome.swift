@@ -1228,6 +1228,7 @@ final class NoteTextView: HistoryTextView {
     }
 
     override func resignFirstResponder() -> Bool {
+        ScrollProbe.log("resigned by=\(Thread.callStackSymbols.dropFirst().prefix(14).joined(separator: " | "))")
         let resigned = super.resignFirstResponder()
         if resigned { holdsCaret = false }
         updateCaret()

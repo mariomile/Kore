@@ -7,6 +7,10 @@ import XCTest
 ///     TEST_RUNNER_KORE_VAULT=<vault> xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/LeavingAppFlowTests
 final class LeavingAppFlowTests: XCTestCase {
+    override func invokeTest() {
+        for _ in 1...8 { super.invokeTest() }
+    }
+
     private let app = XCUIApplication()
     private var env: [String: String] { ProcessInfo.processInfo.environment }
     private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }

@@ -194,7 +194,7 @@ struct AIGroup: View {
     /// Soul and memory are plain notes: they open in the editor.
     private func open(_ path: String) {
         IntentInbox.shared.openPath = path
-        closeSettings?()
+        closeSettings()
     }
 
     // MARK: Your instructions

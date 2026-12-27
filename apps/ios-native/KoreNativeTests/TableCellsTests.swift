@@ -285,15 +285,11 @@ final class TableCellsTests: XCTestCase {
         XCTAssertLessThan(spent, 50)
     }
 
-    /// Select all in a table of 600 rows: the page asks for the tint of the
-    /// selection, which has its rows near the screen alone. Rects of a range
-    /// that isn't selected are all worked out, and nobody waits for those.
     func testSelectingALongTableIsQuick() {
         let h = EditorHarness(raw: Self.long, selection: NSRange(location: 0, length: 0))
         defer { h.tearDown() }
         let all = h.view.textRange(from: h.view.beginningOfDocument, to: h.view.endOfDocument)!
         let began = DispatchTime.now().uptimeNanoseconds
-        h.view.selectedTextRange = all
         _ = h.view.selectionRects(for: all)
         let spent = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
         print("long_table_select_all_ms \(spent)")

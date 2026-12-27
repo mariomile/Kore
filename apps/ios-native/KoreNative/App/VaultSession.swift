@@ -291,7 +291,7 @@ final class VaultSession {
     }
 
     /// Downloads a GitHub repository into a new vault on this device and opens it.
-    func openFromGitHub(_ repo: GitHubRepoRef, token: String, allowPublic: Bool) async throws {
+    func openFromGitHub(_ repo: GitHubRepo, token: String, allowPublic: Bool) async throws {
         storage.device = VaultLibrary.deviceVaults()
         let name = VaultLibrary.freeName(VaultLibrary.clean(repo.name) ?? "GitHub vault", in: storage.device)
         let (created, root) = try VaultLibrary.create(name: name, storage: .device, documents: nil, existing: storage.device, seed: false)

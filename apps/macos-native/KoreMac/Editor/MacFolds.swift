@@ -25,7 +25,7 @@ extension MacMarkdownStyler {
     static func headingFolds(in text: NSString, fences: [NSRange], folded: Set<String>, from start: Int = 0) -> [FoldSection] {
         let heads = lines(with: "#", in: text, fences: fences, from: start).compactMap { line -> (line: NSRange, raw: String, level: Int)? in
             let raw = text.substring(with: trimmingNewline(line, text)).trimmingCharacters(in: .whitespaces)
-            return BlockModel.headingLevel(raw).map { (line, raw, $0) }
+            return headingLevel(raw).map { (line, raw, $0) }
         }
         return heads.enumerated().map { index, head in
             let start = NSMaxRange(head.line)

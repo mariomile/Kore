@@ -155,7 +155,7 @@ enum ColorToken {
     case surface, surfaceApp, surfaceHover, surfaceActive
     case text, textSecondary, textMuted
     case accent, accentFill, accentSoft, accentSoftText, accentMark, textOnAccent
-    case border, borderStrong, rule, danger, dangerSoft, warning, success
+    case border, rule, danger, dangerSoft, warning, success
 }
 
 /// The colours, read from the generated tokens (KoreTokensGen, design-system/tokens/colors.css).
@@ -171,9 +171,7 @@ enum Palette {
         return KoreTokensGen.palette(named, KoreTokensGen.Accent(rawValue: Appearance.accent.rawValue) ?? .gray)
     }
 
-    static func color(_ token: ColorToken, _ traits: UITraitCollection) -> UIColor { ui(value(token, traits)) }
-
-    static func value(_ token: ColorToken, _ traits: UITraitCollection) -> KoreRGBA {
+    static func color(_ token: ColorToken, _ traits: UITraitCollection) -> UIColor {
         let p = palette(traits)
         let value: KoreRGBA
         switch token {
@@ -191,14 +189,13 @@ enum Palette {
         case .accentMark: value = p.accentMark
         case .textOnAccent: value = p.textOnBrand
         case .border: value = p.border
-        case .borderStrong: value = p.borderStrong
         case .rule: value = p.rule
         case .danger: value = p.danger
         case .dangerSoft: value = p.dangerSoft
         case .warning: value = p.warning
         case .success: value = p.success
         }
-        return value
+        return ui(value)
     }
 
     /// The accent's swatch in a picker: its light-theme ink (`ACCENT_SWATCH_HEX`).

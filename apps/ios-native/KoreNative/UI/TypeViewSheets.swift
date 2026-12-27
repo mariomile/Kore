@@ -270,19 +270,6 @@ struct TypeViewOptionsSheet: View {
                 Section {
                     PageRow(label: "Filter", detail: view.filters.isEmpty ? "None" : "\(view.filters.count)",
                             disabled: properties.isEmpty && view.filters.isEmpty) { path.append(.filter) }
-                    let children = store.types.tagsBuilding(on: type.key)
-                    if !embedded, !children.isEmpty {
-                        Toggle(isOn: Binding(get: { state.ownOnly }, set: { state.ownOnly = $0 })) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Only #\(type.tag)").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
-                                Text("Leaves out \(children)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
-                            }
-                        }
-                        .tint(Color(token: Tokens.accent))
-                        .frame(minHeight: KoreLayout.target)
-                        .padding(.horizontal, Tokens.rowPadding)
-                        .sheetRow()
-                    }
                     PageRow(label: "Sort", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
                     if !groupChoices.isEmpty {
                         PageRow(label: "Group", detail: groupName) { path.append(.group) }

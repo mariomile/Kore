@@ -17,8 +17,7 @@ struct ChipFlow: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
-        // The rows it was measured with: `bounds` can be a hair narrower.
-        for row in Self.rows(subviews, width: proposal.width ?? bounds.width, spacing: spacing, line: line) {
+        for row in Self.rows(subviews, width: bounds.width, spacing: spacing, line: line) {
             var x = bounds.minX
             for index in row.items {
                 let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))

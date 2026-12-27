@@ -162,19 +162,12 @@ struct CyberBrainConfig: Equatable {
         return CyberBrainConfig(version: version, systemPath: system, episodesPath: episodes ?? "\(system)/memory/episodes")
     }
 
-    /// Whether the vault's kit writes episodes (since 0.3).
-    var writesEpisodes: Bool { !Self.isOlder(version, than: "0.3") }
-
-    /// Whether one kit version is older than another: major.minor as numbers,
-    /// so 0.10 is newer than 0.3. A version nobody can read is never older.
-    static func isOlder(_ version: String, than other: String) -> Bool {
-        func parts(_ text: String) -> (Int, Int)? {
-            let numbers = text.split(separator: ".").prefix(2).map { Int($0.prefix { $0.isNumber }) }
-            guard numbers.count == 2, let major = numbers[0], let minor = numbers[1] else { return nil }
-            return (major, minor)
-        }
-        guard let have = parts(version), let want = parts(other) else { return false }
-        return have < want
+    /// Whether the vault's kit writes episodes (since 0.3): compares
+    /// major.minor as numbers, so 0.10 is newer than 0.3.
+    var writesEpisodes: Bool {
+        let parts = version.split(separator: ".").prefix(2).map { Int($0.prefix { $0.isNumber }) }
+        guard parts.count == 2, let major = parts[0], let minor = parts[1] else { return true }
+        return !(major < 0 || (major == 0 && minor < 3))
     }
 }
 
@@ -656,11 +649,6 @@ enum MemoryStore {
     static func config(root: URL) -> CyberBrainConfig? {
         guard let source = try? String(contentsOf: root.appendingPathComponent(CyberBrainConfig.contractPath), encoding: .utf8) else { return nil }
         return CyberBrainConfig.parse(source)
-    }
-
-    /// Whether the vault has a memory to show, read off the main thread.
-    static func isSetUp(root: URL) async -> Bool {
-        await Task.detached(priority: .utility) { config(root: root) != nil }.value
     }
 
     /// Markdown files under `dir` (vault-relative), recursively unless `shallow`.

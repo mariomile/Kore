@@ -46,11 +46,6 @@ struct NoteField: ListedField, Equatable {
     /// Keys the page keeps for itself (core's `RESERVED_FRONTMATTER_KEYS`).
     static let reserved: Set<String> = ["id", "title", "aliases", "private", "pinned", "gist", "ignoredContacts", "lore", "properties", "template", "cover", "cover_y", "icon", "kore", "koreCollection", "tags", "up"]
 
-    /// Whether a note can keep a field under `key` (core's `isPropertyKey`).
-    static func isKey(_ key: String) -> Bool {
-        !reserved.contains(key) && TypeDefinition.keyPattern.firstMatch(in: key, range: NSRange(key.startIndex..., in: key)) != nil
-    }
-
     private static let isoDate = try! NSRegularExpression(pattern: #"^\d{4}-\d{2}-\d{2}$"#)
 
     /// The fields of a note: what its typed tags declare, then the loose keys.

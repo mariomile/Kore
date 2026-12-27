@@ -176,6 +176,6 @@ final class AgentInkFileTests: XCTestCase {
 
     private func stored(_ kind: String) -> URL {
         let name = Data(root.standardizedFileURL.path.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_").suffix(80)
-        return URL.applicationSupportDirectory.appending(path: "AgentInk/\(name).\(kind)")
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "AgentInk/\(name).\(kind)")
     }
 }

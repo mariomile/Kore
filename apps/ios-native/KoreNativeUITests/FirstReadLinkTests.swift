@@ -54,8 +54,12 @@ final class FirstReadLinkTests: XCTestCase {
         let vault = try XCTUnwrap(env["KORE_VAULT"], "KORE_VAULT names the vault")
         app.launchArguments = ["-KoreVaultPath", vault, "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
-        // Asked by link: the read is still running, and no list of 100,000 notes stands behind the words.
-        app.open(URL(string: "korenative://search?q=zq")!)
+        app.open(URL(string: "korenative://all")!)
+        // Typed before the read gets going, so the read is still running.
+        let search = app.buttons["Search notes"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        app.typeText("zq")
         let yet = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "No matches yet")).firstMatch
         XCTAssertTrue(yet.waitForExistence(timeout: 10), "a miss during the read is not final")
         let label = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Preparing notes")).firstMatch

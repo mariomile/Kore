@@ -9,11 +9,7 @@ on:
     paths:
       - 'apps/ios-native/**'
       - 'apps/native-core/**'
-      - 'apps/macos-native/KoreMac/Graph/**'
-      - 'apps/macos-native/KoreMacTests/*Map*Tests.swift'
-      - 'apps/macos-native/KoreMacTests/GraphBoardTests.swift'
       - 'fixtures/graph-path-classification.json'
-      - 'fixtures/follow-parity.json'
       - '.github/workflows/native-core.yml'
   workflow_dispatch:
 

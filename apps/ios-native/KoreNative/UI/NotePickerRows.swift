@@ -7,6 +7,34 @@ import UIKit
 /// (`Person · CRM › People`, NotePlace.detail), so two notes with one name
 /// read apart.
 enum NotePickerRows {
+    /// The web address a query names, or nil when it reads as a search: one
+    /// word with a scheme, a `www.` prefix or a dotted domain (a bare domain
+    /// gets `https://`). Spaces always mean a search (core's `urlFromQuery`).
+    static func url(fromQuery query: String) -> String? {
+        let value = query.trimmingCharacters(in: .whitespaces)
+        guard !value.isEmpty, value.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
+        if value.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:\S+$"#, options: .regularExpression) != nil,
+           value.range(of: #"^[A-Za-z]:\\"#, options: .regularExpression) == nil { return value }
+        let domain = #"^(?:www\.)?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?:[/:?#]\S*)?$"#
+        return value.range(of: domain, options: .regularExpression) != nil ? "https://" + value : nil
+    }
+
+    /// The wikilink that puts `text` on a picked note: `[[stem|text]]`, or
+    /// just `[[stem]]` when the text already reads as the note's name.
+    /// Characters a wikilink cannot hold leave the label, never the target.
+    static func wikiLink(stem: String, title: String, text: String) -> String {
+        let label = text.replacingOccurrences(of: #"[\[\]|\n\\]"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        func key(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
+        if label.isEmpty || key(label) == key(stem) || key(label) == key(title) { return "[[\(stem)]]" }
+        return "[[\(stem)|\(label)]]"
+    }
+
+    /// The Markdown link a picked web address makes of `text`.
+    static func webLink(url: String, text: String) -> String {
+        "[\(text.replacingOccurrences(of: "]", with: ""))](\(url))"
+    }
+
     /// The type's glyph as an image for UIKit (an emoji or a Kore symbol);
     /// nil for a type with no icon, which keeps the note glyph.
     @MainActor
@@ -60,7 +88,7 @@ struct LinkSelectionSheet: View {
     }
 
     var body: some View {
-        let url = LinkText.url(fromQuery: query)
+        let url = NotePickerRows.url(fromQuery: query)
         let notes = search(query)
         NavigationStack {
             ScrollView {

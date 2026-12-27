@@ -20,7 +20,7 @@ extension MacSession {
         window?.setFrame(NSRect(x: visible.minX, y: visible.minY, width: min(1280, visible.width), height: min(820, visible.height)), display: true)
         print("[kore-mac] snapshot_window \(window?.windowNumber ?? 0) screen \(visible) frame \(window?.frame ?? .zero)")
         // The Library shelf, hidden until asked for, open on Claude Code's folder.
-        SidebarArrangement.shared.change { $0.show(.library) }
+        SidebarArrangement.shared.change { $0.show(.section(.library)) }
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills/release-notes")
@@ -339,7 +339,7 @@ extension MacSession {
                 Self.capture(window, to: dir.appendingPathComponent("\(mode)-collapsed.png"))
                 showsSidebar = true
                 sidebarTabs = false
-                close(closable(besides: tabs[active].id))
+                closeOthers(tabs[active].id)
                 go(.today)
                 try? await Task.sleep(for: .milliseconds(500))
             }

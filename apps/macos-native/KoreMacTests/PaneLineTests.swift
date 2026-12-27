@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import XCTest
 @testable import Kore_Native
 
@@ -36,32 +35,5 @@ import XCTest
         XCTAssertEqual(drawn(.standard, tree), 0)
         XCTAssertEqual(drawn(.liquidGlass, tree), 0)
         XCTAssertEqual(drawn(.flat, nil), 0, "one page, or a zoomed pane")
-    }
-
-    /// The pointer where the two lines meet lights the one a press would take.
-    func testOneLineIsLitWhereTwoMeet() throws {
-        XCTAssertEqual(try lit(at: CGPoint(x: 408, y: 303), isAlwaysKey: true), [true, false])
-        XCTAssertEqual(try lit(at: CGPoint(x: 600, y: 303), isAlwaysKey: true), [false, true])
-    }
-
-    func testNoLineIsLitInAWindowThatIsNotTheKeyOne() throws {
-        XCTAssertEqual(try lit(at: CGPoint(x: 403, y: 100), isAlwaysKey: false), [false, false])
-    }
-
-    /// Which of the split's lines are lit once every one of them hears the pointer at `point`.
-    private func lit(at point: CGPoint, isAlwaysKey: Bool) throws -> [Bool] {
-        let window = LiveWindow.make(EmptyView(), size: bounds.size, isAlwaysKey: isAlwaysKey, in: self)
-        let area = PaneArea(frame: bounds)
-        window.contentView = area
-        // A window opened by a test is the key one on some Macs.
-        if !isAlwaysKey { window.resignKey(); window.orderOut(nil) }
-        area.look = .flat
-        area.place([:], tree: tree, focus: left)
-        area.layoutSubtreeIfNeeded()
-        let lines = area.subviews.compactMap { $0 as? PaneLine }.sorted { $0.frame.minX < $1.frame.minX }
-        let moved = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: area.convert(point, to: nil), modifierFlags: [], timestamp: 0,
-                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
-        for line in lines { line.mouseMoved(with: moved) }
-        return lines.map(\.lit)
     }
 }

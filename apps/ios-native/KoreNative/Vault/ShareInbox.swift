@@ -205,7 +205,7 @@ extension Vault {
 
     /// A title on one line, without what would break a `[[link]]`.
     private static func title(_ title: String, else fallback: String) -> String {
-        let line = LinkText.label(title)
+        let line = title.replacing(/[\[\]|\s]+/, with: " ").trimmingCharacters(in: .whitespaces)
         return line.isEmpty ? fallback : line
     }
 }

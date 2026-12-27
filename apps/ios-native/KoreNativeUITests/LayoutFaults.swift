@@ -22,12 +22,16 @@ enum LayoutFaults {
     private static let short = 4...22
     /// Rounding, and edges that touch.
     private static let slack: CGFloat = 3
+    /// A scroller lower than this holds one row and scrolls sideways: its
+    /// last pill may be half shown.
+    private static let strip: CGFloat = 64
 
     /// The faults of a page in `window`, as `rule | name`, in order, once each.
-    static func find(in page: LayoutNode, window: CGRect) -> [String] {
+    /// `board`: the page shows lanes or a table that run past its right side.
+    static func find(in page: LayoutNode, window: CGRect, board: Bool = false) -> [String] {
         var found: Set<String> = []
         var controls: [LayoutNode] = []
-        collect(page, shown: window, scrolls: false, controls: &controls, found: &found)
+        collect(page, shown: window, board: board, scrolls: false, sideways: false, controls: &controls, found: &found)
         for (index, one) in controls.enumerated() {
             for other in controls[(index + 1)...] where overlap(one.frame, other.frame) {
                 found.insert("two controls in one place | " + [one.name, other.name].sorted().joined(separator: " + "))
@@ -37,9 +41,10 @@ enum LayoutFaults {
     }
 
     /// Walks down with `shown`, the part of the window no scroller hides.
-    private static func collect(_ node: LayoutNode, shown: CGRect, scrolls: Bool, controls: inout [LayoutNode], found: inout Set<String>) {
+    private static func collect(_ node: LayoutNode, shown: CGRect, board: Bool, scrolls: Bool, sideways: Bool, controls: inout [LayoutNode], found: inout Set<String>) {
         var shown = shown
         let scrolls = scrolls || node.kind == .scroller
+        let sideways = sideways || node.kind == .scroller && (node.frame.height < strip || board && runsPastItsRight(node))
         if node.kind == .scroller { shown = shown.intersection(node.frame) }
         // What no scroll brings up is lost past the window's foot.
         if !scrolls, node.kind == .control, !node.frame.isEmpty, node.frame.maxY > shown.maxY + slack,
@@ -49,7 +54,7 @@ enum LayoutFaults {
         if !node.frame.isEmpty, !shown.isNull, node.frame.minY >= shown.minY - 1, node.frame.maxY <= shown.maxY + 1 {
             switch node.kind {
             case .control where node.frame.intersects(shown):
-                if node.frame.minX < shown.minX - slack || node.frame.maxX > shown.maxX + slack {
+                if !sideways, node.frame.minX < shown.minX - slack || node.frame.maxX > shown.maxX + slack {
                     found.insert("cut at the side | " + node.name)
                 } else {
                     controls.append(node)
@@ -59,7 +64,15 @@ enum LayoutFaults {
             default: break
             }
         }
-        for child in node.children { collect(child, shown: shown, scrolls: scrolls, controls: &controls, found: &found) }
+        for child in node.children { collect(child, shown: shown, board: board, scrolls: scrolls, sideways: sideways, controls: &controls, found: &found) }
+    }
+
+    /// Whole things wait past its right side and none past its left: more
+    /// lanes, reached by a scroll. Any other page like that is too wide.
+    private static func runsPastItsRight(_ scroller: LayoutNode) -> Bool {
+        func parts(_ node: LayoutNode) -> [CGRect] { node.children.flatMap { [$0.frame] + parts($0) }.filter { !$0.isEmpty } }
+        let all = parts(scroller)
+        return all.contains { $0.minX > scroller.frame.maxX } && !all.contains { $0.minX < scroller.frame.minX - slack }
     }
 
     private static func isCut(_ words: LayoutNode) -> Bool {

@@ -91,20 +91,27 @@ final class EmbedTests: XCTestCase {
         return pixels.count { abs(Int($0) - ground) > 60 }
     }
 
+    /// Waits for `area` to show ink. A test does not always find the words of
+    /// a web card, drawn or not: what is painted counts.
+    private func isPainted(_ area: @autoclosure @escaping () -> CGRect) -> Bool {
+        let painted = expectation(for: NSPredicate { _, _ in self.inks(in: area()) > 50 }, evaluatedWith: nil)
+        return XCTWaiter().wait(for: [painted], timeout: 40) == .completed
+    }
+
     func testDiagramsAndFrames() {
         start(with: "Diagrams.md", "# Diagrams\n\n```mermaid\ngraph TD\n  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Build]\n  B -->|no| D[Drop]\n```\n\nAfter the diagram.\n\n```embed\n<div style=\"padding:16px;font-family:-apple-system\"><h3>Hello widget</h3><p>Raw HTML in a card.</p></div>\n```\n\n<iframe src=\"https://example.com\" title=\"Example\" height=\"240\"></iframe>\n\nThe end.\n")
-        XCTAssertTrue(app.webViews.staticTexts["Idea"].firstMatch.waitForExistence(timeout: 20), "the diagram is drawn")
+        // Its last box, Drop, far down the page: a card with an error or nothing in it is a line high.
+        let drawn = isPainted(CGRect(x: 145, y: 465, width: 90, height: 50))
         p(1.0)
         shot("diagrams")
+        XCTAssertTrue(drawn, "the diagram is drawn")
         // The framed page's first: the HTML card grows when shown.
         press("Show Example")
         app.swipeUp()
-        // A test finds no web view here, and not always the words of another site's
-        // frame: what is painted counts, in the card under the HTML embed's row.
+        // The card under the HTML embed's row.
         let row = app.buttons["Show HTML embed"].firstMatch
         var card: CGRect { CGRect(x: row.frame.minX, y: row.frame.maxY + 24, width: row.frame.width, height: 200) }
-        let painted = expectation(for: NSPredicate { _, _ in self.inks(in: card) > 50 }, evaluatedWith: nil)
-        let loaded = XCTWaiter().wait(for: [painted], timeout: 40) == .completed
+        let loaded = isPainted(card)
         shot("frame-shown")
         XCTAssertTrue(loaded, "Show loads the page in its frame")
         XCTAssertLessThan(card.maxY, app.frame.maxY - 100, "and none of it is under the bar")
@@ -133,8 +140,12 @@ final class EmbedTests: XCTestCase {
 
     func testVideoAndLinks() {
         start(with: "Videos.md", "# Videos\n\n![](https://www.youtube.com/watch?v=aircAruvnKk)<!-- {\"snapshot\":{\"kind\":\"youtube-video\",\"data\":{\"title\":\"A tour of the engine\",\"author_name\":\"Ada\"}}} -->\n\n```embed\nhttps://example.com\nlayout: compact\n```\n\n```math\n\\int_0^1 x^2 dx = \\frac{1}{3}\n```\n\nText below.\n")
-        XCTAssertTrue(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 20), "the formula is drawn")
+        // Drawn, the formula is a short sign in the middle of its card. Its
+        // source, which stands there when it cannot be read, starts further left.
+        let drawn = isPainted(CGRect(x: 150, y: 575, width: 115, height: 55))
         shot("video")
+        XCTAssertTrue(drawn, "the formula is drawn")
+        XCTAssertLessThan(inks(in: CGRect(x: 40, y: 575, width: 100, height: 55)), 10, "as a formula, not as its source")
         // The video's card is the first thing under the title.
         pt(200, 260).tap()
         let player = app.descendants(matching: .any).matching(identifier: "inline-player").firstMatch

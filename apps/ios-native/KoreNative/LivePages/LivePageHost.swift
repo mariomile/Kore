@@ -373,12 +373,12 @@ import WebKit
 
     private final class Answer { var result: Result<Any, Error>? }
 
-    /// The page as it is drawn. Fails when it does not come to rest in time,
-    /// or answers nothing: one that hangs is held no longer than that.
+    /// The page as it is drawn. Fails when it does not come to rest in time;
+    /// one that hangs is let go by `beat`, which ends the wait as well.
     func snapshot(title: String, line: String, light: LivePageFrame.Theme, dark: LivePageFrame.Theme) async throws -> LivePageSnapshot {
         let words: [String: Any] = ["title": title, "line": line, "light": light.declarations, "dark": dark.declarations, "isDark": theme.isDark]
-        // One that is only opening needs what a page needs to open.
-        let end = Date(timeIntervalSinceNow: phase == .opening ? 30 : 8)
+        // What a page may take to open, on a machine that is slow today.
+        let end = Date(timeIntervalSinceNow: 30)
         var answer: Answer?
         while Date() < end, phase != .stopped, failure == nil {
             if let result = answer?.result { return try LivePageSnapshot(result.get()) }

@@ -5,7 +5,6 @@ import Foundation
 /// so `[[Note#^id]]` links to it. A `^id` alone on a line names the block
 /// just above it. The marker stays in the file; Kore hides it when it has
 /// four or more characters (a shorter `x ^2` reads as prose or math).
-/// Also finds the line a link's `#Heading` or `#^id` points at.
 enum BlockIds {
     private static let lineId = try! NSRegularExpression(pattern: #"(?:^|[ \t])\^([\da-z-]+)[ \t]*$"#, options: .caseInsensitive)
     private static let hidden = try! NSRegularExpression(pattern: #"(?:^|[ \t])\^[\da-z-]{4,}[ \t]*$"#, options: .caseInsensitive)
@@ -45,23 +44,6 @@ enum BlockIds {
         guard let hash = name.firstIndex(of: "#") else { return nil }
         let last = name[name.index(after: hash)...].split(separator: "#").last.map { $0.trimmingCharacters(in: .whitespaces) }
         return last?.isEmpty == false ? last : nil
-    }
-
-    /// The offset of the line `fragment` names in `text`: the line ending in
-    /// `^id` (for an id alone on its line, the line above), or the heading
-    /// whose words match. Nil when the note has no such line.
-    static func offset(of fragment: String, in text: String) -> Int? {
-        guard fragment.hasPrefix("^") else { return NoteHeading.named(fragment, in: text)?.location }
-        let ns = text as NSString
-        var lines: [NSRange] = []
-        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byLines, .substringNotRequired]) { _, range, _, _ in
-            lines.append(range)
-        }
-        let wanted = String(fragment.dropFirst()).lowercased()
-        guard let index = lines.firstIndex(where: { id(of: ns.substring(with: $0))?.lowercased() == wanted }) else { return nil }
-        let line = ns.substring(with: lines[index])
-        let alone = line.trimmingCharacters(in: .whitespaces).hasPrefix("^")
-        return alone && index > 0 ? lines[index - 1].location : lines[index].location
     }
 
     /// The edit that gives `line` (no newline) an id when it has none, and

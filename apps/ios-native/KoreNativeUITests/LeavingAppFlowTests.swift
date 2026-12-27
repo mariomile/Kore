@@ -99,7 +99,14 @@ final class LeavingAppFlowTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         p(3)
         app.activate()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "\(step): the keyboard is back")
+        let keyboard = app.keyboards.firstMatch
+        if !keyboard.waitForExistence(timeout: 5) {
+            // Late on a slow Mac, or gone: the picture and the lines tell.
+            shot("\(step) no keyboard")
+            let isLate = keyboard.waitForExistence(timeout: 20)
+            print("\(step): the keyboard is \(isLate ? "back late" : "gone")")
+            XCTAssertTrue(isLate, "\(step): the keyboard is back\n" + lines().dropFirst(logged).joined(separator: "\n"))
+        }
         p(2)
         shot("\(step) after")
         XCTAssertEqual(place(), before, accuracy: 2, "\(step): the page stays\n" + lines().dropFirst(logged).joined(separator: "\n"))

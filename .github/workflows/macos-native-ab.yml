@@ -53,7 +53,7 @@ jobs:
           grep -rq "FoldPlace" ../base/apps/macos-native/KoreMac ||
             sed -i '' 's/PageFold\.perform(\.foot)/PageFold.perform/' ../base/apps/macos-native/KoreMac/App/Bench.swift
           # Before 0.2.60 there were no live pages: the same file without their part.
-          grep -rqE --exclude=Bench.swift "struct LivePageFile|LivePageMemory" ../base/apps/macos-native/KoreMac ../base/apps/ios-native/KoreNative ../base/apps/native-core ||
+          grep -rqE "struct LivePageFile|LivePageMemory" ../base/apps/macos-native/KoreMac ../base/apps/ios-native/KoreNative ../base/apps/native-core ||
             perl -0pi -e 's/        let page = "Pages\/People 1\.html".*?page still beside[^\n]*\n//s' ../base/apps/macos-native/KoreMac/App/Bench.swift
           for root in "$PWD" "$PWD/../base"; do
             ( cd "$root/apps/macos-native"

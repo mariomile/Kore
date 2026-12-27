@@ -277,7 +277,10 @@ final class ChatController {
         // on-device answers of this conversation.
         var asked = model.onDevice ? current.messages : current.messages.filter { $0.onDevice != true }
         if let note, let last = asked.indices.last { asked[last].text += note }
-        let sources = ContextSources.paths(in: current.messages.last { $0.role == .user }?.text ?? "")
+        // An open note rides every question by itself: it counts as used only
+        // when the answer's own steps read it.
+        let open = Set(openContext.map(\.path))
+        let sources = ContextSources.paths(in: current.messages.last { $0.role == .user }?.text ?? "").filter { !open.contains($0) }
         var reply = reply
         reply.onDevice = model.onDevice ? true : nil
         reply.thinking = reply.thinking ?? ChatThinking(startedAt: Date())

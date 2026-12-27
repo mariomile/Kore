@@ -246,12 +246,15 @@ final class ChatModelMenuTests: XCTestCase {
         try "---\nprivate: true\n---\n# b\n".write(to: root.appendingPathComponent("b.md"), atomically: true, encoding: .utf8)
         UserDefaults.standard.set(true, forKey: "KoreDemoChat")
         defer { UserDefaults.standard.removeObject(forKey: "KoreDemoChat") }
+        chat.attached = [note("d.md")]
         chat.send("What is this?", vault: vault) { _ in }
         let sent = chat.current.id
         defer { chat.delete(sent) }
         let question = try XCTUnwrap(chat.current.messages.first?.text)
         XCTAssertTrue(question.contains("a.md") && question.contains("c.md"), question)
         XCTAssertFalse(question.contains("b.md"), question)
+        // Only what the user attached counts as used before the answer reads.
+        XCTAssertEqual(chat.current.messages.last?.sources, ["d.md"])
         // A new chat brings back every open note.
         chat.newChat()
         XCTAssertTrue(chat.leftOut.isEmpty)

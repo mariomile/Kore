@@ -133,7 +133,7 @@ private struct AnswerNoteCard: View {
     }
 
     /// What it is called while there is no note to ask: a day by its date.
-    private var name: String { store.dailyDate(of: note.path).map(DatePrefs.dayLabel) ?? ActivityRuns.name(note.path, in: store) }
+    private var name: String { store.dailyDate(of: note.path).map { DatePrefs.dayLabel($0) } ?? ActivityRuns.name(note.path, in: store) }
 
     private var shown: Bool { here || wait == nil }
 

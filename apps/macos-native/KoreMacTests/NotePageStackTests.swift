@@ -207,7 +207,8 @@ import XCTest
     func testEveryLineUnderThePropertiesTravelsWithThem() throws {
         UserDefaults.standard.set(true, forKey: "KoreFullMotion")
         defer { UserDefaults.standard.removeObject(forKey: "KoreFullMotion") }
-        for text in Array(repeating: "# Harbour plan\n#idea", count: 25) {
+        for text in [Self.fields + "# Harbour plan\n- ", Self.fields + "# Harbour plan\n- One\n- ", Self.fields + "# Harbour plan\nWords",
+                     Self.fields + "# Harbour plan\n\nWords.\n\n- One\n- Two\n", "# Harbour plan\n#idea", "# Harbour plan\n#idea\n- One\n- "] {
             let page = try page(text, properties: 1, links: 3), view = page.text
             view.setSelectedRange(NSRange(location: NSMaxRange((text as NSString).range(of: "# Harbour plan")), length: 0))
             wait(0.3)
@@ -232,13 +233,11 @@ import XCTest
                 var seen = 0
                 while Date() < end {
                     wait(0.008)
-                    // A spring gets its start time as it goes on screen: until
-                    // then nothing read here has been shown yet.
-                    guard (footer.animationKeys() ?? []).allSatisfy({ footer.animation(forKey: $0)?.beginTime != 0 }) else { continue }
                     let away = footer.settlingOffset, lines = drawn(root, 0)
                     seen += abs(away) > 30 ? 1 : 0
-                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { abs($0.offset - ($0.isUnder ? away : 0)) > 1 }) else { continue }
-                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(away) away; now \(lines); landed \(landed); at rest \(rest)")
+                    // Ten points: less than a frame's way when the page is fastest.
+                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { $0.isUnder ? abs($0.offset - away) > 10 : abs($0.offset) > 0.5 }) else { continue }
+                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(Int(away)) away\nnow \(lines)\nlanded \(landed)\nat rest \(rest)")
                     break
                 }
                 XCTAssertGreaterThan(seen, 2, "the page was seen on its way")
@@ -1224,7 +1223,7 @@ import XCTest
         func fence(_ words: String) -> String { "```embed\n<div>\(words)</div>\n```\n" }
         let long = fence("a widget with a good many words"), short = fence("one")
         let page = try page("# Widgets\n\n" + long + "\nAfter it.\n"), view = page.text
-        func cards() -> [NSView] { view.subviews.filter { $0 is MacHTMLEmbedCard && !$0.isHidden } }
+        func cards() -> [NSView] { view.subviews.filter { $0 is MacFrameCard && !$0.isHidden } }
         func change(_ old: String, to new: String) {
             let range = (view.string as NSString).range(of: old)
             guard view.shouldChangeText(in: range, replacementString: new) else { return XCTFail("the edit is let through") }

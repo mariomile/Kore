@@ -89,17 +89,44 @@ enum WebEmbedPage {
         <!doctype html><html style="\(inkVariable): \(text);"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>
-        :root { color-scheme: light dark; }
+        :root { color-scheme: light dark; overscroll-behavior: none; }
         body { margin: 0; font: \(fontSize)px -apple-system, system-ui, sans-serif; color: var(\(inkVariable)); background: transparent; }
         iframe { border: 0; max-width: 100%; }
         </style></head><body>\(markup)</body></html>
         """
     }
 
+    // MARK: A pasted iframe
+
+    /// What a pasted iframe's page may do (Tauri's `PLAYER_SANDBOX` and
+    /// `PLAYER_ALLOW`, link-card-dom.ts): run its own scripts in its own
+    /// origin and open its links elsewhere, never leave its frame.
+    private static let frameSandbox = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms"
+    private static let frameAllow = "autoplay; accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen"
+
+    /// The page at `url` in a sandboxed frame that fills the card. The caller
+    /// loads it with `videoOrigin`: YouTube's frames ask who shows them.
+    static func frame(url: String, title: String) -> String {
+        """
+        <!doctype html><html><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+        :root { color-scheme: light dark; }
+        html, body { margin: 0; height: 100%; background: transparent; }
+        iframe { display: block; border: 0; width: 100%; height: 100%; }
+        </style></head><body><iframe src="\(attribute(url))" title="\(attribute(title))" sandbox="\(frameSandbox)" allow="\(frameAllow)" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>
+        """
+    }
+
+    /// `value` inside a double-quoted HTML attribute.
+    private static func attribute(_ value: String) -> String {
+        value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "<", with: "&lt;")
+    }
+
     // MARK: A YouTube video
 
     /// The page a YouTube player loads from: an embed plays only for a page
-    /// with an origin of its own.
+    /// with an origin of its own. A pasted iframe loads from it too.
     static let videoOrigin = URL(string: "https://app.kore.native")
 
     /// YouTube's iframe API in a page of its own, playing `id` from `start`

@@ -9,13 +9,34 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.58 (2026-12-28)
+## 0.2.59 (2026-12-27)
+
+> Scrolling is smoother, and the text moves with the properties
+
+### New
+- **[Globe] Web pages in a note:** a page pasted as an iframe is a card with its title, and Show loads it there. Nothing loads before.
+- An HTML embed is as tall as what it holds, up to two thirds of the window.
+
+### Faster
+- Scrolling a note is smoother, and cards and link previews do less work.
+
+### Fixed
+- Showing or hiding the properties moves the text under them smoothly, also in a note whose title is its first line.
+- Shift-Down then Shift-Up gives back the block it just took, not another one.
+- Deleting next to a table, or in one, never breaks its cells.
+- A list item dragged before a paragraph no longer takes it in.
+- Bold, italic, highlight and links over several lines go around the words of each line and cell, so the marks never show and a table or list keeps its shape.
+- Typing the first letter in a new pane's search no longer empties the list before the results come.
+- What an agent changed far down a tall table, callout or code block shows its mark beside it.
+- Links to PDFs with spaces, parentheses or # in their name open, and a PDF that isn't in the vault says so instead of making an empty note.
+- The month keeps your place when you visit another tab, and Esc closes it there too.
+
+## 0.2.58 (2026-12-27)
 
 > Lists hold lists, and Kore no longer stops for a moment while an agent writes
 
 ### New
-- A numbered list fits inside a bullet: every level starts right under the words of the one above, and counts by itself.
-- An item can hold its own text and code, set in under it.
+- **[List] Numbered lists inside bullets:** every level starts right under the words of the one above and counts by itself, and an item keeps its own text and code under it.
 - Numbers typed in the text of an item become a real list, with the lines between them as the text of each.
 
 ### Faster

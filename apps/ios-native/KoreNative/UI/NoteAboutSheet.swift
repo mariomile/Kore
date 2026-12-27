@@ -132,7 +132,7 @@ struct NoteAboutSheet: View {
             let path = note.path
             dismiss()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                ChatArrival.note(path).open()
+                NotificationCenter.default.post(name: .koreAskAboutNote, object: path)
             }
         } label: {
             HStack(spacing: Tokens.space3) {
@@ -199,4 +199,11 @@ struct NoteAboutSheet: View {
         guard slug == slug.lowercased() else { return slug }
         return slug.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
+}
+
+extension Notification.Name {
+    /// Chat on a new conversation with the note at this path attached.
+    static let koreAskAboutNote = Notification.Name("koreAskAboutNote")
+    /// A request (a String) to draft, unsent, in a new chat.
+    static let koreDraftInChat = Notification.Name("koreDraftInChat")
 }

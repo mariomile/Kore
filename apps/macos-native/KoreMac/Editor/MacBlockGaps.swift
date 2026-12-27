@@ -60,39 +60,51 @@ extension MacNoteTextView {
     }
 
     /// Where the words of the line at `offset` start, when `offset` is before
-    /// them: in a marker drawn as a dot, a box or a title, where a letter would
-    /// break the block. With the syntax shown the marker is text like any other.
+    /// them: in the spaces that only nest the line, or in a marker drawn as a
+    /// dot, a box or a title, where a letter would break the block. With the
+    /// syntax shown the marker is text like any other.
     func firstWord(after offset: Int) -> Int? {
-        guard let styler, styler.marks == .hide, inFence?(offset) != true else { return nil }
-        let text = string as NSString, words = NoteLine(at: offset, in: text).words
+        guard let styler else { return nil }
+        let text = string as NSString, line = BlockModel.line(at: offset, in: text)
+        let lead = line.location + styler.hiddenLead(of: line, in: text)
+        let words = styler.marks == .hide && inFence?(offset) != true ? max(lead, NoteLine(at: offset, in: text).words) : lead
         return offset < words && (!closesPosts || PostBlock.at(offset, in: text) == nil) ? words : nil
     }
 
     /// Where an arrow, a press or an Undo puts the caret: never before a line's
-    /// words, but at the first of them. A step back from there goes to the end of
-    /// the line above. Undo selects what it puts back: a marker alone is not
-    /// selected either, or the next key would type over it, unseen.
+    /// words, but at the first of them (`FirstWordSteps` goes on from there).
+    /// Undo selects what it puts back: a marker alone is not selected either,
+    /// or the next key would type over it, unseen.
     func outOfMarker(_ proposed: NSRange) -> NSRange {
         guard isRestoring || (proposed.length == 0 && (isPressing || arrow != nil)),
-              let words = firstWord(after: proposed.location), NSMaxRange(proposed) <= words else { return proposed }
-        let line = BlockModel.line(at: proposed.location, in: string as NSString)
-        let first = styler?.zoom?.location ?? styler?.frontmatter.map(NSMaxRange) ?? 0
-        let stepsBack = arrow?.isStep == true && selectedRange() == NSRange(location: words, length: 0) && line.location > first
-        return NSRange(location: stepsBack ? line.location - 1 : words, length: 0)
+              let words = firstWord(after: proposed.location), NSMaxRange(proposed) <= words else { return seen(proposed) }
+        return NSRange(location: words, length: 0)
+    }
+
+    /// Where an arrow or a press puts the caret among marks out of sight.
+    private func seen(_ proposed: NSRange) -> NSRange {
+        guard proposed.length == 0, isPressing || arrow != nil else { return proposed }
+        return NSRange(location: seenPlace(proposed.location), length: 0)
     }
 
     /// Where an arrow or a press puts the caret: never in a folded section,
     /// which would open under it, but past it the way the arrow goes, or at
     /// the end of its title (a press, or a section that ends the note).
     func outOfFolds(_ proposed: NSRange) -> NSRange {
-        guard proposed.length == 0, let styler else { return proposed }
-        let text = string as NSString, back = isPressing || proposed.location < selectedRange().location
-        var caret = proposed.location
+        guard proposed.length == 0 else { return proposed }
+        return NSRange(location: pastFolds(proposed.location, back: isPressing || proposed.location < selectedRange().location), length: 0)
+    }
+
+    /// Where `caret` goes on to, back or forward, when a folded section hides it.
+    func pastFolds(_ caret: Int, back: Bool) -> Int {
+        guard let styler else { return caret }
+        let text = string as NSString
+        var caret = caret
         while let fold = styler.fold(hiding: caret, in: text) {
             let edge = back || fold.holds(caret: NSMaxRange(fold), in: text) ? fold.location - 1 : NSMaxRange(fold)
             caret = arrow?.column.map { place(at: $0, edge) } ?? edge
         }
-        return NSRange(location: caret, length: 0)
+        return caret
     }
 
     /// The end of the line above the unseen `line` and the start of the one
@@ -105,7 +117,7 @@ extension MacNoteTextView {
 
     /// The line drawn with no height until the caret is on it, where a caret at
     /// `caret` stands: a block break or a table's `|---|` row, out of a folded section.
-    private func unseenLine(at caret: NSRange) -> NSRange? {
+    func unseenLine(at caret: NSRange) -> NSRange? {
         let text = string as NSString
         guard caret.length == 0, caret.location <= text.length, inFence?(caret.location) != true,
               styler?.fold(hiding: caret.location, in: text) == nil else { return nil }

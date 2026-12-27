@@ -12,17 +12,14 @@ struct ChatPage: View {
     @Environment(\.pageVisibility) private var visibility
     @State private var showsChats = false
     @State private var showsNotes = false
-    @Environment(\.paneID) private var pane
 
     var body: some View {
         let chat = session.chat
-        // The page a new chat was opened to change.
-        let subject = chat.current.page.map(store.pages.pinned)
         VStack(spacing: 0) {
             header(chat)
             if chat.isEmpty {
                 Spacer(minLength: 0)
-                column { ChatGreetingLine(page: subject) }.padding(.bottom, MacTokens.space4)
+                column { ChatGreetingLine() }.padding(.bottom, MacTokens.space4)
             } else {
                 ChatMessages(chat: chat, inset: NotesTable.inset)
             }
@@ -31,10 +28,12 @@ struct ChatPage: View {
                 .padding(.bottom, MacTokens.space3)
                 .layoutPriority(2)
             if chat.isEmpty {
-                if subject == nil {
-                    column { ChatStarters(chat: chat) { chat.send($0, in: store) } }
-                        .layoutPriority(1)
+                column {
+                    ChatStarters(chat: chat) { words in
+                        OwnMcp.watchedChat { chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } }
+                    }
                 }
+                .layoutPriority(1)
                 // Twice the room under the block: it sits a third of the way down.
                 Spacer(minLength: 0)
                 Spacer(minLength: 0)
@@ -46,10 +45,6 @@ struct ChatPage: View {
             chat.showSplit(key.paths.compactMap { store.note(at: $0) }, vault: store.vault)
         }
         .onDisappear { chat.showSplit([], vault: store.vault) }
-        // A page just made stands beside the chat that made it.
-        .onChange(of: chat.freshPage) { _, page in
-            if let page, let pane { session.showFreshPage(page, besideChat: pane) }
-        }
     }
 
     private func column(@ViewBuilder _ content: () -> some View) -> some View {
@@ -134,7 +129,6 @@ struct ChatMessages: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        let cards = chat.current.pageCards, undo = chat.current.pageUndo?.id
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: MacTokens.space6) {
@@ -142,10 +136,7 @@ struct ChatMessages: View {
                         ChatMessageView(
                             message: message,
                             progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
-                            isMakingPage: chat.isMakingPage && message.id == chat.current.messages.last?.id,
-                            pageCards: cards,
-                            pageUndo: chat.streaming ? nil : undo,
-                            retry: { OwnMcp.watchedChat { chat.retry(vault: store.vault, pages: store.pageTools) { store.noteChangedOnDisk($0) } } },
+                            retry: { OwnMcp.watchedChat { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } } },
                             saveReply: {
                                 guard let path = chat.saveReply(message.id, vault: store.vault) else { return }
                                 store.noteChangedOnDisk(path)
@@ -154,9 +145,6 @@ struct ChatMessages: View {
                             undo: { note in
                                 if let problem = chat.undo(note, in: message, vault: store.vault) { session.notify(problem, failed: true) }
                                 for path in Set(note.lines.flatMap { ($0.changes ?? []).map(\.path) }) { store.noteChangedOnDisk(path) }
-                            },
-                            undoPage: { line in
-                                if let problem = chat.undo(line, in: message, vault: store.vault) { session.notify(problem, failed: true) }
                             }
                         )
                         .id(message.id)
@@ -192,9 +180,6 @@ struct ChatComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            if let page = chat.current.page, session.shows(page: page) {
-                MacPageChip(page: store.pages.pinned(page))
-            }
             if !chat.context.isEmpty {
                 ChatContextPills(chat: chat)
             }
@@ -323,14 +308,7 @@ struct ChatComposer: View {
         let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !chat.context.isEmpty || hasAttachments else { return }
         draft = ""
-        chat.send(words, in: store)
-    }
-}
-
-extension ChatController {
-    /// Sends the person's `words` with all the open vault can do for the answer.
-    func send(_ words: String, in store: VaultStore) {
-        OwnMcp.watchedChat { send(words, vault: store.vault, pages: store.pageTools) { store.noteChangedOnDisk($0) } }
+        OwnMcp.watchedChat { chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } }
     }
 }
 
@@ -342,14 +320,9 @@ private struct ChatMessageView: View {
     let message: ChatMessage
     /// What the AI does now; nil once the answer has ended.
     let progress: ChatProgress?
-    let isMakingPage: Bool
-    /// The lines that carry a page's card, and the one with its Undo.
-    let pageCards: [UUID: String]
-    let pageUndo: UUID?
     let retry: () -> Void
     let saveReply: () -> Void
     let undo: (ActivityRuns.ChangedNote) -> Void
-    let undoPage: (ToolActivity) -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var copied = false
@@ -384,11 +357,6 @@ private struct ChatMessageView: View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             if let paths = message.sources, !paths.isEmpty { MacChatSources(paths: paths) }
             ChatStatusLine(message: message, progress: progress, style: status) { row($0) }
-            ForEach(ActivityRuns.pages(message.activity)) { line in
-                MacPageStep(line: line, undo: line.id == pageUndo ? { undoPage(line) } : nil)
-                if let page = pageCards[line.id] { ChatPageCard(path: page) }
-            }
-            if isMakingPage { ChatPageCardComing() }
             if !message.text.isEmpty {
                 MacMarkdownText(markdown: message.text, streaming: streaming, sources: true)
             }

@@ -23,7 +23,6 @@ struct TodayScreen: View {
     @State private var unread = UnreadUpdate.shared
     /// Kept, so the strip and the header move on at midnight by themselves.
     @State private var today = Calendar.current.startOfDay(for: .now)
-    @State private var blocks = BlockSelectionModel.shared
     /// The day the page has come to rest on.
     @State private var day = Calendar.current.startOfDay(for: .now)
     /// The day the pager is heading to while it moves: the strip's circle
@@ -70,15 +69,15 @@ struct TodayScreen: View {
         .background(PinchIn(enabled: !zoomed) {
             Haptics.impact(.light)
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = true }
+            withAnimation(.koreSmooth) { zoomed = true }
         })
         .overlay {
             if zoomed {
                 MonthZoom(origin: heading ?? day, open: { target in
                     go(to: target)
-                    withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = false }
+                    withAnimation(.koreSmooth) { zoomed = false }
                 }, close: {
-                    withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = false }
+                    withAnimation(.koreSmooth) { zoomed = false }
                 })
                 .transition(reduceMotion ? .opacity : .scale(scale: 1.6).combined(with: .opacity))
             }
@@ -162,14 +161,10 @@ struct TodayScreen: View {
         WeekStrip.visibleDay(selected: heading ?? day, browsed: browsed)
     }
 
-    /// Selected blocks: how many and Done take the month's and the pills'
-    /// place, unless a block is being carried to a day.
-    private var selecting: Bool { blocks.active && !DayDrop.shared.active }
-
     private var header: some View {
         // The month stands beside Settings on every day, so the Today pill
         // never cuts its name; what blocks are doing is said in the middle.
-        HeaderColumns(centred: selecting || dropTitle != nil) {
+        HeaderColumns {
             // Pushed onto the Daily stack's path, so a rebuild of the page
             // under it never drops it.
             NavigationLink(value: SettingsRoute()) {
@@ -192,8 +187,9 @@ struct TodayScreen: View {
             .opacity(DayDrop.shared.active ? 0 : 1)
             .allowsHitTesting(!DayDrop.shared.active)
 
-            if selecting { BlockSelectionCount() } else { monthButton }
-            if selecting { BlockSelectionDone().buttonStyle(HeaderPillStyle()) } else { pills }
+            // Selected blocks: how many and Done take the month's and the pills' place.
+            WhileSelecting { BlockSelectionCount().headerCentred(true) } otherwise: { monthButton.headerCentred(dropTitle != nil) }
+            WhileSelecting { BlockSelectionDone().buttonStyle(HeaderPillStyle()) } otherwise: { pills }
         }
         .animation(.koreFade, value: DayDrop.shared.active)
     }
@@ -294,10 +290,9 @@ private struct HeaderPillStyle: ButtonStyle {
 }
 
 /// Three columns: the leading and trailing views at their own size, the
-/// middle one centred on the row or beside the leading one, shrinking before
-/// it runs under either side.
+/// middle one centred on the row (`headerCentred`) or beside the leading one,
+/// shrinking before it runs under either side.
 private struct HeaderColumns: Layout {
-    var centred: Bool
     var spacing: CGFloat = Tokens.space2
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -307,6 +302,7 @@ private struct HeaderColumns: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 3 else { return }
+        let centred = subviews[1][HeaderCentred.self]
         let leading = subviews[0].sizeThatFits(.unspecified).width + spacing
         let trailing = subviews[2].sizeThatFits(.unspecified).width + spacing
         let room = max(0, bounds.width - (centred ? 2 * max(leading, trailing) : leading + trailing))
@@ -316,6 +312,15 @@ private struct HeaderColumns: Layout {
         subviews[1].place(at: CGPoint(x: centred ? bounds.midX - width / 2 : bounds.minX + leading, y: bounds.midY), anchor: .leading,
                           proposal: ProposedViewSize(width: width, height: bounds.height))
     }
+}
+
+/// Said by the middle view itself, so the header never reads the selection.
+private struct HeaderCentred: LayoutValueKey {
+    static let defaultValue = false
+}
+
+private extension View {
+    func headerCentred(_ centred: Bool) -> some View { layoutValue(key: HeaderCentred.self, value: centred) }
 }
 
 /// One day's page: the day (in the accent on today), then the daily note.
@@ -559,11 +564,11 @@ struct WeekStrip: View {
             }
         }
         .onChange(of: start, initial: true) { DayDrop.shared.days = days }
-        .animation(.koreSmooth.reduced(reduceMotion), value: drop.hover)
+        .animation(.koreSmooth, value: drop.hover)
         .animation(.koreFade, value: drop.active)
         // The circle slides however the day changed: a tap here, a page
         // swiped below, a jump from the month.
-        .animation(.koreSnappy.reduced(reduceMotion), value: selected)
+        .animation(.koreSnappy, value: selected)
         .gesture(
             DragGesture(minimumDistance: 24).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }

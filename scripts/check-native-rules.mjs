@@ -126,16 +126,32 @@ function storelessPreviews(code) {
     .map((match) => match.index)
 }
 
-/** Stored values with a default in the class whose initializer skips them. */
+/**
+ * Stored values the class starts with as zeros, where zeros mean something
+ * else: its initializer skips their defaults. A zeroed optional enum is its
+ * first case, so only an enum that starts with `none` says "nothing".
+ */
 function skippedDefaults(code) {
   const start = /^(?:final )?class (?:NoteTextView|HistoryTextView)\b[^\n]*\{/m.exec(code)
   if (!start) return []
   const open = start.index + start[0].length - 1
-  const body = code.slice(0, closing(code, open))
+  const body = code.slice(open, closing(code, open))
+  const firstCases = new Map(
+    [...code.matchAll(/\benum (\w+)[^{\n]*\{\s*case (\w+)/g)].map(([, name, first]) => [
+      name,
+      first,
+    ]),
+  )
   const stored =
-    /^ {4}(?:(?:private|fileprivate|private\(set\)|weak) )*(?:var|let) \w+(?:: [^={\n]+)? = (?!nil\b|false\b|0\b|\w*\.zero\b)/gm
-  stored.lastIndex = open
-  return [...body.matchAll(stored)].map((match) => match.index).filter((index) => index > open)
+    /^ {4}(?:(?:private|fileprivate|private\(set\)|weak) )*(?:var|let) \w+(?:: ([^={\n]+?))?(?: = (.+)| \{ (?:didSet|willSet)\b.*)?$/gm
+  return [...body.matchAll(stored)]
+    .filter(([, type, value]) => {
+      if (value && !/^(?:nil\b|false\b|0\b|\w*\.(?:zero|none)\b)/.test(value)) return true
+      const isOptional = type?.endsWith('?') ?? false
+      const first = firstCases.get(type?.replace('?', '') ?? value?.match(/^(\w+)\./)?.[1])
+      return first !== undefined && (isOptional || first !== 'none')
+    })
+    .map((match) => open + match.index)
 }
 
 /** Writes into a text view's storage that Undo is told nothing of. */
@@ -236,7 +252,7 @@ export const RULES = {
     find: skippedDefaults,
     homes: [],
     instead:
-      "`init(usingTextLayoutManager:)` leaves a text view's stored values zeroed: make it optional or `lazy`.",
+      "`init(usingTextLayoutManager:)` leaves a text view's stored values zeroed: make it optional or `lazy`, and an enum start with `case none`.",
   },
   'storeless-preview': {
     find: storelessPreviews,

@@ -65,10 +65,12 @@ const SAMPLES = {
     broken: [
       'final class NoteTextView: HistoryTextView {\n    var laidOver: [UIView] = []\n}',
       'class HistoryTextView: UITextView {\n    private let motion = FoldMotion()\n}',
+      'final class NoteTextView: HistoryTextView {\n    private enum Key { case coming, written }\n    private var key: Key?\n}',
     ],
     kept: [
       'final class NoteTextView: HistoryTextView {\n    var laidOver: [UIView]?\n    lazy var motion = FoldMotion()\n    var going = false\n    var top: CGFloat { 0 }\n    func draw() {\n        let rows = lines()\n    }\n}',
       'final class Pane: UIView {\n    var rows: [UIView] = []\n}',
+      'final class NoteTextView: HistoryTextView {\n    private enum Key { case none, coming, written }\n    private var key = Key.none\n}',
     ],
   },
   'storeless-preview': {

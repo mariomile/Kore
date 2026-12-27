@@ -173,7 +173,7 @@ jobs:
         working-directory: apps/macos-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
-      FLOWS: EmbedFlowUITests/testAReusableCollectionIsShownAndChangedFromItsEmbed EmbedFlowUITests/testSeveralNotesOfAReusableCollectionChangeTogether KeptTabsFlowUITests/testAPinnedTabStaysThroughCloseAllAndARelaunch MemoryKitFlowUITests/testTheMemoryScriptWaitsUntilAllowedThenChecksAndUpdates OwnAgentsFlowUITests/testAnAutomationIsGatedThenRuns OwnAgentsFlowUITests/testCodexChangesANote PagesParityFlowUITests/testALinkOpensInTheBrowserAndThePageIsClipped PagesParityFlowUITests/testATypeListsTheOnesThatBuildOnIt PagesParityFlowUITests/testTheGraphCountsNotesAndDays PagesParityFlowUITests/testTheLibraryReadsAnAgentsSkill PagesParityFlowUITests/testTheLocalGraphReachesTwoSteps VaultCareFlowUITests/testQuickEntryAnswersInAnotherApp VaultCareFlowUITests/testAVaultOpensFromGitHub PagesParityFlowUITests/testTasksByViewLayoutAndFilter LastGapsFlowUITests/testAClickOnATagOpensItOrTurnsTheLineIntoANote GraphMapFlowUITests NearGraphPageFlowUITests LivePageFlowUITests PalettePagesFlowUITests SearchFlowUITests SignatureFlowUITests XBookmarksFlowUITests EveryPageFlowUITests
+      FLOWS: SharedTaskFlowUITests MissingFlowsUITests DialogKeysFlowUITests TaskEmbedFlowUITests PagesParityFlowUITests/testTasksByViewLayoutAndFilter
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

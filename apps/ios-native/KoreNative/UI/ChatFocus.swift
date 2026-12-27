@@ -4,7 +4,6 @@ import SwiftUI
 /// or up to five picked notes. Picks apply on Done; closing the sheet any
 /// other way leaves the chat as it was.
 struct ChatFocusSheet: View {
-    let initial: [NoteSummary]
     let done: ([NoteSummary]) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +11,6 @@ struct ChatFocusSheet: View {
     @State private var query = ""
 
     init(initial: [NoteSummary], done: @escaping ([NoteSummary]) -> Void) {
-        self.initial = initial
         self.done = done
         _picked = State(initialValue: initial)
     }

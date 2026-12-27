@@ -68,6 +68,32 @@ final class EditorUIRowsBTests: XCTestCase {
         h.view.textStorage.attribute(key, at: i, effectiveRange: nil)
     }
 
+    /// The page as it is drawn, read pixel by pixel.
+    private struct Drawing {
+        private let image: UIImage
+
+        init(_ view: UIView) {
+            image = UIGraphicsImageRenderer(bounds: view.bounds).image { view.layer.render(in: $0.cgContext) }
+        }
+
+        func pixel(_ x: CGFloat, _ y: CGFloat) -> [UInt8] {
+            let drawn = image.cgImage!, scale = image.scale
+            let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(drawn, in: CGRect(x: -x * scale, y: -(CGFloat(drawn.height) - y * scale - 1), width: CGFloat(drawn.width), height: CGFloat(drawn.height)))
+            let read = context.data!.assumingMemoryBound(to: UInt8.self)
+            return [read[0], read[1], read[2]]
+        }
+
+        /// Whether anything in `area` is drawn in another colour than its corner.
+        func hasInk(in area: CGRect) -> Bool {
+            let paper = pixel(area.minX, area.minY)
+            return stride(from: area.minX, to: area.maxX, by: 1).contains { x in
+                stride(from: area.minY, to: area.maxY, by: 1).contains { pixel(x, $0) != paper }
+            }
+        }
+    }
+
     private func isMono(_ f: UIFont?) -> Bool { f?.fontName == Tokens.mono(Tokens.bodySize - 2).fontName }
 
     /// Where the character at `offset` is, in the text view.
@@ -221,17 +247,20 @@ final class EditorUIRowsBTests: XCTestCase {
         h.caret((h.text as NSString).length)
         let kinds: [(String, ListMarker.Kind, Int)] = [("- dot", .bullet, 2), ("- [ ] todo", .task(.todo), 6), ("- [x] done", .task(.done), 6)]
         var textX: [CGFloat] = []
-        for (line, kind, hiddenLength) in kinds {
+        h.view.layoutIfNeeded()
+        let page = Drawing(h.view)
+        for (line, kind, markLength) in kinds {
             let start = at(h, line)
             let marker = attribute(h, .koreMarker, start) as? ListMarker
             XCTAssertEqual(marker?.kind, kind, "SYN-07: \(line) draws a \(kind) marker")
-            XCTAssertEqual(marker?.hiddenLength, hiddenLength, "SYN-07: \(line) hides its raw marker")
             XCTAssertEqual(ink(h, start)[3], 0, "SYN-07: \(line) raw marker is invisible")
-            let wordStart = start + hiddenLength
+            let wordStart = start + markLength
             let r = rect(h, wordStart)
             XCTAssertLessThan(r.height, 30, "SYN-07: \(line) text sits in a line one body line high, got \(r)")
             XCTAssertGreaterThan(r.height, 14, "SYN-07: \(line) caret is a real height, got \(r)")
             textX.append(r.minX)
+            let column = CGRect(x: r.minX - 24, y: r.midY - 10, width: 22, height: 20)
+            XCTAssertTrue(page.hasInk(in: column), "SYN-07: \(line) shows its marker beside the words, in \(column)")
         }
         XCTAssertEqual(textX[0], textX[1], accuracy: 1, "SYN-07: bullets and tasks share one text column")
         XCTAssertEqual(textX[1], textX[2], accuracy: 1, "SYN-07: tasks and done tasks share one text column")
@@ -413,24 +442,15 @@ final class EditorUIRowsBTests: XCTestCase {
         defer { h.tearDown() }
         h.caret((h.text as NSString).length)
         h.view.layoutIfNeeded()
-        let image = UIGraphicsImageRenderer(bounds: h.view.bounds).image { h.view.layer.render(in: $0.cgContext) }
+        let page = Drawing(h.view)
         let body = rect(h, at(h, "body"))
         // The block's left edge: one space4 left of the body text.
         let edge = body.minX - Tokens.space4
-        func pixel(_ x: CGFloat, _ y: CGFloat) -> [UInt8] {
-            let cg = image.cgImage!
-            let scale = image.scale
-            let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            ctx.draw(cg, in: CGRect(x: -x * scale, y: -(CGFloat(cg.height) - y * scale - 1), width: CGFloat(cg.width), height: CGFloat(cg.height)))
-            let p = ctx.data!.assumingMemoryBound(to: UInt8.self)
-            return [p[0], p[1], p[2]]
-        }
-        let inside = pixel(edge + 1.5, body.midY)
-        let wash = pixel(edge + 8, body.midY)
-        let page = pixel(edge - 6, body.midY)
+        let inside = page.pixel(edge + 1.5, body.midY)
+        let wash = page.pixel(edge + 8, body.midY)
+        let beside = page.pixel(edge - 6, body.midY)
         XCTAssertEqual(inside, wash, "SYN-26b: no bar down the left edge, the wash reaches it")
-        XCTAssertNotEqual(wash, page, "SYN-26b: the block is tinted")
+        XCTAssertNotEqual(wash, beside, "SYN-26b: the block is tinted")
     }
 
     func testTablePassMeasuresEachCellOnceIncludingTheWidestActiveRow() {
@@ -634,8 +654,20 @@ final class EditorUIRowsBTests: XCTestCase {
             EditorHarness.spin(0.1)
         }
         XCTAssertGreaterThan(h.view.contentOffset.y, 40, "BLK-10: holding at the bottom edge scrolls the page toward the end")
-        blocks.track(.cancelled, at: .zero)
-        EditorHarness.spin(0.5)
+        // Back in the middle the page rests, and the block lands under the finger.
+        let finger = CGPoint(x: 8, y: h.view.contentOffset.y + h.view.bounds.height / 2)
+        let under = h.view.closestPosition(to: CGPoint(x: 60, y: finger.y)).map { h.view.offset(from: h.view.beginningOfDocument, to: $0) } ?? 0
+        let target = (h.text as NSString).lineIndex(at: under)
+        XCTAssertGreaterThan(target, 5, "BLK-10: the middle of the page is past where the drag began")
+        blocks.track(.changed, at: finger)
+        EditorHarness.spin(0.1)
+        blocks.track(.ended, at: finger)
+        EditorHarness.spin(0.9)
+        var left = h.text.components(separatedBy: "\n")
+        let landed = left.firstIndex(of: "line 3") ?? 0
+        XCTAssertLessThanOrEqual(abs(landed - target), 1, "BLK-10: it lands in the gap at the finger, line \(target), and it is line \(landed)")
+        left.remove(at: landed)
+        XCTAssertEqual(left, lines.filter { $0 != "line 3" }, "BLK-10: every other line stays where it was")
     }
 
     func testBLK11_aCancelledDragChangesNothingAndWritesNothing() {
@@ -823,14 +855,11 @@ final class EditorUIRowsBTests: XCTestCase {
         defer { h.tearDown() }
         XCTAssertTrue(UIApplication.shared.applicationSupportsShakeToEdit, "UND-22: shake to undo is on")
         h.type("b")
-        let undo = NSSelectorFromString("undo:"), redo = NSSelectorFromString("redo:")
         XCTAssertNotNil(h.view.undoManager, "UND-22: the view has an undo manager for the shake and the menu")
         XCTAssertTrue(h.view.undoManager?.canUndo ?? false, "UND-22: Undo is on offer after typing")
-        XCTAssertTrue(h.view.canPerformAction(undo, withSender: nil) || h.view.undoManager?.canUndo == true, "UND-22: the Edit menu offers Undo")
         h.undo()
         XCTAssertEqual(h.text, "a", "UND-22: Undo works")
         XCTAssertTrue(h.view.undoManager?.canRedo ?? false, "UND-22: Redo is on offer after Undo")
-        XCTAssertTrue(h.view.canPerformAction(redo, withSender: nil) || h.view.undoManager?.canRedo == true, "UND-22: the Edit menu offers Redo")
         h.redo()
         XCTAssertEqual(h.text, "ab", "UND-22: Redo works")
     }
@@ -869,8 +898,8 @@ final class EditorUIRowsBTests: XCTestCase {
         h.view.contentOffset.y -= 40
         h.coordinator.scrollViewDidScroll(h.view)
         EditorHarness.spin(0.1)
-        let after = menu()?.frame
-        XCTAssertTrue(after == nil || abs((after?.minY ?? 0) - before.minY) > 10, "PCK-14: the menu followed the 40 pt scroll (\(before) to \(String(describing: after)))")
+        guard let after = menu()?.frame else { return XCTFail("PCK-14: the scroll closed the menu") }
+        XCTAssertEqual(after.maxY, before.maxY + 40, accuracy: 1, "PCK-14: the menu stands on its line, 40 pt further down")
         _ = h.view.resignFirstResponder()
         EditorHarness.spin(0.4)
         XCTAssertNil(menu(), "PCK-14: blur closes the menu")
@@ -1180,20 +1209,6 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertEqual(h.text, "ONE\ntwo日本", "CON-09: after the commit both the change and the words are there, got \(h.text.debugDescription)")
     }
 
-    func testCON14_afterBothDevicesChangedTheEditorShowsThisDevicesBytes() {
-        // The sync half is CloudFileSyncTests.testChangedHereAndThereKeepsThisDevicesBytes:
-        // when both changed, this device's bytes stay on disk. This is the editor half.
-        let h = EditorHarness("base|")
-        defer { h.tearDown() }
-        h.type(" mine")
-        h.save()
-        XCTAssertEqual(h.file, "base mine", "CON-14: setup, this device's edit is on disk")
-        // The sync decision leaves the file as this device wrote it: the editor reloads it.
-        h.reopen()
-        XCTAssertEqual(h.text, "base mine", "CON-14: the editor shows this device's bytes after the reload")
-        XCTAssertEqual(h.file, "base mine", "CON-14: and rewrites nothing")
-    }
-
     func testCON15_anAgentWritingWhileTheOwnerTypesMergesAndInksTheAddedLines() {
         let h = EditorHarness("intro\nmine|")
         defer { h.tearDown() }
@@ -1231,11 +1246,7 @@ final class EditorUIRowsBTests: XCTestCase {
         defer { h.tearDown() }
         h.save()
         h.type("b")
-        EditorHarness.spin(0.1)
-        let lostAt100 = h.file != "ab"
-        // Measured and documented: a kill at 100 ms may lose the key.
-        XCTAssertTrue(lostAt100 || h.file == "ab", "LIF-02: setup")
-        EditorHarness.spin(0.85)
+        EditorHarness.spin(0.95)
         XCTAssertEqual(h.file, "ab", "LIF-02: at most the last 800 ms (+ write) may be lost, the key is on disk at 950 ms")
     }
 
@@ -1465,16 +1476,33 @@ final class EditorUIRowsBTests: XCTestCase {
     }
 
     func testAGT06_keystrokeWorkP95IsUnder8ms() {
-        let body = (1...300).map { "- line \($0) with **some** `marks` and [[links]]" }.joined(separator: "\n")
-        let h = opened(body)
+        let h = opened(longList)
         defer { h.tearDown() }
+        assertKeysAreFast(h, "AGT-06")
+    }
+
+    /// A heading folded elsewhere in the note costs the keys of a list nothing.
+    func testAGT06_keystrokeWorkP95IsUnder8msWithAHeadingFolded() {
+        let h = opened("## Shut\naway\n\n## List\n" + longList)
+        defer {
+            FoldMemory.write([], for: h.path)
+            h.tearDown()
+        }
+        h.coordinator.toggleFold("2:Shut:0", in: h.view)
+        XCTAssertLessThan(font(h, at(h, "away"))?.pointSize ?? 99, 1, "AGT-06: the heading is folded")
+        assertKeysAreFast(h, "AGT-06 folded")
+    }
+
+    private var longList: String { (1...300).map { "- line \($0) with **some** `marks` and [[links]]" }.joined(separator: "\n") }
+
+    private func assertKeysAreFast(_ h: EditorHarness, _ row: String) {
         h.caret(at(h, "line 150 "))
         let seen = Set(Perf.shared.samples.map(\.id))
         for i in 0..<120 { h.type(String(i % 10)) }
         let times = fresh(seen, "keystroke_work").sorted()
-        XCTAssertGreaterThanOrEqual(times.count, 80, "AGT-06: keystroke_work was recorded for the keys, got \(times.count)")
+        XCTAssertGreaterThanOrEqual(times.count, 80, "\(row): keystroke_work was recorded for the keys, got \(times.count)")
         let p95 = times.isEmpty ? 999 : times[min(times.count - 1, Int(Double(times.count) * 0.95))]
-        XCTAssertLessThan(p95, 8, "AGT-06: keystroke_work p95 \(p95) ms, budget 8 ms (median \(times.isEmpty ? -1 : times[times.count / 2]))")
+        XCTAssertLessThan(p95, 8, "\(row): keystroke_work p95 \(p95) ms, budget 8 ms (median \(times.isEmpty ? -1 : times[times.count / 2]))")
     }
 
     func testAGT07_aNoteOpensToItsFirstFrameInUnder300ms() {

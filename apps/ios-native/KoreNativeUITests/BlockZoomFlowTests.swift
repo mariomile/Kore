@@ -10,8 +10,10 @@ final class BlockZoomFlowTests: XCTestCase {
     private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
     private var scheme: String { env["KORE_SCHEME"] ?? "light" }
     /// Where the dots of a bullet and of one nested in it are drawn, text at
-    /// size 17: the middle of the marker's column.
-    private let dots: [CGFloat] = [29, 55]
+    /// size 17: right under the first letter of what holds them.
+    private let dots: [CGFloat] = [21.5, 47.5]
+    /// Under the day's title: a letter of "Saturday" passes for a dot.
+    private let textTop: CGFloat = 240
 
     /// Sixty topics with what is under them.
     private static let day = (1...60).map { n in
@@ -57,7 +59,7 @@ final class BlockZoomFlowTests: XCTestCase {
             let y = try XCTUnwrap(before.dot(x: dot, from: 260, to: 560), "a bullet at depth \(depth) is on screen")
             pt(dot, y).tap()
             p(1)
-            try expectZoomed("tap-\(depth)", crumb: depth == 0 ? nil : "Back to Topic")
+            try expectZoomed("tap-\(depth)", crumb: depth == 0 ? nil : "Back to Topic", tapped: y)
             try swipeOut("tap-\(depth)", depth: depth, backTo: y)
         }
     }
@@ -70,13 +72,13 @@ final class BlockZoomFlowTests: XCTestCase {
         let y = try XCTUnwrap(page("writing-before").dot(x: dots[1], from: 180, to: 420), "a nested bullet above the keyboard")
         pt(dots[1], y).tap()
         p(1.2)
-        try expectZoomed("writing", crumb: "Back to Topic")
+        try expectZoomed("writing", crumb: "Back to Topic", tapped: y)
         try swipeOut("writing", depth: 1, backTo: y)
     }
 
     func testAHoldOnABlockLongerThanTheScreenOffersZoom() throws {
         try launch("- One long point\n" + (1...60).map { "  - Line \($0) under it\n" }.joined() + "- Another point\n")
-        let y = try XCTUnwrap(page("hold-before").dot(x: dots[0], from: 120, to: 600), "the long point's bullet")
+        let y = try XCTUnwrap(page("hold-before").dot(x: dots[0], from: textTop, to: 600), "the long point's bullet")
         pt(120, y).press(forDuration: 1)
         let zoom = app.buttons["block-menu-Zoom"].firstMatch
         XCTAssertTrue(zoom.waitForExistence(timeout: 3), "a hold on a block that runs below the screen brings its menu")
@@ -85,7 +87,7 @@ final class BlockZoomFlowTests: XCTestCase {
         zoom.tap()
         p(1.2)
         XCTAssertTrue(crumb.waitForExistence(timeout: 3), "Zoom opens it")
-        XCTAssertNotNil(page("hold").dot(x: dots[1], from: 160, to: 400), "with its lines")
+        XCTAssertNotNil(page("hold").dot(x: dots[1], from: textTop, to: 400), "with its lines")
     }
 
     func testMoreUnderASelectedBlockOffersZoom() throws {
@@ -107,14 +109,14 @@ final class BlockZoomFlowTests: XCTestCase {
     }
 
     func testAFoldedBulletOpensWithItsLines() throws {
-        try launch("+ A folded point\n  - The line under it\n- Another point\n")
+        try launch("+ A folded point\n  - The line under it\n- Later point\n")
         let before = page("folded-before")
-        let y = try XCTUnwrap(before.dot(x: dots[0], from: 120, to: 600), "the folded point's dot")
+        let y = try XCTUnwrap(before.dot(x: dots[0], from: textTop, to: 600), "the folded point's dot")
         XCTAssertNil(before.dot(x: dots[1], from: y, to: y + 80), "its line is folded away")
         pt(dots[0], y).tap()
         p(1)
         XCTAssertTrue(crumb.waitForExistence(timeout: 3), "a tap on its dot opens it")
-        XCTAssertNotNil(page("folded").dot(x: dots[1], from: 120, to: 400), "its page shows the line under it")
+        XCTAssertNotNil(page("folded").dot(x: dots[1], from: textTop, to: 400), "its page shows the line under it")
     }
 
     // MARK: Steps
@@ -125,13 +127,15 @@ final class BlockZoomFlowTests: XCTestCase {
 
     /// The crumb is up, the block's words are under it, the rest of the day is
     /// away and so is the keyboard.
-    private func expectZoomed(_ name: String, crumb label: String?) throws {
-        XCTAssertTrue(crumb.waitForExistence(timeout: 3), "\(name): the path shows, the block is its own page")
+    private func expectZoomed(_ name: String, crumb label: String?, tapped y: CGFloat? = nil) throws {
+        let opened = crumb.waitForExistence(timeout: 3)
+        // Taken first: what a tap that opened nothing did instead.
+        let shot = page(name)
+        XCTAssertTrue(opened, "\(name): the path shows, the block is its own page\(y.map { ", tapped at y \($0)" } ?? "")")
         if let label {
             let above = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
             XCTAssertTrue(above.exists, "\(name): the topic is on the path")
         }
-        let shot = page(name)
         XCTAssertNotNil(shot.ink(x: 42...200, from: crumb.frame.maxY + 4, to: 420), "\(name): its words show, not a blank page")
         XCTAssertNil(shot.dot(x: dots[0], from: 480, to: 640), "\(name): the other topics are away")
         XCTAssertFalse(app.keyboards.firstMatch.exists && app.keyboards.firstMatch.frame.minY < app.frame.maxY, "\(name): the keyboard is down")
@@ -208,17 +212,17 @@ private struct ScreenInk {
     }
 
     /// The middle of the first bullet's dot down the column at `x`: 3 to 8 pt
-    /// of ink with none 6 pt to either side.
+    /// of ink with clear page 4 to 8 pt to either side, all the way down. A
+    /// stroke of a "w" has that beside its middle alone.
     func dot(x: CGFloat, from: CGFloat, to: CGFloat) -> CGFloat? {
-        let column = Int(x * scale), aside = Int(6 * scale)
+        let column = Int(x * scale), aside = Int(4 * scale)...Int(8 * scale)
         var run = 0
         for row in rows(from, to) {
             if isInk(column, row) { run += 1; continue }
             defer { run = 0 }
-            let middle = row - run / 2
-            if (3...8).contains(CGFloat(run) / scale), !isInk(column - aside, middle), !isInk(column + aside, middle) {
-                return CGFloat(middle) / scale
-            }
+            guard (3...8).contains(CGFloat(run) / scale) else { continue }
+            let isAlone = !(row - run..<row).contains { beside in aside.contains { isInk(column - $0, beside) || isInk(column + $0, beside) } }
+            if isAlone { return CGFloat(row - run / 2) / scale }
         }
         return nil
     }

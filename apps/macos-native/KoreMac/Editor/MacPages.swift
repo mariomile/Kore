@@ -198,7 +198,11 @@ extension MacNoteTextView {
         if !deleteShown(forward: true, { moveWordForwardAndModifySelection(sender) }) { super.deleteWordForward(sender) }
     }
 
+    /// At the start of a line, where the system's own may do nothing, it is a
+    /// plain Backspace in every note.
     override func deleteToBeginningOfLine(_ sender: Any?) {
+        let caret = selectedRange()
+        if caret.length == 0, BlockModel.line(at: caret.location, in: string as NSString).location == caret.location { return deleteBackward(sender) }
         if !deleteShown(forward: false, { moveToBeginningOfLineAndModifySelection(sender) }) { super.deleteToBeginningOfLine(sender) }
     }
 
@@ -228,8 +232,12 @@ extension MacNoteTextView {
             words = NSRange(location: start, length: max(0, NSMaxRange(words) - start))
         }
         if let id = styler.hiddenIdTail(at: caret.location, in: text) { words.length = max(0, id.location - words.location) }
+        // A selection that reaches another block takes both whole, so only the
+        // caret's side of the line counts; there a hidden marker is no word.
+        let start = forward || isFirstWord(caret.location) ? caret.location : 0
+        let side = NSRange(location: start, length: (forward ? text.length : caret.location) - start)
         select()
-        let gone = NSIntersectionRange(selectedRange(), words)
+        let gone = NSIntersectionRange(NSIntersectionRange(selectedRange(), words), side)
         setSelectedRange(caret)
         if gone.length > 0 { type("", in: gone, caret: gone.location) } else if forward { deleteForward(nil) } else { deleteBackward(nil) }
         return true

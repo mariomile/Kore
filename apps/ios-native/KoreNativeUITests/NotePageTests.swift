@@ -10,7 +10,7 @@ final class NotePageTests: XCTestCase {
 
     private var env: [String: String] { ProcessInfo.processInfo.environment }
     private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
-    private var today: String { Date.now.formatted(.iso8601.year().month().day()) }
+    private var today: String { Date.now.localDay }
 
     override func setUp() {
         continueAfterFailure = true
@@ -79,7 +79,7 @@ final class NotePageTests: XCTestCase {
         let editor = editor()
         // The day pager keeps its neighbours' editors in the tree: tap the
         // visible page by its point, as a finger would.
-        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        editor.tapMiddle()
         p(1)
         app.typeText("Typed")
         XCTAssertTrue(wait("daily/\(today).md") { $0.contains("## Plan") && $0.contains("- [ ] Review ") && $0.contains("Typed") }, read("daily/\(today).md"))
@@ -114,7 +114,7 @@ final class NotePageTests: XCTestCase {
     func testSlashTemplate() {
         open("Props Note.md")
         let editor = editor()
-        editor.tap()
+        editor.tapMiddle()
         editor.typeText("\n/meet")
         p(1)
         shot("slash-template")
@@ -125,7 +125,14 @@ final class NotePageTests: XCTestCase {
     func testPrivateAndProperties() {
         open("Props Note.md")
         shot("props")
-        // A checkbox, a text property and Make private change the file.
+        // A text property: its value opens for editing, and closing writes it.
+        let status = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Draft'")).firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 5), "the note's property is on the page")
+        status.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the value opens for editing")
+        app.typeText(" two")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(wait("Props Note.md") { $0.contains("status: Draft two") }, read("Props Note.md"))
         menu("Lock from AI")
         XCTAssertTrue(wait("Props Note.md") { $0.contains("private: true") }, read("Props Note.md"))
         menu("Unlock")
@@ -135,6 +142,11 @@ final class NotePageTests: XCTestCase {
         menu("Add tag")
         p(1)
         shot("add-tag")
+        app.typeText("harbor")
+        let create = app.buttons["Create #harbor"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 5), "a tag nobody has yet can be made")
+        create.tap()
+        XCTAssertTrue(wait("Props Note.md") { $0.contains("- harbor") }, read("Props Note.md"))
     }
 
     func testIconCoverAndTags() {

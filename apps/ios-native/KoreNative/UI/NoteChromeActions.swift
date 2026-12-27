@@ -194,12 +194,7 @@ extension NoteChromeModel {
         let name = exportName, folder = (path as NSString).deletingLastPathComponent
         let palette = Palette.palette(UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
         return try await Task.detached(priority: .userInitiated) {
-            let images = EditorImages(vault: vault, folder: folder)
-            let page = RichText.page(body, title: name, palette: palette) { source in
-                // A picture on the web stays a link to it, as on any page.
-                if ImageEmbed.isWeb(source) { return source }
-                return images.fileURL(source).flatMap(EditorImages.dataURI)
-            }
+            let page = RichText.page(body, title: name, palette: palette, vault: vault, folder: folder)
             return try SentFile.write(Data(page.utf8), named: SentFile.name(name, ending: "html"))
         }.value
     }

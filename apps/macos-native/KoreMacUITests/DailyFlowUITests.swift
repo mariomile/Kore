@@ -162,7 +162,8 @@ class KoreFlowTestCase: XCTestCase {
     /// Picks `path` in the open panel showing now: Go to Folder, then its button.
     func choose(_ app: XCUIApplication, _ path: String, button: String) {
         let pick = app.buttons[button].firstMatch
-        XCTAssertTrue(pick.waitForExistence(timeout: 10), "the panel shows \(button)")
+        // A Mac's first open panel can take longer than any after it.
+        XCTAssertTrue(pick.waitForExistence(timeout: 40), "the panel shows \(button)")
         app.typeKey("g", modifierFlags: [.command, .shift])
         sleep(1)
         app.typeText(path + "\r")
@@ -176,6 +177,8 @@ class KoreFlowTestCase: XCTestCase {
     /// lands there in one jump does not always count as entering.
     func rest(on element: XCUIElement) {
         // Measured once, from the window: what opens under the pointer may take the element's place.
+        // One caught while it changes looks has no frame for an instant.
+        for _ in 0..<20 where element.frame.isNull || element.frame.isInfinite || element.frame.isEmpty { usleep(100_000) }
         let frame = element.frame, window = XCUIApplication().windows.firstMatch, corner = window.frame.origin
         let middle = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX - corner.x, dy: frame.midY - corner.y))
         middle.withOffset(CGVector(dx: -frame.width / 2 - 24, dy: 0)).hover()
@@ -197,7 +200,7 @@ class KoreFlowTestCase: XCTestCase {
     /// push the later ones under its foot, where the click lands on the vault.
     func revealInSidebar(_ app: XCUIApplication, _ row: XCUIElement) {
         let window = app.windows.firstMatch
-        for _ in 0..<15 where row.frame.maxY > window.frame.maxY - 60 {
+        for _ in 0..<40 where row.frame.maxY > window.frame.maxY - 60 {
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -80)
             usleep(300_000)
         }

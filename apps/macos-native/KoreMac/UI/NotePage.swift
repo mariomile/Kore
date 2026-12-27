@@ -408,7 +408,6 @@ struct NoteHeader: View {
             KoreIcon(name: icon, size: 16)
                 .foregroundStyle(MacTokens.textMuted)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(appearance.cover != nil ? MacTokens.surface.opacity(0.9) : .clear))
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)

@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.56'
-    CURRENT_PROJECT_VERSION: '202612252000'
+    MARKETING_VERSION: '0.2.60'
+    CURRENT_PROJECT_VERSION: '202612270830'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -96,13 +96,32 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
         group: Shared
       # What a key does to a note, and to an open page: one set of rules.
+      - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
+        group: Shared
+      # The words a mark or a link goes around, line by line and cell by cell.
+      - path: ../ios-native/KoreNative/EditorCore/SelectedWords.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/InlinePairs.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NoteHeading.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TypedNumbers.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/ListColumns.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/HiddenMarker.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/WholeLines.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TextChange.swift
         group: Shared
@@ -119,6 +138,8 @@ targets:
       # Which vault files play or draw in a note.
       - path: ../ios-native/KoreNative/UI/VaultMedia.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/VideoRatio.swift
+        group: Shared
       # Task states, comments and footnotes, read the same on both apps.
       - path: ../ios-native/KoreNative/UI/NoteMarks.swift
         group: Shared
@@ -126,6 +147,8 @@ targets:
         group: Shared
       # The pages of diagram and formula cards (Pele, KaTeX), both apps' own.
       - path: ../ios-native/KoreNative/UI/WebEmbedPage.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/HTMLCardFit.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/BlockZoomPath.swift
         group: Shared
@@ -151,6 +174,8 @@ targets:
         group: Shared
       # Apple Contacts in the [[ suggestions (Tauri's link menu).
       - path: ../ios-native/KoreNative/UI/ContactSuggestions.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/AppleContacts.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/BasePage.swift
         group: Shared
@@ -226,7 +251,8 @@ targets:
         # name the executable Kore: on a Mac disk it is the same file as the
         # `kore` CLI beside it.
         PRODUCT_NAME: Kore Native
-        # Its own icon (the mark in Kore's accent), so it never reads as Kore T in the Dock.
+        # KoreMac/Resources/AppIconMac.icon, an Icon Composer file: macOS shrinks a
+        # black and white icon made of PNGs onto a grey tile (AppIconTests).
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIconMac
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kore Native
@@ -337,7 +363,13 @@ targets:
   KoreMacUITests:
     type: bundle.ui-testing
     platform: macOS
-    sources: [KoreMacUITests]
+    sources:
+      - KoreMacUITests
+      # The check that an animation loses no frame, shared with the iPhone.
+      - path: ../ios-native/KoreNativeUITests/MotionCheck.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/Speed/MotionLog.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:
@@ -379,6 +411,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockGapStepsTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/InlineMarksTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/TextChangeTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/NoteKeyCases.swift
@@ -386,6 +420,10 @@ targets:
       - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ListColumnsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ListLook.swift
         group: Shared
       # What must stay still while writing is one list for both editors.
       - path: ../ios-native/KoreNativeTests/EditorStillness.swift
@@ -469,6 +507,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/SearchHelpTests.swift
         group: Shared
+      # Search by meaning: the file its vectors are in, and its best few.
+      - path: ../ios-native/KoreNativeTests/MeaningFileTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SemanticRankTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/FolderTreeTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatReplyPartsTests.swift
@@ -488,6 +531,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/AgentUndoTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/AgentInkFileTests.swift
+        group: Shared
       # A note edited on two devices at once, and what Kore Cloud keeps.
       - path: ../ios-native/KoreNativeTests/ConflictMarkersTests.swift
         group: Shared
@@ -496,6 +541,12 @@ targets:
       - path: ../ios-native/KoreNativeTests/SourceQuoteTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/FieldsOutsideTypeTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CanvasLibraryTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CollectionDefinitionTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

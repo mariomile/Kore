@@ -66,7 +66,7 @@ enum Tokens {
     /// Ink on a scrim, white in every theme.
     static let onScrim = UIColor.white
     /// `--rule`: the theme's ink at 16%.
-    static let rule = UIColor { Palette.rule($0) }
+    static let rule = themed(.rule)
     /// `--border`: hairline dividers, the theme's ink at 7% (8% in dark).
     /// Only a table's gridlines draw it; lists separate with space.
     static let border = themed(.border)

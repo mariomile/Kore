@@ -43,10 +43,22 @@ final class EditorIMETests: XCTestCase {
         XCTAssertEqual(h.marked, "- 한글|", "IME-03: syllables compose after the marker")
     }
 
+    /// The selected item keeps its line and its marker, as with typed letters.
+    func testIME21_aWordComposedOverABlockTakesItsWordsAlone() {
+        let h = EditorHarness("- a\n[- b\n]- c")
+        defer { h.tearDown() }
+        compose(h, ["に", "日本"])
+        commit(h)
+        XCTAssertEqual(h.marked, "- a\n- 日本|\n- c", "IME-21: the item under it stays on its line")
+    }
+
     func testIME04_returnThatCommitsACandidateIsNotAListReturn() {
         let h = EditorHarness("- |")
         defer { h.tearDown() }
         compose(h, ["zhong", "中"])
+        // The keyboard takes this Return for the candidate: the page leaves it alone.
+        XCTAssertTrue(h.coordinator.textView(h.view, shouldChangeTextIn: h.view.selectedRange, replacementText: "\n"), "IME-04: Return is the keyboard's")
+        XCTAssertNotNil(h.view.markedTextRange, "IME-04: still composing")
         commit(h)
         XCTAssertEqual(h.marked, "- 中|", "IME-02/04: committing adds no new bullet")
     }

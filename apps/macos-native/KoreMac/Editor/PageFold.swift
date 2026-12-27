@@ -106,7 +106,7 @@ extension MacNoteTextView {
         guard let start = foldStart, !start.isLanding, let scroll = enclosingScrollView else { return false }
         foldStart?.isLanding = true
         defer { foldStart?.isLanding = false }
-        let landed = heights { $0.fittingSize.height }
+        let landed = heights { $0.sectionHeight }
         guard landed.differs(from: start.heights) else { return false }
 
         let clip = scroll.contentView
@@ -129,6 +129,10 @@ extension MacNoteTextView {
         }
         foldStart = nil
         placeEmbedsNow()
+        // The lines' views go to their new places in the view's layout pass:
+        // until it has run there is nothing there to set moving.
+        needsLayout = true
+        layoutSubtreeIfNeeded()
 
         if abs(moved) > 0.5 {
             if start.isInSight { travel(moved) }

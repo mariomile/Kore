@@ -68,7 +68,7 @@ final class XBookmarksTests: XCTestCase {
         launch(fixture: "connected")
         openConnectedApps()
         openX()
-        XCTAssertTrue(app.staticTexts["@mariomiletta"].exists)
+        XCTAssertTrue(app.staticTexts["@korereader"].exists)
         XCTAssertTrue(app.buttons["x-sync-now"].exists)
         shot("sheet-connected")
         // The same settings block as Readwise, with the daily link X writes.

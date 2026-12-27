@@ -205,11 +205,6 @@ enum Palette {
     static func swatch(_ accent: AccentChoice) -> UIColor {
         ui(KoreTokensGen.palette(.light, KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .gray).accent)
     }
-
-    /// `--rule`: the theme's own ink, faded.
-    static func rule(_ traits: UITraitCollection) -> UIColor {
-        color(.rule, traits)
-    }
 }
 
 // MARK: - Note text

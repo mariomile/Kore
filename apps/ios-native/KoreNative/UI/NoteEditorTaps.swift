@@ -90,13 +90,12 @@ extension NoteEditor.Coordinator {
         bar?.turn(to: isPost ? .caret : FormatBar.Target(selected, in: textView.textStorage.string as NSString))
         if selected.length > 0 {
             let text = textView.textStorage.string as NSString
-            let tools: [(InlineFormat, FormatBar.Action)] = [(.bold, .bold), (.italic, .italic), (.strike, .strike), (.code, .code), (.highlight, .highlight)]
-            bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
+            bar?.setActive(InlineFormat.applied(in: text, selection: selected, zoom: styler.zoom))
         }
         guard textView.isFirstResponder else { return }
         if keepOutOfProperties(textView) || keepOutOfPosts(textView) { return }
         CaretMemory.remember(textView.selectedRange, for: path)
-        // The caret never rests inside a hidden list marker.
+        // The caret never rests in what a line of a list starts with, out of sight.
         let selection = textView.selectedRange
         defer { lastSelection = textView.selectedRange }
         // Nor does a selection's moving edge: Shift-arrows step over it,
@@ -106,36 +105,26 @@ extension NoteEditor.Coordinator {
             let movedEnd = selection.location == last.location
             let edge = movedEnd ? end : selection.location
             let previous = movedEnd ? NSMaxRange(last) : last.location
-            if let marker = listMarker(around: edge, in: textView), edge > marker.location, edge < NSMaxRange(marker) {
-                let snapped = edge >= previous ? NSMaxRange(marker) : marker.location
+            if let lead = hiddenLead(around: edge, in: textView), edge > lead.location, edge < NSMaxRange(lead) {
+                let snapped = edge >= previous ? NSMaxRange(lead) : lead.location
                 let next = movedEnd
                     ? NSRange(location: selection.location, length: snapped - selection.location)
                     : NSRange(location: snapped, length: end - snapped)
-                // A selection wholly inside the marker has no edge to move.
+                // A selection wholly inside it has no edge to move.
                 if next.length > 0, NSMaxRange(next) <= textView.textStorage.length {
                     textView.selectedRange = next
                     return
                 }
             }
         }
-        if selection.length == 0, let marker = listMarker(around: selection.location, in: textView),
-           selection.location < NSMaxRange(marker), selection.location >= marker.location {
-            textView.selectedRange = NSRange(location: NSMaxRange(marker), length: 0)
+        if selection.length == 0, let lead = hiddenLead(around: selection.location, in: textView), NSLocationInRange(selection.location, lead) {
+            let words = NSMaxRange(lead), above = lead.location - 1
+            // Left from the first letter goes on to the line above, as from any other line's.
+            let isLeft = lastSelection == NSRange(location: words, length: 0) && selection.location == words - 1 && (textView as? NoteTextView)?.isTapped != true
+            // Above the first line are the properties, no place for a caret.
+            let first = max(styler.zoom?.location ?? 0, styler.textStart ?? 0)
+            textView.selectedRange = NSRange(location: isLeft && above >= first ? above : words, length: 0)
             return
-        }
-        // Nor inside a numbered item's indent, which draws as the
-        // paragraph's indent and is collapsed text under it.
-        if selection.length == 0, selection.location < textView.textStorage.length {
-            let text = textView.textStorage.string as NSString
-            let line = caretLine(text, selection.location)
-            let lineText = text.substring(with: line)
-            if let m = lineText.range(of: #"^[ \t]+(?=\d+\. )"#, options: .regularExpression) {
-                let end = line.location + (String(lineText[m]) as NSString).length
-                if selection.location < end {
-                    textView.selectedRange = NSRange(location: end, length: 0)
-                    return
-                }
-            }
         }
         moveCaret(to: textView.selectedRange.location, in: textView)
         updateSuggestions(in: textView)
@@ -164,7 +153,7 @@ extension NoteEditor.Coordinator {
     /// none while the keyboard is up).
     func refreshOutline() {
         guard let view = textView as? NoteTextView else { return }
-        let sections = NoteOutline.headings(in: view.textStorage.string)
+        let sections = NoteHeading.sections(in: view.textStorage.string)
         view.sections = sections
         view.chromeChanged()
         let has = !sections.isEmpty
@@ -178,7 +167,7 @@ extension NoteEditor.Coordinator {
         let name = target.dropFirst().trimmingCharacters(in: .whitespaces)
         let found = name.hasPrefix("^")
             ? Self.blockLocation(String(name.dropFirst()), in: view.textStorage.string)
-            : NoteOutline.headings(in: view.textStorage.string).first { $0.text.caseInsensitiveCompare(name) == .orderedSame }?.location
+            : NoteHeading.sections(in: view.textStorage.string).first { $0.text.caseInsensitiveCompare(name) == .orderedSame }?.location
         guard let found else {
             Haptics.notify(.warning)
             return true
@@ -510,12 +499,14 @@ extension NoteEditor.Coordinator {
         onOpenLink(linked.target)
     }
 
-    /// The `- `, or `- [ ] `, the line at `offset` starts with, its indent included.
-    private func listMarker(around offset: Int, in view: UITextView) -> NSRange? {
+    /// What the line at `offset` starts with that is out of sight: a dot's or
+    /// a box's mark, the spaces that only nest it in a list.
+    private func hiddenLead(around offset: Int, in view: UITextView) -> NSRange? {
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return nil }
         let line = text.lineRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
         let marker = text.range(of: #"^\s*[-*+] ("# + NoteMarks.box + #" )?"#, options: .regularExpression, range: line)
-        return marker.location == NSNotFound ? nil : marker
+        let words = max(marker.location == NSNotFound ? 0 : NSMaxRange(marker), line.location + styler.hiddenLead(of: line, in: text))
+        return words > line.location ? NSRange(location: line.location, length: words - line.location) : nil
     }
 }

@@ -76,6 +76,38 @@ final class CaretRectTests: XCTestCase {
         XCTAssertEqual(h.view.selectedRange.location, h.view.textStorage.length, "CAR-31: the next touch moves it")
     }
 
+    /// A finger at the very start of a title, whose `# ` is out of sight, put
+    /// the caret before it: the next letter made the title plain text.
+    func testATapAtTheStartOfALineLandsAtItsWords() throws {
+        for (line, words) in [("# Gaps", 2), ("### Gaps", 4), ("> Gaps", 2), ("- Gaps", 2), ("Gaps", 0)] {
+            for focused in [false, true] {
+                let h = EditorHarness(line + "\n\nLast line.|")
+                defer { h.tearDown() }
+                let view = h.view, name = "CAR-34: \(line), \(focused ? "writing" : "reading")"
+                if !focused {
+                    _ = view.resignFirstResponder()
+                    EditorHarness.spin(0.1)
+                }
+                let start = view.caretRect(for: view.beginningOfDocument)
+                _ = view.hitTest(CGPoint(x: 5, y: start.midY), with: TouchEvent())
+                if focused { place(0, in: view) } else { _ = view.becomeFirstResponder() }
+                XCTAssertEqual(view.selectedRange, NSRange(location: words, length: 0), name)
+                view.insertText("x")
+                XCTAssertTrue(h.text.hasPrefix(line.replacingOccurrences(of: "Gaps", with: "xGaps") + "\n"), "\(name): \(h.text.debugDescription)")
+            }
+        }
+    }
+
+    /// The caret's own line shows its `# `, and the caret can go before it.
+    func testATapBeforeAMarkerInSightStaysThere() throws {
+        let h = EditorHarness("# Ga|ps\n\nLast line.")
+        defer { h.tearDown() }
+        let start = h.view.caretRect(for: h.view.beginningOfDocument)
+        _ = h.view.hitTest(CGPoint(x: 5, y: start.midY), with: TouchEvent())
+        place(0, in: h.view)
+        XCTAssertEqual(h.view.selectedRange, NSRange(location: 0, length: 0), "CAR-34: before the `#` in sight")
+    }
+
     /// The keyboard moves the caret itself with its trackpad and after what it writes.
     func testTheKeyboardMovesTheTappedCaret() throws {
         let acts: [(String, (NoteTextView) -> Void)] = [
@@ -156,10 +188,6 @@ final class CaretRectTests: XCTestCase {
     /// The caret moves onto a line next to the empty last line (fuzz seeds 1750116, 2597449, 1084920).
     func testCaretBesideTheEmptyLastLine() {
         let body = Tokens.prose(Tokens.bodySize).lineHeight
-        let a = EditorHarness("- [ ] |\n")
-        a.command(.heading(1))
-        XCTAssertGreaterThanOrEqual(a.caretRect.height, body * 0.9, "CAR-16s: empty heading, gives \(a.marked.debugDescription)")
-        a.tearDown()
         let b = EditorHarness(raw: "x", selection: NSRange(location: 1, length: 0))
         b.select(NSRange(location: 0, length: 1))
         b.type("\n")

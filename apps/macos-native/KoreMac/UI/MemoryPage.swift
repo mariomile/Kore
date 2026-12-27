@@ -13,13 +13,13 @@ struct MemoryPage: View {
     }
 
     @Environment(VaultStore.self) private var store
-    @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
     @State private var loadedRevision: Int?
     @State private var phase = Phase.loading
     @State private var view: Shown?
     @State private var selected: String?
     @State private var prompts: MemoryPromptsRequest?
+    @State private var script = MemoryKitState()
 
     var body: some View {
         Group {
@@ -41,6 +41,7 @@ struct MemoryPage: View {
         .koreDialog(item: $prompts) { request in
             MemoryPromptsSheet(vaultName: store.vault.root.lastPathComponent, systemPath: systemPath, kind: request.kind)
         }
+        .task(id: store.vault.root) { await script.load(store.vault.root) }
         .task(id: visibility.front ? store.revision : nil) {
             guard visibility.front, loadedRevision != store.revision else { return }
             let revision = store.revision
@@ -105,6 +106,15 @@ struct MemoryPage: View {
     @ViewBuilder private func content(_ config: CyberBrainConfig, _ overview: MemoryOverview) -> some View {
         VStack(spacing: 0) {
             header(config, overview)
+            if let kit = script.status, let newer = kit.update {
+                MemoryKitUpdateCard(kit: script, current: kit.version, version: newer, root: store.vault.root) {
+                    loadedRevision = nil
+                    store.noteChangedOnDisk(CyberBrainConfig.contractPath)
+                }
+                .padding(.leading, NotesTable.inset)
+                .padding(.trailing, MacTokens.space6)
+                .padding(.bottom, MacTokens.space4)
+            }
             if shown(overview) == .sessions {
                 if overview.episodes.isEmpty {
                     EmptyState(icon: "Bot", title: "No sessions yet",

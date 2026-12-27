@@ -178,6 +178,12 @@ final class AIFlowTests: XCTestCase {
 
     // MARK: 4. Audio memo without one: on the iPhone
 
+    private func recordings() -> Set<String> {
+        Set(((try? FileManager.default.contentsOfDirectory(atPath: "\(vaultPath)/assets")) ?? []).filter { $0.hasSuffix(".m4a") })
+    }
+
+    /// A simulator has no speech model, so its words are not checked here: the
+    /// recording must be kept all the same.
     func test4_AudioMemoOnDevice() {
         launch()
         openAIPage()
@@ -190,8 +196,13 @@ final class AIFlowTests: XCTestCase {
         shot("page-after-remove")
         // Settings is a pushed page: back until the Daily gear shows.
         for _ in 0..<4 where !app.buttons["Settings"].firstMatch.isHittable { app.navigationBars.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
+        let before = recordings()
         recordMemo(tag: "on-device")
-        Thread.sleep(forTimeInterval: 6)
+        let deadline = Date().addingTimeInterval(10)
+        while recordings().subtracting(before).isEmpty, Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        let memo = recordings().subtracting(before).first
+        XCTAssertNotNil(memo, "the recording is in the vault")
+        XCTAssertGreaterThan((try? FileManager.default.attributesOfItem(atPath: "\(vaultPath)/assets/\(memo ?? "")")[.size] as? Int) ?? 0, 1000, "and holds sound")
         shot("memo-on-device-status")
     }
 

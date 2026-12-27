@@ -166,7 +166,7 @@ enum LLMWire {
 
     // MARK: Model list
 
-    private struct Listed { var id: String; var label: String?; var window: Int?; var release: Double? }
+    private struct Listed { var id: String; var label: String?; var release: Double? }
 
     private static let openAINonChat = try! NSRegularExpression(pattern: #"audio|realtime|tts|transcribe|whisper|diarize|image|search|embedding|moderation|instruct|codex|translate|chat-latest|-\d{4}-\d{2}-\d{2}$|-\d{4}$"#)
     private static let googleNonChat = try! NSRegularExpression(pattern: #"preview|exp|tts|image|embedding|live|audio|transcribe|robotics|computer-use|latest|customtools|-\d{3}$"#)
@@ -193,7 +193,7 @@ enum LLMWire {
             for item in object["data"] as? [[String: Any]] ?? [] {
                 guard let id = item["id"] as? String, id.hasPrefix("claude-"), id.range(of: #"-\d{8}$"#, options: .regularExpression) == nil else { continue }
                 let created = (item["created_at"] as? String).flatMap { iso.date(from: $0) ?? plain.date(from: $0) }
-                listed.append(Listed(id: id, label: item["display_name"] as? String, window: item["max_input_tokens"] as? Int, release: created.map { $0.timeIntervalSince1970 * 1000 }))
+                listed.append(Listed(id: id, label: item["display_name"] as? String, release: created.map { $0.timeIntervalSince1970 * 1000 }))
             }
         case .google:
             for item in object["models"] as? [[String: Any]] ?? [] {
@@ -202,7 +202,7 @@ enum LLMWire {
                 guard let version = id.range(of: #"^gemini-(\d+(?:\.\d+)?)"#, options: .regularExpression).flatMap({ Double(id[$0].dropFirst(7)) }),
                       !matches(googleNonChat, id),
                       (item["supportedGenerationMethods"] as? [String] ?? []).contains("generateContent") else { continue }
-                listed.append(Listed(id: id, label: item["displayName"] as? String, window: item["inputTokenLimit"] as? Int, release: version))
+                listed.append(Listed(id: id, label: item["displayName"] as? String, release: version))
             }
         case .openAICompatible:
             for item in object["data"] as? [[String: Any]] ?? [] {
@@ -220,7 +220,7 @@ enum LLMWire {
             .filter { cutoff == nil || ($0.release ?? 0) >= cutoff! }
             .sorted { ($0.release ?? 0) > ($1.release ?? 0) }
             .prefix(50)
-            .map { AIModelOption(id: $0.id, label: $0.label ?? $0.id, contextWindow: $0.window ?? 128_000) }
+            .map { AIModelOption(id: $0.id, label: $0.label ?? $0.id) }
         let merged = Array(added) + catalog.filter { listedIDs.contains($0.id) }
         return merged.isEmpty ? nil : merged
     }

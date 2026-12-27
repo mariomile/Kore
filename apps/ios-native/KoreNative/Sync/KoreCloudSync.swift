@@ -495,6 +495,8 @@ final class KoreCloudSync {
         let marker = Task<Void, Never> { _ = await cycle.value }
         running = marker
         let finished = await withTaskCancellationHandler { await cycle.value } onCancel: { cycle.cancel() }
+        // iOS may put the app away right after this.
+        await AgentInkFile.settled()
         if running == marker { running = nil }
         runQueued()
         return finished

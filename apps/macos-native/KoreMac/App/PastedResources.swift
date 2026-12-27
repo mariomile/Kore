@@ -56,7 +56,7 @@ enum PastedResources {
         let isPrivate: Bool
 
         /// The card's `sources` entry: `[[folder/Note]]`.
-        var sourceLink: String { "[[" + wikiLinkSafe(source.hasSuffix(".md") ? String(source.dropLast(3)) : source) + "]]" }
+        var sourceLink: String { "[[" + LinkText.label(source.hasSuffix(".md") ? String(source.dropLast(3)) : source) + "]]" }
     }
 
     /// The origin of a paste into the note at `path` whose text is `text`:
@@ -181,7 +181,7 @@ enum PastedResources {
     }
 
     private static func cardTitle(_ kind: Kind, _ title: String) -> (heading: String, label: String) {
-        let safe = wikiLinkSafe(title)
+        let safe = LinkText.label(title)
         let heading = safe.isEmpty ? kind.label : safe
         return (heading, heading.replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: ""))
     }
@@ -189,7 +189,7 @@ enum PastedResources {
     /// The placeholder title (the host) swapped for the page's own in the
     /// heading and the link's words; a heading the user changed stays.
     static func retitled(_ text: String, from placeholder: String, to title: String?) -> String {
-        guard let title, !wikiLinkSafe(title).isEmpty else { return text }
+        guard let title, !LinkText.label(title).isEmpty else { return text }
         let old = cardTitle(.link, placeholder), new = cardTitle(.link, title)
         let (_, body) = NoteText.splitFrontmatter(text)
         let head = String(text[..<body.startIndex])
@@ -229,13 +229,6 @@ enum PastedResources {
 
     private static func isVaultPath(_ path: String) -> Bool {
         !path.isEmpty && !path.contains("\\") && !path.contains("\n") && path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
-    }
-
-    /// Tauri's `wikiLinkSafe`: brackets, pipes and line breaks become spaces, runs of space one.
-    static func wikiLinkSafe(_ text: String) -> String {
-        text.replacingOccurrences(of: #"[\[\]|\r\n]"#, with: " ", options: .regularExpression)
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
     }
 
     /// Tauri's `hashContent`: SHA-256 of the UTF-8 text, in hex.

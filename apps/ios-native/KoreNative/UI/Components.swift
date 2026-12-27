@@ -344,7 +344,7 @@ struct SendCopyLink: View {
 
     var body: some View {
         let name = NoteShare.name(note)
-        ShareLink(item: NoteShare.text(note, in: vault), subject: Text(name), preview: SharePreview(name)) {
+        ShareLink(item: NoteWords(note: note, vault: vault), subject: Text(name), preview: SharePreview(name)) {
             MenuLabel("Send a copy…", icon: "Share")
         }
     }

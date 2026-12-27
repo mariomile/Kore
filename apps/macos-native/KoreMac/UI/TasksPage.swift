@@ -105,7 +105,7 @@ struct TasksPage: View {
                             ForEach(groups) { group in
                                 VStack(alignment: .leading, spacing: 0) {
                                     GroupHeader(group: group) { adding = NewTaskPlace() }
-                                    ForEach(group.tasks) { row($0) }
+                                    ForEach(group.tasks) { row($0, card: true) }
                                 }
                                 .padding(.horizontal, MacTokens.space3)
                                 .padding(.bottom, MacTokens.space2)
@@ -270,9 +270,9 @@ struct TasksPage: View {
 
     // MARK: Rows
 
-    @ViewBuilder private func row(_ task: TaskItem) -> some View {
+    @ViewBuilder private func row(_ task: TaskItem, card: Bool = false) -> some View {
         TaskRow(task: task, done: task.checked || desk.ticking.contains(task.id), selected: desk.selection.contains(task.id),
-                editing: desk.editing?.id == task.id, desk: desk)
+                editing: desk.editing?.id == task.id, card: card, desk: desk)
         if adding?.row == task.id { newTaskLine }
     }
 
@@ -400,7 +400,6 @@ private struct TaskBar: View {
 private struct GroupHeader: View {
     let group: TaskGroup
     var add: () -> Void = {}
-    @State private var hovering = false
     @Environment(MacSession.self) private var session
 
     var body: some View {
@@ -459,6 +458,8 @@ struct TaskRow: View {
     let selected: Bool
     /// Its words are being typed.
     let editing: Bool
+    /// In a column of the board: the words take its width, the rest goes under them.
+    var card = false
     let desk: TaskDesk
     static let fieldID = "tasks.words"
     @Environment(MacSession.self) private var session
@@ -486,21 +487,21 @@ struct TaskRow: View {
             }
             .buttonStyle(KorePress(scale: 0.88))
             .onFirstTextLine(MacTokens.textXs)
-            content
-            if task.priority > 0, !done { PriorityFlag(priority: task.priority) }
-            if let due = task.due { DueChip(due: due, done: done) }
-            if let time = task.dueTime, !done { Text(time).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit() }
-            Spacer(minLength: MacTokens.space4)
-            Button { session.go(.note(task.notePath)) } label: {
-                HStack(spacing: MacTokens.space1) {
-                    KoreIcon(name: "Note", size: 12)
-                    Text(source).lineLimit(1)
+            if card {
+                VStack(alignment: .leading, spacing: 0) {
+                    content
+                    ChipFlow(spacing: MacTokens.space2) {
+                        facts
+                        origin.frame(height: 20)
+                    }
+                    .padding(.bottom, MacTokens.space2)
                 }
-                .font(MacTokens.font(MacTokens.text2xs))
-                .foregroundStyle(MacTokens.textMuted)
+            } else {
+                content
+                facts
+                Spacer(minLength: MacTokens.space4)
+                origin
             }
-            .buttonStyle(.korePlain)
-            .help(store.note(for: task).displayTitle)
         }
         .padding(.leading, CGFloat(task.depth) * MacTokens.space6)
         .frame(minHeight: MacTokens.rowSingle)
@@ -517,6 +518,27 @@ struct TaskRow: View {
         .popover(isPresented: Binding(get: { desk.panel?.row == task.id }, set: { if !$0 { desk.panel = nil } }), arrowEdge: .bottom) {
             if let panel = desk.panel { popover(panel).environment(store).environment(session) }
         }
+    }
+
+    /// Its priority, day and time.
+    @ViewBuilder private var facts: some View {
+        if task.priority > 0, !done { PriorityFlag(priority: task.priority) }
+        if let due = task.due { DueChip(due: due, done: done) }
+        if let time = task.dueTime, !done { Text(time).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit() }
+    }
+
+    /// The note it is in, a click away.
+    private var origin: some View {
+        Button { session.go(.note(task.notePath)) } label: {
+            HStack(spacing: MacTokens.space1) {
+                KoreIcon(name: "Note", size: 12)
+                Text(source).lineLimit(1)
+            }
+            .font(MacTokens.font(MacTokens.text2xs))
+            .foregroundStyle(MacTokens.textMuted)
+        }
+        .buttonStyle(.korePlain)
+        .help(store.note(for: task).displayTitle)
     }
 
     /// Its words, or the field over them, then what it embeds, a line each.

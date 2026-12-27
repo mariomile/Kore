@@ -43,6 +43,30 @@ final class ParagraphSetter {
     }
 }
 
+/// The height a table row's words took as cells. Its Markdown keeps that room
+/// while the caret is in it, so the rows under it stay where they are.
+struct TableRowRoom {
+    let height: CGFloat
+    /// What it was measured for: in another column or text size it says nothing.
+    let column: CGFloat
+    let textSize: CGFloat
+
+    /// The rooms of the rows in `range`, by where each row starts, as `room`
+    /// reads them off the attribute `key`: asked before the lines lose it.
+    /// `text` is the characters of `styled`, taken once: asked of a text
+    /// storage they are a copy of the whole note.
+    static func kept(in range: NSRange, of styled: NSAttributedString, _ text: NSString, key: NSAttributedString.Key, column: CGFloat, textSize: CGFloat,
+                     room: (Any) -> TableRowRoom?) -> [Int: TableRowRoom] {
+        var kept: [Int: TableRowRoom] = [:]
+        styled.enumerateAttribute(key, in: range) { value, run, _ in
+            guard let found = value.flatMap(room), found.column == column, found.textSize == textSize else { return }
+            // What is typed before the row's first letter wears the row above's: the row's own comes last.
+            kept[text.paragraphRange(for: run).location] = found
+        }
+        return kept
+    }
+}
+
 /// The cells of a table row whose words wrap inside their columns. TextKit
 /// sets a paragraph in one column, so the row's own line folds away
 /// (each app's styler) and its fragment draws these in the room kept
@@ -67,15 +91,16 @@ final class TableCells: NSObject {
     /// heights are kept: a long table holds no text system for each cell.
     private static let page = ParagraphSetter()
 
-    /// The `cells` of the row `content` of `text`, as they are styled now, in
-    /// the columns of `table`. `least` is one line of text, for a row with no
+    /// The `cells` of the row `content` of `styled`, whose characters are
+    /// `text`, as they are styled now, in the columns of `table`. `least` is one line of text, for a row with no
     /// words; `prepare` makes a cell's words, at a range of the row, a
     /// paragraph of their own.
-    init(_ cells: [NSRange], of content: NSRange, in text: NSAttributedString, table: EditorSyntax.TableLayout, least: CGFloat,
+    init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, table: EditorSyntax.TableLayout, least: CGFloat,
          prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
         self.cells = zip(cells, zip(table.edges, table.widths)).map { cell, column in
-            let range = Self.words(of: cell, in: text.string as NSString, from: content.location)
-            let words = NSMutableAttributedString(attributedString: text.attributedSubstring(from: NSRange(location: content.location + range.location, length: range.length)))
+            let placed = EditorSyntax.words(ofCell: NSRange(location: content.location + cell.location, length: cell.length), in: text)
+            let range = NSRange(location: placed.location - content.location, length: placed.length)
+            let words = NSMutableAttributedString(attributedString: styled.attributedSubstring(from: placed))
             prepare(words, range)
             return Cell(text: words, range: range, left: column.0 + table.pad, width: column.1)
         }
@@ -85,15 +110,15 @@ final class TableCells: NSObject {
         }.rounded(.up)
     }
 
-    /// Where the words of `cell` stand in its row, the spaces around them
-    /// left out; an empty cell's place is after its first space. `row` is
-    /// where the row starts in `text`.
-    private static func words(of cell: NSRange, in text: NSString, from row: Int) -> NSRange {
-        let blank = CharacterSet(charactersIn: " \t"), own = NSRange(location: row + cell.location, length: cell.length)
-        let first = text.rangeOfCharacter(from: blank.inverted, range: own)
-        guard first.location != NSNotFound else { return NSRange(location: cell.location + min(1, cell.length), length: 0) }
-        let last = text.rangeOfCharacter(from: blank.inverted, options: .backwards, range: own)
-        return NSRange(location: first.location - row, length: NSMaxRange(last) - first.location)
+    /// What is left of `room` under the row's Markdown, set as the one
+    /// paragraph it is while the caret is in it.
+    static func spare(in room: TableRowRoom, under markdown: NSAttributedString, style: NSParagraphStyle) -> CGFloat {
+        let alone = style.mutableCopy() as! NSMutableParagraphStyle
+        alone.paragraphSpacingBefore = 0
+        alone.paragraphSpacing = 0
+        let row = NSMutableAttributedString(attributedString: markdown)
+        row.addAttribute(.paragraphStyle, value: alone, range: NSRange(location: 0, length: row.length))
+        return max(0, room.height - (page.paragraphs(of: row, width: room.column).map(\.fragment.layoutFragmentFrame.maxY).max() ?? 0))
     }
 
     /// How far a tag's pill reaches out of its words.
@@ -159,7 +184,23 @@ final class TableCells: NSObject {
 
     /// Where the words in `range` of the row's paragraph stand, a frame for
     /// each line of a cell, from the cells' top-left.
-    func rects(of range: NSRange) -> [CGRect] {
+    func rects(of range: NSRange) -> [CGRect] { frames(of: range) { ($0.bounds.minY, $0.bounds.height) } }
+
+    /// The same, each frame as tall as the letters, without the line's leading.
+    /// Kept: an agent's marks ask for the same words at every frame of a scroll.
+    func letterRects(of range: NSRange) -> [CGRect] {
+        if let letterFrames, letterFrames.range == range { return letterFrames.frames }
+        let found = frames(of: range, \.letters)
+        letterFrames = (range, found)
+        return found
+    }
+
+    private var letterFrames: (range: NSRange, frames: [CGRect])?
+
+    /// Whether any cell has a letter to see: a row can have none.
+    var hasWords: Bool { cells.contains { $0.text.shownFont(in: NSRange(location: 0, length: $0.text.length)) != nil } }
+
+    private func frames(of range: NSRange, _ reach: (Row) -> (top: CGFloat, height: CGFloat)) -> [CGRect] {
         cells.flatMap { cell -> [CGRect] in
             let inside = NSIntersectionRange(range, cell.range)
             guard inside.length > 0 else { return [] }
@@ -169,7 +210,8 @@ final class TableCells: NSObject {
                 guard words.length > 0 else { return nil }
                 let start = row.x(words.location), end = min(row.x(NSMaxRange(words)), cell.width)
                 guard end - start > 0.5 else { return nil }
-                return CGRect(x: cell.left + start, y: row.bounds.minY, width: end - start, height: row.bounds.height)
+                let (top, height) = reach(row)
+                return CGRect(x: cell.left + start, y: top, width: end - start, height: height)
             }
         }
     }
@@ -188,6 +230,12 @@ final class TableCells: NSObject {
         let bounds: CGRect
         var characters: NSRange { line.characterRange }
 
+        /// Where its letters start and how tall they are; the line's own box without any.
+        var letters: (top: CGFloat, height: CGFloat) {
+            guard let font = line.attributedString.shownFont(in: characters) else { return (bounds.minY, bounds.height) }
+            return (bounds.minY + line.glyphOrigin.y - font.ascender, font.ascender - font.descender)
+        }
+
         func x(_ offset: Int) -> CGFloat { bounds.minX + line.locationForCharacter(at: offset).x }
     }
 
@@ -196,6 +244,18 @@ final class TableCells: NSObject {
             let origin = fragment.layoutFragmentFrame.origin
             return fragment.textLineFragments.map { Row(line: $0, bounds: $0.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)) }
         }
+    }
+}
+
+extension NSAttributedString {
+    /// The largest font in `range` that shows; nil when hidden syntax or a
+    /// fold makes every letter too small to see.
+    func shownFont(in range: NSRange) -> HostFont? {
+        var font: HostFont?
+        enumerateAttribute(.font, in: range) { value, _, _ in
+            if let value = value as? HostFont, value.pointSize > font?.pointSize ?? 1 { font = value }
+        }
+        return font
     }
 }
 

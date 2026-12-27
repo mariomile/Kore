@@ -26,7 +26,24 @@ final class DayCalendar {
                 self.revision += 1
             }
         }
+        #if DEBUG
+        seedEvent()
+        #endif
     }
+
+    #if DEBUG
+    /// UI tests: `-KoreSeedEvent <title>` puts a meeting on now, once: only
+    /// the app may write in the simulator's calendar.
+    private func seedEvent() {
+        guard let title = UserDefaults.standard.string(forKey: "KoreSeedEvent"), !events(on: Date()).contains(where: { $0.title == title }) else { return }
+        let event = EKEvent(eventStore: store)
+        event.title = title
+        event.startDate = Date()
+        event.endDate = event.startDate.addingTimeInterval(1800)
+        event.calendar = store.defaultCalendarForNewEvents
+        do { try store.save(event, span: .thisEvent) } catch { print("[kore-native] seed event: \(error.localizedDescription)") }
+    }
+    #endif
 
     /// Kore was just given the calendar, or refused it.
     func accessChanged() { revision += 1 }

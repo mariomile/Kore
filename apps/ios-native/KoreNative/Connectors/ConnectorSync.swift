@@ -3,7 +3,7 @@ import Observation
 
 /// What a connector's last run left to show: the line under its Sync switch.
 enum ConnectorOutcome: Equatable {
-    case synced(created: Int, updated: Int)
+    case synced(created: Int)
     case failed(String)
 }
 
@@ -125,6 +125,11 @@ final class ConnectorSync {
     /// An automatic pass: every connected, enabled source that is due.
     func pass() {
         guard !holds() else { return }
+        // A credential the Keychain refused at launch (iOS started Kore with
+        // the iPhone locked) is read again.
+        for def in ConnectorDef.all where !connected.contains(def.id) && ConnectorSettingsStore.token(def.id) != nil {
+            connected.insert(def.id)
+        }
         let now = Date()
         for def in ConnectorDef.all where connected.contains(def.id) && current(def.id).enabled {
             if ConnectorSettingsStore.isDue(current(def.id), now: now, sessionStart: sessionStart) { syncNow(def.id) }
@@ -155,9 +160,9 @@ final class ConnectorSync {
             running.remove(id)
             switch result {
             case let .success(done):
-                outcome[id] = .synced(created: done.created, updated: done.updated)
+                outcome[id] = .synced(created: done.created)
                 if let at = done.syncedAt { update(id) { $0.lastSyncedAt = at } }
-                if done.created + done.updated > 0 {
+                if done.created > 0 {
                     await store.load()
                     store.onLocalChange?(nil)
                 }

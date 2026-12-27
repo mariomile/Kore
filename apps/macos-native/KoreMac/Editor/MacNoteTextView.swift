@@ -685,6 +685,7 @@ final class MacNoteTextView: NSTextView {
         guard window != nil, !isHiddenOrHasHiddenAncestor else { return }
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = false
         layoutColumn()
+        readingSoon()
     }
 
     override func viewDidMoveToWindow() {
@@ -714,7 +715,12 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// Told where the note is being read as it scrolls (the outline's section).
-    var onReadingOffset: ((Int) -> Void)?
+    var onReadingOffset: ((Int) -> Void)? {
+        didSet {
+            lastReading = nil
+            readingSoon()
+        }
+    }
     private var readingPending = false
     private var lastReading: Int?
 
@@ -725,9 +731,10 @@ final class MacNoteTextView: NSTextView {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.readingPending = false
-            guard let offset = self.readingOffset, offset != self.lastReading else { return }
+            guard let report = self.onReadingOffset, self.window != nil, !self.isHiddenOrHasHiddenAncestor,
+                  let offset = self.readingOffset, offset != self.lastReading else { return }
             self.lastReading = offset
-            self.onReadingOffset?(offset)
+            report(offset)
         }
     }
 

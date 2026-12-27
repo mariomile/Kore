@@ -34,6 +34,24 @@ import XCTest
 
     private static func find(_ view: NSView) -> MacNoteTextView? { (view as? MacNoteTextView) ?? view.subviews.lazy.compactMap(find).first }
 
+    func testOnlyAMovingOutlineAsksForReadingOffsets() async throws {
+        try FileManager.default.createDirectory(at: vault.root, withIntermediateDirectories: true)
+        let path = "Harbour.md", handle = EditorHandle(), note = PageText()
+        try "# Harbour\n\nBoats".write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        let editor = MacEditor(path: path, vault: vault, header: EmptyView(), handle: handle)
+            .overlay { OutlineFromText(note: note, path: path, title: "Harbour", handle: handle) }
+        let window = LiveWindow.make(editor, size: NSSize(width: 900, height: 600), in: self)
+        try await LiveWindow.live(0.3)
+        let view = try XCTUnwrap(window.contentView.flatMap(Self.find))
+        XCTAssertNil(view.onReadingOffset)
+        note.read("# Harbour\n\n## Tide\n\n## Weather")
+        try await LiveWindow.live(0.4)
+        XCTAssertNotNil(view.onReadingOffset)
+        note.read("# Harbour\n\n## Weather")
+        try await LiveWindow.live(0.6)
+        XCTAssertNil(view.onReadingOffset)
+    }
+
     func testASectionIsAsTallAsAutoLayoutWouldMakeIt() async throws {
         let words = String(repeating: "The boats went out before the light came up. ", count: 12)
         let text = try await page(3, foot: VStack(alignment: .leading) { Text(words).lineSpacing(3.3); ProbeRow().frame(height: 21) })

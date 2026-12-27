@@ -71,7 +71,7 @@ struct NotePage: View {
             }
             // The headings as dashes along the pane's right edge, centred on it (Tauri's rail).
             .overlay(alignment: .trailing) {
-                OutlineFromText(note: note, path: path, title: summary.title)
+                OutlineFromText(note: note, path: path, title: summary.title, handle: handle)
                     .padding(.trailing, MacTokens.space1)
             }
             // A band of its own: the week's text never scrolls under its pill.
@@ -541,8 +541,9 @@ struct OutlineFromText: View {
     let note: PageText
     let path: String
     let title: String?
+    let handle: EditorHandle
 
-    var body: some View { NoteOutline(path: path, text: note.text, title: title) }
+    var body: some View { NoteOutline(path: path, text: note.text, title: title, handle: handle) }
 }
 
 /// The drawn name of a note whose text has no `# ` line, edited in place

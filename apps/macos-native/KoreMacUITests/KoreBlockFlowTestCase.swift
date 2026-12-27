@@ -44,17 +44,6 @@ class KoreBlockFlowTestCase: KoreFlowTestCase {
         return grip
     }
 
-    func editor(_ app: XCUIApplication, holding words: String) -> XCUIElement {
-        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", words)).firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: 20), "the note with \(words) opens")
-        return editor
-    }
-
-    /// Inside the first word of the line holding `words`: just right of its handle.
-    func start(of words: String, _ app: XCUIApplication, in editor: XCUIElement) -> XCUICoordinate {
-        grip(app, on: words, in: editor).coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 24, dy: 0))
-    }
-
     /// The block's menu, Turn into, `kind`. Where macOS 27 keeps the open
     /// menu out of the app's elements it is typed through, as in `pick`.
     func turn(_ app: XCUIApplication, _ words: String, in editor: XCUIElement, into kind: String, shot name: String) {

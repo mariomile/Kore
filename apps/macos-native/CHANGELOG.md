@@ -11,21 +11,18 @@ the app.
 
 ## 0.2.58 (2026-12-27)
 
-> Collections you can use again
+> Lists hold lists, and Kore no longer stops for a moment while an agent writes
 
 ### New
-- **[TableView] Reusable collections:** define a collection once and show it in any note.
-- **[GithubMark] Open a vault from GitHub:** open a vault you keep in a GitHub repository. It stays in sync.
-- **[Pin] Pinned tabs:** right-click a tab to pin it. "Close all" and "Close other tabs" leave it open.
-- Select several notes in a reusable collection: set a property on all of them, or remove them together.
-- Types can build on other types: a note has the properties of both.
-- Allow and update the vault's memory kit from the Memory page.
-- An agent's personality can have a model of its own.
-- See and change a property's key.
-- Give a new canvas a name and a folder as you make it.
+- **[List] Numbered lists inside bullets:** every level starts right under the words of the one above and counts by itself, and an item keeps its own text and code under it.
+- Numbers typed in the text of an item become a real list, with the lines between them as the text of each.
+
+### Faster
+- A long note that an agent writes in all day no longer makes Kore stop at launch, at each of its writes or after a backup.
+- Search by meaning saves only the notes you changed, not all of them.
 
 ### Fixed
-- Exported HTML stands alone: tables, pictures and formatting are all in the file.
+- What another app writes in the same instant Kore saves or syncs a note stays.
 
 ## 0.2.57 (2026-12-27)
 

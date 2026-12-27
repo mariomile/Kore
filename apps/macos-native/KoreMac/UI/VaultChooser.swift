@@ -2,7 +2,7 @@ import SwiftUI
 
 /// First run, and the way back in when the last vault's folder is gone: open
 /// a folder of Markdown notes (an Obsidian vault opens as it is), make a new
-/// one, bring one kept on GitHub, or go back to a vault this Mac knows.
+/// one, or go back to a vault this Mac knows.
 struct VaultChooser: View {
     @Environment(MacSession.self) private var session
     @State private var recent: [URL] = []
@@ -38,14 +38,8 @@ struct VaultChooser: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.korePlain)
-            .keyboardShortcut(session.opensFromGitHub ? nil : .defaultAction)
+            .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("vault.open")
-            if session.opensFromGitHub {
-                OpenFromGitHubForm { session.opensFromGitHub = false }
-            } else {
-                SettingsButton(title: "Open from GitHub…", icon: "GithubMark", kind: .quiet) { session.opensFromGitHub = true }
-                    .accessibilityIdentifier("vault.fromGitHub")
-            }
             if !recent.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(session.lostVault == nil ? "Recent" : "Other vaults")

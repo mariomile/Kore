@@ -3,6 +3,7 @@ import { type FakeD1, fakeD1 } from './d1-fake'
 import { MAX_LINK_REWRITES, linkingNotes } from './move-note'
 import { NoteStore, type CommitResult, type VaultCommit } from './store'
 import { callTool } from './tools'
+import { pathsFound } from './search-fixture'
 
 let store: NoteStore
 let fake: FakeD1
@@ -66,7 +67,7 @@ describe('move_note', () => {
     expect((await store.get('a.md'))?.source).toBe(
       '---\nproject: "[[projects/acme/plan]]"\n---\n# A\n\nsee [[projects/acme/plan|the plan]] and [[projects/acme/plan.md#Goals]], by title [[Plan]]\n',
     )
-    expect((await store.search('acme', 5)).map(({ path }) => path)).toEqual(['a.md'])
+    expect(await pathsFound(store, 'acme')).toEqual(['a.md'])
     // A move, as a folder move from the app is: in the feed, out of the trash.
     const { changes } = await store.changes(0, 50)
     expect(changes.find(({ path }) => path === '_inbox/plan.md')?.movedTo).toBe(

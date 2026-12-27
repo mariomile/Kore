@@ -44,6 +44,8 @@ export function splitFrontmatter(source: string): FrontmatterSplit {
 /** Parsed frontmatter plus an optional non-fatal warning. */
 export interface ParsedFrontmatter {
   data: Frontmatter
+  /** Every key as the YAML has it, a value `data` can't take included; empty when it doesn't parse. */
+  written: Readonly<Record<string, unknown>>
   warning?: string
 }
 
@@ -87,7 +89,7 @@ function privacyOfUnreadable(raw: string): Frontmatter {
  */
 export function parseFrontmatter(raw: string | null): ParsedFrontmatter {
   if (raw === null || raw.trim() === '') {
-    return { data: emptyFrontmatter() }
+    return { data: emptyFrontmatter(), written: {} }
   }
   let loaded: unknown
   try {
@@ -95,15 +97,20 @@ export function parseFrontmatter(raw: string | null): ParsedFrontmatter {
   } catch (err) {
     return {
       data: privacyOfUnreadable(raw),
+      written: {},
       warning: `invalid YAML frontmatter: ${errorMessage(err)}`,
     }
   }
   if (loaded === null || typeof loaded !== 'object' || Array.isArray(loaded)) {
-    return { data: privacyOfUnreadable(raw), warning: 'frontmatter is not a mapping; ignored' }
+    return {
+      data: privacyOfUnreadable(raw),
+      written: {},
+      warning: 'frontmatter is not a mapping; ignored',
+    }
   }
   // The schema is built to tolerate bad known fields (`.catch`) and preserve
   // unknown keys (`.passthrough`), so this won't throw for an object input.
-  return { data: frontmatterSchema.parse(loaded) }
+  return { data: frontmatterSchema.parse(loaded), written: { ...loaded } }
 }
 
 /** A note's frontmatter can't be changed, because it is not YAML a parser can read whole. */

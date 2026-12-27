@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
 import { BLOB_BYTES_ROLLBACK } from './schema'
 import { NoteStore, ftsQuery } from './store'
+import { pathsFound } from './search-fixture'
 
 let store: NoteStore
 
@@ -24,14 +25,14 @@ describe('NoteStore', () => {
     expect(outcome).toEqual({ status: 'ok', version: 1, seq: 1 })
     const note = await store.get('notes/pricing.md')
     expect(note).toMatchObject({ title: 'Pricing', version: 1, daily: null })
-    expect((await store.search('agencies', 5)).map((hit) => hit.path)).toEqual(['notes/pricing.md'])
-    expect((await store.search('strat', 5)).map((hit) => hit.path)).toEqual(['notes/pricing.md'])
+    expect(await pathsFound(store, 'agencies')).toEqual(['notes/pricing.md'])
+    expect(await pathsFound(store, 'strat')).toEqual(['notes/pricing.md'])
   })
 
   it('matches without accents and ranks a title hit above a body hit', async () => {
     await store.write({ path: 'a.md', source: '# Notes\n\nCaffè e città\n', baseVersion: 0 })
     await store.write({ path: 'b.md', source: '# Città\n\nRoma\n', baseVersion: 0 })
-    expect((await store.search('citta', 5)).map((hit) => hit.path)).toEqual(['b.md', 'a.md'])
+    expect(await pathsFound(store, 'citta')).toEqual(['b.md', 'a.md'])
   })
 
   it('refuses a write whose base version is stale and returns the current note', async () => {
@@ -58,7 +59,7 @@ describe('NoteStore', () => {
       seq: 2,
     })
     expect(await store.get('n.md')).toBeNull()
-    expect(await store.search('gone', 5)).toEqual([])
+    expect(await pathsFound(store, 'gone', 5)).toEqual([])
     const { changes: feed } = await store.changes(1, 10)
     expect(feed).toEqual([
       {
@@ -324,11 +325,8 @@ describe('NoteStore search ranking', () => {
     await store.write({ path: 'title.md', source: '# Pricing\n\nnothing\n', baseVersion: 0 })
     await store.write({ path: 'gone.md', source: '# Pricing gone\n', baseVersion: 0 })
     await store.write({ path: 'gone.md', source: null, baseVersion: 1 })
-    expect((await store.search('pricing', 10)).map((hit) => hit.path)).toEqual([
-      'title.md',
-      'body.md',
-    ])
-    expect(await store.search('pricing', 1)).toHaveLength(1)
+    expect(await pathsFound(store, 'pricing')).toEqual(['title.md', 'body.md'])
+    expect(await pathsFound(store, 'pricing', 1)).toHaveLength(1)
   })
 })
 

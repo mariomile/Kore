@@ -24,6 +24,7 @@ import {
 import { LinkedNotes } from './linked-notes'
 import { type LogEntry, type LogTail, logEntryStatement, readLogTail } from './log-entries'
 import { describeNote } from './note'
+import { NoteFinder, RANK } from './note-finder'
 import {
   type NewReceipt,
   type Receipt,
@@ -73,14 +74,6 @@ export interface Change {
   why: string | null
   /** A deletion that is half of a move: the path the note went to. */
   movedTo?: string
-}
-
-/** A search hit: where it is, what it is called, and the matching passage. */
-export interface SearchHit {
-  path: string
-  title: string
-  daily: string | null
-  snippet: string
 }
 
 /**
@@ -171,13 +164,6 @@ interface VersionRow {
   replaced_by_device: string | null
   why: string | null
 }
-
-/**
- * Search ranking: title, then tags, then body. Ordering by FTS5's `rank` with
- * a LIMIT reads only the hits returned; a `bm25()` sort reads every match (D1
- * bills rows read). CROSS JOIN keeps the hits outer, so that LIMIT holds.
- */
-const RANK = 'bm25(10.0, 5.0, 1.0)'
 
 const VERSION_COLUMNS =
   'id, path, version, author, written_at, replaced_at, replaced_by, deleted, device, replaced_by_device, why'
@@ -330,6 +316,8 @@ export class NoteStore {
   readonly #onWrite: (seq: number) => void
   /** The notes at the other end of links. */
   readonly links: LinkedNotes
+  /** Notes by what they hold and what they are. */
+  readonly find: NoteFinder
   /** The tags the notes carry, and the types `tags/` makes of them. */
   readonly tags: TagUse
 
@@ -343,6 +331,7 @@ export class NoteStore {
     this.#now = now
     this.#onWrite = onWrite
     this.links = new LinkedNotes(db)
+    this.find = new NoteFinder(db)
     this.tags = new TagUse(db, now)
   }
 
@@ -471,25 +460,6 @@ export class NoteStore {
       .bind(date)
       .first<NoteRow>()
     return row === null ? null : toStored(row)
-  }
-
-  /** Ranked full-text hits: title weighs most, then tags, then body. */
-  async search(query: string, limit: number): Promise<SearchHit[]> {
-    const match = ftsQuery(query)
-    if (match === '') {
-      return []
-    }
-    const { results } = await this.#db
-      .prepare(
-        `SELECT n.path, n.title, n.daily, hits.snippet FROM (
-           SELECT rowid, rank, snippet(notes_fts, 2, '', '', '…', 16) AS snippet
-           FROM notes_fts WHERE notes_fts MATCH ?1 AND rank MATCH '${RANK}' ORDER BY rank LIMIT ?2
-         ) hits CROSS JOIN notes n ON n.id = hits.rowid
-         WHERE n.deleted = 0 ORDER BY hits.rank`,
-      )
-      .bind(match, limit)
-      .all<SearchHit>()
-    return results.map((hit) => ({ ...hit, snippet: hit.snippet.replaceAll(/\s+/g, ' ').trim() }))
   }
 
   /** Live notes, most recently written first. */

@@ -77,6 +77,17 @@ describe('frequent queries', () => {
     await callTool(store, 'list_tasks', {}, OWNER)
     await callTool(store, 'read_task', { task: 'abc123' }, OWNER)
     await callTool(store, 'read_note', { note: 'Kore' }, OWNER)
+    for (const filter of [
+      { query: 'kore cloud' },
+      { query: 'kore cloud', in: ['Projects'], types: ['Meeting'], properties: { with: 'Kore' } },
+      { in: ['Projects', 'Meetings/Kickoff.md'], not_in: ['Projects/old'] },
+      { types: ['Meeting'], tags: ['a/b'], updated: { from: '2026-01-01' } },
+      { properties: { with: 'Kore' } },
+      { in: ['Nowhere'] },
+      { daily: { from: '2026-12-01' } },
+    ]) {
+      await callTool(store, 'search', filter, OWNER)
+    }
     await callTool(store, 'note_neighborhood', { note: 'Kore' }, OWNER)
     await store.byTitle('Kore')
     await callTool(store, 'move_note', { from: 'Projects/Kore.md', to: 'Archive/Kore.md' }, OWNER)

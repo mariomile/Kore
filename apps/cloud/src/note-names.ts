@@ -1,6 +1,7 @@
 import { noteBasenameKey, wikiNoteReference } from '@kore/core/graph/note-reference'
 import { foldGraphPath } from '@kore/core/graph/paths'
 import { parseNote } from '@kore/core/markdown/extract'
+import { type ParsedFrontmatter, parseFrontmatter } from '@kore/core/markdown/frontmatter'
 import { foldKey } from '@kore/core/markdown/keys'
 import { RANK_ALIAS, RANK_FILE_NAME, RANK_TITLE } from './link-names'
 import type { LinkedNote } from './linked-notes'
@@ -27,6 +28,16 @@ export function parseProperties(note: LinkedNote): Parsed {
   return parsed
 }
 
+const readBlocks = new WeakMap<LinkedNote, ParsedFrontmatter>()
+
+/** A linked note's frontmatter alone, parsed: lighter than {@link parseProperties}, for many notes. */
+export function readFrontmatter(note: LinkedNote): ParsedFrontmatter {
+  // The database cuts the block at a line's `\n`: a note from Windows keeps the `\r` before it.
+  const read = readBlocks.get(note) ?? parseFrontmatter(note.frontmatter.replace(/\r$/, ''))
+  readBlocks.set(note, read)
+  return read
+}
+
 function present(values: readonly (string | null)[]): string[] {
   return [...new Set(values.filter((value) => value !== null))]
 }
@@ -34,24 +45,27 @@ function present(values: readonly (string | null)[]): string[] {
 /** Targets {@link claimants} takes at once: D1 binds at most 100 values to a query. */
 export const MAX_TARGETS = 40
 
-/**
- * The notes each of `targets` may mean: the file at its path, else those its
- * name means as strongly as any other does (a title before an alias before a
- * file name), in the order of their paths. At most
- * {@link MAX_TARGETS} targets.
- */
-export async function claimants(
-  store: NoteStore,
-  targets: readonly LinkTarget[],
-): Promise<(target: LinkTarget) => readonly LinkedNote[]> {
+/** The notes that go by a name, and how strongly each does. */
+interface Claim {
+  readonly key: string
+  readonly rank: number
+  readonly note: LinkedNote
+}
+
+interface Claims {
+  /** By their folded paths. */
+  readonly files: ReadonlyMap<string, LinkedNote>
+  /** The strongest first (a title before an alias before a file name), then by path. */
+  readonly names: readonly Claim[]
+}
+
+async function claimsOn(store: NoteStore, targets: readonly LinkTarget[]): Promise<Claims> {
   const keys = present(targets.map(({ key }) => key))
   const [named, aliased] = await Promise.all([
     store.links.named(present(targets.map(({ path }) => path)), keys),
     store.links.withAlias(keys),
   ])
-  const files = new Map(named.map((note) => [foldGraphPath(note.path), note]))
-  const names = new Map<string, { rank: number; notes: LinkedNote[] }>()
-  const claims = [
+  const names = [
     ...named.flatMap((note) => [
       { key: foldKey(note.title), rank: RANK_TITLE, note },
       { key: noteBasenameKey(note.path), rank: RANK_FILE_NAME, note },
@@ -63,8 +77,33 @@ export async function claimants(
         note,
       })),
     ),
-  ].sort((left, right) => left.rank - right.rank || (left.note.path < right.note.path ? -1 : 1))
-  for (const { key, rank, note } of claims) {
+  ].toSorted((left, right) => left.rank - right.rank || (left.note.path < right.note.path ? -1 : 1))
+  return { files: new Map(named.map((note) => [foldGraphPath(note.path), note])), names }
+}
+
+/** Every note that goes by `target`: the file at its path, then by title, by alias and by file name. */
+export async function notesCalled(store: NoteStore, target: LinkTarget): Promise<LinkedNote[]> {
+  const { files, names } = await claimsOn(store, [target])
+  const file = target.path === null ? undefined : files.get(foldGraphPath(target.path))
+  const called = names.filter(({ key }) => key === target.key).map(({ note }) => note)
+  return [
+    ...new Map([...(file ? [file] : []), ...called].map((note) => [note.path, note])).values(),
+  ]
+}
+
+/**
+ * The notes each of `targets` may mean: the file at its path, else those its
+ * name means as strongly as any other does (a title before an alias before a
+ * file name), in the order of their paths. At most
+ * {@link MAX_TARGETS} targets.
+ */
+export async function claimants(
+  store: NoteStore,
+  targets: readonly LinkTarget[],
+): Promise<(target: LinkTarget) => readonly LinkedNote[]> {
+  const claims = await claimsOn(store, targets)
+  const names = new Map<string, { rank: number; notes: LinkedNote[] }>()
+  for (const { key, rank, note } of claims.names) {
     const strongest = names.get(key)
     if (strongest === undefined) {
       names.set(key, { rank, notes: [note] })
@@ -73,7 +112,7 @@ export async function claimants(
     }
   }
   return ({ path, key }) => {
-    const file = path === null ? undefined : files.get(foldGraphPath(path))
+    const file = path === null ? undefined : claims.files.get(foldGraphPath(path))
     if (file !== undefined) {
       return [file]
     }

@@ -3,6 +3,7 @@ import { fakeD1 } from './d1-fake'
 import { NoteStore } from './store'
 import { HOLD_MS } from './cache'
 import { MASS_DELETION_REASON, MAX_PUSH_WRITES, MAX_UNPARSED_PUSH_WRITES, handleSync } from './sync'
+import { pathsFound } from './search-fixture'
 
 let store: NoteStore
 
@@ -80,7 +81,7 @@ describe('sync meta', () => {
     const response = await push([{ path: 'a.md', source: '# A\n', baseVersion: 0, meta }])
     expect(response.status).toBe(200)
     expect((await store.get('a.md'))?.title).toBe('From the app')
-    expect((await store.search('elsewhere', 5)).map((hit) => hit.path)).toEqual(['a.md'])
+    expect(await pathsFound(store, 'elsewhere')).toEqual(['a.md'])
     const unparsed = Array.from({ length: MAX_UNPARSED_PUSH_WRITES + 1 }, (_, n) => ({
       path: `n${n}.md`,
       source: `# ${n}\n`,

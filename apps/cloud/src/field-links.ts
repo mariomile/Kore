@@ -1,16 +1,17 @@
 import { isTemplatePath } from '@kore/core/graph/paths'
 import { frontmatterTagNames, membershipLineTags } from '@kore/core/markdown/extract'
-import { parseFrontmatter, splitFrontmatter } from '@kore/core/markdown/frontmatter'
+import { splitFrontmatter } from '@kore/core/markdown/frontmatter'
 import type { FieldLink, ReachedNote } from '@kore/core/tags/field-values'
 import {
   isOfType,
   requiredTarget,
+  tagsOfType,
   type TypeDefinitions,
   typeKey,
   typeOfOldTag,
 } from '@kore/core/tags/type-contract'
 import type { LinkedNote } from './linked-notes'
-import { claimants, linkTarget, MAX_TARGETS } from './note-names'
+import { claimants, linkTarget, MAX_TARGETS, readFrontmatter } from './note-names'
 import type { NoteStore } from './store'
 
 /** The notes a link field leads to, or may lead to, and what types they are. */
@@ -32,7 +33,7 @@ export async function withMembership(
   targets: readonly string[] = [],
 ): Promise<TypedNote[]> {
   const read = notes.map((note) => {
-    const tags = frontmatterTagNames(parseFrontmatter(note.frontmatter).data)
+    const tags = frontmatterTagNames(readFrontmatter(note).data)
     const declared = new Set(tags.map(typeKey))
     const isUnsure = note.tags
       .split(' ')
@@ -102,12 +103,7 @@ export async function candidatesFor(
   query: string,
   limit: number,
 ): Promise<LinkedNote[]> {
-  const accepted =
-    target === null
-      ? null
-      : [...new Set([typeKey(target), ...types.keys()])].filter((key) =>
-          isOfType(types, key, target),
-        )
+  const accepted = target === null ? null : tagsOfType(types, target)
   const meant = linkTarget(query)
   // The index matches a tag's words, so a few more are read than are asked for.
   const [named, worded] = await Promise.all([

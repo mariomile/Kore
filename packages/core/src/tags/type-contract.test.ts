@@ -3,6 +3,7 @@ import type { TagProperty } from './tag-type'
 import {
   fieldsOf,
   isOfType,
+  tagsOfType,
   leadingTypes,
   newBodyProblem,
   readTypeDefinition,
@@ -75,6 +76,19 @@ describe('type definitions', () => {
     expect(isOfType(types, 'Soup', 'recipe')).toBe(true)
     expect(isOfType(types, 'recipe/quick', 'Recipe')).toBe(true)
     expect(isOfType(types, 'recipe', 'soup')).toBe(false)
+  })
+
+  it('knows what the tag of every note of a type holds', () => {
+    const tags = ['soup', 'Recipe', 'recipe/quick', 'type/dish', 'type/old/food', 'place', 'type/x']
+    for (const target of types.keys()) {
+      const parts = tagsOfType(types, target)
+      const members = tags.filter((name) => isOfType(types, name, target))
+      for (const tag of members) {
+        const isHeld = parts.some((part) => `/${tag.toLowerCase()}/`.includes(`/${part}/`))
+        expect(isHeld, `${tag} is a ${target}`).toBe(true)
+      }
+    }
+    expect(tagsOfType(types, 'recipe')).toEqual(['recipe', 'soup', 'dish', 'food'])
   })
 
   it('tells two types from one that builds on the other', () => {

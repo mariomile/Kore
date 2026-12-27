@@ -40,6 +40,7 @@
     "./tasks/task-tools": "./src/tasks/task-tools.ts",
     "./tasks/task-vault": "./src/tasks/task-vault.ts",
     "./tags/tag-type": "./src/tags/tag-type.ts",
+    "./tags/property-test": "./src/tags/property-test.ts",
     "./tags/type-contract": "./src/tags/type-contract.ts",
     "./tags/field-values": "./src/tags/field-values.ts",
     "./tags/type-folder": "./src/tags/type-folder.ts",

@@ -14,9 +14,9 @@ export function hasWords(text: string): boolean {
   return /[\p{L}\p{N}]/u.test(text)
 }
 
-/** `text` as an FTS5 phrase: its words in that order. */
+/** `text` as an FTS5 phrase: its words in that order. FTS5 reads no further than a NUL. */
 export function phraseOf(text: string): string {
-  return `"${text.replaceAll('"', '""')}"`
+  return `"${text.replaceAll('\0', ' ').replaceAll('"', '""')}"`
 }
 
 /** The longest stretch of ASCII in `text`, which SQLite can compare whatever its accents. */

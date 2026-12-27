@@ -58,3 +58,8 @@ const LEADING_EMOJI_RE = new RegExp(String.raw`^(?:${PICTOGRAPH}|${FLAG}|${KEYCA
 export function foldTag(value: string): string {
   return value.toLowerCase()
 }
+
+/** Whether a note tagged `tag` has the tag `wanted`, both folded: `#work/kore` has `#work`. */
+export function tagCovers(wanted: string, tag: string): boolean {
+  return tag === wanted || tag.startsWith(`${wanted}/`)
+}

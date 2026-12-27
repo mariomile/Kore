@@ -100,3 +100,39 @@ export function sectionOf(source: string, name: string): NoteSection | null {
 export function propertiesOf(source: string): string {
   return splitFrontmatter(source).raw?.trim() ?? ''
 }
+
+/**
+ * The name of the section of `source` that `passage`, a few of its words in a
+ * row, is from: of the lines with a word that has `mark` before it, the one
+ * with most of the others. Null when that is over the first heading, or no
+ * line has one.
+ */
+export function sectionHolding(source: string, passage: string, mark: string): string | null {
+  const words = [...new Set(passage.match(/[\p{L}\p{N}_]+/gu) ?? [])]
+  const marked = new Set(
+    passage
+      .split(mark)
+      .slice(1)
+      .flatMap((rest) => /^[\p{L}\p{N}_]+/u.exec(rest)?.[0] ?? []),
+  )
+  if (marked.size === 0) {
+    return null
+  }
+  const { bodyOffset } = splitFrontmatter(source)
+  const first = source.slice(0, bodyOffset).split('\n').length - 1
+  const pattern = new RegExp(
+    String.raw`(?<![\p{L}\p{N}_])(?:${words.join('|')})(?![\p{L}\p{N}_])`,
+    'gu',
+  )
+  const lines = source.split('\n')
+  let best = { count: 0, line: 0 }
+  for (const [index, line] of lines.entries()) {
+    const held = new Set(index < first ? [] : line.match(pattern))
+    if (held.size > best.count && [...held].some((word) => marked.has(word))) {
+      best = { count: held.size, line: index + 1 }
+    }
+  }
+  // An underline makes a heading of the line before it.
+  const read = best.count === 0 ? '' : lines.slice(0, best.line + 1).join('\n')
+  return scanHeadings(read).findLast(({ line }) => line <= best.line)?.text ?? null
+}

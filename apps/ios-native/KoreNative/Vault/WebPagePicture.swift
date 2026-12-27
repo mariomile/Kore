@@ -17,6 +17,11 @@ enum WebSandbox {
 /// on screen.
 @MainActor
 final class WebPagePicture: NSObject, WKNavigationDelegate {
+    // [DEBUG-share]
+    static var steps: [String] = [], began = Date()
+    static func step(_ name: String) { steps.append("\(name) \(String(format: "%.1f", Date().timeIntervalSince(began)))") }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { Self.step("provisional") }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { Self.step("commit") }
     private static let card = CGSize(width: 960, height: 600)
     /// A page waits for WebKit to start, which a busy machine does slowly: it
     /// was seen to take over half a minute. A card can do without its picture;
@@ -39,6 +44,7 @@ final class WebPagePicture: NSObject, WKNavigationDelegate {
         let before = last
         let turn = Task { () async throws -> Data in
             _ = await before?.result
+            Self.step("turn whole=\(isWhole)")
             try Task.checkCancellation()
             return try await WebPagePicture().draw(html, in: size, isWhole: isWhole)
         }
@@ -48,6 +54,7 @@ final class WebPagePicture: NSObject, WKNavigationDelegate {
 
     private func draw(_ html: String, in size: CGSize, isWhole: Bool) async throws -> Data {
         guard let rules = await WebSandbox.blockEveryLoad() else { throw Failure.noSandbox }
+        Self.step("rules")
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
@@ -62,11 +69,16 @@ final class WebPagePicture: NSObject, WKNavigationDelegate {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             loaded = continuation
             web.loadHTMLString(html, baseURL: nil)
+            Self.step("asked")
         }
+        Self.step("loaded")
         let part = WKPDFConfiguration()
         let whole = isWhole ? try await web.evaluateJavaScript(Self.whole) as? [Double] : nil
         part.rect = CGRect(origin: .zero, size: whole.map { CGSize(width: max(1, $0[0]), height: max(1, $0[1])) } ?? size)
-        return try await web.pdf(configuration: part)
+        Self.step("measured")
+        let made = try await web.pdf(configuration: part)
+        Self.step("drawn")
+        return made
     }
 
     /// How wide and how long the page is: past its window, or shorter than

@@ -15,7 +15,7 @@ extension EditorSession {
     func togglePage(at location: Int? = nil) {
         guard let view = textView, let storage = view.textStorage, view.isEditable else { return }
         let text = storage.string as NSString
-        switch PageBlocks.turned(blocksForPage(at: location), at: location ?? view.selectedRange().location, hidden: styler.hiddenSections(in: text),
+        switch PageBlocks.turned(location.map(blocks(at:)) ?? selectedBlocks(), at: location ?? view.selectedRange().location, hidden: styler.hiddenSections(in: text),
                                  title: styler.noteTitle(in: text), in: text) {
         case .refused(let why):
             MainActor.assumeIsolated { MacSession.current?.notify(why, failed: true) }
@@ -29,12 +29,6 @@ extension EditorSession {
             guard replace(edit.range, with: edit.replacement) else { return }
             placeCaret(caret)
         }
-    }
-
-    /// The selected blocks, when a page of the block at `location` takes them all.
-    func blocksForPage(at location: Int?) -> [NSRange] {
-        let blocks = selectedBlocks()
-        return location.map { at in blocks.contains { NSLocationInRange(at, $0) } } == false ? [] : blocks
     }
 
     /// `edits` are about to change the open page's own line: the note shows

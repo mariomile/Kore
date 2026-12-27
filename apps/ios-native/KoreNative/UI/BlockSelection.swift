@@ -396,8 +396,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     /// What the block starting at `start` is; nil for a table or another card.
     private func kind(at start: Int, in text: NSString) -> BlockKind? {
-        let kind = BlockKind.of(text.substring(with: text.lineRange(for: NSRange(location: start, length: 0))))
-        return kind == .callout || kind == .code || editor?.wholeBlock(at: start) == nil ? kind : nil
+        BlockOps.kind(at: start, in: text, fences: editor?.fences ?? [])
     }
 
     /// The text gives the rings their room on the right while blocks are
@@ -669,22 +668,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func setKind(_ kind: BlockKind) {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString
-        let blocks = starts.map { editor.blockRange(at: $0) }
-        let edits: [BlockOps.Edit]
-        switch kind {
-        case .callout: edits = BlockOps.callouts(from: blocks, in: text)
-        case .code: edits = BlockOps.fenced(from: blocks, in: text)
-        case .numbered: edits = BlockOps.numbered(blocks, in: text)
-        default:
-            edits = starts.compactMap { start -> BlockOps.Edit? in
-                switch self.kind(at: start, in: text) {
-                case nil: nil
-                // Code opens back into its lines as they are, so only as text.
-                case .code: kind == .text ? editor.wholeBlock(at: start).map { BlockOps.unfenced($0, in: text) } : nil
-                default: BlockOps.turned(NSRange(location: start, length: 0), into: kind.prefix ?? "", keepIndent: kind == .text || kind.isItem, in: text)
-                }
-            }
-        }
+        let edits = BlockOps.turned(editor.blockRanges(at: starts), into: kind, in: text, fences: editor.fences)
         switch kind {
         case .callout, .code:
             if edits.isEmpty, state(in: view).kind != kind {

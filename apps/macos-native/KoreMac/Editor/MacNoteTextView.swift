@@ -2107,10 +2107,10 @@ final class MacNoteTextView: NSTextView {
         if let start = taskBox(at: point), let states = taskMenu(lineStart: start) { return states }
         // One on a saved post has the post's verbs, the post selected.
         postWords?.finish()
-        if isEditable, let post = post(at: point), let verbs = session?.blockMenu(at: post.range.location)?.menu {
+        if isEditable, let post = post(at: point) {
             placeGrip(at: point)
             selectPost(at: post.range.location)
-            return verbs
+            if let verbs = session?.blockMenu(at: post.range.location)?.menu { return verbs }
         }
         if let looks = linkLookMenu(at: point) { return looks }
         let menu = super.menu(for: event) ?? NSMenu()

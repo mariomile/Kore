@@ -72,11 +72,11 @@ final class BlockSelectTests: XCTestCase {
         assertText(of: view, trip, "one undo step")
     }
 
-    /// The handle's Page takes every selected block when its own is one of them.
-    func testTheHandlesPageTakesTheSelectedBlocks() throws {
-        for (grip, blocks) in [("Two", 2), ("Four", 0)] {
+    /// The handle's verbs take every selected block when its own is one of them.
+    func testTheHandlesVerbsTakeTheSelectedBlocks() throws {
+        for (grip, blocks) in [("Two", 2), ("Four", 1)] {
             let (session, _) = try editor(selecting: "Two\n\nThree\n")
-            XCTAssertEqual(session.blocksForPage(at: (note as NSString).range(of: grip).location).count, blocks, grip)
+            XCTAssertEqual(session.blocks(at: (note as NSString).range(of: grip).location).count, blocks, grip)
             editors?.close()
         }
     }

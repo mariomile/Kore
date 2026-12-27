@@ -112,21 +112,20 @@ extension EditorSession {
         view.setSelectedRange(kept)
     }
 
+    /// Where the selected blocks go past the block above or below; nil with none there.
+    func placeForSelected(up: Bool, in text: NSString) -> Int? {
+        guard let sel = textView?.selectedRange() else { return nil }
+        return BlockReach.closest(to: up ? sel.location : NSMaxRange(sel), up: up, in: text) { styler.gripBlock(at: $0, in: text) }
+            .map { up ? text.lineRange(for: NSRange(location: $0.location, length: 0)).location : NSMaxRange($0) }
+    }
+
     /// ⌥⇧↑↓ on selected blocks: they move together past the block above or
     /// below, one undo step, and stay selected.
-    func moveSelectedBlocks(up: Bool) -> Bool {
+    @discardableResult func moveSelectedBlocks(up: Bool) -> Bool {
         guard let view = textView else { return false }
         let text = view.string as NSString
         let sel = view.selectedRange()
-        let target: Int
-        if up {
-            guard let above = BlockReach.closest(to: sel.location, up: true, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return false }
-            target = text.lineRange(for: NSRange(location: above.location, length: 0)).location
-        } else {
-            guard let below = BlockReach.closest(to: NSMaxRange(sel), up: false, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return false }
-            target = NSMaxRange(below)
-        }
-        guard let move = BlockOps.relocate([sel], to: target, in: text), let landed = move.starts.first,
+        guard let target = placeForSelected(up: up, in: text), let move = BlockOps.relocate([sel], to: target, in: text), let landed = move.starts.first,
               editStaysInZoom(move.edit.range) else { return false }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }

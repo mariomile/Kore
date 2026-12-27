@@ -79,6 +79,7 @@ struct Bench {
         // `-KoreBenchFocus YES`: only the key actions and the media note
         // (backlinks), for ci/ab-compare.mjs's runs of two builds side by side.
         // `-KoreBenchFocus store`: only the saves, the searches and a sync.
+        // `-KoreBenchFocus search`: only ⌘K, on a still vault and while a sync is read.
         // `-KoreBenchFocus open`: only notes and tabs opening, typing and scrolling, on more notes.
         // `-KoreBenchFocus hub`: only the note 150 others link to (with
         // `-KoreBenchProfile YES`, where its time goes too).
@@ -88,6 +89,7 @@ struct Bench {
         let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
         switch focus {
         case "store": return await storeWork(profiled: true)
+        case "search": return await searches()
         case "ink": return await ink()
         case "map": return await map()
         case "hub": return await hub(profiled: UserDefaults.standard.bool(forKey: "KoreBenchProfile"))
@@ -412,7 +414,7 @@ struct Bench {
         if profiled { await profileSave(note, label: "save, Tasks beside") }
         session.closeActiveTab(); await settle()
 
-        let store = store, vault = store.vault
+        let store = store
         for _ in 0..<5 {
             // The answer alone, to tell its cost from the panel's.
             let start = CACurrentMediaTime()
@@ -421,25 +423,69 @@ struct Bench {
             await quickSearch("searchQuiet")
         }
         for round in 0..<6 {
-            let line = "\nSynced.\n"
-            await Task.detached(priority: .userInitiated) {
-                for path in synced {
-                    guard let text = try? vault.read(path) else { continue }
-                    let next = round.isMultiple(of: 2) ? text + line : text.hasSuffix(line) ? String(text.dropLast(line.count)) : text
-                    try? next.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
-                }
-            }.value
-            let sync = Task { await store.notesChangedOnDisk(synced, removed: []) }
-            // The sync tells the index first; the search is asked behind it.
-            try? await Task.sleep(for: .milliseconds(20))
+            let reading = await sync(synced, round: round)
             if round < 3 {
                 await quickSearch("searchInSync")
             } else {
                 record("syncBlock", await longestBlock(for: 3))
             }
-            await sync.value
+            await reading.value
             await settle()
         }
+    }
+
+    /// Writes a line into `notes` (or takes it out again on the odd rounds)
+    /// and has the app read them as a sync does. Back once the index knows.
+    private func sync(_ notes: [String], round: Int) async -> Task<Void, Never> {
+        let store = store, vault = store.vault, line = "\nSynced.\n"
+        await Task.detached(priority: .userInitiated) {
+            for path in notes {
+                guard let text = try? vault.read(path) else { continue }
+                let next = round.isMultiple(of: 2) ? text + line : text.hasSuffix(line) ? String(text.dropLast(line.count)) : text
+                try? next.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+            }
+        }.value
+        let reading = Task { await store.notesChangedOnDisk(notes, removed: []) }
+        // The sync tells the index first; the search is asked behind it.
+        try? await Task.sleep(for: .milliseconds(20))
+        return reading
+    }
+
+    /// ⌘K's first answer on a still vault and while 200 synced notes are read:
+    /// the search alone, then with its panel, so a slow one shows which is.
+    private mutating func searches() async {
+        let store = store
+        let synced = Self.markdown(in: store.vault.root).filter { !$0.path.hasPrefix("Media/") }.sorted { $0.size > $1.size }.dropFirst(50).prefix(200).map(\.path)
+        _ = await store.vault.index?.settled()
+        await settle()
+        for _ in 0..<8 {
+            record("lookupQuiet", await firstAnswer())
+            await quickSearch("searchQuiet")
+        }
+        for round in 0..<16 {
+            let reading = await sync(synced, round: round)
+            if round.isMultiple(of: 2) { record("lookupInSync", await firstAnswer()) } else { await quickSearch("searchInSync") }
+            await reading.value
+            await settle()
+        }
+        // Where the main thread is meanwhile.
+        for round in 0..<2 {
+            let sampler = Self.startSample(seconds: 2)
+            try? await Task.sleep(for: .milliseconds(500))
+            let reading = await sync(synced, round: round)
+            await quickSearch("sampledSearchInSync")
+            await reading.value
+            Self.printMain(await Self.finish(sampler), label: "search in a sync", minimum: 8)
+            await settle()
+        }
+    }
+
+    /// Milliseconds to the first answer of the search alone, without the panel.
+    private func firstAnswer() async -> Double {
+        let start = CACurrentMediaTime()
+        var first: Double?
+        await store.lookup("design") { _ in first = first ?? CACurrentMediaTime() - start }
+        return (first ?? 0) * 1000
     }
 
     /// The whole vault's map under the fingers: each step's time to the drawn

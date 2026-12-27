@@ -33,7 +33,7 @@ final class AnimationUITests: KoreFlowTestCase {
     func testSidebar() {
         let app = start()
         let folders = element(app, "shelf.Folders")
-        assertSmooth("Sidebar closes", back: { menu(app, "Toggle Sidebar") }) { menu(app, "Toggle Sidebar") }
+        assertSmooth("Sidebar closes", back: { self.menu(app, "Toggle Sidebar") }) { menu(app, "Toggle Sidebar") }
         XCTAssertFalse(folders.isHittable, "the sidebar is closed")
         assertSmooth("Sidebar opens") { menu(app, "Toggle Sidebar") }
         assertToggles("Sidebar section", folders, shows: element(app, "sidebar.folder.Inbox"), startsOpen: true)
@@ -45,9 +45,9 @@ final class AnimationUITests: KoreFlowTestCase {
         let app = start()
         quickOpen(app, "Project Atlas")
         sleep(2)
-        assertSmooth("Tab opens", back: { menu(app, "Close Tab") }) { menu(app, "New Tab") }
-        assertSmooth("Tab changes", back: { menu(app, "Show Next Tab") }) { menu(app, "Show Previous Tab") }
-        assertSmooth("Tab closes, Reopen shows", back: { menu(app, "Reopen Closed Tab") }) { menu(app, "Close Tab") }
+        assertSmooth("Tab opens", back: { self.menu(app, "Close Tab") }) { menu(app, "New Tab") }
+        assertSmooth("Tab changes", back: { self.menu(app, "Show Next Tab") }) { menu(app, "Show Previous Tab") }
+        assertSmooth("Tab closes, Reopen shows", back: { self.menu(app, "Reopen Closed Tab") }) { menu(app, "Close Tab") }
     }
 
     func testQuickOpen() {
@@ -81,7 +81,7 @@ final class AnimationUITests: KoreFlowTestCase {
             assertSmooth("Month opens", back: { app.typeKey(.escape, modifierFlags: []) }) { month.click() }
             assertSmooth("Month closes") { app.typeKey(.escape, modifierFlags: []) }
         }
-        assertSmooth("Versions open", back: { menu(app, "Close Version History") }) { menu(app, "Version History") }
+        assertSmooth("Versions open", back: { self.menu(app, "Close Version History") }) { menu(app, "Version History") }
         assertSmooth("Versions close") { menu(app, "Close Version History") }
     }
 

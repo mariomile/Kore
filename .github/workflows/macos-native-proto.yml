@@ -10,7 +10,7 @@
 # branch asks for a run by hand:
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/macos-native-proto.yml/dispatches \
-#     -f ref=<branch> [-f 'inputs[flows]=PickerFlowUITests'] [-f 'inputs[full]=true']
+#     -f ref=<branch> [-f 'inputs[flows]=PickerFlowUITests'] [-f 'inputs[again]=true'] [-f 'inputs[full]=true']
 #
 # A flow's notes go in apps/macos-native/ci/seed-flows.py, never in here.
 name: macOS native prototype build
@@ -42,6 +42,10 @@ on:
         default: false
       shots:
         description: Also take the page screenshots and the motion demo
+        type: boolean
+        default: false
+      again:
+        description: Only the smoke flows and the ones asked for, for a branch's own check
         type: boolean
         default: false
 
@@ -116,12 +120,14 @@ jobs:
         env:
           FULL: ${{ inputs.full || contains(github.event.head_commit.message, '[dmg]') }}
           ASK: ${{ inputs.flows }}
+          AGAIN: ${{ inputs.again }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
           node --test scripts/native-ci-plan.test.mjs
           since=$(scripts/native-ci-since.sh macos-native-proto.yml)
+          [ "$AGAIN" != true ] || since=$(git rev-parse HEAD)
           # What the Mac app is built from: its folder and the iPhone app's files its project names.
           shared=$(sed -n 's|^ *- path: \.\./ios-native/|apps/ios-native/|p' apps/macos-native/project.yml)
           node scripts/native-ci-plan.mjs --name flows --app "apps/macos-native $shared" \

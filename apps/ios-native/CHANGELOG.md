@@ -30,6 +30,8 @@ words for the person using the app: what they can now do, what works better.
 - A note made from a type's board, calendar or folder opens ready for its title.
 - Keep typing while another device moves the note: your words follow it to its new place.
 - What another app writes in the same instant Kore saves or syncs a note stays.
+- Tap at the start of a title and type: the words go in the title.
+- Kore no longer stops for a moment when an agent writes in a long note.
 - A date written after midnight is today's, not yesterday's.
 - Typing or pasting over a selected block replaces that block alone.
 - The rows of a table stay where they are while you edit one of them.

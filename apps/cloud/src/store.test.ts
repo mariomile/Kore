@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
 import { BLOB_BYTES_ROLLBACK } from './schema'
 import { NoteStore, ftsQuery } from './store'
-import { pathsFound } from './search-stub'
+import { pathsFound } from './search-fixture'
 
 let store: NoteStore
 

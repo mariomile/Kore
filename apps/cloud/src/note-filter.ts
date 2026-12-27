@@ -1,102 +1,47 @@
-import { parseFrontmatter } from '@kore/core/markdown/frontmatter'
-import { foldKey } from '@kore/core/markdown/keys'
-import { relationTarget } from '@kore/core/tags/tag-type'
-import { isOfType, type TypeDefinitions } from '@kore/core/tags/type-contract'
+import { meets } from '@kore/core/tags/property-test'
+import { isOfType, type TypeDefinitions, typeKey } from '@kore/core/tags/type-contract'
 import { withMembership } from './field-links'
-import { type FoundNote, frontmatterPhrase } from './note-finder'
+import type { FoundNote, SearchRequest } from './note-finder'
+import { readFrontmatter } from './note-names'
 import type { NoteStore } from './store'
 
-/** What only the frontmatter tells of a note: its type and the values it holds. */
+/** What the words of a note only hint at: the tags, the type and the values it has. */
 
-export type Scalar = string | number | boolean
-
-/** What a property must hold: one of some values, or one between two. */
-export type PropertyTest =
-  | { readonly kind: 'any'; readonly values: readonly Scalar[] }
-  | { readonly kind: 'range'; readonly from: Scalar | null; readonly to: Scalar | null }
-
-export interface NoteFilter {
-  readonly types: readonly string[]
-  readonly properties: ReadonlyMap<string, PropertyTest>
+/** Whether `request` asks for something only the notes themselves tell. */
+export function asksOfNotes({ types, tags, properties }: SearchRequest): boolean {
+  return [types, tags.flat(), properties].some((asked) => asked.length > 0)
 }
 
-/** A value to compare: the last name of a link's path, for a link may be written with or without it. */
-function comparable(value: unknown): string {
-  const text = String(value)
-  const target = relationTarget(text)
-  return foldKey(target === null ? text : target.replace(/^.*\//, '').replace(/\.md$/i, ''))
+/** Whether one of `tags`, separated by spaces, is one of `wanted` or under it. */
+function hasTag(tags: string, wanted: readonly string[]): boolean {
+  const keys = wanted.map(typeKey)
+  return tags
+    .split(' ')
+    .map(typeKey)
+    .some((tag) => keys.some((key) => tag === key || tag.startsWith(`${key}/`)))
 }
 
-/** Whether `value` is past `bound` (1), short of it (-1), or as far as `bound` goes (0); null when they don't compare. */
-function compare(value: unknown, bound: Scalar): number | null {
-  if (typeof bound === 'number') {
-    const number = typeof value === 'number' ? value : Number.parseFloat(String(value))
-    return Number.isNaN(number) ? null : Math.sign(number - bound)
-  }
-  // A day stands for all of its hours.
-  const end = String(bound)
-  const start = String(value).slice(0, end.length)
-  return start === end ? 0 : start < end ? -1 : 1
-}
-
-function passes(held: unknown, test: PropertyTest): boolean {
-  const items: readonly unknown[] = Array.isArray(held) ? held : [held]
-  const present = items.filter((item) => item !== null && item !== undefined && item !== '')
-  if (test.kind === 'any') {
-    const wanted = new Set(test.values.map(comparable))
-    return present.some((item) => wanted.has(comparable(item)))
-  }
-  const { from, to } = test
-  return present.some(
-    (item) =>
-      (from === null || (compare(item, from) ?? -1) >= 0) &&
-      (to === null || (compare(item, to) ?? 1) <= 0),
-  )
-}
-
-/** Whether `frontmatter` holds what every one of `tests` asks for. */
-export function holds(
-  frontmatter: Readonly<Record<string, unknown>>,
-  tests: ReadonlyMap<string, PropertyTest>,
-): boolean {
-  const held = new Map(Object.entries(frontmatter).map(([key, value]) => [foldKey(key), value]))
-  return [...tests].every(([key, test]) => passes(held.get(foldKey(key)), test))
-}
-
-/** The words the frontmatter of any note that passes `tests` has, for the database to go by. */
-export function frontmatterWords(tests: ReadonlyMap<string, PropertyTest>): string[] {
-  return [...tests].flatMap(([key, test]) => {
-    // A number or a date has more than one spelling; a text has its words.
-    const texts = test.kind === 'any' ? test.values : []
-    const phrases = texts.map((value) =>
-      typeof value === 'string' ? frontmatterPhrase(comparable(value)) : null,
-    )
-    const isTold = phrases.length > 0 && !phrases.includes(null)
-    return [frontmatterPhrase(key), isTold ? `(${phrases.join(' OR ')})` : null].filter(
-      (phrase) => phrase !== null,
-    )
-  })
-}
-
-/** Those of `notes` that `filter` lets through, in their order. */
-export async function filtered(
+/** Those of `notes` with the tags, the type and the properties `request` asks for. */
+export async function asked(
   store: NoteStore,
   types: TypeDefinitions,
   notes: readonly FoundNote[],
-  filter: NoteFilter,
+  request: SearchRequest,
 ): Promise<ReadonlySet<FoundNote>> {
+  const groups = request.tags.filter((tags) => tags.length > 0)
   const held = notes.filter(
-    ({ frontmatter }) =>
-      filter.properties.size === 0 || holds(parseFrontmatter(frontmatter).data, filter.properties),
+    (note) =>
+      groups.every((tags) => hasTag(note.tags, tags)) &&
+      (request.properties.length === 0 || meets(readFrontmatter(note).written, request.properties)),
   )
-  if (filter.types.length === 0) {
+  if (request.types.length === 0) {
     return new Set(held)
   }
   // A note is of a type its tags say it is; one it only mentions says nothing.
-  const typed = await withMembership(store, types, held, filter.types)
+  const typed = await withMembership(store, types, held, request.types)
   return new Set(
     held.filter((_, index) =>
-      typed[index]?.tags.some((tag) => filter.types.some((type) => isOfType(types, tag, type))),
+      typed[index]?.tags.some((tag) => request.types.some((type) => isOfType(types, tag, type))),
     ),
   )
 }

@@ -76,11 +76,15 @@ describe('note pages', () => {
   })
 
   it('names the section where the words come together, by its nearest heading', () => {
-    expect(sectionHolding(NOTE, ['One', 'hour'])).toBe('Bake')
-    expect(sectionHolding(NOTE, ['it', 'Try', 'rye'])).toBe('Notes')
-    expect(sectionHolding(NOTE, ['Flour'])).toBe('Bread')
-    expect(sectionHolding(NOTE, ['active', 'nowhere'])).toBeNull()
-    expect(sectionHolding('Words first.\n\n# Later\n', ['Words'])).toBeNull()
+    expect(sectionHolding(NOTE, '…One hour')).toBe('Bake')
+    expect(sectionHolding(NOTE, 'it. Try rye…')).toBe('Notes')
+    expect(sectionHolding(NOTE, 'Flour')).toBe('Bread')
+    expect(sectionHolding(NOTE, 'active nowhere')).toBeNull()
+    expect(sectionHolding(NOTE, '…')).toBeNull()
+    expect(sectionHolding('Words first.\n\n# Later\n', 'Words')).toBeNull()
+    // `start` holds `art`, and is another word.
+    const source = '# A\n\n## Intro\n\nWe start here\n\n## Painting\n\nModern art\n'
+    expect(sectionHolding(source, 'art')).toBe('Painting')
   })
 
   it('lists thousands of headings as fast as it reads them', () => {

@@ -1,9 +1,10 @@
+import type { PropertyTest } from '@kore/core/tags/property-test'
 import { isCalendarDate } from '@kore/utils'
 import { z } from 'zod'
+import type { TypeDefinitions } from '@kore/core/tags/type-contract'
 import { isNoteFolder } from './note'
-import type { PropertyTest } from './note-filter'
-import type { DayRange } from './note-finder'
-import { searchNotes, type SearchRequest } from './note-search'
+import type { DayRange, SearchRequest } from './note-finder'
+import { searchNotes } from './note-search'
 import { READS, type Tool } from './tool'
 import { ToolError } from './tool-error'
 import { requireType } from './vault-types'
@@ -20,7 +21,9 @@ const day = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine(isCalendarDate, 'is no day of the calendar')
-const days = z.strictObject({ from: day.nullish(), to: day.nullish() })
+const days = z
+  .strictObject({ from: day.nullish(), to: day.nullish() })
+  .refine(({ from, to }) => !from || !to || from <= to, '`from` is after `to`')
 const names = z.array(z.string().trim().min(1)).max(MAX_NAMES)
 const scalar = z.union([z.string(), z.number(), z.boolean()])
 
@@ -55,14 +58,19 @@ const searchArgs = z.strictObject({
     .nullish(),
   updated: days.nullish(),
   daily: z.union([z.boolean(), days]).nullish(),
-  limit: z.int().min(1).nullish(),
+  limit: z.int().min(1).max(MAX_RESULTS).nullish(),
   cursor: z.string().nullish(),
 })
 
-const ANY_DAY: DayRange = { from: null, to: null }
-
 function range(value: z.infer<typeof days> | null | undefined): DayRange {
   return { from: value?.from ?? null, to: value?.to ?? null }
+}
+
+function dailyOf(value: z.infer<typeof searchArgs>['daily']): SearchRequest['daily'] {
+  if (typeof value === 'object') {
+    return value === null ? 'any' : range(value)
+  }
+  return value === undefined ? 'any' : value ? range(null) : 'none'
 }
 
 type PropertyArg = NonNullable<z.infer<typeof searchArgs>['properties']>[string]
@@ -94,7 +102,7 @@ export const SEARCH_TOOL: Tool = {
       in: listSchema('Only in these folders'),
       not_in: listSchema('Not in these folders, such as raw sources'),
       types: listSchema('Only notes of any of these types (list_types)'),
-      tags: listSchema('Only notes with all these tags'),
+      tags: listSchema('Only notes with all these tags, or tags under them'),
       any_tag: listSchema('Only notes with any of these tags'),
       properties: {
         type: 'object',
@@ -118,7 +126,11 @@ export const SEARCH_TOOL: Tool = {
         maximum: MAX_RESULTS,
         description: `Default ${DEFAULT_RESULTS}`,
       },
-      cursor: { type: 'string', description: '`nextCursor` of the page before' },
+      cursor: {
+        type: 'string',
+        description:
+          '`nextCursor` of the page before; a page may hold few notes and still have one',
+      },
     },
   },
   annotations: READS,
@@ -127,24 +139,27 @@ export const SEARCH_TOOL: Tool = {
     if (!success) {
       throw new ToolError(`The search is not valid:\n${z.prettifyError(error)}`)
     }
-    const types = await store.tags.types()
-    const { daily } = data
+    const typeNames = data.types ?? []
+    const types: TypeDefinitions = typeNames.length === 0 ? new Map() : await store.tags.types()
     const request: SearchRequest = {
       query: data.query?.trim() ?? '',
-      types: (data.types ?? []).map((name) => requireType(types, name).key),
-      properties: new Map(
-        Object.entries(data.properties ?? {}).map(([key, value]) => [key, propertyTest(value)]),
-      ),
-      scope: {
-        in: data.in ?? [],
-        notIn: data.not_in ?? [],
-        tags: [...(data.tags ?? []).map((tag) => [tag]), data.any_tag ?? []],
-        daily: typeof daily === 'object' ? (daily === null ? null : true) : (daily ?? null),
-        days: typeof daily === 'object' ? range(daily) : ANY_DAY,
-        updated: range(data.updated),
-      },
+      in: data.in ?? [],
+      notIn: data.not_in ?? [],
+      types: typeNames.map((name) => requireType(types, name).key),
+      tags: [...(data.tags ?? []).map((tag) => [tag]), data.any_tag ?? []],
+      properties: Object.entries(data.properties ?? {}).map(([key, value]) => ({
+        key,
+        test: propertyTest(value),
+      })),
+      daily: dailyOf(data.daily),
+      updated: range(data.updated),
     }
-    const limit = Math.min(data.limit ?? DEFAULT_RESULTS, MAX_RESULTS)
-    return await searchNotes(store, types, request, limit, data.cursor ?? null)
+    return await searchNotes(
+      store,
+      types,
+      request,
+      data.limit ?? DEFAULT_RESULTS,
+      data.cursor ?? null,
+    )
   },
 }

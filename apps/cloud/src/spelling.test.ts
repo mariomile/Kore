@@ -7,7 +7,7 @@ import { resolveNote } from './note-writes'
 import { retireCopies } from './spelling'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
-import { pathsFound } from './search-stub'
+import { pathsFound } from './search-fixture'
 
 /** One file on a Mac: the note as Kore Cloud keeps it, and its second spelling. */
 const NOTE = 'Books/Longevit\u{E0}.md'

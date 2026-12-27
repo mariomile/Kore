@@ -1,21 +1,14 @@
-import { isTemplatePath } from '@kore/core/graph/paths'
+import { noteBasenameKey } from '@kore/core/graph/note-reference'
+import { foldGraphPath } from '@kore/core/graph/paths'
+import { foldKey } from '@kore/core/markdown/keys'
 import { sectionHolding } from '@kore/core/markdown/note-page'
-import { isOfType, type TypeDefinitions } from '@kore/core/tags/type-contract'
-import { hex } from './hex'
-import { filtered, frontmatterWords, type NoteFilter } from './note-filter'
-import { type FoundNote, MARK_END, MARK_START, type NoteOrder, type NoteScope } from './note-finder'
-import { claimants, linkTarget } from './note-names'
-import { allWords, someWords, searchWords } from './search-words'
-import { digest } from './secrets'
+import type { TypeDefinitions } from '@kore/core/tags/type-contract'
+import { asked, asksOfNotes } from './note-filter'
+import { type FoundNote, MARK, type NoteOrder, type SearchRequest } from './note-finder'
+import { claimants, type LinkTarget, linkTarget } from './note-names'
+import { type Position, questionOf, readCursor, START, writeCursor } from './search-cursor'
+import { allWords, searchWords, someWords } from './search-words'
 import type { NoteStore } from './store'
-import { ToolError } from './tool-error'
-
-/** What to look for, and where. */
-export interface SearchRequest extends NoteFilter {
-  /** '' lists every note the filters let through, newest first. */
-  readonly query: string
-  readonly scope: Omit<NoteScope, 'frontmatter' | 'typeTags'>
-}
 
 /** One note found, as an agent chooses by it. */
 export interface SearchHit {
@@ -40,66 +33,20 @@ export interface SearchPage {
   readonly emptyFolders?: readonly string[]
 }
 
-/** Notes looked at in one call to fill a page, when their frontmatter decides. */
-const MAX_LOOKED_AT = 60
+/** Notes read at once when they have to tell whether they are asked for. */
+const READ_AT_ONCE = 60
 
 /** With this many notes that hold every word, those that hold only some are not worth a look. */
 const ENOUGH = 3
 
 /** Notes of one name put first; the rest come among those that hold it. */
-const MAX_NAMED = 40
+const MAX_NAMED = 20
 
 /** A note longer than this has its section named, up to where it is looked for. */
 const LONG_NOTE = 4_000
 const MAX_SEARCHED_CHARS = 40_000
-/** Hits whose section is looked for: the best ones. */
-const MAX_SECTIONS = 10
-
-/** Where a page starts: how many notes in, of those a step finds. */
-interface Position {
-  readonly step: number
-  readonly offset: number
-}
-
-const START: Position = { step: 0, offset: 0 }
-
-/** What a cursor is good for: the same question, asked of the same notes. */
-async function cursorKey(request: SearchRequest): Promise<string> {
-  const question = JSON.stringify([request, [...request.properties]])
-  return hex(await digest(question)).slice(0, 8)
-}
-
-function readCursor(cursor: string, key: string, lastWrite: number): Position {
-  const [step, offset, write, asked] = cursor.split('.')
-  if (asked !== key) {
-    throw new ToolError('`cursor` is of another search: pass it with the same arguments')
-  }
-  if (write !== String(lastWrite)) {
-    throw new ToolError(
-      'The vault changed since the last page, so the next could repeat or miss notes. Search again without `cursor`; a higher `limit` or a closer filter saves pages.',
-      'STALE_CURSOR',
-    )
-  }
-  return { step: Number(step), offset: Number(offset) }
-}
-
-/** The tags a note of one of `types` may carry. */
-function tagsOfTypes(types: TypeDefinitions, names: readonly string[]): string[] {
-  const keys = [...types.values()]
-    .filter(({ key }) => names.some((name) => isOfType(types, key, name)))
-    .flatMap(({ key, aliases }) => [key, `type/${key}`, ...aliases.map((name) => `type/${name}`)])
-  return [...new Set(keys)]
-}
-
-/** The notes that go by the whole of `query`: its path, title, alias or file name. */
-async function notesNamed(store: NoteStore, query: string): Promise<string[]> {
-  const target = linkTarget(query.replace(/^"([^"]+)"$/, '$1'))
-  return target === null
-    ? []
-    : (await claimants(store, [target]))(target)
-        .slice(0, MAX_NAMED)
-        .map(({ path }) => path)
-}
+/** Hits whose section is looked for, the best ones: a long note takes about a millisecond. */
+const MAX_SECTIONS = 5
 
 /** One of the lists a search goes through, best first. */
 interface Step {
@@ -108,65 +55,139 @@ interface Step {
   readonly isPartial: boolean
 }
 
-async function stepsFor(store: NoteStore, query: string): Promise<Step[]> {
+/** What goes by a name, and the notes that do. */
+interface Named {
+  readonly target: LinkTarget
+  readonly paths: ReadonlySet<string>
+}
+
+/** The notes that go by the whole of `query`: its path, title, alias or file name. */
+async function notesNamed(store: NoteStore, query: string): Promise<Named> {
+  const target = linkTarget(query.replace(/^"([^"]+)"$/, '$1')) ?? { path: null, key: null }
+  const notes = (await claimants(store, [target]))(target).slice(0, MAX_NAMED)
+  return { target, paths: new Set(notes.map(({ path }) => path)) }
+}
+
+/** What of `note` a search for its name `target` met. */
+function nameMet({ path, title }: FoundNote, { path: wantedPath, key }: LinkTarget): string {
+  if (wantedPath !== null && foldGraphPath(path) === foldGraphPath(wantedPath)) {
+    return 'path'
+  }
+  if (key === null || foldKey(title) === key) {
+    return 'title'
+  }
+  return noteBasenameKey(path) === key ? 'path' : 'alias'
+}
+
+function stepsFor(query: string, named: Named): Step[] {
   if (query === '') {
     return [{ order: { by: 'newest' }, isPartial: false }]
   }
   const words = searchWords(query)
-  if (words.wanted.length === 0 && words.unwanted.length > 0) {
-    throw new ToolError('`query` needs a word to look for beside those to leave out')
+  const steps: Step[] = []
+  if (named.paths.size > 0) {
+    steps.push({ order: { by: 'path', paths: [...named.paths] }, isPartial: false })
   }
-  const paths = await notesNamed(store, query)
+  if (words.wanted.length > 0) {
+    steps.push({ order: { by: 'match', query: allWords(words) }, isPartial: false })
+  }
   const some = someWords(words)
-  return [
-    ...(paths.length === 0 ? [] : [{ order: { by: 'path', paths }, isPartial: false } as const]),
-    ...(words.wanted.length === 0
-      ? []
-      : [{ order: { by: 'match', query: allWords(words) }, isPartial: false } as const]),
-    ...(some === null ? [] : [{ order: { by: 'match', query: some }, isPartial: true } as const]),
-  ]
+  if (some !== null) {
+    steps.push({ order: { by: 'match', query: some }, isPartial: true })
+  }
+  return steps
 }
 
-function toHit(note: FoundNote, isPartial: boolean, section: string | undefined): SearchHit {
+interface Hit {
+  readonly note: FoundNote
+  readonly step: Step
+}
+
+interface Filled {
+  readonly hits: readonly Hit[]
+  readonly next: Position | null
+}
+
+/**
+ * Up to `limit` notes of `steps` from `start` on, and where the rest starts.
+ * Each list is asked once: what one asking doesn't settle is left to the next
+ * page, so a page may hold few notes, or none, and still have one after it.
+ */
+async function fill(
+  store: NoteStore,
+  types: TypeDefinitions,
+  request: SearchRequest,
+  { steps, named }: { steps: readonly Step[]; named: Named },
+  start: Position,
+  limit: number,
+): Promise<Filled> {
+  const isRead = asksOfNotes(request)
+  // Enough to tell whether there is another page, whatever is left out.
+  const count = isRead ? READ_AT_ONCE : limit + 1 + named.paths.size
+  const hits: Hit[] = []
+  let { offset, full } = start
+  for (const [index, step] of [...steps.entries()].slice(start.step)) {
+    if (step.isPartial && full >= ENOUGH) {
+      break
+    }
+    const notes = await store.find.page(step.order, request, types, offset, count)
+    const passing = isRead ? await asked(store, types, notes, request) : new Set(notes)
+    for (const [at, note] of notes.entries()) {
+      const isAgain = step.order.by === 'match' && named.paths.has(note.path)
+      if (isAgain || !passing.has(note)) {
+        continue
+      }
+      if (hits.length === limit) {
+        return { hits, next: { step: index, offset: offset + at, full } }
+      }
+      hits.push({ note, step })
+      full += step.isPartial ? 0 : 1
+    }
+    if (notes.length === count) {
+      return { hits, next: { step: index, offset: offset + count, full } }
+    }
+    offset = 0
+  }
+  return { hits, next: null }
+}
+
+function toHit({ note, step }: Hit, target: LinkTarget, section: string | undefined): SearchHit {
   const { path, title, tags, updatedAt, passage, isInTitle, isInTags } = note
-  const snippet = passage
-    .replaceAll(MARK_START, '')
-    .replaceAll(MARK_END, '')
-    .replaceAll(/\s+/g, ' ')
-    .trim()
-  const matched = [...(isInTitle === 1 ? ['title'] : []), ...(isInTags === 1 ? ['tags'] : [])]
+  const snippet = passage.replaceAll(MARK, '').replaceAll(/\s+/g, ' ').trim()
+  const matched =
+    step.order.by === 'path'
+      ? nameMet(note, target)
+      : [...(isInTitle === 1 ? ['title'] : []), ...(isInTags === 1 ? ['tags'] : [])].join(', ')
   return {
     path,
     title,
     ...(tags === '' ? {} : { tags }),
     updatedAt,
-    ...(matched.length === 0 ? {} : { matched: matched.join(', ') }),
-    ...(isPartial ? { partial: true } : {}),
+    ...(matched === '' ? {} : { matched }),
+    ...(step.isPartial ? { partial: true } : {}),
     ...(section === undefined ? {} : { section }),
     ...(snippet === '' ? {} : { snippet }),
   }
 }
 
-/** The words of a passage that match, as the note has them. */
-function matchesIn(passage: string): string[] {
-  const marked = passage.split(MARK_START).slice(1)
-  return [...new Set(marked.map((part) => part.split(MARK_END)[0] ?? ''))]
-}
-
-/** The section each of `notes` matches in, by path, for the long ones. */
+/** The section each of `hits` matches in, by path, for the long ones. */
 async function sectionsOf(
   store: NoteStore,
-  notes: readonly FoundNote[],
+  hits: readonly Hit[],
 ): Promise<ReadonlyMap<string, string>> {
-  const matching = notes.filter(({ passage }) => passage.includes(MARK_START))
-  const sources = await store.find.long(
-    matching.slice(0, MAX_SECTIONS).map(({ path }) => path),
-    LONG_NOTE,
-    MAX_SEARCHED_CHARS,
+  const passages = new Map(
+    hits
+      .filter(({ note }) => note.passage.includes(MARK))
+      .slice(0, MAX_SECTIONS)
+      .map(({ note }) => [note.path, note.passage]),
   )
+  const sources = await store.links.sources([...passages.keys()], {
+    over: LONG_NOTE,
+    upTo: MAX_SEARCHED_CHARS,
+  })
   return new Map(
-    matching.flatMap(({ path, passage }) => {
-      const section = sectionHolding(sources.get(path) ?? '', matchesIn(passage))
+    [...sources].flatMap(([path, source]) => {
+      const section = sectionHolding(source, passages.get(path) ?? '')
       return section === null ? [] : [[path, section]]
     }),
   )
@@ -184,63 +205,21 @@ export async function searchNotes(
   limit: number,
   cursor: string | null,
 ): Promise<SearchPage> {
-  const [key, lastWrite, steps] = await Promise.all([
-    cursorKey(request),
+  const [question, lastWrite, named] = await Promise.all([
+    questionOf(request),
     store.find.lastWrite(),
-    stepsFor(store, request.query),
+    notesNamed(store, request.query),
   ])
-  const start = cursor === null ? START : readCursor(cursor, key, lastWrite)
-  const [first] = steps
-  const named = new Set(first?.order.by === 'path' ? first.order.paths : [])
-  const scope: NoteScope = {
-    ...request.scope,
-    typeTags: tagsOfTypes(types, request.types),
-    frontmatter: frontmatterWords(request.properties),
-  }
-  const isRead = request.types.length > 0 || request.properties.size > 0
-  const showsTemplates = scope.in.some((place) => isTemplatePath(`${place}/note.md`))
-  const found: { note: FoundNote; isPartial: boolean }[] = []
-  let { step, offset } = start
-  let lookedAt = 0
-  let next: Position | null = null
-  while (next === null) {
-    const { order, isPartial } = steps[step] ?? {}
-    if (order === undefined || isPartial === undefined) {
-      break
-    }
-    // One more than asked for tells whether there is another page.
-    const wanted = limit + 1 - found.length
-    const count = isRead ? Math.min(wanted * 2, MAX_LOOKED_AT) : wanted
-    const notes = await store.find.page(order, scope, offset, count)
-    const passing = isRead ? await filtered(store, types, notes, request) : new Set(notes)
-    const accepted = [...notes.entries()].filter(
-      ([, note]) =>
-        passing.has(note) &&
-        !(order.by === 'match' && named.has(note.path)) &&
-        (showsTemplates || !isTemplatePath(note.path)),
-    )
-    const spare = accepted[limit - found.length]
-    found.push(...accepted.slice(0, limit - found.length).map(([, note]) => ({ note, isPartial })))
-    lookedAt += notes.length
-    if (spare !== undefined) {
-      next = { step, offset: offset + spare[0] }
-    } else if (notes.length < count) {
-      const isEnough = found.length >= ENOUGH || cursor !== null
-      step = isEnough && steps[step + 1]?.isPartial === true ? steps.length : step + 1
-      offset = 0
-    } else {
-      offset += notes.length
-      next = isRead && lookedAt >= MAX_LOOKED_AT ? { step, offset } : null
-    }
-  }
-  const sections = await sectionsOf(
-    store,
-    found.map(({ note }) => note),
-  )
-  const emptyFolders = found.length === 0 && next === null ? await store.find.empty(scope.in) : []
+  const scope = { question, lastWrite }
+  const start = cursor === null ? START : readCursor(cursor, scope)
+  const steps = stepsFor(request.query, named)
+  const { hits, next } = await fill(store, types, request, { steps, named }, start, limit)
+  const sections = await sectionsOf(store, hits)
+  const emptyFolders =
+    hits.length === 0 && next === null ? await store.find.emptyAmong(request.in) : []
   return {
-    results: found.map(({ note, isPartial }) => toHit(note, isPartial, sections.get(note.path))),
-    ...(next === null ? {} : { nextCursor: `${next.step}.${next.offset}.${lastWrite}.${key}` }),
+    results: hits.map((hit) => toHit(hit, named.target, sections.get(hit.note.path))),
+    ...(next === null ? {} : { nextCursor: writeCursor(next, scope) }),
     ...(emptyFolders.length === 0 ? {} : { emptyFolders }),
   }
 }

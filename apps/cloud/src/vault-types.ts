@@ -21,7 +21,7 @@ export function requireType(types: TypeDefinitions, name: string): TypeDefinitio
   }
   const meant = typeOfOldTag(types, name)
   throw new ToolError(
-    `This vault has no type "${name}". Nothing was written, and no type is ever made up.`,
+    `This vault has no type "${name}", and none is ever made up.`,
     'UNKNOWN_TYPE',
     {
       types: [...types.values()].map((known) => known.name),

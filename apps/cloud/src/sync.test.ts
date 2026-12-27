@@ -3,7 +3,7 @@ import { fakeD1 } from './d1-fake'
 import { NoteStore } from './store'
 import { HOLD_MS } from './cache'
 import { MASS_DELETION_REASON, MAX_PUSH_WRITES, MAX_UNPARSED_PUSH_WRITES, handleSync } from './sync'
-import { pathsFound } from './search-stub'
+import { pathsFound } from './search-fixture'
 
 let store: NoteStore
 

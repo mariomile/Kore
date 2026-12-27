@@ -18,8 +18,16 @@ export interface LinkingNote extends LinkedNote {
   isInText: boolean
 }
 
-const LINKED_COLUMNS = `path, title, tags, daily, updated_at AS updatedAt,
-  ${frontmatterOf('source')} AS frontmatter`
+/** SQL for a {@link LinkedNote} of the table `notes`, or of its alias `table`. */
+export function linkedColumns(table = 'notes'): string {
+  const columns = ['path', 'title', 'tags', 'daily', 'updated_at AS updatedAt']
+  return [
+    ...columns.map((column) => `${table}.${column}`),
+    `${frontmatterOf(`${table}.source`)} AS frontmatter`,
+  ].join(', ')
+}
+
+const LINKED_COLUMNS = linkedColumns()
 
 /**
  * A note's text with every way to end a link's target made one (`]]`), so
@@ -56,7 +64,7 @@ function parameters(values: readonly unknown[]): string {
 }
 
 /** Where the paths in `folder` start and end: `0` is the character after `/`. */
-function folderRange(folder: string): readonly [start: string, end: string] {
+export function folderRange(folder: string): readonly [start: string, end: string] {
   return [`${folder}/`, `${folder}0`]
 }
 
@@ -142,19 +150,27 @@ export class LinkedNotes {
     return notes
   }
 
-  /** The text of the live notes at `paths`. */
-  async sources(paths: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  /** The text of the live notes at `paths`; with `part`, the start of those that are long. */
+  async sources(
+    paths: readonly string[],
+    part?: { readonly over: number; readonly upTo: number },
+  ): Promise<ReadonlyMap<string, string>> {
     const sources = new Map<string, string>()
+    const [source, isLong] =
+      part === undefined
+        ? ['source', '']
+        : [`substr(source, 1, ${part.upTo})`, `AND length(source) > ${part.over}`]
     for (let index = 0; index < paths.length; index += MAX_BOUND) {
-      const part = paths.slice(index, index + MAX_BOUND)
+      const some = paths.slice(index, index + MAX_BOUND)
       const { results } = await this.#db
         .prepare(
-          `SELECT path, source FROM notes WHERE path IN (${parameters(part)}) AND +deleted = 0`,
+          `SELECT path, ${source} AS source FROM notes
+           WHERE path IN (${parameters(some)}) AND +deleted = 0 ${isLong}`,
         )
-        .bind(...part)
+        .bind(...some)
         .all<{ path: string; source: string }>()
-      for (const { path, source } of results) {
-        sources.set(path, source)
+      for (const note of results) {
+        sources.set(note.path, note.source)
       }
     }
     return sources

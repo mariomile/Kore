@@ -3,7 +3,7 @@ import { type FakeD1, fakeD1 } from './d1-fake'
 import { MAX_LINK_REWRITES, linkingNotes } from './move-note'
 import { NoteStore, type CommitResult, type VaultCommit } from './store'
 import { callTool } from './tools'
-import { pathsFound } from './search-stub'
+import { pathsFound } from './search-fixture'
 
 let store: NoteStore
 let fake: FakeD1

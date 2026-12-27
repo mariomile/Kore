@@ -10,9 +10,9 @@ import {
 } from '@kore/core/tags/type-contract'
 import { z } from 'zod'
 import { before, keep, kept } from './cache'
-import { hasWords, phraseOf } from './link-names'
-import type { LinkedNote } from './linked-notes'
-import { frontmatterOf } from './schema'
+import { hasWords } from './link-names'
+import { linkedColumns, type LinkedNote } from './linked-notes'
+import { anyTag } from './search-words'
 
 /** Notes read to tell how a tag is spelled. */
 const SPELLING_NOTES = 30
@@ -71,11 +71,6 @@ function readKept(value: string | undefined): {
     return [path, { path, version, definition: read }] as const
   })
   return { notes: new Map(notes), spellings: data?.spellings ?? null }
-}
-
-/** A tag as the full-text index finds it: `a/b` is the two words in a row, so callers compare the tag itself. */
-function tagMatch(tags: readonly string[]): string {
-  return `tags : (${tags.map((tag) => phraseOf(typeKey(tag))).join(' OR ')})`
 }
 
 /** The spelling most of `lines` (notes' tags, separated by spaces) use for the tag `key`. */
@@ -203,7 +198,7 @@ export class TagUse {
                SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?1 LIMIT ?2
              ) hits CROSS JOIN notes n ON n.id = hits.rowid WHERE n.deleted = 0`,
           )
-          .bind(tagMatch([key]), SPELLING_NOTES),
+          .bind(anyTag([key]), SPELLING_NOTES),
       ),
     )
     return Object.fromEntries(
@@ -231,15 +226,13 @@ export class TagUse {
     const inText = `{title text} : (${words.map((word) => `"${word}"*`).join(' OR ')})`
     const { results } = await this.#db
       .prepare(
-        `SELECT n.path, n.title, n.tags, n.daily, n.updated_at AS updatedAt,
-           ${frontmatterOf('n.source')} AS frontmatter
-         FROM (
+        `SELECT ${linkedColumns('n')} FROM (
            SELECT rowid, rank FROM notes_fts
            WHERE notes_fts MATCH ?1 AND rank MATCH 'bm25(10.0, 0.0, 1.0)' ORDER BY rank LIMIT ?2
          ) hits CROSS JOIN notes n ON n.id = hits.rowid
          WHERE n.deleted = 0 ORDER BY hits.rank`,
       )
-      .bind(tags === null ? inText : `(${tagMatch(tags)}) AND (${inText})`, limit)
+      .bind(tags === null ? inText : `(${anyTag(tags)}) AND (${inText})`, limit)
       .all<LinkedNote>()
     return results
   }

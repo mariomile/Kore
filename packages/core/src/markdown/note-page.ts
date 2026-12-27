@@ -102,20 +102,30 @@ export function propertiesOf(source: string): string {
 }
 
 /**
- * The name of the section of `source` where most of `words`, spelled as the
- * note has them, come in one line; null when that is over the first heading or
- * they are nowhere.
+ * The name of the section of `source` that `passage`, a few of its words in a
+ * row, is from: the one with the line that has most of them. Null when that is
+ * over the first heading or they are nowhere.
  */
-export function sectionHolding(source: string, words: readonly string[]): string | null {
-  const above = source.length - splitFrontmatter(source).body.length
-  const first = source.slice(0, above).split('\n').length
-  const best = source
-    .slice(above)
-    .split('\n')
-    .map((line) => words.filter((word) => line.includes(word)).length)
-    .reduce((top, count, index) => (count > top.count ? { count, line: first + index } : top), {
-      count: 0,
-      line: 0,
-    })
-  return scanHeadings(source).findLast(({ line }) => line <= best.line)?.text ?? null
+export function sectionHolding(source: string, passage: string): string | null {
+  const words = [...new Set(passage.match(/[\p{L}\p{N}_]+/gu) ?? [])]
+  if (words.length === 0) {
+    return null
+  }
+  const { bodyOffset } = splitFrontmatter(source)
+  const first = source.slice(0, bodyOffset).split('\n').length - 1
+  const pattern = new RegExp(
+    String.raw`(?<![\p{L}\p{N}_])(?:${words.join('|')})(?![\p{L}\p{N}_])`,
+    'gu',
+  )
+  const lines = source.split('\n')
+  let best = { count: 0, line: 0 }
+  for (const [index, line] of lines.entries()) {
+    const count = index < first ? 0 : new Set(line.match(pattern)).size
+    if (count > best.count) {
+      best = { count, line: index + 1 }
+    }
+  }
+  // An underline makes a heading of the line before it.
+  const read = best.count === 0 ? '' : lines.slice(0, best.line + 1).join('\n')
+  return scanHeadings(read).findLast(({ line }) => line <= best.line)?.text ?? null
 }

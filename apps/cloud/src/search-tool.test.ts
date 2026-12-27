@@ -1,8 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { OWNER } from './caller'
 import { fakeD1 } from './d1-fake'
-import { pathsFound } from './search-stub'
-import { knownNote, notesOn, QUESTIONS, writeSearchVault } from './search-vault'
+import { knownNote, notesOn, pathsFound, QUESTIONS, writeSearchVault } from './search-fixture'
 import { NoteStore } from './store'
 import { callTool } from './tools'
 
@@ -23,6 +22,7 @@ interface Page {
   emptyFolders?: string[]
 }
 
+let database: ReturnType<typeof fakeD1>
 let store: NoteStore
 
 async function search(args: Record<string, unknown>): Promise<Page> {
@@ -31,6 +31,18 @@ async function search(args: Record<string, unknown>): Promise<Page> {
   expect(isError ?? false, text).toBe(false)
   const page: Page = JSON.parse(text)
   return page
+}
+
+/** The paths of every page, one after the other. */
+async function walk(args: Record<string, unknown>): Promise<string[]> {
+  const found: string[] = []
+  let cursor: string | undefined
+  do {
+    const page: Page = await search({ ...args, cursor })
+    found.push(...paths(page))
+    cursor = page.nextCursor
+  } while (cursor !== undefined)
+  return found
 }
 
 async function refusal(args: Record<string, unknown>): Promise<string> {
@@ -51,7 +63,8 @@ async function write(notes: Readonly<Record<string, string>>): Promise<void> {
 
 beforeEach(async () => {
   let minute = 0
-  store = new NoteStore(fakeD1().binding, () =>
+  database = fakeD1()
+  store = new NoteStore(database.binding, () =>
     new Date(Date.UTC(2026, 11, 1, 9, (minute += 1))).toISOString(),
   )
   await store.ensureSchema()
@@ -123,14 +136,14 @@ describe('what a search finds', () => {
     expect(all.length).toBeGreaterThan(20)
     for (const filter of [{}, { types: ['Meeting'] }, { properties: { reviewed: {} } }]) {
       const whole = paths(await search({ query: 'the', limit: 50, ...filter }))
-      const seen: string[] = []
-      let cursor: string | undefined
-      do {
-        const page: Page = await search({ query: 'the', limit: 3, ...filter, cursor })
-        seen.push(...paths(page))
-        cursor = page.nextCursor
-      } while (cursor !== undefined)
-      expect(seen).toEqual(whole)
+      expect(await walk({ query: 'the', limit: 3, ...filter })).toEqual(whole)
+    }
+  })
+
+  it('refuses a cursor that no search gave', async () => {
+    const { nextCursor = '' } = await search({ query: 'the', limit: 3 })
+    for (const cursor of ['', 'x', `x${nextCursor.slice(1)}`, `-1${nextCursor.slice(1)}`]) {
+      expect(await refusal({ query: 'the', cursor }), cursor).toContain('not one a search gave')
     }
   })
 
@@ -160,7 +173,7 @@ describe('words', () => {
 
   it('takes accents, capitals and word forms as one', async () => {
     await write({ 'a.md': '# A\n\nLa città cambia i prezzi.\n' })
-    for (const query of ['citta', 'CITTÀ', 'prezz', 'cambia citta']) {
+    for (const query of ['citta', 'CITTÀ', 'CITTÀ'.normalize('NFD'), 'prezz', 'cambia citta']) {
       expect(paths(await search({ query })), query).toEqual(['a.md'])
     }
   })
@@ -179,6 +192,32 @@ describe('words', () => {
     expect(paths(await search({ query: 'story -"and trains"' }))).toEqual(['b.md'])
     expect(paths(await search({ query: 'e-mail' }))).toEqual(['c.md'])
     expect(await refusal({ query: '-trains' })).toContain('needs a word')
+  })
+
+  it('leaves out the very words it is told to', async () => {
+    await write({ 'a.md': 'A story in an article.\n', 'b.md': 'The story of art, planned.\n' })
+    expect(paths(await search({ query: 'story -art' }))).toEqual(['a.md'])
+    expect(paths(await search({ query: 'story -plan' }))).toHaveLength(2)
+  })
+
+  it('says what a note was found by', async () => {
+    await write({
+      'a/Plan.md': '# The big one\n',
+      'b.md': '---\naliases: [Zed]\ntags: [paint]\n---\n# Other\n\nZed is here.\n',
+    })
+    for (const [query, matched] of [
+      ['the big one', 'title'],
+      ['a/Plan.md', 'path'],
+      ['plan', 'path'],
+      ['zed', 'alias'],
+      ['paint', 'tags'],
+    ]) {
+      expect((await search({ query })).results, query).toMatchObject([{ matched }])
+    }
+  })
+
+  it('takes a few words, not a page of them', async () => {
+    expect(await refusal({ query: 'word '.repeat(33) })).toContain('more than 32 words')
   })
 
   it('is never broken by what the words hold', async () => {
@@ -201,10 +240,11 @@ describe('words', () => {
       ['red.md', true],
       ['green.md', true],
     ])
+    expect(await walk({ query: 'red green', limit: 1 })).toEqual(['both.md', 'red.md', 'green.md'])
     await write({ 'both 2.md': 'red green\n', 'both 3.md': 'green red\n' })
-    expect((await search({ query: 'red green' })).results.some(({ partial }) => partial)).toBe(
-      false,
-    )
+    const all = await search({ query: 'red green' })
+    expect(all.results.some(({ partial }) => partial)).toBe(false)
+    expect(await walk({ query: 'red green', limit: 1 })).toEqual(paths(all))
   })
 })
 
@@ -252,6 +292,51 @@ describe('filters', () => {
     expect(listed.filter((path) => !path.startsWith('tags/')).toSorted()).toEqual(expected)
   })
 
+  it('reads notes from Windows, and folders as the disk spells them', async () => {
+    const folder = 'Città'
+    await write({
+      'Windows.md': '---\r\ntags: [Task]\r\ncost: "77"\r\n---\r\nbrush\r\n',
+      [`${folder.normalize('NFD')}/a.md`]: 'brush\n',
+      'b.md': '---\ntags: [città]\n---\nbrush\n',
+      'c.md': '---\ntags: [citta, casa/città]\n---\nbrush\n',
+    })
+    const properties = { cost: '77' }
+    expect(paths(await search({ query: 'brush', types: ['task'], properties }))).toEqual([
+      'Windows.md',
+    ])
+    expect(paths(await search({ query: 'brush', in: [folder] }))).toHaveLength(1)
+    expect(paths(await search({ query: 'brush', not_in: [folder] }))).toHaveLength(3)
+    expect(paths(await search({ query: 'brush', tags: ['Città'] }))).toEqual(['b.md'])
+  })
+
+  it('asks the database little, whatever has to be passed over', async () => {
+    await write(
+      Object.fromEntries(
+        Array.from({ length: 130 }, (_, index) => [`Log/${index}.md`, 'paint #task\n']),
+      ),
+    )
+    const prepare = vi.spyOn(database.binding, 'prepare')
+    await search({ query: 'paint', types: ['task'], limit: 9 })
+    expect(prepare.mock.calls.length).toBeLessThan(20)
+    prepare.mockRestore()
+    expect((await walk({ query: 'paint', types: ['task'] })).toSorted()).toEqual([
+      'Work/One.md',
+      'Work/Two.md',
+      'Workshop/Three.md',
+    ])
+  })
+
+  it('takes every filter at its fullest', async () => {
+    await write(
+      Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`${index}/Plan.md`, 'x\n'])),
+    )
+    const ten = Array.from({ length: 10 }, (_, index) => `à${index}`)
+    const range = { from: '2026-01-01', to: '2026-12-31' }
+    const lists = { in: ten, not_in: ten, tags: ten, any_tag: ten }
+    const { results } = await search({ query: 'Plan', ...lists, updated: range, daily: range })
+    expect(results).toEqual([])
+  })
+
   it('lists the newest first when there are no words', async () => {
     await store.write({ path: 'Late.md', source: 'late\n', baseVersion: 0 })
     const { results } = await search({ limit: 1 })
@@ -268,6 +353,7 @@ describe('filters', () => {
   it('refuses a type the vault does not have, and what makes no sense', async () => {
     expect(await refusal({ types: ['Chore'] })).toContain('UNKNOWN_TYPE')
     expect(await refusal({ updated: { from: '2026-02-31' } })).toContain('calendar')
+    expect(await refusal({ updated: { from: '2026-02-02', to: '2026-01-01' } })).toContain('after')
     expect(await refusal({ in: 'Work' })).toContain('in')
     expect(await refusal({ folder: 'Work' })).toContain('folder')
   })

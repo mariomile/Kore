@@ -1,6 +1,7 @@
 import { noteBasenameKey, wikiNoteReference } from '@kore/core/graph/note-reference'
 import { foldGraphPath } from '@kore/core/graph/paths'
 import { parseNote } from '@kore/core/markdown/extract'
+import { type ParsedFrontmatter, parseFrontmatter } from '@kore/core/markdown/frontmatter'
 import { foldKey } from '@kore/core/markdown/keys'
 import { RANK_ALIAS, RANK_FILE_NAME, RANK_TITLE } from './link-names'
 import type { LinkedNote } from './linked-notes'
@@ -25,6 +26,16 @@ export function parseProperties(note: LinkedNote): Parsed {
     parseNote({ path, source: frontmatter === '' ? '' : `---${frontmatter}\n---\n` })
   parsedNotes.set(note, parsed)
   return parsed
+}
+
+const readBlocks = new WeakMap<LinkedNote, ParsedFrontmatter>()
+
+/** A linked note's frontmatter alone, parsed: lighter than {@link parseProperties}, for many notes. */
+export function readFrontmatter(note: LinkedNote): ParsedFrontmatter {
+  // The database cuts the block at a line's `\n`: a note from Windows keeps the `\r` before it.
+  const read = readBlocks.get(note) ?? parseFrontmatter(note.frontmatter.replace(/\r$/, ''))
+  readBlocks.set(note, read)
+  return read
 }
 
 function present(values: readonly (string | null)[]): string[] {

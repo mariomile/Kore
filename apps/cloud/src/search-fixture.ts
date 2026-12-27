@@ -1,3 +1,5 @@
+import type { SearchRequest } from './note-finder'
+import { searchNotes } from './note-search'
 import type { NoteStore } from './store'
 
 /*
@@ -120,4 +122,24 @@ export async function writeSearchVault(store: NoteStore): Promise<void> {
       ['System/memory/inbox/ada/2026-11-10.md', '- fact: fundraising starts in May\n'] as const,
     ].map(([path, source]) => ({ path, source, baseVersion: 0 })),
   )
+}
+
+/** `query` as a search without filters. */
+export function plainSearch(query: string): SearchRequest {
+  return {
+    query,
+    in: [],
+    notIn: [],
+    types: [],
+    tags: [],
+    properties: [],
+    daily: 'any',
+    updated: { from: null, to: null },
+  }
+}
+
+/** The paths `query` finds in `store`, best first. */
+export async function pathsFound(store: NoteStore, query: string, limit = 10): Promise<string[]> {
+  const { results } = await searchNotes(store, new Map(), plainSearch(query), limit, null)
+  return results.map(({ path }) => path)
 }

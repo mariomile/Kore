@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// A live page as a person meets it: found by name, let in once, read, a note
@@ -95,6 +96,18 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 15), "the panel names the file after the page")
         shot(app, "live-page-share-save")
         app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+
+        NSPasteboard.general.clearContents()
+        sendFromMenu(app, as: "PDF")
+        XCTAssertTrue(save.waitForExistence(timeout: 20))
+        sleep(1)
+        let beside = save.frame, copies = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Copy' OR title == 'Copy' OR value == 'Copy'")).allElementsBoundByIndex
+        let inSheet = copies.filter { abs($0.frame.midY - beside.midY) < 200 && $0.frame.width > 0 && $0.frame.intersects(beside.insetBy(dx: -100, dy: -200)) }
+        XCTAssertFalse(inSheet.isEmpty, "the sheet copies the file: \(copies.map(\.frame)) by \(beside)")
+        inSheet.first?.click()
+        sleep(3)
+        XCTAssertTrue(copied().starts(with: Data("%PDF".utf8)), "what was copied can be pasted: \(NSPasteboard.general.types ?? [])")
 
         app.menuBars.menuBarItems["File"].click()
         let share = app.menuBars.menuItems["Share"]
@@ -104,6 +117,14 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         shot(app, "live-page-share-file-menu")
         app.typeKey(.escape, modifierFlags: [])
         app.typeKey(.escape, modifierFlags: [])
+    }
+
+    /// The file on the clipboard, or what is in it.
+    private func copied() -> Data {
+        let clipboard = NSPasteboard.general
+        if let data = clipboard.data(forType: .pdf) { return data }
+        let files = clipboard.readObjects(forClasses: [NSURL.self]) as? [URL]
+        return files?.first.flatMap { try? Data(contentsOf: $0) } ?? Data()
     }
 
     private func sendFromMenu(_ app: XCUIApplication, as format: String) {

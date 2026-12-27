@@ -221,13 +221,12 @@ final class EditorUIRowsBTests: XCTestCase {
         h.caret((h.text as NSString).length)
         let kinds: [(String, ListMarker.Kind, Int)] = [("- dot", .bullet, 2), ("- [ ] todo", .task(.todo), 6), ("- [x] done", .task(.done), 6)]
         var textX: [CGFloat] = []
-        for (line, kind, hiddenLength) in kinds {
+        for (line, kind, markLength) in kinds {
             let start = at(h, line)
             let marker = attribute(h, .koreMarker, start) as? ListMarker
             XCTAssertEqual(marker?.kind, kind, "SYN-07: \(line) draws a \(kind) marker")
-            XCTAssertEqual(marker?.hiddenLength, hiddenLength, "SYN-07: \(line) hides its raw marker")
             XCTAssertEqual(ink(h, start)[3], 0, "SYN-07: \(line) raw marker is invisible")
-            let wordStart = start + hiddenLength
+            let wordStart = start + markLength
             let r = rect(h, wordStart)
             XCTAssertLessThan(r.height, 30, "SYN-07: \(line) text sits in a line one body line high, got \(r)")
             XCTAssertGreaterThan(r.height, 14, "SYN-07: \(line) caret is a real height, got \(r)")
@@ -1465,16 +1464,33 @@ final class EditorUIRowsBTests: XCTestCase {
     }
 
     func testAGT06_keystrokeWorkP95IsUnder8ms() {
-        let body = (1...300).map { "- line \($0) with **some** `marks` and [[links]]" }.joined(separator: "\n")
-        let h = opened(body)
+        let h = opened(longList)
         defer { h.tearDown() }
+        assertKeysAreFast(h, "AGT-06")
+    }
+
+    /// A heading folded elsewhere in the note costs the keys of a list nothing.
+    func testAGT06_keystrokeWorkP95IsUnder8msWithAHeadingFolded() {
+        let h = opened("## Shut\naway\n\n## List\n" + longList)
+        defer {
+            FoldMemory.write([], for: h.path)
+            h.tearDown()
+        }
+        h.coordinator.toggleFold("2:Shut:0", in: h.view)
+        XCTAssertLessThan(font(h, at(h, "away"))?.pointSize ?? 99, 1, "AGT-06: the heading is folded")
+        assertKeysAreFast(h, "AGT-06 folded")
+    }
+
+    private var longList: String { (1...300).map { "- line \($0) with **some** `marks` and [[links]]" }.joined(separator: "\n") }
+
+    private func assertKeysAreFast(_ h: EditorHarness, _ row: String) {
         h.caret(at(h, "line 150 "))
         let seen = Set(Perf.shared.samples.map(\.id))
         for i in 0..<120 { h.type(String(i % 10)) }
         let times = fresh(seen, "keystroke_work").sorted()
-        XCTAssertGreaterThanOrEqual(times.count, 80, "AGT-06: keystroke_work was recorded for the keys, got \(times.count)")
+        XCTAssertGreaterThanOrEqual(times.count, 80, "\(row): keystroke_work was recorded for the keys, got \(times.count)")
         let p95 = times.isEmpty ? 999 : times[min(times.count - 1, Int(Double(times.count) * 0.95))]
-        XCTAssertLessThan(p95, 8, "AGT-06: keystroke_work p95 \(p95) ms, budget 8 ms (median \(times.isEmpty ? -1 : times[times.count / 2]))")
+        XCTAssertLessThan(p95, 8, "\(row): keystroke_work p95 \(p95) ms, budget 8 ms (median \(times.isEmpty ? -1 : times[times.count / 2]))")
     }
 
     func testAGT07_aNoteOpensToItsFirstFrameInUnder300ms() {

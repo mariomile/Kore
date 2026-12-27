@@ -6,6 +6,7 @@
  */
 import { noteFileStem } from '../graph/paths'
 import { collapseOneLine } from './format'
+import { yamlQuote, yamlText } from './properties'
 
 /** One learned fact and the note it belongs in (`null`: `dream` finds it a home). */
 export interface LearnedFact {
@@ -32,18 +33,14 @@ export function withMdExtension(note: string): string {
   return note.endsWith('.md') ? note : `${note}.md`
 }
 
-/** `"fact -> Note.md"` into its parts; `-> ?` or no arrow leaves the note to `dream`. */
+/** `"fact -> Note.md"` into its parts, at the last arrow; `-> ?` or no arrow leaves the note to `dream`. */
 export function parseLearnedFact(raw: string): LearnedFact | null {
-  const match = /^(.*?)\s*->\s*(.+)$/.exec(raw)
+  const match = /^(.*)->\s*(.+)$/.exec(collapseOneLine(raw))
   const text = collapseOneLine(match === null ? raw : match[1]!)
   const target = match === null ? '?' : collapseOneLine(match[2]!)
-  return text === '' ? null : { text, home: target === '?' ? null : withMdExtension(target) }
-}
-
-function yamlQuote(value: string): string {
-  return `"${collapseOneLine(value)
-    .replaceAll('\\', '\\\\')
-    .replaceAll('"', String.raw`\"`)}"`
+  return text === ''
+    ? null
+    : { text, home: target === '?' ? null : withMdExtension(target.replace(/\/+$/, '')) }
 }
 
 export interface EpisodeNoteInput {
@@ -70,7 +67,7 @@ export function formatEpisodeNote(input: EpisodeNoteInput): string {
   const touched = [...input.touched].sort()
   const lines = [
     '---',
-    `description: ${input.title}. What ${input.agent} did in this session and what it learned.`,
+    `description: ${yamlText(`${input.title}. What ${input.agent} did in this session and what it learned.`)}`,
     'type: episode',
     `agent: ${input.agent}`,
     `date: ${input.ended.slice(0, 10)}`,

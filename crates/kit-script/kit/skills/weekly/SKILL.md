@@ -1,6 +1,6 @@
 ---
 name: weekly
-description: "The weekly memory review of a cyber-brain folder. Use on the weekly schedule or when the user asks for 'weekly', 'review the memory', 'memory health'. Rebuilds USER.md from the week's observations, proposes splits for files over their limit, lists overdue loops and loops waiting on the user, and names workflows that deserve a skill. Writes one review note and logs the run."
+description: "The weekly memory review of a cyber-brain folder. Use on the weekly schedule or when the user asks for 'weekly', 'review the memory', 'memory health'. Rebuilds USER.md from the week's observations, proposes splits for files over their limit, asks the user how to close overdue loops, and names workflows that deserve a skill. Writes one review note and logs the run."
 ---
 
 # Weekly
@@ -34,6 +34,17 @@ From the report and the files, collect:
 - **Transit left behind:** entries older than 3 days that `dream` could not place.
 - **Errors in the check** that `dream` did not fix.
 
+### Closing overdue loops
+
+The weekly asks, the user decides. For every loop whose `resurface` date has
+passed, write one line: the loop, what you found about it in the notes, and a
+proposed outcome (close with a result, move to a date, keep). Number the lines.
+Put the whole list in the message to the user, not only in the review note, and ask
+which to apply. Apply only
+what they answer, with `brain.mjs loop close` or `loop update` (without the
+script, edit `System/memory/loops.md` and log it). An unanswered loop stays open
+and comes back next week.
+
 ## 3. Eval
 
 If `claude` or `codex` is available here, run `node System/scripts/brain.mjs eval`
@@ -54,7 +65,7 @@ user runs `learn`.
 Create or update `Journal/Weekly/YYYY-Www.md` if a `Journal/` folder exists,
 otherwise `System/reviews/YYYY-Www.md` (with a `description:` line). Sections:
 `## Profile` (what changed in USER.md, in one or two lines), `## Over the limit`,
-`## Loops`, `## Transit`, `## Check`, `## Eval`, `## Candidate skills`. Short lines, links to
+`## Loops` (with the numbered proposals), `## Transit`, `## Check`, `## Eval`, `## Candidate skills`. Short lines, links to
 every file named.
 
 ## 6. Log and commit

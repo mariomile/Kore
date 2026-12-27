@@ -1,9 +1,10 @@
 import { getVaultLayout } from '@kore/core/graph/vault-layout'
 import type { PropertyCondition } from '@kore/core/tags/property-test'
 import { tagsOfType, type TypeDefinitions } from '@kore/core/tags/type-contract'
-import { folderRange, linkedColumns, type LinkedNote } from './linked-notes'
+import { linkedColumns, type LinkedNote } from './linked-notes'
 import { NOT_A_RUN_LOG } from './schema'
 import { anyTag, propertyWords } from './search-words'
+import { isAtAny, Values } from './sql-values'
 
 /** From one day to another, both included; null leaves that end open. */
 export interface DayRange {
@@ -51,7 +52,7 @@ export const MARK = '\u{2}'
  * `bm25()` sort would read every match (D1 bills rows read). CROSS JOIN keeps
  * the matches outer.
  */
-export const RANK = 'bm25(10.0, 5.0, 1.0)'
+const RANK = 'bm25(10.0, 5.0, 1.0)'
 
 /** Words around a match. */
 const PASSAGE_WORDS = 16
@@ -62,31 +63,6 @@ const LEFT_OUT = [
   // A memory's transit: agents' notes to be filed, each told again where it belongs.
   { folder: '/memory/inbox/', condition: `n.path NOT GLOB '*/memory/inbox/*'` },
 ]
-
-/** Collects a statement's values, each under the `?N` it goes by: D1 binds 100 at most. */
-class Values {
-  readonly all: (string | number)[] = []
-
-  add(value: string | number): string {
-    this.all.push(value)
-    return `?${this.all.length}`
-  }
-}
-
-/** SQL for a note at any of `places`, folders or paths of notes. */
-function isAtAny(places: readonly string[], values: Values): string {
-  // Accents reach Kore Cloud as the device's disk spells them, which may be either way.
-  const spelled = places.flatMap((place) => [
-    ...new Set([place.normalize('NFC'), place.normalize('NFD')]),
-  ])
-  const tests = spelled.map((place) => {
-    const [start, end] = folderRange(place)
-    return place.endsWith('.md')
-      ? `n.path = ${values.add(place)}`
-      : `(n.path >= ${values.add(start)} AND n.path < ${values.add(end)})`
-  })
-  return `(${tests.join(' OR ')})`
-}
 
 function isInRange(column: string, { from, to }: DayRange, values: Values): string[] {
   return [
@@ -117,10 +93,10 @@ function conditions(request: SearchRequest, types: TypeDefinitions, values: Valu
   ].filter((tags) => tags.length > 0)
   const inFrontmatter = propertyWords(properties)
   return [
-    ...(request.in.length === 0 ? [] : [isAtAny(request.in, values)]),
-    ...(request.notIn.length === 0 ? [] : [`NOT ${isAtAny(request.notIn, values)}`]),
+    ...(request.in.length === 0 ? [] : [isAtAny('n.path', request.in, values)]),
+    ...(request.notIn.length === 0 ? [] : [`NOT ${isAtAny('n.path', request.notIn, values)}`]),
     ...LEFT_OUT.filter(({ folder }) => !looksIn(folder)).map(({ condition }) => condition),
-    ...(looksIn(`/${templates}/`) ? [] : [`NOT ${isAtAny([templates], values)}`]),
+    ...(looksIn(`/${templates}/`) ? [] : [`NOT ${isAtAny('n.path', [templates], values)}`]),
     ...(tagGroups.length === 0
       ? []
       : [
@@ -213,7 +189,7 @@ export class NoteFinder {
     const found = await this.#db.batch<{ path: string }>(
       folders.map((folder) => {
         const values = new Values()
-        const where = isAtAny([folder], values)
+        const where = isAtAny('n.path', [folder], values)
         return this.#db
           .prepare(`SELECT n.path FROM notes n WHERE ${where} AND +n.deleted = 0 LIMIT 1`)
           .bind(...values.all)

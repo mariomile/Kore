@@ -1,5 +1,5 @@
 ---
-cyber_brain: "0.6"
+cyber_brain: "0.7"
 owner: "{{OWNER}}"
 language: "{{LANGUAGE}}"
 writers: "{{WRITERS}}"
@@ -21,7 +21,7 @@ content:
   sources: Sources
 ---
 
-<!-- cyber-brain:begin v0.6 -->
+<!-- cyber-brain:begin v0.7 -->
 # AGENTS.md
 
 This folder is {{OWNER}}'s second brain, managed with cyber-brain. It is the
@@ -32,8 +32,8 @@ behind it is `System/SPEC.md`, but you rarely need it: this page is enough.
 
 Start with the brief: `node System/scripts/brain.mjs brief "<topic of the
 task>"` (or the `brief` tool where the brain is served over MCP). In about
-2000 tokens it gives the last session by any agent and what it left to do, NOW,
-open loops and the facts on your topic. If it is enough, start working. For
+2000 tokens it gives the last session on the topic and what it left to do, NOW,
+USER, and the loops, decisions, notes and facts on the topic. If it is enough, start working. For
 more, read, in this order, unless your runtime already injected them:
 
 1. `System/identity/SOUL.md`: how to behave here

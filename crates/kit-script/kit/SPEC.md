@@ -4,7 +4,7 @@ sensitivity: shareable
 ---
 # cyber-brain spec
 
-Version 0.6. This document is the contract. The skills, the script, the MCP
+Version 0.7. This document is the contract. The skills, the script, the MCP
 bridge and any runtime that integrates cyber-brain (such as Kore) implement it.
 When an implementation and this spec disagree, the spec wins and the
 implementation is the bug.
@@ -141,6 +141,8 @@ A fact that stopped being true is closed, not removed:
 - <fact> [source: <...>; since: 2025-03-01; until: 2026-11-07]
 ```
 
+A source may be a link: `[source: [[2026-11-22-1500-call]]; since: 2026-11-22]`.
+
 Optional key: `confidence: low`. Keys are separated by `; ` and appear in this
 order: `source`, `since`, `until`, `was`, `confidence`.
 
@@ -164,6 +166,22 @@ heading:
 `<kind>` is one of `fact`, `loop`, `decision`, `block`, `observation`, `skill`.
 `-> ?` means the agent found no home. `dream` routes the entry, or creates the
 note, then removes the entry. A transit file left empty keeps only its heading.
+
+`apply-transit` places what names its note, the entries of all agents together,
+the oldest `since` first, and never undoes what a note has learned meanwhile.
+Of one day, plain facts come first and an entry waits for the one it replaces;
+those that replace each other in a ring stay for `dream`:
+
+- An entry is only removed when its note holds the fact, held it on that day,
+  or says what replaced it since.
+- An entry with `was` replaces the open fact that says so, by its text and not
+  by its keys: the one with the same words, else the only one that holds them.
+  When several do, or its note holds no such fact any more, the entry stays for
+  `dream` to judge.
+- An entry with `was` whose own fact the note holds already closes what it
+  replaces, when that stands there word by word, and adds no second line.
+- An entry whose keys can't be read, or that names a file outside the brain, is
+  never written.
 
 ### 4.3 Loop
 
@@ -191,7 +209,7 @@ the user's. `dream` moves closed loops to `System/archive/memory/loops.md`.
 ```markdown
 ---
 description: <one line: what it decides and when to open it>
-status: accepted | superseded
+status: proposed | accepted | superseded
 date: YYYY-MM-DD
 superseded_by: <file, when superseded>
 ---
@@ -329,46 +347,97 @@ episode always replaces it.
 
 Limits warn, they never truncate. `weekly` proposes a split for every file over.
 
-### 4.9 Brief
-
-The brief is what any agent reads before it starts, so that every agent, on
-any runtime, begins from the same place and the next one picks up where the
-last one stopped. `brain.mjs brief [topic] [--agent A] [--budget N]` builds it
-from the files; runtimes that serve the brain (the MCP bridge, Kore) build the
-same text from the same inputs with `buildBrief` in `core.mjs`.
-
-It is Markdown with these sections, in this priority order:
-
-1. `## Last session`: the newest episode by any agent: title, agent, end time,
-   link, summary (at most 600 characters), and each `## Next` item.
-2. `## Now`: the body of `identity/NOW.md`.
-3. `## Open loops`: one line per loop not closed; loops whose id, title or
-   state contain every topic word first, then by `resurface`, soonest first.
-4. `## Facts on <topic>`: only with a topic; the fact lines true today that
-   `facts <topic>` returns, newest `since` first.
-5. `## Earlier sessions`: one line per older episode (the brief reads the six
-   newest).
-6. `## User`: the body of `identity/USER.md`.
-
-The budget is in tokens, estimated as characters divided by four, default
-2000. Items go in whole, in order; once one does not fit, the rest of its
-section is dropped and later sections still get their turn. A section that
-dropped items ends with `- (N more: <where to look>)`. The same files and
-date always give the same brief. `private` files never enter a brief served
-outside the device.
-
 ### 4.8 Every system file
 
 Frontmatter `description:` is required: one line on what the file holds and
 when to open it. `System/index.md` is built from these lines.
 
 `sensitivity: private | personal | shareable`, default from the configuration.
-`private` files are never served through the MCP bridge and never copied into
-another runtime's own memory.
+A file is private with `sensitivity: private` or `private: true` (`yes`, `on`
+and `1` too), in any case and also when the rest of its frontmatter is not
+valid YAML. Private files are never served through the MCP bridge, never enter
+a brief and are never copied into another runtime's own memory.
 
 Links: `[[note]]` wikilinks resolve by unique file name; `[text](path.md)`
 links resolve relative to the file. Both are always read; new links follow
 `link_style`.
+
+### 4.9 Brief
+
+The brief is what any agent reads before it starts, so that every agent, on
+any runtime, begins from the same place and the next one picks up where the
+last one stopped. `brain.mjs brief [topic] [--agent A] [--budget N]` builds it
+from the files; runtimes that serve the brain (the MCP bridge, Kore) build the
+same text from the same inputs with `buildBrief` in `core.mjs`, and
+`tests/brief-vectors.json` holds the shared vectors they must pass.
+
+It is Markdown with these sections, in this order. With a topic, everything
+but Now and User is only what is on it (4.10):
+
+1. `## Last session on the topic`: the newest episode on it by any agent:
+   title, agent, end time, link, summary (at most 600 characters) and each
+   `## Next` item. When the newest episode of all is another one, a line names
+   it. The heading is `## Last session` when they are the same, or there is no
+   topic.
+2. `## Now`: the body of `identity/NOW.md`.
+3. `## User`: the body of `identity/USER.md`.
+4. `## Open loops`: at most ten, `resurface` soonest first, only those that
+   hold every word of the topic. A loop past its date says `past <date>, check
+   if still open`: the brief never calls it closed. One with the title of
+   another says so. The last line counts the open loops not shown, and all
+   those past their date.
+5. `## Decisions`: at most five with their status: those in force, then the
+   proposed, then the superseded, which name what replaced them; the newest
+   first in each. One with `superseded_by` is superseded, whatever its status.
+6. `## Notes`: at most five notes outside the system folder, the daily notes
+   and `templates/`, with the day they last changed: those that hold every word
+   of the topic, then those named after it, then the newest. The names of the
+   usual frontmatter keys (`type`, `tags`, `status`, `date`, `created`,
+   `updated`, `title`, `description`, `agent`) are no words of a note.
+7. `## Facts`: at most thirty, as 4.10 ranks them, each with its note, `since`,
+   source and what it replaced. A fact whose note gives two or three different
+   values to the same `Key:` says `one of N values there`: which one holds is
+   for the reader to check.
+8. `## Dated events`: at most eight facts that open with a date. They tell what
+   happened on a day, not how things are.
+9. `## Earlier sessions`: at most five, one line each.
+
+Without a topic there are no decisions, notes, facts or events. The brief reads
+the seven newest episodes and the seven newest on the topic. When nothing is on
+the topic, a line under the title says so.
+
+The budget is in tokens, estimated as characters divided by four, default
+2000. Each section is sure of its share, or at least of the room to say that it
+is there: session, Now and User 20% each, facts 13%, loops 10%, decisions 7%,
+notes 5%, events 3%, earlier sessions 2%. What all of them leave goes to those
+cut short, in their order. Items go in whole; only a first item too long for
+its section goes in part. A section that leaves some out ends with
+`- (N more: <where to look>)`, without the number where nobody counted. The
+same files and date always give the same brief.
+
+### 4.10 What is on a topic
+
+`brief <topic>` and `facts <query>` choose by the same words, with no model:
+
+- Case, punctuation and the accents of Latin letters do not count. Small words
+  (`the`, `di`, `con`) and single letters are left out unless there is nothing
+  else, and a longer text counts for its first sixteen words.
+- A word matches its singular and plural, in English and Italian: `customers`
+  finds `customer`, `clienti` finds `cliente`. When at least five letters are
+  left without the ending, or four that end with a consonant, it also matches
+  any longer word that starts with them; a shorter one does not: `app` finds
+  `apps`, not `apple`. A word that ends with a digit matches whole.
+- An item is on the topic when it holds every word. When fewer than three do,
+  those that hold more than half follow, marked `some words only`. For facts,
+  when none holds every word, half is enough.
+- For a fact, the path of its note (without the system folder) and what it
+  replaced (`was`) count as its text.
+
+Facts come in this order: those that hold every word, then how things are
+before dated events, then sure before `confidence: low`, then the newest
+`since`. A fact that several notes hold comes once, but a `Key: value` once for
+each note: it tells of that note. `facts` prints twenty and says how many are
+left; `--limit N` changes that.
 
 ## 5. Writing
 
@@ -404,6 +473,10 @@ its note (an open fact line, no `until:`) or waiting in the agent's own
 transit. When it is there, nothing is written, logged or committed, and the
 command prints `status: exists` with the line it found, so an agent never
 has to check by hand first. An episode lists such a fact as `(already there)`.
+
+With `--replaces`, `remember` closes the open fact with those words, else the
+only one that holds them; when several do, it writes nothing and asks for the
+exact words. A `--target` outside the brain is refused.
 
 ### 5.2 Where things go
 
@@ -476,7 +549,7 @@ last 7 days on Sundays), index and checks. It ends with one run record.
 | `episode --agent A --title T --summary S [--fact "F -> NOTE.md"]... [--next N]... [--touched NOTE.md]... [--started ISO]` | writes the session's episode (4.6) and routes each fact through `remember` |
 | `undo --agent A --episode PATH \| --run NAME` | reverts what an episode (with its runs) or one run wrote, archiving instead of deleting |
 | `apply-transit` | places every transit fact and block that names its note; the rest is left for `dream` |
-| `facts <query> [--at YYYY-MM-DD]` | fact lines true now, or on that date |
+| `facts <query> [--at YYYY-MM-DD] [--limit N]` | what holds true now, or on that date, the most useful first (4.10) |
 | `brief [topic] [--agent A] [--budget N] [--at YYYY-MM-DD]` | the start-of-session pack (4.9) |
 | `sessions [--agent A] [--json]` | the implicit sessions of the last two months (4.6.1), newest first |
 | `date <text>` | how a date without a year is read |
@@ -502,7 +575,7 @@ last 7 days on Sundays), index and checks. It ends with one run record.
 ## 9. Verification
 
 `System/evals/memory.jsonl` holds questions with expected and forbidden
-keywords, seeded by `setup` from the user's answers and grown by `learn` from
+keywords (a plain substring, or a regular expression written `/like this/`), seeded by `setup` from the user's answers and grown by `learn` from
 the user's corrections. `brain.mjs eval` asks them to Claude Code or Codex
 started cold in the folder and writes `System/evals/results-<date>.md`. Run it
 before and after any change to `AGENTS.md`, the identity blocks or the kit

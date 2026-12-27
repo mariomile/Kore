@@ -66,6 +66,7 @@ describe('frequent queries', () => {
     }) as typeof fake.sqlite.prepare
     await callTool(store, 'vault_guide', {}, OWNER)
     await callTool(store, 'brief', { topic: 'kore cloud' }, OWNER)
+    await callTool(store, 'facts', { query: 'kore cloud' }, OWNER)
     await callTool(store, 'create_note', { title: 'Plan', folder: 'Projects/acme' }, OWNER)
     const meeting = { type: 'Meeting', properties: { with: '[[Kore]]', about: '[[Nowhere]]' } }
     await callTool(store, 'create_note', { title: 'Review', ...meeting }, OWNER)
@@ -101,7 +102,7 @@ describe('frequent queries', () => {
 
     expect(await store.byTitle('Review')).not.toBeNull()
 
-    const reads = [...new Set(executed)].filter((sql) => /^\s*SELECT/i.test(sql))
+    const reads = [...new Set(executed)].filter((sql) => /^\s*(?:SELECT|WITH)/i.test(sql))
     expect(reads.length).toBeGreaterThan(5)
     const scans = reads.flatMap((sql) => {
       const params = Object.fromEntries(

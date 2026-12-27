@@ -53,6 +53,10 @@
     "./sync/mass-deletion": "./src/sync/mass-deletion.ts",
     "./indexing/rename": "./src/indexing/rename.ts",
     "./cyber-brain/brief": "./src/cyber-brain/brief.ts",
+    "./cyber-brain/fact-lines": "./src/cyber-brain/fact-lines.ts",
+    "./cyber-brain/memory-notes": "./src/cyber-brain/memory-notes.ts",
+    "./cyber-brain/vault-path": "./src/cyber-brain/vault-path.ts",
+    "./cyber-brain/topic": "./src/cyber-brain/topic.ts",
     "./cyber-brain/episode": "./src/cyber-brain/episode.ts",
     "./cyber-brain/format": "./src/cyber-brain/format.ts",
     "./cyber-brain/sessions": "./src/cyber-brain/sessions.ts"

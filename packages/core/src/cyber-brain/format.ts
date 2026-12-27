@@ -128,7 +128,36 @@ export function formatCyberBrainTransit(input: {
   return `- [${input.kind}] ${collapseOneLine(input.text)} -> ${target} [source: ${collapseOneLine(input.source)}; since: ${input.since}${was}]`
 }
 
-const TRANSIT_LINE_RE = /^\s*-\s+\[([a-z]+)\]\s+(.+?)\s+->\s+(.+?)\s+\[(source:[^\]]*)\]\s*$/
+/** The keys that close a fact or transit line, whole; what they say may hold links. */
+const LINE_KEYS_RE = /^\[(source:(?:\[\[[^[\]]*\]\]|\[[^[\]]*\]|[^\]])*)\]\s*$/
+
+/** Between two keys; a `;` in what one says is no end of it. */
+const KEY_END_RE = /;\s*(?=[a-z_]+:)/
+
+/** A key and what it says; the key is '' when the text is no `key: value`. */
+export type LineKey = readonly [key: string, value: string]
+
+function lineKey(text: string): LineKey {
+  const [, key = '', value = ''] = /^([a-z_]+):\s*(.*)$/.exec(text.trim()) ?? []
+  return [key, value.trim()]
+}
+
+/**
+ * What a line says and the keys that close it, or null when none do. The keys
+ * start at the last `[source:`: a pattern over the whole line would try each
+ * bracket of it, and a line with many would take minutes.
+ */
+export function splitLineKeys(
+  line: string,
+): { readonly head: string; readonly keys: readonly LineKey[] } | null {
+  const at = line.lastIndexOf('[source:')
+  const keys = at < 0 ? undefined : LINE_KEYS_RE.exec(line.slice(at))?.[1]
+  return keys === undefined
+    ? null
+    : { head: line.slice(0, at).trimEnd(), keys: keys.split(KEY_END_RE).map(lineKey) }
+}
+
+const TRANSIT_HEAD_RE = /^\s*-\s+\[([a-z]+)\]\s+(.+)\s->\s+(.+)$/
 
 /** Parse all transit lines from one `System/memory/inbox/<agent>/YYYY-MM-DD.md` file. */
 export function parseMemoryTransitFile(
@@ -138,13 +167,11 @@ export function parseMemoryTransitFile(
 ): MemoryTransitEntry[] {
   const entries: MemoryTransitEntry[] = []
   for (const line of body.split(/\r?\n/)) {
-    const match = TRANSIT_LINE_RE.exec(line)
+    const split = splitLineKeys(line)
+    if (split === null) continue
+    const match = TRANSIT_HEAD_RE.exec(split.head)
     if (match === null) continue
-    const meta: Record<string, string> = {}
-    for (const part of match[4]!.split(/;\s*/)) {
-      const kv = /^([a-z_]+):\s*(.*)$/.exec(part.trim())
-      if (kv !== null) meta[kv[1]!] = kv[2]!.trim()
-    }
+    const meta: Readonly<Record<string, string>> = Object.fromEntries(split.keys)
     entries.push({
       path,
       agent,

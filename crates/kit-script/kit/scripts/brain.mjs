@@ -10,7 +10,7 @@ import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export const KIT_VERSION = "0.6";
+export const KIT_VERSION = "0.7";
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const MARK_BEGIN = /<!-- cyber-brain:begin v[^>]*-->/;
 const MARK_END = "<!-- cyber-brain:end -->";
@@ -19,8 +19,8 @@ import {
   LIMITS, AGENT_MEMORY_LIMIT, SUMMARY_MAX, TRANSIT_KINDS, LOOP_STATUS, SECRET_PATTERNS,
   parseFrontmatter, parseFact, trueOn, parseLoops, parseRuns,
   parseExclusions, formatExclusion, matchesExclusion,
-  oneLine, slugify, formatFact, closeFactLine, formatTransit, parseTransit, formatLoop, resolveDate, findSameFact,
-  buildBrief, BRIEF_DEFAULT_TOKENS, implicitSessions,
+  oneLine, slugify, formatFact, closeFactLine, formatTransit, parseTransit, formatLoop, resolveDate, findSameFact, factKey, findReplaced, isOpenFact, isFactKnown, isOpenLoop, yamlText,
+  buildBrief, BRIEF_EPISODES, BRIEF_NOTES, factsOn, isPrivateNote, onTopic, parseEpisode, topicWords, implicitSessions, USUAL_KEYS,
 } from "./core.mjs";
 export { LIMITS, AGENT_MEMORY_LIMIT, SECRET_PATTERNS, TRANSIT_KINDS, parseFrontmatter, parseFact, trueOn, parseLoops, parseRuns, parseExclusions, formatExclusion, matchesExclusion };
 
@@ -40,6 +40,8 @@ export function findRoot(start = process.cwd()) {
 export function loadConfig(root) {
   const { data } = parseFrontmatter(fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"));
   const paths = Object.assign({ system: "System", inbox: "_inbox" }, data.paths || {});
+  // `./Brain/` is `Brain`: paths are compared as text
+  for (const [key, folder] of Object.entries(paths)) if (typeof folder === "string") paths[key] = folder.trim().replace(/^(?:\.\/)+|\/+$/g, "");
   if (!paths.episodes) paths.episodes = `${paths.system}/memory/episodes`;
   return {
     cyber_brain: data.cyber_brain ?? null,
@@ -237,50 +239,68 @@ function cmdCheck(root, args) {
   if (args.strict && issues.some((i) => i.level === "error")) process.exit(1);
 }
 
+/** Where facts are never looked for (SPEC 7): what is old, waiting or an example. */
+const notFacts = (cfg) => ["archive", "runs", "memory/inbox", "skills"].map((p) => `${cfg.paths.system}/${p}/`);
+
+/** The notes under `dir` as [{ path, text }], the ones `skip` says no to left unread. */
+const readNotes = (root, dir, skip = () => false) =>
+  walk(dir).filter((f) => !skip(rel(root, f))).map((f) => ({ path: rel(root, f), text: fs.readFileSync(f, "utf8") }));
+
+/** facts (SPEC 4.10): what holds true on `at` about the words of `query`, the most useful first. */
 export function facts(root, query, at = today()) {
   const cfg = loadConfig(root);
-  const skip = ["archive", "runs", path.join("memory", "inbox"), "skills"].map((p) => sys(root, cfg, p) + path.sep);
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const out = [];
-  for (const f of walk(root)) {
-    if (skip.some((p) => f.startsWith(p))) continue;
-    fs.readFileSync(f, "utf8").split(/\r?\n/).forEach((line, i) => {
-      if (!line.includes("[source:")) return;
-      const fact = parseFact(line);
-      if (!fact || fact.error) return;
-      const hay = (rel(root, f) + " " + line).toLowerCase();
-      if (!terms.every((t) => hay.includes(t))) return;
-      if (!trueOn(fact, at)) return;
-      out.push({ file: rel(root, f), line: i + 1, fact: fact.text, ...fact.meta });
-    });
-  }
-  return out;
+  const skip = notFacts(cfg);
+  return factsOn(readNotes(root, root, (p) => skip.some((dir) => p.startsWith(dir))), topicWords(query), at, cfg.paths.system);
 }
 
-/** How many recent episodes the brief reads: the last one in full, the rest as one line. */
-const BRIEF_EPISODES = 6;
+const USUAL_KEYS_RE = new RegExp(`^(?:${USUAL_KEYS.join("|")})[ \\t]*:`, "gim");
+
+/** A note without them, for its topic. */
+const withoutUsualKeys = (text) => text.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---/, (head) => head.replace(USUAL_KEYS_RE, " "));
+
+/** Notes that are about no topic: the memory itself, dailies, and templates. */
+const isNoSubject = (cfg, p) => p.startsWith(`${cfg.paths.system}/`) || /(?:^|\/)\d{4}-\d{2}-\d{2}\.md$/.test(p) || p.startsWith("templates/");
+
+/** The notes on the topic: with every word first, then named after it, then the newest. */
+function notesOnTopic(root, cfg, notes, words) {
+  const changed = (note) => fs.statSync(path.join(root, note.path)).mtime.toISOString();
+  const isNamed = (note) => onTopic([note], ({ path: p }) => p, words).some(({ isPartial }) => !isPartial);
+  return onTopic(
+    notes.filter(({ path: p }) => !isNoSubject(cfg, p)),
+    ({ path: p, text }) => `${p} ${withoutUsualKeys(text)}`,
+    words,
+  )
+    .map(({ item, isPartial }) => ({ path: item.path, changed: changed(item), named: isNamed(item), isPartial }))
+    .sort((a, b) => Number(a.isPartial) - Number(b.isPartial) || Number(b.named) - Number(a.named) || (a.changed < b.changed ? 1 : a.changed > b.changed ? -1 : 0))
+    .slice(0, BRIEF_NOTES + 1)
+    .map(({ path: p, changed: at, isPartial }) => ({ path: p, changed: at.slice(0, 10), ...(isPartial ? { partial: true } : {}) }));
+}
 
 /** brief (SPEC 4.9): the start-of-session pack for any agent, inside a token budget. */
 export function brief(root, opts = {}) {
   const cfg = loadConfig(root);
   const read = (...p) => { const f = sys(root, cfg, ...p); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""; };
-  const topic = oneLine(opts.topic || "");
-  const episodes = walk(path.join(root, cfg.paths.episodes))
-    .map((f) => ({ path: rel(root, f), text: fs.readFileSync(f, "utf8") }))
-    .sort((a, b) => b.path.localeCompare(a.path))
-    .slice(0, BRIEF_EPISODES);
+  const topic = oneLine(opts.topic);
+  const words = topicWords(topic);
+  const episodes = readNotes(root, path.join(root, cfg.paths.episodes)).sort((a, b) => (a.path < b.path ? 1 : -1));
+  const said = ({ text }) => { const { title, body } = parseEpisode(text); return `${title} ${body}`; };
+  const older = onTopic(episodes.slice(BRIEF_EPISODES), said, words).map(({ item }) => item);
+  const skip = notFacts(cfg);
+  const notes = words.length ? readNotes(root, root, (p) => skip.some((dir) => p.startsWith(dir))).filter(({ text }) => !isPrivateNote(text)) : [];
   return buildBrief({
     today: opts.at || today(),
     agent: opts.agent,
     topic,
-    budget: opts.budget || BRIEF_DEFAULT_TOKENS,
+    budget: opts.budget,
     system: cfg.paths.system,
     episodesPath: cfg.paths.episodes,
     now: read("identity", "NOW.md"),
     user: read("identity", "USER.md"),
     loops: read("memory", "loops.md"),
-    episodes,
-    facts: topic ? facts(root, topic, opts.at || today()) : [],
+    episodes: [...episodes.slice(0, BRIEF_EPISODES), ...older.slice(0, BRIEF_EPISODES)],
+    decisions: notes.filter(({ path: p }) => p.startsWith(`${cfg.paths.system}/memory/decisions/`)),
+    factNotes: notes,
+    notes: notesOnTopic(root, cfg, notes, words),
   });
 }
 
@@ -308,11 +328,20 @@ function cmdSessions(root, args) {
   for (const s of res) console.log(`${s.started.replace("T", " ").replace(/:\d{2}Z$/, "Z")} ${s.agent}: ${s.title} (${s.runs.length} run${s.runs.length === 1 ? "" : "s"}, ${s.writes.length} write${s.writes.length === 1 ? "" : "s"})`);
 }
 
+/** Facts the command prints when it isn't told how many. */
+const FACTS_SHOWN = 20;
+
 function cmdFacts(root, args) {
   const res = facts(root, args._.join(" "), args.at || today());
-  if (args.json) return console.log(JSON.stringify(res, null, 2));
+  const limit = Number(args.limit) || (args.json ? res.length : FACTS_SHOWN);
+  const shown = res.slice(0, limit);
+  if (args.json) return console.log(JSON.stringify(shown, null, 2));
   if (!res.length) return console.log("no matching facts");
-  for (const r of res) console.log(`${r.file}:${r.line}: ${r.fact} [since ${r.since || "?"}${r.was ? `; was ${r.was}` : ""}]`);
+  for (const r of shown) {
+    const more = [`since ${r.since || "?"}`, r.was && `was ${r.was}`, r.confidence && `${r.confidence} confidence`, r.oneOf && `one of ${r.oneOf} values there`, r.partial && "some words only"];
+    console.log(`${r.file}:${r.line}: ${r.fact} [${more.filter(Boolean).join("; ")}]`);
+  }
+  if (res.length > limit) console.log(`(${res.length - limit} more: --limit ${res.length})`);
 }
 
 export function appendRun(root, rec) {
@@ -403,7 +432,7 @@ function ensureNote(root, relPath, description, writes) {
   if (fs.existsSync(file)) return file;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const title = path.basename(relPath, ".md");
-  fs.writeFileSync(file, `---\ndescription: ${oneLine(description || title)}\n---\n# ${title}\n`);
+  fs.writeFileSync(file, `---\ndescription: ${yamlText(description || title)}\n---\n# ${title}\n`);
   writes.push(`${relPath} | (new file) | # ${title}`);
   return file;
 }
@@ -427,19 +456,39 @@ function replaceLine(file, needle, make) {
   return { old, changed: true, next };
 }
 
-/** Write one fact into its note, closing the fact it replaces. */
+/** The note `target` names (`Projects/Atlas`, `./Projects/Atlas.md`, or its path on this disk) by its path in the brain; null when it names none in there. */
+function noteInBrain(root, target) {
+  const file = path.resolve(root, oneLine(target).replace(/\/+$/, "").replace(/(?:\.md)?$/, ".md"));
+  const isNote = !/^\.*md$/.test(path.basename(file));
+  return isNote && file.startsWith(path.resolve(root) + path.sep) ? rel(root, file) : null;
+}
+
+/** Write one fact into its note, closing the fact it replaces. A line that says it already is kept, told what it replaced, and returned. */
 function writeFactDirect(root, cfg, { text, target, source, since, replaces }, writes) {
   if (!target || target === "?") fail("a fact needs --target (the note it belongs to)");
-  if (!target.endsWith(".md")) target += ".md";
   const file = ensureNote(root, target, path.basename(target, ".md"), writes);
-  let was;
+  let was = replaces;
   if (replaces) {
-    const r = replaceLine(file, replaces, (old) => (parseFact(old) ? closeFactLine(old, since) : null));
-    if (r) {
-      const pf = parseFact(r.old);
-      was = pf ? pf.text : oneLine(r.old.replace(/^\s*[-*]\s+/, ""));
-      if (r.changed) writes.push(`${target} | ${r.old.trim()} | ${r.next.trim()}`);
-    } else was = replaces;
+    const lines = fs.readFileSync(file, "utf8").split("\n");
+    const change = (at, line) => {
+      writes.push(`${target} | ${lines[at].trim()} | ${line.trim()}`);
+      lines[at] = line;
+      fs.writeFileSync(file, lines.join("\n"));
+    };
+    const told = lines.findIndex((line) => isOpenFact(line, text));
+    const [at, another] = findReplaced(lines.map((line, n) => (n === told ? "" : line)), replaces);
+    if (another !== undefined) fail(`more than one fact of ${target} holds "${replaces}": give the exact words of the one it replaces`);
+    if (at !== undefined) {
+      const old = lines[at];
+      was = parseFact(old)?.text ?? oneLine(old.replace(/^\s*[-*]\s+/, ""));
+      const closed = closeFactLine(old, since);
+      if (closed) change(at, closed);
+    }
+    if (told >= 0) {
+      const { text: said, meta } = parseFact(lines[told]);
+      if (at !== undefined && !meta.was) change(told, formatFact(said, { ...meta, was }));
+      return lines[told].trim();
+    }
   }
   const line = formatFact(text, { source, since, was });
   appendLines(file, line);
@@ -481,6 +530,8 @@ export function remember(root, opts) {
   if (!agent) fail("--agent is required");
   if (!opts.text) fail("--text is required");
   if (!opts.source && kind !== "lesson") fail("--source is required: where this came from");
+  const target = opts.target && opts.target !== "?" ? noteInBrain(root, opts.target) : opts.target;
+  if (target === null) fail("--target must be inside the brain");
   const payload = `${opts.text} ${opts.source || ""} ${opts.replaces || ""} ${opts.target || ""}`;
   for (const [re, what] of SECRET_PATTERNS) if (re.test(payload)) fail(`refused: looks like a secret (${what}); secrets are never stored`);
   const excluded = matchesExclusion(payload, readExclusions(root, cfg));
@@ -489,16 +540,19 @@ export function remember(root, opts) {
   const since = resolveArgDate(opts.since, "since", notes, true) || today();
   const writes = [];
   const queue = cfg.writers === "inbox" && !opts.now;
-  const item = { text: opts.text, target: opts.target, source: opts.source, since, replaces: opts.replaces };
+  const item = { text: opts.text, target, source: opts.source, since, replaces: opts.replaces };
   if (kind === "fact" && !opts.replaces) {
-    const same = sameFactAlready(root, cfg, agent, opts.target, opts.text);
+    const same = sameFactAlready(root, cfg, agent, target, opts.text);
     if (same) return { writes, notes, queued: false, status: "exists", existing: same };
   }
   if (kind === "fact") {
-    if (queue || !opts.target) writeTransit(root, cfg, agent, formatTransit("fact", opts.text, opts.target, opts.source, since, opts.replaces), writes);
-    else writeFactDirect(root, cfg, item, writes);
+    if (queue || !target) writeTransit(root, cfg, agent, formatTransit("fact", opts.text, target, opts.source, since, opts.replaces), writes);
+    else {
+      const told = writeFactDirect(root, cfg, item, writes);
+      if (!writes.length) return { writes, notes, queued: false, status: "exists", existing: `${target} | ${told}` };
+    }
   } else if (kind === "block") {
-    const t = `${cfg.paths.system}/${IDENTITY[String(opts.target || "NOW").replace(/^.*\/|\.md$/g, "").toUpperCase()] || "identity/NOW.md"}`;
+    const t = `${cfg.paths.system}/${IDENTITY[String(target || "NOW").replace(/^.*\/|\.md$/g, "").toUpperCase()] || "identity/NOW.md"}`;
     if (queue) writeTransit(root, cfg, agent, formatTransit("block", opts.text, t, opts.source, since, opts.replaces), writes);
     else writeBlockDirect(root, cfg, item, writes);
   } else if (kind === "observation") {
@@ -515,7 +569,7 @@ export function remember(root, opts) {
     else { appendLines(file, line); writes.push(`${relPath} | (none) | ${line}`); }
   } else fail(`kind must be fact, block, observation or lesson; use the loop and decision commands for those`);
   // a fact without a note also waits in transit, whatever the mode
-  const queued = kind === "fact" ? queue || !opts.target : queue && kind === "block";
+  const queued = kind === "fact" ? queue || !target : queue && kind === "block";
   const replaced = !!opts.replaces && writes.some((w) => !w.includes(" | (none) | "));
   return { writes, notes, queued, status: replaced ? "updated" : "added" };
 }
@@ -527,23 +581,22 @@ export function remember(root, opts) {
  */
 function sameFactAlready(root, cfg, agent, target, text) {
   const files = [];
-  if (target && target !== "?") files.push(target.endsWith(".md") ? target : `${target}.md`);
+  if (target && target !== "?") files.push(target);
   const transit = `${cfg.paths.system}/memory/inbox/${agent}`;
   if (fs.existsSync(path.join(root, transit))) {
     for (const f of fs.readdirSync(path.join(root, transit)).sort()) if (f.endsWith(".md")) files.push(`${transit}/${f}`);
   }
   for (const relPath of files) {
-    const file = path.join(root, relPath);
-    if (!fs.existsSync(file)) continue;
-    const line = findSameFact(fs.readFileSync(file, "utf8").split("\n"), text);
+    const line = sameFactIn(root, relPath, text);
     if (line) return `${relPath} | ${line.trim()}`;
   }
   return null;
 }
 
-function isPrivateMarkdown(source) {
-  const { data } = parseFrontmatter(source);
-  return data.private === true || data.sensitivity === "private";
+/** The line of a note that already holds the fact, or null. */
+function sameFactIn(root, relPath, text) {
+  const file = path.join(root, relPath);
+  return fs.existsSync(file) ? findSameFact(fs.readFileSync(file, "utf8").split("\n"), text) : null;
 }
 
 /**
@@ -567,13 +620,11 @@ export function forget(root, opts) {
   let candidates = [];
   if (!opts.excludeOnly) {
     if (opts.target) {
-      const targetRel = opts.target.endsWith(".md") ? opts.target : `${opts.target}.md`;
-      const resolved = path.resolve(root, targetRel);
-      if (!resolved.startsWith(path.resolve(root) + path.sep) && resolved !== path.resolve(root)) {
-        fail("--target must be inside the brain");
-      }
+      const targetRel = noteInBrain(root, opts.target);
+      if (targetRel === null) fail("--target must be inside the brain");
+      const resolved = path.join(root, targetRel);
       if (!fs.existsSync(resolved)) fail(`no file at ${targetRel}`);
-      if (isPrivateMarkdown(fs.readFileSync(resolved, "utf8"))) {
+      if (isPrivateNote(fs.readFileSync(resolved, "utf8"))) {
         fail(`refused: ${targetRel} is private and cannot be modified by forget`);
       }
       candidates = [resolved];
@@ -589,7 +640,7 @@ export function forget(root, opts) {
   for (const file of candidates) {
     const r = rel(root, file);
     const source = fs.readFileSync(file, "utf8");
-    if (isPrivateMarkdown(source)) continue;
+    if (isPrivateNote(source)) continue;
     const lines = source.split("\n");
     const kept = [];
     const removed = [];
@@ -724,7 +775,7 @@ export function decisionNew(root, opts) {
   let rel0 = `${cfg.paths.system}/memory/decisions/${date}-${slugify(opts.title)}.md`;
   for (let n = 2; fs.existsSync(path.join(root, rel0)); n++) rel0 = `${cfg.paths.system}/memory/decisions/${date}-${slugify(opts.title)}-${n}.md`;
   const body = [
-    "---", `description: ${oneLine(opts.description)}`, "status: accepted", `date: ${date}`, "---",
+    "---", `description: ${yamlText(opts.description)}`, "status: accepted", `date: ${date}`, "---",
     `# ${oneLine(opts.title)}`, "", "## Context", "", String(opts.context || "").trim(), "",
     "## Options", "", String(opts.options || "").trim(), "", "## Decision", "", String(opts.decision).trim(), "",
     "## Trade-offs", "", String(opts.tradeoffs || "").trim(), "",
@@ -734,39 +785,99 @@ export function decisionNew(root, opts) {
   return { path: rel0, writes: [`${rel0} | (new file) | # ${oneLine(opts.title)}`], notes: [] };
 }
 
-/** apply-transit: the mechanical part of dream. Applies entries that already name their home. */
+/**
+ * What to do with a queued fact, by what its note holds: "drop" it when the
+ * note already knows, "leave" it for the model when the note doesn't hold the
+ * one fact it replaces, or learned that after it, else "write" it.
+ */
+function placeFact(root, { text, meta }, target) {
+  const file = path.join(root, target);
+  if (!fs.existsSync(file)) return "write";
+  const lines = fs.readFileSync(file, "utf8").split("\n");
+  const since = meta.since || today();
+  const isKnown = isFactKnown(lines, text, since);
+  if (!meta.was) return isKnown ? "drop" : "write";
+  if (isKnown) {
+    // the note may hold it from elsewhere, beside the very fact it replaces
+    const old = lines.find((line) => isOpenFact(line, meta.was));
+    const isStillOpen = old && !isOpenFact(old, text) && (parseFact(old).meta.since || "") <= since;
+    return isStillOpen && lines.some((line) => isOpenFact(line, text)) ? "write" : "drop";
+  }
+  const [at, another] = findReplaced(lines, meta.was);
+  if (at === undefined || another !== undefined) return "leave";
+  return (parseFact(lines[at])?.meta.since || "") > since ? "leave" : "write";
+}
+
+/**
+ * Applies the entries of one day and counts those left for the model: plain
+ * facts first, then each after the one that says what it replaces. Those that
+ * replace each other in a ring have no first, and are left. `apply` says
+ * whether an entry is dealt with; one that isn't may be once others are.
+ */
+function applyDay(entries, apply) {
+  let waiting = [...entries.filter(({ entry }) => !entry.meta.was), ...entries.filter(({ entry }) => entry.meta.was)];
+  // `was` may be a part of what it names, unless no order comes out of that
+  for (const names of [(text, was) => text.includes(was), (text, was) => text === was]) {
+    const isHeldBack = ({ home, entry }) => !!entry.meta.was
+      && waiting.some((other) => other.entry !== entry && other.home === home && names(factKey(other.entry.text), factKey(entry.meta.was)));
+    for (let tried = Infinity; waiting.length < tried;) {
+      tried = waiting.length;
+      waiting = waiting.filter((item) => isHeldBack(item) || !apply(item));
+    }
+  }
+  return waiting.length;
+}
+
+/**
+ * apply-transit: the mechanical part of dream. Applies entries that already
+ * name their home, the oldest first whoever queued them, so that a note goes
+ * through what happened in its order.
+ */
 export function applyTransit(root) {
   const cfg = loadConfig(root);
   const exclusions = readExclusions(root, cfg);
   const inbox = path.join(root, cfg.paths.system, "memory", "inbox");
+  const files = walk(inbox).map((file) => ({ file, lines: fs.readFileSync(file, "utf8").split("\n"), done: new Set() }));
   const writes = [];
-  let applied = 0, left = 0, skippedExcluded = 0;
-  for (const f of walk(inbox)) {
-    const lines = fs.readFileSync(f, "utf8").split("\n");
-    const keep = [];
-    for (const line of lines) {
-      const t = parseTransit(line);
-      if (!t) { keep.push(line); continue; }
-      if (matchesExclusion(`${t.text} ${t.target}`, exclusions)) {
-        writes.push(`${rel(root, f)} | ${oneLine(line)} | (dropped: excluded)`);
-        skippedExcluded++;
-        continue;
-      }
-      const homeKnown = t.target !== "?" && t.target.endsWith(".md");
-      try {
-        if (t.kind === "fact" && homeKnown) {
-          writeFactDirect(root, cfg, { text: t.text, target: t.target, source: t.meta.source, since: t.meta.since || today(), replaces: t.meta.was }, writes);
-          applied++; continue;
-        }
-        if (t.kind === "block" && homeKnown && /identity\/(NOW|SOUL|USER)\.md$/.test(t.target)) {
-          writeBlockDirect(root, cfg, { text: t.text, target: t.target, replaces: t.meta.was }, writes);
-          applied++; continue;
-        }
-      } catch { /* leave it for the model */ }
-      keep.push(line); left++;
+  let applied = 0, skippedExcluded = 0;
+  /** Whether the entry is dealt with, and not left for the model. */
+  const apply = ({ queue, line, at, entry: t, home }) => {
+    const from = rel(root, queue.file);
+    if (matchesExclusion(`${t.text} ${t.target}`, exclusions)) {
+      writes.push(`${from} | ${oneLine(line)} | (dropped: excluded)`);
+      queue.done.add(at);
+      skippedExcluded++;
+      return true;
     }
-    const next = keep.join("\n");
-    if (next !== lines.join("\n")) { fs.writeFileSync(f, next); writes.push(`${rel(root, f)} | (applied entries) | (removed)`); }
+    const item = { text: t.text, target: home, source: t.meta.source, since: t.meta.since || today(), replaces: t.meta.was };
+    let place = "leave";
+    try {
+      if (t.error) place = "leave";
+      else if (home && t.kind === "fact") {
+        place = placeFact(root, t, home);
+        if (place === "write") writeFactDirect(root, cfg, item, writes);
+        if (place === "drop") writes.push(`${from} | ${oneLine(line)} | (dropped: already in ${home})`);
+      } else if (home && t.kind === "block" && /identity\/(NOW|SOUL|USER)\.md$/.test(home)) {
+        writeBlockDirect(root, cfg, item, writes);
+        place = "write";
+      }
+    } catch { place = "leave"; }
+    if (place === "leave") return false;
+    queue.done.add(at);
+    applied++;
+    return true;
+  };
+  const entries = files.flatMap((queue) => queue.lines.flatMap((line, at) => {
+    const entry = parseTransit(line);
+    return entry ? [{ queue, line, at, entry, home: entry.target.endsWith(".md") ? noteInBrain(root, entry.target) : null }] : [];
+  }));
+  const dayOf = ({ entry }) => entry.meta.since || "9999";
+  const days = [...new Set(entries.map(dayOf))].sort();
+  const left = days.reduce((sum, day) => sum + applyDay(entries.filter((item) => dayOf(item) === day), apply), 0);
+  for (const { file, lines, done } of files) {
+    if (!done.size) continue;
+    fs.writeFileSync(file, lines.filter((_, at) => !done.has(at)).join("\n"));
+    writes.push(`${rel(root, file)} | (applied entries) | (removed)`);
   }
   return { applied, left, skippedExcluded, writes };
 }
@@ -920,7 +1031,11 @@ export function episode(root, opts) {
   };
   const next = [].concat(opts.next || []).map((n) => oneLine(n)).filter(Boolean);
   guard(`${opts.title} ${opts.summary} ${next.join(" ")}`);
-  for (const raw of [].concat(opts.fact || [])) guard(String(raw));
+  for (const raw of [].concat(opts.fact || [])) {
+    guard(String(raw));
+    const [, home] = /^.*->\s*(.+)$/.exec(oneLine(raw)) || [];
+    if (home && noteInBrain(root, home) === null) fail(`"${oneLine(home)}" must be inside the brain`);
+  }
 
   const now = new Date();
   const ended = now.toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -942,14 +1057,13 @@ export function episode(root, opts) {
   const learned = [];
   const touched = new Set();
   for (const raw of [].concat(opts.fact || [])) {
-    const m = /^(.*?)\s*->\s*(.+)$/.exec(String(raw));
+    const m = /^(.*)->\s*(.+)$/.exec(oneLine(raw));
     const text = oneLine(m ? m[1] : raw);
-    const target = m && oneLine(m[2]) !== "?" ? oneLine(m[2]) : undefined;
+    const home = m && oneLine(m[2]) !== "?" ? noteInBrain(root, m[2]) : undefined;
     if (!text) continue;
-    const r = remember(root, { agent: opts.agent, kind: "fact", text, target, source: linkTo(cfg, relPath), since: opts.since, now: !!opts.now });
+    const r = remember(root, { agent: opts.agent, kind: "fact", text, target: home, source: linkTo(cfg, relPath), since: opts.since, now: !!opts.now });
     writes.push(...r.writes);
     notes.push(...r.notes);
-    const home = target ? (target.endsWith(".md") ? target : `${target}.md`) : null;
     if (home) touched.add(home);
     learned.push(`- ${text}${home ? ` -> ${linkTo(cfg, home)}` : ""}${r.status === "exists" ? " (already there)" : r.queued ? " (waiting for dream)" : ""}`);
   }
@@ -962,7 +1076,7 @@ export function episode(root, opts) {
 
   const fm = [
     "---",
-    `description: ${oneLine(opts.title)}. What ${opts.agent} did in this session and what it learned.`,
+    `description: ${yamlText(`${oneLine(opts.title)}. What ${opts.agent} did in this session and what it learned.`)}`,
     "type: episode",
     `agent: ${opts.agent}`,
     `date: ${d}`,
@@ -1090,6 +1204,13 @@ function cmdUndo(root, args) {
 
 // ---------- eval: ask a runtime cold, score against expected keywords ----------
 
+// A keyword is a plain substring, or a regular expression when written /like this/.
+function evalHit(answer, keyword) {
+  const k = String(keyword);
+  const re = k.match(/^\/(.+)\/$/);
+  return re ? new RegExp(re[1], "i").test(answer.trim()) : answer.toLowerCase().includes(k.toLowerCase());
+}
+
 function cmdEval(root, args) {
   const cfg = loadConfig(root);
   const file = path.join(root, cfg.paths.system, "evals", "memory.jsonl");
@@ -1107,10 +1228,9 @@ function cmdEval(root, args) {
       try {
         answer = rt === "codex"
           ? execFileSync("codex", ["exec", "--sandbox", "read-only", q], { cwd: root, encoding: "utf8", timeout: 300000, stdio: ["ignore", "pipe", "pipe"] })
-          : execFileSync("claude", ["-p", "--model", args.model || "sonnet", "--allowedTools", "Read,Grep,Glob", "--", q], { cwd: root, encoding: "utf8", timeout: 300000, stdio: ["ignore", "pipe", "pipe"] });
+          : execFileSync("claude", ["-p", "--model", args.model || "sonnet", "--tools", "Read,Grep,Glob", "--strict-mcp-config", "--", q], { cwd: root, encoding: "utf8", timeout: 300000, stdio: ["ignore", "pipe", "pipe"] });
       } catch (e) { answer = String(e.stdout || e.message || ""); }
-      const low = answer.toLowerCase();
-      const ok = (c.must || []).every((k) => low.includes(String(k).toLowerCase())) && !(c.must_not || []).some((k) => low.includes(String(k).toLowerCase()));
+      const ok = (c.must || []).every((k) => evalHit(answer, k)) && !(c.must_not || []).some((k) => evalHit(answer, k));
       if (ok) pass++; else fails.push(`- **${c.id}**: ${c.question}\n  > ${oneLine(answer).slice(0, 400)}`);
     }
     out.push(`- **${rt}**: ${pass}/${cases.length}`);
@@ -1282,9 +1402,10 @@ Reading and upkeep:
   index                       rebuild System/index.md
   check [--json] [--strict]   validate formats, limits, descriptions
   brief [topic] [--agent A] [--budget TOKENS] [--at DATE] [--json]
-                              start-of-session pack: last session, NOW, open loops, facts on the topic (default 2000 tokens)
+                              start-of-session pack: last session, NOW, USER, then loops, decisions, notes and facts on the topic (default 2000 tokens)
   sessions [--agent A] [--json]  sessions no episode covers, put together from the runs
-  facts <query> [--at DATE]   fact lines true now (or on DATE)
+  facts <query> [--at DATE] [--limit N] [--json]
+                              what holds true now (or on DATE), the most useful first
   log --agent A --summary S [--skill K] [--by B] [--outcome ok|failed|refused] [--write "path | before | after"]... [--commit SHA]
   date <text>                 resolve "December 1", "end of March", "15 marzo" to YYYY-MM-DD
   eval [--runtime claude,codex] [--model M] [--strict]   ask the eval questions cold and score them

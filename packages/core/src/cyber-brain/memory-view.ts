@@ -9,6 +9,7 @@ import {
   type MemoryExclusion,
   type MemoryTransitEntry,
 } from './format'
+import { isOpenLoop, parseMemoryLoops, type MemoryLoop } from './loops'
 import { runBrainCommand, type BrainResult } from './script'
 import { implicitSessions, type ImplicitSession } from './sessions'
 
@@ -19,17 +20,6 @@ import { implicitSessions, type ImplicitSession } from './sessions'
  * files every agent writes, so the view shows exactly what the next agent
  * will read. Reading only; writes stay with the kit's script.
  */
-
-/** One loop of `<system>/memory/loops.md` (`## loop-…` plus `- key: value`). */
-export interface MemoryLoop {
-  readonly id: string
-  readonly title: string
-  readonly status: string
-  readonly opened: string | null
-  readonly resurface: string | null
-  readonly owner: string | null
-  readonly state: string | null
-}
 
 /** One decision note under `<system>/memory/decisions/`. */
 export interface MemoryDecision {
@@ -142,30 +132,6 @@ const RUN_MONTHS = 2
 function body(source: string): string | null {
   const split = splitFrontmatter(source)
   return parseFrontmatter(split.raw).data.private ? null : split.body
-}
-
-/** Parse loops like the kit's `parseLoops` (the kit stays the writer). */
-export function parseMemoryLoops(text: string): MemoryLoop[] {
-  return text
-    .split(/^## (?=loop-)/m)
-    .slice(1)
-    .map((part) => {
-      const lines = part.split(/\r?\n/)
-      const fields: Record<string, string> = {}
-      for (const line of lines.slice(1)) {
-        const match = /^- ([a-z-]+):\s*(.*)$/.exec(line)
-        if (match !== null) fields[match[1]!] = match[2]!.trim()
-      }
-      return {
-        id: lines[0]!.trim(),
-        title: fields['title'] ?? lines[0]!.trim(),
-        status: fields['status'] ?? 'open',
-        opened: fields['opened'] ?? null,
-        resurface: fields['resurface'] ?? null,
-        owner: fields['owner'] ?? null,
-        state: fields['state'] ?? null,
-      }
-    })
 }
 
 function parseWrite(text: string): MemoryRunWrite {
@@ -459,7 +425,7 @@ export async function loadMemoryOverview(config: CyberBrainConfig): Promise<Memo
 
   const loops = loopsBody === null ? [] : parseMemoryLoops(loopsBody)
   const openLoops = loops
-    .filter((loop) => loop.status !== 'closed')
+    .filter(isOpenLoop)
     .sort((a, b) => (a.resurface ?? '9999').localeCompare(b.resurface ?? '9999'))
   const allRuns = runTexts
     .flatMap((text) => (text === null ? [] : parseMemoryRuns(text)))

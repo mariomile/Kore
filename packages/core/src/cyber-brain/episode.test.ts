@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { episodeSlug, formatEpisodeNote, parseLearnedFact } from './episode'
+import { parseEpisodeNote } from './memory-notes'
 import { parseMemoryEpisode } from './memory-view'
 
 const PATH = 'System/memory/episodes/2026/12/2026-12-02-0910-pricing-review.md'
@@ -45,6 +46,18 @@ describe('formatEpisodeNote', () => {
   it('keeps the Next list out of the summary when nothing was learned', () => {
     const episode = parseMemoryEpisode(PATH, note({ next: ['Send the deck'] }))
     expect(episode?.summary).toBe('Read the brief and outlined the case.')
+  })
+})
+
+describe('a title that YAML would read as something else', () => {
+  it('is written in quotes, and read back whole', () => {
+    const source = note({ title: 'Atlas: "fix" sync' })
+    expect(source).toContain(String.raw`description: "Atlas: \"fix\" sync. What claude did`)
+    expect(parseEpisodeNote({ path: PATH, text: source })).toMatchObject({
+      title: 'Atlas: "fix" sync',
+      agent: 'claude',
+    })
+    expect(parseMemoryEpisode(PATH, source)?.agent).toBe('claude')
   })
 })
 

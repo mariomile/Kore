@@ -1,6 +1,5 @@
 export {
   CYBER_BRAIN_CONTRACT_PATH,
-  isSafeVaultFolder,
   kitIsOlder,
   kitWritesEpisodes,
   loadCyberBrainConfig,
@@ -33,7 +32,6 @@ export {
   MEMORY_RUNS_LIMIT,
   memoryFileChanges,
   parseMemoryEpisode,
-  parseMemoryLoops,
   parseMemoryRuns,
   undoEpisode,
   type MemoryChangeLine,
@@ -43,11 +41,11 @@ export {
   type MemoryEpisodeFact,
   type MemoryFileChange,
   type MemoryHealth,
-  type MemoryLoop,
   type MemoryOverview,
   type MemoryRun,
   type MemoryRunWrite,
 } from './memory-view'
+export { parseMemoryLoops, type MemoryLoop } from './loops'
 export {
   collapseOneLine,
   CYBER_BRAIN_SECRET_PATTERNS,

@@ -3,13 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const readNote = vi.hoisted(() => vi.fn<(path: string) => Promise<string>>())
 vi.mock('../graph/commands', () => ({ readNote }))
 
-const {
-  isSafeVaultFolder,
-  kitIsOlder,
-  kitWritesEpisodes,
-  loadCyberBrainConfig,
-  parseCyberBrainConfig,
-} = await import('./config')
+const { kitIsOlder, kitWritesEpisodes, loadCyberBrainConfig, parseCyberBrainConfig } =
+  await import('./config')
 
 /** The frontmatter of a real cyber-brain AGENTS.md (marioverse.ai, 2026-11-09). */
 const MARIOVERSE = `---
@@ -102,6 +97,13 @@ describe('parseCyberBrainConfig', () => {
     expect(config?.scriptPath).toBe('System/scripts/brain.mjs')
   })
 
+  it('takes a folder however it is written', () => {
+    const config = parseCyberBrainConfig(
+      '---\ncyber_brain: "0.1"\npaths:\n  system: ./Brain/\n---\n',
+    )
+    expect(config?.systemPath).toBe('Brain')
+  })
+
   it('follows a custom system folder', () => {
     const config = parseCyberBrainConfig(
       '---\ncyber_brain: "0.1"\npaths:\n  system: brain/kit\n---\n',
@@ -123,16 +125,6 @@ describe('kitWritesEpisodes', () => {
 
   it('treats an unreadable version as current', () => {
     expect(kitWritesEpisodes({ version: 'next' })).toBe(true)
-  })
-})
-
-describe('isSafeVaultFolder', () => {
-  it('accepts plain relative folders only', () => {
-    expect(isSafeVaultFolder('System')).toBe(true)
-    expect(isSafeVaultFolder('CRM/People')).toBe(true)
-    for (const bad of ['', '/abs', 'a/../b', './x', 'a//b', String.raw`a\b`, '..']) {
-      expect(isSafeVaultFolder(bad)).toBe(false)
-    }
   })
 })
 

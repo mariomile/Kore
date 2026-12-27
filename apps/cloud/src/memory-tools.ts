@@ -3,11 +3,25 @@ import { openTasksOf } from '@kore/core/tasks/task-vault'
 import { cyberBrainBrief, cyberBrainFacts } from './cyber-brain-brief'
 import { writeCyberBrainEpisode } from './cyber-brain-episode'
 import { queueCyberBrainMemory } from './cyber-brain-vault'
-import { type Args, type Tool, WRITES, READS, requiredArg, stringArg, stringsArg } from './tool'
+import {
+  type Args,
+  limitArg,
+  limitSchema,
+  READS,
+  requiredArg,
+  stringArg,
+  stringsArg,
+  type Tool,
+  WRITES,
+} from './tool'
 import { ToolError } from './tool-error'
 
 /** How many of the caller's own tasks `brief` carries; list_tasks has the rest. */
 const BRIEF_TASKS = 10
+
+/** Facts `facts` returns, and the most it does. */
+const FACTS = 20
+const MAX_FACTS = 100
 
 function budget(args: Args): number | undefined {
   const value = args.budget
@@ -25,11 +39,11 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
   {
     name: 'brief',
     description:
-      "Call first in every session, before any other memory tool. Returns about 2000 tokens of Markdown: the last working session by any agent (Claude Code, ChatGPT, Grok…) with what it left to do, the user's current priorities, open loops, the facts true today on your topic, earlier sessions and who the user is. Pass the topic of the task in a few words. If someone else left next steps, offer to continue from them. `yourTasks` lists the open tasks the user or another agent gave you.",
+      "Call first in every session. About 2000 tokens of Markdown: the last session on the topic and its next steps, the user's priorities and profile, then the loops, decisions, notes and facts on it. If someone else left next steps, offer to continue. `yourTasks`: open tasks given to you.",
     inputSchema: {
       type: 'object',
       properties: {
-        topic: { type: 'string', description: 'What the task is about, in a few words' },
+        topic: { type: 'string', description: "The task in a few words, in the notes' language" },
         budget: {
           type: 'integer',
           minimum: 200,
@@ -60,7 +74,6 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
       return {
         brief: brief.text,
         tokens: brief.tokens,
-        sections: brief.sections,
         ...(tasks.length === 0 ? {} : { yourTasks: tasks.slice(0, BRIEF_TASKS) }),
       }
     },
@@ -68,19 +81,30 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
   {
     name: 'facts',
     description:
-      "The memory's fact lines (`- fact [source: …; since: …]`) true today, or on `at`, that contain every word of the query: what is known now about a person, company, project or topic, with where it came from and since when.",
+      'Facts true today, or on `at`, about a person, company, project or topic, with note, source and date. `event`: happened on a day, listed last. `was`: what it replaced. `oneOf` N: the note gives N different values, check which holds. `partial`: only some of the words match.',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string' },
+        query: { type: 'string', description: 'A few words' },
+        limit: { ...limitSchema(FACTS), maximum: MAX_FACTS },
         at: { type: 'string', description: 'YYYY-MM-DD: what was true on that date instead' },
       },
       required: ['query'],
     },
     annotations: READS,
     run: async (store, args) => {
+      const limit = limitArg(args, FACTS, MAX_FACTS)
+      const { facts, isPart } = await cyberBrainFacts(
+        store,
+        requiredArg(args, 'query'),
+        stringArg(args, 'at'),
+      )
       return {
-        facts: await cyberBrainFacts(store, requiredArg(args, 'query'), stringArg(args, 'at')),
+        facts: facts.slice(0, limit),
+        ...(facts.length > limit ? { leftOut: facts.length - limit } : {}),
+        ...(isPart
+          ? { note: 'Only the closest notes were read: more words find the others.' }
+          : {}),
       }
     },
   },

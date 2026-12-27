@@ -234,7 +234,8 @@ final class DailyHeaderTests: XCTestCase {
     /// The Links section folded (as a tap on its chevron leaves it).
     func testLinksFolded() {
         let day = Calendar.current.date(byAdding: .day, value: -1, to: .now)!.localDay
-        put("## [[Links]]\n" + (1...10).map { "- Saved link \($0)\n" }.joined(), at: "\(vault)/daily/\(day).md")
+        // More lines than a short page's least height, under which the foot never rises.
+        put("## [[Links]]\n" + (1...12).map { "- Saved link \($0)\n" }.joined(), at: "\(vault)/daily/\(day).md")
         // What stands under the day's text: it comes up when the text folds.
         put("# Day plans\n\nSee [[\(day)]].\n", at: "\(vault)/Day plans.md")
 
@@ -245,9 +246,8 @@ final class DailyHeaderTests: XCTestCase {
         launch(["-kore.headingFolds", "{\"daily/\(day).md\" = (\"2:[[Links]]:0\");}"])
         let folded = footOfYesterday()
         shot("v30-links-folded")
-        // A day's text keeps a third of the screen, however short: the ten
-        // links reach well past it.
-        XCTAssertLessThan(folded, open - 100, "the folded links take no room")
+        // Without the least height the lines would give back far more.
+        XCTAssertLessThan(folded, open - 120, "the folded links take no room")
     }
 
     /// Where the backlinks of yesterday's page start.

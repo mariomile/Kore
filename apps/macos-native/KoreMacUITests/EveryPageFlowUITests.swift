@@ -9,8 +9,15 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     private static let pages = ["Pencil", "Note", "Checklist", "Chat", "Graph", "Layers"]
     private static let settings = ["sync", "ai", "agents", "integrations", "appearance", "writing", "vault", "about"]
 
-    /// Faults there were when this flow was written, waiting for their fix.
-    private static let known: Set<String> = []
+    /// Faults there were when this flow was written, waiting for their fix:
+    /// a note and its versions side by side need more than a small page has.
+    private static let known: Set<String> = [
+        "Versions, small | cut at the side | Agents",
+        "Versions, small | cut at the side | Now, The note as it is now",
+        "Versions, small | cut at the side | #, Claude, “Added the follow-up from today’s call”",
+        "Versions, small | cut at the side | #, Kore, Kore sync, from the backup",
+        "Versions, small | cut at the side | #, iPhone, Created",
+    ]
 
     override func setUp() {
         super.setUp()

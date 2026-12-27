@@ -43,6 +43,18 @@ final class ListLookTests: XCTestCase {
         XCTAssertEqual(harness.view.selectedRange.location, 4, "Left from the first letter goes to the line above")
     }
 
+    /// Above a note's first line are its properties: Left from its words
+    /// stays there. It went up, was sent down, and so on until the app closed.
+    func testLeftFromTheFirstLineStaysUnderTheProperties() throws {
+        for lead in [" ", "\t"] {
+            try harness.open("---\ntags: [a]\n---\n\(lead)1. one\n")
+            let words = (harness.text as NSString).range(of: "1. one").location
+            harness.caret(words)
+            harness.left()
+            XCTAssertEqual(harness.view.selectedRange, NSRange(location: words, length: 0), "\(lead.debugDescription) before the number")
+        }
+    }
+
     private var look: ListLook {
         let view = harness.view, edge = view.textContainerInset.left + view.textContainer.lineFragmentPadding
         return ListLook(step: 26, codeInset: 0) { at in

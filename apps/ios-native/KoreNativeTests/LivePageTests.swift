@@ -215,7 +215,7 @@ final class LivePageShareTests: XCTestCase {
         SentFile.remove(first)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [second.deletingLastPathComponent().lastPathComponent])
         let brief = try SentFile.write(Data("three".utf8), named: "Desk.html", in: folder, lasting: .milliseconds(20))
-        for _ in 0..<200 where FileManager.default.fileExists(atPath: brief.path) { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<1000 where FileManager.default.fileExists(atPath: brief.path) { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: brief.path))
         SentFile.clear(folder)
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))

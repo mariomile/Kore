@@ -93,6 +93,8 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
         group: Shared
       # What a key does to a note, and to an open page: one set of rules.
+      - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift

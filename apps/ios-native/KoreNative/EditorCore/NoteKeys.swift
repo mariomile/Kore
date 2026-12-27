@@ -335,15 +335,18 @@ private struct Draft {
     // MARK: Deleting
 
     mutating func delete(_ range: NSRange) -> Bool {
-        let isCaret = selection.length == 0
-        if isCaret, range.length == 1, selection.location == NSMaxRange(range) {
-            if let undoable, NSMaxRange(undoable.range) == caret {
+        if selection.length == 0 {
+            let isBackspace = range.length == 1 && caret == NSMaxRange(range)
+            if isBackspace, let undoable, NSMaxRange(undoable.range) == caret {
                 write(undoable.original, over: undoable.range)
                 return true
             }
-            if backspace(range) { return true }
-        } else if isCaret, selection.location == range.location, joinNextLine(range) {
-            return true
+            if let edit = TableKeys.deleting(range, from: caret, in: text) {
+                apply(edit)
+                return true
+            }
+            if isBackspace, backspace(range) { return true }
+            if caret == range.location, joinNextLine(range) { return true }
         }
         let kept = BlockGaps.change(range, typing: "", selection: selection, in: text)
         let joins = text.substring(with: range).contains("\n")
@@ -407,14 +410,7 @@ private struct Draft {
             return true
         }
         if line.indent(upTo: caret).utf16.count == caret - line.range.location, let own = ItemText(line, in: text), backspace(own) { return true }
-        switch text.substring(with: range) {
-        case "\n": return staysApart(range) || joinBlock(over: range, line)
-        // Never a table's pipe: at a cell's start the caret only moves.
-        case "|" where !line.isLiteral && EditorSyntax.table(text, line.range) != nil:
-            select(NSRange(location: range.location, length: 0))
-            return true
-        default: return false
-        }
+        return text.substring(with: range) == "\n" && (staysApart(range) || joinBlock(over: range, line))
     }
 
     /// At the start of an item's text: up to the words above, as at the margin.
@@ -647,14 +643,7 @@ private struct Draft {
 
     /// The start of the next cell's words, or of the one before.
     private func cell(in rows: [NSRange], back: Bool) -> Int? {
-        let starts = rows.flatMap { row -> [Int] in
-            let raw = text.substring(with: row)
-            guard raw.range(of: #"^\s*\|[\s:|-]+\|?\s*$"#, options: .regularExpression) == nil else { return [] }
-            return EditorSyntax.tableCells(raw).pipes.dropLast().map { pipe in
-                let start = row.location + pipe + 1
-                return start < text.length && text.character(at: start) == 32 ? start + 1 : start
-            }
-        }
+        let starts = TableKeys.stops(in: rows, of: text)
         return back ? starts.last { $0 < caret - 1 } : starts.first { $0 > caret }
     }
 

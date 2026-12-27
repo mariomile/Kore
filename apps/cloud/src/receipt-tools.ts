@@ -1,4 +1,4 @@
-import type { Caller } from './caller'
+import type { ToolCaller } from './caller'
 import { receiptOwner } from './operations'
 import { RECEIPT_DAYS } from './receipts'
 import type { NoteStore } from './store'
@@ -8,18 +8,18 @@ import { type WriteAnswer, runWrite, writeAnswer } from './write-call'
 /** What every write tool takes; see `receipts.ts`. */
 const idempotencyKeySchema = {
   type: 'string',
-  description: 'Your own key for this change: the same call with the same key is written once',
+  description: 'A key you make up: repeated with it, the call is written once',
 }
 
 /** What every write tool takes to show what it would do; see `dry-run.ts`. */
 const dryRunSchema = {
   type: 'boolean',
-  description: 'true: answer with what this would write, writing nothing',
+  description: 'true: only show what it would write',
 }
 
 /** A write tool as it is offered: each call of it is one {@link runWrite}. */
 export interface WriteTool extends Tool {
-  run: (store: NoteStore, args: Args, caller: Caller) => Promise<WriteAnswer>
+  run: (store: NoteStore, args: Args, caller: ToolCaller) => Promise<WriteAnswer>
 }
 
 /** `tool`, which writes, made repeatable under a key of the client's and open to a dry run. */
@@ -51,7 +51,7 @@ const STATUS_WRITES = 10
 /** Asks for the receipt of an earlier write. */
 export const STATUS_TOOL: Tool = {
   name: 'get_operation_status',
-  description: `What became of a write of yours, when its answer was an error or never came: pass its operation_id or the idempotency_key you gave it. \`applied\` comes with the first answer; \`not_found\` means no such write went in so far: repeat the call with the same idempotency_key, which never writes twice. The key of a batch lists the operations of it that went in. With neither, your last ${STATUS_WRITES} writes. Kept ${RECEIPT_DAYS} days.`,
+  description: `What became of a write whose answer was an error or never came, by its operation_id or idempotency_key. \`applied\` comes with the first answer; \`not_found\`: not in so far: repeat the call with its key, or without one read the note first. The key of a batch lists the operations that went in. With neither, your last ${STATUS_WRITES} writes. Kept ${RECEIPT_DAYS} days.`,
   inputSchema: {
     type: 'object',
     properties: { operation_id: { type: 'string' }, idempotency_key: { type: 'string' } },

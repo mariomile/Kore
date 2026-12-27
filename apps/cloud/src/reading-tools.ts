@@ -38,7 +38,7 @@ export const READING_TOOLS: readonly Tool[] = [
   {
     name: 'vault_guide',
     description:
-      "Start here, once per session, before reading or writing. Returns the vault's agent contract (the user's rules for every agent: where memory, decisions and new notes go, what not to touch; null when the vault has none) and a map of its folders with note counts. Follow the contract over your own defaults.",
+      "Start here, once per session, before reading or writing. The vault's agent contract (the user's rules for every agent: where memory, decisions and new notes go, what not to touch) and a map of its folders with note counts. Follow the contract over your own defaults.",
     inputSchema: { type: 'object', properties: {} },
     annotations: READS,
     run: async (store) => {
@@ -53,7 +53,7 @@ export const READING_TOOLS: readonly Tool[] = [
   {
     name: 'read_note',
     description:
-      "Read one note's Markdown, with its path, title and revision, and `follow`: up to five linked notes worth reading next, best first, each with why. Follow the ones your task needs; note_neighborhood has the rest. A long note comes a page at a time: with `nextLine`, call again with it as `from_line`, or read its `outline` first and then one `section`. `sameTitle` lists the paths of other notes with this title, and `alsoAt` the lines of other sections with this heading: check you got the one you meant.",
+      "One note's Markdown, with `follow`: up to five linked notes worth reading next, best first, each with why. A long note comes in pages: with `nextLine`, call again with it as `from_line`, or read its outline and then one section. `sameTitle` (other notes with this title) and `alsoAt` (other sections with this heading): check you got the one you meant.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -80,7 +80,7 @@ export const READING_TOOLS: readonly Tool[] = [
   },
   {
     name: 'read_notes',
-    description: `Read several notes in one call, up to ${MAX_NOTES}, in the order you name them. One that is not there says so; the rest are still read. The answer holds at most ${MAX_READ_TOKENS} tokens of text: a note cut short, or left out for that, has \`nextLine\`; read it on with read_note.`,
+    description: `Up to ${MAX_NOTES} notes in one call, ${MAX_READ_TOKENS} tokens in all: a note cut short, or left out for that, has \`nextLine\`; read it on with read_note. One that is not there says so.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -131,7 +131,7 @@ export const READING_TOOLS: readonly Tool[] = [
   {
     name: 'note_neighborhood',
     description:
-      'The notes linked with a note, in both directions, newest first: each with its path, title, type, and the relations that tie it in (the property a link is the value of, such as owner or project; null for a link in the text), `out` when this note names it and `in` when it names this note. Daily notes are included. Use it when the `follow` list of read_note is not enough.',
+      'All the notes linked with a note, newest first, when `follow` of read_note is not enough: each with the property that holds the link, such as owner (null: in the text), `out` when this note names it and `in` when it names this note.',
     inputSchema: {
       type: 'object',
       properties: {

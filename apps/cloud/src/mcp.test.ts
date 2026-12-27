@@ -4,6 +4,12 @@ import { MAX_BATCH, handleMcp } from './mcp'
 import { NoteStore } from './store'
 
 let store: NoteStore
+/** What the last answers did not wait for. */
+const after: Promise<unknown>[] = []
+
+function afterwards(work: Promise<unknown>): void {
+  after.push(work)
+}
 
 beforeEach(async () => {
   store = new NoteStore(fakeD1().binding)
@@ -14,11 +20,12 @@ async function post(body: unknown) {
   return await handleMcp(
     new Request('https://kore.example/mcp', { method: 'POST', body: JSON.stringify(body) }),
     async () => store,
+    afterwards,
   )
 }
 
 describe('MCP endpoint', () => {
-  it('negotiates the protocol and inlines a short vault contract', async () => {
+  it('negotiates the protocol and leaves the vault contract to vault_guide', async () => {
     await store.write({ path: 'AGENTS.md', source: 'Memory goes in Memory/.\n', baseVersion: 0 })
     const response = (await (
       await post({
@@ -38,7 +45,8 @@ describe('MCP endpoint', () => {
     expect(response.result.serverInfo.title).toBe('Kore')
     expect(response.result.serverInfo.icons[0]?.mimeType).toBe('image/png')
     expect(response.result.serverInfo.icons[0]?.src).toMatch(/^data:image\/png;base64,iVBOR/)
-    expect(response.result.instructions).toContain('Memory goes in Memory/.')
+    expect(response.result.instructions).toContain('vault_guide')
+    expect(response.result.instructions).not.toContain('Memory goes in Memory/.')
   })
 
   it('acknowledges notifications without a body and rejects unknown methods', async () => {
@@ -67,13 +75,15 @@ describe('MCP endpoint', () => {
 
   it('refuses non-POST and non-JSON bodies', async () => {
     expect(
-      (await handleMcp(new Request('https://kore.example/mcp'), async () => store)).status,
+      (await handleMcp(new Request('https://kore.example/mcp'), async () => store, afterwards))
+        .status,
     ).toBe(405)
     expect(
       (
         await handleMcp(
           new Request('https://kore.example/mcp', { method: 'POST', body: '{' }),
           async () => store,
+          afterwards,
         )
       ).status,
     ).toBe(400)
@@ -88,6 +98,7 @@ describe('a vault that does not open', () => {
         body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/list' }),
       }),
       async () => await Promise.reject(new Error(message)),
+      afterwards,
     )
     return (await response.json()) as { id: number; error: { message: string } }
   }

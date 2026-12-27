@@ -39,6 +39,44 @@ export type ToolErrorCode =
   /** The write may have gone in: `get_operation_status` tells. */
   | 'OUTCOME_UNKNOWN'
 
+/** What a code means for the caller, and for the rest of a batch. */
+interface Failure {
+  readonly outcome: 'conflict' | 'invalid' | 'retryable' | 'unknown' | 'failed'
+  /** Whether the operations after it would fail too, whatever note they are for. */
+  readonly stopsBatch?: true
+}
+
+/** What each code means: `invalid` and `conflict` are the caller's to mend, the others are Kore Cloud's own. */
+export const FAILURES: Record<ToolErrorCode, Failure> = {
+  VALIDATION: { outcome: 'invalid' },
+  NOT_FOUND: { outcome: 'invalid' },
+  AMBIGUOUS_TITLE: { outcome: 'invalid' },
+  UNKNOWN_TYPE: { outcome: 'invalid' },
+  PERMISSION: { outcome: 'invalid' },
+  LIMIT: { outcome: 'invalid' },
+  STALE_CURSOR: { outcome: 'invalid' },
+  ALREADY_EXISTS: { outcome: 'conflict' },
+  SCHEMA_CHANGED: { outcome: 'conflict' },
+  REVISION_CONFLICT: { outcome: 'conflict' },
+  IDEMPOTENCY_CONFLICT: { outcome: 'conflict' },
+  CONTENDED: { outcome: 'retryable' },
+  TEMPORARY: { outcome: 'retryable', stopsBatch: true },
+  ALLOWANCE: { outcome: 'retryable', stopsBatch: true },
+  OUTCOME_UNKNOWN: { outcome: 'unknown', stopsBatch: true },
+  INTERNAL: { outcome: 'failed' },
+}
+
+const BREAKDOWNS: ReadonlySet<string> = new Set(
+  Object.entries(FAILURES)
+    .filter(([, { outcome }]) => outcome !== 'invalid' && outcome !== 'conflict')
+    .map(([code]) => code),
+)
+
+/** Whether a call that ended with `outcome` was failed by Kore Cloud itself. */
+export function isBreakdown(outcome: string): boolean {
+  return BREAKDOWNS.has(outcome)
+}
+
 /** A refusal the agent should read, not a crash. */
 export class ToolError extends TaskToolError {
   constructor(
@@ -52,25 +90,31 @@ export class ToolError extends TaskToolError {
 }
 
 /**
- * What to tell the agent when a call of `tool` threw `cause`: a refusal as it
- * is, anything else put in words and logged. The shared task tools only tell a
- * missing task from the rest.
+ * What to tell the agent when call `id` of `tool` threw `cause`: a refusal as
+ * it is, anything else put in words and logged under that id. The shared task
+ * tools only tell a missing task from the rest.
  */
-export function reportFailure(tool: string, cause: unknown): ToolError {
+export function reportFailure(tool: string, cause: unknown, id: string): ToolError {
   if (cause instanceof ToolError) {
     return cause
   }
   if (cause instanceof TaskToolError) {
     return new ToolError(cause.message, cause.kind === 'notFound' ? 'NOT_FOUND' : 'VALIDATION')
   }
-  console.error('mcp: call failed', { tool, cause: describeFailure(cause) })
+  console.error('mcp: call failed', { id, tool, cause: describeFailure(cause) })
+  const details = { request_id: id }
   if (isAllowanceSpent(cause)) {
-    return new ToolError(ALLOWANCE_SPENT, 'ALLOWANCE')
+    return new ToolError(ALLOWANCE_SPENT, 'ALLOWANCE', details)
   }
   return isDatabaseError(cause)
-    ? new ToolError('Kore Cloud could not read the vault just now. Try again.', 'TEMPORARY')
+    ? new ToolError(
+        'Kore Cloud could not read the vault just now. Try again.',
+        'TEMPORARY',
+        details,
+      )
     : new ToolError(
         'Kore Cloud broke on this call. The same call would likely break again.',
         'INTERNAL',
+        details,
       )
 }

@@ -14,6 +14,7 @@ import type { ConnectorNote } from '@kore/core/connectors/types'
 import { applyStatus, handleApplyPost, runApply } from './connector-apply'
 import { knownNotePath, rememberNotePath } from './connector-notes'
 import {
+  CONNECTOR_AUTHORS,
   applyConnectorSettingsPatch,
   connectorOffers,
   ensureConnectorType,
@@ -50,7 +51,7 @@ import type { NoteStore, StoredNote } from './store'
  */
 
 /** Who the vault's history names for every write the sync makes. */
-const GRANOLA_AUTHOR = 'Granola'
+const GRANOLA_AUTHOR = CONNECTOR_AUTHORS.granola
 
 /** The Granola block of connector settings: the app connector's notes when nothing is chosen. */
 const GRANOLA_SPEC: CloudConnectorSpec = {

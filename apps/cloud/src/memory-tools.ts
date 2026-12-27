@@ -39,7 +39,7 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
   {
     name: 'brief',
     description:
-      "Call first in every session. About 2000 tokens of Markdown: the last session on the topic and its next steps, the user's priorities and profile, then the loops, decisions, notes and facts on it. If someone else left next steps, offer to continue. `yourTasks`: open tasks given to you.",
+      "Call at the start of every session, after vault_guide. About 2000 tokens of Markdown: the last session on the topic and its next steps, the user's priorities and profile, then the loops, decisions, notes and facts on it. If someone else left next steps, offer to continue. `yourTasks`: open tasks given to you.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -48,12 +48,11 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
           type: 'integer',
           minimum: 200,
           maximum: 8000,
-          description: 'Token budget (default 2000)',
+          description: 'Tokens (default 2000)',
         },
         agent: {
           type: 'string',
-          description:
-            'Your own name, as the user calls you, when several agents share this connection',
+          description: 'Your own name, when several agents share this connection',
         },
       },
     },
@@ -87,7 +86,7 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
       properties: {
         query: { type: 'string', description: 'A few words' },
         limit: { ...limitSchema(FACTS), maximum: MAX_FACTS },
-        at: { type: 'string', description: 'YYYY-MM-DD: what was true on that date instead' },
+        at: { type: 'string', description: 'YYYY-MM-DD: what was true then' },
       },
       required: ['query'],
     },
@@ -111,7 +110,7 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
   {
     name: 'log_episode',
     description:
-      'Call on your own, without being asked, once at the end of a working session that changed something or taught you something. It claims the note writes you made this session. Writes one episode note: what you did (title, two or three sentences), each fact worth keeping as "<fact> -> <Folder/Note.md>", and `next`: what is left to do, worded so another agent (on any app) can pick the work up from its brief. Never paste the transcript.',
+      'Call on your own once, at the end of a session that changed or taught something. Writes one note of it: what you did, each fact worth keeping, and `next`: what is left to do, worded so another agent can go on from its brief. Never paste the transcript.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -123,7 +122,8 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
         facts: {
           type: 'array',
           items: { type: 'string' },
-          description: '"<fact> -> <Folder/Note.md>" each; "-> ?" when you do not know the note',
+          description:
+            'Each as "<fact> -> <Folder/Note.md>", or "-> ?" when you do not know the note',
         },
         next: {
           type: 'array',
@@ -133,7 +133,7 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
         touched: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Notes you edited this session',
+          description: 'Other notes this session touched; your own writes are added',
         },
         started: { type: 'string', description: 'ISO date-time the session started (default now)' },
       },
@@ -159,7 +159,7 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
   {
     name: 'remember',
     description:
-      "Call on your own, without being asked, whenever something worth keeping comes up (a fact about a person, project or company, a preference, a decision, a commitment). Queue one durable memory in this vault's cyber-brain transit (`System/memory/inbox/<agent>/YYYY-MM-DD.md`) with a run record, so nightly `dream` places and deduplicates it. Pass `since` (YYYY-MM-DD) with the original confirmation date when migrating older memories; pass `replaces` when updating an existing fact. Never store secrets.",
+      'Call on your own whenever something worth keeping comes up: a fact about a person, project or company, a preference, a decision, a commitment. When it changes a fact you know, pass `replaces`. It is queued, and placed in its note overnight. Never store secrets.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -167,20 +167,20 @@ export const CYBER_BRAIN_TOOLS: readonly Tool[] = [
         kind: {
           type: 'string',
           enum: [...CYBER_BRAIN_TRANSIT_KINDS],
-          description: 'fact (default), observation, block, loop, decision, or skill',
+          description: 'Default fact',
         },
-        source: { type: 'string', description: 'Where it came from (chat, meeting, tool, URL)' },
+        source: { type: 'string', description: 'Where it came from: chat, meeting, tool, URL' },
         target: {
           type: 'string',
-          description: 'Optional note path it belongs in (e.g. Projects/Atlas.md or NOW)',
+          description: 'The note it belongs in, such as Projects/Atlas.md or NOW',
         },
         replaces: {
           type: 'string',
-          description: 'Words of the older fact this replaces, if any',
+          description: 'Words of the older fact it replaces',
         },
         since: {
           type: 'string',
-          description: 'YYYY-MM-DD when the fact was originally confirmed (default today)',
+          description: 'YYYY-MM-DD it was first confirmed (default today)',
         },
       },
       required: ['text', 'source'],

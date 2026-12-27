@@ -32,7 +32,7 @@ export const TYPE_TOOLS: readonly Tool[] = [
   {
     name: 'list_types',
     description:
-      "The kinds of note this vault has, read live from the user's own definitions in `tags/`: the exact name of each, what it is for, other names it answers to. Never make up a type or an old-style `type/…` tag.",
+      'The kinds of note this vault has, as the user defined them: the exact name of each, what it is for, other names it answers to. Never make up a type or a `type/…` tag.',
     inputSchema: { type: 'object', properties: {} },
     annotations: READS,
     run: async (store) => ({
@@ -42,7 +42,7 @@ export const TYPE_TOOLS: readonly Tool[] = [
   {
     name: 'get_type_schema',
     description:
-      'What a note of one type holds: its fields (key, what each takes, the options, the type of note a link must lead to, the default), the folder new notes go in, and `schema_revision` to pass to create_note. No field is mandatory: fill the ones you know, never guess.',
+      'What a note of one type holds: its fields, the folder new notes go in, and `schema_revision` for create_note. No field is mandatory: fill the ones you know, never guess.',
     inputSchema: { type: 'object', properties: { type: typeArgSchema }, required: ['type'] },
     annotations: READS,
     run: async (store, args) => {
@@ -53,7 +53,7 @@ export const TYPE_TOOLS: readonly Tool[] = [
   {
     name: 'resolve_relation_candidates',
     description:
-      'The existing notes a link field may lead to, for a name or a few words: only notes of the type the field asks for, each with `link`, the exact value to write. None means there is no such note yet: leave the field empty or ask, never invent one.',
+      'The notes a link field may lead to, by a name or a few words, each with `link`, the exact value to write. None: there is no such note yet, so leave the field empty or ask, never invent one.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -93,7 +93,7 @@ export const TYPE_TOOLS: readonly Tool[] = [
   {
     name: 'check_notes',
     description:
-      "Where notes and the vault's types disagree, a page at a time; it changes nothing. `defect`: a value a field cannot hold, a link to several notes or to the wrong type, frontmatter that is not YAML. `old_form`: an old type name or several types, fine when it was written. `untyped`: notes with no type, which may be meant. Show the user before you mend many, and pass in `skip` the folders the contract calls read-only. Go on with nextCursor until it is null.",
+      "Where notes and the vault's types disagree, a page at a time; it changes nothing. `defect`: a value a field cannot hold, a link to several notes or the wrong type, frontmatter that is not YAML. `old_form`: an old type name or several types, not a mistake. `untyped`: no type, which may be meant. Show the user before you mend many, and `skip` the folders the contract calls read-only.",
     inputSchema: {
       type: 'object',
       properties: {

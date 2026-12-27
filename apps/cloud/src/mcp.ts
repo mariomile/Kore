@@ -1,11 +1,12 @@
 import { z } from 'zod'
+import { type CallRecord, CallTrace, type OperationRecord } from './call-trace'
 import { OWNER, type Caller } from './caller'
 import { cyberBrainSystemPath } from './cyber-brain-vault'
 import { ICON_DATA_URI } from './icon'
 import type { NoteStore } from './store'
+import { operationId } from './operations'
 import { ALLOWANCE_SPENT, describeFailure, isAllowanceSpent } from './d1-errors'
-import { INSTRUCTIONS, INSTRUCTIONS_CONTRACT_MAX_CHARS, toolsFor, callTool } from './tools'
-import { vaultContract } from './vault-contract'
+import { INSTRUCTIONS, toolsFor, callTool } from './tools'
 
 /**
  * Kore Cloud's MCP endpoint: JSON-RPC over plain HTTP POST, one response per
@@ -49,27 +50,16 @@ const INVALID_REQUEST = -32600
 const METHOD_NOT_FOUND = -32601
 const INTERNAL_ERROR = -32603
 
-/** Server instructions, with the vault's own contract inlined when it is short enough. */
-export async function instructions(store: NoteStore): Promise<string> {
-  const contract = await vaultContract(store)
-  if (contract === null) {
-    return INSTRUCTIONS
-  }
-  const text = contract.source.trim()
-  if (text.length > INSTRUCTIONS_CONTRACT_MAX_CHARS) {
-    return `${INSTRUCTIONS}\n\nThis vault has an agent contract at ${contract.path}; vault_guide returns it.`
-  }
-  return `${INSTRUCTIONS}\n\nThe vault's agent contract (${contract.path}):\n\n${text}`
-}
-
 function error(id: RpcRequest['id'], code: number, message: string): RpcResponse {
   return { jsonrpc: '2.0', id: id ?? null, error: { code, message } }
 }
 
+/** Answers `request`; only what needs the vault waits for it. */
 async function answer(
-  store: NoteStore,
+  opening: Promise<NoteStore>,
   request: RpcRequest,
   caller: Caller,
+  trace: CallTrace,
 ): Promise<RpcResponse | null> {
   const { id, method, params } = request
   const isNotification = id === undefined
@@ -86,7 +76,7 @@ async function answer(
         protocolVersion,
         capabilities: { tools: {} },
         serverInfo: SERVER_INFO,
-        instructions: await instructions(store),
+        instructions: INSTRUCTIONS,
       }
       break
     }
@@ -94,7 +84,7 @@ async function answer(
       result = {}
       break
     case 'tools/list': {
-      const cyberBrain = (await cyberBrainSystemPath(store)) !== null
+      const cyberBrain = (await cyberBrainSystemPath(await opening)) !== null
       result = {
         tools: toolsFor(caller, cyberBrain).map(
           ({ name, description, inputSchema, annotations }) => ({
@@ -112,7 +102,8 @@ async function answer(
       if (!call.success) {
         return error(id, INVALID_REQUEST, 'tools/call needs a name and object arguments')
       }
-      result = await callTool(store, call.data.name, call.data.arguments ?? {}, caller)
+      const { name, arguments: args = {} } = call.data
+      result = await callTool(await opening, name, args, caller, trace)
       break
     }
     default:
@@ -125,6 +116,7 @@ async function safeAnswer(
   opening: Promise<NoteStore>,
   request: unknown,
   caller: Caller,
+  trace: CallTrace,
 ): Promise<RpcResponse | null> {
   const parsed = rpcRequestSchema.safeParse(request)
   if (!parsed.success) {
@@ -132,16 +124,15 @@ async function safeAnswer(
   }
   const rpc = parsed.data
   try {
-    return await answer(await opening, rpc, caller)
+    return await answer(opening, rpc, caller, trace)
   } catch (cause) {
-    console.error('mcp: request failed', describeFailure(cause))
+    const { id } = trace
+    console.error('mcp: request failed', { id, method: rpc.method, cause: describeFailure(cause) })
     // A tool answers for its own failures, so whatever ends here came before any write.
     return error(
       rpc.id,
       INTERNAL_ERROR,
-      isAllowanceSpent(cause)
-        ? ALLOWANCE_SPENT
-        : 'Kore Cloud could not open the vault just now. Nothing was written: try again.',
+      `${isAllowanceSpent(cause) ? ALLOWANCE_SPENT : 'Kore Cloud could not open the vault just now. Try again.'} Nothing was written. (Request ${id})`,
     )
   }
 }
@@ -153,18 +144,25 @@ function json(body: unknown, status = 200): Response {
   })
 }
 
-/** Handle one HTTP request to `/mcp` (already authenticated); `open` gives the vault's store. */
+/**
+ * Handle one HTTP request to `/mcp` (already authenticated); `open` gives the
+ * vault's store, and `afterwards` runs what the answer need not wait for.
+ */
 export async function handleMcp(
   request: Request,
   open: () => Promise<NoteStore>,
+  afterwards: (work: Promise<unknown>) => void,
   caller: Caller = OWNER,
 ): Promise<Response> {
+  const startedAt = Date.now()
   if (request.method !== 'POST') {
     return new Response(null, { status: 405, headers: { allow: 'POST' } })
   }
+  let text: string
   let body: unknown
   try {
-    body = await request.json()
+    text = await request.text()
+    body = JSON.parse(text)
   } catch {
     return json(error(null, PARSE_ERROR, 'Body is not JSON'), 400)
   }
@@ -174,12 +172,24 @@ export async function handleMcp(
   const opening = open()
   // Each call that needs the vault reports this itself.
   opening.catch(() => {})
-  if (Array.isArray(body)) {
-    const responses = (
-      await Promise.all(body.map((item) => safeAnswer(opening, item, caller)))
-    ).filter((response) => response !== null)
-    return responses.length === 0 ? new Response(null, { status: 202 }) : json(responses)
-  }
-  const response = await safeAnswer(opening, body, caller)
-  return response === null ? new Response(null, { status: 202 }) : json(response)
+  const requests: unknown[] = Array.isArray(body) ? body : [body]
+  const records: (CallRecord | OperationRecord)[] = []
+  const asked = Math.round(text.length / requests.length)
+  const responses = (
+    await Promise.all(
+      requests.map(async (item) => {
+        const trace = new CallTrace(operationId(), records, startedAt, asked)
+        return await safeAnswer(opening, item, caller, trace)
+      }),
+    )
+  ).filter((response) => response !== null)
+  afterwards(
+    opening.then(
+      async (store) => await store.callStats().add(records),
+      () => {},
+    ),
+  )
+  return responses.length === 0
+    ? new Response(null, { status: 202 })
+    : json(Array.isArray(body) ? responses : responses[0])
 }

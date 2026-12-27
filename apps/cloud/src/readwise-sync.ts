@@ -12,6 +12,7 @@ import {
   verifyReadwiseToken,
 } from '@kore/core/connectors/readwise'
 import {
+  CONNECTOR_AUTHORS,
   connectorOffers,
   ensureConnectorType,
   noteTags,
@@ -48,7 +49,7 @@ import type { NoteStore, StoredNote } from './store'
  */
 
 /** Who the vault's history names for every write the sync makes. */
-const READWISE_AUTHOR = 'Readwise'
+const READWISE_AUTHOR = CONNECTOR_AUTHORS.readwise
 
 /** The Readwise block of connector settings: the plugin's notes when nothing is chosen. */
 const READWISE_SPEC: CloudConnectorSpec = {

@@ -11,6 +11,7 @@ import {
 import type { DailyLine } from './daily-lines'
 import { applyStatus } from './connector-apply'
 import {
+  CONNECTOR_AUTHORS,
   connectorOffers,
   ensureConnectorType,
   readConnectorSettings,
@@ -31,7 +32,7 @@ const X_AUTHORIZE = 'https://x.com/i/oauth2/authorize'
 const SCOPES = 'tweet.read users.read bookmark.read offline.access'
 
 /** Who the vault's history names for every write the sync makes. */
-export const X_AUTHOR = 'X bookmarks'
+export const X_AUTHOR = CONNECTOR_AUTHORS.x
 
 /**
  * The X block of connector settings. A post's file name may use `{title}`

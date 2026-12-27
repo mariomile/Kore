@@ -222,6 +222,20 @@ describe('a write over Kore Cloud', () => {
     })
   })
 
+  it('is found once by a Worker that starts anew and by a search index built anew', async () => {
+    fault = 'database-lost'
+    const note = { title: 'Orion', body: 'Telescope.', idempotency_key: 'one' }
+    expect(await call('create_note', note)).toMatchObject({ code: 'OUTCOME_UNKNOWN' })
+    isDown = false
+    store = new NoteStore(database.binding)
+    await store.ensureSchema()
+    database.sqlite.exec(`INSERT INTO notes_fts(notes_fts) VALUES ('rebuild')`)
+
+    expect(await call('create_note', note)).toMatchObject({ outcome: 'applied', replayed: true })
+    const { results } = await call('search', { query: 'telescope' })
+    expect(results).toMatchObject([{ path: 'notes/orion.md' }])
+  })
+
   it('keeps keys and receipts apart between agents', async () => {
     const args = { note: 'Atlas', markdown: 'Signed.', idempotency_key: 'one' }
     const first = await call('append_to_note', args)
@@ -307,11 +321,11 @@ describe('a write over Kore Cloud', () => {
   it('tells a note it cannot parse from a database that is away', async () => {
     await store.write({
       path: 'notes/broken.md',
-      source: '---\nsalary: "9000\n---\n# Broken\n',
+      source: '---\nsalary: "undisclosed\n---\n# Broken\n',
       baseVersion: 0,
     })
     const change = { note: 'notes/broken.md', set: { status: 'active' } }
     expect(await call('set_properties', change)).toMatchObject({ code: 'VALIDATION' })
-    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('9000')
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('undisclosed')
   })
 })

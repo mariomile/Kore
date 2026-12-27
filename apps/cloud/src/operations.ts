@@ -35,7 +35,8 @@ export interface Preview {
   readonly writes: readonly PlannedWrite[]
 }
 
-function operationId(): string {
+/** The id of one call; a write keeps it in its receipt. */
+export function operationId(): string {
   return `${operationIdPrefix(Date.now())}${hex(crypto.getRandomValues(new Uint8Array(6)))}`
 }
 
@@ -48,10 +49,14 @@ function canonical(value: unknown): string {
   )
 }
 
-/** The operation one call of `tool` is. `why` may be worded anew on a retry, so it doesn't count. */
+/**
+ * The operation one call of `tool` is, by the `id` it came in under. `why` may
+ * be worded anew on a retry, so it doesn't count.
+ */
 export async function newOperation(
   tool: string,
   args: Readonly<Record<string, unknown>>,
+  id: string,
 ): Promise<Operation> {
   const { idempotency_key: key = null, dry_run: isDryRun = false, why: _why, ...rest } = args
   if (key !== null && (typeof key !== 'string' || key.trim() === '' || key.length > MAX_KEY)) {
@@ -61,7 +66,7 @@ export async function newOperation(
     throw new ToolError('`dry_run` must be true or false')
   }
   return {
-    id: operationId(),
+    id,
     // A dry run leaves no receipt, so its key stays free for the real call.
     key: isDryRun ? null : key,
     tool,

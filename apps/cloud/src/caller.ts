@@ -1,3 +1,4 @@
+import type { CallTrace } from './call-trace'
 import type { Operation } from './operations'
 import type { OwnWrites } from './own-writes'
 
@@ -23,6 +24,11 @@ export interface Caller {
   operation?: Operation
   /** What the calls of the same batch wrote so far, which each write adds to. Absent outside a batch. */
   ownWrites?: OwnWrites
+}
+
+/** Who is calling a tool, and the call being answered. */
+export interface ToolCaller extends Caller {
+  readonly trace: CallTrace
 }
 
 export const OWNER: Caller = { agent: null, canWrite: true }

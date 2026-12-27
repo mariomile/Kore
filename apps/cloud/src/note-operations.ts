@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { foldKey } from '@kore/core/markdown/keys'
-import type { Caller } from './caller'
+import { outcomeOf } from './call-trace'
+import type { ToolCaller } from './caller'
 import { resolveNoteToWrite } from './note-writes'
 import { receiptOwner } from './operations'
 import { OwnWrites } from './own-writes'
@@ -8,7 +9,7 @@ import type { WriteTool } from './receipt-tools'
 import { batchKey } from './receipts'
 import type { NoteStore } from './store'
 import { type Args, type Tool, WRITES, requiredArg, whySchema } from './tool'
-import { ToolError, type ToolErrorCode, reportFailure } from './tool-error'
+import { FAILURES, ToolError, reportFailure } from './tool-error'
 
 /**
  * Many note writes in one call. Each operation is a call of the write tool it
@@ -26,32 +27,6 @@ const MAX_CHARACTERS = 100_000
 /** Longest key of a batch, and longest id in it: together they make the key of an operation. */
 const MAX_KEY = 120
 const MAX_ID = 60
-
-/** What a refused operation means for its caller, and for the batch. */
-interface Failure {
-  readonly outcome: 'conflict' | 'invalid' | 'retryable' | 'unknown' | 'failed'
-  /** Whether the operations after it would fail too, whatever note they are for. */
-  readonly stopsBatch?: true
-}
-
-const FAILURES: Record<ToolErrorCode, Failure> = {
-  VALIDATION: { outcome: 'invalid' },
-  NOT_FOUND: { outcome: 'invalid' },
-  AMBIGUOUS_TITLE: { outcome: 'invalid' },
-  UNKNOWN_TYPE: { outcome: 'invalid' },
-  PERMISSION: { outcome: 'invalid' },
-  LIMIT: { outcome: 'invalid' },
-  STALE_CURSOR: { outcome: 'invalid' },
-  ALREADY_EXISTS: { outcome: 'conflict' },
-  SCHEMA_CHANGED: { outcome: 'conflict' },
-  REVISION_CONFLICT: { outcome: 'conflict' },
-  IDEMPOTENCY_CONFLICT: { outcome: 'conflict' },
-  CONTENDED: { outcome: 'retryable' },
-  TEMPORARY: { outcome: 'retryable', stopsBatch: true },
-  ALLOWANCE: { outcome: 'retryable', stopsBatch: true },
-  OUTCOME_UNKNOWN: { outcome: 'unknown', stopsBatch: true },
-  INTERNAL: { outcome: 'failed' },
-}
 
 /** Arguments of the write tools that a batch takes once, for all of its operations. */
 const OF_THE_BATCH: ReadonlySet<string> = new Set(['idempotency_key', 'dry_run'])
@@ -145,7 +120,7 @@ function nameKey(name: string): string {
 async function runInOrder(
   store: NoteStore,
   operations: readonly NoteOperation[],
-  caller: Caller,
+  caller: ToolCaller,
   ownWrites: OwnWrites,
 ): Promise<object[]> {
   const results: object[] = []
@@ -161,12 +136,13 @@ async function runInOrder(
   /** The operation that shows the rest can't be done either. */
   let brokenBy: string | undefined
 
-  for (const operation of operations) {
+  for (const [index, operation] of operations.entries()) {
     const { id, tool, args } = operation
     if (brokenBy !== undefined) {
       results.push({ id, outcome: 'skipped', after: brokenBy })
       continue
     }
+    const trace = caller.trace.operation(index + 1)
     try {
       for (const earlier of failed.splice(0)) {
         stop(await allNamesOf(store, earlier.args), earlier.id)
@@ -178,14 +154,16 @@ async function runInOrder(
         results.push({ id, outcome: 'skipped', after })
         continue
       }
-      const answer = await tool.run(store, args, { ...caller, ownWrites })
+      const answer = await tool.run(store, args, { ...caller, ownWrites, trace })
+      trace.end(tool.name, outcomeOf(answer))
       results.push({ id, ...answer })
       if (answer.outcome === 'preview') {
         // Its notes are not as it would leave them, so one that follows can't be tried.
         stop([...namesIn(args), ...answer.writes.map(({ path }) => path)], id)
       }
     } catch (cause) {
-      const { message, code, details } = reportFailure(tool.name, cause)
+      const { message, code, details } = reportFailure(tool.name, cause, trace.id)
+      trace.end(tool.name, code)
       const { outcome, stopsBatch } = FAILURES[code]
       results.push({ id, outcome, code, message, ...details })
       if (stopsBatch === true) {
@@ -203,7 +181,7 @@ async function runInOrder(
 export function batchTool(tools: readonly WriteTool[]): Tool {
   return {
     name: 'apply_note_operations',
-    description: `Several note writes in one call, up to ${MAX_OPERATIONS} and ${MAX_CHARACTERS} characters, done in order: use it instead of a call per note. Each goes in on its own: after one that fails only the later ones on the same note are skipped (all of them when Kore Cloud itself is in trouble). Each has an outcome: applied, unchanged, conflict, invalid, retryable, unknown, failed, skipped; only applied has changed anything, and unknown may have. After an error or a lost answer send the same batch with the same key: what went in is not written again. A dry run tries only the first operation on each note.`,
+    description: `Several note writes in one call, up to ${MAX_OPERATIONS} and ${MAX_CHARACTERS} characters, in order: use it instead of a call per note. Each goes in on its own; after one that fails, the later ones on the same note are skipped. Each has an outcome: applied, unchanged, conflict, invalid, retryable, unknown, failed or skipped; only applied has changed anything, and unknown may have. After an error or a lost answer send the same batch with the same key. A dry run tries only the first operation on each note.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -211,7 +189,7 @@ export function batchTool(tools: readonly WriteTool[]): Tool {
           type: 'array',
           maxItems: MAX_OPERATIONS,
           description:
-            '`op` and the arguments of that tool but idempotency_key and dry_run, and an `id` of your own if you like. An expected_revision is the one you read before the batch',
+            '`op`, the arguments of that tool (not idempotency_key or dry_run), and an `id` if you like. expected_revision: as read before the batch',
           items: {
             type: 'object',
             properties: {
@@ -221,7 +199,7 @@ export function batchTool(tools: readonly WriteTool[]): Tool {
             required: ['op'],
           },
         },
-        idempotency_key: { type: 'string', description: 'Your own key for this batch' },
+        idempotency_key: { type: 'string', description: 'A key you make up for this batch' },
         dry_run: { type: 'boolean', description: 'true: writes nothing' },
         why: whySchema,
       },

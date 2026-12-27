@@ -66,7 +66,7 @@ extension BlockOps {
     /// on its first line.
     static func turned(_ block: NSRange, into prefix: String, keepIndent: Bool, in text: NSString) -> Edit {
         let first = text.lineRange(for: NSRange(location: block.location, length: 0))
-        if let page = PageBlocks.unpaged(first, into: prefix, keepIndent: keepIndent, in: text) { return page }
+        if let page = PageBlocks.unpaged(first, into: prefix, in: text) { return page }
         guard let callout = opened(first, in: text) else { return retyped(first, prefix: prefix, keepIndent: keepIndent, in: text) }
         var lines = callout.lines
         if prefix == "> " {

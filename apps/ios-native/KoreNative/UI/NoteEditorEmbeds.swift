@@ -154,15 +154,18 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     // MARK: Sub pages
 
-    /// `/page` and ⌥⌘P: the caret's block becomes a page, or a page the block
-    /// it was (`PageBlocks`, the Mac's rule too).
+    /// `/page` and ⌥⌘P: the caret's block becomes a page, or a page words
+    /// again (`PageBlocks.turned`, the Mac's rule too).
     func togglePage(in view: UITextView) { turnPage([], at: view.selectedRange.location, in: view) }
 
     /// Turn into: Page, for the selected blocks: one becomes a page (and a
     /// page stays one), several go into a page together.
     func makePage(of blocks: [NSRange]) {
-        guard let view = textView, let first = blocks.first else { return }
-        let text = view.textStorage.string as NSString
+        guard let view = textView else { return }
+        let text = view.textStorage.string as NSString, name = styler.titleLineRange(in: text)?.location
+        // The note keeps its own title.
+        let blocks = blocks.filter { $0.location != name }
+        guard let first = blocks.first else { return refusePage(PageBlocks.notAPage) }
         guard blocks.count > 1 || !PageBlocks.isTitle(BlockModel.line(at: first.location, in: text), in: text) else { return }
         turnPage(blocks, at: first.location, in: view)
         blocksEdited()
@@ -171,20 +174,23 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     /// One undo step; says why when it can't.
     private func turnPage(_ blocks: [NSRange], at location: Int, in view: UITextView) {
         switch PageBlocks.turned(blocks, at: location, in: view.textStorage.string as NSString) {
-        case .refused(let why):
-            IntentInbox.shared.notice = why
-            Haptics.notify(.error)
+        case .refused(let why): refusePage(why)
         case .edit(let range, let replacement):
             leavePage(changedBy: [(range, replacement)])
-            let edit = PageBlocks.withLineUnder((range, replacement), zoom: styler.zoom, in: view.textStorage.string as NSString)
+            let (edit, title) = PageBlocks.landing((range, replacement), zoom: styler.zoom, in: view.textStorage.string as NSString)
             styler.needsFullRestyle = true
             view.edit(edit.range, edit.replacement)
             // A card is no place for the caret, which goes on under it.
             let text = view.textStorage.string as NSString, shown = styler.zoom ?? NSRange(location: 0, length: text.length)
-            let caret = PageBlocks.stepped(PageBlocks.caret(after: edit), from: 0, over: PageBlocks.closed(PageBlocks.all(in: text), zoom: styler.zoom), within: shown, in: text)
+            let caret = PageBlocks.stepped(title, from: 0, over: PageBlocks.closed(PageBlocks.all(in: text), zoom: styler.zoom), within: shown, in: text)
             view.selectedRange = NSRange(location: caret, length: 0)
             Haptics.notify(.success)
         }
+    }
+
+    private func refusePage(_ why: String) {
+        IntentInbox.shared.notice = why
+        Haptics.notify(.error)
     }
 
     /// `edits` are about to change the open page's own line: the note shows

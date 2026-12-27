@@ -10,8 +10,8 @@ extension EditorSession {
 
     /// Makes one page of the selected blocks when there are several (and the
     /// one at `location`, when given, is among them). Else turns the block at
-    /// `location` (the caret's) into a page, or a page back into the block it
-    /// was. One undo step; says why when it can't.
+    /// `location` (the caret's) into a page, or a page back into words.
+    /// One undo step; says why when it can't.
     func togglePage(at location: Int? = nil) {
         guard let view = textView, let storage = view.textStorage, view.isEditable else { return }
         let text = storage.string as NSString
@@ -22,12 +22,10 @@ extension EditorSession {
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
             leavePage(changedBy: [(range, replacement)])
-            let edit = PageBlocks.withLineUnder((range, replacement), zoom: styler.zoom, in: text)
+            let (edit, caret) = PageBlocks.landing((range, replacement), zoom: styler.zoom, in: text)
             guard editStaysInZoom(edit.range) else { NSSound.beep(); return }
             blockMode = false
             guard replace(edit.range, with: edit.replacement) else { return }
-            let caret = PageBlocks.caret(after: edit)
-            renumber(around: caret)
             placeCaret(caret)
         }
     }

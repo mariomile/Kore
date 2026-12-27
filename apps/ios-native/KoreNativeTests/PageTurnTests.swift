@@ -58,7 +58,7 @@ final class PageTurnTests: XCTestCase {
 
     func testCodeThatSaysItIsAPageStaysAsItIs() {
         let code = "```\n- Trip ^page-ab12cd\n```\n" as NSString
-        XCTAssertNil(PageBlocks.unpaged(code.lineRange(for: code.range(of: "- Trip")), into: "", keepIndent: true, in: code))
+        XCTAssertNil(PageBlocks.unpaged(code.lineRange(for: code.range(of: "- Trip")), into: "", in: code))
     }
 
     // MARK: The page key, there and back
@@ -167,7 +167,8 @@ final class PageTurnTests: XCTestCase {
     }
 
     private func words(_ text: String) -> [String] {
-        text.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.range(of: #"^w\d+$"#, options: .regularExpression) != nil }
+        // (A page's id can look like one of them.)
+        masked(text).components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.range(of: #"^w\d+$"#, options: .regularExpression) != nil }
     }
 
     func testAPageMadeOfAnyBlocksHoldsThemAllAndNothingElse() {
@@ -200,8 +201,23 @@ final class PageTurnTests: XCTestCase {
     func testAPageThatEndsTheNoteHasALineUnderIt() {
         for (note, zoom, isAdded) in [("Trip", nil, true), ("Trip\nAfter", nil, false), ("Trip\n", nil, false), ("Trip", NSRange(location: 0, length: 4), false)] as [(NSString, NSRange?, Bool)] {
             guard case .edit(let range, let replacement) = PageBlocks.turned([], at: 0, in: note) else { return XCTFail("refused") }
-            XCTAssertEqual(PageBlocks.withLineUnder((range, replacement), zoom: zoom, in: note).replacement, replacement + (isAdded ? "\n" : ""), "\(note)")
+            XCTAssertEqual(PageBlocks.landing((range, replacement), zoom: zoom, in: note).edit.replacement, replacement + (isAdded ? "\n" : ""), "\(note)")
         }
+    }
+
+    /// The numbers in the page count from 1, in the same step. (A page is a
+    /// bullet, which ends a numbered list: the one after it keeps its number.)
+    func testNumbersCountAgainInAPage() throws {
+        let note = "1. a\n2. b\n3. c\n4. d\n" as NSString, picked = ["2. b", "3. c"].map { note.lineRange(for: note.range(of: $0)) }
+        let (edit, caret) = PageBlocks.landing(try XCTUnwrap(PageBlocks.gathered(picked, in: note)), zoom: nil, in: note)
+        let after = note.replacingCharacters(in: edit.range, with: edit.replacement)
+        XCTAssertEqual(masked(after), "1. a\n- b ^page-ID\n  1. c\n4. d\n")
+        XCTAssertEqual(caret, 8, "after the title's words")
+    }
+
+    /// A code block left open ends with the page, or it took in what follows.
+    func testACodeBlockLeftOpenEndsInThePage() {
+        XCTAssertEqual(gathered("# T", "```", in: "# T\n\nStays\n\n```\ncode"), "- T ^page-ID\n  ```\n  code\n  ```\n\nStays")
     }
 
     /// The open page closes for a change to its own line, not for one in it.
@@ -229,6 +245,26 @@ final class PageTurnTests: XCTestCase {
         XCTAssertEqual(gathered("- ^page", "Trip", in: "- ^page-ab12cd\n  - Hotel\n\nTrip\n"), "- Trip ^page-ID\n  - ^page-ID\n    - Hotel\n")
     }
 
+    /// A page in a list keeps its place in it, whatever it becomes: at the
+    /// margin its lines took in the item after it.
+    func testANestedPageStaysAtItsDepth() {
+        let note = "- All\n  - Trip ^page-ab12cd\n    - Hotel\n  - Next\n"
+        for (prefix, words) in [("", "\n  Trip\n"), ("## ", "  ## Trip\n"), ("> ", "  > Trip\n")] {
+            for keepIndent in [true, false] {
+                XCTAssertEqual(turned("  - Trip", into: prefix, keepIndent: keepIndent, in: note), "- All\n\(words)  - Hotel\n  - Next\n", prefix)
+            }
+        }
+    }
+
+    /// The caret has no place in a hidden mark: the end of the words, or the
+    /// line below for a step right from there.
+    func testTheCaretStepsOverAMark() {
+        let note = "- Trip ^page-ab12cd\nNext" as NSString, tail = NSRange(location: 6, length: 13), all = NSRange(location: 0, length: 24)
+        let step = { (old: Int?, new: Int, shown: NSRange) in BlockIds.step(over: tail, from: old.map { NSRange(location: $0, length: 0) }, to: new, within: shown, in: note) }
+        XCTAssertEqual([step(6, 7, all), step(nil, 7, all), step(20, 19, all), step(3, 6, all), step(6, 20, all)], [20, 6, 6, 6, 20])
+        XCTAssertEqual(step(6, 7, NSRange(location: 0, length: 20)), 6, "the open page alone is shown")
+    }
+
     func testTheCaretGoesToTheEndOfTheTitlesWords() {
         for (written, words) in [("- Trip ^page-ab12cd\n  - Hotel", "- Trip"), ("\n- Trip ^page-ab12cd\n", "\n- Trip"), ("Trip\n- Hotel", "Trip"), ("- ^page-ab12cd\n  Hotel", "- ")] {
             XCTAssertEqual(PageBlocks.caret(after: (NSRange(location: 10, length: 3), written)), 10 + (words as NSString).length, written)
@@ -240,6 +276,8 @@ final class PageTurnTests: XCTestCase {
         let note = "- Trip ^page-ab12cd\n- Hotel" as NSString
         XCTAssertNil(NotePick.marker("## ").edit(at: 6, in: note))
         XCTAssertNotNil(NotePick.marker("## ").edit(at: note.length, in: note))
+        let left = "Trip ^page-ab12cd\nNext" as NSString
+        XCTAssertEqual(NotePick.marker("- ").edit(at: 4, in: left).map { left.replacingCharacters(in: $0.range, with: $0.text) }, "- Trip\nNext", "a mark left on words goes")
     }
 
     func testAnyPageTurnedBackKeepsEveryWordInOrder() {

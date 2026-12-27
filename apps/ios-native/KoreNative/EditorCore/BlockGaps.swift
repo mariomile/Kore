@@ -205,7 +205,8 @@ enum BlockGaps {
 
     /// Whether the block `below`, set right under `above`, would be one with it
     /// for Markdown: words run on under words, an item or a table, and two
-    /// quotes or two tables are one.
+    /// quotes or two tables are one. (`runsOn` is Kore's own reading, where
+    /// each line of words, and of a quote, is a block already.)
     static func joins(_ below: String, to above: String) -> Bool {
         let over = String(above[(above.dropLast().lastIndex { $0.isNewline }.map(above.index(after:)) ?? above.startIndex)...])
         let under = String(below.prefix { !$0.isNewline })

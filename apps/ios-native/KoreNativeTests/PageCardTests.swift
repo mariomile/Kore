@@ -136,6 +136,31 @@ final class PageCardTests: XCTestCase {
         XCTAssertNil(h.coordinator.styler.zoom)
     }
 
+    /// The open page's title takes keys as a title (`OpenPage`): Backspace
+    /// before its first letter left the mark on words, and Return at its end a
+    /// bullet beside the page.
+    func testTheOpenPagesTitleStaysATitleUnderTheKeys() {
+        let note = "- Trip ^page-ab12cd\n  - Hotel\n\nAfter"
+        let h = EditorHarness(note, page: true)
+        defer { h.tearDown() }
+        h.coordinator.zoomBlock(at: 0)
+        h.caret(2)
+        h.backspace()
+        XCTAssertEqual(h.text.debugDescription, note.debugDescription)
+        h.caret(6)
+        h.ret()
+        h.type("Rome")
+        XCTAssertEqual(h.text.debugDescription, "- Trip ^page-ab12cd\n  - Rome\n  - Hotel\n\nAfter".debugDescription)
+    }
+
+    /// The note's own title, selected with the rest, stays the note's.
+    func testANotesTitleGoesIntoNoPage() throws {
+        let (h, selector) = try selected("# Italy\n\nPlans\n\n## Trip\n\nRome", ["# Italy", "Plans", "## Trip", "Rome"])
+        defer { h.tearDown() }
+        selector.makePage()
+        XCTAssertEqual(plain(h).debugDescription, "# Italy\n\n- Trip ^page-ID\n\n  Plans\n\n  Rome\n".debugDescription)
+    }
+
     /// The mark of a page never shows, on the caret's line either, and the
     /// caret has no place in it: a letter typed there broke it.
     func testAPagesMarkIsOutOfSightAndTheCaretStaysBeforeIt() {

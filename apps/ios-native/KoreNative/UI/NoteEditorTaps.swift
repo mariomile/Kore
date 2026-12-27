@@ -129,11 +129,10 @@ extension NoteEditor.Coordinator {
             return
         }
         if selection.length == 0, let mark = pageMark(around: selection.location, in: textView), selection.location > mark.location {
-            let text = textView.textStorage.string as NSString, below = NSMaxRange(text.lineRange(for: mark))
-            // Right from the last letter goes on to the line below, as from any other line's.
-            let isRight = lastSelection == NSRange(location: mark.location, length: 0) && selection.location == mark.location + 1 && (textView as? NoteTextView)?.isTapped != true
-            let isShown = below > NSMaxRange(mark) && styler.zoom.map { below < NSMaxRange($0) } != false
-            textView.selectedRange = NSRange(location: isRight && isShown ? below : mark.location, length: 0)
+            let text = textView.textStorage.string as NSString, isTapped = (textView as? NoteTextView)?.isTapped == true
+            let place = BlockIds.step(over: mark, from: isTapped ? nil : lastSelection, to: selection.location,
+                                      within: styler.zoom ?? NSRange(location: 0, length: text.length), in: text)
+            textView.selectedRange = NSRange(location: place, length: 0)
             return
         }
         moveCaret(to: textView.selectedRange.location, in: textView)

@@ -135,7 +135,7 @@ extension NoteEditor.Coordinator {
         let lineText = line.length > 0 ? text.substring(with: line) : ""
         // A page keeps its kind here, as on the Mac: Turn into changes it.
         if PageBlocks.isTitle(line, in: text) { return }
-        if let edit = PageBlocks.unpaged(line, into: prefix, keepIndent: true, in: text) {
+        if let edit = PageBlocks.unpaged(line, into: prefix, in: text) {
             view.edit(edit.range, edit.replacement)
             view.selectedRange = NSRange(location: PageBlocks.caret(after: edit), length: 0)
             return

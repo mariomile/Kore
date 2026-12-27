@@ -415,7 +415,7 @@ extension EditorSession {
                 self?.onBlock(line) { view, _ in
                     guard let self else { return }
                     // Code shows its lines as they are written: a page's mark goes first.
-                    if let edit = PageBlocks.unpaged(line, into: "- ", keepIndent: true, in: view.string as NSString) {
+                    if let edit = PageBlocks.unpaged(line, into: "- ", in: view.string as NSString) {
                         self.leavePage(changedBy: [edit])
                         self.replace(edit.range, with: edit.replacement)
                     }

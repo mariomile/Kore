@@ -82,8 +82,8 @@ extension EditorSession {
             }
         }
         view.undoManager?.beginUndoGrouping()
-        // Words that kept a page's mark lose it, or a bullet would make them one again.
-        if filled.count == 1, let edit = PageBlocks.unpaged(filled[0], into: prefix, keepIndent: keepIndent, in: text) {
+        // A line of words that kept a page's mark loses it, or a bullet would make it one again.
+        if filled.count == 1, let edit = PageBlocks.unpaged(filled[0], into: prefix, in: text) {
             defer { view.undoManager?.endUndoGrouping() }
             if replace(edit.range, with: edit.replacement) { placeCaret(PageBlocks.caret(after: edit)) }
             return true

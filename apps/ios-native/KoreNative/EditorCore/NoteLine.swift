@@ -45,6 +45,9 @@ struct NoteLine {
     let range: NSRange
     /// Where its text ends, the newline left out.
     let end: Int
+    /// The marks of a title, `## `: at the margin, in the text of an item
+    /// (`  ## b` under `- a`), or an item's own words (`- ## a`). Set in under
+    /// no item, it is plain text.
     let heading: NSRange?
     let item: Item?
     private let text: NSString
@@ -52,7 +55,8 @@ struct NoteLine {
     private static let pattern = try! NSRegularExpression(
         pattern: #"^((?:[ \t]*(?:> ?)+)?)([ \t]*)(?:([-*+] \#(TaskMarks.box) )|([-*+] )|(\d+\. ))"#)
     private static let quote = try! NSRegularExpression(pattern: #"^[ \t]*(?:> ?)*(> ?)"#)
-    private static let title = try! NSRegularExpression(pattern: #"^#{1,6} "#)
+    private static let title = try! NSRegularExpression(pattern: #"^([ \t]*)(#{1,6} )"#)
+    private static let itemTitle = try! NSRegularExpression(pattern: "#{1,6} ")
 
     init(at offset: Int, in text: NSString) { self.init(BlockModel.line(at: offset, in: text), in: text) }
 
@@ -67,22 +71,42 @@ struct NoteLine {
         let raw = text.substring(with: NSRange(location: range.location, length: end - range.location))
         let whole = NSRange(location: 0, length: end - range.location)
         let placed = { (found: NSRange) in NSRange(location: range.location + found.location, length: found.length) }
-        heading = Self.title.firstMatch(in: raw, range: whole).map { placed($0.range) }
-        guard !EditorSyntax.isRule(raw) else { item = nil; return }
+        if let found = Self.title.firstMatch(in: raw, range: whole) {
+            heading = found.range(at: 1).length == 0 || BlockModel.item(over: range, in: text) != nil ? placed(found.range(at: 2)) : nil
+            item = nil
+            return
+        }
+        guard !EditorSyntax.isRule(raw) else { (heading, item) = (nil, nil); return }
         if let found = Self.pattern.firstMatch(in: raw, range: whole) {
             let kinds: [Item.Kind] = [.task, .bullet, .number]
             let kind = kinds.indices.first { found.range(at: 3 + $0).location != NSNotFound } ?? 1
-            item = Item(kind: kinds[kind], marker: placed(found.range), indent: placed(found.range(at: 2)),
-                        own: placed(found.range(at: 3 + kind)), raw: (raw as NSString).substring(with: found.range) as NSString)
+            let item = Item(kind: kinds[kind], marker: placed(found.range), indent: placed(found.range(at: 2)),
+                            own: placed(found.range(at: 3 + kind)), raw: (raw as NSString).substring(with: found.range) as NSString)
+            let words = NSRange(location: found.range.length, length: whole.length - found.range.length)
+            heading = item.isQuoted ? nil : Self.itemTitle.firstMatch(in: raw, options: .anchored, range: words).map { placed($0.range) }
+            self.item = item
         } else if let found = Self.quote.firstMatch(in: raw, range: whole) {
+            heading = nil
             item = Item(kind: .quote, marker: placed(found.range), indent: NSRange(location: range.location, length: 0),
                         own: placed(found.range(at: 1)), raw: (raw as NSString).substring(with: found.range) as NSString)
         } else {
-            item = nil
+            (heading, item) = (nil, nil)
         }
     }
 
-    var marker: NSRange? { heading ?? item?.marker }
+    /// How high its title is, 1 to 6; nil when it is none.
+    var level: Int? { heading.map { $0.length - 1 } }
+
+    /// A title on its own, with a section under it. One that is an item's
+    /// words has what is under the item.
+    var isTitle: Bool { heading != nil && item == nil }
+
+    /// All that comes before its words, from the line's start but for the
+    /// indent of a title.
+    var marker: NSRange? {
+        guard let item else { return heading }
+        return heading.map { NSUnionRange(item.marker, $0) } ?? item.marker
+    }
 
     /// Where its words end: before the `^id` that names it.
     var wordsEnd: Int { id?.location ?? end }

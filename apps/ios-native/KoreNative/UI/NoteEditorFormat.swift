@@ -366,7 +366,7 @@ extension NoteEditor.Coordinator {
         if FormatBar.Target(view.selectedRange, in: text) == .lines {
             let lines = text.lineRange(for: view.selectedRange), fences = self.fences
             let canStep = { step in
-                BlockOps.canShift(lines, by: step, in: text, fences: fences) || ItemText.canStep(lines, back: step < 0, in: text, fences: fences)
+                BlockOps.canShift(lines, by: step, in: text, fences: fences)
             }
             bar.update(.init(outdent: canStep(-1), indent: canStep(1), moveUp: false, moveDown: false))
             return
@@ -375,7 +375,7 @@ extension NoteEditor.Coordinator {
         guard line.length > 0 else { bar.update(.init(outdent: false, indent: false, moveUp: false, moveDown: false)); return }
         let lineText = text.substring(with: line)
         let lead = lineText.prefix { $0 == " " || $0 == "\t" }
-        bar.update(.init(outdent: !lead.isEmpty, indent: BlockModel.canIndent(line, in: text) || ItemText.canStep(line, back: false, in: text, fences: fences),
+        bar.update(.init(outdent: !lead.isEmpty, indent: BlockModel.canIndent(line, in: text) || NoteLine(line, in: text).item == nil && BlockOps.canStep([line], by: 1, in: text, fences: fences),
                          moveUp: BlockModel.sibling(of: line, up: true, in: text, fences: styler.fences(in: text)) != nil,
                          moveDown: BlockModel.sibling(of: line, up: false, in: text, fences: styler.fences(in: text)) != nil))
     }

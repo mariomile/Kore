@@ -34,7 +34,7 @@ struct WholeLines {
     func writing(_ string: String) -> PostBlock.Edit {
         let string = Self.outdented(string.trimmingCharacters(in: .newlines)), line = first.range.location
         guard string.count > 1, startsBlock(string) else { return write(hung(string), from: wordsStart, id: id) }
-        let start = first.item.map { NSMaxRange($0.indent) } ?? (first.heading == nil ? wordsStart : line)
+        let start = first.item.map { NSMaxRange($0.indent) } ?? (first.heading?.location ?? wordsStart)
         return write(Self.set(string, under: text.substring(with: NSRange(location: line, length: start - line))), from: start, id: "")
     }
 

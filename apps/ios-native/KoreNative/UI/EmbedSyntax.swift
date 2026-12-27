@@ -124,21 +124,13 @@ enum EmbedSyntax {
             guard let at = lines.firstIndex(where: { blockId($0) == id }) else { return nil }
             return withoutBlockIds(blockLines(lines, at: at)).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let wanted = fold(heading)
-        var start: Int?, level = 0, fenced = false
-        for (i, line) in lines.enumerated() {
-            if line.hasPrefix("```") { fenced.toggle() }
-            guard !fenced, let m = line.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) else { continue }
-            let l = line[m].count
-            if let s = start {
-                if l <= level { return withoutBlockIds(Array(lines[s..<i])).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
-            } else if fold(String(line.dropFirst(l + 1))) == wanted {
-                start = i
-                level = l
-            }
-        }
-        guard let start else { return nil }
-        return withoutBlockIds(Array(lines[start...])).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = source as NSString, wanted = fold(heading)
+        guard let found = NoteHeadings.all(in: text).first(where: { fold(text.substring(with: NSRange(location: $0.words, length: max(0, $0.wordsEnd - $0.words)))) == wanted }) else { return nil }
+        let section = text.substring(with: BlockModel.branch(at: found.range, in: text))
+        // Under an item its lines are set in: here they stand on their own.
+        let inset = section.prefix { $0 == " " || $0 == "\t" }
+        return withoutBlockIds(section.components(separatedBy: "\n").map { $0.hasPrefix(inset) ? String($0.dropFirst(inset.count)) : $0 })
+            .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func fold(_ s: String) -> String {

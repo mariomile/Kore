@@ -213,31 +213,21 @@ enum BlockOps {
         return BlockModel.isItem(words) && !EditorSyntax.isRule(words.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// What moves every item `lines` reach one step deeper (`step` > 0) or
-    /// shallower together, in text order. Words, headings, tables and code at
-    /// the margin have no level, and stay. So does an item already there, one
-    /// step out: the items under it move on their own. Lines all inside a code
-    /// block move as code. Nil when nothing in them has a level.
+    /// What moves all that `lines` reach one step deeper (`step` > 0) or
+    /// shallower together, in text order: `steps`, for lines selected as words.
+    /// Lines all inside a code block move as code. Nil when nothing in them has
+    /// a level.
     static func shifts(of lines: NSRange, by step: Int, unit: String, in text: NSString, fences: [NSRange]) -> [Edit]? {
         if isCode(lines, in: text, fences: fences) { return codeShifts(of: lines, by: step, in: text) }
-        let moving = items(in: lines, of: text, fences: fences) { step > 0 || isSetIn($0, in: text) }
-        if moving.isEmpty, items(in: lines, of: text, fences: fences).isEmpty { return nil }
-        return moving.flatMap { shifts(ofEachLineIn: $0, by: step, unit: unit, in: text) }
+        let edits = steps(of: [lines], by: step, unit: unit, in: text, fences: fences).edits
+        return edits.isEmpty && items(in: lines, of: text, fences: fences).isEmpty ? nil : edits
     }
 
     /// Whether `shifts` finds something to move. Asked on every change of the
     /// selection, so it stops at the first.
     static func canShift(_ lines: NSRange, by step: Int, in text: NSString, fences: [NSRange]) -> Bool {
         if isCode(lines, in: text, fences: fences) { return !codeShifts(of: lines, by: step, in: text).isEmpty }
-        let item = #"(?m)^[ \t]"# + (step > 0 ? "*" : "+") + #"([-*+]|\d+\.) "#
-        var rest = lines
-        while case let found = text.range(of: item, options: .regularExpression, range: rest), found.length > 0 {
-            let line = text.lineRange(for: found), fence = fences.first { NSLocationInRange(found.location, $0) }
-            if fence == nil, isItem(line, in: text) { return true }
-            let next = min(NSMaxRange(fence ?? line), NSMaxRange(lines))
-            rest = NSRange(location: next, length: NSMaxRange(lines) - next)
-        }
-        return false
+        return canStep([lines], by: step, in: text, fences: fences)
     }
 
     /// Code steps by a tab in, and by a tab or four spaces out.
@@ -254,46 +244,72 @@ enum BlockOps {
         }
     }
 
-    /// One step in or out for `blocks`, picked whole and in text order: those
-    /// that move, and the edits. Words with no item among them go into the item
-    /// above and come out of it, as with Tab. `lead` as in `movable`.
-    static func steps(of blocks: [NSRange], by step: Int, unit: String, in text: NSString, fences: [NSRange],
+    /// One step in or out for all that `ranges` reach (blocks picked whole, or
+    /// lines), in text order: the blocks that move, and the edits. An item moves
+    /// by the note's `unit` with what is under it; any other block goes under
+    /// the item above it, or comes out from under its own (`UnderItem`). `lead`
+    /// is how much of a line's indent an open page hides: no level of its own.
+    static func steps(of ranges: [NSRange], by step: Int, unit: String, in text: NSString, fences: [NSRange],
                       lead: (_ line: NSRange) -> Int = { _ in 0 }) -> (blocks: [NSRange], edits: [Edit]) {
-        guard let whole = whole(blocks), case let first = text.lineRange(for: NSRange(location: whole.location, length: 0)) else { return ([], []) }
-        if step > 0 || isSetIn(first, after: lead(first), in: text), items(in: whole, of: text, fences: fences).isEmpty,
-           let edits = ItemText.step(whole, back: step < 0, in: text) { return (blocks, edits) }
-        let moving = movable(blocks, by: step, in: text, fences: fences, lead: lead)
-        return (moving, moving.flatMap { shifts(ofEachLineIn: $0, by: step, unit: unit, in: text, lead: lead) })
+        var blocks: [NSRange] = [], edits: [Edit] = []
+        eachStep(of: ranges, by: step, in: text, fences: fences, lead: lead) { block, own in
+            blocks.append(block)
+            edits += own ?? shifts(ofEachLineIn: block, by: step, unit: unit, in: text, lead: lead)
+            return true
+        }
+        return (blocks, edits)
     }
 
     /// Whether `steps` moves something. Asked on every change of the selection:
-    /// it stops at the first block, and looks at the lines above each once.
-    static func canStep(_ blocks: [NSRange], by step: Int, in text: NSString, fences: [NSRange]) -> Bool {
+    /// it stops at the first block.
+    static func canStep(_ ranges: [NSRange], by step: Int, in text: NSString, fences: [NSRange]) -> Bool {
+        var isFound = false
+        eachStep(of: ranges, by: step, in: text, fences: fences) { _, _ in
+            isFound = true
+            return false
+        }
+        return isFound
+    }
+
+    /// Walks the blocks one step moves, until `visit` says false: `edits` are
+    /// those of a block that is no item, nil for an item.
+    private static func eachStep(of ranges: [NSRange], by step: Int, in text: NSString, fences: [NSRange],
+                                 lead: (_ line: NSRange) -> Int = { _ in 0 }, _ visit: (_ block: NSRange, _ edits: [Edit]?) -> Bool) {
         let walks = LazyWalks()
-        if blocks.contains(where: { !movable([$0], by: step, in: text, fences: fences, walks: walks).isEmpty }) { return true }
-        return step > 0 && whole(blocks).map { ItemText.canStep($0, back: false, in: text, fences: fences) } == true
-    }
-
-    /// From the first of `blocks` to the last.
-    private static func whole(_ blocks: [NSRange]) -> NSRange? {
-        blocks.first.flatMap { first in blocks.last.map { NSUnionRange(first, $0) } }
-    }
-
-    /// What one step moves of `blocks`, picked whole and in text order. A block
-    /// inside another moved with it. One that isn't an item only comes out, from
-    /// under the item it is set in under; else the items it holds move. `lead`
-    /// is how much of a line's indent an open page hides: no level of its own.
-    /// With `walks`, asking block by block looks at the lines above each once.
-    private static func movable(_ blocks: [NSRange], by step: Int, in text: NSString, fences: [NSRange],
-                                walks: LazyWalks = LazyWalks(), lead: (_ line: NSRange) -> Int = { _ in 0 }) -> [NSRange] {
-        func isNested(_ line: NSRange) -> Bool { isSetIn(line, after: lead(line), in: text) }
-        var end = 0
-        return blocks.flatMap { block -> [NSRange] in
-            guard block.location >= end else { return [] }
-            end = NSMaxRange(block)
-            let line = text.lineRange(for: NSRange(location: block.location, length: 0))
-            if step < 0, isNested(line), isItem(line, in: text) || BlockModel.item(over: line, in: text, walks: walks) != nil { return [block] }
-            return items(in: block, of: text, fences: fences) { step > 0 || isNested($0) }
+        // In a block that stays (up to `held`) only the items move on their own.
+        var under = UnderItem(text, fences: fences, walks: walks), end = 0, held = 0
+        for range in ranges {
+            var at = max(range.location, end)
+            while at < min(NSMaxRange(range), text.length) {
+                let line = text.lineRange(for: NSRange(location: at, length: 0))
+                at = NSMaxRange(line)
+                guard let (block, isWhole) = under.block(at: line) else { continue }
+                // Any line of a table, a quote or a card is its first one's.
+                let head = block.location < line.location ? text.lineRange(for: NSRange(location: block.location, length: 0)) : line
+                let isNested = isSetIn(head, after: lead(head), in: text)
+                var moved: (block: NSRange, edits: [Edit]?)?
+                if isItem(head, in: text) {
+                    if step > 0 { under.place(head, under: under.home(of: head)) }
+                    if step > 0 || isNested { moved = (block, nil) }
+                } else if head.location < held {
+                    continue
+                } else if step > 0, let home = under.home(of: head) {
+                    moved = (block, under.into(block, under: home))
+                    under.place(block, under: home)
+                } else if step < 0, isNested, let holder = under.holder(of: head) {
+                    let rest = under.rest(from: head, under: holder)
+                    moved = (rest, under.out(rest, of: holder))
+                }
+                if let moved {
+                    at = max(at, NSMaxRange(moved.block))
+                    if !visit(moved.block, moved.edits) { return }
+                } else if isWhole {
+                    at = max(at, NSMaxRange(block))
+                } else {
+                    held = max(held, NSMaxRange(block))
+                }
+            }
+            end = max(end, at)
         }
     }
 
@@ -304,7 +320,7 @@ enum BlockOps {
     }
 
     /// What moves every line of `range` one step, blank ones aside; `lead` as
-    /// in `movable`.
+    /// in `steps`.
     static func shifts(ofEachLineIn range: NSRange, by step: Int, unit: String, in text: NSString,
                        lead: (_ line: NSRange) -> Int = { _ in 0 }) -> [Edit] {
         BlockModel.blocks(in: range, of: text) { $0 }.compactMap { line in

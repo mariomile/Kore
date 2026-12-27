@@ -41,7 +41,7 @@ enum BlockModel {
 
     static func isItem(_ line: String) -> Bool { line.range(of: listPattern, options: .regularExpression) != nil }
     static func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    static func isHeading(_ line: String) -> Bool { line.range(of: #"^#{1,6} "#, options: .regularExpression) != nil }
+    static func isHeading(_ line: String) -> Bool { line.range(of: #"^[ \t]*#{1,6} "#, options: .regularExpression) != nil }
 
     /// The line holding `caret`; an empty range at the end on the empty
     /// last line after a final newline (lineRange would give the line above).
@@ -178,7 +178,11 @@ enum BlockModel {
     /// they may be in once.
     static func block(at line: NSRange, in text: NSString, fences: [NSRange]? = nil, walks: LazyWalks? = nil) -> NSRange {
         let fences = fences ?? self.fences(in: text)
-        if let whole = whole(at: line, in: text, fences: fences, walks: walks) { return whole }
+        return whole(at: line, in: text, fences: fences, walks: walks) ?? withDeeper(line, in: text, fences: fences)
+    }
+
+    /// `line`, in no atom or callout, and the deeper lines under it.
+    static func withDeeper(_ line: NSRange, in text: NSString, fences: [NSRange]) -> NSRange {
         guard line.length > 0 else { return line }
         let first = text.substring(with: line)
         // A heading is its line; its section moves with Move to note (`branch`).
@@ -391,20 +395,37 @@ enum BlockModel {
     /// with its whole section (up to the next heading as high or higher),
     /// else the block.
     static func branch(at line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange {
-        let head = text.substring(with: line)
-        guard let hashes = head.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) else { return block(at: line, in: text, fences: fences) }
-        let level = head[hashes].count
-        let fences = fences ?? self.fences(in: text)
-        var end = NSMaxRange(line)
-        while end < text.length {
-            let next = text.lineRange(for: NSRange(location: end, length: 0))
-            // A `#` line inside a code fence is code, not a heading.
-            if let fence = fences.first(where: { $0.location == next.location }) { end = max(NSMaxRange(fence), NSMaxRange(next)); continue }
-            let t = text.substring(with: next)
-            if let h = t.range(of: #"^#{1,6}(?= )"#, options: .regularExpression), t[h].count <= level { break }
-            end = NSMaxRange(next)
-        }
+        let head = NoteLine(line, in: text), fences = fences ?? self.fences(in: text)
+        guard head.isTitle else { return block(at: line, in: text, fences: fences) }
+        let end = sectionEnd(of: head, before: titles(in: text, from: NSMaxRange(line), fences: fences), in: text, fences: fences)
         return NSRange(location: line.location, length: end - line.location)
+    }
+
+    /// Where the section of `head` ends: at the first of `titles`, those below
+    /// it, that is as high or higher and as far in. One under an item ends
+    /// with that item, and ends no section outside it.
+    static func sectionEnd(of head: NoteLine, before titles: some Sequence<NoteLine>, in text: NSString, fences: [NSRange]) -> Int {
+        let inset = width(ofLine: head.range, in: text)
+        let holder = inset == 0 ? nil : item(over: head.range, in: text)
+        let end = holder.map { NSMaxRange(withDeeper($0, in: text, fences: fences)) } ?? text.length
+        let next = titles.lazy.prefix { $0.range.location < end }
+            .first { $0.level ?? 7 <= head.level ?? 7 && width(ofLine: $0.range, in: text) == inset }
+        return next?.range.location ?? end
+    }
+
+    /// The titles from `start` on, in no code and no item's own words.
+    private static func titles(in text: NSString, from start: Int, fences: [NSRange]) -> some Sequence<NoteLine> {
+        sequence(state: start) { cursor -> NoteLine? in
+            while cursor < text.length {
+                let line = text.lineRange(for: NSRange(location: cursor, length: 0))
+                cursor = NSMaxRange(line)
+                // A `#` line inside a code fence is code, not a heading.
+                if let fence = fences.first(where: { $0.location == line.location }) { cursor = max(cursor, NSMaxRange(fence)); continue }
+                guard isHeading(text.substring(with: line)), case let title = NoteLine(line, in: text), title.isTitle else { continue }
+                return title
+            }
+            return nil
+        }
     }
 
     /// The lines a zoom into the block at `location` shows: a heading's

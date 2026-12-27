@@ -1946,25 +1946,25 @@ final class MacNoteTextView: NSTextView {
         if !nestPost(by: -1), !press(.backtab) { super.insertBacktab(sender) }
     }
 
-    /// Wraps the selection in a Markdown mark (⌘B, ⌘I, ⌘⇧X, ⌘E, ⌘⇧H).
-    func wrap(_ mark: String) {
-        let sel = selectedRange()
-        guard let storage = textStorage else { return }
-        let text = storage.string as NSString
-        let inner = text.substring(with: sel)
-        let m = mark.count
-        // Already wrapped: unwrap.
-        if sel.location >= m, NSMaxRange(sel) + m <= text.length,
-           text.substring(with: NSRange(location: sel.location - m, length: m)) == mark,
-           text.substring(with: NSRange(location: NSMaxRange(sel), length: m)) == mark {
-            let outer = NSRange(location: sel.location - m, length: sel.length + 2 * m)
-            insertText(inner, replacementRange: outer)
-            setSelectedRange(NSRange(location: outer.location, length: sel.length))
-            return
+    /// The words selected take a mark, or lose it (⌘B, ⌘I, ⌘⇧X, ⌘E, ⌘⇧H). At
+    /// the caret the next words typed do.
+    func mark(_ kind: InlineFormat) {
+        let selection = selectedRange(), mark = kind.rawValue
+        guard selection.length == 0 else {
+            return apply(kind.toggle(in: string as NSString, selection: selection, zoom: styler?.zoom))
         }
-        if sel.length == 0, stepOut(of: mark) { return }
-        insertText(mark + inner + mark, replacementRange: sel)
-        selectBeforeCaret(sel.length, skipping: m)
+        if stepOut(of: mark) { return }
+        insertText(mark + mark, replacementRange: selection)
+        selectBeforeCaret(0, skipping: mark.count)
+    }
+
+    /// An edit of the words selected, one step of Undo; a beep where there is none to make.
+    func apply(_ edit: InlineFormat.Edit?) {
+        guard let edit, !hasMarkedText() else { return NSSound.beep() }
+        breakUndoCoalescing()
+        asOwnEdit {
+            if write(edit.text, over: edit.range) { setSelectedRange(edit.selection) }
+        }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -1976,9 +1976,9 @@ final class MacNoteTextView: NSTextView {
         if let block = BlockKey(event), onBlockKey?(block) == true { return true }
         if flags == .command {
             switch key {
-            case "b": wrap("**"); return true
-            case "i": wrap("*"); return true
-            case "e": wrap("`"); return true
+            case "b": mark(.bold); return true
+            case "i": mark(.italic); return true
+            case "e": mark(.code); return true
             case "k" where selectedRange().length > 0: if onLinkMenu?() == true { return true }
             case "\r": toggleTaskAtCaret(); return true
             default: break
@@ -1998,8 +1998,8 @@ final class MacNoteTextView: NSTextView {
             return true
         } else if flags == [.command, .shift] {
             switch key {
-            case "x": wrap("~~"); return true
-            case "h": wrap("=="); return true
+            case "x": mark(.strike); return true
+            case "h": mark(.highlight); return true
             case "j": onAIMenu?(); return onAIMenu != nil
             case "k": insertWikiLink(); return true
             // ⇧⌘M moves the caret's block to a note (move-branch-picker).
@@ -2020,6 +2020,7 @@ final class MacNoteTextView: NSTextView {
     private func insertWikiLink() {
         let sel = selectedRange()
         let inner = (string as NSString).substring(with: sel)
+        guard !inner.contains(where: \.isNewline) else { return NSSound.beep() }
         insertText("[[" + inner + "]]", replacementRange: sel)
         selectBeforeCaret(sel.length, skipping: 2)
     }

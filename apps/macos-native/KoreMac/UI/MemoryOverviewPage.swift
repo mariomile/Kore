@@ -57,7 +57,6 @@ struct MemoryOverviewPage: View {
                 if data.runs.isEmpty { quiet("No agent has written memory yet.") }
                 ForEach(data.runs, id: \.key) { write($0) }
             }
-            section("Health") { MemoryHealthCheck(root: store.vault.root) }
         }
     }
 

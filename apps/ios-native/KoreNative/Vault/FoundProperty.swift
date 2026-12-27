@@ -74,7 +74,9 @@ struct FoundProperty: Identifiable, Equatable {
 
     /// Whether `key` can become a field of a type that declares `declared`.
     static func canJoin(_ key: String, declared: [String]) -> Bool {
-        NoteField.isKey(key) && twin(of: key, in: declared) == nil
+        let whole = NSRange(key.startIndex..., in: key)
+        return !NoteField.reserved.contains(key) && TypeDefinition.keyPattern.firstMatch(in: key, range: whole) != nil
+            && twin(of: key, in: declared) == nil
     }
 }
 

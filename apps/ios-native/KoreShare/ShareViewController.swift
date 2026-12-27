@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// Opens the share sheet (`ShareView`).
+/// Opens the share sheet Kore's iPhone app has (`ShareView`, compiled from
+/// the Tauri app's own sources).
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
     private let state = ShareState()

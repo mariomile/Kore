@@ -209,7 +209,7 @@ struct NoteVersionOverlay: View {
         .padding(Tokens.space3)
         .glassEffect(.regular, in: .rect(cornerRadius: Tokens.radius2xl + Tokens.space3))
         .padding(.horizontal, Tokens.screenMargin)
-        .padding(.bottom, KoreTabBar.clearance)
+        .padding(.bottom, KoreTabBar.clearance - Tokens.space4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Earlier version")
     }

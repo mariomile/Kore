@@ -102,10 +102,13 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         sendFromMenu(app, as: "PDF")
         XCTAssertTrue(save.waitForExistence(timeout: 20))
         sleep(1)
-        let beside = save.frame, copies = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Copy' OR title == 'Copy' OR value == 'Copy'")).allElementsBoundByIndex
-        let inSheet = copies.filter { abs($0.frame.midY - beside.midY) < 200 && $0.frame.width > 0 && $0.frame.intersects(beside.insetBy(dx: -100, dy: -200)) }
-        XCTAssertFalse(inSheet.isEmpty, "the sheet copies the file: \(copies.map(\.frame)) by \(beside)")
-        inSheet.first?.click()
+        // Edit has a Copy too: this one stands in the sheet, by Save….
+        let beside = save.frame, copies = frames(app, of: "Copy")
+        guard let copy = copies.first(where: { $0.width > 0 && $0.intersects(beside.insetBy(dx: -100, dy: -200)) }) else {
+            return XCTFail("the sheet copies the file: \(copies) by \(beside)")
+        }
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: copy.midX - window.frame.minX, dy: copy.midY - window.frame.minY)).click()
         sleep(3)
         XCTAssertTrue(copied().starts(with: Data("%PDF".utf8)), "what was copied can be pasted: \(NSPasteboard.general.types ?? [])")
 
@@ -117,6 +120,14 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         shot(app, "live-page-share-file-menu")
         app.typeKey(.escape, modifierFlags: [])
         app.typeKey(.escape, modifierFlags: [])
+    }
+
+    /// Where `text` stands on its own, all in one look.
+    private func frames(_ app: XCUIApplication, of text: String) -> [CGRect] {
+        func look(_ part: any XCUIElementSnapshot) -> [CGRect] {
+            (part.label == text || part.title == text || part.value as? String == text ? [part.frame] : []) + part.children.flatMap(look)
+        }
+        return (try? app.snapshot()).map(look) ?? []
     }
 
     /// The file on the clipboard, or what is in it.

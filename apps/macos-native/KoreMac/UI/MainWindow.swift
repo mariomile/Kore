@@ -538,10 +538,11 @@ struct DailyView: View {
 
 struct PageView: View {
     let route: MacRoute
+    @Environment(MacSession.self) private var session
 
     var body: some View {
         switch route {
-        case .today: DailyView(day: Date())
+        case .today: DailyView(day: session.clock.today)
         case .day(let day): DailyView(day: day)
         case .allNotes: NotesPage(scope: .all)
         case .tasks: TasksPage()

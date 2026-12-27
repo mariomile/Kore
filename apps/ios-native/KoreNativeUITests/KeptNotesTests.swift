@@ -49,13 +49,12 @@ final class KeptNotesTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: file) }
 
-    /// Opens the made-up note at `path`, with more launch `arguments`: it asks
-    /// which version to keep.
-    private func openMarked(_ arguments: [String] = []) throws -> XCUIElement {
+    /// Opens the made-up note at `path`: it asks which version to keep.
+    private func openMarked() throws -> XCUIElement {
         continueAfterFailure = false
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try marked.write(to: file, atomically: true, encoding: .utf8)
-        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme] + arguments
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme]
         app.launch()
         app.open(URL(string: "korenative://open?path=" + path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!)!)
         let second = app.buttons["conflict-keep-theirs"].firstMatch
@@ -77,7 +76,7 @@ final class KeptNotesTests: XCTestCase {
     }
 
     func testUndoKeepsWhatWasWrittenSince() throws {
-        let second = try openMarked(["-KoreNoticeStay", "60"])
+        let second = try openMarked()
         second.tap()
         XCTAssertTrue(second.waitForNonExistence(timeout: 5), "the note is open to write again")
         app.textViews.firstMatch.tapMiddle()

@@ -35,14 +35,33 @@ final class LongSelectionTests: XCTestCase {
             let whole = NSRange(location: 0, length: h.view.textStorage.length)
             XCTAssertEqual(h.view.selectedRange, whole, "\(path): everything is selected")
             waitForTint(h.view)
+            let taker = KeyboardTaker(of: h.view)
             assertLit(h.view, "\(path): before the scroll")
             for (name, page) in [("down", 1.0), ("back up", -1.0)] {
                 for step in 1...16 {
                     scroll(h.view, by: page * 300)
+                    // Without the keyboard UIKit no longer draws the selection.
+                    guard h.view.isFirstResponder else { return XCTFail("\(path): \(name) \(step), at \(h.view.contentOffset.y): the keyboard was taken away by \(taker.name)") }
                     XCTAssertEqual(h.view.selectedRange, whole, "\(path): \(name) \(step), still everything")
                     assertLit(h.view, "\(path): \(name) \(step)")
                 }
             }
+        }
+    }
+
+    /// Who took the keyboard from the note, once it is gone.
+    private final class KeyboardTaker: NSObject {
+        private(set) var name = "nobody the note heard of"
+
+        init(of view: UITextView) {
+            super.init()
+            NotificationCenter.default.addObserver(self, selector: #selector(taken), name: UITextView.textDidEndEditingNotification, object: view)
+        }
+
+        @objc private func taken() {
+            name = Thread.callStackSymbols.dropFirst().prefix(40)
+                .map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).prefix(2).joined(separator: " ") }
+                .joined(separator: " < ")
         }
     }
 

@@ -91,8 +91,11 @@ final class PagesFlowTests: XCTestCase {
         let chat = found("Chat")
         XCTAssertTrue(chat.waitForExistence(timeout: 6))
         chat.tap()
-        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForNonExistence(timeout: 8), "the chat covers the tabs")
+        // The tabs stay in the tree under a page that zooms in, so look for the chat itself.
+        let composer = app.descendants(matching: .any)["chat-composer"].firstMatch
+        let isOpen = composer.waitForExistence(timeout: 8)
         shot("pages-chat")
+        XCTAssertTrue(isOpen && composer.isHittable, "the chat covers the tabs")
     }
 
     // MARK: Steps

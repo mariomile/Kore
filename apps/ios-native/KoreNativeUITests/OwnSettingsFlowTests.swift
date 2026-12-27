@@ -81,11 +81,7 @@ final class OwnSettingsFlowTests: KoreFlowTestCase {
         launch(theme: scheme)
         try open("open?path=Old%20list.md")
         tap(app.buttons["Note actions"].firstMatch)
-        // Pressed where it is: the menu's last line is low on the screen, and
-        // the scroll `tap` would do to lift it closes the menu.
-        let trash = app.buttons["Move to Trash"].firstMatch
-        XCTAssertTrue(trash.waitForExistence(timeout: 5), "the note's menu")
-        trash.tap()
+        tap(app.buttons["Move to Trash"].firstMatch)
         XCTAssertTrue(app.staticTexts["Move to Trash?"].firstMatch.waitForExistence(timeout: 5), "Kore asks first")
         XCTAssertNotNil(read("Old list.md"), "nothing goes before the yes")
         shot("trash-asks")

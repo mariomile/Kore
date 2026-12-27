@@ -8,6 +8,7 @@ import {
   parseMemoryExclusions,
   type CyberBrainTransitKind,
 } from '@kore/core/cyber-brain/format'
+import { noteInVault, pathInVault } from '@kore/core/cyber-brain/vault-path'
 import { parseFrontmatter, splitFrontmatter } from '@kore/core/markdown/frontmatter'
 import type { Caller } from './caller'
 import type { LogEntry } from './log-entries'
@@ -18,13 +19,6 @@ import { ToolError } from './tool-error'
 
 export const WRITE_ATTEMPTS = 3
 
-function isSafeFolder(path: string): boolean {
-  if (path === '' || path.startsWith('/') || path.includes('\\')) {
-    return false
-  }
-  return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
-}
-
 /** Where a cyber-brain keeps its system files and its episodes (SPEC 2, 3.1). */
 export interface CyberBrainPaths {
   readonly system: string
@@ -33,9 +27,7 @@ export interface CyberBrainPaths {
 
 function safePath(paths: Record<string, unknown>, key: string): string | null {
   const value = paths[key]
-  if (typeof value !== 'string') return null
-  const candidate = value.trim()
-  return isSafeFolder(candidate) ? candidate : null
+  return typeof value === 'string' ? pathInVault(value) : null
 }
 
 /**
@@ -150,6 +142,21 @@ export function transitPath(system: string, caller: Caller, today: string): stri
   return `${system}/memory/inbox/${agentSlug(caller.agent)}/${today}.md`
 }
 
+/** What a memory may name in place of a path: no note yet, or a block of the identity. */
+const NOT_A_PATH = /^(?:\?|NOW|SOUL|USER)$/
+
+/** The note a memory names, by its path in the vault; refused when it is not in there. */
+export function targetInVault(target: string): string {
+  const written = collapseOneLine(target)
+  const path = NOT_A_PATH.test(written) ? written : noteInVault(written)
+  if (path === null) {
+    throw new ToolError(
+      `"${target}" is not a note of this vault: give its path from the vault folder`,
+    )
+  }
+  return path
+}
+
 /** Validate one memory item and format its transit line (SPEC 4.2). */
 function transitEntry(
   args: CyberBrainRememberArgs,
@@ -164,12 +171,13 @@ function transitEntry(
   if (args.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(args.since)) {
     throw new ToolError('`since` must be YYYY-MM-DD')
   }
+  const target = args.target === undefined ? undefined : targetInVault(args.target)
   guard(`${args.text} ${args.source} ${args.replaces ?? ''} ${args.target ?? ''}`)
   const since = args.since ?? today
   const entry = formatCyberBrainTransit({
     kind,
     text: args.text,
-    ...(args.target !== undefined ? { target: args.target } : {}),
+    ...(target !== undefined ? { target } : {}),
     source: args.source,
     since,
     ...(args.replaces !== undefined ? { replaces: args.replaces } : {}),

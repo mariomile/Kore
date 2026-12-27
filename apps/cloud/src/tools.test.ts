@@ -201,6 +201,23 @@ describe('agent tools', () => {
       `- write: ${transitPath} | (none) | - [observation] Prefers Italian in chat`,
     )
 
+    // Refuses a note outside the vault.
+    const outside = { text: 'Acme is a client', source: 'ChatGPT', target: '../out.md' }
+    expect((await call('remember', outside)).error).toBe(true)
+    const learned = { title: 'T', summary: 'S', facts: ['Acme is a client -> ../out.md'] }
+    expect((await call('log_episode', learned)).error).toBe(true)
+
+    // Names a note one way only, however its path is written.
+    await call('remember', { text: 'Bo is a client', source: 'chat', target: './People/Bo.md/' })
+    await call('remember', { text: 'Bo is in Rome', source: 'chat', target: 'People/Bo' })
+    await call('remember', { text: 'Ship it', source: 'chat', kind: 'block', target: 'NOW' })
+    const facts = ['Bo has a dog -> ./People/Bo/', 'Bo has a cat -> ?']
+    expect((await call('log_episode', { ...learned, facts })).error).toBe(false)
+    const { source: queued } = (await store.get(transitPath))!
+    expect(queued.match(/^- \[fact\] Bo .* -> People\/Bo\.md \[/gm)).toHaveLength(3)
+    expect(queued).toContain('- [block] Ship it -> NOW [')
+    expect(queued).toContain('- [fact] Bo has a cat -> ? [')
+
     // Refuses excluded topics and secrets (including inside `replaces`).
     expect((await call('remember', { text: 'Acme Corp renewed', source: 'ChatGPT' })).error).toBe(
       true,
@@ -290,7 +307,7 @@ describe('agent tools', () => {
       '## Open loops\n- loop-pricing: Decide Kore pricing: two options drafted',
     )
     expect(text).toContain(
-      '## Facts on kore\n- Kore Cloud runs on Cloudflare (Projects/Kore, since 2026-11-28)',
+      '## Facts\n- Kore Cloud runs on Cloudflare (Projects/Kore, since 2026-11-28, from chat)',
     )
 
     expect((await run('facts', { query: 'cloudflare', at: '2026-11-01' }, claude)).value).toEqual({

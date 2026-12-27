@@ -1,57 +1,88 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
-import { buildBrief, factsInNote } from './brief'
+import { buildBrief } from './brief'
 import vectors from './brief-vectors.json'
+import { isPrivateText } from './memory-notes'
+import { onTopic, topicWords } from './topic'
+
+const notesSchema = z.array(z.strictObject({ path: z.string(), text: z.string() })).optional()
+
+const partialSchema = z
+  .strictObject({
+    today: z.string(),
+    agent: z.string(),
+    topic: z.string(),
+    budget: z.number(),
+    system: z.string(),
+    episodesPath: z.string(),
+    now: z.string(),
+    user: z.string(),
+    loops: z.string(),
+    episodes: notesSchema,
+    decisions: notesSchema,
+    factNotes: notesSchema,
+    notes: z.array(
+      z.strictObject({
+        path: z.string(),
+        changed: z.string(),
+        partial: z.boolean().optional(),
+      }),
+    ),
+  })
+  .partial()
+const inputSchema = partialSchema.required({ today: true })
 
 /** `brief-vectors.json` is a verbatim copy of cyber-brain's `tests/brief-vectors.json`. */
-const vectorSchema = z.object({
-  cases: z.array(
-    z.object({
-      name: z.string(),
-      input: z.object({
-        today: z.string(),
-        agent: z.string().optional(),
-        topic: z.string().optional(),
-        budget: z.number().optional(),
-        now: z.string().optional(),
-        user: z.string().optional(),
-        loops: z.string().optional(),
-        episodes: z.array(z.object({ path: z.string(), text: z.string() })).optional(),
-        facts: z
-          .array(z.object({ file: z.string(), fact: z.string(), since: z.string() }))
-          .optional(),
+const { vaults, cases, topics, frontmatters } = z
+  .object({
+    vaults: z.record(z.string(), partialSchema),
+    cases: z.array(
+      z.object({
+        name: z.string(),
+        vault: z.string().optional(),
+        input: partialSchema,
+        expected: z.unknown(),
       }),
-      expected: z.unknown(),
-    }),
-  ),
+    ),
+    topics: z.array(z.object({ topic: z.string(), text: z.string(), isOnTopic: z.boolean() })),
+    frontmatters: z.array(z.object({ frontmatter: z.string(), isPrivate: z.boolean() })),
+  })
+  .parse(vectors)
+
+/** A case takes what its input leaves out from its vault. */
+const inputs = cases.map(({ name, vault, input, expected }) => {
+  const shared = vault === undefined ? {} : vaults[vault]
+  return { name, input: inputSchema.parse({ ...shared, ...input }), expected }
 })
 
 describe('buildBrief', () => {
-  it("gives exactly the kit's brief for every shared vector", () => {
-    const { cases } = vectorSchema.parse(vectors)
-    expect(cases.length).toBeGreaterThanOrEqual(4)
-    for (const { name, input, expected } of cases) {
-      const facts = input.facts?.map((fact, index) => ({ ...fact, line: index + 1 }))
-      expect(buildBrief({ ...input, facts }), name).toEqual(expected)
-    }
+  it.each(inputs)("gives exactly the kit's brief: $name", ({ input, expected }) => {
+    expect(buildBrief(input)).toEqual(expected)
   })
+
+  it.each([40, 80, 120, 200, 400, 2000, 8000])(
+    'stays inside %d tokens, with no private note nor closed loop',
+    (budget) => {
+      for (const { input } of inputs) {
+        const { text, tokens } = buildBrief({ ...input, budget })
+        expect(tokens).toBeLessThanOrEqual(budget)
+        expect(text).not.toMatch(/Private word|loop-old-customers/)
+      }
+    },
+  )
 })
 
-describe('factsInNote', () => {
-  it('keeps well-formed fact lines true on the date that match every word', () => {
-    const source = [
-      '# Atlas',
-      '- Ana leads Atlas [source: call; since: 2026-01-10]',
-      '- Bo led Atlas [source: call; since: 2025-01-01; until: 2026-01-10]',
-      '- Atlas moves to May [since: 2026-02-01; source: call]',
-      '- Nothing to do with it [source: chat; since: 2026-01-01]',
-    ].join('\n')
-    expect(factsInNote('Projects/Atlas.md', source, 'ana', '2026-03-01')).toEqual([
-      { file: 'Projects/Atlas.md', line: 2, fact: 'Ana leads Atlas', since: '2026-01-10' },
-    ])
-    expect(
-      factsInNote('Projects/Atlas.md', source, 'atlas', '2026-03-01').map((fact) => fact.fact),
-    ).toEqual(['Ana leads Atlas', 'Nothing to do with it'])
+describe('the rules shared with the kit', () => {
+  it.each(topics)('$text, on "$topic": $isOnTopic', ({ topic, text, isOnTopic }) => {
+    const found = onTopic([text], (item) => item, topicWords(topic))
+    expect(found.length > 0).toBe(isOnTopic)
   })
+
+  it.each(frontmatters.filter(({ isPrivate }) => !isPrivate))(
+    'keep a note out only when the kit does: $frontmatter',
+    ({ frontmatter }) => {
+      expect(isPrivateText(`---\n${frontmatter}\n---\n# Note\n`)).toBe(false)
+    },
+  )
 })

@@ -71,7 +71,7 @@ describe('rows read', () => {
     expect(await store.history(path, 5)).toEqual([])
   })
 
-  it('reads a page of a large vault, stepping over a folder left out, and few rows for types', async () => {
+  it('reads a page of a large vault, stepping over a folder left out, and few rows for types and a topic', async () => {
     const database = proxy.env.DB
     const read: number[] = []
     const counted = (statement: D1PreparedStatement): D1PreparedStatement =>
@@ -86,18 +86,26 @@ describe('rows read', () => {
     const store = new NoteStore(
       Object.assign(Object.create(database) as D1Database, {
         prepare: (sql: string) => counted(database.prepare(sql)),
-        batch: async (statements: D1PreparedStatement[]) => await database.batch(statements),
+        batch: async (statements: D1PreparedStatement[]) => {
+          const results = await database.batch(statements)
+          read.push(...results.map(({ meta }) => meta.rows_read))
+          return results
+        },
       }),
     )
     const recipe = '---\nkore: tag\nproperties:\n  - { key: by, name: By, type: person }\n---\n'
     await new NoteStore(database).writeMany([
       { path: 'tags/recipe.md', source: recipe, baseVersion: 0 },
+      { path: 'AGENTS.md', source: '---\ncyber_brain: "0.7"\n---\n# Brain\n', baseVersion: 0 },
+      { path: 'Zoo/Basil.md', source: '- Pesto is green [source: chat]\n', baseVersion: 0 },
       { path: 'Zoo/Pesto.md', source: '---\ntags: [recipe]\n---\n# Pesto\n', baseVersion: 0 },
     ])
     for (const [name, args] of [
       ['list_types', {}],
       ['check_notes', { skip: ['Areas'], limit: 5 }],
       ['create_note', { title: 'Soup', type: 'recipe', properties: { by: '[[Title 9]]' } }],
+      ['facts', { query: 'pesto' }],
+      ['brief', { topic: 'pesto' }],
     ] as const) {
       read.length = 0
       const result = await callTool(store, name, args)

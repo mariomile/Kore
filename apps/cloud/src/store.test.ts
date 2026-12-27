@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
 import { BLOB_BYTES_ROLLBACK } from './schema'
-import { NoteStore, ftsQuery } from './store'
+import { NoteStore } from './store'
 import { pathsFound } from './search-fixture'
 
 let store: NoteStore
@@ -327,13 +327,6 @@ describe('NoteStore search ranking', () => {
     await store.write({ path: 'gone.md', source: null, baseVersion: 1 })
     expect(await pathsFound(store, 'pricing')).toEqual(['title.md', 'body.md'])
     expect(await pathsFound(store, 'pricing', 1)).toHaveLength(1)
-  })
-})
-
-describe('ftsQuery', () => {
-  it('quotes every term so input is never FTS5 syntax', () => {
-    expect(ftsQuery('pricing OR "x" NEAR(a) -b')).toBe('"pricing" "OR" "x" "NEAR" "a" "b"*')
-    expect(ftsQuery('  ')).toBe('')
   })
 })
 

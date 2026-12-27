@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { readNote } from '../graph/commands'
 import { parseFrontmatter, splitFrontmatter } from '../markdown/frontmatter'
+import { pathInVault } from './vault-path'
 
 /**
  * cyber-brain (Plan 35): the user's own kit that turns a vault into a memory
@@ -18,17 +19,14 @@ const DEFAULT_SYSTEM_PATH = 'System'
 const DEFAULT_INBOX_PATH = '_inbox'
 const DEFAULT_DAILY_HEADING = '### Agents'
 
-/**
- * A vault-relative folder path the kit may own: forward slashes, no leading
- * slash, no empty, `.` or `..` segment. Anything else is rejected so a
- * mangled config can never point Kore outside the vault.
- */
-export function isSafeVaultFolder(path: string): boolean {
-  if (path === '' || path.startsWith('/') || path.includes('\\')) return false
-  return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
-}
-
-const folderSchema = z.string().trim().refine(isSafeVaultFolder)
+const folderSchema = z.string().transform((written, context) => {
+  const folder = pathInVault(written)
+  if (folder === null) {
+    context.addIssue({ code: 'custom', message: 'not a folder of the vault' })
+    return z.NEVER
+  }
+  return folder
+})
 
 const configSchema = z.object({
   cyber_brain: z.union([z.string(), z.number()]).transform(String),

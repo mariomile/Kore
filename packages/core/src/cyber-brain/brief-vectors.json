@@ -1,41 +1,348 @@
 {
-  "description": "Shared test vectors for buildBrief (SPEC 4.9). Every runtime that builds a brief must give exactly these outputs.",
+  "description": "Shared test vectors for buildBrief (SPEC 4.9, 4.10). Every runtime that builds a brief must give exactly these outputs. A case takes what its input leaves out from its vault. `frontmatters` is for the kit, which has no YAML parser: a runtime with one may read a note as open where the kit keeps it private, never the other way round.",
+  "vaults": {
+    "bakery": {
+      "today": "2026-12-01",
+      "agent": "claude-code",
+      "now": "---\ndescription: Priorities.\n---\n# NOW\n\n- First ten customers for the bakery app by March\n- One new recipe a week\n",
+      "user": "---\ndescription: Who the user is.\n---\n# USER\n\nAda, baker and builder in Turin.\n\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n",
+      "loops": "---\ndescription: Open loops.\n---\n# Loops\n\n## loop-first-customers\n- title: Call the first ten customers\n- opened: 2026-09-20\n- resurface: 2026-10-10\n- status: open\n- owner: user\n- state: four called, six to go\n\nThree of them asked for delivery.\n\n## loop-customers-again\n- title: Call the first ten customers\n- opened: 2026-11-02\n- status: open\n- state: list on paper\n\n## loop-landing\n- title: Page for customers of the startup\n- opened: 2026-11-28\n- resurface: 2027-01-15\n- status: waiting-user\n- state: needs a photo\n\n## loop-oven\n- title: Repair the oven\n- opened: 2026-08-01\n- resurface: 2026-08-20\n- status: open\n- state: part ordered\n\n## loop-flour\n- title: New flour supplier\n- opened: 2026-11-30\n- resurface: 2026-12-01\n- status: open\n- owner: codex\n\n## loop-old-customers\n- title: Ask old customers for a review\n- opened: 2026-07-01\n- status: closed\n- state: done, eight reviews\n",
+      "episodes": [
+        {
+          "path": "System/memory/episodes/2026/11/2026-11-30-1500-oven-manual.md",
+          "text": "---\ndescription: Oven manual. What codex did.\ntype: episode\nagent: codex\ndate: 2026-11-30\nstarted: 2026-11-30T15:00:00Z\nended: 2026-11-30T15:00:30Z\nduration_min: 10\nby: user\n---\n# Oven manual\n\nFiled the manual of the oven.\n\n## Learned\n\n- the oven takes 40 minutes -> [[Oven]]\n\n## Next\n\n- Scan the last page\n"
+        },
+        {
+          "path": "System/memory/episodes/2026/11/2026-11-22-0930-customer-calls.md",
+          "text": "---\ndescription: Customer calls. What claude-code did.\ntype: episode\nagent: claude-code\ndate: 2026-11-22\nstarted: 2026-11-22T09:30:00Z\nended: 2026-11-22T09:30:30Z\nduration_min: 10\nby: user\n---\n# Customer calls\n\nRead the four calls with customers.\nThey buy for the weekend.\n\n## Learned\n\n- customers buy on Friday -> [[Bakery app]]\n\n## Next\n\n- Call the other six customers\n- Write what the first four said\n"
+        },
+        {
+          "path": "System/memory/episodes/2026/11/2026-11-10-1100-price-talk.md",
+          "text": "---\ndescription: Price talk with a customer. What grok did.\ntype: episode\nagent: grok\ndate: 2026-11-10\nstarted: 2026-11-10T11:00:00Z\nended: 2026-11-10T11:00:30Z\nduration_min: 10\nby: user\n---\n# Price talk with a customer\n\nOne customer would pay 9 euro a month.\n\n## Learned\n\n"
+        },
+        {
+          "path": "System/memory/episodes/2026/10/2026-10-02-0800-recipes.md",
+          "text": "---\ndescription: Recipes sorted. What claude-code did.\ntype: episode\nagent: claude-code\ndate: 2026-10-02\nstarted: 2026-10-02T08:00:00Z\nended: 2026-10-02T08:00:30Z\nduration_min: 10\nby: user\n---\n# Recipes sorted\n\nSorted the recipes by season.\n\n## Learned\n\n"
+        },
+        {
+          "path": "System/memory/episodes/2026/11/2026-11-29-1000-private.md",
+          "text": "---\ntype: episode\nagent: grok\ndate: 2026-11-29\nsensitivity: Private\n---\n# Private word on first customers\n"
+        }
+      ],
+      "decisions": [
+        {
+          "path": "System/memory/decisions/2026-09-01-sell-to-restaurants.md",
+          "text": "---\ndescription: Restaurants as first customers. Open to know why not.\nstatus: superseded\ndate: 2026-09-01\nsuperseded_by: 2026-10-05-sell-to-families\n---\n# Restaurants are the first customers\n\n## Context\n\nLong story.\n"
+        },
+        {
+          "path": "System/memory/decisions/2026-10-05-sell-to-families.md",
+          "text": "---\ndescription: Who the first customers are.\nstatus: accepted\ndate: 2026-10-05\n---\n# Families are the first customers\n\n## Context\n\nLong story.\n"
+        },
+        {
+          "path": "System/memory/decisions/2026-11-25-customer-discount.md",
+          "text": "---\ndescription: A month free for the first customers.\nstatus: proposed\ndate: 2026-11-25\n---\n# A free month\n\n## Context\n\nLong story.\n"
+        },
+        {
+          "path": "System/memory/decisions/2026-06-01-oven.md",
+          "text": "---\ndescription: Which oven to buy.\nstatus: accepted\ndate: 2026-06-01\n---\n# Electric oven\n\n## Context\n\nLong story.\n"
+        },
+        {
+          "path": "System/memory/decisions/2026-11-26-secret.md",
+          "text": "---\nprivate: true\nstatus: accepted\ndate: 2026-11-26\n---\n# Private word on customers\n"
+        },
+        {
+          "path": "System/memory/decisions/2026-11-01-ovens.md",
+          "text": "---\ndescription: Ovens: keep two for the first customers\nstatus: accepted # for now\nsuperseded_by: [[2026-12-01-one-oven]]\n---\n# Two ovens\n"
+        }
+      ],
+      "factNotes": [
+        {
+          "path": "Projects/Bakery app.md",
+          "text": "# Bakery app\n\n- Customers order before Friday noon [source: [[2026-11-22-0930-customer-calls]]; since: 2026-11-22]\n- Customers pay by card [source: chat; since: 2026-10-01; was: Customers pay in cash]\n- Customers pay at the end of the month [source: chat; since: 2026-08-01; until: 2026-10-01]\n- 2026-11-10: a customer offered 9 euro a month [source: [[2026-11-10-1100-price-talk]]; since: 2026-11-10]\n- Customer price: 9 euro a month [source: [[2026-11-10-1100-price-talk]]; since: 2026-11-10]\n- Customer price: 7 euro a month [source: chat; since: 2026-11-12; confidence: low]\n- The oven bakes forty loaves [source: manual; since: 2026-11-30]\n- A line on customers with its keys out of order [since: 2026-11-01; source: chat]\n"
+        },
+        {
+          "path": "People/Bo.md",
+          "text": "# Bo\n\n- Customers order before Friday noon [source: Bo; since: 2026-11-01]\n- Bo is the first customer [source: chat; since: 2026-09-15]\n"
+        },
+        {
+          "path": "People/Secret.md",
+          "text": "--- \nPrivate: yes # keep\n---\n- Private word on the first customers [source: me]\n"
+        }
+      ],
+      "notes": [
+        {
+          "path": "Knowledge/First customers.md",
+          "changed": "2026-11-22"
+        },
+        {
+          "path": "Projects/Bakery app.md",
+          "changed": "2026-11-30"
+        }
+      ]
+    }
+  },
   "cases": [
     {
-      "name": "full brief on a topic",
+      "name": "a topic: what is on it, what was proposed or replaced, and the last session on it",
+      "vault": "bakery",
       "input": {
-        "today": "2026-12-01",
-        "agent": "claude-code",
-        "now": "---\ndescription: Priorities.\n---\n# NOW\n\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n",
-        "user": "---\ndescription: Who the user is.\n---\n# USER\n\nMario, product builder in Rome. Writes Italian, wants short answers.\n",
-        "loops": "---\ndescription: Open loops.\n---\n# Loops\n\n## loop-pricing\n- title: Decide Kore pricing\n- opened: 2026-11-20\n- resurface: 2026-12-10\n- status: open\n- state: two options drafted\n\n## loop-granola\n- title: Granola key for Kore\n- opened: 2026-11-28\n- status: waiting-user\n- owner: user\n- state: needs the new key\n\n## loop-old\n- title: Old thing\n- opened: 2026-10-01\n- status: closed\n- state: done\n\n## loop-sync-ios\n- title: Kore Cloud on iPhone\n- opened: 2026-11-29\n- resurface: 2026-12-04\n- status: open\n- owner: claude-code\n- state: TestFlight build pending\n",
-        "episodes": [
-          {
-            "path": "System/memory/episodes/2026/12/2026-12-01-0810-pricing-call-notes.md",
-            "text": "---\ndescription: Pricing call notes. What grok did.\ntype: episode\nagent: grok\ndate: 2026-12-01\nstarted: 2026-12-01T08:25:00Z\nended: 2026-12-01T08:25:00Z\nduration_min: 10\nby: user\n---\n# Pricing call notes\n\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n\n## Learned\n\n- x -> [[Kore]]\n\n## Next\n\n- Write the pricing decision with both options\n- Ask Mario which option he leans to\n"
-          },
-          {
-            "path": "System/memory/episodes/2026/11/2026-11-30-1500-iphone-pairing.md",
-            "text": "---\ndescription: iPhone pairing fix. What claude-code did.\ntype: episode\nagent: claude-code\ndate: 2026-11-30\nstarted: 2026-11-30T15:40:00Z\nended: 2026-11-30T15:40:00Z\nduration_min: 10\nby: user\n---\n# iPhone pairing fix\n\nFixed the Devices list after pairing.\n\n## Learned\n\n- x -> [[Kore]]\n"
-          }
-        ],
-        "facts": [
-          {
-            "file": "Projects/Kore.md",
-            "fact": "Kore Cloud runs on Mario's Cloudflare",
-            "since": "2026-11-28"
-          },
-          {
-            "file": "Projects/Kore.md",
-            "fact": "Pricing: Cloud could cost 4 euro a month",
-            "since": "2026-12-01"
-          }
-        ],
-        "topic": "kore"
+        "topic": "first customers"
       },
       "expected": {
-        "text": "# Brief 2026-12-01 for claude-code: kore\n\n## Last session\n**Pricing call notes**: grok, 2026-12-01 08:25Z ([[2026-12-01-0810-pricing-call-notes]])\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n- next: Write the pricing decision with both options\n- next: Ask Mario which option he leans to\n\n## Now\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n\n## Open loops\n- loop-sync-ios: Kore Cloud on iPhone: TestFlight build pending (owner claude-code, resurface 2026-12-04)\n- loop-pricing: Decide Kore pricing: two options drafted (resurface 2026-12-10)\n- loop-granola: Granola key for Kore: needs the new key (waiting for the user, owner user)\n\n## Facts on kore\n- Pricing: Cloud could cost 4 euro a month (Projects/Kore, since 2026-12-01)\n- Kore Cloud runs on Mario's Cloudflare (Projects/Kore, since 2026-11-28)\n\n## Earlier sessions\n- 2026-11-30 claude-code: iPhone pairing fix\n\n## User\nMario, product builder in Rome. Writes Italian, wants short answers.\n",
-        "tokens": 253,
+        "text": "# Brief 2026-12-01 for claude-code: first customers\n\n## Last session on the topic\n**Customer calls**: claude-code, 2026-11-22 09:30Z ([[2026-11-22-0930-customer-calls]])\nRead the four calls with customers. They buy for the weekend.\n- next: Call the other six customers\n- next: Write what the first four said\n- 2026-11-30 codex: Oven manual ([[2026-11-30-1500-oven-manual]], 1 next), the newest, on something else\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- loop-first-customers: Call the first ten customers: four called, six to go (owner user, opened 2026-09-20, past 2026-10-10, check if still open)\n- loop-customers-again: Call the first ten customers: list on paper (opened 2026-11-02, same title as loop-first-customers)\n- (3 more open; 2 of all 5 past their date: System/memory/loops.md)\n\n## Decisions\n- 2026-10-05 Families are the first customers (accepted, [[2026-10-05-sell-to-families]])\n- 2026-11-25 A free month (proposed, [[2026-11-25-customer-discount]])\n- 2026-11-01 Two ovens (superseded by [[2026-12-01-one-oven]], [[2026-11-01-ovens]])\n- 2026-09-01 Restaurants are the first customers (superseded by 2026-10-05-sell-to-families, [[2026-09-01-sell-to-restaurants]])\n\n## Notes\n- Knowledge/First customers.md (changed 2026-11-22)\n- Projects/Bakery app.md (changed 2026-11-30)\n\n## Facts\n- Bo is the first customer (People/Bo, since 2026-09-15, from chat)\n",
+        "tokens": 391,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session on the topic",
+            "shown": 5,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 2,
+            "dropped": 3
+          },
+          {
+            "name": "Decisions",
+            "shown": 4,
+            "dropped": 0
+          },
+          {
+            "name": "Notes",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "Facts",
+            "shown": 1,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "no topic: the last session, the loops due first, nothing on a subject",
+      "vault": "bakery",
+      "input": {
+        "decisions": [],
+        "factNotes": [],
+        "notes": []
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code\n\n## Last session\n**Oven manual**: codex, 2026-11-30 15:00Z ([[2026-11-30-1500-oven-manual]])\nFiled the manual of the oven.\n- next: Scan the last page\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- loop-oven: Repair the oven: part ordered (opened 2026-08-01, past 2026-08-20, check if still open)\n- loop-first-customers: Call the first ten customers: four called, six to go (owner user, opened 2026-09-20, past 2026-10-10, check if still open)\n- loop-flour: New flour supplier (owner codex, opened 2026-11-30, due today)\n- loop-landing: Page for customers of the startup: needs a photo (waiting for the user, opened 2026-11-28, resurface 2027-01-15)\n- loop-customers-again: Call the first ten customers: list on paper (opened 2026-11-02, same title as loop-first-customers)\n\n## Earlier sessions\n- 2026-11-22 claude-code: Customer calls ([[2026-11-22-0930-customer-calls]], 2 next)\n- 2026-11-10 grok: Price talk with a customer ([[2026-11-10-1100-price-talk]])\n- 2026-10-02 claude-code: Recipes sorted ([[2026-10-02-0800-recipes]])\n",
+        "tokens": 314,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 5,
+            "dropped": 0
+          },
+          {
+            "name": "Earlier sessions",
+            "shown": 3,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "a plural, capitals and an accent say the same topic",
+      "vault": "bakery",
+      "input": {
+        "topic": "CUSTOMÈRS"
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code: CUSTOMÈRS\n\n## Last session on the topic\n**Customer calls**: claude-code, 2026-11-22 09:30Z ([[2026-11-22-0930-customer-calls]])\nRead the four calls with customers. They buy for the weekend.\n- next: Call the other six customers\n- next: Write what the first four said\n- 2026-11-30 codex: Oven manual ([[2026-11-30-1500-oven-manual]], 1 next), the newest, on something else\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- loop-first-customers: Call the first ten customers: four called, six to go (owner user, opened 2026-09-20, past 2026-10-10, check if still open)\n- loop-landing: Page for customers of the startup: needs a photo (waiting for the user, opened 2026-11-28, resurface 2027-01-15)\n- loop-customers-again: Call the first ten customers: list on paper (opened 2026-11-02, same title as loop-first-customers)\n- (2 more open; 2 of all 5 past their date: System/memory/loops.md)\n\n## Decisions\n- 2026-10-05 Families are the first customers (accepted, [[2026-10-05-sell-to-families]])\n- 2026-11-25 A free month (proposed, [[2026-11-25-customer-discount]])\n- 2026-11-01 Two ovens (superseded by [[2026-12-01-one-oven]], [[2026-11-01-ovens]])\n- 2026-09-01 Restaurants are the first customers (superseded by 2026-10-05-sell-to-families, [[2026-09-01-sell-to-restaurants]])\n\n## Notes\n- Knowledge/First customers.md (changed 2026-11-22)\n- Projects/Bakery app.md (changed 2026-11-30)\n\n## Facts\n- Customers order before Friday noon (Projects/Bakery app, since 2026-11-22, from [[2026-11-22-0930-customer-calls]])\n- Customer price: 9 euro a month (Projects/Bakery app, since 2026-11-10, from [[2026-11-10-1100-price-talk]], one of 2 values there)\n- Customers pay by card (Projects/Bakery app, since 2026-10-01, from chat, before: Customers pay in cash)\n- Bo is the first customer (People/Bo, since 2026-09-15, from chat)\n- Customer price: 7 euro a month (Projects/Bakery app, since 2026-11-12, from chat, low confidence, one of 2 values there)\n\n## Dated events\n- 2026-11-10: a customer offered 9 euro a month (Projects/Bakery app, since 2026-11-10, from [[2026-11-10-1100-price-talk]])\n\n## Earlier sessions\n- 2026-11-10 grok: Price talk with a customer ([[2026-11-10-1100-price-talk]])\n",
+        "tokens": 602,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session on the topic",
+            "shown": 5,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 3,
+            "dropped": 2
+          },
+          {
+            "name": "Decisions",
+            "shown": 4,
+            "dropped": 0
+          },
+          {
+            "name": "Notes",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "Facts",
+            "shown": 5,
+            "dropped": 0
+          },
+          {
+            "name": "Dated events",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "Earlier sessions",
+            "shown": 1,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "the newest session is on the topic",
+      "vault": "bakery",
+      "input": {
+        "topic": "oven"
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code: oven\n\n## Last session\n**Oven manual**: codex, 2026-11-30 15:00Z ([[2026-11-30-1500-oven-manual]])\nFiled the manual of the oven.\n- next: Scan the last page\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- loop-oven: Repair the oven: part ordered (opened 2026-08-01, past 2026-08-20, check if still open)\n- (4 more open; 2 of all 5 past their date: System/memory/loops.md)\n\n## Decisions\n- 2026-06-01 Electric oven (accepted, [[2026-06-01-oven]])\n- 2026-11-01 Two ovens (superseded by [[2026-12-01-one-oven]], [[2026-11-01-ovens]])\n\n## Notes\n- Knowledge/First customers.md (changed 2026-11-22)\n- Projects/Bakery app.md (changed 2026-11-30)\n\n## Facts\n- The oven bakes forty loaves (Projects/Bakery app, since 2026-11-30, from manual)\n",
+        "tokens": 239,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 1,
+            "dropped": 4
+          },
+          {
+            "name": "Decisions",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "Notes",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "Facts",
+            "shown": 1,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "some of the words when few hold them all, and saying so",
+      "vault": "bakery",
+      "input": {
+        "topic": "startup customers price",
+        "notes": [
+          {
+            "path": "Knowledge/First customers.md",
+            "changed": "2026-11-22",
+            "partial": true
+          }
+        ]
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code: startup customers price\n\n## Last session on the topic\n**Price talk with a customer**: grok, 2026-11-10 11:00Z ([[2026-11-10-1100-price-talk]], some words only)\nOne customer would pay 9 euro a month.\n- 2026-11-30 codex: Oven manual ([[2026-11-30-1500-oven-manual]], 1 next), the newest, on something else\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- (5 more open; 2 of all 5 past their date: System/memory/loops.md)\n\n## Notes\n- Knowledge/First customers.md (changed 2026-11-22, some words only)\n\n## Facts\n- Customer price: 9 euro a month (Projects/Bakery app, since 2026-11-10, from [[2026-11-10-1100-price-talk]], one of 2 values there, some words only)\n- Customer price: 7 euro a month (Projects/Bakery app, since 2026-11-12, from chat, low confidence, one of 2 values there, some words only)\n",
+        "tokens": 256,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session on the topic",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 0,
+            "dropped": 5
+          },
+          {
+            "name": "Notes",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "Facts",
+            "shown": 2,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "nothing on the topic",
+      "vault": "bakery",
+      "input": {
+        "decisions": [],
+        "factNotes": [],
+        "notes": [],
+        "topic": "sailing"
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code: sailing\n\nNothing here holds these words: try fewer, in the language of the notes.\n\n## Last session\n- 2026-11-30 codex: Oven manual ([[2026-11-30-1500-oven-manual]], 1 next), the newest, on something else\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- (5 more open; 2 of all 5 past their date: System/memory/loops.md)\n",
+        "tokens": 136,
         "budget": 2000,
         "sections": [
           {
@@ -45,169 +352,394 @@
           },
           {
             "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 0,
+            "dropped": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "only a session on the topic",
+      "vault": "bakery",
+      "input": {
+        "decisions": [],
+        "factNotes": [],
+        "notes": [],
+        "topic": "recipes"
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code: recipes\n\n## Last session on the topic\n**Recipes sorted**: claude-code, 2026-10-02 08:00Z ([[2026-10-02-0800-recipes]])\nSorted the recipes by season.\n- 2026-11-30 codex: Oven manual ([[2026-11-30-1500-oven-manual]], 1 next), the newest, on something else\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- (5 more open; 2 of all 5 past their date: System/memory/loops.md)\n",
+        "tokens": 149,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session on the topic",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 0,
+            "dropped": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "a word in two is not enough: the first oven is no first customer",
+      "vault": "bakery",
+      "input": {
+        "decisions": [],
+        "factNotes": [],
+        "notes": [],
+        "topic": "first supplier",
+        "loops": "## loop-first-day\n- title: First day of school\n- status: open\n"
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code: first supplier\n\nNothing here holds these words: try fewer, in the language of the notes.\n\n## Last session\n- 2026-11-30 codex: Oven manual ([[2026-11-30-1500-oven-manual]], 1 next), the newest, on something else\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- (1 more open: System/memory/loops.md)\n",
+        "tokens": 131,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session",
             "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 0,
+            "dropped": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "a small budget keeps something of each and counts the rest",
+      "vault": "bakery",
+      "input": {
+        "topic": "customer",
+        "budget": 400,
+        "factNotes": [
+          {
+            "path": "Projects/Bakery app.md",
+            "text": "# Bakery app\n\n- Customers order before Friday noon [source: [[2026-11-22-0930-customer-calls]]; since: 2026-11-22]\n- Customers pay by card [source: chat; since: 2026-10-01; was: Customers pay in cash]\n- Customers pay at the end of the month [source: chat; since: 2026-08-01; until: 2026-10-01]\n- 2026-11-10: a customer offered 9 euro a month [source: [[2026-11-10-1100-price-talk]]; since: 2026-11-10]\n- Customer price: 9 euro a month [source: [[2026-11-10-1100-price-talk]]; since: 2026-11-10]\n- Customer price: 7 euro a month [source: chat; since: 2026-11-12; confidence: low]\n- The oven bakes forty loaves [source: manual; since: 2026-11-30]\n- A line on customers with its keys out of order [since: 2026-11-01; source: chat]\n"
+          },
+          {
+            "path": "People/Bo.md",
+            "text": "# Bo\n\n- Customers order before Friday noon [source: Bo; since: 2026-11-01]\n- Bo is the first customer [source: chat; since: 2026-09-15]\n"
+          },
+          {
+            "path": "People/Secret.md",
+            "text": "--- \nPrivate: yes # keep\n---\n- Private word on the first customers [source: me]\n"
+          },
+          {
+            "path": "Ledger.md",
+            "text": "- Customer 1 buys bread number 1 on day 1 [source: ledger; since: 2026-10-01]\n- Customer 2 buys bread number 2 on day 2 [source: ledger; since: 2026-10-02]\n- Customer 3 buys bread number 3 on day 3 [source: ledger; since: 2026-10-03]\n- Customer 4 buys bread number 4 on day 4 [source: ledger; since: 2026-10-04]\n- Customer 5 buys bread number 5 on day 5 [source: ledger; since: 2026-10-05]\n- Customer 6 buys bread number 6 on day 6 [source: ledger; since: 2026-10-06]\n- Customer 7 buys bread number 7 on day 7 [source: ledger; since: 2026-10-07]\n- Customer 8 buys bread number 8 on day 8 [source: ledger; since: 2026-10-08]\n- Customer 9 buys bread number 9 on day 9 [source: ledger; since: 2026-10-09]\n- Customer 10 buys bread number 10 on day 10 [source: ledger; since: 2026-10-10]\n- Customer 11 buys bread number 11 on day 11 [source: ledger; since: 2026-10-11]\n- Customer 12 buys bread number 12 on day 12 [source: ledger; since: 2026-10-12]\n- Customer 13 buys bread number 13 on day 13 [source: ledger; since: 2026-10-13]\n- Customer 14 buys bread number 14 on day 14 [source: ledger; since: 2026-10-14]\n- Customer 15 buys bread number 15 on day 15 [source: ledger; since: 2026-10-15]\n- Customer 16 buys bread number 16 on day 16 [source: ledger; since: 2026-10-16]\n- Customer 17 buys bread number 17 on day 17 [source: ledger; since: 2026-10-17]\n- Customer 18 buys bread number 18 on day 18 [source: ledger; since: 2026-10-18]\n- Customer 19 buys bread number 19 on day 19 [source: ledger; since: 2026-10-19]\n- Customer 20 buys bread number 20 on day 20 [source: ledger; since: 2026-10-20]\n- Customer 21 buys bread number 21 on day 21 [source: ledger; since: 2026-10-21]\n- Customer 22 buys bread number 22 on day 22 [source: ledger; since: 2026-10-22]\n- Customer 23 buys bread number 23 on day 23 [source: ledger; since: 2026-10-23]\n- Customer 24 buys bread number 24 on day 24 [source: ledger; since: 2026-10-24]\n- Customer 25 buys bread number 25 on day 25 [source: ledger; since: 2026-10-25]\n- Customer 26 buys bread number 26 on day 26 [source: ledger; since: 2026-10-26]\n- Customer 27 buys bread number 27 on day 27 [source: ledger; since: 2026-10-27]\n- Customer 28 buys bread number 28 on day 28 [source: ledger; since: 2026-10-28]\n- Customer 29 buys bread number 29 on day 29 [source: ledger; since: 2026-10-01]\n- Customer 30 buys bread number 30 on day 30 [source: ledger; since: 2026-10-02]\n- Customer 31 buys bread number 31 on day 31 [source: ledger; since: 2026-10-03]\n- Customer 32 buys bread number 32 on day 32 [source: ledger; since: 2026-10-04]\n- Customer 33 buys bread number 33 on day 33 [source: ledger; since: 2026-10-05]\n- Customer 34 buys bread number 34 on day 34 [source: ledger; since: 2026-10-06]\n- Customer 35 buys bread number 35 on day 35 [source: ledger; since: 2026-10-07]\n- Customer 36 buys bread number 36 on day 36 [source: ledger; since: 2026-10-08]\n- Customer 37 buys bread number 37 on day 37 [source: ledger; since: 2026-10-09]\n- Customer 38 buys bread number 38 on day 38 [source: ledger; since: 2026-10-10]\n- Customer 39 buys bread number 39 on day 39 [source: ledger; since: 2026-10-11]\n- Customer 40 buys bread number 40 on day 40 [source: ledger; since: 2026-10-12]\n- Customer 41 buys bread number 41 on day 41 [source: ledger; since: 2026-10-13]\n- Customer 42 buys bread number 42 on day 42 [source: ledger; since: 2026-10-14]\n- Customer 43 buys bread number 43 on day 43 [source: ledger; since: 2026-10-15]\n- Customer 44 buys bread number 44 on day 44 [source: ledger; since: 2026-10-16]\n- Customer 45 buys bread number 45 on day 45 [source: ledger; since: 2026-10-17]\n- Customer 46 buys bread number 46 on day 46 [source: ledger; since: 2026-10-18]\n- Customer 47 buys bread number 47 on day 47 [source: ledger; since: 2026-10-19]\n- Customer 48 buys bread number 48 on day 48 [source: ledger; since: 2026-10-20]\n- Customer 49 buys bread number 49 on day 49 [source: ledger; since: 2026-10-21]\n- Customer 50 buys bread number 50 on day 50 [source: ledger; since: 2026-10-22]\n- Customer 51 buys bread number 51 on day 51 [source: ledger; since: 2026-10-23]\n- Customer 52 buys bread number 52 on day 52 [source: ledger; since: 2026-10-24]\n- Customer 53 buys bread number 53 on day 53 [source: ledger; since: 2026-10-25]\n- Customer 54 buys bread number 54 on day 54 [source: ledger; since: 2026-10-26]\n- Customer 55 buys bread number 55 on day 55 [source: ledger; since: 2026-10-27]\n- Customer 56 buys bread number 56 on day 56 [source: ledger; since: 2026-10-28]\n- Customer 57 buys bread number 57 on day 57 [source: ledger; since: 2026-10-01]\n- Customer 58 buys bread number 58 on day 58 [source: ledger; since: 2026-10-02]\n- Customer 59 buys bread number 59 on day 59 [source: ledger; since: 2026-10-03]\n- Customer 60 buys bread number 60 on day 60 [source: ledger; since: 2026-10-04]"
+          }
+        ]
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code: customer\n\n## Last session on the topic\n**Customer calls**: claude-code, 2026-11-22 09:30Z ([[2026-11-22-0930-customer-calls]])\nRead the four calls with customers. They buy for the weekend.\n- next: Call the other six customers\n- next: Write what the first four said\n- 2026-11-30 codex: Oven manual ([[2026-11-30-1500-oven-manual]], 1 next), the newest, on something else\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- loop-first-customers: Call the first ten customers: four called, six to go (owner user, opened 2026-09-20, past 2026-10-10, check if still open)\n- loop-landing: Page for customers of the startup: needs a photo (waiting for the user, opened 2026-11-28, resurface 2027-01-15)\n- loop-customers-again: Call the first ten customers: list on paper (opened 2026-11-02, same title as loop-first-customers)\n- (2 more open; 2 of all 5 past their date: System/memory/loops.md)\n\n## Decisions\n- (more: System/memory/decisions/)\n\n## Notes\n- Knowledge/First customers.md (changed 2026-11-22)\n- Projects/Bakery app.md (changed 2026-11-30)\n\n## Facts\n- Customers order before Friday noon (Projects/Bakery app, since 2026-11-22, from [[2026-11-22-0930-customer-calls]])\n- (64 more: ask facts)\n\n## Dated events\n- (1 more: ask facts)\n\n## Earlier sessions\n- (more: System/memory/episodes/)\n",
+        "tokens": 378,
+        "budget": 400,
+        "sections": [
+          {
+            "name": "Last session on the topic",
+            "shown": 5,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
             "dropped": 0
           },
           {
             "name": "Open loops",
             "shown": 3,
+            "dropped": 2
+          },
+          {
+            "name": "Decisions",
+            "shown": 0,
+            "dropped": 4
+          },
+          {
+            "name": "Notes",
+            "shown": 2,
             "dropped": 0
           },
           {
-            "name": "Facts on kore",
+            "name": "Facts",
+            "shown": 1,
+            "dropped": 64
+          },
+          {
+            "name": "Dated events",
+            "shown": 0,
+            "dropped": 1
+          },
+          {
+            "name": "Earlier sessions",
+            "shown": 0,
+            "dropped": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "a topic as long as a text takes no more of the budget",
+      "vault": "bakery",
+      "input": {
+        "topic": "What the first customers of the bakery app told us about bread, prices and delivery on Friday. What the first customers of the bakery app told us about bread, prices and delivery on Friday. What the first customers of the bakery app told us about bread, prices and delivery on Friday. What the first customers of the bakery app told us about bread, prices and delivery on Friday. What the first customers of the bakery app told us about bread, prices and delivery on Friday. What the first customers of the bakery app told us about bread, prices and delivery on Friday. What the first customers of the bakery app told us about bread, prices and delivery on Friday. What the first customers of the bakery app told us about bread, prices and delivery on Friday. What the first customers of the bakery app told us about bread, prices and delivery on Friday.",
+        "budget": 220
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code: What the first customers of the bakery app told us about bread, prices and deli…\n\n## Last session\n- 2026-11-30 codex: Oven manual ([[2026-11-30-1500-oven-manual]], 1 next), the newest, on something else\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- (5 more open; 2 of all 5 past their date: System/memory/loops.md)\n\n## Notes\n- Knowledge/First customers.md (changed 2026-11-22)\n- Projects/Bakery app.md (changed 2026-11-30)\n",
+        "tokens": 163,
+        "budget": 220,
+        "sections": [
+          {
+            "name": "Last session",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 0,
+            "dropped": 5
+          },
+          {
+            "name": "Notes",
+            "shown": 2,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "a private profile stays out",
+      "vault": "bakery",
+      "input": {
+        "decisions": [],
+        "factNotes": [],
+        "notes": [],
+        "user": "---\nsensitivity: private\n---\n# USER\n\nPrivate word.\n",
+        "now": "---\nprivate: on\n---\nPrivate word.\n",
+        "loops": "---\nPRIVATE: 1\n---\n## loop-private\n- title: Private word\n"
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code\n\n## Last session\n**Oven manual**: codex, 2026-11-30 15:00Z ([[2026-11-30-1500-oven-manual]])\nFiled the manual of the oven.\n- next: Scan the last page\n\n## Earlier sessions\n- 2026-11-22 claude-code: Customer calls ([[2026-11-22-0930-customer-calls]], 2 next)\n- 2026-11-10 grok: Price talk with a customer ([[2026-11-10-1100-price-talk]])\n- 2026-10-02 claude-code: Recipes sorted ([[2026-10-02-0800-recipes]])\n",
+        "tokens": 111,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Earlier sessions",
+            "shown": 3,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "many facts: the ones left out are counted",
+      "input": {
+        "today": "2026-12-01",
+        "topic": "customer",
+        "budget": 600,
+        "factNotes": [
+          {
+            "path": "Ledger.md",
+            "text": "- Customer 1 buys bread number 1 on day 1 [source: ledger; since: 2026-10-01]\n- Customer 2 buys bread number 2 on day 2 [source: ledger; since: 2026-10-02]\n- Customer 3 buys bread number 3 on day 3 [source: ledger; since: 2026-10-03]\n- Customer 4 buys bread number 4 on day 4 [source: ledger; since: 2026-10-04]\n- Customer 5 buys bread number 5 on day 5 [source: ledger; since: 2026-10-05]\n- Customer 6 buys bread number 6 on day 6 [source: ledger; since: 2026-10-06]\n- Customer 7 buys bread number 7 on day 7 [source: ledger; since: 2026-10-07]\n- Customer 8 buys bread number 8 on day 8 [source: ledger; since: 2026-10-08]\n- Customer 9 buys bread number 9 on day 9 [source: ledger; since: 2026-10-09]\n- Customer 10 buys bread number 10 on day 10 [source: ledger; since: 2026-10-10]\n- Customer 11 buys bread number 11 on day 11 [source: ledger; since: 2026-10-11]\n- Customer 12 buys bread number 12 on day 12 [source: ledger; since: 2026-10-12]\n- Customer 13 buys bread number 13 on day 13 [source: ledger; since: 2026-10-13]\n- Customer 14 buys bread number 14 on day 14 [source: ledger; since: 2026-10-14]\n- Customer 15 buys bread number 15 on day 15 [source: ledger; since: 2026-10-15]\n- Customer 16 buys bread number 16 on day 16 [source: ledger; since: 2026-10-16]\n- Customer 17 buys bread number 17 on day 17 [source: ledger; since: 2026-10-17]\n- Customer 18 buys bread number 18 on day 18 [source: ledger; since: 2026-10-18]\n- Customer 19 buys bread number 19 on day 19 [source: ledger; since: 2026-10-19]\n- Customer 20 buys bread number 20 on day 20 [source: ledger; since: 2026-10-20]\n- Customer 21 buys bread number 21 on day 21 [source: ledger; since: 2026-10-21]\n- Customer 22 buys bread number 22 on day 22 [source: ledger; since: 2026-10-22]\n- Customer 23 buys bread number 23 on day 23 [source: ledger; since: 2026-10-23]\n- Customer 24 buys bread number 24 on day 24 [source: ledger; since: 2026-10-24]\n- Customer 25 buys bread number 25 on day 25 [source: ledger; since: 2026-10-25]\n- Customer 26 buys bread number 26 on day 26 [source: ledger; since: 2026-10-26]\n- Customer 27 buys bread number 27 on day 27 [source: ledger; since: 2026-10-27]\n- Customer 28 buys bread number 28 on day 28 [source: ledger; since: 2026-10-28]\n- Customer 29 buys bread number 29 on day 29 [source: ledger; since: 2026-10-01]\n- Customer 30 buys bread number 30 on day 30 [source: ledger; since: 2026-10-02]\n- Customer 31 buys bread number 31 on day 31 [source: ledger; since: 2026-10-03]\n- Customer 32 buys bread number 32 on day 32 [source: ledger; since: 2026-10-04]\n- Customer 33 buys bread number 33 on day 33 [source: ledger; since: 2026-10-05]\n- Customer 34 buys bread number 34 on day 34 [source: ledger; since: 2026-10-06]\n- Customer 35 buys bread number 35 on day 35 [source: ledger; since: 2026-10-07]\n- Customer 36 buys bread number 36 on day 36 [source: ledger; since: 2026-10-08]\n- Customer 37 buys bread number 37 on day 37 [source: ledger; since: 2026-10-09]\n- Customer 38 buys bread number 38 on day 38 [source: ledger; since: 2026-10-10]\n- Customer 39 buys bread number 39 on day 39 [source: ledger; since: 2026-10-11]\n- Customer 40 buys bread number 40 on day 40 [source: ledger; since: 2026-10-12]\n- Customer 41 buys bread number 41 on day 41 [source: ledger; since: 2026-10-13]\n- Customer 42 buys bread number 42 on day 42 [source: ledger; since: 2026-10-14]\n- Customer 43 buys bread number 43 on day 43 [source: ledger; since: 2026-10-15]\n- Customer 44 buys bread number 44 on day 44 [source: ledger; since: 2026-10-16]\n- Customer 45 buys bread number 45 on day 45 [source: ledger; since: 2026-10-17]\n- Customer 46 buys bread number 46 on day 46 [source: ledger; since: 2026-10-18]\n- Customer 47 buys bread number 47 on day 47 [source: ledger; since: 2026-10-19]\n- Customer 48 buys bread number 48 on day 48 [source: ledger; since: 2026-10-20]\n- Customer 49 buys bread number 49 on day 49 [source: ledger; since: 2026-10-21]\n- Customer 50 buys bread number 50 on day 50 [source: ledger; since: 2026-10-22]\n- Customer 51 buys bread number 51 on day 51 [source: ledger; since: 2026-10-23]\n- Customer 52 buys bread number 52 on day 52 [source: ledger; since: 2026-10-24]\n- Customer 53 buys bread number 53 on day 53 [source: ledger; since: 2026-10-25]\n- Customer 54 buys bread number 54 on day 54 [source: ledger; since: 2026-10-26]\n- Customer 55 buys bread number 55 on day 55 [source: ledger; since: 2026-10-27]\n- Customer 56 buys bread number 56 on day 56 [source: ledger; since: 2026-10-28]\n- Customer 57 buys bread number 57 on day 57 [source: ledger; since: 2026-10-01]\n- Customer 58 buys bread number 58 on day 58 [source: ledger; since: 2026-10-02]\n- Customer 59 buys bread number 59 on day 59 [source: ledger; since: 2026-10-03]\n- Customer 60 buys bread number 60 on day 60 [source: ledger; since: 2026-10-04]"
+          }
+        ]
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01: customer\n\n## Facts\n- Customer 28 buys bread number 28 on day 28 (Ledger, since 2026-10-28, from ledger)\n- Customer 56 buys bread number 56 on day 56 (Ledger, since 2026-10-28, from ledger)\n- Customer 27 buys bread number 27 on day 27 (Ledger, since 2026-10-27, from ledger)\n- Customer 55 buys bread number 55 on day 55 (Ledger, since 2026-10-27, from ledger)\n- Customer 26 buys bread number 26 on day 26 (Ledger, since 2026-10-26, from ledger)\n- Customer 54 buys bread number 54 on day 54 (Ledger, since 2026-10-26, from ledger)\n- Customer 25 buys bread number 25 on day 25 (Ledger, since 2026-10-25, from ledger)\n- Customer 53 buys bread number 53 on day 53 (Ledger, since 2026-10-25, from ledger)\n- Customer 24 buys bread number 24 on day 24 (Ledger, since 2026-10-24, from ledger)\n- Customer 52 buys bread number 52 on day 52 (Ledger, since 2026-10-24, from ledger)\n- Customer 23 buys bread number 23 on day 23 (Ledger, since 2026-10-23, from ledger)\n- Customer 51 buys bread number 51 on day 51 (Ledger, since 2026-10-23, from ledger)\n- Customer 22 buys bread number 22 on day 22 (Ledger, since 2026-10-22, from ledger)\n- Customer 50 buys bread number 50 on day 50 (Ledger, since 2026-10-22, from ledger)\n- Customer 21 buys bread number 21 on day 21 (Ledger, since 2026-10-21, from ledger)\n- Customer 49 buys bread number 49 on day 49 (Ledger, since 2026-10-21, from ledger)\n- Customer 20 buys bread number 20 on day 20 (Ledger, since 2026-10-20, from ledger)\n- Customer 48 buys bread number 48 on day 48 (Ledger, since 2026-10-20, from ledger)\n- Customer 19 buys bread number 19 on day 19 (Ledger, since 2026-10-19, from ledger)\n- Customer 47 buys bread number 47 on day 47 (Ledger, since 2026-10-19, from ledger)\n- Customer 18 buys bread number 18 on day 18 (Ledger, since 2026-10-18, from ledger)\n- Customer 46 buys bread number 46 on day 46 (Ledger, since 2026-10-18, from ledger)\n- Customer 17 buys bread number 17 on day 17 (Ledger, since 2026-10-17, from ledger)\n- Customer 45 buys bread number 45 on day 45 (Ledger, since 2026-10-17, from ledger)\n- Customer 16 buys bread number 16 on day 16 (Ledger, since 2026-10-16, from ledger)\n- Customer 44 buys bread number 44 on day 44 (Ledger, since 2026-10-16, from ledger)\n- (34 more: ask facts)\n",
+        "tokens": 568,
+        "budget": 600,
+        "sections": [
+          {
+            "name": "Facts",
+            "shown": 26,
+            "dropped": 34
+          }
+        ]
+      }
+    },
+    {
+      "name": "one long paragraph goes in whole while there is room",
+      "input": {
+        "today": "2026-12-01",
+        "user": "Ada bakes. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers."
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01\n\n## User\nAda bakes. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers.\n",
+        "tokens": 498,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "User",
+            "shown": 1,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "and in part when there is not",
+      "input": {
+        "today": "2026-12-01",
+        "budget": 200,
+        "user": "Ada bakes. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers."
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01\n\n## User\nAda bakes. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She likes short answers. She like…\n- (1 more: System/identity/USER.md)\n",
+        "tokens": 197,
+        "budget": 200,
+        "sections": [
+          {
+            "name": "User",
+            "shown": 0,
+            "dropped": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "the same words under one key tell of each note",
+      "input": {
+        "today": "2026-12-01",
+        "topic": "client status",
+        "factNotes": [
+          {
+            "path": "Clients/Acme.md",
+            "text": "- Status: paused [source: chat]\n- The client pays by status [source: chat]\n"
+          },
+          {
+            "path": "Clients/Beta.md",
+            "text": "- Status: paused [source: chat]\n- The client pays by status [source: chat]\n"
+          }
+        ]
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01: client status\n\n## Facts\n- Status: paused (Clients/Acme, from chat)\n- The client pays by status (Clients/Acme, from chat)\n- Status: paused (Clients/Beta, from chat)\n",
+        "tokens": 46,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Facts",
+            "shown": 3,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "more sessions than it shows",
+      "input": {
+        "today": "2026-12-01",
+        "topic": "oven",
+        "episodes": [
+          {
+            "path": "System/memory/episodes/2026/11/2026-11-01-1500-oven-1.md",
+            "text": "---\ndescription: Oven 1. What grok did.\ntype: episode\nagent: grok\ndate: 2026-11-01\nstarted: 2026-11-01T15:00:00Z\nended: 2026-11-01T15:00:30Z\nduration_min: 10\nby: user\n---\n# Oven 1\n\nDone.\n\n## Learned\n\n"
+          },
+          {
+            "path": "System/memory/episodes/2026/11/2026-11-02-1500-oven-2.md",
+            "text": "---\ndescription: Oven 2. What grok did.\ntype: episode\nagent: grok\ndate: 2026-11-02\nstarted: 2026-11-02T15:00:00Z\nended: 2026-11-02T15:00:30Z\nduration_min: 10\nby: user\n---\n# Oven 2\n\nDone.\n\n## Learned\n\n"
+          },
+          {
+            "path": "System/memory/episodes/2026/11/2026-11-03-1500-oven-3.md",
+            "text": "---\ndescription: Oven 3. What grok did.\ntype: episode\nagent: grok\ndate: 2026-11-03\nstarted: 2026-11-03T15:00:00Z\nended: 2026-11-03T15:00:30Z\nduration_min: 10\nby: user\n---\n# Oven 3\n\nDone.\n\n## Learned\n\n"
+          },
+          {
+            "path": "System/memory/episodes/2026/11/2026-11-04-1500-oven-4.md",
+            "text": "---\ndescription: Oven 4. What grok did.\ntype: episode\nagent: grok\ndate: 2026-11-04\nstarted: 2026-11-04T15:00:00Z\nended: 2026-11-04T15:00:30Z\nduration_min: 10\nby: user\n---\n# Oven 4\n\nDone.\n\n## Learned\n\n"
+          },
+          {
+            "path": "System/memory/episodes/2026/11/2026-11-05-1500-oven-5.md",
+            "text": "---\ndescription: Oven 5. What grok did.\ntype: episode\nagent: grok\ndate: 2026-11-05\nstarted: 2026-11-05T15:00:00Z\nended: 2026-11-05T15:00:30Z\nduration_min: 10\nby: user\n---\n# Oven 5\n\nDone.\n\n## Learned\n\n"
+          },
+          {
+            "path": "System/memory/episodes/2026/11/2026-11-06-1500-oven-6.md",
+            "text": "---\ndescription: Oven 6. What grok did.\ntype: episode\nagent: grok\ndate: 2026-11-06\nstarted: 2026-11-06T15:00:00Z\nended: 2026-11-06T15:00:30Z\nduration_min: 10\nby: user\n---\n# Oven 6\n\nDone.\n\n## Learned\n\n"
+          },
+          {
+            "path": "System/memory/episodes/2026/11/2026-11-07-1500-oven-7.md",
+            "text": "---\ndescription: Oven 7. What grok did.\ntype: episode\nagent: grok\ndate: 2026-11-07\nstarted: 2026-11-07T15:00:00Z\nended: 2026-11-07T15:00:30Z\nduration_min: 10\nby: user\n---\n# Oven 7\n\nDone.\n\n## Learned\n\n"
+          }
+        ]
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01: oven\n\n## Last session\n**Oven 7**: grok, 2026-11-07 15:00Z ([[2026-11-07-1500-oven-7]])\nDone.\n\n## Earlier sessions\n- 2026-11-06 grok: Oven 6 ([[2026-11-06-1500-oven-6]])\n- 2026-11-05 grok: Oven 5 ([[2026-11-05-1500-oven-5]])\n- 2026-11-04 grok: Oven 4 ([[2026-11-04-1500-oven-4]])\n- 2026-11-03 grok: Oven 3 ([[2026-11-03-1500-oven-3]])\n- 2026-11-02 grok: Oven 2 ([[2026-11-02-1500-oven-2]])\n- (more: System/memory/episodes/)\n",
+        "tokens": 111,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session",
             "shown": 2,
             "dropped": 0
           },
           {
             "name": "Earlier sessions",
-            "shown": 1,
-            "dropped": 0
-          },
-          {
-            "name": "User",
-            "shown": 1,
-            "dropped": 0
-          }
-        ]
-      }
-    },
-    {
-      "name": "no topic: no facts section, loops by resurface",
-      "input": {
-        "today": "2026-12-01",
-        "agent": "claude-code",
-        "now": "---\ndescription: Priorities.\n---\n# NOW\n\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n",
-        "user": "---\ndescription: Who the user is.\n---\n# USER\n\nMario, product builder in Rome. Writes Italian, wants short answers.\n",
-        "loops": "---\ndescription: Open loops.\n---\n# Loops\n\n## loop-pricing\n- title: Decide Kore pricing\n- opened: 2026-11-20\n- resurface: 2026-12-10\n- status: open\n- state: two options drafted\n\n## loop-granola\n- title: Granola key for Kore\n- opened: 2026-11-28\n- status: waiting-user\n- owner: user\n- state: needs the new key\n\n## loop-old\n- title: Old thing\n- opened: 2026-10-01\n- status: closed\n- state: done\n\n## loop-sync-ios\n- title: Kore Cloud on iPhone\n- opened: 2026-11-29\n- resurface: 2026-12-04\n- status: open\n- owner: claude-code\n- state: TestFlight build pending\n",
-        "episodes": [
-          {
-            "path": "System/memory/episodes/2026/12/2026-12-01-0810-pricing-call-notes.md",
-            "text": "---\ndescription: Pricing call notes. What grok did.\ntype: episode\nagent: grok\ndate: 2026-12-01\nstarted: 2026-12-01T08:25:00Z\nended: 2026-12-01T08:25:00Z\nduration_min: 10\nby: user\n---\n# Pricing call notes\n\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n\n## Learned\n\n- x -> [[Kore]]\n\n## Next\n\n- Write the pricing decision with both options\n- Ask Mario which option he leans to\n"
-          },
-          {
-            "path": "System/memory/episodes/2026/11/2026-11-30-1500-iphone-pairing.md",
-            "text": "---\ndescription: iPhone pairing fix. What claude-code did.\ntype: episode\nagent: claude-code\ndate: 2026-11-30\nstarted: 2026-11-30T15:40:00Z\nended: 2026-11-30T15:40:00Z\nduration_min: 10\nby: user\n---\n# iPhone pairing fix\n\nFixed the Devices list after pairing.\n\n## Learned\n\n- x -> [[Kore]]\n"
-          }
-        ],
-        "facts": [
-          {
-            "file": "Projects/Kore.md",
-            "fact": "Kore Cloud runs on Mario's Cloudflare",
-            "since": "2026-11-28"
-          },
-          {
-            "file": "Projects/Kore.md",
-            "fact": "Pricing: Cloud could cost 4 euro a month",
-            "since": "2026-12-01"
-          }
-        ]
-      },
-      "expected": {
-        "text": "# Brief 2026-12-01 for claude-code\n\n## Last session\n**Pricing call notes**: grok, 2026-12-01 08:25Z ([[2026-12-01-0810-pricing-call-notes]])\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n- next: Write the pricing decision with both options\n- next: Ask Mario which option he leans to\n\n## Now\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n\n## Open loops\n- loop-sync-ios: Kore Cloud on iPhone: TestFlight build pending (owner claude-code, resurface 2026-12-04)\n- loop-pricing: Decide Kore pricing: two options drafted (resurface 2026-12-10)\n- loop-granola: Granola key for Kore: needs the new key (waiting for the user, owner user)\n\n## Earlier sessions\n- 2026-11-30 claude-code: iPhone pairing fix\n\n## User\nMario, product builder in Rome. Writes Italian, wants short answers.\n",
-        "tokens": 209,
-        "budget": 2000,
-        "sections": [
-          {
-            "name": "Last session",
-            "shown": 1,
-            "dropped": 0
-          },
-          {
-            "name": "Now",
-            "shown": 1,
-            "dropped": 0
-          },
-          {
-            "name": "Open loops",
-            "shown": 3,
-            "dropped": 0
-          },
-          {
-            "name": "Earlier sessions",
-            "shown": 1,
-            "dropped": 0
-          },
-          {
-            "name": "User",
-            "shown": 1,
-            "dropped": 0
-          }
-        ]
-      }
-    },
-    {
-      "name": "tight budget drops whole items and says how many",
-      "input": {
-        "today": "2026-12-01",
-        "agent": "claude-code",
-        "now": "---\ndescription: Priorities.\n---\n# NOW\n\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n",
-        "user": "---\ndescription: Who the user is.\n---\n# USER\n\nMario, product builder in Rome. Writes Italian, wants short answers.\n",
-        "loops": "---\ndescription: Open loops.\n---\n# Loops\n\n## loop-pricing\n- title: Decide Kore pricing\n- opened: 2026-11-20\n- resurface: 2026-12-10\n- status: open\n- state: two options drafted\n\n## loop-granola\n- title: Granola key for Kore\n- opened: 2026-11-28\n- status: waiting-user\n- owner: user\n- state: needs the new key\n\n## loop-old\n- title: Old thing\n- opened: 2026-10-01\n- status: closed\n- state: done\n\n## loop-sync-ios\n- title: Kore Cloud on iPhone\n- opened: 2026-11-29\n- resurface: 2026-12-04\n- status: open\n- owner: claude-code\n- state: TestFlight build pending\n",
-        "episodes": [
-          {
-            "path": "System/memory/episodes/2026/12/2026-12-01-0810-pricing-call-notes.md",
-            "text": "---\ndescription: Pricing call notes. What grok did.\ntype: episode\nagent: grok\ndate: 2026-12-01\nstarted: 2026-12-01T08:25:00Z\nended: 2026-12-01T08:25:00Z\nduration_min: 10\nby: user\n---\n# Pricing call notes\n\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n\n## Learned\n\n- x -> [[Kore]]\n\n## Next\n\n- Write the pricing decision with both options\n- Ask Mario which option he leans to\n"
-          },
-          {
-            "path": "System/memory/episodes/2026/11/2026-11-30-1500-iphone-pairing.md",
-            "text": "---\ndescription: iPhone pairing fix. What claude-code did.\ntype: episode\nagent: claude-code\ndate: 2026-11-30\nstarted: 2026-11-30T15:40:00Z\nended: 2026-11-30T15:40:00Z\nduration_min: 10\nby: user\n---\n# iPhone pairing fix\n\nFixed the Devices list after pairing.\n\n## Learned\n\n- x -> [[Kore]]\n"
-          }
-        ],
-        "facts": [
-          {
-            "file": "Projects/Kore.md",
-            "fact": "Kore Cloud runs on Mario's Cloudflare",
-            "since": "2026-11-28"
-          },
-          {
-            "file": "Projects/Kore.md",
-            "fact": "Pricing: Cloud could cost 4 euro a month",
-            "since": "2026-12-01"
-          }
-        ],
-        "topic": "kore",
-        "budget": 200
-      },
-      "expected": {
-        "text": "# Brief 2026-12-01 for claude-code: kore\n\n## Last session\n**Pricing call notes**: grok, 2026-12-01 08:25Z ([[2026-12-01-0810-pricing-call-notes]])\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n- next: Write the pricing decision with both options\n- next: Ask Mario which option he leans to\n\n## Now\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n\n## Open loops\n- loop-sync-ios: Kore Cloud on iPhone: TestFlight build pending (owner claude-code, resurface 2026-12-04)\n- loop-pricing: Decide Kore pricing: two options drafted (resurface 2026-12-10)\n- loop-granola: Granola key for Kore: needs the new key (waiting for the user, owner user)\n\n## Facts on kore\n- (2 not shown: facts \"kore\")\n",
-        "tokens": 187,
-        "budget": 200,
-        "sections": [
-          {
-            "name": "Last session",
-            "shown": 1,
-            "dropped": 0
-          },
-          {
-            "name": "Now",
-            "shown": 1,
-            "dropped": 0
-          },
-          {
-            "name": "Open loops",
-            "shown": 3,
-            "dropped": 0
-          },
-          {
-            "name": "Facts on kore",
-            "shown": 0,
-            "dropped": 2
-          },
-          {
-            "name": "Earlier sessions",
-            "shown": 0,
-            "dropped": 1
-          },
-          {
-            "name": "User",
-            "shown": 0,
+            "shown": 5,
             "dropped": 1
           }
         ]
       }
     },
     {
-      "name": "empty brain",
+      "name": "an empty memory",
       "input": {
         "today": "2026-12-01"
       },
@@ -217,6 +749,600 @@
         "budget": 2000,
         "sections": []
       }
+    },
+    {
+      "name": "its own folders",
+      "input": {
+        "today": "2026-12-01",
+        "agent": "grok",
+        "system": "Agents/Brain",
+        "episodesPath": "Agents/Sessions",
+        "topic": "oven",
+        "budget": 220,
+        "now": "---\ndescription: Priorities.\n---\n# NOW\n\n- First ten customers for the bakery app by March\n- One new recipe a week\n",
+        "user": "---\ndescription: Who the user is.\n---\n# USER\n\nAda, baker and builder in Turin.\n\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n",
+        "loops": "---\ndescription: Open loops.\n---\n# Loops\n\n## loop-first-customers\n- title: Call the first ten customers\n- opened: 2026-09-20\n- resurface: 2026-10-10\n- status: open\n- owner: user\n- state: four called, six to go\n\nThree of them asked for delivery.\n\n## loop-customers-again\n- title: Call the first ten customers\n- opened: 2026-11-02\n- status: open\n- state: list on paper\n\n## loop-landing\n- title: Page for customers of the startup\n- opened: 2026-11-28\n- resurface: 2027-01-15\n- status: waiting-user\n- state: needs a photo\n\n## loop-oven\n- title: Repair the oven\n- opened: 2026-08-01\n- resurface: 2026-08-20\n- status: open\n- state: part ordered\n\n## loop-flour\n- title: New flour supplier\n- opened: 2026-11-30\n- resurface: 2026-12-01\n- status: open\n- owner: codex\n\n## loop-old-customers\n- title: Ask old customers for a review\n- opened: 2026-07-01\n- status: closed\n- state: done, eight reviews\n",
+        "episodes": [
+          {
+            "path": "Agents/Sessions/2026/11/2026-11-30-1500-oven-manual.md",
+            "text": "---\ndescription: Oven manual. What codex did.\ntype: episode\nagent: codex\ndate: 2026-11-30\nstarted: 2026-11-30T15:00:00Z\nended: 2026-11-30T15:00:30Z\nduration_min: 10\nby: user\n---\n# Oven manual\n\nFiled the manual of the oven.\n\n## Learned\n\n- the oven takes 40 minutes -> [[Oven]]\n\n## Next\n\n- Scan the last page\n"
+          },
+          {
+            "path": "Agents/Sessions/2026/11/2026-11-22-0930-customer-calls.md",
+            "text": "---\ndescription: Customer calls. What claude-code did.\ntype: episode\nagent: claude-code\ndate: 2026-11-22\nstarted: 2026-11-22T09:30:00Z\nended: 2026-11-22T09:30:30Z\nduration_min: 10\nby: user\n---\n# Customer calls\n\nRead the four calls with customers.\nThey buy for the weekend.\n\n## Learned\n\n- customers buy on Friday -> [[Bakery app]]\n\n## Next\n\n- Call the other six customers\n- Write what the first four said\n"
+          },
+          {
+            "path": "Agents/Sessions/2026/11/2026-11-10-1100-price-talk.md",
+            "text": "---\ndescription: Price talk with a customer. What grok did.\ntype: episode\nagent: grok\ndate: 2026-11-10\nstarted: 2026-11-10T11:00:00Z\nended: 2026-11-10T11:00:30Z\nduration_min: 10\nby: user\n---\n# Price talk with a customer\n\nOne customer would pay 9 euro a month.\n\n## Learned\n\n"
+          },
+          {
+            "path": "Agents/Sessions/2026/10/2026-10-02-0800-recipes.md",
+            "text": "---\ndescription: Recipes sorted. What claude-code did.\ntype: episode\nagent: claude-code\ndate: 2026-10-02\nstarted: 2026-10-02T08:00:00Z\nended: 2026-10-02T08:00:30Z\nduration_min: 10\nby: user\n---\n# Recipes sorted\n\nSorted the recipes by season.\n\n## Learned\n\n"
+          },
+          {
+            "path": "Agents/Sessions/2026/11/2026-11-29-1000-private.md",
+            "text": "---\ntype: episode\nagent: grok\ndate: 2026-11-29\nsensitivity: Private\n---\n# Private word on first customers\n"
+          }
+        ]
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for grok: oven\n\n## Last session\n**Oven manual**: codex, 2026-11-30 15:00Z ([[2026-11-30-1500-oven-manual]])\nFiled the manual of the oven.\n- next: Scan the last page\n\n## Now\n- First ten customers for the bakery app by March\n- One new recipe a week\n\n## User\nAda, baker and builder in Turin.\n- Writes Italian, wants short answers.\n- Never send a message to a customer without asking her.\n\n## Open loops\n- loop-oven: Repair the oven: part ordered (opened 2026-08-01, past 2026-08-20, check if still open)\n- (4 more open; 2 of all 5 past their date: Agents/Brain/memory/loops.md)\n",
+        "tokens": 149,
+        "budget": 220,
+        "sections": [
+          {
+            "name": "Last session",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 1,
+            "dropped": 4
+          }
+        ]
+      }
+    }
+  ],
+  "topics": [
+    {
+      "topic": "apps",
+      "text": "the app",
+      "isOnTopic": true
+    },
+    {
+      "topic": "app",
+      "text": "an apple",
+      "isOnTopic": false
+    },
+    {
+      "topic": "art",
+      "text": "an article",
+      "isOnTopic": false
+    },
+    {
+      "topic": "bugs",
+      "text": "one bug",
+      "isOnTopic": true
+    },
+    {
+      "topic": "boxes",
+      "text": "a box",
+      "isOnTopic": true
+    },
+    {
+      "topic": "strategies",
+      "text": "the strategy",
+      "isOnTopic": true
+    },
+    {
+      "topic": "companies",
+      "text": "a company",
+      "isOnTopic": true
+    },
+    {
+      "topic": "notes",
+      "text": "not this one",
+      "isOnTopic": false
+    },
+    {
+      "topic": "atlas",
+      "text": "Atlas ships",
+      "isOnTopic": true
+    },
+    {
+      "topic": "customers",
+      "text": "customer calls",
+      "isOnTopic": true
+    },
+    {
+      "topic": "case",
+      "text": "la casa",
+      "isOnTopic": true
+    },
+    {
+      "topic": "laghi",
+      "text": "il lago",
+      "isOnTopic": true
+    },
+    {
+      "topic": "amici",
+      "text": "un amico",
+      "isOnTopic": true
+    },
+    {
+      "topic": "clienti",
+      "text": "il cliente",
+      "isOnTopic": true
+    },
+    {
+      "topic": "Società",
+      "text": "la societa",
+      "isOnTopic": true
+    },
+    {
+      "topic": "phase 2",
+      "text": "Phase 1 is done",
+      "isOnTopic": false
+    },
+    {
+      "topic": "phase 2",
+      "text": "Phase 2 is next",
+      "isOnTopic": true
+    },
+    {
+      "topic": "what is the oven",
+      "text": "an oven",
+      "isOnTopic": true
+    },
+    {
+      "topic": "Андрей",
+      "text": "Андрей called",
+      "isOnTopic": true
+    },
+    {
+      "topic": "Андрей",
+      "text": "Андреи called",
+      "isOnTopic": false
+    },
+    {
+      "topic": "서울",
+      "text": "서울 office",
+      "isOnTopic": true
+    },
+    {
+      "topic": "first clients",
+      "text": "the first day",
+      "isOnTopic": false
+    },
+    {
+      "topic": "cliente clienti",
+      "text": "one client",
+      "isOnTopic": true
+    }
+  ],
+  "frontmatters": [
+    {
+      "frontmatter": "private: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: true # keep",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "Private: Yes",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: on",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private : \"1\"",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "sensitivity: private",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "Sensitivity: Private",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "title: Plan: v2\nprivate: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: false",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "private: no",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "sensitivity: personal",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "about: private: true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "title: x",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "{private: true}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{title: x, \"private\": yes}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private:\n  true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "  title: x\n  private: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: !!bool true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "\"private\": true\ntitle: Plan: v2: x",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "\"sensitivity\": private\ntitle: Plan: v2: x",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "meta:\n  private: true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "private:\ntitle: true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "{private: false}",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "description: kept private, true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "  title: x\nprivate: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{{title}}\nprivate: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{% raw %}\nprivate: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "title: Plan: v2\nprivate: # keep\n  true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: # keep\n  true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private:\n\n  true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: >-\n  true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: |\n  yes",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "sensitivity: >-\n  private",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{\n  # c\n  private: true\n}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{a: \"x # y\", private: true}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "key: &a true\nprivate: *a",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "? private\n: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: 1.0",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: \"\\x74rue\"",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "title: Plan: v2\nprivate: |\n  true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "title: Plan: v2\n  private: true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "private:\nother: true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "private:\n  # true\nother: true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "private: # true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "private: ~",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "title: |\n  private: true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "private: \"no\" # true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "title: {{x}}\nprivate: no",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "title: Plan: v2 private: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "title: Plan: v2\nprivate: true icon: x",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "title: Plan: v2\rprivate: true\ricon: x",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: true # why because",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "&a private: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "!!str private: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "\"priv\\u0061te\": true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{&a private: true}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "title: Plan: v2\n&a private: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "title: Plan: v2\n\"priv\\u0061te\": true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "# c\n{private: true}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "repo: {name: x, private: true}",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "title: \"Flags: pinned: true, private: true, icon: x\"",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "title: Plan: v2\nrepo: {private: true}",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "private: no#1",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "{title: \"Plan #1\", # note\n private: true}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "&m\n  private: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "!!map\n  private: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{a: 1, ? private: true}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "? >-\n  private\n: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "? # c\n  private\n: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "title: x\nprivate\n  : true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "x: &p private\n*p : true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "--- {private: true}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "private:--- true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{private: \"true\"}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{sensitivity: private}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "title: Plan: v2\ntags:\n- private\n- b",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "{sensitivity: personal, title: x}",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "{title: private}",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "'a': x\nprivate: no",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "title: kept private\n{{x}}",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "a:b: x\nprivate: false",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "title:Foo\nprivate: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{\n\"private\":\ntrue\n}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "\"\\U00000070rivate\": true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "\"pri\\\nvate\": true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "{a: \"x # y\", ? private # c\n: true}",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "? private\n: false\n? \"private\"\n: true",
+      "isPrivate": true
+    },
+    {
+      "frontmatter": "\n# Recipe\n\n2 eggs \\* 3\n",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "<<<<<<< HEAD\ntitle: a\n=======\ntitle: b\n>>>>>>> x\npath: a\\b",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "title:Foo\npath: a\\b",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "tags: [\n  a\n]\npath: C:\\Users\\me",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "{\n  \"title\": \"a\\nb\",\n  \"private\": false\n}",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "\"a \\\"b\\\"\": x",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "title:Foo\nprivate:",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "{{fields}}\nprivate:\ntitle: x",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "tags:\n* a\n* b\nsensitivity: personal",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "\nNotes on private #work\n",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "tags: [\n  a\n]\nprivate: null",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "tags: [\n  a\n]\nprivate: \"false\"",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "tags: [\n  a\n]\nprivate: false # ok",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "tags: [\n  a\n]\n# private: true",
+      "isPrivate": false
+    },
+    {
+      "frontmatter": "{{x}}\ntitle: kept private\n# next",
+      "isPrivate": false
     }
   ]
 }

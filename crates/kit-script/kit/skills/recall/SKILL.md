@@ -11,8 +11,8 @@ Never fill a gap with something plausible: name it.
 ## 1. Look, in this order
 
 1. **The brief:** `node System/scripts/brain.mjs brief "<key words>"` gives the
-   last session by any agent (with what it left to do), NOW, open loops and the
-   facts on those words. For "where were we" it is usually the whole answer.
+   last session on those words (with what it left to do), NOW, USER, and the
+   loops, decisions, notes and facts on them. For "where were we" it is usually the whole answer.
 2. **Facts true now:**
    ```bash
    node System/scripts/brain.mjs facts "<key words>"

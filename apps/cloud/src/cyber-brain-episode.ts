@@ -14,6 +14,7 @@ import {
   memoryGuard,
   requirePaths,
   runEntry,
+  targetInVault,
   transitPath,
   transitWrite,
 } from './cyber-brain-vault'
@@ -59,10 +60,15 @@ export async function writeCyberBrainEpisode(
     throw new ToolError('`title` and `summary` are required')
   }
   const next = args.next.map(collapseOneLine).filter(Boolean)
-  const facts = args.facts.map(parseLearnedFact).filter((fact) => fact !== null)
+  const facts = args.facts
+    .map(parseLearnedFact)
+    .filter((fact) => fact !== null)
+    .map(({ text, home }) => ({ text, home: home === null ? null : targetInVault(home) }))
   const guard = await memoryGuard(store, system)
   guard(`${title} ${summary} ${next.join(' ')}`)
-  for (const fact of facts) guard(`${fact.text} ${fact.home ?? ''}`)
+  for (const fact of facts) {
+    guard(`${fact.text} ${fact.home ?? ''}`)
+  }
 
   const now = clock()
   const agent = agentSlug(caller.agent)

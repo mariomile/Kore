@@ -24,7 +24,7 @@ import {
 import { LinkedNotes } from './linked-notes'
 import { type LogEntry, type LogTail, logEntryStatement, readLogTail } from './log-entries'
 import { describeNote } from './note'
-import { NoteFinder, RANK } from './note-finder'
+import { NoteFinder } from './note-finder'
 import {
   type NewReceipt,
   type Receipt,
@@ -46,6 +46,7 @@ import {
 import { storedPaths } from './spelling'
 import type { FeedRead } from './sync'
 import { TagUse } from './tag-use'
+import { TopicFinder } from './topic-finder'
 
 /** A live note as the store returns it. */
 export interface StoredNote {
@@ -283,12 +284,6 @@ export interface CommitResult {
   readonly receipt: Receipt | null
 }
 
-/** Quote every term so input is never FTS5 syntax; the last one matches as a prefix. */
-export function ftsQuery(query: string): string {
-  const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? []
-  return terms.map((term, index) => `"${term}"${index === terms.length - 1 ? '*' : ''}`).join(' ')
-}
-
 function toStored(row: NoteRow): StoredNote {
   return {
     path: row.path,
@@ -318,6 +313,8 @@ export class NoteStore {
   readonly links: LinkedNotes
   /** Notes by what they hold and what they are. */
   readonly find: NoteFinder
+  /** What of a memory is on a topic. */
+  readonly topics: TopicFinder
   /** The tags the notes carry, and the types `tags/` makes of them. */
   readonly tags: TagUse
 
@@ -332,6 +329,7 @@ export class NoteStore {
     this.#onWrite = onWrite
     this.links = new LinkedNotes(db)
     this.find = new NoteFinder(db)
+    this.topics = new TopicFinder(db)
     this.tags = new TagUse(db, now)
   }
 
@@ -487,23 +485,6 @@ export class NoteStore {
          WHERE path >= ?1 AND path < ?2 AND +deleted = 0 ORDER BY path DESC LIMIT ?3`,
       )
       .bind(`${folder}/`, `${folder}0`, limit)
-      .all<NoteRow>()
-    return results.map(toStored)
-  }
-
-  /** Live notes holding cyber-brain fact lines (`[source: …]`) and every word, best first. */
-  async withFactLines(query: string, limit: number): Promise<StoredNote[]> {
-    const words = ftsQuery(query)
-    const { results } = await this.#db
-      .prepare(
-        `SELECT n.path, n.source, n.title, n.daily, n.version, n.seq, n.updated_at, n.deleted, n.author, n.why
-         FROM (
-           SELECT rowid, rank
-           FROM notes_fts WHERE notes_fts MATCH ?1 AND rank MATCH '${RANK}' ORDER BY rank LIMIT ?2
-         ) hits CROSS JOIN notes n ON n.id = hits.rowid
-         WHERE n.deleted = 0 AND n.${NOT_A_RUN_LOG} ORDER BY hits.rank`,
-      )
-      .bind(`"source" ${words}`.trim(), limit)
       .all<NoteRow>()
     return results.map(toStored)
   }

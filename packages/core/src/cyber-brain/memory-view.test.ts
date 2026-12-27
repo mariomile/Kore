@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CyberBrainConfig } from './config'
+import { parseMemoryLoops } from './loops'
 
 const readNote = vi.hoisted(() => vi.fn<(path: string) => Promise<string>>())
 const listFiles = vi.hoisted(() => vi.fn())
@@ -10,7 +11,6 @@ const {
   loadMemoryOverview,
   memoryFileChanges,
   parseMemoryEpisode,
-  parseMemoryLoops,
   parseMemoryRuns,
   sessionEntry,
 } = await import('./memory-view')
@@ -234,7 +234,7 @@ describe('loadMemoryOverview', () => {
       if (path.endsWith('inbox/chatgpt/2026-11-21.md'))
         return '# Transit 2026-11-21\n- [observation] Prefers concise replies -> ? [source: ChatGPT; since: 2025-04-02]\n'
       if (path.endsWith('inbox/z-agent/2026-01-01.md'))
-        return '# Transit 2026-01-01\n- [fact] Older queued item -> ? [source: z-agent; since: 2026-01-01]\n'
+        return '# Transit 2026-01-01\n- [fact] Older queued item -> ? [source: [[2026-01-01-0900-call]]; since: 2026-01-01]\n'
       if (path.endsWith('2026-11.md')) return RUNS
       if (path.endsWith('2026-10.md')) return '# Runs 2026-10\n'
       if (path.endsWith('secret.md')) return '---\nsensitivity: private\n---\n# Secret\n'
@@ -263,7 +263,7 @@ describe('loadMemoryOverview', () => {
         kind: 'fact',
         text: 'Older queued item',
         target: '?',
-        source: 'z-agent',
+        source: '[[2026-01-01-0900-call]]',
         since: '2026-01-01',
         was: null,
       },

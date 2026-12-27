@@ -197,17 +197,18 @@ import XCTest
         // A window never shown has no number for a key event to name.
         editors.window.makeKeyAndOrderFront(nil)
         for isApart in [true, false] {
-            eachKeyIsAStep = isApart
+            // In the app a group opens with the first change and ends with its key.
+            manager.groupsByEvent = isApart
             for (typed, line) in [("1. 1", "1. 1"), ("[] 1", "- [ ] 1"), ("1/2 1", "- ½ 1")] {
                 for (keys, indent) in [("\r", ""), ("\r\t", "  ")] {
                     open(note, caret: 6)
-                    manager.beginUndoGrouping()
+                    if !isApart { manager.beginUndoGrouping() }
                     for key in keys + typed {
                         try LiveWindow.type(String(key), in: editors.window)
                         try await LiveWindow.live(0.05)
-                        if eachKeyIsAStep { nextStep() }
+                        if isApart, manager.groupingLevel > 0 { manager.endUndoGrouping() }
                     }
-                    manager.endUndoGrouping()
+                    if !isApart { manager.endUndoGrouping() }
                     let written = "- Tide\n\(indent)\(line)\n\nEnd", story = "\((keys + typed).debugDescription), \(isApart ? "a step for each key" : "one step")"
                     XCTAssertEqual(view.string, written, story)
                     while manager.canUndo { manager.undo() }

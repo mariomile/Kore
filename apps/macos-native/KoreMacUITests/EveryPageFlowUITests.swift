@@ -43,7 +43,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
                 let tab = element(app, "type.view.\(view)")
                 guard tab.waitForExistence(timeout: 20) else { XCTFail("the type has \(view)"); continue }
                 tab.click()
-                look(app, "Type \(view), \(name)")
+                look(app, "Type \(view), \(name)", board: true)
             }
             element(app, "type.view.all").click()
             pick(app, "Edit the type", from: named(app, "More"))
@@ -93,9 +93,9 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(before, [], "\(page): words start before the title")
     }
 
-    @MainActor private func look(_ app: XCUIApplication, _ page: String) {
+    @MainActor private func look(_ app: XCUIApplication, _ page: String, board: Bool = false) {
         sleep(2)
-        expectWholeLayout(of: app.windows.firstMatch, page: page, known: Self.known)
+        expectWholeLayout(of: app.windows.firstMatch, page: page, board: board, known: Self.known)
     }
 
     /// The app in a window of `size`.

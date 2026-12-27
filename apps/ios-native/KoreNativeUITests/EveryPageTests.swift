@@ -48,11 +48,17 @@ final class EveryPageTests: XCTestCase {
     @MainActor private func look(_ page: String) throws {
         Thread.sleep(forTimeInterval: 1.5)
         expectWholeLayout(of: app, page: page, known: Self.known)
+        var new: [String] = []
         try app.performAccessibilityAudit(for: [.textClipped, .hitRegion, .sufficientElementDescription]) { issue in
             let name = (issue.element.map { $0.label.isEmpty ? $0.identifier : $0.label } ?? "?").replacingOccurrences(of: #"\d+"#, with: "#", options: .regularExpression)
             let fault = "\(page) | \(issue.compactDescription) | \(name)"
-            print("[layout] \(fault)")
-            return Self.known.contains(fault)
+            // Where it stands tells which one it is when it has no name.
+            let place = issue.element.map { "type \($0.elementType.rawValue) at \($0.frame)" } ?? "no element"
+            print("[layout] \(fault) | \(place)")
+            if !Self.known.contains(fault) { new.append("\(fault) | \(place)") }
+            // Kept for the one failure below: the audit's own names nothing.
+            return true
         }
+        if !new.isEmpty { XCTFail(new.joined(separator: "; ")) }
     }
 }

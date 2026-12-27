@@ -12,15 +12,7 @@ enum ActionSignpost {
         Perf.shared.begin(key)
         FrameMeter.shared.watch(name)
         openedBytes = nil
-        afterPage { Perf.shared.end(key, bytes: name == "open.note" ? openedBytes : nil) }
-    }
-
-    /// A page is on its way in the next turn (`KeptPages`): the action that
-    /// asked for it ends when the page is on screen, not when the click is answered.
-    static var pageComing = false
-
-    private static func afterPage(_ body: @escaping @MainActor () -> Void) {
-        afterCommit { if pageComing { afterPage(body) } else { body() } }
+        afterCommit { Perf.shared.end(key, bytes: name == "open.note" ? openedBytes : nil) }
     }
 
     /// The size of the note this turn's page read, for the speed log.
@@ -33,11 +25,5 @@ enum ActionSignpost {
             MainActor.assumeIsolated(body)
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-    }
-
-    /// Runs `body` in the turn after the one that is about to be drawn: the
-    /// frame just asked for reaches the screen first.
-    static func nextTurn(_ body: @escaping @MainActor () -> Void) {
-        afterCommit { DispatchQueue.main.async { body() } }
     }
 }

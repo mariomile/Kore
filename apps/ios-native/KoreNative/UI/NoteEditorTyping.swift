@@ -92,7 +92,7 @@ extension NoteEditor.Coordinator {
         }
         // Lines that moved together stay selected, from end to end of a long
         // note maybe: the page stays where it is read, not at either end.
-        if key == .tab || key == .backtab, FormatBar.Target(page.selection, in: page.text) == .lines, let note = view as? NoteTextView {
+        if key == .tab || key == .backtab || key == .numbered, FormatBar.Target(page.selection, in: page.text) == .lines, let note = view as? NoteTextView {
             note.keepingPlace(carryOut)
             return true
         }
@@ -126,6 +126,7 @@ extension NoteEditor.Coordinator {
         if FocusMode.shared.active { focusCount(textView) }
         if let start = keyTyped, styler.editStarted >= start {
             keyTyped = nil
+            (textView as? NoteTextView)?.keyWrote()
             // Main-thread work for this key alone (edit + styling), which a
             // burst of keys cannot inflate the way the next-turn timer can.
             Perf.shared.record("keystroke_work", ms: Double(DispatchTime.now().uptimeNanoseconds - styler.editStarted) / 1_000_000)
@@ -198,9 +199,9 @@ extension NoteEditor.Coordinator {
         view.selectedRange = NSRange(location: min(caret, view.textStorage.length), length: 0)
     }
 
-    /// The bullets, numbers or checklist command over a selection of
-    /// lines: every line that has text takes the marker (numbered by
-    /// position), or every line loses it when all had it already.
+    /// The bullets or checklist command over a selection of lines: every line
+    /// that has text takes the marker, or every line loses it when all had it
+    /// already. Numbers are a key of their own (`NoteKeys.Key.numbered`).
     func prefixLines(_ kind: NoteTextView.Command, in view: UITextView) -> Bool {
         let text = view.textStorage.string as NSString
         let selection = view.selectedRange
@@ -210,22 +211,18 @@ extension NoteEditor.Coordinator {
         let marker = #"^(\s*)([-*+] "# + NoteMarks.box + #" |[-*+] |\d+\. )?"#
         let has: (String) -> Bool = { l in
             switch kind {
-            case .numbers: return l.range(of: #"^\s*\d+\. "#, options: .regularExpression) != nil
             case .checklist: return l.range(of: #"^\s*[-*+] "# + NoteMarks.box + #" "#, options: .regularExpression) != nil
             default: return l.range(of: #"^\s*[-*+] (?!"# + NoteMarks.box + #" )"#, options: .regularExpression) != nil
             }
         }
         let filled = rows.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         let off = !filled.isEmpty && filled.allSatisfy(has)
-        var n = 0
         let out = rows.map { l -> String in
             guard !l.trimmingCharacters(in: .whitespaces).isEmpty, let m = l.range(of: marker, options: .regularExpression) else { return l }
             let indent = String(l.prefix { $0 == " " || $0 == "\t" })
             let body = String(l[m.upperBound...])
             if off { return indent + body }
-            n += 1
             switch kind {
-            case .numbers: return indent + "\(n). " + body
             case .checklist: return indent + "- [ ] " + body
             default: return indent + "- " + body
             }

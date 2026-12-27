@@ -40,3 +40,12 @@ run_flows() {
   grep -q "Executed $count tests, with 0 failures" "$log" \
     || { grep -E "skipped|Executed" "$log" | tail -10; echo "gate: $name $look did not run its $count tests" >&2; exit 1; }
 }
+
+# fresh_light: the unit tests read pixels of light pages, and a dark run left
+# on the simulator (its look, the app's own) turned three of them red.
+fresh_light() {
+  xcrun simctl boot "$udid" 2>/dev/null || true
+  xcrun simctl bootstatus "$udid" -b > /dev/null
+  xcrun simctl uninstall "$udid" app.kore.native.proto
+  xcrun simctl ui "$udid" appearance light
+}

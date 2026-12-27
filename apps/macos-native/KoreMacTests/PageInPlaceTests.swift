@@ -65,6 +65,56 @@ import XCTest
         session.fold(at: view.selectedRange().location, open: false)
         XCTAssertTrue(isHidden("Pack light", view))
         XCTAssertGreaterThanOrEqual(view.selectedRange().location, at("Pack light\n", view) + "Pack light\n".utf16.count)
+        session.fold(at: view.selectedRange().location, open: true)
+        XCTAssertFalse(isHidden("Pack light", view), "the key that opens undoes the one that closed")
+    }
+
+    /// Selected blocks go past all of a page, never in it or out of the one
+    /// read full size.
+    func testSelectedBlocksMovePastAWholePage() throws {
+        let note = "- x\n- Trip ^page-tr1p01\n  - Hotel\n  - Room\n- A\n- B\n"
+        for isOpen in [false, true] {
+            let (session, view) = try editor(note)
+            session.fold(at: at("Trip", view), open: isOpen)
+            session.blockMode = true
+            view.setSelectedRange((note as NSString).range(of: "- A\n- B\n"))
+            XCTAssertTrue(session.moveSelectedBlocks(up: true))
+            XCTAssertEqual(view.string.debugDescription, "- x\n- A\n- B\n- Trip ^page-tr1p01\n  - Hotel\n  - Room\n".debugDescription, "open: \(isOpen)")
+            session.fold(at: at("Trip", view), open: false)
+            editors?.close()
+        }
+        let (session, view) = try editor(note)
+        session.openPage(at: at("Trip", view))
+        session.blockMode = true
+        view.setSelectedRange((note as NSString).range(of: "  - Hotel\n  - Room\n"))
+        for up in [true, false] {
+            XCTAssertNil(session.placeForSelected(up: up, in: note as NSString))
+            XCTAssertFalse(session.moveSelectedBlocks(up: up))
+        }
+        XCTAssertEqual(view.string.debugDescription, note.debugDescription)
+    }
+
+    /// Backspace on an empty first line takes the line, and nothing of the page.
+    func testAnEmptyFirstLineOfAnOpenPageGoes() throws {
+        let (session, view) = try editor("# T\n\n- Trip plan ^page-tr1p01\n  \n  - Pack light\n\nAfter\n")
+        session.fold(at: at("Trip", view), open: true)
+        view.setSelectedRange(NSRange(location: at("  - Pack", view) - 1, length: 0))
+        view.deleteBackward(nil)
+        XCTAssertEqual(view.string.debugDescription, "# T\n\n- Trip plan ^page-tr1p01\n  - Pack light\n\nAfter\n".debugDescription)
+        XCTAssertEqual(view.selectedRange(), NSRange(location: at("Pack light", view), length: 0))
+        view.deleteBackward(nil)
+        view.deleteBackward(nil)
+        XCTAssertTrue(view.string.contains("- Trip plan ^page-tr1p01\n"), "nothing joins its title")
+    }
+
+    /// With nothing around its card there is no line for a caret: the page is
+    /// selected, and letters go on a line under it.
+    func testLettersOverAPagesCardGoUnderIt() throws {
+        let (_, view) = try editor("- Trip plan ^page-tr1p01\n  - Pack light")
+        view.setSelectedRange(NSRange(location: 3, length: 0))
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 0, length: (view.string as NSString).length))
+        for letter in "Hi" { view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        XCTAssertEqual(view.string.debugDescription, "- Trip plan ^page-tr1p01\n  - Pack light\n- Hi".debugDescription)
     }
 
     /// What was open is open again the next time the note is, on this Mac alone.

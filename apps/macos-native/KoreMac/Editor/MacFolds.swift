@@ -160,6 +160,11 @@ extension EditorSession {
         let line = text.paragraphRange(for: NSRange(location: min(location, text.length), length: 0))
         if PageBlocks.isTitle(line, in: text) { return foldPage(at: location, open: open) }
         if foldBullet(line: line, open: open) || foldCallout(at: location, open: open) { return }
+        // The keys that closed a page left the caret under its card.
+        if open == true, !styler.isShut(under: line, in: text),
+           let page = PageBlocks.beside(location, forward: false, among: styler.pages, in: text) ?? PageBlocks.beside(location, forward: true, among: styler.pages, in: text), !page.isOpen {
+            return foldPage(at: page.line.location, open: true)
+        }
         let heading = styler.heading(over: location, in: text)
         if let page = styler.openPage(around: location, in: text), heading.map({ $0.line.location < page.line.location }) ?? true {
             return foldPage(at: page.line.location, open: open)

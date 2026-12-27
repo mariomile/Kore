@@ -118,6 +118,8 @@ extension EditorSession {
         // A step left from a line's first letter goes to the line above.
         if words > here.location, old.length == 0, old.location == words, at == words - 1 { at = here.location - 1 }
         at = PageBlocks.stepped(at, from: old.location, over: styler.pages, within: shown(of: text), in: text)
+        // With no line over or under a card, it is selected.
+        if let alone = PageBlocks.card(at: at, among: styler.pages, in: text) { return alone.block }
         let line = BlockModel.line(at: at, in: text)
         let first = styler.zoomedItem(in: text).map { $0.root == line ? $0.title(in: text).location : line.location + $0.lead(of: line, in: text) }
         return NSRange(location: max(at, first ?? at), length: 0)

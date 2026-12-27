@@ -340,7 +340,7 @@ extension EditorSession {
         guard let point else {
             let target = dropTarget
             endDrag(in: view)
-            guard let target, let move = BlockOps.relocate([block], to: target, in: text), let landed = move.starts.first,
+            guard let target, let move = BlockOps.relocate([block], to: target, in: text, piece: BlockOps.reindented), let landed = move.starts.first,
                   editStaysInZoom(move.edit.range) else { return }
             onBlock(line) { view, _ in
                 guard self.replace(move.edit.range, with: move.edit.replacement) else { return }

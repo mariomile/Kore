@@ -172,6 +172,33 @@ enum BlockOps {
         return Relocation(edit: (range, replacement), starts: starts)
     }
 
+    /// A list item takes the depth of where it lands, as Tauri's block move
+    /// (block-move.test.ts, "nests an item dropped among another item's
+    /// children"): set before a list item it becomes that item's sibling;
+    /// among lines that are no list it stands at the margin. Its own
+    /// children keep their depth under it.
+    static func reindented(_ piece: String, next: String?, previous: String?) -> String {
+        guard itemWidth(piece) != nil else { return piece }
+        let lead = { (line: String) in String(line.prefix { $0 == " " || $0 == "\t" }) }
+        let own = lead(piece)
+        let target: String
+        if let next, itemWidth(next) != nil {
+            target = lead(next)
+        } else if let previous, itemWidth(previous) != nil {
+            return piece
+        } else {
+            target = ""
+        }
+        guard target != own else { return piece }
+        return piece.components(separatedBy: "\n").map { line in
+            line.hasPrefix(own) && !line.isEmpty ? target + line.dropFirst(own.count) : line
+        }.joined(separator: "\n")
+    }
+
+    private static func itemWidth(_ line: String) -> Int? {
+        BlockModel.isItem(line) ? BlockModel.width(of: line) : nil
+    }
+
     /// Where items set down at `target` go: those that land between a list and
     /// the words under it end the list, over the break that keeps the two apart.
     private static func listEnd(before target: Int, for blocks: [NSRange], in text: NSString) -> Int {
@@ -309,10 +336,10 @@ enum BlockOps {
     }
 
     /// Whether `steps` moves something. Asked on every change of the selection:
-    /// it stops at the first block.
-    static func canStep(_ ranges: [NSRange], by step: Int, in text: NSString, fences: [NSRange]) -> Bool {
+    /// it stops at the first block. `lead` as in `steps`.
+    static func canStep(_ ranges: [NSRange], by step: Int, in text: NSString, fences: [NSRange], lead: (_ line: NSRange) -> Int = { _ in 0 }) -> Bool {
         var isFound = false
-        UnderItem(text, fences: fences).eachStep(of: ranges, by: step, lead: { _ in 0 }) { _ in
+        UnderItem(text, fences: fences).eachStep(of: ranges, by: step, lead: lead) { _ in
             isFound = true
             return false
         }

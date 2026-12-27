@@ -161,18 +161,19 @@ extension EditorSession {
         let blocks = blocks(at: line.location)
         guard let view = textView, let first = blocks.first else { return }
         let selection = view.selectedRange()
-        var written: NSRange?
         onBlock(line) { view, text in
             let edits = edits(blocks, text)
             leavePage(changedBy: edits)
-            written = write(edits, around: edits.map(\.range.location), after: .moved, keeping: blocks.reduce(first, NSUnionRange))
+            let written = write(edits, around: edits.map(\.range.location), after: .moved, keeping: blocks.reduce(first, NSUnionRange))
+            if blocks.count > 1 { return view.setSelectedRange(written ?? selection) }
             guard caretAtEnd, let written else { return }
             let words = (view.string as NSString).substring(with: written).replacingOccurrences(of: #"\n+$"#, with: "", options: .regularExpression)
             view.setSelectedRange(NSRange(location: written.location + (words as NSString).length, length: 0))
         }
         guard blocks.count > 1 else { return }
+        let kept = view.selectedRange()
         blockMode = true
-        view.setSelectedRange(written ?? selection)
+        view.setSelectedRange(kept)
     }
 
     // MARK: Position
@@ -201,13 +202,14 @@ extension EditorSession {
 
     /// The same for the selected `blocks`, which move together.
     private func placesOfSelected(_ blocks: [NSRange], in text: NSString) -> [NSMenuItem] {
-        Place.all.compactMap { place in
+        let zoomed = styler.zoomedItem(in: text)
+        return Place.all.compactMap { place in
             switch place.move {
             case .past(let up):
                 guard placeForSelected(up: up, in: text) != nil else { return nil }
                 return BlockMenuItem(place.name, icon: place.icon) { [weak self] in self?.onSelected { $0.moveSelectedBlocks(up: up) } }
             case .step(let step):
-                guard BlockOps.canStep(blocks, by: step, in: text, fences: styler.fences) else { return nil }
+                guard BlockOps.canStep(blocks, by: step, in: text, fences: styler.fences, lead: { zoomed?.lead(of: $0, in: text) ?? 0 }) else { return nil }
                 return BlockMenuItem(place.name, icon: place.icon) { [weak self] in self?.onSelected { $0.nestSelectedBlocks(by: step) } }
             }
         }

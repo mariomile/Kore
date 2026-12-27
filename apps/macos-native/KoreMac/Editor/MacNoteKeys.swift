@@ -22,12 +22,30 @@ extension MacNoteTextView {
         let text = string as NSString, startsBullet = MacAppearance.bulletAfterHeading
         let shut = key == .tab || key == .backtab ? styler?.shut(in: text) ?? [] : []
         let page = NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last, shut: shut)
-        let done = NoteKeys.press(key, on: page, open: styler?.openPages ?? .init())
+        let open = styler?.openPages ?? .init(), pages = styler?.pages ?? []
+        if case .type(let typed) = key, let card = pages.first(where: { !$0.isOpen && $0.block == page.selection }) {
+            return write(typed, after: card, on: page, open: open)
+        }
+        guard var done = NoteKeys.press(key, on: page, open: open) else { return nil }
         // The title of a page open where it is is drawn, with no place for a
-        // caret: no words are joined to it there.
-        if case .delete = key, let done, let styler, styler.pages.contains(where: { page in
-            page.isOpen && done.edits.contains { NSIntersectionRange($0.range, page.line).length > 0 }
-        }) { return .init(edits: [], selection: selectedRange()) }
+        // caret: one that a delete leaves there goes to the first words under it.
+        if case .delete = key, done.selection.length == 0, let title = pages.first(where: { $0.isOpen && NSLocationInRange(done.selection.location, $0.line) }) {
+            let left = done.edits.reduce(text) { $0.replacingCharacters(in: $1.range, with: $1.text) as NSString }
+            let first = NSMaxRange(title.line)
+            if title.body.length > text.length - left.length, first < left.length { done.selection.location = NoteLine(at: first, in: left).words }
+        }
+        return done
+    }
+
+    /// Letters typed over a page's card go on the line after it, as those over
+    /// a post do: they never take the place of what is out of sight.
+    private func write(_ typed: String, after card: PageBlocks.Page, on page: NoteKeys.Page, open: PageBlocks.Open) -> NoteKeys.Outcome? {
+        var titled = page
+        titled.selection = NSRange(location: NoteLine(card.line, in: page.text).wordsEnd, length: 0)
+        guard var done = NoteKeys.press(.enter, on: titled, open: open), !typed.isEmpty else { return nil }
+        let caret = done.selection.location + (typed as NSString).length
+        done.edits.append(.init(range: done.selection, text: typed, caret: caret))
+        done.selection = NSRange(location: caret, length: 0)
         return done
     }
 
@@ -38,7 +56,7 @@ extension MacNoteTextView {
         let selection = selectedRange()
         return switch key {
         case .enter: selection.length == 0 && done.edits.first?.range == selection
-        case .type(let typed): selection.length > 0 && typed.count == 1
+        case .type(let typed): selection.length > 0 && typed.count == 1 && done.edits.first?.range.location == selection.location
         default: false
         }
     }

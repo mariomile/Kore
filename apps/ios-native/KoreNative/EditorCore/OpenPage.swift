@@ -230,9 +230,9 @@ struct OpenPage {
 }
 
 extension NoteKeys {
-    /// What `key` does on `page`, a note with the pages of `open` open in it;
-    /// nil when it is the text view's own.
-    static func press(_ key: Key, on page: Page, open: PageBlocks.Open) -> Outcome? {
+    /// What `key` does where the caret is: in the title of a page among other
+    /// lines, in the page open full size, or in the note.
+    static func pressPlainly(_ key: Key, on page: Page, open: PageBlocks.Open) -> Outcome? {
         if let titled = pressInPageTitle(key, on: page, open: open) { return titled }
         guard let zoom = open.zoom else { return press(key, on: page) }
         return OpenPage(zoom, in: page.text)?.press(key, on: page)

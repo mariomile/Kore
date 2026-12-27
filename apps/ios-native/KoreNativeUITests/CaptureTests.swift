@@ -31,6 +31,10 @@ final class CaptureTests: XCTestCase {
         return field
     }
 
+    private var today: String {
+        (try? String(contentsOfFile: "\(env["KORE_VAULT"] ?? "")/daily/\(Date.now.localDay).md", encoding: .utf8)) ?? ""
+    }
+
     private func dailyText() -> String {
         app.textViews.allElementsBoundByIndex.compactMap { $0.value as? String }.joined(separator: "\n")
     }
@@ -63,6 +67,7 @@ final class CaptureTests: XCTestCase {
         app.buttons["Daily"].firstMatch.tap()
         p(1.5)
         XCTAssertTrue(dailyText().contains("Call the plumber"), "the task is on today's daily")
+        XCTAssertTrue(today.contains("- [ ] Call the plumber"), "as a task to do:\n\(today)")
     }
 
     func testNoteChipCreatesAndOpensANoteTitledByTheLine() {
@@ -71,8 +76,11 @@ final class CaptureTests: XCTestCase {
         app.buttons["capture-note"].tap()
         app.buttons["capture-send"].tap()
         p(2)
-        XCTAssertTrue(app.staticTexts["Trip ideas for spring"].firstMatch.waitForExistence(timeout: 4)
-                      || dailyText().contains("Trip ideas for spring"), "the new note opens")
         shot("capture-note-opened")
+        XCTAssertTrue(app.buttons["back-history"].firstMatch.waitForExistence(timeout: 4), "the new note opens")
+        XCTAssertTrue(dailyText().contains("Trip ideas for spring") || app.staticTexts["Trip ideas for spring"].firstMatch.exists, "titled by the line")
+        XCTAssertFalse(today.contains("Trip ideas"), "the line is not on today's daily:\n\(today)")
+        let names = FileManager.default.enumerator(atPath: env["KORE_VAULT"] ?? "/nonexistent")?.compactMap { $0 as? String } ?? []
+        XCTAssertEqual(names.filter { $0.hasSuffix("Trip ideas for spring.md") }.count, 1, "one note of that name is in the vault")
     }
 }

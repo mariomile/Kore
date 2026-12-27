@@ -85,13 +85,6 @@ enum BaseError: Error, Equatable {
 }
 
 enum BaseFile {
-    /// Whether a graph-relative path or link target names a `.base` file (embeds.ts isBasePath).
-    static func isBase(_ path: String) -> Bool {
-        let target = (path.split(separator: "#", omittingEmptySubsequences: false).first.map(String.init) ?? path)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return target.lowercased().hasSuffix(".base")
-    }
-
     /// A base's display name: its file name without `.base` (embeds.ts baseDisplayName).
     static func displayName(_ path: String) -> String {
         let name = path.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? path

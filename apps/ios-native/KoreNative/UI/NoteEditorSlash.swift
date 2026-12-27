@@ -35,8 +35,8 @@ extension NoteEditor.Coordinator {
         place(menu, in: view)
         guard appearing else { return }
         menu.alpha = 0
-        menu.transform = UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
-        UIView.animate(springDuration: 0.32, bounce: 0.18) {
+        menu.transform = ReduceMotion.isOn ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
+        UIView.koreAnimate(springDuration: 0.32, bounce: 0.18) {
             menu.alpha = 1
             menu.transform = .identity
         }
@@ -151,34 +151,6 @@ extension NoteEditor.Coordinator {
         // The last character read alone: `hasSuffix` copied a long note's text on every key.
         if caret >= text.length, text.length == 0 || text.character(at: text.length - 1) == 10 { return NSRange(location: text.length, length: 0) }
         return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0))
-    }
-
-    /// `/page`: a new note linked from here, named by the words before
-    /// the slash on this line (else "Untitled"), made where Tauri makes
-    /// linked notes. The words become the link.
-    private func insertPage(in view: UITextView) {
-        let text = view.textStorage.string as NSString
-        let caret = view.selectedRange.location
-        let line = caretLine(text, caret)
-        let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
-        let marker = before.range(of: #"^\s*(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)?"#, options: .regularExpression)
-            .map { (String(before[$0]) as NSString).length } ?? 0
-        let words = (before as NSString).substring(from: marker).trimmingCharacters(in: .whitespaces)
-        let title = words.isEmpty ? "Untitled" : words
-        guard let path = try? tools.createLinkedNote(titled: title) else {
-            Haptics.notify(.error)
-            return
-        }
-        // The list learns of the note as of any note written beside the editor.
-        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        // A name already taken got a numbered file: the link names the file.
-        let free = stem == Vault.slug(title) || stem == Vault.titleStem(title)
-        let link = free ? "[[\(title)]]" : "[[\(stem)|\(title)]]"
-        let replaced = NSRange(location: line.location + marker, length: caret - line.location - marker)
-        view.edit(replaced, link)
-        view.selectedRange = NSRange(location: replaced.location + (link as NSString).length, length: 0)
-        Haptics.notify(.success)
     }
 
     func insert(_ string: String, caretAfter: Int?, in view: UITextView) {

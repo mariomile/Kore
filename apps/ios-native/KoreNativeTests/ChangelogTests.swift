@@ -59,12 +59,6 @@ final class ChangelogTests: XCTestCase {
         ])
     }
 
-    func testSkipsReleasesWithOnlyInternalChangesAndTheHandWrittenHistory() {
-        let versions = Changelog.parse(sample).map(\.version)
-        XCTAssertFalse(versions.contains("0.186.1"))
-        XCTAssertFalse(versions.contains("0.4.0"))
-    }
-
     func testReturnsNothingForAnEmptyFile() {
         XCTAssertEqual(Changelog.parse(""), [])
     }

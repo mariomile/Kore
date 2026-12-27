@@ -546,6 +546,22 @@ final class PaneBox: NSView {
         didSet { if sliding != oldValue { needsDisplay = true } }
     }
 
+    /// A live page runs in here. WebKit holds the main thread, when a web view
+    /// comes back to a window, until the page has drawn: out of sight it
+    /// waits hidden in the window, for as long as the page is kept.
+    var staysInWindow = false {
+        didSet {
+            guard !staysInWindow, isHidden else { return }
+            removeFromSuperview()
+            isHidden = false
+        }
+    }
+    var isOutOfSight: Bool { superview == nil || isHidden }
+
+    func leaveSight() {
+        if staysInWindow { isHidden = true } else { removeFromSuperview() }
+    }
+
     init(content: NSView, pane: MacPane.ID) {
         self.pane = pane
         super.init(frame: .zero)
@@ -623,7 +639,7 @@ struct PaneRoot: View {
             // A file outside the vault has a line of its own, with the corner in it.
             if visibility.split, !page.route.isOutside {
                 HStack(spacing: MacTokens.space2) {
-                    PaneTitle(route: page.route, about: about)
+                    PaneTitle(route: page.place(in: session), about: about)
                     SplitPaneCorner(pane: page.pane, route: page.route)
                 }
                 .padding(.horizontal, MacTokens.space3)
@@ -742,7 +758,7 @@ struct PaneCorner: View {
     /// a page with a title and tools there is taller than a note's.
     static func bar(of route: MacRoute) -> CGFloat {
         switch route {
-        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .outside, .graph, .memory, .canvases, .canvas, .trash, .base("", _): MacTokens.pageBar
+        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .outside, .graph, .graphPart, .localGraph, .memory, .canvases, .canvas, .trash, .base("", _): MacTokens.pageBar
         default: MacTokens.titleBar
         }
     }
@@ -804,7 +820,7 @@ struct PaneLauncher: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.paneID) private var pane
     @State private var query = ""
-    @State private var results: [NoteSummary] = []
+    @State private var results = FoundNotes()
     @State private var highlight = LitRow()
     @FocusState private var focused: Bool
 
@@ -816,6 +832,8 @@ struct PaneLauncher: View {
     private static let shown = 6
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
+    /// The rows are the ones for the words typed: only then does a key pick one.
+    private var answered: Bool { results.words == trimmed }
 
     var body: some View {
         // The picks sit high in a tall pane; in a short one the gap above gives way first.
@@ -824,7 +842,7 @@ struct PaneLauncher: View {
             VStack(spacing: MacTokens.space6) {
                 field
                 if trimmed.isEmpty { picks }
-                if !results.isEmpty { list }
+                if !results.notes.isEmpty { list }
             }
             .panelWidth(upTo: 448)
             .padding(.horizontal, MacTokens.space8)
@@ -845,7 +863,7 @@ struct PaneLauncher: View {
                 .textFieldStyle(.plain)
                 .font(MacTokens.row)
                 .focused($focused)
-                .onSubmit { if let note = results.indices.contains(highlight.index) ? results[highlight.index] : results.first { open(note) } }
+                .onSubmit { if answered, let note = results.notes.indices.contains(highlight.index) ? results.notes[highlight.index] : results.notes.first { open(note) } }
                 .onKeyPress(.downArrow) { step(1) }
                 .onKeyPress(.upArrow) { step(-1) }
                 .accessibilityLabel("Open in this pane")
@@ -865,40 +883,39 @@ struct PaneLauncher: View {
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(trimmed.isEmpty ? "Recent" : "Notes")
+            Text(results.words.isEmpty ? "Recent" : "Notes")
                 .font(MacTokens.font(MacTokens.text2xs, .medium))
                 .foregroundStyle(MacTokens.textMuted)
                 .padding(.horizontal, MacTokens.space3)
                 .padding(.bottom, MacTokens.space1)
-            ForEach(Array(results.enumerated()), id: \.element.path) { index, note in
-                LauncherRow(note: note, highlighted: !trimmed.isEmpty && index == highlight.index) { open(note) }
+            ForEach(Array(results.notes.enumerated()), id: \.element.path) { index, note in
+                LauncherRow(note: note, highlighted: answered && !trimmed.isEmpty && index == highlight.index) { open(note) }
                     .onPointerMove { if $0 != nil, let row = highlight.pointed(at: index) { highlight = row } }
             }
         }
     }
 
     private func step(_ by: Int) -> KeyPress.Result {
-        guard !results.isEmpty else { return .ignored }
-        highlight.light(max(0, min(results.count - 1, highlight.index + by)))
+        guard answered, !results.notes.isEmpty else { return .ignored }
+        highlight.light(max(0, min(results.notes.count - 1, highlight.index + by)))
         return .handled
     }
 
     private func refresh() async {
         let q = trimmed
         highlight.light(0)
-        results = []
         if q.isEmpty {
             let recent = await Task.detached(priority: .userInitiated) { [notes = store.notes, opens = store.opens, limit = Self.shown] in
                 RecentNotes.top(notes, opens: opens, limit: limit)
             }.value
-            if !Task.isCancelled { results = recent }
+            if !Task.isCancelled { results = FoundNotes(notes: recent) }
         } else {
             Perf.shared.begin("search_results")
             await store.lookup(q) { found in
                 // A second answer (notes were being read) keeps the row picked meanwhile.
-                let picked = highlight.index > 0 && results.indices.contains(highlight.index) ? results[highlight.index].path : nil
-                results = Array(found.prefix(Self.shown))
-                highlight.light(picked.flatMap { path in results.firstIndex { $0.path == path } } ?? 0)
+                let picked = answered && highlight.index > 0 && results.notes.indices.contains(highlight.index) ? results.notes[highlight.index].path : nil
+                results = FoundNotes(words: q, notes: Array(found.prefix(Self.shown)))
+                highlight.light(picked.flatMap { path in results.notes.firstIndex { $0.path == path } } ?? 0)
                 ActionSignpost.afterCommit { Perf.shared.end("search_results") }
             }
         }

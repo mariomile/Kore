@@ -444,12 +444,10 @@ enum BaseNewNote {
 
 // MARK: The base as a database (base-database.ts, base-fields.ts)
 
-/// One field a base's view bar can show, sort, group or filter by.
+/// One property a base's notes carry, as its view reads and edits it.
 struct BaseField: Equatable, Sendable {
-    /// Property id as a base writes it: `note.status`, `formula.days`, `file.name`.
-    let id: String
-    /// The frontmatter key a note field reads, nil for formulas and file fields.
-    let key: String?
+    /// The frontmatter key it reads.
+    let key: String
     let label: String
     let type: String
 }
@@ -497,8 +495,6 @@ struct BaseDatabase: Sendable {
     let fields: [SchemaProperty]
     /// Keys a cell may edit (note properties; never formulas).
     let editableKeys: Set<String>
-    /// Every field the view bar can show, sort, group or filter by, file fields included.
-    let baseFields: [BaseField]
     let views: [BaseViewSummary]
     let view: BaseDatabaseView
 }
@@ -551,25 +547,10 @@ enum BaseDatabases {
         sorts.map { BaseSort(property: propertyId($0.key), ascending: $0.ascending) }
     }
 
-    /// The view's `order` after showing or hiding `key`: file columns and the
-    /// other columns keep their places; a shown column joins at the end.
-    static func columnsToggled(_ view: BaseViewDefinition, _ key: String) -> [String] {
-        let shown = view.order.contains { pageKey($0) == key }
-        return shown ? view.order.filter { pageKey($0) != key } : view.order + [key]
-    }
-
     /// The notes the base's own (global) filters keep, before any view's.
     static func members(_ definition: BaseDefinition, _ vault: BaseVault, now: Double) -> [BaseRow] {
         vault.rows.filter { BaseRun.matches(definition.filters, vault.context($0, definition, now: now), BaseFormulaCache()) }
     }
-
-    private static let fileFields: [BaseField] = [
-        BaseField(id: "file.name", key: nil, label: "Name", type: "text"),
-        BaseField(id: "file.mtime", key: nil, label: "Modified", type: "updated"),
-        BaseField(id: "file.ctime", key: nil, label: "Created", type: "created"),
-        BaseField(id: "file.folder", key: nil, label: "Folder", type: "text"),
-        BaseField(id: "file.tags", key: nil, label: "Tags", type: "multiselect"),
-    ]
 
     /// Distinct values at or under which repeated text reads as a pick list.
     private static let selectMaxOptions = 24
@@ -600,9 +581,8 @@ enum BaseDatabases {
         definition.displayNames[id] ?? definition.displayNames[fallback] ?? fallback
     }
 
-    /// The view bar's fields for a base (base-fields.ts baseFieldSet): note
-    /// fields by label, formulas, then the file's fields.
-    static func fieldSet(_ definition: BaseDefinition, members: [BaseRow]) -> (fields: [BaseField], noteFields: [BaseField]) {
+    /// The note fields of a base, by label (base-fields.ts baseFieldSet).
+    static func noteFields(_ definition: BaseDefinition, members: [BaseRow]) -> [BaseField] {
         var keys: [String] = []
         var valuesByKey: [String: [FrontmatterValue]] = [:]
         for row in members {
@@ -611,13 +591,9 @@ enum BaseDatabases {
                 valuesByKey[key, default: []].append(row.properties[key]!)
             }
         }
-        let noteFields = keys.map { key in
-            BaseField(id: "note." + key, key: key, label: label(definition, "note." + key, key), type: kind(valuesByKey[key]!))
+        return keys.map { key in
+            BaseField(key: key, label: label(definition, "note." + key, key), type: kind(valuesByKey[key]!))
         }.sorted { jsLocaleCompare($0.label, $1.label, numeric: false) < 0 }
-        let formulaFields = definition.formulaNames.map {
-            BaseField(id: "formula." + $0, key: nil, label: label(definition, "formula." + $0, $0), type: "formula")
-        }
-        return ([fileFields[0]] + noteFields + formulaFields + fileFields.dropFirst(), noteFields)
     }
 }
 
@@ -628,7 +604,7 @@ func baseDatabase(_ definition: BaseDefinition, view: Int?, notes: [BaseNote], n
     let vault = BaseVault(notes: notes)
     let nowMs = now.timeIntervalSince1970 * 1000
     let members = BaseDatabases.members(definition, vault, now: nowMs)
-    let (allFields, noteFields) = BaseDatabases.fieldSet(definition, members: members)
+    let noteFields = BaseDatabases.noteFields(definition, members: members)
     let index = view.flatMap { definition.views.indices.contains($0) ? $0 : nil } ?? 0
     let definitionView = definition.views[index]
 
@@ -643,7 +619,7 @@ func baseDatabase(_ definition: BaseDefinition, view: Int?, notes: [BaseNote], n
         }
     }
     let properties: [SchemaProperty] = noteFields.map { field in
-        let key = field.key!
+        let key = field.key
         guard let order = laneOrders[key], field.type == "select" || field.type == "text" else {
             return SchemaProperty(name: field.label, key: key, type: field.type, options: [], target: nil)
         }
@@ -674,8 +650,7 @@ func baseDatabase(_ definition: BaseDefinition, view: Int?, notes: [BaseNote], n
     let state = BaseFileEdit.filterState(definitionView)
     return BaseDatabase(
         fields: properties,
-        editableKeys: Set(noteFields.compactMap(\.key)),
-        baseFields: allFields,
+        editableKeys: Set(noteFields.map(\.key)),
         views: definition.views.enumerated().map { BaseViewSummary(index: $0, name: $1.name, layout: BaseDatabases.layout($1)) },
         view: BaseDatabaseView(
             index: index,

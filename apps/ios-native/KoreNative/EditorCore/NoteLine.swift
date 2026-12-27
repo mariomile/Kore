@@ -84,6 +84,12 @@ struct NoteLine {
 
     var marker: NSRange? { heading ?? item?.marker }
 
+    /// Where its words end: before the `^id` that names it.
+    var wordsEnd: Int { id?.location ?? end }
+
+    /// What ends it, a Windows newline whole; empty on a note's last line.
+    var newline: NSRange { NSRange(location: end, length: NSMaxRange(range) - end) }
+
     /// Where its words start: past its marker, and past the `[!kind]` a
     /// callout opens with. The page draws those in their own way, so a letter
     /// written before here breaks the block, and shows where nobody put it.

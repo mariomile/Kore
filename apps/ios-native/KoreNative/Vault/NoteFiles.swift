@@ -104,7 +104,7 @@ extension Vault {
         }
     }
 
-    /// Moves the note to the vault's `.trash/` (Obsidian's "move to vault
+    /// Moves the note (or another file) to the vault's `.trash/` (Obsidian's "move to vault
     /// trash"), so a delete can always be undone from Files or the Mac.
     /// Returns where it went, for Undo.
     func trash(_ path: String) throws -> String {

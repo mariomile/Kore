@@ -62,8 +62,8 @@ final class LinkFollowTests: XCTestCase {
             ("[[Old plan|Old plan]] [[Work/Old plan|Old plan]]", "[[New plan|New plan]] [[Work/New plan|New plan]]"),
             ("[a](Work/Old%20plan.md) [b](<Work/Old plan.md#g>) [c](./Work/Old%20plan \"t\")", "[a](Work/New%20plan.md) [b](<Work/New plan.md#g>) [c](./Work/New%20plan \"t\")"),
             ("---\nprivate: true\n---\n[[Old plan]]", "---\nprivate: true\n---\n[[New plan]]"),
-            ("- one\n\t- [ ] 🎈 è [[Old plan]] [[Old plan]]\r\n> [[Old plan]]\r\n", "- one\n\t- [ ] 🎈 è [[New plan]] [[New plan]]\r\n> [[New plan]]\r\n"),
-        ] { XCTAssertEqual(try renamed(old).replacingOccurrences(of: "\r\n", with: "\n"), new.replacingOccurrences(of: "\r\n", with: "\n")) }
+            ("- one\r\n\t- [ ] 🎈 è [[Old plan]] [[Old plan]]\r\n> [[Old plan]]\r\n", "- one\r\n\t- [ ] 🎈 è [[New plan]] [[New plan]]\r\n> [[New plan]]\r\n"),
+        ] { XCTAssertEqual(Array(try renamed(old).utf8), Array(new.utf8), "\(old.debugDescription)") }
     }
 
     func testCodeAndOtherWordsStay() throws {

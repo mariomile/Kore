@@ -30,8 +30,6 @@ struct VaultFile: Identifiable, Hashable, Sendable {
             }
         }
 
-        var nouns: String { self == .canvas ? "canvases" : noun + "s" }
-
         var icon: String {
             switch self {
             case .pdf: "Book"

@@ -22,6 +22,9 @@ final class TypeViewState {
     /// Column widths a header-edge drag set on this device, in points, by
     /// field key or `$title` (Tauri's collection columns `widths`).
     private(set) var widths: [String: Double]
+    /// "Only #tag" (tag-children-filter.tsx): leaves out the notes of the
+    /// types that build on this one, while the page is open.
+    var ownOnly = false
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var write: ([SavedView]) throws -> Void
 

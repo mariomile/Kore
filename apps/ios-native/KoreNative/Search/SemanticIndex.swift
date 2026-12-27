@@ -1,4 +1,3 @@
-import Accelerate
 import CryptoKit
 import Foundation
 import NaturalLanguage
@@ -73,13 +72,13 @@ actor SemanticIndex {
         // Removals count as changes: a folder excluded, or notes deleted,
         // must not come back from the cache on the next cold launch. No notes
         // at all is a vault that could not be read: its cache stays.
-        if !notes.isEmpty { unsaved += Self.prune(&cache.notes, keeping: Set(notes.map(\.path))) }
+        if !notes.isEmpty { unsaved += cache.forget(allBut: Set(notes.map(\.path))) }
         var fresh = 0
         for note in notes {
             if Task.isCancelled { break }
             let stamp = note.modified.timeIntervalSince1970
             if cache.notes[note.path]?.modified == stamp { continue }
-            guard let vector = Self.embed(Self.text(of: note), model) else { continue }
+            guard let vector = Self.embed(MeaningText.opening(of: note), model) else { continue }
             cache.notes[note.path] = Entry(modified: stamp, vector: Self.data(vector))
             fresh += 1
             unsaved += 1
@@ -104,24 +103,7 @@ actor SemanticIndex {
     /// text without the frontmatter), best first, never itself nor one of
     /// `hidden`. Nil while no vector is ready.
     func neighbours(of note: NoteSummary, body: String, hiding hidden: Set<String>, limit: Int) async -> [String]? {
-        await closest(to: Self.seeds(of: note, body: body), limit: limit, hiding: hidden.union([note.path]))
-    }
-
-    /// What a note is looked up by (core retrieve.ts relatedNotes): the words
-    /// the index keeps for it, then its body a passage at a time, about as
-    /// long as those, so a day's third paragraph finds its notes too. At most
-    /// sixteen: a huge import must not embed whole.
-    static func seeds(of note: NoteSummary, body: String) -> [String] {
-        var seeds = [text(of: note)]
-        var passage = ""
-        for line in body.split(whereSeparator: \.isNewline) {
-            if seeds.count == 16 { return seeds }
-            let words = LatestDecision.plainInline(String(line)).trimmingCharacters(in: .whitespaces)
-            guard !words.isEmpty else { continue }
-            passage += (passage.isEmpty ? "" : " ") + words.prefix(600)
-            if passage.count >= 120 { seeds.append(passage); passage = "" }
-        }
-        return passage.isEmpty ? seeds : seeds + [passage]
+        await closest(to: MeaningText.seeds(of: note, body: body), limit: limit, hiding: hidden.union([note.path]))
     }
 
     /// The notes nearest to any one of `queries`.
@@ -131,51 +113,7 @@ actor SemanticIndex {
         guard !Task.isCancelled, SemanticPrefs.enabled, !cache.notes.isEmpty, let model = await prepare(),
               !Task.isCancelled else { return nil }
         let wanted = queries.compactMap { Self.embed($0, model) }
-        guard let size = wanted.first?.count else { return nil }
-        var best = Self.Best(limit: limit)
-        for (path, entry) in cache.notes where entry.vector.count == size * MemoryLayout<Float>.size && !hidden.contains(path) {
-            var nearest = -Float.infinity
-            entry.vector.withUnsafeBytes { bytes in
-                guard let v = bytes.assumingMemoryBound(to: Float.self).baseAddress else { return }
-                for q in wanted {
-                    var dot: Float = 0
-                    vDSP_dotpr(v, 1, q, 1, &dot, vDSP_Length(size))
-                    nearest = max(nearest, dot)
-                }
-            }
-            best.offer(path, nearest)
-        }
-        return best.paths
-    }
-
-    /// The `limit` best scores without sorting every note: highest first,
-    /// a tie in path order (the cache's order is random, so a plain sort
-    /// listed equal scores differently from one query to the next).
-    struct Best {
-        let limit: Int
-        private(set) var kept: [(path: String, score: Float)] = []
-
-        init(limit: Int) {
-            self.limit = limit
-            kept.reserveCapacity(limit + 1)
-        }
-
-        mutating func offer(_ path: String, _ score: Float) {
-            guard limit > 0 else { return }
-            func before(_ a: (path: String, score: Float)) -> Bool { score > a.score || (score == a.score && path < a.path) }
-            if kept.count == limit, let last = kept.last, !before(last) { return }
-            kept.insert((path, score), at: kept.firstIndex(where: before) ?? kept.count)
-            if kept.count > limit { kept.removeLast() }
-        }
-
-        var paths: [String] { kept.map(\.path) }
-    }
-
-    /// Drops the cached notes no longer in the vault. Returns how many.
-    static func prune<Value>(_ notes: inout [String: Value], keeping live: Set<String>) -> Int {
-        let gone = notes.keys.filter { !live.contains($0) }
-        for path in gone { notes[path] = nil }
-        return gone.count
+        return wanted.isEmpty ? nil : cache.closest(to: wanted, limit: limit, hiding: hidden)
     }
 
     // MARK: Model
@@ -196,10 +134,6 @@ actor SemanticIndex {
             model = .sentence(sentence)
         }
         return model
-    }
-
-    private static func text(of note: NoteSummary) -> String {
-        String((note.displayTitle + ". " + note.preview).prefix(600))
     }
 
     /// A unit-length vector for `text`: the mean of its token vectors.
@@ -267,5 +201,29 @@ actor SemanticIndex {
 
     private static func plist(beside file: URL) -> URL {
         file.deletingPathExtension().appendingPathExtension("plist")
+    }
+}
+
+extension SemanticIndex {
+    /// The notes closest in meaning to `note` as the vault has it now, never
+    /// a private one. Nil while no vector is ready.
+    static func neighbours(of note: NoteSummary, in vault: Vault, limit: Int) async -> [String]? {
+        let read = await Task.detached(priority: .utility) { () -> (body: String, hidden: Set<String>)? in
+            guard let hidden = vault.privatePaths(), let text = try? vault.read(note.path) else { return nil }
+            return (String(NoteText.splitFrontmatter(text).1), hidden)
+        }.value
+        guard let read, !Task.isCancelled else { return nil }
+        return await shared.neighbours(of: note, body: read.body, hiding: read.hidden, limit: limit)
+    }
+}
+
+extension VaultStore {
+    /// Reads for search by meaning the notes that changed since it last did,
+    /// but for those in the folders it keeps out (`SemanticExclusions`).
+    func readForMeaning() async {
+        guard SemanticPrefs.enabled else { return }
+        let notes = notes, root = vault.root
+        let indexed = await Task.detached(priority: .utility) { SemanticExclusions.indexed(notes, root: root) }.value
+        await SemanticIndex.shared.update(indexed, root: root)
     }
 }

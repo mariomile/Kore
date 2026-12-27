@@ -329,6 +329,9 @@ private struct ChipsRow: View {
                     }
                 }
             }
+            // The chips start on the row's words and leave at the card's edge.
+            .contentMargins(.horizontal, Tokens.space5, for: .scrollContent)
+            .padding(.horizontal, -Tokens.space5)
         }
         .padding(.vertical, Tokens.space1)
     }

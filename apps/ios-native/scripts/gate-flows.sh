@@ -42,8 +42,11 @@ run_flows() {
 }
 
 # fresh_light: the unit tests read pixels of light pages, and a dark run left
-# on the simulator (its look, the app's own) turned three of them red.
+# on the simulator (its look, the app's own) turned three of them red. A key
+# pressed by a flow leaves the simulator hiding its on-screen keyboard until it
+# starts again, and the tests on the keyboard's room wait for it in vain.
 fresh_light() {
+  xcrun simctl shutdown "$udid" 2>/dev/null || true
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b > /dev/null
   xcrun simctl uninstall "$udid" app.kore.native.proto

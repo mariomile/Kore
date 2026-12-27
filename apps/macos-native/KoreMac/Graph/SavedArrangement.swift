@@ -16,9 +16,9 @@ struct SavedArrangement: Codable, Sendable {
 
     init(_ arrangement: VaultArrangement, of links: VaultLinks) {
         let ties = Self.ties(links)
-        places = Dictionary(uniqueKeysWithValues: links.notes.indices.map { note in
+        places = Dictionary(links.notes.indices.map { note in
             (links.notes[note].path, Place(group: arrangement.groups[note], x: arrangement.x[note], y: arrangement.y[note], ties: ties[note]))
-        })
+        }, uniquingKeysWith: { first, _ in first })
         drift = arrangement.drift
     }
 

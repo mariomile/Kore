@@ -1046,6 +1046,18 @@ final class EditorUIRowsATests: XCTestCase {
         XCTAssertEqual(chrome.section, "Section 2", "KBD-28: the section jumped to")
     }
 
+    func testKBD28b_aShortSectionJumpedToKeepsItsName() {
+        let text = longNote(lines: 60) + (0..<4).map { "## Section \($0)\nA line.\n" }.joined() + longNote(lines: 60)
+        let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0))
+        defer { h.tearDown() }
+        _ = h.view.resignFirstResponder()
+        h.view.reveal((text as NSString).range(of: "## Section 1").location)
+        EditorHarness.spin(0.7)
+        XCTAssertEqual(h.coordinator.chrome.section, "Section 1", "KBD-28: the next ones are in the page's top third too")
+        _ = h.view.accessibilityScroll(.down)
+        XCTAssertNil(h.view.picked, "KBD-28: a scroll takes over from the jump")
+    }
+
     func testKBD24_headingFoldHidesTheSectionAndUnfoldsWhenTheCaretEntersIt() {
         let text = "# T\n## A\nbody1\nbody2\n## B\nbodyB\n"
         let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0))

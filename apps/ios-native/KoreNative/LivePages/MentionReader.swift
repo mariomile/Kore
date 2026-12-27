@@ -57,7 +57,7 @@ final class MentionReader {
         // The hidden come after the wanted: found, so that a first name two
         // share is nobody's, and dropped before anything leaves `read`.
         let known = wanted + hidden
-        let place = Dictionary(uniqueKeysWithValues: known.enumerated().map { ($1.path, $0) })
+        let place = Dictionary(known.enumerated().map { ($1.path, $0) }, uniquingKeysWith: { first, _ in first })
         var names = known.enumerated().map { (name: $1.title, owner: $0) }
         for alias in try index.standing("SELECT note_path, alias FROM aliases", [], { (path: $0.text(0), name: $0.text(1)) }) {
             if let owner = place[alias.path] { names.append((alias.name, owner)) }

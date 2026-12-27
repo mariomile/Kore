@@ -12,7 +12,11 @@ extension VaultMap {
         let before = former.map(SavedArrangement.init) ?? saved(for: vault, daily: daily) ?? other.map(SavedArrangement.init) ?? saved(for: vault, daily: !daily)
         guard !Task.isCancelled, let arrangement = VaultArrangement.make(for: links, after: before) else { return nil }
         // Kept for the next launch; the notes can make it again.
-        try? JSONEncoder().encode(SavedArrangement(arrangement, of: links)).write(to: file(for: vault, daily: daily), options: .atomic)
+        do {
+            try JSONEncoder().encode(SavedArrangement(arrangement, of: links)).write(to: file(for: vault, daily: daily), options: .atomic)
+        } catch {
+            print("[kore-mac] map not kept: \(error.localizedDescription)")
+        }
         return VaultMap(links: links, arrangement: arrangement)
     }
 

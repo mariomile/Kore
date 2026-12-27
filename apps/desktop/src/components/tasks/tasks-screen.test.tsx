@@ -422,11 +422,14 @@ describe('TasksScreen', () => {
       const view = await renderScreen()
       await view.findByText('overdue task')
       const left = (element: Element) => element.getBoundingClientRect().left
-      const title = left(view.getByRole('heading', { name: 'Tasks' }).element())
-      const box = view.getByRole('button', { name: 'Complete: overdue task' }).element()
-      expect(left(box)).toBeCloseTo(title, 0)
-      const words = left(view.getByText('overdue task').element())
-      expect(left(view.getByText('Overdue').element())).toBeCloseTo(words, 0)
+      // Polled, not read once: the virtualizer mounts its rows again when it measures.
+      await vi.waitFor(() => {
+        const title = left(view.getByRole('heading', { name: 'Tasks' }).element())
+        const box = view.getByRole('button', { name: 'Complete: overdue task' }).element()
+        expect(left(box)).toBeCloseTo(title, 0)
+        const words = left(view.getByText('overdue task').element())
+        expect(left(view.getByText('Overdue').element())).toBeCloseTo(words, 0)
+      })
       await view.unmount()
     } finally {
       await page.viewport(innerWidth, innerHeight)

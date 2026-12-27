@@ -44,4 +44,29 @@ describe('rows read', () => {
     const read = results.reduce((sum, { meta }) => sum + meta.rows_read, 0)
     expect(read).toBeLessThan(FEW_ROWS)
   })
+
+  it('adds to a log on D1 itself, in the transaction of the note it tells of', async () => {
+    const store = new NoteStore(proxy.env.DB)
+    const path = 'System/runs/2026-10.md'
+    const header = '---\ndescription: Runs\n---\n# Runs\n'
+    const log = (record: string) => ({ path, header, record, author: 'Ada' })
+    const write = (source: string, baseVersion: number) => ({ path: 'a.md', source, baseVersion })
+
+    await store.commit({ preconditions: [], writes: [write('one\n', 0)], logs: [log('## 1')] })
+    await store.commit({ preconditions: [], writes: [write('two\n', 1)], logs: [log('## 2')] })
+    const lost = await store.commit({
+      preconditions: [{ path: 'a.md', version: 1 }],
+      writes: [write('three\n', 1)],
+      logs: [log('## 3')],
+    })
+
+    expect(lost).toBeNull()
+    expect(await store.get(path)).toMatchObject({
+      source: `${header}\n## 1\n\n## 2\n`,
+      version: 2,
+      seq: (await store.get('a.md'))!.seq + 1,
+    })
+    expect(await store.logTail(path, 5)).toEqual({ text: '## 2\n', isWhole: false })
+    expect(await store.history(path, 5)).toEqual([])
+  })
 })

@@ -4,29 +4,25 @@ import {
   parseLearnedFact,
   withMdExtension,
 } from '@kore/core/cyber-brain/episode'
-import {
-  collapseOneLine,
-  formatCyberBrainRunRecord,
-  formatCyberBrainTransit,
-} from '@kore/core/cyber-brain/format'
+import { collapseOneLine, formatCyberBrainTransit } from '@kore/core/cyber-brain/format'
 import { noteFileStem } from '@kore/core/graph/paths'
 import type { Caller } from './caller'
 import { openSessionRuns } from './cyber-brain-runs'
 import {
-  WRITE_ATTEMPTS,
   agentSlug,
-  appendRun,
-  appendTransit,
   clock,
   memoryGuard,
-  precheckRun,
   requirePaths,
-  runWrite,
+  runEntry,
   transitPath,
+  transitWrite,
   type GuardSource,
   type Refuse,
 } from './cyber-brain-tools'
 import type { NoteStore } from './store'
+
+/** Tries before giving up: another episode may take the name, or another write the transit file. */
+const EPISODE_ATTEMPTS = 5
 
 export interface CyberBrainEpisodeArgs {
   readonly title: string
@@ -90,9 +86,9 @@ export async function writeCyberBrainEpisode(
   ])
   const base = `${episodes}/${now.today.slice(0, 4)}/${now.today.slice(5, 7)}/${now.today}-${started.slice(11, 16).replace(':', '')}-${episodeSlug(title)}`
 
-  // Another episode may take the name in the same minute: the next suffix wins.
-  for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt += 1) {
-    const path = attempt === 1 ? `${base}.md` : `${base}-${attempt}.md`
+  let ordinal = 1
+  for (let attempt = 1; attempt <= EPISODE_ATTEMPTS; attempt += 1) {
+    const path = ordinal === 1 ? `${base}.md` : `${base}-${ordinal}.md`
     const entries = facts.map((fact) =>
       formatCyberBrainTransit({
         kind: 'fact',
@@ -114,29 +110,41 @@ export async function writeCyberBrainEpisode(
       runs: runs.map((run) => run.key),
     })
     guardSource(note)
-    const run = runWrite(
-      system,
-      now,
-      formatCyberBrainRunRecord({
-        iso: now.iso,
-        agent,
-        skill: 'episode',
-        summary: `episode: ${title.slice(0, 100)} (${facts.length} fact${facts.length === 1 ? '' : 's'}, ${runs.length} run${runs.length === 1 ? '' : 's'}) -> ${path}`,
-        extra: { episode: path },
-        writes: [
-          `${path} | (new file) | # ${title}`,
-          ...entries.map((entry) => `${transit} | (none) | ${entry}`),
-        ],
-      }),
-    )
-    await precheckRun(store, run, guardSource)
-    const outcome = await store.write({ path, source: note, baseVersion: 0, author: caller.agent })
-    if (outcome.status !== 'ok') continue
-    if (entries.length > 0) {
-      await appendTransit(store, transit, entries, now.today, caller, guardSource, refuse)
+    const run = runEntry(system, now, caller, {
+      skill: 'episode',
+      summary: `episode: ${title.slice(0, 100)} (${facts.length} fact${facts.length === 1 ? '' : 's'}, ${runs.length} run${runs.length === 1 ? '' : 's'}) -> ${path}`,
+      extra: { episode: path },
+      writes: [
+        `${path} | (new file) | # ${title}`,
+        ...entries.map((entry) => `${transit} | (none) | ${entry}`),
+      ],
+    })
+    const queued =
+      entries.length === 0
+        ? null
+        : await transitWrite(store, transit, entries, now.today, caller, guardSource)
+    const result = await store.commit({
+      preconditions: [{ path, version: 0 }, ...(queued === null ? [] : [queued.precondition])],
+      writes: [
+        { path, source: note, baseVersion: 0, author: caller.agent },
+        ...(queued?.write == null ? [] : [queued.write]),
+      ],
+      logs: [run],
+    })
+    if (result !== null) {
+      return {
+        path,
+        facts: facts.length,
+        next: next.length,
+        runLogged: result.logged[0] === true,
+      }
     }
-    const runLogged = await appendRun(store, run, caller, guardSource, refuse)
-    return { path, facts: facts.length, next: next.length, runLogged }
+    // Another episode took the name in the same minute, or the transit file changed.
+    if ((await store.get(path)) !== null) {
+      ordinal += 1
+    }
   }
-  refuse('Another episode with this title was written at the same minute. Try another title.')
+  return refuse(
+    'Other writes kept getting in the way of this episode. Nothing was written: try again.',
+  )
 }

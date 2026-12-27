@@ -122,7 +122,7 @@ describe('NoteStore', () => {
         `SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'notes_snapshot%'`,
       )
       .all()
-    expect(triggers).toEqual([{ name: 'notes_snapshot_v3' }])
+    expect(triggers).toEqual([{ name: 'notes_snapshot_v4' }])
     await old.write({ path: 'n.md', source: '# B\n', baseVersion: 1, author: 'Grok', device: 'x' })
     expect(await old.history('n.md', 10)).toMatchObject([
       { why: 'Tidy', device: null, replacedByDevice: 'x' },

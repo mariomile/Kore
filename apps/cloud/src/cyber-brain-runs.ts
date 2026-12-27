@@ -4,23 +4,11 @@
  * Memory as a session even when the agent never calls `log_episode`, and the
  * agent's own episode claims those runs when it does.
  */
-import {
-  collapseOneLine,
-  formatCyberBrainRunRecord,
-  parseRunRecords,
-  type RunRecord,
-} from '@kore/core/cyber-brain/format'
+import { collapseOneLine, parseRunRecords, type RunRecord } from '@kore/core/cyber-brain/format'
 import { SESSION_GAP_MIN } from '@kore/core/cyber-brain/sessions'
 import type { Caller } from './caller'
-import {
-  agentSlug,
-  appendRun,
-  clock,
-  cyberBrainPaths,
-  runWrite,
-  type GuardSource,
-  type Refuse,
-} from './cyber-brain-tools'
+import { clock, cyberBrainPaths, runEntry } from './cyber-brain-tools'
+import type { LogEntry } from './log-entries'
 import type { NoteStore } from './store'
 
 const WRITE_SIDE_MAX = 160
@@ -101,40 +89,26 @@ export function noteWriteLines(write: NoteWrite): string[] {
 }
 
 /**
- * Append the run record for one note write by a Cloud tool. Nothing when the
- * vault has no cyber-brain or the note is one of its own system files (the
- * memory tools log those themselves). Never throws: the note is already
- * written, and a missing run record must not fail it.
+ * The run record of one note write by a Cloud tool, to commit with it. Null
+ * when the vault has no cyber-brain or the note is one of its own system files
+ * (the memory tools log those themselves).
  */
-export async function logNoteWrite(
+export async function noteWriteEntry(
   store: NoteStore,
   write: NoteWrite,
   caller: Caller,
-  guardSource: GuardSource,
-  refuse: Refuse,
-): Promise<boolean> {
-  try {
-    const paths = await cyberBrainPaths(store)
-    if (paths === null || write.path.startsWith(`${paths.system}/`)) {
-      return false
-    }
-    const now = clock()
-    const tool = TOOL[write.kind]
-    const run = runWrite(
-      paths.system,
-      now,
-      formatCyberBrainRunRecord({
-        iso: now.iso,
-        agent: agentSlug(caller.agent),
-        skill: tool,
-        summary: `${tool}: ${collapseOneLine(write.title) || write.path}`,
-        writes: noteWriteLines(write),
-      }),
-    )
-    return await appendRun(store, run, caller, guardSource, refuse)
-  } catch {
-    return false
+): Promise<LogEntry | null> {
+  const paths = await cyberBrainPaths(store)
+  if (paths === null || write.path.startsWith(`${paths.system}/`)) {
+    return null
   }
+  const now = clock()
+  const tool = TOOL[write.kind]
+  return runEntry(paths.system, now, caller, {
+    skill: tool,
+    summary: `${tool}: ${collapseOneLine(write.title) || write.path}`,
+    writes: noteWriteLines(write),
+  })
 }
 
 function previousMonth(month: string): string {
@@ -142,10 +116,57 @@ function previousMonth(month: string): string {
   return number === 1 ? `${year - 1}-12` : `${year}-${String(number - 1).padStart(2, '0')}`
 }
 
+/** How much of the run logs' end is read first: hours of work, and far from a whole busy month. */
+const LOG_END_CHARACTERS = 64_000
+
+/** The end of the run logs up to `month`: into the month before only when this one is read whole. */
+async function readRunLogs(
+  store: NoteStore,
+  system: string,
+  month: string,
+  characters: number,
+): Promise<{ runs: RunRecord[]; isWhole: boolean }> {
+  const read = async (name: string) => await store.logTail(`${system}/runs/${name}.md`, characters)
+  const current = await read(month)
+  const before = current.isWhole ? await read(previousMonth(month)) : null
+  const seen = new Map<string, number>()
+  return {
+    runs: [before?.text ?? '', current.text].flatMap((text) => parseRunRecords(text, seen)),
+    isWhole: before?.isWhole === true,
+  }
+}
+
+/** The runs of `agent`'s open session among `runs`, and whether an older run could still belong to it. */
+function sessionIn(
+  runs: readonly RunRecord[],
+  agent: string,
+  nowIso: string,
+): { open: RunRecord[]; mayStartEarlier: boolean } {
+  const mine = runs
+    .filter((run) => run.agent === agent && run.at <= nowIso)
+    .sort((a, b) => a.at.localeCompare(b.at))
+  const lastEpisode = mine.findLastIndex((run) => run.skill === 'episode')
+  const unclaimed = mine.slice(lastEpisode + 1).filter((run) => run.skill !== 'undo')
+  const gapMs = SESSION_GAP_MIN * 60_000
+  let start = Date.parse(nowIso)
+  let first = unclaimed.length
+  for (let index = unclaimed.length - 1; index >= 0; index -= 1) {
+    const at = Date.parse(unclaimed[index]!.at)
+    if (start - at > gapMs) break
+    first = index
+    start = at
+  }
+  const oldestRead = runs[0] === undefined ? start : Date.parse(runs[0].at)
+  // The oldest run read may be the second of its name, so the session has to start after it.
+  const endsHere = lastEpisode === -1 ? start - oldestRead > gapMs : oldestRead < start
+  return { open: unclaimed.slice(first), mayStartEarlier: !endsHere }
+}
+
 /**
  * The runs of `agent`'s session still open at `nowIso`: after its last
  * episode, chained no more than SESSION_GAP_MIN apart, the last one within
- * SESSION_GAP_MIN of now. Oldest first; empty when no session is open.
+ * SESSION_GAP_MIN of now. Oldest first; empty when no session is open. Reads
+ * only as much of the logs' end as the session takes.
  */
 export async function openSessionRuns(
   store: NoteStore,
@@ -153,27 +174,11 @@ export async function openSessionRuns(
   agent: string,
   nowIso: string,
 ): Promise<RunRecord[]> {
-  const month = nowIso.slice(0, 7)
-  const seen = new Map<string, number>()
-  const texts = await Promise.all(
-    [previousMonth(month), month].map(
-      async (name) => (await store.get(`${system}/runs/${name}.md`))?.source ?? '',
-    ),
-  )
-  const mine = texts
-    .flatMap((text) => parseRunRecords(text, seen))
-    .filter((run) => run.agent === agent && run.at <= nowIso)
-    .sort((a, b) => a.at.localeCompare(b.at))
-  const lastEpisode = mine.findLastIndex((run) => run.skill === 'episode')
-  const open = mine.slice(lastEpisode + 1).filter((run) => run.skill !== 'undo')
-  const gapMs = SESSION_GAP_MIN * 60_000
-  let end = Date.parse(nowIso)
-  let first = open.length
-  for (let index = open.length - 1; index >= 0; index -= 1) {
-    const at = Date.parse(open[index]!.at)
-    if (end - at > gapMs) break
-    first = index
-    end = at
+  for (let characters = LOG_END_CHARACTERS; ; characters *= 4) {
+    const { runs, isWhole } = await readRunLogs(store, system, nowIso.slice(0, 7), characters)
+    const { open, mayStartEarlier } = sessionIn(runs, agent, nowIso)
+    if (isWhole || !mayStartEarlier) {
+      return open
+    }
   }
-  return open.slice(first)
 }

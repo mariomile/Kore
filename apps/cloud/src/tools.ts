@@ -10,15 +10,7 @@ import { isTagName, newNoteSource, patchProperties, replacePassage, appendBlock 
 import { linkingNotes, moveNote } from './move-note'
 import { followFrom, neighborhood, sameTitle } from './note-links'
 import { isNoteFolder } from './note'
-import {
-  ToolError,
-  createNote,
-  guardSource,
-  logWrite,
-  refuse,
-  resolveNote,
-  rewrite,
-} from './note-writes'
+import { ToolError, createNote, guardSource, refuse, resolveNote, rewrite } from './note-writes'
 import type { NoteStore, StoredNote } from './store'
 import { taskVault } from './task-vault'
 
@@ -237,15 +229,7 @@ export const TOOLS: readonly Tool[] = [
     inputSchema: { type: 'object', properties: { limit: limitSchema(20) } },
     annotations: read,
     run: async (store, args) => {
-      const notes = await store.recent(limit(args, 20, 100))
-      return {
-        notes: notes.map(({ path, title, daily, updatedAt }) => ({
-          path,
-          title,
-          daily,
-          updatedAt,
-        })),
-      }
+      return { notes: await store.recent(limit(args, 20, 100)) }
     },
   },
   {
@@ -262,12 +246,10 @@ export const TOOLS: readonly Tool[] = [
       const note = await rewrite(
         store,
         required(args, 'note'),
-        (source) => appendBlock(source, markdown),
-        caller,
-      )
-      await logWrite(
-        store,
-        { kind: 'append', path: note.path, title: note.title, markdown },
+        (source) => ({
+          source: appendBlock(source, markdown),
+          change: { kind: 'append', markdown },
+        }),
         caller,
       )
       return { path: note.path, appended: true }
@@ -314,13 +296,8 @@ export const TOOLS: readonly Tool[] = [
             )
           }
           refuseApproval(source, edited.source)
-          return edited.source
+          return { source: edited.source, change: { kind: 'edit', oldText, newText } }
         },
-        caller,
-      )
-      await logWrite(
-        store,
-        { kind: 'edit', path: note.path, title: note.title, oldText, newText },
         caller,
       )
       return { path: note.path, edited: true }
@@ -400,13 +377,10 @@ export const TOOLS: readonly Tool[] = [
       const note = await rewrite(
         store,
         required(args, 'note'),
-        (source) => patchProperties(source, set, unset),
-        caller,
-      )
-      const keys = [...Object.keys(set), ...unset]
-      await logWrite(
-        store,
-        { kind: 'properties', path: note.path, title: note.title, keys },
+        (source) => ({
+          source: patchProperties(source, set, unset),
+          change: { kind: 'properties', keys: [...Object.keys(set), ...unset] },
+        }),
         caller,
       )
       return { path: note.path, updated: true }
@@ -430,20 +404,14 @@ export const TOOLS: readonly Tool[] = [
     },
     annotations: add,
     run: async (store, args, caller) => {
-      const moved = await moveNote(
+      return await moveNote(
         store,
         required(args, 'from').trim(),
         required(args, 'to').trim(),
         caller,
         refuse,
+        { logsRun: true },
       )
-      const { title, ...result } = moved
-      await logWrite(
-        store,
-        { kind: 'move', path: moved.to, from: moved.from, title, linkers: moved.rewritten },
-        caller,
-      )
-      return result
     },
   },
 ]

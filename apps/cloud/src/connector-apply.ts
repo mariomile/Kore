@@ -273,13 +273,15 @@ async function applyToNote(
       (message) => {
         throw new Error(message)
       },
-      (current) => {
-        // Edited since it was read, so that a new key is now taken: nothing moves.
-        const next = reshape(current)
-        if (next === null) {
-          throw new Error('a new key is taken')
-        }
-        return next
+      {
+        rewrite: (current) => {
+          // Edited since it was read, so that a new key is now taken: nothing moves.
+          const next = reshape(current)
+          if (next === null) {
+            throw new Error('a new key is taken')
+          }
+          return next
+        },
       },
     )
     return { path: target, moved: true, linksLeft: moved.failed.length }

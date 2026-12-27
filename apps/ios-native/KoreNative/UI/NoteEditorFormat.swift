@@ -234,7 +234,7 @@ extension NoteEditor.Coordinator {
         let markdown: String
         if let note {
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-            markdown = LinkText.wikiLink(stem: stem, title: note.title, text: words)
+            markdown = LinkText.wikiLink(stem: stem, text: words)
         } else {
             guard let created = try? tools.createLinkedNote(titled: words) else { return Haptics.notify(.error) }
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
@@ -262,7 +262,7 @@ extension NoteEditor.Coordinator {
             typeOf: { [weak self] in self?.typeOf($0) },
             pickNote: { note in
                 let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-                write { LinkText.wikiLink(stem: stem, title: note.title, text: $0) }
+                write { LinkText.wikiLink(stem: stem, text: $0) }
             },
             pickURL: { url in write { LinkText.webLink(url: url, text: $0) } })
         let host = UIHostingController(rootView: sheet.repaintsWithAppearance())

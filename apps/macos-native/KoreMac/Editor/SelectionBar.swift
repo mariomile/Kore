@@ -98,11 +98,11 @@ final class SelectionBar {
         switch target {
         case .note(let note):
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-            return LinkText.wikiLink(stem: stem, title: note.title, text: text)
+            return LinkText.wikiLink(stem: stem, text: text)
         case .url(let url):
             return LinkText.webLink(url: url, text: text)
         case .create(let title):
-            return LinkText.wikiLink(stem: title, title: title, text: text)
+            return LinkText.wikiLink(stem: title, text: text)
         }
     }
 

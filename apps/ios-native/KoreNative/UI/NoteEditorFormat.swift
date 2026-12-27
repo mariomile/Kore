@@ -150,7 +150,7 @@ extension NoteEditor.Coordinator {
 
     /// Wraps or unwraps the selection's Markdown, as one undoable edit.
     func format(_ kind: InlineFormat, in view: UITextView) {
-        guard let edit = kind.toggle(in: view.textStorage.string as NSString, selection: view.selectedRange, zoom: styler.zoom) else { return Haptics.notify(.warning) }
+        guard let edit = kind.toggle(in: view.textStorage.string as NSString, selection: view.selectedRange, open: styler.openPages) else { return Haptics.notify(.warning) }
         commit(edit, in: view)
     }
 
@@ -213,7 +213,7 @@ extension NoteEditor.Coordinator {
     /// frontmatter or code fence, and not a link to this note's own name.
     func linkable(_ range: NSRange, in view: UITextView) -> Bool {
         let text = view.textStorage.string as NSString
-        guard let words = WordsToLink(in: text, selection: range, zoom: styler.zoom), words.label == text.substring(with: range) else { return false }
+        guard let words = WordsToLink(in: text, selection: range, open: styler.openPages), words.label == text.substring(with: range) else { return false }
         var isTag = false
         view.textStorage.enumerateAttribute(.koreTag, in: range) { value, _, stop in if value != nil { isTag = true; stop.pointee = true } }
         return !isTag
@@ -230,7 +230,7 @@ extension NoteEditor.Coordinator {
     func link(_ range: NSRange, words: String, to note: NoteSummary?, in view: UITextView) {
         let text = view.textStorage.string as NSString
         guard NSMaxRange(range) <= text.length, text.substring(with: range) == words,
-              let held = WordsToLink(in: text, selection: range, zoom: styler.zoom) else { return }
+              let held = WordsToLink(in: text, selection: range, open: styler.openPages) else { return }
         let markdown: String
         if let note {
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -250,7 +250,7 @@ extension NoteEditor.Coordinator {
     /// The Link sheet over the selected words: each line and cell of them links
     /// to the pick, only while the selection still holds the same words.
     private func presentLinkSheet(in view: UITextView) {
-        guard let words = WordsToLink(in: view.textStorage.string as NSString, selection: view.selectedRange, zoom: styler.zoom) else { return Haptics.notify(.warning) }
+        guard let words = WordsToLink(in: view.textStorage.string as NSString, selection: view.selectedRange, open: styler.openPages) else { return Haptics.notify(.warning) }
         let write: ((String) -> String) -> Void = { [weak self, weak view] link in
             guard let self, let view else { return }
             guard let edit = words.edit(in: view.textStorage.string as NSString, link) else { return Haptics.notify(.warning) }

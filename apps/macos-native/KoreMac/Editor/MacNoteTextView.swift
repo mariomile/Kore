@@ -1951,7 +1951,7 @@ final class MacNoteTextView: NSTextView {
     func mark(_ kind: InlineFormat) {
         let selection = selectedRange(), mark = kind.rawValue
         guard selection.length == 0 else {
-            return apply(kind.toggle(in: string as NSString, selection: selection, zoom: styler?.zoom))
+            return apply(kind.toggle(in: string as NSString, selection: selection, open: styler?.openPages ?? .init()))
         }
         if stepOut(of: mark) { return }
         insertText(mark + mark, replacementRange: selection)

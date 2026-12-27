@@ -3,23 +3,48 @@ import Foundation
 /// Pages inside a note (Tauri's sub pages: core sub-page.ts,
 /// page-block-plugin.ts, page-block-commands.ts): a bullet whose first line
 /// ends in a hidden `^page-…` id. It stays in the note with the lines under
-/// it; a closed page reads as one card, an open one as the zoomed block.
+/// it; a closed page reads as one card. One is open full size, as the zoomed
+/// block, or where it is, under its title, as an open fold.
 ///
 /// Foundation only, no view or layout calls: text in, ranges and edits out.
 /// `EmbedSyntax` reads a line's page id and its title.
 enum PageBlocks {
     struct Page: Equatable {
+        /// `page-…`, what it is remembered by.
+        let id: String
         /// The page's own line, its newline included.
         let line: NSRange
         /// That line and every line under it.
         let block: NSRange
+
+        /// The lines under it.
+        var body: NSRange { NSRange(location: NSMaxRange(line), length: NSMaxRange(block) - NSMaxRange(line)) }
+
+        /// It folds as a heading does, but starts closed. (Nothing under it,
+        /// nothing to open where it is.)
+        var fold: FoldSection? { body.length > 0 ? FoldSection(line: line, body: body, key: id, startsFolded: true) : nil }
+    }
+
+    /// The pages open now. What is read full size is one of them, and so is
+    /// all that holds it.
+    struct Open {
+        /// Where the block being read full size stands.
+        var zoom: NSRange?
+        /// The ids of the pages open where they are.
+        var inPlace: Set<String> = []
+
+        func contains(_ page: Page) -> Bool {
+            inPlace.contains(page.id) || zoom.map { NSLocationInRange($0.location, page.block) } == true
+        }
     }
 
     // MARK: Pages in a note
 
     /// Whether `line` is a page's own line.
-    static func isTitle(_ line: NSRange, in text: NSString) -> Bool {
-        EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil
+    static func isTitle(_ line: NSRange, in text: NSString) -> Bool { id(of: line, in: text) != nil }
+
+    private static func id(of line: NSRange, in text: NSString) -> String? {
+        EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text)))
     }
 
     /// Every page of `text`, outer and nested, top to bottom.
@@ -36,32 +61,27 @@ enum PageBlocks {
             guard mark.location != NSNotFound else { break }
             let line = text.lineRange(for: mark)
             at = NSMaxRange(line)
-            guard isTitle(line, in: text),
+            guard let id = id(of: line, in: text),
                   !verbatim.contains(where: { NSLocationInRange(line.location, $0) }) else { continue }
-            pages.append(Page(line: line, block: BlockModel.block(at: line, in: text, fences: protected.fences, walks: walks)))
+            pages.append(Page(id: id, line: line, block: BlockModel.block(at: line, in: text, fences: protected.fences, walks: walks)))
         }
         return pages
     }
 
-    /// The pages drawn as cards: not the one being read (`zoom` starts in
-    /// it), nor one inside another card.
-    static func closed(_ pages: [Page], zoom: NSRange?) -> [Page] {
+    /// The pages drawn as cards: neither open nor inside another card.
+    static func closed(_ pages: [Page], open: Open) -> [Page] {
         var shown: [Page] = []
-        for page in pages where !isOpen(page, zoom: zoom) {
+        for page in pages where !open.contains(page) {
             if let outer = shown.last, NSMaxRange(outer.block) > page.line.location { continue }
             shown.append(page)
         }
         return shown
     }
 
-    /// The innermost page whose card stands for the text at `location`: what
-    /// a link or a search hit into it opens.
-    static func hiding(_ location: Int, pages: [Page], zoom: NSRange?) -> Page? {
-        pages.last { NSLocationInRange(location, $0.block) && !isOpen($0, zoom: zoom) }
-    }
-
-    private static func isOpen(_ page: Page, zoom: NSRange?) -> Bool {
-        zoom.map { NSLocationInRange($0.location, page.block) } ?? false
+    /// The innermost closed page around the text at `location`: what a link or
+    /// a search hit into it opens.
+    static func hiding(_ location: Int, pages: [Page], open: Open) -> Page? {
+        pages.last { NSLocationInRange(location, $0.block) && !open.contains($0) }
     }
 
     // MARK: The caret around cards

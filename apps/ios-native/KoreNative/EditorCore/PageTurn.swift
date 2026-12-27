@@ -14,12 +14,13 @@ extension PageBlocks {
     static let linkedLine = "Other notes link to this line, so it stays a block."
 
     /// The line that names the block around `location`: the list item an
-    /// indented paragraph belongs to, else the line itself.
+    /// indented paragraph belongs to, else the line itself. (A heading set in
+    /// under an item has a section of its own.)
     static func ownLine(at location: Int, in text: NSString) -> NSRange {
         let line = BlockModel.line(at: location, in: text)
         let raw = text.substring(with: line)
         let width = BlockModel.width(of: raw)
-        guard width > 0, !BlockModel.isItem(raw), !BlockModel.isBlank(raw) else { return line }
+        guard width > 0, !BlockModel.isItem(raw), !BlockModel.isBlank(raw), NoteLine(line, in: text).heading == nil else { return line }
         var above = line
         while above.location > 0 {
             above = text.lineRange(for: NSRange(location: above.location - 1, length: 0))
@@ -30,10 +31,27 @@ extension PageBlocks {
         return line
     }
 
-    /// Page on `blocks`, the ones selected: one page of them all, or with
-    /// fewer than two the block around `location` turned (`toggled`).
-    static func turned(_ blocks: [NSRange], at location: Int, in text: NSString) -> Toggle {
-        gathered(blocks, in: text).map { .edit(range: $0.range, replacement: $0.replacement) } ?? toggled(at: location, in: text)
+    /// Page on `picked`, the blocks selected: one page of them all, or with
+    /// fewer than two, one of the block around `location`, or a page turned
+    /// back (`toggled`). A heading alone takes its section with it, and one
+    /// that is folded what it hides (`hidden`, the lines out of sight). The
+    /// note keeps its `title`.
+    static func turned(_ picked: [NSRange], at location: Int, hidden: [NSRange] = [], title: NSRange? = nil, in text: NSString) -> Toggle {
+        var blocks = picked.filter { $0.location != title?.location }
+        if blocks.count < 2 {
+            let line = ownLine(at: blocks.first?.location ?? location, in: text), protected = BlockModel.protectedRanges(text)
+            guard line.location != title?.location else { return .refused(notAPage) }
+            let isHeading = NoteLine(line, in: text).heading != nil && !isTitle(line, in: text)
+                && !(protected.fences + [protected.frontmatter].compactMap { $0 }).contains { NSLocationInRange(line.location, $0) }
+            guard isHeading else { return toggled(at: line.location, in: text) }
+            blocks = [BlockModel.trimmed(BlockModel.branch(at: line, in: text, fences: protected.fences), in: text)]
+        } else {
+            blocks = blocks.map { block in
+                let under = NSMaxRange(BlockModel.line(at: block.location, in: text))
+                return hidden.first { $0.location == under }.map { BlockModel.trimmed(NSUnionRange(block, $0), in: text) } ?? block
+            }
+        }
+        return gathered(blocks, in: text).map { .edit(range: $0.range, replacement: $0.replacement) } ?? .refused(notAPage)
     }
 
     /// The edit that makes the block around `location` a page, the lines under
@@ -121,10 +139,10 @@ extension PageBlocks {
     /// The edit that makes one page of `picked`, the blocks selected: named
     /// after the first heading among them, else after the first block with
     /// words, and holding the rest in the order it stood. The page takes the
-    /// place and the depth of the first. Nil for one block (`toggled`).
+    /// place and the depth of the first. Nil with nothing selected.
     static func gathered(_ picked: [NSRange], in text: NSString) -> BlockOps.Edit? {
         let blocks = BlockOps.outermost(picked), fences = BlockModel.fences(in: text)
-        guard blocks.count > 1 else { return nil }
+        guard !blocks.isEmpty else { return nil }
         let names = blocks.compactMap { Name($0, in: text, fences: fences) }
         let name = names.first { $0.isHeading } ?? names.first
         // How many blank lines part a block from the one before it; nil with
@@ -146,7 +164,7 @@ extension PageBlocks {
             held.add(lines, gap: gap, isTitle: isTitle)
         }
 
-        let step = depth + BlockModel.indentUnit(text)
+        let step = NoteLine(at: 0, in: title as NSString).item.map { UnderItem.lead(under: $0, at: depth) } ?? depth
         let page = [depth + title] + held.lines.map { BlockModel.isBlank($0) ? $0 : step + $0 }
         let together = gaps.dropFirst().prefix { $0 != nil }.count + 1
         let place = NSUnionRange(blocks[0], blocks[together - 1])
@@ -170,7 +188,8 @@ extension PageBlocks {
     /// `edit`, one of those above, as it goes in: the numbered lists around it
     /// count again, and a card that ends the note has a line under it to go on
     /// writing on. With where the caret stands then, `caret(after:)`.
-    static func landing(_ edit: BlockOps.Edit, zoom: NSRange?, in text: NSString) -> (edit: BlockOps.Edit, caret: Int) {
+    /// `open`: the pages open now.
+    static func landing(_ edit: BlockOps.Edit, open: Open, in text: NSString) -> (edit: BlockOps.Edit, caret: Int) {
         var after = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString, caret = caret(after: edit)
         var start = edit.range.location, end = start + (edit.replacement as NSString).length
         for (range, number) in BlockOps.renumbered(around: caret, in: after).reversed() {
@@ -179,7 +198,7 @@ extension PageBlocks {
             (start, end) = (min(start, range.location), max(end, NSMaxRange(range)) + gain)
             if range.location < caret { caret += gain }
         }
-        if end == after.length, !after.hasSuffix("\n"), card(at: caret, among: closed(all(in: after), zoom: zoom), in: after) != nil {
+        if end == after.length, !after.hasSuffix("\n"), card(at: caret, among: closed(all(in: after), open: open), in: after) != nil {
             after = after.appending("\n") as NSString
             end += 1
         }

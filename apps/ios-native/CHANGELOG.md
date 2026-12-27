@@ -10,6 +10,17 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.56 (2026-12-28)
+
+### Fixed
+- Bold, italic and links over several lines go around the words of each line, never across them.
+- Deleting in a table or beside it never breaks its rows.
+- A list item dropped before a paragraph stays a list item.
+- What you type is always on the page, also in a long note that has just opened.
+- Search keeps the list in view until the first results arrive.
+- What an agent changed far down a tall table is marked beside its row.
+- A renamed folder keeps its choice to show the notes from its subfolders.
+
 ## 0.3.55 (2026-12-27)
 
 ### New

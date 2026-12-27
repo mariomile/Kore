@@ -28,7 +28,8 @@ struct ListLook {
         "0 1|1. a\n1 2|   - b\n1|   c\n0 1|2. d",
         "0 1|- [ ] a\n1 2|    - b\n1|    c",
         "0 1|- a\n·|  ```\n1|  let words = 1\n·|  ```\n1|  after",
-        "0 1|- item\n·|\n1|  ## Inside\n·|\n1|  under it\n·|\n0 1|- ## Plan\n·|\n1|  held\n·|\n0|## After",
+        // It ends in plain words: the caret can be left there, and a title's line shows its hashes to it.
+        "0 1|- item\n·|\n1|  ## Inside\n·|\n1|  under it\n·|\n0 1|- ## Plan\n·|\n1|  held\n·|\n0|## After\n·|\n0|its words",
         "0|Steps\n·|\n0 1|1. ## First\n·|\n1|   its words",
     ]
 

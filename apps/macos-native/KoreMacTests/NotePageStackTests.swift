@@ -233,13 +233,13 @@ import XCTest
                 var seen = 0
                 while Date() < end {
                     wait(0.008)
-                    // The page moves on while its layers are read, one after the
-                    // other: each is where the backlinks were before or after it.
-                    let before = footer.settlingOffset, lines = drawn(root, 0), after = footer.settlingOffset
-                    seen += abs(before) > 30 ? 1 : 0
-                    let way = (min(before, after) - 2)...(max(before, after) + 2)
-                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { $0.isUnder ? !way.contains($0.offset) : abs($0.offset) > 0.5 }) else { continue }
-                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(before) to \(after) away; now \(lines); landed \(landed); at rest \(rest)")
+                    // A spring gets its start time as it goes on screen: until
+                    // then nothing read here has been shown yet.
+                    guard (footer.animationKeys() ?? []).allSatisfy({ footer.animation(forKey: $0)?.beginTime != 0 }) else { continue }
+                    let away = footer.settlingOffset, lines = drawn(root, 0)
+                    seen += abs(away) > 30 ? 1 : 0
+                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { abs($0.offset - ($0.isUnder ? away : 0)) > 1 }) else { continue }
+                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(away) away; now \(lines); landed \(landed); at rest \(rest)")
                     break
                 }
                 XCTAssertGreaterThan(seen, 2, "the page was seen on its way")

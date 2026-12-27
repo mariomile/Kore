@@ -12,8 +12,8 @@ export function topLevelHeadings(headings: readonly Heading[]): readonly Heading
 
 /** End offset for `target` within an ordered set of top-level headings. */
 export function sectionEnd(
-  headings: readonly Heading[],
-  target: Heading,
+  headings: readonly Pick<Heading, 'from' | 'level'>[],
+  target: Pick<Heading, 'from' | 'level'>,
   sourceLength: number,
 ): number {
   return (

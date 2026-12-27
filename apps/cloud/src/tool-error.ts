@@ -1,4 +1,5 @@
 import { TaskToolError } from '@kore/core/tasks/task-vault'
+import { ALLOWANCE_SPENT, describeFailure, isAllowanceSpent, isDatabaseError } from './d1-errors'
 
 /**
  * Why a tool call did not do what it was asked, as a client can act on it:
@@ -23,9 +24,13 @@ export type ToolErrorCode =
   | 'IDEMPOTENCY_CONFLICT'
   /** The vault's rules refuse it to this caller. */
   | 'PERMISSION'
-  /** The note, or today's free allowance, is at its limit. */
+  /** The note, or the call, is larger than Kore Cloud takes. */
   | 'LIMIT'
-  /** Nothing was written, and the same call may work now. */
+  /** Cloudflare's free daily allowance is spent: nothing was written, and the same call works tomorrow. */
+  | 'ALLOWANCE'
+  /** Others kept writing to the same note: nothing was written, and the same call may work now. */
+  | 'CONTENDED'
+  /** The database did not answer: nothing was written, and the same call may work now. */
   | 'TEMPORARY'
   /** Kore Cloud itself broke: nothing was written, and trying again won't help. */
   | 'INTERNAL'
@@ -44,9 +49,26 @@ export class ToolError extends TaskToolError {
   }
 }
 
-/** Any refusal as a {@link ToolError}; the shared task tools only tell a missing task from the rest. */
-export function toToolError(error: TaskToolError): ToolError {
-  return error instanceof ToolError
-    ? error
-    : new ToolError(error.message, error.kind === 'notFound' ? 'NOT_FOUND' : 'VALIDATION')
+/**
+ * What to tell the agent when a call of `tool` threw `cause`: a refusal as it
+ * is, anything else put in words and logged. The shared task tools only tell a
+ * missing task from the rest.
+ */
+export function reportFailure(tool: string, cause: unknown): ToolError {
+  if (cause instanceof ToolError) {
+    return cause
+  }
+  if (cause instanceof TaskToolError) {
+    return new ToolError(cause.message, cause.kind === 'notFound' ? 'NOT_FOUND' : 'VALIDATION')
+  }
+  console.error('mcp: call failed', { tool, cause: describeFailure(cause) })
+  if (isAllowanceSpent(cause)) {
+    return new ToolError(ALLOWANCE_SPENT, 'ALLOWANCE')
+  }
+  return isDatabaseError(cause)
+    ? new ToolError('Kore Cloud could not read the vault just now. Try again.', 'TEMPORARY')
+    : new ToolError(
+        'Kore Cloud broke on this call. The same call would likely break again.',
+        'INTERNAL',
+      )
 }

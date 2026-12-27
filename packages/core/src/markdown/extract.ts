@@ -141,7 +141,8 @@ function isLiteralPlainTextNode(name: string): boolean {
   return name === 'InlineCode' || name === 'FencedCode' || name === 'CodeBlock'
 }
 
-function cleanHeadingText(raw: string): string {
+/** The text of a heading as written: without its `#`s, or without the line under it. */
+export function cleanHeadingText(raw: string): string {
   const newline = raw.indexOf('\n')
   if (newline !== -1) {
     return unescapeMarkdownText(raw.slice(0, newline).trim()) // setext: heading text is the first line
@@ -361,7 +362,24 @@ export function membershipLineTags(body: string): string[] {
   return [...keys]
 }
 
-function collectTags(body: string, excluded: Span[], into: Map<string, string>): void {
+/**
+ * The tags the frontmatter declares, by their folded names, to add the `#tags`
+ * of the text to: the declared ones are the note's types, and their spelling
+ * wins over a later mention of the same tag.
+ */
+export function declaredTags(frontmatter: Frontmatter): Map<string, string> {
+  const tags = new Map<string, string>()
+  for (const tag of frontmatterTagNames(frontmatter)) {
+    const key = foldTag(tag)
+    if (!tags.has(key)) {
+      tags.set(key, tag)
+    }
+  }
+  return tags
+}
+
+/** Add the `#tags` of `body` outside `excluded` to `into`, by their folded names; the first spelling stays. */
+export function collectTags(body: string, excluded: Span[], into: Map<string, string>): void {
   for (const match of body.matchAll(TAG_RE)) {
     // Both groups are mandatory in TAG_RE, so a match always populates them.
     const hashIndex = (match.index ?? 0) + match[1]!.length
@@ -378,17 +396,17 @@ function collectTags(body: string, excluded: Span[], into: Map<string, string>):
 
 /**
  * The title the note's *content* authors — explicit frontmatter `title:`,
- * else the first non-empty H1 — or `null` when {@link deriveTitle} would fall
+ * else the first non-empty H1 — or `null` when {@link titleGiven} would fall
  * back to the path (daily date or filename stem). The one definition both
  * derivation and the {@link hasAuthoredTitle} predicate share, so "is this
  * note titled?" can never drift from how the title is actually derived.
  */
 function authoredTitle(frontmatter: Frontmatter, headings: Heading[]): string | null {
-  const fmTitle = stringField(frontmatter, 'title')
-  if (fmTitle && fmTitle.trim()) {
-    return fmTitle.trim()
-  }
-  return firstHeadingTitle(headings)
+  return frontmatterTitle(frontmatter) ?? firstHeadingTitle(headings)
+}
+
+function frontmatterTitle(frontmatter: Frontmatter): string | null {
+  return stringField(frontmatter, 'title')?.trim() || null
 }
 
 /** The text of the note's first non-empty H1, or `null` when it has none. */
@@ -501,8 +519,9 @@ export function drawnNameSource(source: string, path: string): DrawnNameSource {
   return 'titleLine'
 }
 
-function deriveTitle(frontmatter: Frontmatter, headings: Heading[], path: string): string {
-  const authored = authoredTitle(frontmatter, headings)
+/** The name of the note at `path` whose first H1 is `heading`, or which has none. */
+export function titleGiven(frontmatter: Frontmatter, heading: string | null, path: string): string {
+  const authored = frontmatterTitle(frontmatter) ?? heading
   if (authored !== null && !fileNameNamesNote(frontmatter, authored, path)) {
     return authored
   }
@@ -713,15 +732,7 @@ export function parseNote(input: { path: string; source: string; bodyTree?: Tree
     wikiLinks.unshift(...headerLinks)
   }
 
-  // Frontmatter first: a note's declared `tags:` are its types, and their
-  // spelling wins over a later inline mention of the same tag.
-  const tags = new Map<string, string>()
-  for (const tag of frontmatterTagNames(frontmatter)) {
-    const key = foldTag(tag)
-    if (!tags.has(key)) {
-      tags.set(key, tag)
-    }
-  }
+  const tags = declaredTags(frontmatter)
   const memberTags = new Set(tags.keys())
   for (const key of membershipLineTags(body)) {
     memberTags.add(key)
@@ -748,7 +759,7 @@ export function parseNote(input: { path: string; source: string; bodyTree?: Tree
   return {
     path,
     id: stringField(frontmatter, 'id'),
-    title: deriveTitle(frontmatter, headings, path),
+    title: titleGiven(frontmatter, firstHeadingTitle(headings), path),
     frontmatter,
     frontmatterWarning: warning,
     wikiLinks,

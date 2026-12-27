@@ -199,6 +199,6 @@ export async function createNote(
   }
   throw new ToolError(
     'The types of this vault kept changing while the note was made. Nothing was written: try again.',
-    'TEMPORARY',
+    'CONTENDED',
   )
 }

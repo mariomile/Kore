@@ -108,7 +108,7 @@ describe('agent tools', () => {
   it('appends without losing text another writer added in between', async () => {
     await store.write({ path: 'n.md', source: '# N\n\nfrom the Mac\n', baseVersion: 0 })
     const result = await call('append_to_note', { note: 'n.md', markdown: 'from Claude' })
-    expect(result.value).toMatchObject({ path: 'n.md', appended: true })
+    expect(result.value).toMatchObject({ path: 'n.md', outcome: 'applied' })
     expect((await store.get('n.md'))?.source).toBe('# N\n\nfrom the Mac\n\nfrom Claude\n')
   })
 

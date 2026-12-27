@@ -248,5 +248,5 @@ export async function queueCyberBrainMemory(
       return queued
     }
   }
-  throw new ToolError(`${path} kept changing while writing. Try again.`, 'TEMPORARY')
+  throw new ToolError(`${path} kept changing while writing. Try again.`, 'CONTENDED')
 }

@@ -19,6 +19,12 @@ export interface Receipt {
   /** The note's revision before the write; 0 when it was not there. */
   readonly previousRevision: number
   readonly revision: number
+  /** `unchanged` when the note already was as asked: the revision is then the one before. */
+  readonly outcome: 'applied' | 'unchanged'
+  /** Where the note was, when the write moved it to `path`. */
+  readonly movedFrom?: string | undefined
+  /** The other notes the call wrote, such as those with a link to the one it moved. */
+  readonly alsoWrote: readonly { readonly path: string; readonly revision: number }[]
   /** The tool's answer. */
   readonly result: Readonly<Record<string, unknown>>
   readonly at: string
@@ -45,12 +51,34 @@ const receiptRowSchema = z.object({
   result: z.string(),
   at: z.string(),
 })
-const resultSchema = z.record(z.string(), z.unknown())
+/** The stored answer, and beside it what a receipt has only for some writes. */
+const answerSchema = z.object({
+  result: z.record(z.string(), z.unknown()),
+  outcome: z.enum(['applied', 'unchanged']),
+  movedFrom: z.string().optional(),
+  alsoWrote: z.array(z.object({ path: z.string(), revision: z.number() })),
+})
+
+/** The answer as Workers before 0.22 stored it: the tool's own fields alone. */
+const olderAnswerSchema = z
+  .record(z.string(), z.unknown())
+  .transform((result) => ({ result, outcome: 'applied' as const, alsoWrote: [] }))
 
 /** The receipt a stored row holds. */
 export function toReceipt(value: unknown): Receipt {
   const { previous_revision: previousRevision, result, ...row } = receiptRowSchema.parse(value)
-  return { ...row, previousRevision, result: resultSchema.parse(JSON.parse(result)) }
+  const answer = z.union([answerSchema, olderAnswerSchema]).parse(JSON.parse(result))
+  return { ...row, previousRevision, ...answer }
+}
+
+/** The start of the key of every operation in the batch called `key`. */
+function batchPrefix(key: string): string {
+  return `[${JSON.stringify(key)},`
+}
+
+/** The key of operation `id` in the batch called `key`: no two batches make the same one. */
+export function batchKey(key: string, id: string): string {
+  return `${batchPrefix(key)}${JSON.stringify(id)}]`
 }
 
 /** The start of every operation id made at `now`: ids sort by time, so old receipts are one range. */
@@ -64,6 +92,7 @@ export function receiptStatement(
   receipt: NewReceipt,
   now: string,
 ): D1PreparedStatement {
+  const { result, outcome, movedFrom, alsoWrote } = receipt
   return database
     .prepare(
       `INSERT INTO operations(id, owner, key, tool, request, path, previous_revision, revision, result, at)
@@ -78,7 +107,7 @@ export function receiptStatement(
       receipt.request,
       receipt.path,
       receipt.previousRevision,
-      JSON.stringify(receipt.result),
+      JSON.stringify({ result, outcome, movedFrom, alsoWrote }),
       now,
     )
 }
@@ -126,6 +155,19 @@ export class Receipts {
       .bind(value, this.#owner)
       .first()
     return row === null ? null : toReceipt(row)
+  }
+
+  /** What went in of the batch called `key`, by the ids its operations had there. */
+  async ofBatch(key: string): Promise<{ id: string; receipt: Receipt }[]> {
+    const prefix = batchPrefix(key)
+    const { results } = await this.#db
+      .prepare(
+        `SELECT *, json_extract(key, '$[1]') AS part FROM operations
+         WHERE owner = ?1 AND key > ?2 AND key < ?2 || char(1114111) ORDER BY id`,
+      )
+      .bind(this.#owner, prefix)
+      .all<{ part: string }>()
+    return results.map((row) => ({ id: row.part, receipt: toReceipt(row) }))
   }
 
   /** The last `limit` receipts, newest first. */

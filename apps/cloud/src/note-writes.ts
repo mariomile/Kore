@@ -1,4 +1,5 @@
 import type { Caller } from './caller'
+import { OwnWrites } from './own-writes'
 import { noteWriteEntry, type NoteWrite } from './cyber-brain-runs'
 import { isNotePath } from './note'
 import { guardSource } from './note-guard'
@@ -84,9 +85,13 @@ export interface NoteTarget {
   readonly expectedRevision?: number | undefined
 }
 
-/** Refuse a write that was meant for another revision of `note`. */
-export function requireRevision(note: StoredNote, expected: number | undefined): void {
-  if (expected !== undefined && note.version !== expected) {
+/** Refuse a write that was meant for another revision of `note`, unless the caller's own batch made this one of it. */
+export function requireRevision(
+  note: StoredNote,
+  expected: number | undefined,
+  { ownWrites = new OwnWrites() }: Caller,
+): void {
+  if (expected !== undefined && !ownWrites.isAsRead(note.path, expected, note.version)) {
     throw new ToolError(
       `${note.path} is at revision ${note.version}, not ${expected}: it changed since you read it. Nothing was written: read it again.`,
       'REVISION_CONFLICT',
@@ -109,11 +114,15 @@ export async function rewrite<Result extends object>(
 ): Promise<Result> {
   let note = await resolveNoteToWrite(store, target.note)
   for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt += 1) {
-    requireRevision(note, target.expectedRevision)
+    requireRevision(note, target.expectedRevision, caller)
     const { path, title, version } = note
     const { source, change, result, basedOn } = await edit(note)
     const write = { path, source, baseVersion: version, basedOn }
-    if (await commitNote(store, write, caller, { ...change, path, title }, result)) {
+    const isDone =
+      source === note.source
+        ? await commitUnchanged(store, write, caller, result)
+        : await commitNote(store, write, caller, { ...change, path, title }, result)
+    if (isDone) {
       return result
     }
     const current = await store.get(path)
@@ -124,7 +133,30 @@ export async function rewrite<Result extends object>(
   }
   throw new ToolError(
     `${note.path} kept changing while you wrote to it. Nothing was written: read it and try again.`,
-    'TEMPORARY',
+    'CONTENDED',
+  )
+}
+
+/** What a write is, before it goes in. */
+interface PlannedNote {
+  readonly path: string
+  readonly source: string
+  readonly baseVersion: number
+  readonly basedOn?: readonly WritePrecondition[] | undefined
+}
+
+/** Leave a receipt for a write that asked for what the note already says, and nothing else. */
+async function commitUnchanged(
+  store: NoteStore,
+  { path, baseVersion, basedOn = [] }: PlannedNote,
+  caller: Caller,
+  result: object,
+): Promise<boolean> {
+  return await commitCall(
+    store,
+    caller,
+    { preconditions: [{ path, version: baseVersion }, ...basedOn], writes: [], logs: [] },
+    { path, previousRevision: baseVersion, result },
   )
 }
 
@@ -135,12 +167,7 @@ export async function rewrite<Result extends object>(
  */
 export async function commitNote(
   store: NoteStore,
-  write: {
-    readonly path: string
-    readonly source: string
-    readonly baseVersion: number
-    readonly basedOn?: readonly WritePrecondition[] | undefined
-  },
+  write: PlannedNote,
   caller: Caller,
   record: NoteWrite,
   result: object,

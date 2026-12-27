@@ -31,11 +31,18 @@ import {
  * the `kore` CLI both serve this catalog over their own {@link TaskVault}.
  */
 
+/** The arguments of a tool, as JSON Schema. */
+export interface ToolInputSchema {
+  readonly type: 'object'
+  readonly properties: Readonly<Record<string, unknown>>
+  readonly required?: readonly string[]
+}
+
 /** One tool of the catalog, for a host to serve over MCP. */
 export interface TaskTool {
   readonly name: string
   readonly description: string
-  readonly inputSchema: Record<string, unknown>
+  readonly inputSchema: ToolInputSchema
   readonly writes: boolean
   /** Runs with the arguments as they came in. */
   readonly run: (vault: TaskVault, args: unknown, caller: TaskCaller) => Promise<unknown>
@@ -75,7 +82,7 @@ function defineTool<Schema extends z.ZodType>(tool: {
   return {
     name: tool.name,
     description: tool.description,
-    inputSchema,
+    inputSchema: { ...inputSchema, type: 'object', properties: inputSchema.properties ?? {} },
     writes: tool.writes,
     run: async (vault, args, caller) => {
       const parsed = tool.input.safeParse(args)

@@ -18,8 +18,11 @@ const ID_ONLY_RE = /^[ \t]*\^[\da-z-]+[ \t]*$/i
  */
 const HIDDEN_TAIL_RE = /(?:^|[ \t])\^[\da-z-]{4,}[ \t]*$/i
 const LIST_ITEM_RE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/
-/** A code fence, also one nested in a list item or opening one (``- ```sh``). */
-const FENCE_RE = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(`{3,}|~{3,})/
+/**
+ * A code fence, also one nested in a list item or opening one (``- ```sh``).
+ * Backticks that close on their own line are inline code, not a fence.
+ */
+const FENCE_RE = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(`{3,}(?!.*`)|~{3,})/
 
 /** True for a string Obsidian accepts as a block id. */
 export function isBlockId(id: string): boolean {
@@ -124,24 +127,62 @@ export function blockIdSpans(body: string): { from: number; to: number }[] {
   return spans
 }
 
+/** A line of a note, and what fenced code makes of it. */
+export interface ScannedLine {
+  readonly line: string
+  /** Inside fenced code, the lines that open and close it included. */
+  readonly fenced: boolean
+  /** It opens or closes the code. */
+  readonly isFence: boolean
+}
+
+/** What opens a list item. */
+export const LIST_MARK = /^(?!(?:[ \t]*\*){3,}[ \t]*$)[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
+
+/** The column where the text of the list item `line` opens starts; null when it opens none. */
+export function itemColumn(line: string): number | null {
+  const mark = LIST_MARK.exec(line)?.[0].trimEnd()
+  if (mark === undefined) {
+    return null
+  }
+  const markEnd = indentOf(mark) + mark.trimStart().length
+  let column = markEnd
+  for (const space of /^[ \t]*/.exec(line.slice(mark.length))?.[0] ?? '') {
+    column += space === '\t' ? 4 - (column % 4) : 1
+  }
+  // Past four spaces the item opens with indented code, one space in; an empty one is as wide.
+  return line.length === mark.length || column > markEnd + 4 ? markEnd + 1 : column
+}
+
 /** Each line of a note, told apart by whether it is inside fenced code. */
-export function* scanLines(lines: readonly string[]): Generator<{ line: string; fenced: boolean }> {
+export function* scanLines(lines: readonly string[]): Generator<ScannedLine> {
   let fence: string | null = null
+  /** The columns where the text of the list items the lines are in starts, outermost first. */
+  const items: number[] = []
   for (const line of lines) {
-    const open = FENCE_RE.exec(line)?.[1]
-    if (fence === null && open !== undefined) {
-      fence = open
-      yield { line, fenced: true }
-      continue
+    const indent = line.trim() === '' ? Infinity : indentOf(line)
+    while (indent < (items.at(-1) ?? 0)) {
+      items.pop()
+      // Code in a list item ends with the item, closed or not.
+      fence = null
     }
-    if (fence !== null) {
-      if (line.trim().startsWith(fence[0]!.repeat(fence.length))) {
-        fence = null
+    // Marks four spaces in are indented code, or text.
+    const mayBeFence = indent < (items.at(-1) ?? 0) + 4
+    if (fence === null) {
+      const column = itemColumn(line)
+      if (column !== null) {
+        items.push(column)
       }
-      yield { line, fenced: true }
-      continue
+      fence = mayBeFence ? (FENCE_RE.exec(line)?.[1] ?? null) : null
+      yield { line, fenced: fence !== null, isFence: fence !== null }
+    } else {
+      // The line that closes it has no word after its marks: ```` ```js ```` inside code is code.
+      const marks = line.trim()
+      const isFence: boolean =
+        mayBeFence && marks.startsWith(fence) && !marks.replaceAll(fence.charAt(0), '')
+      fence = isFence ? null : fence
+      yield { line, fenced: true, isFence }
     }
-    yield { line, fenced: false }
   }
 }
 
@@ -154,17 +195,18 @@ function isBlank(line: string): boolean {
   return line.trim() === ''
 }
 
-const HEADING_RE = /^ {0,3}#{1,6}(?:[ \t]|$)/
+/** A heading written with `#`s: its indent, then its marks. */
+export const ATX_HEADING_RE = /^( {0,3})(#{1,6})(?:[ \t]|$)/
 
 /** A line that ends a paragraph run: blank, or a heading (its own block). */
 function isBoundary(line: string): boolean {
-  return isBlank(line) || HEADING_RE.test(line)
+  return isBlank(line) || ATX_HEADING_RE.test(line)
 }
 
 /** The paragraph-like run of non-blank lines around `index`. */
 function runAround(lines: readonly string[], index: number): [number, number] {
   let from = index
-  if (HEADING_RE.test(lines[index]!)) {
+  if (ATX_HEADING_RE.test(lines[index]!)) {
     return [index, index + 1]
   }
   while (from > 0 && !isBoundary(lines[from - 1]!)) {
@@ -239,7 +281,7 @@ export function extractBlockSection(source: string, id: string): string | null {
     if (scanned[above]?.fenced === true) {
       // `above` closes the fence; its opener is the nearest fence line up.
       from = above - 1
-      while (from > 0 && FENCE_RE.exec(lines[from]!) === null) {
+      while (from > 0 && scanned[from]?.isFence !== true) {
         from -= 1
       }
     }

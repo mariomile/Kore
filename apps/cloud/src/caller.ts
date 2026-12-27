@@ -1,4 +1,5 @@
 import type { Operation } from './operations'
+import type { OwnWrites } from './own-writes'
 
 /**
  * Who is calling: the owner (the Kore app or CLI holding the owner key) or
@@ -20,6 +21,8 @@ export interface Caller {
   why?: string | null
   /** The write call being made, which leaves a receipt with its write. Absent outside a write call. */
   operation?: Operation
+  /** What the calls of the same batch wrote so far, which each write adds to. Absent outside a batch. */
+  ownWrites?: OwnWrites
 }
 
 export const OWNER: Caller = { agent: null, canWrite: true }

@@ -66,10 +66,20 @@ extension FoldPlace {
             }
         }
         turn += 1
-        let last = turn
-        DispatchQueue.main.asyncAfter(deadline: .now() + settled) { [weak self, weak shown] in
+        rest(turn, page, shown, after: settled, done)
+    }
+
+    /// Takes the section's mask off once its springs are over, unless another
+    /// fold came after `last`. They start as they go on screen: with the app
+    /// busy that can be long after the click, and a line made by the next fold
+    /// takes its way from the mask.
+    private func rest(_ last: Int, _ page: FoldView, _ shown: CALayer, after wait: TimeInterval, _ done: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self, weak page, weak shown] in
             MainActor.assumeIsolated {
                 guard let self, last == self.turn else { return }
+                if let page, let shown, page.window != nil, let left = shown.mask?.settlingTime, left > 0 {
+                    return self.rest(last, page, shown, after: left, done)
+                }
                 shown?.mask = nil
                 done()
             }
@@ -143,6 +153,13 @@ extension CALayer {
 
     /// How far down from its place the springs show the layer now.
     var settlingOffset: CGFloat { isSettling ? (presentation()?.position.y ?? position.y) - position.y : 0 }
+
+    /// How long until the last spring is over. One that isn't on screen yet
+    /// has all its time before it.
+    var settlingTime: TimeInterval {
+        let now = CACurrentMediaTime()
+        return settleKeys.compactMap { animation(forKey: $0) }.map { $0.duration + ($0.beginTime == 0 ? 0 : $0.beginTime - now) }.max() ?? 0
+    }
 
     /// Drops the springs: the layer is in its place.
     func stopSettling() { settleKeys.forEach(removeAnimation) }

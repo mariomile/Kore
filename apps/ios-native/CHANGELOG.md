@@ -12,11 +12,6 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.55 (2026-12-27)
 
-### New
-- A numbered list fits inside a bullet: every level starts right under the words of the one above, and counts by itself.
-- An item can hold its own text and code, set in under it.
-- Numbers typed in the text of an item become a real list, with the lines between them as the text of each.
-
 ### Faster
 - Typing in a list stays fast in a note with a folded heading.
 - Typing in a long table restyles the row you are on, not the whole table.
@@ -30,8 +25,6 @@ words for the person using the app: what they can now do, what works better.
 - A note made from a type's board, calendar or folder opens ready for its title.
 - Keep typing while another device moves the note: your words follow it to its new place.
 - What another app writes in the same instant Kore saves or syncs a note stays.
-- Tap at the start of a title and type: the words go in the title.
-- Kore no longer stops for a moment when an agent writes in a long note.
 - A date written after midnight is today's, not yesterday's.
 - Typing or pasting over a selected block replaces that block alone.
 - The rows of a table stay where they are while you edit one of them.

@@ -200,6 +200,52 @@ import XCTest
         }
     }
 
+    /// On its way, everything under the properties is as far from its place as
+    /// the backlinks are, and the title stands still. With the title in the
+    /// text, the lines stood in their new place at once, over the properties
+    /// still closing. A tag alone has properties too, with no YAML over the title.
+    func testEveryLineUnderThePropertiesTravelsWithThem() throws {
+        UserDefaults.standard.set(true, forKey: "KoreFullMotion")
+        defer { UserDefaults.standard.removeObject(forKey: "KoreFullMotion") }
+        for text in [Self.fields + "# Harbour plan\n- ", Self.fields + "# Harbour plan\n- One\n- ", Self.fields + "# Harbour plan\nWords",
+                     Self.fields + "# Harbour plan\n\nWords.\n\n- One\n- Two\n", "# Harbour plan\n#idea", "# Harbour plan\n#idea\n- One\n- "] {
+            let page = try page(text, properties: 1, links: 3), view = page.text
+            view.setSelectedRange(NSRange(location: NSMaxRange((text as NSString).range(of: "# Harbour plan")), length: 0))
+            wait(0.3)
+            let footer = try XCTUnwrap(view.footer?.layer), root = try XCTUnwrap(view.layer)
+            let others = [view.header, view.titleAccessory, view.footer].compactMap { $0?.layer }
+            /// What is drawn over and under the properties, and how far it is from its place.
+            func drawn(_ parent: CALayer, _ way: CGFloat) -> [(name: String, isUnder: Bool, offset: CGFloat)] {
+                (parent.sublayers ?? []).flatMap { layer -> [(name: String, isUnder: Bool, offset: CGFloat)] in
+                    guard !layer.isHidden, !others.contains(where: { $0 === layer }) else { return [] }
+                    let frame = view.convertFromLayer(layer.convert(layer.bounds, to: root)), offset = way + layer.settlingOffset
+                    let name = "\(layer.delegate.map { "\(type(of: $0))" } ?? "layer") \(UInt(bitPattern: ObjectIdentifier(layer).hashValue) % 100_000) at \(frame.integral)"
+                    let isUnder = frame.midY > (view.titleAccessory?.frame.maxY ?? 0)
+                    return (layer.contents != nil ? [(name, isUnder, offset)] : []) + drawn(layer, offset)
+                }
+            }
+            // Shown, hidden, then clicked again twice with the page still on its way.
+            for (rows, seconds) in [(8, 1.0), (1, 1.0), (8, 0.1), (1, 0.1), (8, 1.0)] {
+                let rest = drawn(root, 0)
+                XCTAssertTrue(rest.contains(where: \.isUnder) && rest.contains { !$0.isUnder }, "the title and the lines are drawn")
+                PageFold.perform { page.properties.count = rows }
+                let landed = drawn(root, 0), end = Date().addingTimeInterval(seconds)
+                var seen = 0
+                while Date() < end {
+                    wait(0.008)
+                    let away = footer.settlingOffset, lines = drawn(root, 0)
+                    seen += abs(away) > 30 ? 1 : 0
+                    // Ten points: less than a frame's way when the page is fastest.
+                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { $0.isUnder ? abs($0.offset - away) > 10 : abs($0.offset) > 0.5 }) else { continue }
+                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(Int(away)) away\nnow \(lines)\nlanded \(landed)\nat rest \(rest)")
+                    break
+                }
+                XCTAssertGreaterThan(seen, 2, "the page was seen on its way")
+                wait(max(0, end.timeIntervalSinceNow))
+            }
+        }
+    }
+
     /// Fields shown and hidden over one empty bullet, with Return, undo and
     /// the arrows between, then the backlinks opened: the page is in order in
     /// the turn of each click, and stays so.
@@ -420,49 +466,6 @@ import XCTest
                 let again = try place("opened again", in: try self.page(note, properties: 2, links: 3))
                 XCTAssertEqual(again.caret.minY, typed.caret.minY, accuracy: 2, "opened again: \(left)")
             }
-        }
-    }
-
-    /// A number with one more digit sets every item of its list further in,
-    /// also those over the screen: the page keeps its order, and the line
-    /// being read stays, in Undo too. In a long list too, where the height of
-    /// the first items stays a guess.
-    func testOneMoreDigitKeepsTheLineBeingRead() throws {
-        let rows = String(repeating: "Boats leave at high water. ", count: 8)
-        for (count, item, after, isLong) in [(99, "item", 99, false), (99, "item", 60, false), (99, rows, 99, true), (999, "item", 999, true)] {
-            let list = "# Harbour plan\n" + (1...count).map { "\($0). \(item)" }.joined(separator: "\n"), text = list as NSString
-            let page = try page(list, properties: 2, links: 3), view = page.text, clip = try XCTUnwrap(view.enclosingScrollView?.contentView)
-            let caret = NSRange(location: NSMaxRange(text.range(of: "\n\(after). " + item)), length: 0)
-            view.setSelectedRange(caret)
-            view.scrollRangeToVisible(caret)
-            wait(0.3)
-            let read = text.range(of: "\(after - 3). ")
-            func place() throws -> CGFloat { try XCTUnwrap(view.firstRectForLine(read)).minY - clip.bounds.minY }
-            /// Asking where a line stands can lay lines out, and give TextKit
-            /// another height for those it guesses. The page follows in its
-            /// next pass, before the screen is drawn: what counts is after it.
-            func settle() {
-                wait(0.1)
-                _ = (view.firstRectForLine(read), view.caretRect())
-                wait(0.1)
-            }
-            func check(_ step: String) throws {
-                settle()
-                XCTAssertEqual(try place(), before, accuracy: 1, "\(step): the line being read stays")
-                // A long list is never laid out whole: only its end is asked for.
-                guard isLong else { return try expectStacked(page, step) }
-                let end = try XCTUnwrap(view.caretRect()).maxY, footer = try XCTUnwrap(view.footer).frame
-                XCTAssertEqual(footer.minY, end + MacTokens.space6, accuracy: 16, "\(step): the backlinks are right under the text")
-                XCTAssertGreaterThanOrEqual(view.frame.height, footer.maxY + MacTokens.space6 - 1, "\(step): the page scrolls to its end")
-            }
-            settle()
-            let before = try place(), step = "\(count) of \(item.count) letters, after \(after)"
-            view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-            XCTAssertTrue(view.string.contains("\n\(count + 1). "), "\(step): the list counts on")
-            try check(step)
-            view.undoManager?.undo()
-            XCTAssertEqual(view.string, list, "\(step), undone")
-            try check(step + ", undone")
         }
     }
 

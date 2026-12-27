@@ -79,7 +79,7 @@ final class KeptNotesTests: XCTestCase {
         let second = try openMarked()
         second.tap()
         XCTAssertTrue(second.waitForNonExistence(timeout: 5), "the note is open to write again")
-        app.textViews.firstMatch.tapMiddle()
+        app.textViews.firstMatch.tap()
         app.typeText("Qz")
         app.buttons["Undo"].firstMatch.tap()
         fileBecomes("both versions are back once, with the new words") {

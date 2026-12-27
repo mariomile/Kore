@@ -36,7 +36,7 @@ extension NoteChromeModel {
     /// Opens or closes a section of the page, its rows fading as the text
     /// travels.
     func folds(_ place: FoldPlace = .header, _ change: () -> Void) {
-        fold(place) { withAnimation(place.animation(reduceMotion: UIAccessibility.isReduceMotionEnabled), change) }
+        fold(place) { withAnimation(place.animation(reduceMotion: ReduceMotion.isOn), change) }
     }
 }
 
@@ -103,7 +103,7 @@ extension NoteTextView {
     /// away, and shows the section down to that travelling edge.
     private func travel(_ moved: CGFloat, from picture: UIView?) {
         guard let pane = foldPane else { return }
-        let still = UIAccessibility.isReduceMotionEnabled
+        let still = ReduceMotion.isOn
         foldTail?.removeFromSuperview()
         let tail = still ? nil : leavingLines(moved, in: picture)
         foldTail = tail
@@ -138,6 +138,6 @@ extension NoteTextView {
         let shown = min(footer.frame.maxY + baseInsets.bottom - bounds.height + adjustedContentInset.bottom, footer.frame.minY + first - adjustedContentInset.top)
         let offset = reachable(shown)
         guard offset > contentOffset.y + 0.5 else { return }
-        setContentOffset(CGPoint(x: contentOffset.x, y: offset), animated: !UIAccessibility.isReduceMotionEnabled)
+        setContentOffset(CGPoint(x: contentOffset.x, y: offset), animated: !ReduceMotion.isOn)
     }
 }

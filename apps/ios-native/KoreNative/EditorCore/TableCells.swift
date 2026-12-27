@@ -194,7 +194,23 @@ final class TableCells: NSObject {
 
     /// Where the words in `range` of the row's paragraph stand, a frame for
     /// each line of a cell, from the cells' top-left.
-    func rects(of range: NSRange) -> [CGRect] {
+    func rects(of range: NSRange) -> [CGRect] { frames(of: range) { ($0.bounds.minY, $0.bounds.height) } }
+
+    /// The same, each frame as tall as the letters, without the line's leading.
+    /// Kept: an agent's marks ask for the same words at every frame of a scroll.
+    func letterRects(of range: NSRange) -> [CGRect] {
+        if let letterFrames, letterFrames.range == range { return letterFrames.frames }
+        let found = frames(of: range, \.letters)
+        letterFrames = (range, found)
+        return found
+    }
+
+    private var letterFrames: (range: NSRange, frames: [CGRect])?
+
+    /// Whether any cell has a letter to see: a row can have none.
+    var hasWords: Bool { cells.contains { $0.text.shownFont(in: NSRange(location: 0, length: $0.text.length)) != nil } }
+
+    private func frames(of range: NSRange, _ reach: (Row) -> (top: CGFloat, height: CGFloat)) -> [CGRect] {
         cells.flatMap { cell -> [CGRect] in
             let inside = NSIntersectionRange(range, cell.range)
             guard inside.length > 0 else { return [] }
@@ -204,7 +220,8 @@ final class TableCells: NSObject {
                 guard words.length > 0 else { return nil }
                 let start = row.x(words.location), end = min(row.x(NSMaxRange(words)), cell.width)
                 guard end - start > 0.5 else { return nil }
-                return CGRect(x: cell.left + start, y: row.bounds.minY, width: end - start, height: row.bounds.height)
+                let (top, height) = reach(row)
+                return CGRect(x: cell.left + start, y: top, width: end - start, height: height)
             }
         }
     }
@@ -223,6 +240,12 @@ final class TableCells: NSObject {
         let bounds: CGRect
         var characters: NSRange { line.characterRange }
 
+        /// Where its letters start and how tall they are; the line's own box without any.
+        var letters: (top: CGFloat, height: CGFloat) {
+            guard let font = line.attributedString.shownFont(in: characters) else { return (bounds.minY, bounds.height) }
+            return (bounds.minY + line.glyphOrigin.y - font.ascender, font.ascender - font.descender)
+        }
+
         func x(_ offset: Int) -> CGFloat { bounds.minX + line.locationForCharacter(at: offset).x }
     }
 
@@ -231,6 +254,18 @@ final class TableCells: NSObject {
             let origin = fragment.layoutFragmentFrame.origin
             return fragment.textLineFragments.map { Row(line: $0, bounds: $0.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)) }
         }
+    }
+}
+
+extension NSAttributedString {
+    /// The largest font in `range` that shows; nil when hidden syntax or a
+    /// fold makes every letter too small to see.
+    func shownFont(in range: NSRange) -> HostFont? {
+        var font: HostFont?
+        enumerateAttribute(.font, in: range) { value, _, _ in
+            if let value = value as? HostFont, value.pointSize > font?.pointSize ?? 1 { font = value }
+        }
+        return font
     }
 }
 

@@ -54,10 +54,12 @@ final class TypeLayoutsTests: XCTestCase {
         p(1)
     }
 
-    private func newNotes() -> [String] {
+    private func newNotes() -> [String] { notes { $0.contains("Untitled") } }
+
+    private func notes(at path: (String) -> Bool = { _ in true }) -> [String] {
         let dir = vault + "/Active/Projects"
         let all = FileManager.default.enumerator(atPath: dir)?.compactMap { $0 as? String } ?? []
-        return all.filter { $0.hasSuffix(".md") && $0.contains("Untitled") }
+        return all.filter { $0.hasSuffix(".md") && path($0) }
             .map { (try? String(contentsOfFile: dir + "/" + $0, encoding: .utf8)) ?? "" }
     }
 
@@ -74,7 +76,11 @@ final class TypeLayoutsTests: XCTestCase {
         new.tap()
         XCTAssertTrue(opened, "the new note opens at once")
         XCTAssertEqual(newNotes().filter { $0.contains("status: Planned") }.count, 1)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the new note asks for its title")
+        app.typeText("Lane seeds")
+        p(2)
         shot("layouts-board-new")
+        XCTAssertEqual(notes().filter { $0.contains("# Lane seeds") && $0.contains("status: Planned") }.count, 1, "the words are the title")
     }
 
     /// A day's "New on" opens a note due that day.

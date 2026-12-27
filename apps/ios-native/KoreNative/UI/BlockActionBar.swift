@@ -337,7 +337,7 @@ private struct BlockDateSheet: View {
                 row("Today", days: 0)
                 row("Tomorrow", days: 1)
                 row("In a week", days: 7)
-                Button { withAnimation(.smooth) { picking = true } } label: {
+                Button { withAnimation(.smooth.reduced(ReduceMotion.isOn)) { picking = true } } label: {
                     HStack(spacing: Tokens.space3) {
                         KoreIcon(name: "Calendar", size: 18)
                             .foregroundStyle(Color(token: Tokens.text))
@@ -360,7 +360,7 @@ private struct BlockDateSheet: View {
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onAppear {
-            if let date = model.state.date, let day = try? Date(date, strategy: .iso8601.year().month().day()) { picked = day }
+            if let date = model.state.date, let day = CivilDay(stored: date)?.start() { picked = day }
         }
     }
 

@@ -93,6 +93,31 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(name.waitForNonExistence(timeout: 5), "the owner's line names nobody")
     }
 
+    /// A table wider than the page is drawn in its columns, and still wears the
+    /// mark of the agent that wrote it and names it on a row.
+    func testAWideTableSaysWhoWroteIt() { nameTable("light") }
+    func testAWideTableSaysWhoWroteItInTheDark() { nameTable("dark") }
+
+    private func nameTable(_ theme: String) {
+        let app = launch(Self.unkept + ["-kore.mac.theme", theme])
+        quickOpen(app, "Agenttable flow")
+        let mark = element(app, "agent.mark")
+        XCTAssertTrue(mark.waitForExistence(timeout: 20), "the agent's note wears its mark")
+        shot(app, "agent-table-\(theme)")
+        let name = element(app, "agent.line"), editor = app.textViews.firstMatch
+        let top = editor.frame.minY
+        // Down the page until the pointer is on a row of the table.
+        for step in 0..<12 where !(name.exists && name.frame.minY > mark.frame.maxY + 90) {
+            let row = editor.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: mark.frame.midY - top + 100 + CGFloat(step) * 12))
+            row.withOffset(CGVector(dx: 6, dy: 0)).hover()
+            row.hover()
+            _ = name.waitForExistence(timeout: 1)
+        }
+        XCTAssertTrue(name.exists, "a row says who wrote it")
+        XCTAssertTrue(words(name).contains("ChatGPT · "), "who and when: \(words(name))")
+        shot(app, "agent-table-row-\(theme)")
+    }
+
     /// With Show who wrote each line, kept lines keep a mark: who and when only.
     func testLinesKeepTheirMarkWithTheSetting() {
         let app = launch(Self.unkept + ["-kore.mac.theme", "dark", "-kore.mac.lineAuthors", "YES"])

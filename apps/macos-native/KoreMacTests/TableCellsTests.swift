@@ -53,13 +53,22 @@ final class TableCellsTests: XCTestCase {
         XCTAssertGreaterThan(under.minY - above.minY, cells.height)
     }
 
+    /// Out of sight by its size, or clear and with its width given back: the
+    /// pipe that opens a row keeps its height for the caret.
+    private func isHidden(_ place: Int, in view: MacNoteTextView) -> Bool {
+        guard let look = view.textStorage?.attributes(at: place, effectiveRange: nil), let font = look[.font] as? NSFont else { return false }
+        if font.pointSize <= 1 { return true }
+        let width = (view.string as NSString).substring(with: NSRange(location: place, length: 1)).size(withAttributes: [.font: font]).width
+        return look[.foregroundColor] as? NSColor == .clear && abs(width + (look[.kern] as? CGFloat ?? 0)) < 0.5
+    }
+
     /// The tables people and agents write, each drawn as a reader expects it.
     func testEveryTableShowsRight() throws {
         for sample in TableSample.written + TableSample.made(40, seed: 27) + TableSample.made(20, seed: 5, columns: 5...9) {
             let (view, _, text) = try opened(sample.note)
             let scroll = view.tableRow(at: text.range(of: "\n\n").location + 2)?.scroll
             let faults = sample.faults(width: max(360, scroll?.total ?? 0)) { place in
-                (view.textStorage?.attribute(.font, at: place, effectiveRange: nil) as? NSFont)?.pointSize ?? 99 <= 1
+                self.isHidden(place, in: view)
             } lines: { words in
                 // A table wider than the column shows the cell first.
                 scroll?.reveal(EditorSyntax.column(at: words.location, in: text))

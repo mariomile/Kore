@@ -131,10 +131,7 @@ final class LivePageFlowTests: XCTestCase {
         launch()
         open("People to get back to")
         XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: Self.opening))
-        continueAfterFailure = true
-        var all: [String] = []
-        for (round, format) in ["Image", "PDF", "Image", "Web page"].enumerated() {
-            let tag = "\(round)-\(format.lowercased())", before = Set(sentFiles())
+        for (format, tag) in [("PDF", "pdf"), ("Image", "image"), ("Web page", "web")] {
             app.buttons["Page actions"].firstMatch.tap()
             let share = app.buttons["Share"].firstMatch
             XCTAssertTrue(share.waitForExistence(timeout: 10), "a page that stands can be sent")
@@ -142,27 +139,14 @@ final class LivePageFlowTests: XCTestCase {
             let item = app.buttons[format].firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 5))
             p(0.8)
-            shot("share-menu-\(tag)")
-            let same = app.buttons.matching(identifier: format).allElementsBoundByIndex.map { "\($0.frame) \($0.isHittable)" }
+            shot("share-menu")
             item.tap()
-            let began = Date(), sheet = app.otherElements["ActivityListView"].firstMatch, failure = app.staticTexts["Couldn’t share the page"].firstMatch
-            var seen: [String] = []
-            func note(_ what: String, _ isSo: Bool) {
-                guard isSo, !seen.contains(where: { $0.hasPrefix(what) }) else { return }
-                seen.append("\(what) at \(String(format: "%.1f", Date().timeIntervalSince(began)))")
-            }
-            p(0.5)
-            shot("share-after-\(tag)")
-            while !sheet.exists, Date().timeIntervalSince(began) < 30 {
-                note("failure notice", failure.exists)
-                note("file made", !Set(sentFiles()).subtracting(before).isEmpty)
-                p(0.1)
-            }
-            note("sheet", sheet.exists)
-            note("file made", !Set(sentFiles()).subtracting(before).isEmpty)
-            let told = "[DEBUG-share] \(tag): \(seen); buttons so named \(same); files \(Set(sentFiles()).subtracting(before)); windows \(app.windows.count)"
-            all.append(told)
-            guard sheet.exists else { shot("share-lost-\(tag)"); continue }
+            let sheet = app.otherElements["ActivityListView"].firstMatch
+            // The words of a failure leave after some seconds, so both are looked for at once.
+            let failure = app.staticTexts["Couldn’t share the page"].firstMatch, end = Date(timeIntervalSinceNow: 60)
+            while !sheet.exists, !failure.exists, Date() < end { p(0.2) }
+            XCTAssertFalse(failure.exists, "the \(tag) was made in time")
+            XCTAssertTrue(sheet.exists, "the system's share sheet opens on the \(tag)")
             let copy = app.descendants(matching: .any)["Copy"].firstMatch
             XCTAssertTrue(copy.waitForExistence(timeout: 60), "with what the file can be sent to: a simulator's first sheet stands empty for a while")
             p(1)
@@ -170,16 +154,6 @@ final class LivePageFlowTests: XCTestCase {
             // On the page above it, clear of the clock: a tap there is the system's.
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
             XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), "a tap on the page closes it")
-        }
-        XCTFail(all.joined(separator: " // "))
-    }
-
-    /// Whatever any app on this simulator holds ready to be sent.
-    private func sentFiles() -> [String] {
-        let files = FileManager.default, apps = URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent()
-        return ((try? files.contentsOfDirectory(atPath: apps.path)) ?? []).flatMap { app in
-            let folder = apps.appendingPathComponent("\(app)/tmp/export")
-            return ((try? files.subpathsOfDirectory(atPath: folder.path)) ?? []).filter { $0.contains(".") }
         }
     }
 

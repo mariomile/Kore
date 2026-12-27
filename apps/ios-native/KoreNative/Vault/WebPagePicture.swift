@@ -18,8 +18,9 @@ enum WebSandbox {
 @MainActor
 final class WebPagePicture: NSObject, WKNavigationDelegate {
     private static let card = CGSize(width: 960, height: 600)
-    /// The first page of a session waits for WebKit to start.
-    private static let limit: Duration = .seconds(15)
+    /// A page waits for WebKit to start, which a busy machine does slowly. A
+    /// whole page is asked for by someone who waits for it, as for one to open.
+    private static let limit: Duration = .seconds(15), wholeLimit: Duration = .seconds(30)
     private static var last: Task<Data, Error>?
 
     enum Failure: Error { case noSandbox, tooSlow, processEnded }
@@ -52,7 +53,7 @@ final class WebPagePicture: NSObject, WKNavigationDelegate {
         let web = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: config)
         web.navigationDelegate = self
         let timeout = Task { [weak self] in
-            try? await Task.sleep(for: Self.limit)
+            try? await Task.sleep(for: isWhole ? Self.wholeLimit : Self.limit)
             self?.finish(.failure(Failure.tooSlow))
         }
         defer { timeout.cancel() }

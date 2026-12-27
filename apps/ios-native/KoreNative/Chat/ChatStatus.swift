@@ -76,12 +76,17 @@ struct ChatProgress: Equatable, Sendable {
     /// ones, those the model said before going back to work.
     private(set) var whole: String
 
-    init(whole: String = "") { self.whole = whole }
+    /// The words of the try before, shown quietly until this one has its own.
+    private(set) var before: String
+
+    init(whole: String = "", before: String = "") { (self.whole, self.before) = (whole, before) }
 
     /// `written` is all the reply holds when `event` comes.
     mutating func take(_ event: ChatEvent, written: String = "") {
         switch event {
-        case .calling, .began, .again: whole = written
+        case .calling, .began, .again:
+            if written != whole { before = "" }
+            whole = written
         default: break
         }
         switch event {
@@ -117,6 +122,13 @@ struct ChatProgress: Equatable, Sendable {
 struct ChatStatus: Equatable, Sendable {
     let icon: String?
     let words: String
+
+    /// The words in two: the first stays put while only what follows it changes,
+    /// as from one note read to the next.
+    var parts: (verb: String, rest: String) {
+        guard let space = words.firstIndex(of: " ") else { return (words, "") }
+        return (String(words[..<space]), String(words[words.index(after: space)...]))
+    }
 
     /// How long a phrase stays before the next one takes its place.
     static let stay: TimeInterval = 1

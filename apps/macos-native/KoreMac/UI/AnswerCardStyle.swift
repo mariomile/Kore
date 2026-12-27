@@ -55,11 +55,13 @@ struct CardRowControls: ViewModifier {
     private var active: Bool { hovering || focused || here }
 
     private func button(_ way: Int, _ icon: String, _ help: String) -> some View {
-        CardRowButton(icon: icon, help: help) { turn(way) }.focused($here).transition(.opacity)
+        RoundIconButton(icon: icon, help: help) { turn(way) }.focused($here).transition(.opacity)
     }
 }
 
-private struct CardRowButton: View {
+/// A round button that floats over what it moves: a row of cards, a chat.
+struct RoundIconButton: View {
+    static let size: CGFloat = 32
     let icon: String
     let help: String
     let action: () -> Void
@@ -69,7 +71,7 @@ private struct CardRowButton: View {
         Button(action: action) {
             KoreIcon(name: icon, size: 16)
                 .foregroundStyle(hovering ? MacTokens.text : MacTokens.textSecondary)
-                .frame(width: 32, height: 32)
+                .frame(width: Self.size, height: Self.size)
                 .background(Circle().fill(MacTokens.surface).shadow(color: .black.opacity(0.12), radius: 6, y: 3))
                 .overlay(Circle().strokeBorder(MacTokens.borderStrong).allowsHitTesting(false))
                 .contentShape(Circle())

@@ -155,6 +155,25 @@ final class ChatReconnectTests: XCTestCase {
         XCTAssertEqual(plan.components(separatedBy: "Ship it").count, 2)
     }
 
+    /// A retry that fails or is stopped before it says a word leaves what was
+    /// written; one that writes replaces it.
+    func testARetryThatSaysNothingLosesNothing() async throws {
+        let provider = ScriptedProvider(Array(repeating: .drops([Self.says("Half an ans")]), count: 4))
+        try await ask(provider)
+        XCTAssertEqual(reply.text, "Half an ans")
+        provider.then([.refuses(401)])
+        try await retry()
+        XCTAssertNotNil(reply.error)
+        XCTAssertEqual(reply.text, "Half an ans")
+        chat.retry(vault: vault) { _ in }
+        XCTAssertEqual(chat.progress.before, "Half an ans")
+        chat.stop()
+        XCTAssertEqual(reply.text, "Half an ans")
+        provider.then([.lines([Self.says("A whole answer."), Self.done])])
+        try await retry()
+        XCTAssertEqual(reply.text, "A whole answer.")
+    }
+
     func testRetryWithoutTheStepsTellsWhatIsSaved() async throws {
         let provider = ScriptedProvider([.lines(Self.writes), .refuses(400)])
         try await ask(provider)

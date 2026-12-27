@@ -392,32 +392,11 @@ struct ChatScreen: View {
     // MARK: Transcript
 
     private var transcript: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: Tokens.space5) {
-                    ForEach(chat.current.messages) { message in
-                        MessageView(message: message, progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
-                                    openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) },
-                                    undo: { note in undo(note, in: message) },
-                                    saveReply: { saveReply(message.id) })
-                            .id(message.id)
-                    }
-                    // The page's bottom margin itself: a jump that stopped
-                    // above it would leave the page short of its end, and the
-                    // scroll anchor below holds only a page that is there.
-                    Color.clear.frame(height: Tokens.space4).id("end")
-                }
-                .scrollTargetLayout()
-                .padding(.horizontal, Tokens.space4)
-                .padding(.top, Tokens.space4)
-            }
-            .modifier(LowersKeyboard(composing: $composing))
-            // Keeps to a growing reply; "Previous message" going back up it, ↓
-            // for the latest line.
-            .modifier(ChatJumps(ids: chat.current.messages.map(\.id), proxy: proxy, end: "end"))
-            .defaultScrollAnchor(.bottom)
-            // A growing reply keeps the transcript pinned to its last line.
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        ChatTranscript(chat: chat, composing: $composing) { message, progress in
+            MessageView(message: message, progress: progress,
+                        openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) },
+                        undo: { note in undo(note, in: message) },
+                        saveReply: { saveReply(message.id) })
         }
     }
 
@@ -741,6 +720,45 @@ private extension View {
     }
 }
 
+// MARK: - The messages
+
+/// The conversation: a chat opened shows its end, a question sent goes to the
+/// top and stays there.
+private struct ChatTranscript<Message: View>: View {
+    let chat: ChatController
+    let composing: FocusState<Bool>.Binding
+    @ViewBuilder let message: (ChatMessage, ChatProgress?) -> Message
+    /// Under the fade at the top; the end is a margin of its own.
+    @State private var room = ChatRoom(top: Tokens.space8, gap: Tokens.space5, tail: Tokens.space5 + Tokens.space4)
+
+    var body: some View {
+        let messages = chat.current.messages, place = ChatPlace(chat.current)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: Tokens.space5) {
+                    ForEach(messages) { one in
+                        message(one, chat.streaming && one.id == messages.last?.id ? chat.progress : nil)
+                            .chatRoom($room, one.id, in: place)
+                            .id(one.id)
+                    }
+                    // The page's bottom margin itself: a jump that stopped
+                    // above it would leave the page short of its end, and the
+                    // scroll anchor below holds only a page that is there.
+                    Color.clear.frame(height: Tokens.space4).id("end")
+                }
+                .scrollTargetLayout()
+                .padding(.horizontal, Tokens.space4)
+                .padding(.top, Tokens.space4)
+            }
+            .modifier(LowersKeyboard(composing: composing))
+            .modifier(ChatJumps(place: place, answering: chat.streaming, room: $room, proxy: proxy, end: "end"))
+            .defaultScrollAnchor(.bottom)
+            // A chat only opened keeps to its end while its rows find their height.
+            .defaultScrollAnchor(room.question == nil ? .bottom : .top, for: .sizeChanges)
+        }
+    }
+}
+
 // MARK: - A message
 
 private struct MessageView: View {
@@ -752,9 +770,16 @@ private struct MessageView: View {
     let undo: (ActivityRuns.ChangedNote) -> Void
     let saveReply: () -> Void
 
+    /// The answer came while it was on screen: it fades in.
+    @State private var live = false
+
     private var streaming: Bool { progress != nil }
 
     var body: some View {
+        content.onChange(of: streaming, initial: true) { if streaming { live = true } }
+    }
+
+    @ViewBuilder private var content: some View {
         if message.role == .user {
             VStack(alignment: .trailing, spacing: Tokens.space2) {
                 if let files = message.files, !files.isEmpty {
@@ -787,9 +812,12 @@ private struct MessageView: View {
                 ChatStatusLine(message: message, progress: progress, style: status) { line in
                     if line.failed { FailedToolRow(line: line) } else { step(line) }
                 }
+                if let error = message.error { errorRow(error).arrives(live) }
                 let words = progress?.whole ?? message.text
-                if !words.isEmpty {
-                    MarkdownText(markdown: words)
+                if let before = progress?.before, !before.isEmpty {
+                    MarkdownText(markdown: before).opacity(0.4)
+                } else if !words.isEmpty {
+                    MarkdownText(markdown: words, live: live)
                 }
                 AnswerNoteCards(answer: message, streaming: streaming, open: openNote)
                 if !streaming, !message.text.isEmpty {
@@ -806,6 +834,7 @@ private struct MessageView: View {
                         .accessibilityLabel("Save reply as note")
                         .accessibilityIdentifier("chat-save-reply")
                     }
+                    .arrives(live, order: 4)
                 }
                 // With their Undo, so once the answer has ended.
                 let changed = streaming ? [] : ActivityRuns.changed(message.activity)
@@ -816,28 +845,30 @@ private struct MessageView: View {
                         }
                     }
                 }
-                if let error = message.error {
-                    HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
-                        KoreIcon(name: "Info", size: 16)
-                            .onFirstTextLine(capHeight: Tokens.role(.control).capHeight)
-                        Text(error).font(.kore(.control))
-                        Spacer(minLength: 0)
-                        Button("Retry", action: retry)
-                            .font(.kore(.control, .semibold))
-                            .foregroundStyle(Color(token: Tokens.accent))
-                            .frame(minHeight: KoreLayout.target)
-                    }
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .padding(.horizontal, Tokens.space3)
-                    .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
+    /// Over what the answer had written, where it is seen at once.
+    private func errorRow(_ error: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
+            KoreIcon(name: "Info", size: 16)
+                .onFirstTextLine(capHeight: Tokens.role(.control).capHeight)
+            Text(error).font(.kore(.control))
+            Spacer(minLength: 0)
+            Button("Retry", action: retry)
+                .font(.kore(.control, .semibold))
+                .foregroundStyle(Color(token: Tokens.accent))
+                .frame(minHeight: KoreLayout.target)
+        }
+        .foregroundStyle(Color(token: Tokens.textSecondary))
+        .padding(.horizontal, Tokens.space3)
+        .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
+    }
+
     private var status: ChatStatusStyle {
-        ChatStatusStyle(font: .kore(.control), ink: Color(token: Tokens.textSecondary), quiet: Color(token: Tokens.textMuted),
+        ChatStatusStyle(font: .kore(.control), ink: Color(token: Tokens.textSecondary), quiet: Color(token: Tokens.textMuted), live: Color(token: Tokens.text),
                         icon: 18, target: KoreLayout.target)
     }
 
@@ -904,6 +935,8 @@ struct FailedToolRow: View {
 /// links that open the note.
 struct MarkdownText: View {
     let markdown: String
+    /// The answer has just come: its blocks fade in from the top.
+    var live = false
     @Environment(VaultStore.self) private var store
     @State private var titles = ReplyTitles()
 
@@ -912,6 +945,7 @@ struct MarkdownText: View {
             let blocks = Self.blocks(markdown)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 view(block)
+                    .arrives(live, order: index)
                     // A paragraph after a list reads as a new thought: give it air.
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? Tokens.space2 : 0)
             }

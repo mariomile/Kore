@@ -110,14 +110,17 @@ struct ChatPage: View {
     }
 }
 
-/// The conversation, scrolled to its newest line; `[[links]]` open notes.
+/// The conversation: a chat opened shows its end, a question sent goes to the
+/// top and stays there. `[[links]]` open notes.
 struct ChatMessages: View {
     let chat: ChatController
     var inset: CGFloat
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @State private var room = ChatRoom(top: MacTokens.space4, gap: MacTokens.space6, tail: MacTokens.space6 * 2 + 1)
 
     var body: some View {
+        let place = ChatPlace(chat.current)
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: MacTokens.space6) {
@@ -136,18 +139,20 @@ struct ChatMessages: View {
                                 for path in Set(note.lines.flatMap { ($0.changes ?? []).map(\.path) }) { store.noteChangedOnDisk(path) }
                             }
                         )
+                        .chatRoom($room, message.id, in: place)
                         .id(message.id)
                     }
-                    Color.clear.frame(height: 1).id("end")
+                    Color.clear.frame(height: 1)
                 }
+                .scrollTargetLayout()
                 .frame(maxWidth: MacTokens.readingWidth)
                 .padding(.horizontal, inset)
                 .padding(.top, MacTokens.space4)
                 .padding(.bottom, MacTokens.space6)
                 .frame(maxWidth: .infinity)
+                .id(MacChatJumps.page)
             }
-            .onChange(of: chat.current.messages.last?.text) { reader.scrollTo("end", anchor: .bottom) }
-            .onChange(of: chat.current.messages.count) { withAnimation(MacTokens.smooth) { reader.scrollTo("end", anchor: .bottom) } }
+            .modifier(MacChatJumps(place: place, answering: chat.streaming, room: $room, proxy: reader))
         }
         .environment(\.openURL, OpenURLAction { url in
             session.openReadLink(url)
@@ -316,9 +321,16 @@ private struct ChatMessageView: View {
     @Environment(VaultStore.self) private var store
     @State private var copied = false
 
+    /// The answer came while it was on screen: it fades in.
+    @State private var live = false
+
     private var streaming: Bool { progress != nil }
 
     var body: some View {
+        content.onChange(of: streaming, initial: true) { if streaming { live = true } }
+    }
+
+    @ViewBuilder private var content: some View {
         if message.role == .user {
             VStack(alignment: .trailing, spacing: MacTokens.space2) {
                 MacSentAttachments(message: message)
@@ -345,12 +357,15 @@ private struct ChatMessageView: View {
     private var answer: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             ChatStatusLine(message: message, progress: progress, style: status) { row($0) }
+            if let error = message.error { errorRow(error).arrives(live) }
             let words = progress?.whole ?? message.text
-            if !words.isEmpty {
-                MacMarkdownText(markdown: words, sources: true)
+            if let before = progress?.before, !before.isEmpty {
+                MacMarkdownText(markdown: before, sources: true).opacity(0.4)
+            } else if !words.isEmpty {
+                MacMarkdownText(markdown: words, sources: true, live: live)
             }
             AnswerNoteCards(answer: message, streaming: streaming) { session.openPath($0) }
-            if !streaming, !message.text.isEmpty { replyActions }
+            if !streaming, !message.text.isEmpty { replyActions.arrives(live, order: 4) }
             // With their Undo, so once the answer has ended.
             let changed = streaming ? [] : ActivityRuns.changed(message.activity)
             if !changed.isEmpty {
@@ -362,23 +377,25 @@ private struct ChatMessageView: View {
                     }
                 }
             }
-            if let error = message.error {
-                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                    KoreIcon(name: "Info", size: 14).onFirstTextLine(MacTokens.textXs)
-                    Text(error).font(MacTokens.font(MacTokens.textXs)).textSelection(.enabled)
-                    Spacer(minLength: 0)
-                    Button("Retry", action: retry)
-                        .buttonStyle(.korePlain)
-                        .font(MacTokens.font(MacTokens.textXs, .semibold))
-                        .foregroundStyle(MacTokens.accent)
-                }
-                .foregroundStyle(MacTokens.textSecondary)
-                .padding(.horizontal, MacTokens.space3)
-                .padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Over what the answer had written, where it is seen at once.
+    private func errorRow(_ error: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+            KoreIcon(name: "Info", size: 14).onFirstTextLine(MacTokens.textXs)
+            Text(error).font(MacTokens.font(MacTokens.textXs)).textSelection(.enabled)
+            Spacer(minLength: 0)
+            Button("Retry", action: retry)
+                .buttonStyle(.korePlain)
+                .font(MacTokens.font(MacTokens.textXs, .semibold))
+                .foregroundStyle(MacTokens.accent)
+        }
+        .foregroundStyle(MacTokens.textSecondary)
+        .padding(.horizontal, MacTokens.space3)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
     }
 
     /// Under a finished answer (chat-copy-button.tsx, chat-save-note-button.tsx):
@@ -412,7 +429,7 @@ private struct ChatMessageView: View {
     }
 
     private var status: ChatStatusStyle {
-        ChatStatusStyle(font: MacTokens.font(MacTokens.textXs), ink: MacTokens.textSecondary, quiet: MacTokens.textMuted,
+        ChatStatusStyle(font: MacTokens.font(MacTokens.textXs), ink: MacTokens.textSecondary, quiet: MacTokens.textMuted, live: MacTokens.text,
                         icon: 16, target: 32)
     }
 
@@ -450,6 +467,8 @@ struct MacMarkdownText: View {
     /// The notes named after the words stand in a row under them: an answer's
     /// sources, never the user's own notes.
     var sources = false
+    /// The answer has just come: its blocks fade in from the top.
+    var live = false
     @State private var titles = ReplyTitles()
     /// Words to mark in it: what a search looked for.
     var marks: [String] = []
@@ -477,6 +496,7 @@ struct MacMarkdownText: View {
             let blocks = marks.isEmpty ? Self.blocks(markdown, embeds: embeds) : read.blocks(markdown) { Self.blocks(markdown, embeds: embeds) }
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 view(block)
+                    .arrives(live, order: index)
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
             }
         }

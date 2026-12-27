@@ -190,15 +190,16 @@ final class ChatController {
     /// from the question, told what is already saved, so it isn't saved twice.
     func retry(vault: Vault, onWrite: @escaping (String) -> Void) {
         guard !streaming, var reply = current.messages.last, reply.role == .assistant else { return }
+        let before = reply.text
         current.messages.removeLast()
         if let kept = resumable(reply, vault: vault), let checkpoint = kept.checkpoint {
             reply.unsay(since: kept.reply)
             reply.error = nil
-            respond(with: reply, from: checkpoint, vault: vault, onWrite: onWrite)
+            respond(with: reply, after: before, from: checkpoint, vault: vault, onWrite: onWrite)
         } else {
             let cloud = !model.onDevice
             let note = ChatRetry.note(after: reply) { line in cloud && line.paths.contains { !Self.shareable($0, in: vault) } }
-            respond(with: ChatMessage(role: .assistant, text: "", activity: ChatRetry.saved(reply.activity)), telling: note, vault: vault, onWrite: onWrite)
+            respond(with: ChatMessage(role: .assistant, text: "", activity: ChatRetry.saved(reply.activity)), after: before, telling: note, vault: vault, onWrite: onWrite)
         }
     }
 
@@ -223,10 +224,20 @@ final class ChatController {
 
     /// The reply is over, by itself or stopped: the chat goes to the history.
     private func endReply() {
-        if let last = current.messages.indices.last { current.messages[last].thinking?.settle(at: Date()) }
+        if let last = current.messages.indices.last {
+            current.messages[last].thinking?.settle(at: Date())
+            keepWords(in: &current.messages[last])
+        }
         streaming = false
         current.updated = Date()
         history.save(current)
+    }
+
+    /// A try that was cut short before it wrote anything leaves the words of
+    /// the one before it.
+    private func keepWords(in reply: inout ChatMessage) {
+        guard reply.error != nil || reply.stopped == true, !progress.before.isEmpty, reply.text == progress.whole else { return }
+        reply.text = progress.before
     }
 
     /// Saves the chat as it stands, should iOS close the app before the reply
@@ -237,14 +248,16 @@ final class ChatController {
         if let last = unfinished.messages.indices.last {
             unfinished.messages[last].thinking?.settle(at: Date())
             unfinished.messages[last].error = ChatError.interrupted.localizedDescription
+            keepWords(in: &unfinished.messages[last])
         }
         history.save(unfinished)
     }
 
     /// Streams the answer into `reply`, which may hold what an earlier try
-    /// did. `note` goes to the model after the question, not in the chat.
-    private func respond(with reply: ChatMessage = ChatMessage(role: .assistant, text: ""), from checkpoint: ReplyCheckpoint? = nil, telling note: String? = nil,
-                         vault: Vault, onWrite: @escaping (String) -> Void) {
+    /// did; `before` is what that one had written. `note` goes to the model
+    /// after the question, not in the chat.
+    private func respond(with reply: ChatMessage = ChatMessage(role: .assistant, text: ""), after before: String = "",
+                         from checkpoint: ReplyCheckpoint? = nil, telling note: String? = nil, vault: Vault, onWrite: @escaping (String) -> Void) {
         let engine: ChatEngine
         let today = Date.now.formatted(date: .complete, time: .omitted)
         let memoryKit = !model.onDevice && VaultTools(vault: vault, allowPrivate: false).memory != nil
@@ -289,7 +302,7 @@ final class ChatController {
         current.messages.append(reply)
         let index = current.messages.count - 1
         streaming = true
-        progress = ChatProgress(whole: reply.text)
+        progress = ChatProgress(whole: reply.text, before: before)
         saveUnfinished()
         let time = BackgroundTime("Answering your question", saying: progress.now.outside)
         replyTask = Task {

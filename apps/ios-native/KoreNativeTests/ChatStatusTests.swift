@@ -79,6 +79,25 @@ final class ChatStatusTests: XCTestCase {
         XCTAssertEqual(progress.whole, "First.")
     }
 
+    /// What the try before had written shows until this one has words of its own.
+    func testTheTryBeforeStaysUntilThereAreNewWords() {
+        var progress = ChatProgress(whole: "First.", before: "First. The pl")
+        progress.take(.text("The"), written: "First. The")
+        XCTAssertEqual(progress.before, "First. The pl")
+        progress.take(.again, written: "First.")
+        XCTAssertEqual(progress.before, "First. The pl")
+        progress.take(.calling("search_notes"), written: "First. The plan.")
+        XCTAssertEqual(progress.before, "")
+        XCTAssertEqual(progress.whole, "First. The plan.")
+    }
+
+    /// From one note to the next only the title changes on the line.
+    func testTheVerbStandsApart() {
+        let read = ChatStatus(icon: nil, words: "Reading Project Atlas").parts, think = ChatStatus(icon: nil, words: "Thinking").parts
+        XCTAssertEqual([read.verb, read.rest], ["Reading", "Project Atlas"])
+        XCTAssertEqual([think.verb, think.rest], ["Thinking", ""])
+    }
+
     /// A helper's step doesn't cover the words the model is writing.
     func testAHelpersStepLeavesTheLine() {
         var step = ToolActivity(tool: "edit_note", summary: "Edited Plan", failed: true)

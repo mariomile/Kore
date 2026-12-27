@@ -13,10 +13,6 @@ struct OpenNoteAction: Equatable {
     /// its rows (300 ms a note open on Projects).
     var stack: String?
 
-    /// True on a tab's stack, which holds routes only: a page put on it with a
-    /// link of its own is gone as soon as a route goes over it, and Back skips it.
-    var onTab: Bool { stack != nil }
-
     static func == (a: Self, b: Self) -> Bool { a.stack != nil && a.stack == b.stack }
     func callAsFunction(_ note: NoteSummary) { push(note) }
 

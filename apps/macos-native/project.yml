@@ -481,6 +481,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/SearchHelpTests.swift
         group: Shared
+      # Search by meaning: the file its vectors are in, and its best few.
+      - path: ../ios-native/KoreNativeTests/MeaningFileTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SemanticRankTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/FolderTreeTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatReplyPartsTests.swift

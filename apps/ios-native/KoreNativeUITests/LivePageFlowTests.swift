@@ -142,7 +142,10 @@ final class LivePageFlowTests: XCTestCase {
             shot("share-menu")
             item.tap()
             let sheet = app.otherElements["ActivityListView"].firstMatch
-            XCTAssertTrue(sheet.waitForExistence(timeout: 30), "the system's share sheet opens on the file")
+            let failure = app.staticTexts["Couldn’t share the page"].firstMatch, end = Date(timeIntervalSinceNow: 30)
+            while !sheet.exists, !failure.exists, Date() < end { p(0.2) }
+            XCTAssertFalse(failure.exists, "the page becomes a file")
+            XCTAssertTrue(sheet.exists, "the system's share sheet opens on it")
             let copy = app.descendants(matching: .any)["Copy"].firstMatch
             XCTAssertTrue(copy.waitForExistence(timeout: 60), "with what the file can be sent to: a simulator's first sheet stands empty for a while")
             p(1)

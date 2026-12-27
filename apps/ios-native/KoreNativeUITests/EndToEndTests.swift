@@ -185,9 +185,14 @@ final class EndToEndTests: XCTestCase {
         if !button("Save to", in: safari).waitForExistence(timeout: 20), kore.exists { icon.tap() }
         XCTAssertTrue(button("Save to", in: safari).waitForExistence(timeout: 20), "Kore's share sheet")
         try choose()
+        // A pick slides the sheet back from its list: the picture waits for the sheet at rest.
+        let save = button("Save to", in: safari), title = safari.staticTexts["Save to Kore"].firstMatch
+        func atRest() -> Bool { title.exists && title.isHittable && save.exists && save.isHittable && !safari.searchFields.firstMatch.exists }
+        let end = Date.now.addingTimeInterval(12)
+        while !atRest(), Date.now < end { p(0.25) }
+        p(1)
         shot("share-\(tag)")
-        let save = button("Save to", in: safari)
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertTrue(atRest(), "the sheet is back from its list")
         save.tap()
         // Its button says so before the sheet goes: gone is the whole sheet.
         wait("the sheet closes") { !safari.staticTexts["Save to Kore"].exists && !save.exists }

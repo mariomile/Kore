@@ -369,7 +369,7 @@ final class NoteTextView: HistoryTextView {
             bring(caretRect(for: caret), animated: animated)
             return
         }
-        guard !styledAway || key != nil else { return }
+        guard !styledAway || key != .none else { return }
         // UIKit wants the caret in view, and it is screens away (an undo):
         // where is only a guess until the page is there.
         if abs(rect.midY - contentOffset.y) > 3 * bounds.height, let caret = selectedTextRange?.end, rect.intersects(caretRect(for: caret).insetBy(dx: -1, dy: -1)) {
@@ -521,8 +521,10 @@ final class NoteTextView: HistoryTextView {
     /// scroll to the caret is for it then, also when that pass styles lines:
     /// UIKit asks once, and a letter typed on a page still styling left the
     /// caret off the screen. The keyboard may write a pass later than it asks.
-    private enum Key { case coming, written }
-    private var key: Key?
+    /// `none` comes first: it is what the zeros this view starts with mean
+    /// (`ticks`), where an optional's would be its first case, a key at work.
+    private enum Key { case none, coming, written }
+    private var key = Key.none
 
     func keyComes() {
         key = .coming
@@ -531,12 +533,12 @@ final class NoteTextView: HistoryTextView {
 
     /// The text has changed: by the key, if one is at work.
     func textWritten() {
-        if key != nil { key = .written }
+        if key != .none { key = .written }
     }
 
     /// The editor has done what the key does, maybe nothing.
     func keyDone() {
-        if key == .coming { key = nil }
+        if key == .coming { key = .none }
     }
 
     /// The bottom of the paragraph that ends at `offset`, nil while it waits
@@ -623,7 +625,7 @@ final class NoteTextView: HistoryTextView {
         if !going { fill?.styleNear() }
         super.layoutSubviews()
         styledAway = false
-        if key == .written { key = nil }
+        if key == .written { key = .none }
         heightsChanged()
         holdLanding()
         placePlaceholder()

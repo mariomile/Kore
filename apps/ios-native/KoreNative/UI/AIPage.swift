@@ -194,7 +194,7 @@ struct AIGroup: View {
     /// Soul and memory are plain notes: they open in the editor.
     private func open(_ path: String) {
         IntentInbox.shared.openPath = path
-        closeSettings()
+        closeSettings?()
     }
 
     // MARK: Your instructions
@@ -361,7 +361,6 @@ private struct InlineNotice: View {
 /// The sheet's full-width call to action.
 private struct SheetButton: View {
     let title: String
-    var destructive = false
     var busy = false
     let action: () -> Void
 
@@ -376,7 +375,7 @@ private struct SheetButton: View {
             }
             .foregroundStyle(Color(token: Tokens.textOnAccent))
             .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-            .background(Capsule().fill(Color(token: destructive ? Tokens.destructive : Tokens.accentFill)).opacity(enabled ? 1 : 0.4))
+            .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(enabled ? 1 : 0.4))
         }
         .buttonStyle(PressScaleStyle())
     }

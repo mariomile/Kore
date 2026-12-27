@@ -126,7 +126,8 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(comesTrue { books.allSatisfy { noteText(definition).contains("- \($0).md") } }, noteText(definition))
         for title in books { addBack(app, title) }
         for title in books { XCTAssertTrue(row(title).waitForExistence(timeout: 10), "\(title) is back") }
-        XCTAssertTrue(comesTrue { noteText(definition).contains("exclude: []") }, noteText(definition))
+        // Only these two: the flow before leaves Tidesflow taken out.
+        XCTAssertTrue(comesTrue { books.allSatisfy { !(noteText(definition).components(separatedBy: "exclude:").last ?? "").contains("- \($0).md") } }, noteText(definition))
     }
 
     /// Add notes at the card's foot, by name.

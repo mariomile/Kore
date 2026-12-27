@@ -63,6 +63,10 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Arrivalflow return.md").write_text("# Arrivalflow return\n\nLeft here.")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
+# An HTML fence 60 tall that a click opens to 1,560 (WebEmbedFlowUITests).
+(root / "HTML height flow.md").write_text("# HTML height flow\n\n```embed\n<style>*{margin:0}summary{height:60px;line-height:60px}li{height:50px}ul{padding:0 16px}</style><details><summary>Next days</summary><ul>" + "".join(f"<li>Day {day}</li>" for day in range(1, 31)) + "</ul></details>\n```\n\n" + "".join(f"Line {line} under the widget.\n\n" for line in range(1, 41)))
+# An HTML fence that gets shorter by itself, above another one (WebEmbedFlowUITests).
+(root / "HTML place flow.md").write_text("# HTML place flow\n\n```embed\n<div id=\"box\" style=\"height:300px\">Shorter soon</div><script>setTimeout(() => box.style.height = '100px', 20000)</script>\n```\n\n" + "".join(f"Line {line} between the widgets.\n\n" for line in range(1, 13)) + "```embed\n<p>Another widget</p>\n```\n\n" + "".join(f"Line {line} under both.\n\n" for line in range(1, 41)))
 # A reusable collection (EmbedFlowUITests): its own note picks two of the three books.
 (root / "tags" / "flowbook.md").write_text("---\nkore: tag\nproperties:\n  - key: shelf\n    name: Shelf\n    type: relation\n---\n# flowbook\n")
 for title, head in (("Flow shelf north", ""), ("Atlasflow", "---\ntags: [flowbook]\nshelf: \"[[Flow shelf north]]\"\n---\n"),
@@ -72,6 +76,7 @@ for title, head in (("Flow shelf north", ""), ("Atlasflow", "---\ntags: [flowboo
 (root / "Reusable embed.md").write_text("# Reusable embed\n\n```collection\ncollection: Readingflow view\n```\n\nAfter the view.\n")
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
 (root / "Web embed flow.md").write_text("# Web embed flow\n\nA link:\n\n```embed\nhttps://example.com\n```\n\nSome markup:\n\n```embed\n<div style=\"padding:16px\"><h3>Hello widget</h3><p>Raw HTML in a frame.</p></div>\n```\n\nThe end.\n")
+(root / "Iframe flow.md").write_text("# Iframe flow\n\nThe harbour, from its site:\n\n<iframe src=\"https://example.com/\" title=\"Harbour map\" width=\"600\" height=\"320\"></iframe>\n\nNot over https, so it stays as typed:\n\n<iframe src=\"http://example.com/\"></iframe>\n\nThe end.\n")
 (root / "Private embed flow.md").write_text("---\nprivate: true\n---\n# Private embed flow\n\n```embed\n<div>secret widget</div>\n```\n\nThe end.\n")
 # A type whose notes hold fields it does not declare (FieldsOutsideTypeFlowUITests):
 # an open note per theme, and three more that give `status` its few values.
@@ -265,6 +270,10 @@ long = "for a job that takes a whole sentence to explain, much longer than its c
 (root / "Wide table.md").write_text("# Wide table\n\n| Tool | Use it when |\n|---|---|\n| rake | " + long + " |\n| [[Movedflow guide\\|can]] | the tomatoes by the wall look **tired**, " + long + " |\n| #garden/hoe | `weeds` |\n\nUnder the table.\n")
 # PDFs shown in a note (MediaFlowUITests): one that is locked, one that draws, a wide one in a task.
 (root / "PDF flow.md").write_text("# PDF flow\n\n![[Card flow/Locked contract.pdf]]\n\n![Spring works](<Card flow/Harbor report.pdf>)\n\n- [ ] ![[Card flow/Launch slides.pdf]]\n\nThe end.\n")
+# Links to a PDF kept in another folder and to one that is nowhere (PDFLinkFlowUITests).
+(root / "Trail box").mkdir(exist_ok=True)
+shutil.copy(root / "Card flow" / "Harbor report.pdf", root / "Trail box" / "Trail guide #2 (final).pdf")
+(root / "PDF links flow.md").write_text("# PDF links flow\n\nBefore the links.\n\n[Walking guide](Trail guide #2 (final).pdf)\n\n[Nowhere](Lost map.pdf)\n\nAfter them.\n")
 # Files opened from Finder (OutsidePageFlowUITests): beside the vault, never in it.
 outside = root.parent / "outside-files"
 shutil.rmtree(outside, ignore_errors=True)
@@ -330,6 +339,9 @@ for name in ("Agentwhy flow", "Agentback flow"):
 beds = "# Agenttable flow\n\nWhat a season of the garden takes.\n\n%sWater them in the evening.\n"
 table = "| Beds planted by the end of spring | Seedlings for a whole season | Baskets picked by early autumn |\n|---|---|---|\n| 4 | 48 | 12 |\n| 6 | 72 | 18 |\n| 8 | 96 | 24 |\n| about 11 | about 130 | 33 |\n\n"
 (root / "Agenttable flow.md").write_text(beds % "")
+# A table taller than the page, the owner's but for one row far down.
+tall = "# Agenttall flow\n\nEvery bed of the garden.\n\n| Bed | Seedlings | Place |\n|---|---|---|\n" + "".join(f"| Bed {n} | {n * 6} | North wall |\n" for n in range(1, 81)) + "\nWater them in the evening.\n"
+(root / "Agenttall flow.md").write_text(tall)
 git("add", "-A")
 git("commit", "-qm", "Kore sync")
 for agent, why, name, text in [
@@ -337,14 +349,33 @@ for agent, why, name, text in [
     ("Codex", None, "Agentmade flow", "# Agentmade flow\n\nThe press list, one name a line.\n"),
     ("Codex", None, "Agentlist flow", "# Agentlist flow\n\nWho gets the beta.\n"),
     ("ChatGPT", None, "Agenttable flow", beds % table),
+    ("ChatGPT", None, "Agenttall flow", tall.replace("| Bed 50 | 300 | North wall |", "| Bed 50 | 300 | South wall |")),
     ("Gemini", "The demo needs a room", "Agentback flow", plan % "Agentback flow" + "- Book the demo room\n"),
 ]:
-    ((root if name == "Agenttable flow" else week) / f"{name}.md").write_text(text)
+    ((root if name.startswith("Agentta") else week) / f"{name}.md").write_text(text)
     git("add", "-A")
     git("commit", "-q", f"--date={int(time.time()) - 7200} +0000", "-m", f"Update {name}", "-m", f"Kore-Agent: {agent}" + (f"\nKore-Why: {why}" if why else ""))
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# Live pages (LivePageFlowUITests): someone met every week until three months
+# ago, the page that shows it, and one whose script fails.
+for back in range(4):
+    met = datetime.date.today() - datetime.timedelta(days=120 - 7 * back)
+    (root / "Knowledge" / f"Flow call {back + 1}.md").write_text(
+        f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Flow call {back + 1}\n\nWe looked at the numbers.\n\nNadia Flow asked for plan {back + 1}.\n")
+(root / "Knowledge" / "Nadia Flow.md").write_text("---\ntags: [type/person]\nrole: Designer\n---\n# Nadia Flow\n\nRuns the studio.\n")
+# Projects that meetings stopped naming, for the page the chat makes. By link:
+# a name of one word is a word like any other (NameFinder).
+for weeks, names in ((24, "[[Garden]] and [[Orbit]]"), (21, "[[Orbit]]"), (17, "[[Garden]]"), (14, "[[Orbit]]"), (12, "[[Garden]] and [[Orbit]]"), (9, "[[Orbit]]"), (7, "[[Garden]]"), (5, "[[Garden]]")):
+    met = datetime.date.today() - datetime.timedelta(days=7 * weeks + 1)
+    (root / "Knowledge" / f"Weekly sync {weeks}.md").write_text(f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Weekly sync {weeks}\n\nWe talked about {names}.\n")
+(root / "Pages").mkdir(exist_ok=True)
+shutil.copy(pathlib.Path(__file__).resolve().parents[3] / "skills/kore-pages/people.html", root / "Pages" / "People.html")
+(root / "Pages" / "Failing.html").write_text("""<!doctype html><meta name="kore:page" content='{"name":"Failing page","reads":{"daily":true}}'><h1>Half a page</h1><script>drawTheRest()</script>\n""")
+# A page that ticks a task and changes a status, and the project it does it to.
+shutil.copy(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/live-page-acting.html", root / "Pages" / "Project desk.html")
+(root / "Knowledge" / "Booking flow.md").write_text("---\ntags: [project]\nstatus: Active\n---\n# Booking flow\n\nSold to gyms.\n\n- [ ] Tell Leo the yearly price\n")
 # A type with a field of every kind (PropertyRowsFlowUITests), and a note of it per test and theme with only its text filled in.
 (root / "tags").mkdir(exist_ok=True)
 fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Depth", "number"), ("until", "Until", "date"),
@@ -385,6 +416,31 @@ for theme, day in (("light", "2025-03-04"), ("dark", "2025-03-05")):
     (root / f"Tideflow log {theme}.md").write_text(f"# Tideflow log {theme}\n\n" + "".join(f"Tide {n}, nothing to report.\n\n" for n in range(1, 81)) + f"High water moved [[{home}]] by a week.\n")
     (root / "daily" / f"{day}.md").write_text(f"# {day}\n\nWalked the quay with [[{home}]] in hand.\n")
     (root / f"Sailflow letter {theme}.md").write_text(f"# Sailflow letter {theme}\n\nThe moorflow plan {theme} is ready to sign.\n")
+# A project with a relation of its own, one written in another note, a link in its text and one with no note yet (NearGraphPageFlowUITests). One per theme.
+for theme in ("light", "dark"):
+    home = f"Atlasflow {theme}"
+    (root / f"{home}.md").write_text(f'---\nowner: "[[Adaflow {theme}]]"\n---\n# {home}\n\nMaps that work offline, after the [[Guideflow {theme}]] and before the [[Unwritten {theme}]].\n')
+    (root / f"Adaflow {theme}.md").write_text(f"# Adaflow {theme}\n\nDraws the maps, from [[Cityflow {theme}]].\n")
+    (root / f"Cityflow {theme}.md").write_text(f"# Cityflow {theme}\n\nWhere the studio is.\n")
+    (root / f"Guideflow {theme}.md").write_text(f"# Guideflow {theme}\n\nHow to mark a trail.\n")
+    (root / f"Callflow {theme}.md").write_text(f'---\nproject: "[[{home}]]"\n---\n# Callflow {theme}\n\nWhat a season costs.\n')
+# Four subjects of 40 notes held together by their links, in folders that cut across three of them, with some links from one to the next (GraphMapFlowUITests). In a vault of its own: every other flow counts the notes of the shared one.
+mapped = root.parent / "map-vault"
+for subject, name in enumerate(("Harbor", "Orchard", "Bakery", "Museum")):
+    for n in range(40):
+        title = name if n == 0 else f"{name} {n}"
+        links = ([name] if n else []) + ([f"{name} {n // 2}"] if n > 1 else [])
+        if subject and 1 <= n <= 4 * subject:
+            links.append(f"{('Harbor', 'Orchard', 'Bakery')[subject - 1]} {n}")
+        folder = mapped / ("Work/Museum" if name == "Museum" else ("Work/Notes", "Home/Notes")[n % 2])
+        folder.mkdir(parents=True, exist_ok=True)
+        kind = "person" if n % 5 == 1 else "project" if n % 5 == 2 else None
+        (folder / f"{title}.md").write_text((f"---\ntags: [{kind}]\n---\n" if kind else "") + f"# {title}\n\n" + "".join(f"See [[{link}]].\n" for link in links))
+# Notes nothing leads to: one names another note, one has a link to a note not yet written.
+(mapped / "Home" / "Ferry times.md").write_text("# Ferry times\n\nAsk at the Orchard before noon.\n")
+(mapped / "Home" / "Packing.md").write_text("# Packing\n\nTwo coats, and the [[Winter list]].\n")
+(mapped / "Home" / "Umbrella.md").write_text("# Umbrella\n\nLeft on the train.\n")
+flow_env("KORE_UITEST_MAP_VAULT", mapped)
 # Vaults and folders made, switched and left (VaultCareFlowUITests): a shelf of small
 # vaults, the ones this Mac opened before (one is gone), and a folder of its own.
 shelf = root.parent / "flow-shelf"

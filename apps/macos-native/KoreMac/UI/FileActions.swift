@@ -118,28 +118,34 @@ extension FileActions {
     /// False when nothing was written: no change, or the write failed.
     @discardableResult
     static func edit(_ path: String, store: VaultStore, session: MacSession, _ change: @escaping (String) -> String) -> Bool {
+        do {
+            return try write(path, store: store, session: session, change)
+        } catch {
+            fail(error, doing: "change the note")
+            return false
+        }
+    }
+
+    /// `edit`, for a caller that says itself what went wrong.
+    @discardableResult
+    static func write(_ path: String, store: VaultStore, session: MacSession, _ change: @escaping (String) -> String) throws -> Bool {
         if let handle = session.liveEditor(of: path) {
             handle.rewrite(change)
             return true
         }
         let vault = store.vault
-        do {
-            // A day not written yet starts empty (its first action makes it).
-            let missing = !FileManager.default.fileExists(atPath: vault.url(for: path).path)
-            // Any other missing note was trashed meanwhile, and stays there.
-            guard !missing || store.daily.date(of: path) != nil else { return false }
-            let text = missing ? "" : try vault.read(path)
-            let next = change(text)
-            guard next != text else { return false }
-            _ = try vault.save(next, to: path, base: text)
-            store.noteChangedOnDisk(path)
-            // An editor of the note in another pane shows it too.
-            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-            return true
-        } catch {
-            fail(error, doing: "change the note")
-            return false
-        }
+        // A day not written yet starts empty (its first action makes it).
+        let missing = !FileManager.default.fileExists(atPath: vault.url(for: path).path)
+        // Any other missing note was trashed meanwhile, and stays there.
+        guard !missing || store.daily.date(of: path) != nil else { return false }
+        let text = missing ? "" : try vault.read(path)
+        let next = change(text)
+        guard next != text else { return false }
+        _ = try vault.save(next, to: path, base: text)
+        store.noteChangedOnDisk(path)
+        // An editor of the note in another pane shows it too.
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+        return true
     }
 
     /// A pinned note dropped on another's place: every pinned note takes its
@@ -216,7 +222,7 @@ extension FileActions {
         guard let text = try? store.vault.read(note.path) else { return }
         let title = note.displayTitle
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = RichText.pageFileName(title)
+        panel.nameFieldStringValue = SentFile.name(title, ending: "html")
         panel.allowedContentTypes = [.html]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let body = String(NoteText.splitFrontmatter(text).1), palette = MacAppearance.palette

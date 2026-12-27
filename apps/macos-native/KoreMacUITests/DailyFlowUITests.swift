@@ -43,6 +43,21 @@ class KoreFlowTestCase: XCTestCase {
         return app
     }
 
+    /// The test vault, as the app writes it.
+    var testVault: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "") }
+
+    /// Waits until the note on disk passes `check` (the app writes, the runner reads).
+    func waitForFile(_ rel: String, timeout: TimeInterval = 15, _ check: (String) -> Bool) -> String {
+        let end = Date().addingTimeInterval(timeout)
+        var text = ""
+        repeat {
+            text = (try? String(contentsOf: testVault.appendingPathComponent(rel), encoding: .utf8)) ?? ""
+            if check(text) { return text }
+            usleep(300_000)
+        } while Date() < end
+        return text
+    }
+
     /// Allows what macOS asks about the app (the microphone, which a sound
     /// card with an input asks for as a video plays). GitHub's Macs come with
     /// it allowed; elsewhere the question stays over the window and hides
@@ -223,6 +238,15 @@ class KoreFlowTestCase: XCTestCase {
         sleep(1)
         field.typeText("\r")
     }
+
+    /// The seeded Project type, from the sidebar.
+    func openProjects(_ app: XCUIApplication) {
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.type.' AND identifier CONTAINS[c] 'project'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "the sidebar lists the Project type")
+        row.click()
+    }
+
 }
 
 final class DailyFlowUITests: KoreFlowTestCase {

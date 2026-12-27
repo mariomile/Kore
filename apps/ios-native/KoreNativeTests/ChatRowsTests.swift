@@ -99,12 +99,14 @@ final class ChatRowsTests: XCTestCase {
     @MainActor func testWhatASearchFoundFollowsItsChats() async {
         let history = ChatHistory()
         history.undoTime = .zero
-        let kept = chat("Quokka map", asked("Go")), gone = chat("Quokka list", asked("Go"))
+        // A word of this run: the chats on disk outlive a test that ends early.
+        let word = UUID().uuidString
+        let kept = chat("\(word) map", asked("Go")), gone = chat("\(word) list", asked("Go"))
         history.save(kept)
         history.save(gone)
         defer { history.delete(kept.id) }
         let finder = ChatFinder()
-        finder.query = "quokka"
+        finder.query = word
         XCTAssertFalse(finder.isSettled)
         await finder.find(in: history)
         XCTAssertTrue(finder.isSettled)

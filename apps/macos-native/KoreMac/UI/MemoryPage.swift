@@ -13,7 +13,6 @@ struct MemoryPage: View {
     }
 
     @Environment(VaultStore.self) private var store
-    @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
     @State private var loadedRevision: Int?
     @State private var phase = Phase.loading

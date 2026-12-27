@@ -38,4 +38,39 @@ final class LeftCaretTests: XCTestCase {
         XCTAssertGreaterThan(read(), 800)
         XCTAssertLessThan(offsetAsked(h.view), 400, "and shown from then on, also back where it was left")
     }
+
+    /// UIKit asks once for the caret a key moved, also while the page is
+    /// styling lines off the screen: before the key, or in the key's own layout.
+    func testAKeyOnAPageStillStylingShowsTheCaret() {
+        for (step, left) in [("read", false), ("left and opened again", true)] {
+            for early in [true, false] {
+                let h = EditorHarness(raw: Self.note, selection: NSRange(location: 0, length: 0)), name = "\(step), styled \(early ? "before" : "after") the key"
+                defer { h.tearDown() }
+                if left {
+                    NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared)
+                    NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: UIApplication.shared)
+                }
+                // Styled to its end, and the ask that came with the caret answered.
+                h.fill()
+                h.view.setContentOffset(CGPoint(x: 0, y: 900), animated: false)
+                h.view.layoutIfNeeded()
+                XCTAssertGreaterThan(h.view.contentOffset.y, 800, "\(name): the page is away from the caret")
+                // Measured first: UIKit lays the page out to find the caret, and styling ends with a layout.
+                let caret = h.view.caretRect(for: h.view.selectedTextRange!.end)
+                h.view.styledAway = true
+                h.view.scrollRectToVisible(caret, animated: false)
+                XCTAssertGreaterThan(h.view.contentOffset.y, 800, "\(name): styling alone moves nothing")
+
+                XCTAssertTrue(h.coordinator.textView(h.view, shouldChangeTextIn: h.view.selectedRange, replacementText: "x"), "\(name): UIKit writes the letter")
+                // The keyboard on the screen writes a pass later than it asks.
+                h.view.setNeedsLayout()
+                h.view.layoutIfNeeded()
+                h.view.styledAway = early
+                h.view.insertText("x")
+                h.view.styledAway = true
+                EditorHarness.spin(0.3)
+                XCTAssertLessThan(h.view.contentOffset.y, 400, "\(name): the letter's line is on the page")
+            }
+        }
+    }
 }

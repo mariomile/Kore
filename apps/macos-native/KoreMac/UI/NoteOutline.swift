@@ -10,7 +10,7 @@ struct NoteOutline: View {
     let path: String
     let text: String
     let title: String?
-    @State private var headings: [Heading] = []
+    @State private var headings: [NoteHeading] = []
     @State private var open = false
     /// The section being read: the last heading above the view's top third.
     @State private var current = 0
@@ -33,26 +33,28 @@ struct NoteOutline: View {
             guard !Task.isCancelled else { return }
             let text = text, title = title
             let found = await Task.detached(priority: .userInitiated) {
-                Self.headings(text).filter { !($0.level == 1 && $0.title == title) }
+                NoteHeading.all(in: text).filter { !($0.level == 1 && $0.text == title) }
             }.value
-            if found != headings { headings = found }
+            guard !Task.isCancelled, found != headings else { return }
+            shallowest = found.lazy.map(\.level).min() ?? 1
+            headings = found
         }
         .onReceive(NotificationCenter.default.publisher(for: .koreReadingOffset)) { note in
             // By value: a bridged path is a new object each time it is posted.
             guard note.object as? String == path, let offset = note.userInfo?["offset"] as? Int else { return }
-            let now = Self.current(in: headings, reading: offset)
+            let now = NoteHeading.reading(headings, at: offset)
             if now != current { current = now }
         }
         .onChange(of: path) { open = false }
     }
 
-    private var shallowest: Int { headings.map(\.level).min() ?? 1 }
-    private func depth(_ heading: Heading) -> Int { min(heading.level - shallowest, 3) }
+    @State private var shallowest = 1
+    private func depth(_ heading: NoteHeading) -> Int { min(heading.level - shallowest, 3) }
 
     private var dashList: some View {
         VStack(alignment: .trailing, spacing: 7) {
             // As many dashes as fit the rail's height; the card lists them all.
-            ForEach(Array(headings.prefix(Self.dashesThatFit).enumerated()), id: \.element.offset) { index, heading in
+            ForEach(Array(headings.prefix(Self.dashesThatFit).enumerated()), id: \.element.location) { index, heading in
                 Capsule()
                     .fill(index == current ? MacTokens.textMuted : MacTokens.borderStrong)
                     .frame(width: 20 - CGFloat(depth(heading)) * 4, height: 2)
@@ -75,19 +77,19 @@ struct NoteOutline: View {
         ScrollViewReader { proxy in
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(headings.enumerated()), id: \.element.offset) { index, heading in
+                    ForEach(Array(headings.enumerated()), id: \.element.location) { index, heading in
                         OutlineRow(heading: heading, depth: depth(heading), current: index == current) {
-                            NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["offset": heading.offset])
+                            NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["offset": heading.location])
                             withAnimation(MacTokens.snappy) { open = false }
                         }
-                        .id(heading.offset)
+                        .id(heading.location)
                     }
                 }
                 .padding(MacTokens.space1 + 2)
             }
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
-            .onAppear { if headings.indices.contains(current) { proxy.scrollTo(headings[current].offset, anchor: .center) } }
+            .onAppear { if headings.indices.contains(current) { proxy.scrollTo(headings[current].location, anchor: .center) } }
         }
         .panelWidth(224)
         .frame(maxHeight: Self.maxHeight)
@@ -99,7 +101,7 @@ struct NoteOutline: View {
 }
 
 private struct OutlineRow: View {
-    let heading: NoteOutline.Heading
+    let heading: NoteHeading
     let depth: Int
     let current: Bool
     let action: () -> Void
@@ -107,7 +109,7 @@ private struct OutlineRow: View {
 
     var body: some View {
         Button(action: action) {
-            Text(heading.title.isEmpty ? "Untitled heading" : heading.title)
+            Text(heading.name)
                 .font(MacTokens.font(MacTokens.textXs, current ? .semibold : .regular))
                 .foregroundStyle(current ? MacTokens.text : MacTokens.textSecondary)
                 .lineLimit(1)
@@ -123,41 +125,5 @@ private struct OutlineRow: View {
         .buttonStyle(.korePlain)
         .onPointer { hovering = $0 }
         .accessibilityAddTraits(current ? .isSelected : [])
-    }
-}
-
-extension NoteOutline {
-    struct Heading: Hashable, Sendable {
-        let level: Int
-        let title: String
-        /// Where its line starts, in UTF-16 (the editor's units).
-        let offset: Int
-    }
-
-    /// The note's headings, fences skipped.
-    nonisolated static func headings(_ text: String) -> [Heading] {
-        var inFence = false
-        var out: [Heading] = []
-        var offset = 0
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            defer { offset += line.utf16.count + 1 }
-            if line.hasPrefix("```") { inFence.toggle(); continue }
-            guard !inFence, line.hasPrefix("#"), let level = MacMarkdownStyler.headingLevel(String(line)) else { continue }
-            // As a reader sees it: no `[[ ]]`, link syntax, marks or block id.
-            let words = String(line.dropFirst(level + 1)).replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
-            out.append(Heading(level: level, title: EmbedSyntax.plain(words), offset: offset))
-        }
-        return out
-    }
-
-    /// The section being read at `reading` (a character offset at the view's
-    /// top third): the last heading at or above it, the first otherwise.
-    nonisolated static func current(in headings: [Heading], reading: Int) -> Int {
-        var low = 0, high = headings.count - 1, found = 0
-        while low <= high {
-            let middle = (low + high) / 2
-            if headings[middle].offset <= reading { found = middle; low = middle + 1 } else { high = middle - 1 }
-        }
-        return found
     }
 }

@@ -17,9 +17,8 @@ final class ShellParityTests: XCTestCase {
     func testFailuresQueueAndDismiss() {
         let queue = Operations()
         queue.fail("Trashing note", "Busy")
-        queue.warn("Editing task")
+        queue.fail("Editing task")
         XCTAssertEqual(queue.items.map(\.text), ["Trashing note: Busy", "Editing task"])
-        XCTAssertEqual(queue.items.map(\.failed), [true, false])
         queue.dismiss(queue.items[0].id)
         XCTAssertEqual(queue.items.map(\.label), ["Editing task"])
     }
@@ -102,21 +101,17 @@ final class ShellParityTests: XCTestCase {
 
     func testIconPickerSearch() {
         XCTAssertEqual(TypeIconPicker.symbols(matching: "").count, TagSymbols.all.count)
-        XCTAssertTrue(TypeIconPicker.symbols(matching: "FOLD").allSatisfy { $0.name.contains("fold") })
+        let found = TypeIconPicker.symbols(matching: "FOLD").map(\.name)
+        XCTAssertTrue(found.contains("folder"), "\(found)")
+        XCTAssertTrue(found.allSatisfy { $0.contains("fold") }, "\(found)")
     }
 
     // MARK: Settings search
 
     func testSearchFindsControlsInPlace() {
         XCTAssertTrue(SettingsSection.matching("corners").contains(.appearance))
-        XCTAssertTrue(SettingsSection.matching("corners").first { $0 == .appearance }?.showsInline == true)
         XCTAssertTrue(SettingsSection.matching("youtube").contains(.links))
         XCTAssertFalse(SettingsSection.matching("youtube").contains(.ai))
-        XCTAssertEqual(EditorPrefs.choices.map(\.title), ["Small", "Medium", "Large"])
-    }
-
-    func testEverySectionShowsInPlace() {
-        XCTAssertTrue(SettingsSection.allCases.allSatisfy(\.showsInline))
     }
 
     func testDynamicLabelsAreSearchable() {

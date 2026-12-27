@@ -44,29 +44,6 @@ final class FirstReadTests: XCTestCase {
         XCTAssertEqual(ticks.last?.done, 300, "the end goes out")
         XCTAssertLessThan(ticks.count, 20, "not one tick per file")
     }
-
-    /// Before and after on a synthetic vault (`KORE_PERF_VAULT`, e.g. 5k
-    /// notes): the read alone, and the read publishing its paced progress
-    /// to the main actor. Skipped without the vault.
-    @MainActor
-    func testFirstReadTimeWithAndWithoutProgress() async throws {
-        guard let path = ProcessInfo.processInfo.environment["KORE_PERF_VAULT"] else { throw XCTSkip("set KORE_PERF_VAULT to time a first read") }
-        let vault = Vault(root: URL(fileURLWithPath: path))
-        func run(_ publish: Bool) async -> Double {
-            VaultIndex.forget(vault.root)
-            let start = ContinuousClock.now
-            let count = await Task.detached { () -> Int in
-                publish ? vault.listNotes { p in Task { @MainActor in _ = p.label } }.count : vault.listNotes().count
-            }.value
-            XCTAssertGreaterThan(count, 0)
-            let d = ContinuousClock.now - start
-            return Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15
-        }
-        var before: [Double] = [], after: [Double] = []
-        for _ in 0..<5 { before.append(await run(false)); after.append(await run(true)) }
-        func median(_ v: [Double]) -> Double { v.sorted()[v.count / 2] }
-        print("[first-read-perf] before \(Int(median(before))) ms, after \(Int(median(after))) ms (medians of 5)")
-    }
 }
 
 private final class OSAllocatedUnfairLockBox: @unchecked Sendable {

@@ -212,7 +212,6 @@ struct MemoryRun: Equatable {
     let summary: String
     let commit: String?
     let episode: String?
-    let undoes: String?
     let writes: [MemoryRunWrite]
 }
 
@@ -417,7 +416,7 @@ enum MemoryParse {
         return runRecords(text, seen: &seen).map { run in
             MemoryRun(key: run.key, at: run.at, agent: run.agent, skill: run.skill,
                       outcome: run.fields["outcome"] ?? "ok", summary: run.fields["summary"] ?? "",
-                      commit: run.fields["commit"], episode: run.fields["episode"], undoes: run.fields["undoes"],
+                      commit: run.fields["commit"], episode: run.fields["episode"],
                       writes: run.writes.map(write))
         }
     }
@@ -605,8 +604,8 @@ enum ImplicitSessions {
     }
 
     /// The sessions no episode covers, newest first.
-    static func sessions(runs texts: [String], episodes: [(path: String, text: String)], gapMin: Double? = nil) -> [ImplicitSession] {
-        let gap = ((gapMin ?? 0) > 0 ? gapMin! : Self.gapMin) * 60
+    static func sessions(runs texts: [String], episodes: [(path: String, text: String)]) -> [ImplicitSession] {
+        let gap = gapMin * 60
         let episodeData = episodes.map { MiniYAML.parse(MiniYAML.split($0.text).yaml) }.filter { $0["type"]?.string == "episode" }
         let claimed = Set(episodeData.flatMap { $0["runs"]?.strings ?? [] })
         func covered(_ agent: String, _ iso: String) -> Bool {
@@ -657,6 +656,11 @@ enum MemoryStore {
     static func config(root: URL) -> CyberBrainConfig? {
         guard let source = try? String(contentsOf: root.appendingPathComponent(CyberBrainConfig.contractPath), encoding: .utf8) else { return nil }
         return CyberBrainConfig.parse(source)
+    }
+
+    /// Whether the vault has a memory to show, read off the main thread.
+    static func isSetUp(root: URL) async -> Bool {
+        await Task.detached(priority: .utility) { config(root: root) != nil }.value
     }
 
     /// Markdown files under `dir` (vault-relative), recursively unless `shallow`.

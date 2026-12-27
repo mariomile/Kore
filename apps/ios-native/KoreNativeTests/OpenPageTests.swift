@@ -96,6 +96,8 @@ extension NoteKeyCase {
         ("- Trip", NoteKeyCase("code 2", "- Trip\n  ```\n  a:\n  ‸- b\n  ```\n", .backspace, gives: "- Trip\n  ```\n  a:‸- b\n  ```\n")),
         ("- Trip", NoteKeyCase("code 3", "- Trip\n  ~~~\n  a‸\n  ~~~\n", .enter, .type("b"), gives: "- Trip\n  ~~~\n  a\n  b‸\n  ~~~\n")),
         ("- Trip", NoteKeyCase("code 4", "- Trip\n  ~~~\n  a:\n  ‸- b\n  ~~~\n", .backspace, gives: "- Trip\n  ~~~\n  a:‸- b\n  ~~~\n")),
+        ("- Trip", NoteKeyCase("a table 1", "- Trip\n  | a |\n  |---|\n  | 1‸ |\n- Next", .enter, .backspace, .type("x"), gives: "- Trip\n  | a |\n  |---|\n  | 1x‸ |\n- Next")),
+        ("- Trip", NoteKeyCase("a table 2", "- Trip\n  | a |\n  |---|\n  | 1 |\n\n  ‸x\n- Next", .backspace, gives: "- Trip\n  | a |\n  |---|\n  | 1‸ |\n\n  x\n- Next")),
         ("- Trip", NoteKeyCase("the whole page 1", "⟦- Trip ^page-ab12cd\n  - One⟧\n\nAfter", .backspace, gives: "- ‸^page-ab12cd\n\nAfter")),
         ("- Trip", NoteKeyCase("the whole page 2", "⟦- Trip ^page-ab12cd\n  - One⟧\n\nAfter", .enter, gives: "- ^page-ab12cd\n  - ‸\n\nAfter")),
         ("- Trip", NoteKeyCase("the whole page 3", "⟦- Trip ^page-ab12cd\n  - One⟧\n\nAfter", .type("x"), gives: "- x‸ ^page-ab12cd\n\nAfter")),

@@ -64,6 +64,39 @@ final class TableCellsTests: XCTestCase {
         XCTAssertLessThan(header.firstMidY, name.minY, "over the first row with words")
     }
 
+    /// What an agent wrote far down a table taller than the screen: its mark is
+    /// on the header, and on the row itself once the page is past the header.
+    func testAMarkFollowsThePageDownATallTable() throws {
+        let rows = (1...60).map { "| bed \($0) | \(Self.words) |" }.joined(separator: "\n")
+        let text = "# Garden\n\n| Bed | What it takes |\n|---|---|\n\(rows)\n\nUnder it\n"
+        let chrome = NoteChromeModel()
+        let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0), chrome: chrome)
+        defer { h.tearDown() }
+        chrome.lineWriters = LineWriters(h.text) { _, line in
+            line.hasPrefix("| bed 40 ") ? LineWriter(agent: "Claude", atMs: 1_790_000_000_000, source: .history) : nil
+        }
+        let ink = try XCTUnwrap(h.coordinator.inkMarks)
+        func marks() -> [CGPoint] { h.view.subviews.compactMap { ($0 as? AgentInkMark)?.center } }
+        func midY(_ words: String) throws -> CGFloat {
+            try XCTUnwrap(h.view.words(of: (h.text as NSString).lineRange(for: (h.text as NSString).range(of: words)))).firstMidY
+        }
+        ink.refresh()
+        for _ in 0..<40 where marks().isEmpty { EditorHarness.spin(0.05) }
+        XCTAssertEqual(marks().count, 1, "one mark, on the header")
+        XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| Bed "), accuracy: 1)
+
+        h.view.contentOffset.y = try midY("| bed 40 ") - 300
+        h.view.layoutIfNeeded()
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(marks().count, 1, "still one, on its own row")
+        XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| bed 40 "), accuracy: 1)
+
+        h.view.contentOffset.y = 0
+        h.view.layoutIfNeeded()
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| Bed "), accuracy: 1, "back on the header")
+    }
+
     // MARK: Drawing
 
     func testATableWiderThanThePageShowsColumnsNotPipes() throws {
@@ -252,13 +285,19 @@ final class TableCellsTests: XCTestCase {
         XCTAssertLessThan(spent, 50)
     }
 
+    /// Select all in a table of 600 rows: the page asks for the tint of the
+    /// selection, which has its rows near the screen alone. Rects of a range
+    /// that isn't selected are all worked out, and nobody waits for those.
     func testSelectingALongTableIsQuick() {
         let h = EditorHarness(raw: Self.long, selection: NSRange(location: 0, length: 0))
         defer { h.tearDown() }
         let all = h.view.textRange(from: h.view.beginningOfDocument, to: h.view.endOfDocument)!
         let began = DispatchTime.now().uptimeNanoseconds
+        h.view.selectedTextRange = all
         _ = h.view.selectionRects(for: all)
-        print("long_table_select_all_ms \(Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6)")
+        let spent = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+        print("long_table_select_all_ms \(spent)")
+        XCTAssertLessThan(spent, 50)
     }
 
     /// Typing in a table of 600 rows, styling and layout: the median key is

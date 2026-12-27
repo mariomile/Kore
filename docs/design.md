@@ -91,7 +91,7 @@ One typeface, Inter Variable (`--font-sans`), with `system-ui` on iOS.
 | Section headers, shortcut hints, meta | `--text-2xs` | 12px |
 | Sidebar rows, captions, labels | `--text-xs` | 13px |
 | Buttons, menu items, default chrome | `--text-sm` | 14px |
-| Editor body | `--text-base` | 16px |
+| Editor body | `--text-base` | 16px (Kore for Mac: 18 at Medium, 16 and 20 at Small and Large) |
 | Note H2 / lead UI heading | `--text-xl` | 20px |
 | Note title, daily-note date | `--text-subject` | 28px |
 

@@ -209,12 +209,9 @@ final class BaseEngineTests: XCTestCase {
         XCTAssertEqual(view.advanced, [.expression(#"status != "rejected""#)])
     }
 
-    func testWritesPageSortsAndColumnTogglesBackAsBaseIds() throws {
+    func testWritesPageSortsBackAsBaseIds() {
         XCTAssertEqual(BaseDatabases.baseSort([ViewSort(key: ViewSort.title, ascending: true), ViewSort(key: "formula.role", ascending: false)]),
                        [BaseSort(property: "file.name", ascending: true), BaseSort(property: "formula.role", ascending: false)])
-        let table = try BaseFile.parse(Self.jobs).views[1]
-        XCTAssertEqual(BaseDatabases.columnsToggled(table, "status"), ["file.name", "formula.role", "submitted"])
-        XCTAssertEqual(BaseDatabases.columnsToggled(table, "next"), ["file.name", "formula.role", "status", "submitted", "next"])
     }
 
     func testReadsEachFieldsKindFromItsNotes() throws {
@@ -234,20 +231,14 @@ final class BaseEngineTests: XCTestCase {
         ])
         let members = BaseDatabases.members(base, vault, now: 0)
         XCTAssertEqual(members.map(\.path), ["Jobs/A.md", "Jobs/B.md", "Jobs/C.md"])
-        let fields = BaseDatabases.fieldSet(base, members: members).fields
-        XCTAssertEqual(fields.map { [$0.id, $0.label, $0.type] }, [
-            ["file.name", "Name", "text"],
-            ["note.links", "links", "multiselect"],
-            ["note.next", "Prossimo passo", "text"],
-            ["note.remote", "remote", "checkbox"],
-            ["note.status", "status", "select"],
-            ["note.submitted", "submitted", "date"],
-            ["note.tier", "tier", "number"],
-            ["formula.days", "days", "formula"],
-            ["file.mtime", "Modified", "updated"],
-            ["file.ctime", "Created", "created"],
-            ["file.folder", "Folder", "text"],
-            ["file.tags", "Tags", "multiselect"],
+        let fields = BaseDatabases.noteFields(base, members: members)
+        XCTAssertEqual(fields.map { [$0.key, $0.label, $0.type] }, [
+            ["links", "links", "multiselect"],
+            ["next", "Prossimo passo", "text"],
+            ["remote", "remote", "checkbox"],
+            ["status", "status", "select"],
+            ["submitted", "submitted", "date"],
+            ["tier", "tier", "number"],
         ])
     }
 
@@ -257,8 +248,8 @@ final class BaseEngineTests: XCTestCase {
             note("P/A.md", ["owner": .string("[[Ada Lovelace]]"), "see": .string("[[X]] and more")]),
             note("P/B.md", ["owner": .string("[[Grace Hopper]]"), "see": .string("[[Y]]")]),
         ])
-        let fields = BaseDatabases.fieldSet(base, members: BaseDatabases.members(base, vault, now: 0)).noteFields
-        XCTAssertEqual(fields.map { [$0.key ?? "", $0.type] }, [["owner", "relation"], ["see", "text"]])
+        let fields = BaseDatabases.noteFields(base, members: BaseDatabases.members(base, vault, now: 0))
+        XCTAssertEqual(fields.map { [$0.key, $0.type] }, [["owner", "relation"], ["see", "text"]])
     }
 
     // MARK: YAML blocks (the yaml package core parses .base files with)

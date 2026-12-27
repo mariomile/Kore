@@ -400,7 +400,6 @@ private struct TaskBar: View {
 private struct GroupHeader: View {
     let group: TaskGroup
     var add: () -> Void = {}
-    @State private var hovering = false
     @Environment(MacSession.self) private var session
 
     var body: some View {

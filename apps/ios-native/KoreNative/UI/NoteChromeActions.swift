@@ -10,7 +10,7 @@ struct NoteChromeSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { model.present = { sheet = $0 } }
-            .modifier(PropertyNoticeToast(model: model, covered: sheet != nil))
+            .modifier(NoticeToast(notice: Binding { model.clash ? nil : model.notice } set: { model.notice = $0 }, covered: sheet != nil))
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case let .properties(focus): PropertiesSheet(model: model, focus: focus)
@@ -195,19 +195,7 @@ extension NoteChromeModel {
         let palette = Palette.palette(UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
         return try await Task.detached(priority: .userInitiated) {
             let page = RichText.page(body, title: name, palette: palette, vault: vault, folder: folder)
-            // Earlier pages, perhaps of a locked note, go: all but the last
-            // hour's, which a share sheet may still be copying.
-            let files = FileManager.default
-            let exports = files.temporaryDirectory.appendingPathComponent("export", isDirectory: true)
-            for old in (try? files.contentsOfDirectory(at: exports, includingPropertiesForKeys: [.creationDateKey])) ?? [] {
-                let made = (try? old.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
-                if made.timeIntervalSinceNow < -3600 { try? files.removeItem(at: old) }
-            }
-            let home = exports.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            try files.createDirectory(at: home, withIntermediateDirectories: true)
-            let file = home.appendingPathComponent(RichText.pageFileName(name))
-            try Data(page.utf8).write(to: file, options: .atomic)
-            return file
+            return try SentFile.write(Data(page.utf8), named: SentFile.name(name, ending: "html"))
         }.value
     }
 }

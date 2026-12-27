@@ -32,6 +32,11 @@ targets:
       - path: WhatsNew
         type: folder
         buildPhase: resources
+      # How the chat makes a page (skills/kore-pages).
+      - path: ../../skills
+        group: Shared
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: KoreWidgets
       - target: KoreShare
@@ -93,6 +98,7 @@ targets:
           - UIApplicationShortcutItemType: app.kore.native.proto.record
             UIApplicationShortcutItemTitle: Record audio memo
             UIApplicationShortcutItemIconFile: Microphone
+        NSPhotoLibraryAddUsageDescription: Kore adds the image of a live page to your photos when you pick Save Image.
         NSPhotoLibraryUsageDescription: Kore shows your latest photos in the chat's + menu, so you can send one in a tap.
         # Open with Kore (App/KoreNativeApp.swift, openFile). Kore is offered,
         # never made the app a file opens in by itself.
@@ -175,12 +181,24 @@ targets:
             WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
+            CardItem+Reading.swift,
+            CardLook.swift,
             CardPictures.swift,
             CardPreview.swift,
             CardPreviews.swift,
             CardTable.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,
+            FollowNotes.swift,
+            Surroundings.swift,
+            RelationGroups.swift,
+            RelationEdit.swift,
+            RelationEditor.swift,
+            RelationSuggestions.swift,
+            RelationChoices.swift,
+            Nearby.swift,
+            NearMap.swift,
+            GraphColors.swift,
             VaultPins.swift,
             TypeDefinition.swift,
             TypeRenames.swift,
@@ -281,12 +299,24 @@ targets:
             WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
+            CardItem+Reading.swift,
+            CardLook.swift,
             CardPictures.swift,
             CardPreview.swift,
             CardPreviews.swift,
             CardTable.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,
+            FollowNotes.swift,
+            Surroundings.swift,
+            RelationGroups.swift,
+            RelationEdit.swift,
+            RelationEditor.swift,
+            RelationSuggestions.swift,
+            RelationChoices.swift,
+            Nearby.swift,
+            NearMap.swift,
+            GraphColors.swift,
             VaultPins.swift,
             TypeDefinition.swift,
             TypeRenames.swift,
@@ -374,7 +404,7 @@ targets:
     sources:
       - path: KoreNativeUITests
       # What the app writes while something moves, read by MotionCheck.
-      - path: KoreNative/Perf/MotionLog.swift
+      - path: KoreNative/Speed/MotionLog.swift
     dependencies:
       - target: KoreNative
     settings:

@@ -23,8 +23,7 @@ struct NoteListScreen: View {
         self.entry = entry
         parentZoom = zoom
         if let entry {
-            _home = State(initialValue: entry.home)
-            _segment = State(initialValue: entry.segment)
+            _home = State(initialValue: false)
             _folder = State(initialValue: entry.folder)
             _typeKey = State(initialValue: entry.typeKey)
             _tags = State(initialValue: entry.tags)
@@ -92,14 +91,14 @@ struct NoteListScreen: View {
     /// Folders open in the tree.
     @State private var expanded: Set<String> = []
     @State private var expandedTags: Set<String> = []
-    /// Folders whose subfolders' notes stay off their page, one per line
-    /// (the default lists them, as Kore's folder page does).
     /// Folders whose page also lists their subfolders' notes (Kore's
     /// `folderPagesWithSubfolders`). The old opt-out key is ignored.
-    @AppStorage("kore.folder.withSubfolders") private var withSubfolders = ""
+    @AppStorage(SubfolderPages.key) private var withSubfolders = ""
     @State private var typeSearching = false
     @State private var typeQuery = ""
     @FocusState private var typeSearchFocused: Bool
+    /// The last answer to the search field; nil until the first one.
+    @State private var found: FoundNotes?
     /// Notes close in meaning to the query that the words alone missed.
     @State private var related: [NoteSummary] = []
     @FocusState private var searchFocused: Bool
@@ -166,8 +165,6 @@ struct NoteListScreen: View {
     }
 
     struct Place: Hashable {
-        var home = false
-        var segment = Segment.notes
         var folder: String?
         var typeKey: String?
         var tags: [String] = []
@@ -297,9 +294,19 @@ struct NoteListScreen: View {
         .navigationTitle(pageTitle)
         .modifier(NotesDestinations(active: isRoot, path: $path, zoom: zoom))
         .quickLookPreview($preview)
-        .onChange(of: SearchKey(query: query, chips: chipFilters)) { _, key in store.search(searchText(key.query), chips: key.chips) }
-        // Until the first read ends a search finds what is read so far.
-        .onChange(of: store.loaded) { store.search(searchText(query), chips: chipFilters) }
+        // A new keystroke stops the query in flight inside SQLite, so queries
+        // never queue up. Asked again once the first read ends: until then it
+        // finds what is read so far.
+        .task(id: Asked(words: searched, chips: chipFilters, isReading: !store.loaded)) {
+            store.cancelSearch()
+            let words = searched
+            guard !words.isEmpty else { found = nil; return }
+            Perf.shared.begin("search")
+            await store.lookup(words, chips: chipFilters) { notes in
+                found = FoundNotes(words: words, notes: notes)
+                Perf.shared.end("search")
+            }
+        }
         .onAppear {
             guard !placed else { return }
             placed = true
@@ -451,8 +458,8 @@ struct NoteListScreen: View {
         path.append(place)
     }
 
-    private func go(segment toSegment: Segment = .notes, folder toFolder: String? = nil, type toType: String? = nil) {
-        go(Place(segment: toSegment, folder: toFolder, typeKey: toType))
+    private func go(folder toFolder: String? = nil, type toType: String? = nil) {
+        go(Place(folder: toFolder, typeKey: toType))
     }
 
     private func go(_ route: FileRoute) {
@@ -498,7 +505,7 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space1)
         .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
+        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, memory: { go(FileRoute.memory) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
             .equatable()
     }
 
@@ -506,6 +513,7 @@ struct NoteListScreen: View {
         switch pin.kind {
         case .folder: go(folder: pin.target)
         case .type: go(type: pin.target)
+        case .page: go(FileRoute.page(pin.target))
         }
     }
 
@@ -566,6 +574,7 @@ struct NoteListScreen: View {
             if let pending = ParsedSearchQuery.pendingTag(in: query) {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
             }
+            LivePageRows(pages: foundPages) { go(FileRoute.page($0)) }
             items(notes, files)
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
@@ -651,8 +660,8 @@ struct NoteListScreen: View {
         // Tauri's folder page (mobile/screens/folder.tsx): back, the path
         // and its count, list or grid, •••. No search, sort or filter row;
         // the subfolders lead, A to Z, then the folder's own notes.
-        topBar(back: true, title: folderTitle(current, count: notes.count)) {
-            pinMenu(VaultPin(kind: .folder, target: current), extra: true)
+        topBar(title: folderTitle(current, count: notes.count)) {
+            pinMenu(VaultPin(kind: .folder, target: current))
         }
         .padding(.bottom, Tokens.space3)
         HStack {
@@ -694,7 +703,7 @@ struct NoteListScreen: View {
                 .padding(.top, typeSearching ? Tokens.space2 : 0)
             TypeCollection(type: type, zoom: zoomID, query: typeQuery, open: openRow, openFolder: { go(folder: $0) })
         } else {
-            topBar(back: true) { EmptyView() }
+            topBar { EmptyView() }
             EmptyState(title: "No such type", icon: "Sym-widget", message: "Its definition note is gone.")
                 .padding(.top, 80)
         }
@@ -796,16 +805,14 @@ struct NoteListScreen: View {
     }
 
     /// The page's ••• menu: pin or unpin, and the folder's own actions.
-    private func pinMenu(_ pin: VaultPin, extra: Bool) -> some View {
+    private func pinMenu(_ pin: VaultPin) -> some View {
         let pinned = store.pins.contains { $0.id == pin.id }
         return Menu {
             PinMenuButton(pinned: pinned) {
                 Haptics.impact(.light)
                 store.togglePin(pin)
             }
-            if extra {
-                Button { folderActions = true } label: { MenuLabel("Folder actions…", icon: "Folder") }
-            }
+            Button { folderActions = true } label: { MenuLabel("Folder actions…", icon: "Folder") }
         } label: {
             glassLabel("MoreHorizontal")
         }
@@ -824,11 +831,9 @@ struct NoteListScreen: View {
     }
 
     /// Glass back on the left, the title, the page's round buttons on the right.
-    private func topBar<Trailing: View>(back showsBack: Bool, title: (some View)? = Optional<EmptyView>.none, @ViewBuilder trailing: () -> Trailing) -> some View {
+    private func topBar<Trailing: View>(title: (some View)? = Optional<EmptyView>.none, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: Tokens.space3) {
-            if showsBack {
-                KoreIconButton(icon: "ChevronLeft", label: "Back") { back() }
-            }
+            KoreIconButton(icon: "ChevronLeft", label: "Back") { back() }
             if let title { title }
             Spacer(minLength: 0)
             trailing()
@@ -867,11 +872,7 @@ struct NoteListScreen: View {
         Task {
             do {
                 try await store.moveFolder(current, to: destination)
-                // The folder keeps its subfolders setting under its new name.
-                let included = includeSubfolders.wrappedValue
-                includeSubfolders.wrappedValue = true
                 withAnimation(.koreSnappy) { folder = destination }
-                includeSubfolders.wrappedValue = included
             } catch {
                 Operations.shared.fail("Moving folder", error.localizedDescription)
             }
@@ -896,17 +897,16 @@ struct NoteListScreen: View {
         }
     }
 
-    /// Whether the folder page also lists the notes of its subfolders. Off
-    /// unless turned on for that folder: a folder shows its subfolders as
-    /// cards and its own notes, and a subfolder's notes appear once it is
-    /// opened. Remembered per folder.
+    /// Whether the folder page also lists the notes of its subfolders. Off,
+    /// a folder shows its subfolders as cards and its own notes, and a
+    /// subfolder's notes appear once it is opened.
     private var includeSubfolders: Binding<Bool> {
         Binding(
-            get: { withSubfolders.split(separator: "\n").contains { String($0) == folder } },
+            get: { folder.map { SubfolderPages.folders(in: withSubfolders).contains($0) } ?? false },
             set: { include in
-                var included = Set(withSubfolders.split(separator: "\n").map(String.init))
+                var included = SubfolderPages.folders(in: withSubfolders)
                 if let folder { if include { included.insert(folder) } else { included.remove(folder) } }
-                withSubfolders = included.sorted().joined(separator: "\n")
+                withSubfolders = SubfolderPages.stored(included)
             }
         )
     }
@@ -971,7 +971,7 @@ struct NoteListScreen: View {
         case .title: sort.ascending ? .title : .titleDescending
         case .opened: nil
         }
-        let merges = searching ? nil : order
+        let merges = answer == nil ? order : nil
         return cardsOnce(CardsKey(notes: notes, files: files, order: merges)) {
             guard let merges else { return notes.map(CardItem.note) + files.map(CardItem.file) }
             return CardItem.merged(notes, files, by: merges, pinnedOnTop: true)
@@ -987,9 +987,9 @@ struct NoteListScreen: View {
     /// run under a search or any other sort.
     private func rows(_ items: [CardItem], notes: [NoteSummary]) -> some View {
         // Two notes with one name read the same: their folder tells them apart.
-        let hints = hintsOnce(notes) { NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) }) }, words = SearchHelp.words(query)
+        let hints = hintsOnce(notes) { NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) }) }, words = SearchHelp.words(answer?.words ?? "")
         return LazyVStack(alignment: .leading, spacing: 0) {
-            if searching || sort.field != .updated {
+            if answer != nil || sort.field != .updated {
                 ForEach(items) { row($0, hints: hints, words: words) }
             } else {
                 let groups = groupsOnce(GroupsKey(items: items, day: Calendar.current.startOfDay(for: .now))) {
@@ -1023,16 +1023,27 @@ struct NoteListScreen: View {
         }
     }
 
-    /// A board or a base has its own screen; the rest opens in Quick Look.
+    /// A board, a base or a live page has its own screen; the rest opens in Quick Look.
     private func open(_ file: VaultFile) {
-        if file.kind == .canvas || file.kind == .base { go(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
+        if file.kind == .canvas || file.kind == .base {
+            go(FileRoute.of(file.path))
+        } else if let page = FileRoute.page(at: file.path, in: store) {
+            go(page)
+        } else {
+            preview = store.vault.url(for: file.path)
+        }
     }
 
-    /// Close in meaning and not already among the matches, whichever of the
-    /// two searches answered first.
+    /// The live pages named by the words searched in the whole vault.
+    private var foundPages: [LivePageEntry] {
+        folder == nil && filterCount == 0 && searching ? store.pages.named(searchText(query)) : []
+    }
+
+    /// Close in meaning and not already among the matches; they join the
+    /// matches, never the rows still waiting for them.
     private var relatedShown: [NoteSummary] {
-        guard !related.isEmpty else { return [] }
-        let found = Set((store.searchResults ?? []).map(\.path))
+        guard !related.isEmpty, let answer else { return [] }
+        let found = Set(answer.notes.map(\.path))
         return Array(related.filter { !found.contains($0.path) }.prefix(6))
     }
 
@@ -1095,7 +1106,12 @@ struct NoteListScreen: View {
 
     // MARK: Data
 
-    private var searching: Bool { !searchText(query).trimmingCharacters(in: .whitespaces).isEmpty }
+    /// The words the index is asked for.
+    private var searched: String { searchText(query).trimmingCharacters(in: .whitespaces) }
+    private var searching: Bool { !searched.isEmpty }
+    /// The answer the list shows; nil while it lists everything: no search,
+    /// or the first letter still waiting for its answer.
+    private var answer: FoundNotes? { searching ? found : nil }
 
     /// A folder page lists its files with its notes; All notes, only notes.
     private var defaultShow: Show { folder == nil ? .notes : .both }
@@ -1155,7 +1171,7 @@ struct NoteListScreen: View {
 
     /// What `listed` reads.
     private struct ShownKey: Equatable {
-        let notes: Int, found: [NoteSummary]?, searching: Bool
+        let notes: Int, answer: FoundNotes?
         let folder: String?, below: Bool, show: Show, ofType: String?
         let types: [String: [String]]?, known: [NoteType]?
         let tagged, withProperty, linked, linkedFrom: Set<String>?
@@ -1164,7 +1180,7 @@ struct NoteListScreen: View {
 
     private var shown: [NoteSummary] {
         let key = ShownKey(
-            notes: store.notesVersion, found: searching ? store.searchResults : nil, searching: searching,
+            notes: store.notesVersion, answer: answer,
             folder: folder, below: includeSubfolders.wrappedValue, show: show ?? defaultShow, ofType: ofType,
             types: ofType == nil ? nil : store.noteTags, known: ofType == nil ? nil : store.types,
             tagged: tagged, withProperty: withProperty, linked: linked, linkedFrom: linkedFrom,
@@ -1174,11 +1190,11 @@ struct NoteListScreen: View {
 
     private var listed: [NoteSummary] {
         guard !(show ?? defaultShow).onlyFiles else { return [] }
-        var notes = searching ? (store.searchResults ?? []) : folder == nil ? store.notes : Array(store.filed)
+        var notes = answer?.notes ?? (folder == nil ? store.notes : Array(store.filed))
         // A folder page lists its own notes, and its subfolders' only when
         // its settings say so; search looks through the folder and below.
         if let folder {
-            let below = searching || (!folder.isEmpty && includeSubfolders.wrappedValue)
+            let below = answer != nil || (!folder.isEmpty && includeSubfolders.wrappedValue)
             notes = notes.filter { below ? folder.isEmpty || $0.folder == folder || $0.folder.hasPrefix(folder + "/") : $0.folder == folder }
         }
         if let ofType { notes = ofType.isEmpty ? notes.filter { store.types(of: $0.path).isEmpty } : store.notes(notes, ofType: ofType) }
@@ -1188,7 +1204,7 @@ struct NoteListScreen: View {
         if let linkedFrom { notes = notes.filter { linkedFrom.contains($0.path) } }
         if let updated { notes = notes.filter { updated.contains($0.modified) } }
         // Search keeps the index's ranking; the list follows the sort, pinned notes on top.
-        if !searching {
+        if answer == nil {
             switch sort.field {
             case .updated:
                 // The notes come newest first; a folder's days follow its notes.
@@ -1213,7 +1229,8 @@ struct NoteListScreen: View {
     /// Files for the Show filter, or the folder page's own files.
     private var filesShown: [VaultFile] {
         guard !home || folder != nil, typeKey == nil, !filtersNotes, (show ?? defaultShow).withFiles else { return [] }
-        let typed = query.trimmingCharacters(in: .whitespaces)
+        // The files narrow with the notes, as each answer lands.
+        let typed = searching ? answer?.words ?? "" : query.trimmingCharacters(in: .whitespaces)
         let key = FilesKey(files: files, folder: folder, show: show ?? defaultShow, typed: typed, updated: updated, sort: sort,
                            opens: sort.field == .opened ? store.opens : nil)
         return filesOnce(key) { listedFiles(typed) }
@@ -1264,12 +1281,12 @@ struct NoteListScreen: View {
         let typed = query.trimmingCharacters(in: .whitespaces)
         // While a first read runs, a miss only means "not read yet" (Tauri #975).
         let reading = store.firstReadShown
-        guard store.loaded || (reading != nil && !typed.isEmpty), typeKey == nil, !(home && folder == nil && !searching), segment == .notes || folder != nil else { return nil }
+        guard store.loaded || (reading != nil && answer != nil), typeKey == nil, !(home && folder == nil && !searching), segment == .notes || folder != nil else { return nil }
         if let folder, store.type(homedIn: folder) != nil { return nil }
         guard notes.isEmpty, files.isEmpty else { return nil }
-        if !typed.isEmpty {
+        if answer != nil {
             // No word matches, but notes close in meaning: those show instead.
-            guard store.searchResults != nil, relatedShown.isEmpty else { return nil }
+            guard relatedShown.isEmpty, foundPages.isEmpty else { return nil }
             return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))
@@ -1289,6 +1306,7 @@ struct NoteListScreen: View {
 }
 
 private struct SearchKey: Equatable { let query: String; let chips: SearchFilters }
+private struct Asked: Equatable { let words: String; let chips: SearchFilters; let isReading: Bool }
 private struct FileReload: Equatable { let revision: Int; let wanted: Bool }
 
 /// Kore's list/cards switch (mobile/layout-toggle.tsx): an icon-only

@@ -87,7 +87,6 @@ struct NewTabPicker: View {
 
 struct StripButton: View {
     let icon: String
-    var mirrored = false
     var size: CGFloat = 16
     /// The history arrows rest in the muted ink (Tauri's text-text-muted).
     var muted = false
@@ -101,7 +100,6 @@ struct StripButton: View {
     var body: some View {
         Button(action: action) {
             KoreIcon(name: icon, size: size)
-                .scaleEffect(x: mirrored ? -1 : 1)
                 .foregroundStyle(!enabled ? MacTokens.textMuted.opacity(0.5) : active ? MacTokens.accent : hovering ? MacTokens.text : muted ? MacTokens.textMuted : MacTokens.textSecondary)
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(active ? MacTokens.surfaceActive : hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))

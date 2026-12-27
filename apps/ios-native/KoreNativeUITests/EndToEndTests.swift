@@ -185,9 +185,14 @@ final class EndToEndTests: XCTestCase {
         if !button("Save to", in: safari).waitForExistence(timeout: 20), kore.exists { icon.tap() }
         XCTAssertTrue(button("Save to", in: safari).waitForExistence(timeout: 20), "Kore's share sheet")
         try choose()
+        // A pick slides the sheet back from its list: the picture waits for the sheet at rest.
+        let save = button("Save to", in: safari), title = safari.staticTexts["Save to Kore"].firstMatch
+        func atRest() -> Bool { title.exists && title.isHittable && save.exists && save.isHittable && !safari.searchFields.firstMatch.exists }
+        let end = Date.now.addingTimeInterval(12)
+        while !atRest(), Date.now < end { p(0.25) }
+        p(1)
         shot("share-\(tag)")
-        let save = button("Save to", in: safari)
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertTrue(atRest(), "the sheet is back from its list")
         save.tap()
         // Its button says so before the sheet goes: gone is the whole sheet.
         wait("the sheet closes") { !safari.staticTexts["Save to Kore"].exists && !save.exists }
@@ -198,8 +203,9 @@ final class EndToEndTests: XCTestCase {
         // The sheet keeps the last note picked: it may be chosen already.
         if button("Save to \(title)", in: safari).exists { return }
         button("A note", in: safari).tap()
-        let search = safari.searchFields.firstMatch.exists ? safari.searchFields.firstMatch : safari.textFields["Search notes"].firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 6), "the sheet's note list")
+        // Asked again until it is there: the list slides in, and a slow Mac shows its field late.
+        let search = safari.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 12), "the sheet's note list")
         search.tap()
         search.typeText(title)
         let row = button(title, in: safari)
@@ -562,12 +568,16 @@ final class EndToEndTests: XCTestCase {
         more("Zoom")
         p(1.5)
         shot("block-zoomed")
+        // The text view holds the whole note, zoomed or not: the path above it tells.
+        let path = app.buttons["Back to Nested list"].firstMatch
+        XCTAssertTrue(path.exists, "zoomed on the block")
         let words = { self.shown(self.app.textViews)?.value as? String ?? "" }
         XCTAssertTrue(words().contains("Child after a gap"), "the child after a blank line is in its parent: \(words())")
         pt(2, 420).press(forDuration: 0.02, thenDragTo: pt(330, 420), withVelocity: .fast, thenHoldForDuration: 0)
         p(1.5)
         shot("block-zoom-back")
-        XCTAssertTrue(words().contains("Last point"), "the swipe back shows the whole note: \(words())")
+        XCTAssertFalse(path.exists, "the swipe back leaves the block")
+        XCTAssertTrue(words().contains("Last point"), "and shows the whole note: \(words())")
         pt(2, 420).press(forDuration: 0.02, thenDragTo: pt(330, 420), withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(app.textFields["Search anything…"].firstMatch.waitForExistence(timeout: 5), "the next one closes it")
     }

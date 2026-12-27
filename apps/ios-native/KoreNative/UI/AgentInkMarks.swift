@@ -22,7 +22,15 @@ final class AgentInkMarks {
     private var marks: [AgentInkMark] = []
     /// The text near the screen when the marks were last placed.
     private var near: NSRange?
+    /// Where the tables, callouts and code that wear a mark begin, and how many
+    /// of those are past the top of the screen.
+    private var corners: [CGFloat] = []
+    private var cornersAbove = 0
+    /// How far TextKit had the lines on screen from their own heights then.
+    private var drift: CGFloat = 0
     private var shade: AgentInkShade?
+    /// What the open mark leaves lit, in the page's own heights.
+    private var lit: [ClosedRange<CGFloat>] = []
     private var pending: DispatchWorkItem?
     private var observer: NSObjectProtocol?
 
@@ -100,9 +108,11 @@ final class AgentInkMarks {
 
     // MARK: The marks
 
-    /// A frame of scrolling: other lines may be near the screen now.
+    /// A frame of scrolling: other lines may be near the screen now, or TextKit
+    /// moved the ones on it.
     private func follow() {
-        guard !blocks.isEmpty, let view, view.textOnScreen(around: MarkdownStyler.slice) != near else { return }
+        guard !blocks.isEmpty, let view, view.textOnScreen(around: MarkdownStyler.slice) != near
+            || above(corners, in: view) != cornersAbove || abs(view.drift - drift) > 0.5 else { return }
         lay()
     }
 
@@ -112,19 +122,45 @@ final class AgentInkMarks {
         lay()
     }
 
+    /// How many of `corners` are past the top of the screen.
+    private func above(_ corners: [CGFloat], in view: NoteTextView) -> Int {
+        let top = view.contentOffset.y + view.adjustedContentInset.top
+        return corners.count { $0 < top }
+    }
+
+    /// `near` and the rest of the table, callout or code it ends in: what an
+    /// agent wrote further down that piece has its mark up here, on its top.
+    private func withTail(of near: NSRange, in text: NSString) -> NSRange {
+        let foot = NSMaxRange(near)
+        guard foot < text.length, blocks.contains(where: { $0.range.location >= foot }),
+              let piece = styler.piece(at: text.lineRange(for: NSRange(location: foot, length: 0)), in: text)?.range,
+              NSIntersectionRange(piece, near).length > 0 else { return near }
+        return NSUnionRange(near, piece)
+    }
+
     /// Puts each mark near the screen at its line, one to a line: the newest
-    /// block's where two share a table or a card.
+    /// block's where two share a table or a card. A table's stands at its corner
+    /// until that scrolls off the top, then at the line the agent wrote.
     private func lay() {
         guard let view, !blocks.isEmpty || !marks.isEmpty else { return }
         let text = view.textStorage.string as NSString
         near = view.textOnScreen(around: MarkdownStyler.slice)
         let unseen = blocks.isEmpty ? [] : styler.unseen(text)
+        corners = []
         var worn: [Int: (block: AgentBlock, boxed: Bool)] = [:]
-        for block in blocks where near.map({ NSIntersectionRange(block.range, $0).length > 0 }) ?? true {
+        let reach = near.map { withTail(of: $0, in: text) }
+        for block in blocks where reach.map({ NSIntersectionRange(block.range, $0).length > 0 }) ?? true {
             guard let first = block.lines.lazy.compactMap({ self.styler.markedLine(for: text.lineRange(for: $0.range), in: text, unseen: unseen) }).first else { continue }
-            if let other = worn[first.line.location], other.block.atMs > block.atMs { continue }
-            worn[first.line.location] = (block, first.boxed)
+            var line = first.line
+            if let corner = first.corner, let y = view.words(of: corner)?.firstMidY {
+                corners.append(y)
+                if above([y], in: view) == 0 { line = corner }
+            }
+            if let other = worn[line.location], other.block.atMs > block.atMs { continue }
+            worn[line.location] = (block, first.corner != nil)
         }
+        cornersAbove = above(corners, in: view)
+        drift = view.drift
         let placed = worn.keys.sorted().compactMap { start -> (block: AgentBlock, at: CGPoint)? in
             guard let (block, boxed) = worn[start], let words = view.words(of: text.lineRange(for: NSRange(location: start, length: 0))) else { return nil }
             // In the page's margin where the words fill the line, and always
@@ -166,6 +202,7 @@ final class AgentInkMarks {
     }
 
     private func bar(for block: AgentBlock) {
+        var highest = CGFloat.infinity
         chrome.openInk = OpenInk(block: block, keep: { [weak self] in
             Haptics.selection()
             self?.close()
@@ -181,7 +218,21 @@ final class AgentInkMarks {
                 _ = await NoteWrites.shared.settled(vault.url(for: path))
                 AgentInk.shared.undo(runs, in: vault).announce()
             }
+        }, barTopMoved: { [weak self] top in
+            // The bar never covers what it is about. Only a bar that rises can:
+            // one on its way down leaves the page where the reader has it.
+            guard top < highest else { return }
+            highest = top
+            self?.clear(block, of: top)
         })
+    }
+
+    /// Scrolls the lines around the open mark over the bar, whose top is at
+    /// `top` on screen; the mark alone where they are further down its table.
+    private func clear(_ block: AgentBlock, of top: CGFloat) {
+        guard let view, let mark = marks.first(where: { $0.block == block }) else { return }
+        let band = lit.first { $0.contains(mark.center.y) } ?? mark.frame.minY...mark.frame.maxY
+        view.raise(band, above: top - Tokens.space2)
     }
 
     /// The page steps back around what the open mark is about: all that its
@@ -190,11 +241,13 @@ final class AgentInkMarks {
         guard let view, let open = chrome.openInk?.block else {
             shade?.leave()
             shade = nil
+            lit = []
+            view?.giveRaisedRoomBack()
             view?.laidOver = marks
             return
         }
         let text = view.textStorage.string as NSString, unseen = styler.unseen(text)
-        let bands = blocks.lit(with: open).compactMap { stretch -> ClosedRange<CGFloat>? in
+        lit = blocks.lit(with: open).compactMap { stretch -> ClosedRange<CGFloat>? in
             if let near, NSIntersectionRange(NSUnionRange(stretch.first, stretch.last), near).length == 0 { return nil }
             let ends = [stretch.first, stretch.last].filter { !unseen.holds($0.location) }
                 .compactMap { view.words(of: text.lineRange(for: $0))?.box }
@@ -203,7 +256,7 @@ final class AgentInkMarks {
         }
         let shade = self.shade ?? AgentInkShade(over: view) { [weak self] in self?.close() }
         self.shade = shade
-        shade.lay(bands, colour: view.backgroundColor ?? Tokens.surfaceApp)
+        shade.lay(lit, colour: view.backgroundColor ?? Tokens.surfaceApp)
         view.laidOver = marks + [shade]
         // The page and the other marks under it, the open one over it.
         view.bringSubviewToFront(shade)

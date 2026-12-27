@@ -408,7 +408,6 @@ struct NoteHeader: View {
             KoreIcon(name: icon, size: 16)
                 .foregroundStyle(MacTokens.textMuted)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(appearance.cover != nil ? MacTokens.surface.opacity(0.9) : .clear))
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
@@ -566,8 +565,8 @@ struct NoteTitleField: View {
     var body: some View {
         TextField("Untitled", text: $draft, axis: .vertical)
             .textFieldStyle(.plain)
-            .font(MacTokens.font(MacTokens.textSubject, .semibold))
-            .kerning(-0.02 * MacTokens.textSubject)
+            .font(MacTokens.title)
+            .kerning(-0.02 * MacTokens.titleSize)
             .foregroundStyle(MacTokens.text)
             .lineLimit(1...4)
             .focused($focused)

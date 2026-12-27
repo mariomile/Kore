@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let services = KoreServices()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        sizeWindowIfAsked()
         _ = Updates.shared
         NSApp.servicesProvider = services
         NSUpdateDynamicServices()
@@ -80,8 +81,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CloseKey.install()
         FrameMeter.shared.install()
         MainThreadWatch.shared.install()
+        MotionProbe.start()
         SystemReports.shared.start()
         KoreLinks.claimOnce()
+        Task.detached(priority: .utility) { SentFile.clear() }
+    }
+
+    private var sizing: NSObjectProtocol?
+
+    /// `-KoreWindowSize 760x520` (the layout flow): the main window at that
+    /// size, once, whatever size it was left at. Never on in normal use.
+    private func sizeWindowIfAsked() {
+        let sides = (UserDefaults.standard.string(forKey: "KoreWindowSize") ?? "").split(separator: "x").compactMap { Double($0) }
+        guard sides.count == 2 else { return }
+        let size = CGSize(width: sides[0], height: sides[1])
+        sizing = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let sizing = self.sizing, let window = note.object as? NSWindow,
+                      window.identifier?.rawValue.hasPrefix("main") == true, let screen = window.screen?.visibleFrame else { return }
+                NotificationCenter.default.removeObserver(sizing)
+                self.sizing = nil
+                window.setFrame(CGRect(x: screen.minX, y: screen.maxY - size.height, width: size.width, height: size.height), display: true)
+            }
+        }
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity,
@@ -94,6 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PropertyDraft.open?.write()
         EditorSession.saveAll()
         SpeedRecorder.shared.flush()
+        MacSession.current?.flushTabs()
+        SentFile.clear()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -185,7 +209,6 @@ enum MacReminders {
             d.removeObject(forKey: "kore.mac.taskReminders")
         }
         TaskReminders.install()
-        TaskReminders.dailySummary = true
     }
 }
 

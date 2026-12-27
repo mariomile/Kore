@@ -44,6 +44,7 @@ class KoreBlockFlowTestCase: KoreFlowTestCase {
         return grip
     }
 
+    /// The note's editor, once it holds `words`.
     func editor(_ app: XCUIApplication, holding words: String) -> XCUIElement {
         let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", words)).firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "the note with \(words) opens")

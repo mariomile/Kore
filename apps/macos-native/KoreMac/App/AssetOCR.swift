@@ -59,22 +59,22 @@ enum AssetOCR {
     }
 
     /// Every eligible asset of the vault, or just `only`; off the main thread.
-    static func run(root: URL, only: [String]? = nil, now: Date = Date()) async -> Outcome {
-        await Task.detached(priority: .utility) { describe(root: root, only: only, now: now) }.value
+    static func run(root: URL, only: [String]? = nil) async -> Outcome {
+        await Task.detached(priority: .utility) { describe(root: root, only: only) }.value
     }
 
-    private static func describe(root: URL, only: [String]?, now: Date) -> Outcome {
+    private static func describe(root: URL, only: [String]?) -> Outcome {
         let assets = (only ?? listAssets(root)).filter(isEligible)
         guard !assets.isEmpty else { return Outcome() }
         let verdicts = classify(assets, notes: noteTexts(root))
         var outcome = Outcome()
         for asset in assets {
-            if describeOne(asset, root: root, verdict: verdicts[asset] ?? .unreferenced, now: now) { outcome.described += 1 } else { outcome.skipped += 1 }
+            if describeOne(asset, root: root, verdict: verdicts[asset] ?? .unreferenced) { outcome.described += 1 } else { outcome.skipped += 1 }
         }
         return outcome
     }
 
-    private static func describeOne(_ asset: String, root: URL, verdict: Verdict, now: Date) -> Bool {
+    private static func describeOne(_ asset: String, root: URL, verdict: Verdict) -> Bool {
         guard verdict == .send else { return false }
         let url = root.appendingPathComponent(asset)
         let target = root.appendingPathComponent(asset + suffix)
@@ -85,7 +85,7 @@ enum AssetOCR {
         if let existing, managedHash(existing) == hash { return false } // up to date
         let body = text(of: data, ext: url.pathExtension.lowercased()).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return false }
-        let file = description(source: asset, hash: hash, size: data.count, body: body, at: now)
+        let file = description(source: asset, hash: hash, size: data.count, body: body, at: Date())
         guard (try? file.write(to: target, atomically: true, encoding: .utf8)) != nil else { return false }
         Vault.wrote(target)
         return true

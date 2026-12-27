@@ -650,7 +650,7 @@ struct Bench {
 
     /// A note 150 posts link to: its open, its backlinks folded then opened,
     /// the scroll over them and the keys above them. `profiled` also prints
-    /// where opening them, the scroll, the keys and the rest after them spend their time.
+    /// where the scroll, the keys and the rest after them spend their time.
     private mutating func hub(profiled: Bool = false) async {
         let hub = "Media/X posts.md"
         guard FileManager.default.fileExists(atPath: store.vault.url(for: hub).path) else { return }
@@ -694,7 +694,10 @@ struct Bench {
             record("backlinksExpandLayout", (t2 - t1) * 1000)
             record("backlinksExpandDraw", (t3 - t2) * 1000)
             record("backlinksExpandBodies", Double(IncomingBacklinks.bodies - bodies))
-            record("backlinksExpandSettle", await longestBlock(for: 1))
+            // The rest of the rows, which come in a batch at a time.
+            let rest = await turns(for: 2)
+            record("backlinksExpandSettle", rest.longest)
+            record("backlinksExpandRest", rest.total)
         }
         await finish(expanded, "backlinks expand")
         if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {
@@ -775,21 +778,39 @@ struct Bench {
         CATransaction.flush()
     }
 
-    /// The longest run-loop turn of the main thread in the next `seconds`:
-    /// work between waking and sleeping again, the twin of a long task.
+    /// The main thread's turns in the next `seconds`, in ms: the longest, the
+    /// twin of a long task, and all of them together. A turn ends where the run
+    /// loop looks for events again, also when more work is waiting: a list that
+    /// comes in without a pause is many turns, and a key gets in between two.
     /// `action` runs in them, in a turn of its own.
-    private func longestBlock(for seconds: Double, during action: (@MainActor () -> Void)? = nil) async -> Double {
-        final class Turns { var start = 0.0; var worst = 0.0 }
+    private func turns(for seconds: Double, during action: (@MainActor () -> Void)? = nil) async -> (longest: Double, total: Double) {
+        final class Turns {
+            var start: Double? = CACurrentMediaTime()
+            var longest = 0.0, total = 0.0
+
+            func end() {
+                guard let start else { return }
+                let took = CACurrentMediaTime() - start
+                (self.start, longest, total) = (nil, max(longest, took), total + took)
+            }
+        }
         let turns = Turns()
-        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { _, activity in
-            let now = CACurrentMediaTime()
-            if activity == .afterWaiting { turns.start = now } else if turns.start > 0 { turns.worst = max(turns.worst, now - turns.start) }
+        let edges: CFRunLoopActivity = [.beforeTimers, .beforeWaiting, .afterWaiting]
+        // Last of the observers: Core Animation commits in one of them.
+        let observer = CFRunLoopObserverCreateWithHandler(nil, edges.rawValue, true, CFIndex.max) { _, activity in
+            turns.end()
+            if activity != .beforeWaiting { turns.start = CACurrentMediaTime() }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
         if let action { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { MainActor.assumeIsolated(action) } }
         try? await Task.sleep(for: .seconds(seconds))
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
-        return turns.worst * 1000
+        turns.end()
+        return (turns.longest * 1000, turns.total * 1000)
+    }
+
+    private func longestBlock(for seconds: Double, during action: (@MainActor () -> Void)? = nil) async -> Double {
+        await turns(for: seconds, during: action).longest
     }
 
     private func settle() async { try? await Task.sleep(for: .milliseconds(1500)) }

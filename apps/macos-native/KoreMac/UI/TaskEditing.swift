@@ -113,10 +113,7 @@ struct TaskMenu: View {
 
     var body: some View {
         let tasks = desk.scope(of: task)
-        if tasks.count == 1 {
-            Button("Details and hand over") { desk.open(task.id) }
-            Button("Edit…", action: edit)
-        }
+        if tasks.count == 1 { Button("Edit…", action: edit) }
         Menu("Due") {
             Button("Today") { desk.schedule(tasks, on: Self.day(0)) }
             Button("Tomorrow") { desk.schedule(tasks, on: Self.day(1)) }

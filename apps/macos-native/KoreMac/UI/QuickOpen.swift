@@ -643,7 +643,7 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
     }
 
     /// A page's is the one its tab and the sidebar show.
-    var icon: String {
+    @MainActor var icon: String {
         if let icon = page?.tabIcon ?? settingsPage?.icon { return icon }
         return switch self {
         case .newCanvas: "BoardView"

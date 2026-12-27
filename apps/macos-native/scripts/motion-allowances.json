@@ -35,6 +35,14 @@
     "count": 1,
     "why": "Not motion: a page in the daily stream takes its note's height."
   },
+  "size UI/GraphHeader.swift": {
+    "count": 1,
+    "why": "Not motion: a split pane's header is lower."
+  },
+  "size UI/GraphPage.swift": {
+    "count": 1,
+    "why": "Not motion: a narrow window lays the page out another way."
+  },
   "size UI/LinkPeek.swift": {
     "count": 1,
     "why": "Not motion: the width is chosen before the card shows."
@@ -46,6 +54,10 @@
   "size UI/MemoryPromptsSheet.swift": {
     "count": 1,
     "why": "Not motion: each of the two sheets has its own height."
+  },
+  "size UI/NearGraphPage.swift": {
+    "count": 2,
+    "why": "Not motion: a narrow window lays the page out another way."
   },
   "size UI/NoteEmbedCard.swift": {
     "count": 1,

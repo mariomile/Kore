@@ -10,8 +10,6 @@ struct PickerChoice: Identifiable {
         case icon(String)
         /// The title drawn as a select option in its colour.
         case option([String: String])
-        /// Whose tasks: the avatar beside the name.
-        case person(TaskPerson)
     }
 
     let id: String
@@ -144,9 +142,6 @@ struct ChoiceRow: View {
             case .option(let colors):
                 // Options often differ at their end (`… #2`): that stays.
                 OptionBadge(option: choice.title, colors: colors, fits: true).truncationMode(.middle)
-            case .person(let person):
-                TaskPersonFace(person: person, size: 18).frame(width: 18)
-                Text(choice.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
             }
             Spacer(minLength: MacTokens.space2)
             if let trailing = choice.trailing {

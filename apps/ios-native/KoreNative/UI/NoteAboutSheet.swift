@@ -11,8 +11,6 @@ struct NoteAboutSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tasks: [TaskItem] = []
     @State private var ticked: Set<String> = []
-    /// Tapped while it waits for an ok: Tasks opens it once this sheet is gone.
-    @State private var approving: TaskItem?
     @State private var decision: String?
     @State private var modified: Date?
     @State private var runs: [AgentRun] = []
@@ -38,7 +36,6 @@ struct NoteAboutSheet: View {
         // The sheet is the raised surface; its cards sink into the app tone.
         .presentationBackground(Color(token: Tokens.surface))
         .task { load() }
-        .onDisappear { if let approving { IntentInbox.shared.editTask = approving } }
         .accessibilityIdentifier("note-about")
     }
 
@@ -79,12 +76,7 @@ struct NoteAboutSheet: View {
         section("Tasks") {
             VStack(spacing: 0) {
                 ForEach(tasks) { task in
-                    TaskRow(task: task, ticked: ticked.contains(task.id)) {
-                        if task.waitsForApproval { approving = task; dismiss() } else { tick(task) }
-                    } open: {
-                        if task.waitsForApproval { approving = task }
-                        dismiss()
-                    }
+                    TaskRow(task: task, ticked: ticked.contains(task.id)) { tick(task) } open: { dismiss() }
                 }
             }
         }
@@ -140,7 +132,7 @@ struct NoteAboutSheet: View {
             let path = note.path
             dismiss()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                ChatArrival.note(path).open()
+                NotificationCenter.default.post(name: .koreAskAboutNote, object: path)
             }
         } label: {
             HStack(spacing: Tokens.space3) {
@@ -207,4 +199,11 @@ struct NoteAboutSheet: View {
         guard slug == slug.lowercased() else { return slug }
         return slug.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
+}
+
+extension Notification.Name {
+    /// Chat on a new conversation with the note at this path attached.
+    static let koreAskAboutNote = Notification.Name("koreAskAboutNote")
+    /// A request (a String) to draft, unsent, in a new chat.
+    static let koreDraftInChat = Notification.Name("koreDraftInChat")
 }

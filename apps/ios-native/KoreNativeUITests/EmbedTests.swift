@@ -78,19 +78,6 @@ final class EmbedTests: XCTestCase {
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "\(label) did it")
     }
 
-    /// How many sampled pixels of `area` of the screen stand out from its left edge.
-    private func inks(in area: CGRect) -> Int {
-        guard let screen = app.screenshot().image.cgImage else { return 0 }
-        let scale = CGFloat(screen.width) / app.frame.width
-        guard let image = screen.cropping(to: area.applying(CGAffineTransform(scaleX: scale, y: scale))) else { return 0 }
-        let width = image.width / 2, height = image.height / 2
-        var pixels = [UInt8](repeating: 0, count: width * height)
-        guard let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 0 }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        let ground = Int(pixels[height / 2 * width + 4])
-        return pixels.count { abs(Int($0) - ground) > 60 }
-    }
-
     func testDiagramsAndFrames() {
         start(with: "Diagrams.md", "# Diagrams\n\n```mermaid\ngraph TD\n  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Build]\n  B -->|no| D[Drop]\n```\n\nAfter the diagram.\n\n```embed\n<div style=\"padding:16px;font-family:-apple-system\"><h3>Hello widget</h3><p>Raw HTML in a card.</p></div>\n```\n\n<iframe src=\"https://example.com\" title=\"Example\" height=\"240\"></iframe>\n\nThe end.\n")
         XCTAssertTrue(app.webViews.staticTexts["Idea"].firstMatch.waitForExistence(timeout: 20), "the diagram is drawn")
@@ -98,16 +85,6 @@ final class EmbedTests: XCTestCase {
         shot("diagrams")
         // The framed page's first: the HTML card grows when shown.
         press("Show Example")
-        app.swipeUp()
-        // A test finds no web view here, and not always the words of another site's
-        // frame: what is painted counts, in the card under the HTML embed's row.
-        let row = app.buttons["Show HTML embed"].firstMatch
-        var card: CGRect { CGRect(x: row.frame.minX, y: row.frame.maxY + 24, width: row.frame.width, height: 200) }
-        let painted = expectation(for: NSPredicate { _, _ in self.inks(in: card) > 50 }, evaluatedWith: nil)
-        let loaded = XCTWaiter().wait(for: [painted], timeout: 40) == .completed
-        shot("frame-shown")
-        XCTAssertTrue(loaded, "Show loads the page in its frame")
-        XCTAssertLessThan(card.maxY, app.frame.maxY - 100, "and none of it is under the bar")
         press("Show HTML embed")
         XCTAssertTrue(app.staticTexts["Hello widget"].waitForExistence(timeout: 20), "Show draws the markup")
         p(1.0)

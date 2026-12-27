@@ -1,10 +1,8 @@
 import SwiftUI
-import WebKit
 
 extension UIPanGestureRecognizer {
     /// Whether this drag started on something inside its view that scrolls
-    /// sideways: a wide table, a board, a row of chips, a zoomed canvas,
-    /// or on a live page, whose sideways drags are its own.
+    /// sideways: a wide table, a board, a row of chips, a zoomed canvas.
     /// Such a drag moves that, at its first column too, and is never the
     /// page's (the swipe back, a block's swipe). What fits its width has
     /// nowhere to go, so the page keeps the drag there.
@@ -63,13 +61,15 @@ private extension UIGestureRecognizer {
     }
 }
 
-private extension UIView {
+extension UIView {
     /// Whether what lies at `point` is inside something that scrolls sideways.
     func scrollsSideways(at point: CGPoint) -> Bool {
         var node = hitTest(point, with: nil)
-        while let current = node, current !== self {
+        while let current = node {
+            // A wide table is drawn by its note, not in a scroller of its own.
+            if let note = current as? NoteTextView, note.wideTable(at: convert(point, to: note)) != nil { return true }
+            guard current !== self else { return false }
             if let scroll = current as? UIScrollView, scroll.scrollsSideways { return true }
-            if (current as? WKWebView)?.navigationDelegate is LivePageHost { return true }
             node = current.superview
         }
         return false

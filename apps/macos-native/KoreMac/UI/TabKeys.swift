@@ -144,14 +144,14 @@ struct ReopenPill: View {
 /// The action at the end of a floating pill, with the key that does it too.
 private struct PillButton: View {
     let title: String
-    var key: String? = nil
+    let key: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: MacTokens.space1) {
                 Text(title).font(MacTokens.font(MacTokens.textSm, .medium))
-                if let key { Text(key).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted) }
+                Text(key).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted)
             }
             .foregroundStyle(MacTokens.text)
             .padding(.horizontal, MacTokens.space3)
@@ -164,7 +164,7 @@ private struct PillButton: View {
 }
 
 /// A session notice, in the Reopen pill's shape: a check or an alert, then
-/// the words, and Undo when it can be taken back or Try again when it failed. It reads the same over every page and stays out of the way.
+/// the words, and Undo when it can be taken back. It reads the same over every page and stays out of the way.
 struct NoticePill: View {
     let notice: MacSession.Notice
     @Environment(MacSession.self) private var session
@@ -184,14 +184,14 @@ struct NoticePill: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
-            if let offer = notice.offer {
-                PillButton(title: offer.title, key: offer.key) { withAnimation(MacTokens.snappy) { session.takeOffer() } }
-                    .accessibilityLabel(offer.title)
-                    .accessibilityIdentifier(offer.key == nil ? "notice.again" : "notice.undo")
+            if notice.undo != nil {
+                PillButton(title: "Undo", key: "⌘Z") { withAnimation(MacTokens.snappy) { session.undoNotice() } }
+                    .accessibilityLabel("Undo")
+                    .accessibilityIdentifier("notice.undo")
             }
         }
         .padding(.leading, MacTokens.space4)
-        .padding(.trailing, notice.offer == nil ? MacTokens.space4 : MacTokens.space1 + 2)
+        .padding(.trailing, notice.undo == nil ? MacTokens.space4 : MacTokens.space1 + 2)
         .frame(minHeight: 34)
         .modifier(FloatingPillSurface())
         .panelWidth(upTo: 420)

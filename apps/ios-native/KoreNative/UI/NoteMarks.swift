@@ -8,13 +8,9 @@ enum NoteMarks {
     // MARK: Task states
 
     /// A task's state is its box's mark, with Obsidian's meanings (core draws
-    /// them checked; the Tasks plugin and Minimal give them these), and
-    /// Kore's own `[?]`: an agent finished it and the user has to say yes.
+    /// them checked; the Tasks plugin and Minimal give them these).
     enum TaskState: CaseIterable, Equatable {
-        case todo, progress, done, deferred, cancelled, waiting
-
-        /// What the box's menu offers: only an agent puts a task up for approval.
-        static let choices = allCases.filter { $0 != .waiting }
+        case todo, progress, done, deferred, cancelled
 
         init?(mark: String) {
             switch mark {
@@ -23,7 +19,6 @@ enum NoteMarks {
             case "/": self = .progress
             case "-": self = .cancelled
             case ">": self = .deferred
-            case "?": self = .waiting
             default: return nil
             }
         }
@@ -36,7 +31,6 @@ enum NoteMarks {
             case .progress: "/"
             case .cancelled: "-"
             case .deferred: ">"
-            case .waiting: "?"
             }
         }
 
@@ -53,7 +47,6 @@ enum NoteMarks {
             case .progress: "In progress"
             case .done: "Done"
             case .deferred: "Deferred"
-            case .waiting: "To approve"
             case .cancelled: "Cancelled"
             }
         }
@@ -66,7 +59,6 @@ enum NoteMarks {
             case .progress: "◐"
             case .done: "✓"
             case .deferred: "→"
-            case .waiting: "◎"
             case .cancelled: "✕"
             }
         }
@@ -82,7 +74,6 @@ enum NoteMarks {
             switch self {
             case .progress: "in progress"
             case .deferred: "deferred"
-            case .waiting: "to approve"
             default: nil
             }
         }
@@ -195,9 +186,4 @@ enum NoteMarks {
 
     private static let definitionLine = try! NSRegularExpression(pattern: #"^[ \t]*\[\^([A-Za-z0-9_-]+)\]:[ \t]*"#)
     private static let definitionAnywhere = try! NSRegularExpression(pattern: #"(?m)^[ \t]*\[\^([A-Za-z0-9_-]+)\]:[ \t]*(.*)$"#)
-}
-
-extension TaskItem {
-    /// What its box says.
-    var state: NoteMarks.TaskState { NoteMarks.TaskState(marker: raw) ?? .todo }
 }

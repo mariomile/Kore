@@ -1,1 +1,0 @@
-../../ios-native/KoreNativeTests/NearMapTests.swift

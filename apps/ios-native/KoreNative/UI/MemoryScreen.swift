@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Closes Settings, for a row that opens something in the app behind it. Nil
-/// on a page that is not in Settings.
+/// Closes the Settings sheet. A row in Memory opens the file it came from in
+/// the app, which lives behind the sheet.
 extension EnvironmentValues {
-    @Entry var closeSettings: (() -> Void)? = nil
+    @Entry var closeSettings: () -> Void = {}
 }
 
-/// Memory (mobile/screens/memory.tsx), pushed from Notes or from Settings, Agents:
+/// Memory (mobile/screens/memory.tsx), pushed from Settings, Agents:
 /// Sessions (what agents wrote up, or their log adds up to, and one session's
 /// detail with the lines it changed) and Overview (what matters now, is open,
 /// decided, waiting and left out), read from the vault's own kit files, in
@@ -21,8 +21,6 @@ struct MemoryScreen: View {
 
     private enum Part: Hashable { case sessions, overview }
 
-    /// On a tab's stack: Kore's own back button, as its other pages have.
-    var withBack = false
     @Environment(VaultStore.self) private var store
     @State private var phase = Phase.loading
     @State private var part: Part?
@@ -40,7 +38,7 @@ struct MemoryScreen: View {
             }
         }
         .background(Color(token: Tokens.surfaceApp))
-        .koreCollectionTitle("Memory", withBack: withBack)
+        .koreCollectionTitle("Memory")
         .task(id: store.revision) { await load() }
     }
 
@@ -105,19 +103,12 @@ private struct FileButton<Label: View>: View {
     /// A row in a card: its content on the 32 column and the row press.
     var inCard = false
     @ViewBuilder let label: () -> Label
-    @Environment(\.closeSettings) private var closeSettings
-    @Environment(\.openNote) private var openNote
-    @Environment(VaultStore.self) private var store
+    @Environment(\.closeSettings) private var close
 
     var body: some View {
         Button {
-            // Over Memory when it is a page of the Notes tab, so Back returns to it.
-            guard let closeSettings else {
-                if let note = store.note(at: path) ?? store.vault.summary(of: path) { openNote(note) }
-                return
-            }
             IntentInbox.shared.openPath = path
-            closeSettings()
+            close()
         } label: { label().padding(.horizontal, inCard ? Tokens.rowPadding : 0).contentShape(Rectangle()) }
             .buttonStyle(KorePressStyle())
             .accessibilityHint("Opens the note")
@@ -246,8 +237,6 @@ private struct NoteName: View {
 
 private struct SessionList: View {
     let episodes: [MemoryEpisodeEntry]
-    @Environment(\.closeSettings) private var closeSettings
-    @Environment(\.openNote) private var openNote
 
     /// Grouped by day, newest first, each with its agent's logo.
     private var groups: [(label: String, episodes: [MemoryEpisodeEntry])] {
@@ -263,15 +252,11 @@ private struct SessionList: View {
         ForEach(groups, id: \.label) { group in
             KoreSection(label: group.label) {
                 ForEach(group.episodes) { entry in
-                    let row = KoreRow(
+                    KoreLinkRow(row: KoreRow(
                         leading: AnyView(AgentTile(agent: entry.agent, size: KoreLayout.glyphSlot).clipShape(Circle())),
                         title: entry.title, subtitle: MemoryWords.row(entry.episode), accessory: .chevron
-                    )
-                    // A tab's stack holds routes, so a file opened from the session goes over it.
-                    if closeSettings == nil {
-                        KoreButtonRow(row: row) { openNote.route(.memorySession(entry)) }
-                    } else {
-                        KoreLinkRow(row: row) { SessionDetail(entry: entry) }
+                    )) {
+                        SessionDetail(entry: entry)
                     }
                 }
             }
@@ -280,10 +265,8 @@ private struct SessionList: View {
 }
 
 /// One session: what the agent did, what it learned, and every line it changed.
-struct SessionDetail: View {
+private struct SessionDetail: View {
     let entry: MemoryEpisodeEntry
-    /// On a tab's stack, as `MemoryScreen`'s.
-    var withBack = false
 
     private var episode: MemoryEpisode { entry.episode }
     private var changes: [MemoryFileChange] { MemoryParse.fileChanges(entry.writes) }
@@ -332,7 +315,7 @@ struct SessionDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Color(token: Tokens.surfaceApp))
-        .koreCollectionTitle("Session", withBack: withBack)
+        .koreCollectionTitle("Session")
     }
 
     private func section<Content: View>(_ title: String, spacing: CGFloat, @ViewBuilder _ content: () -> Content) -> some View {

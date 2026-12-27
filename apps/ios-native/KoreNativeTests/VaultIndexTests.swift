@@ -55,11 +55,7 @@ final class VaultIndexParityTests: XCTestCase {
     }
 
     private static let fixture = Result {
-        #if SWIFT_PACKAGE
-        let file = try XCTUnwrap(Bundle.module.url(forResource: "vault-index", withExtension: "json", subdirectory: "Fixtures"))
-        #else
         let file = try XCTUnwrap(Bundle(for: VaultIndexParityTests.self).url(forResource: "vault-index", withExtension: "json"))
-        #endif
         return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
     }
 
@@ -526,7 +522,6 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.search("zebra"), [])
     }
 
-    #if canImport(Darwin)
     /// iOS spells its folders with `/private` in front, and Foundation drops
     /// it only from files still there: a deleted one must be recognised too.
     func testADeletedFileIsTheSameVaultsWithOrWithoutPrivate() throws {
@@ -540,7 +535,6 @@ final class VaultIndexTests: XCTestCase {
         Vault.wrote(long.appendingPathComponent("Plan.md"))
         XCTAssertEqual(vault.search("zebra"), [])
     }
-    #endif
 
     /// A note nested beyond reason is read as far as it makes sense; it used
     /// to fill the stack, and the app with it, on every launch.
@@ -584,20 +578,6 @@ final class VaultIndexTests: XCTestCase {
         try Data("not a database, long enough to be read as one".utf8).write(to: file)
         let index = VaultIndex(root: root, file: file)
         XCTAssertEqual(index.rows("SELECT title FROM notes", [], { $0.text(0) }), ["Alpha"])
-    }
-
-    /// Two builds numbered their index 6 with other tables of tasks: the one
-    /// without a person on a task, and the one with the last word said on it.
-    func testAnIndexOfAnotherBuildIsMadeAgain() throws {
-        try put("a.md", "# Alpha\n\n- [ ] Call Ada @scout ^abc123\n")
-        let file = root.appendingPathComponent(".index-test.sqlite")
-        func tasks(_ index: VaultIndex) -> [String] { index.rows("SELECT text FROM tasks WHERE is_shared = 1", [], { $0.text(0) }) }
-        let fresh = autoreleasepool { tasks(VaultIndex(root: root, file: file)) }
-        XCTAssertEqual(fresh.count, 1)
-        for old in ["ALTER TABLE tasks DROP COLUMN last_comment; ALTER TABLE tasks DROP COLUMN is_shared;", ""] {
-            try autoreleasepool { try SQLite(file, readOnly: false).script(old + "UPDATE tasks SET text = 'old'; PRAGMA user_version = 6") }
-            autoreleasepool { XCTAssertEqual(tasks(VaultIndex(root: root, file: file)), fresh) }
-        }
     }
 
     /// Damage past the first page shows only once something reads it.

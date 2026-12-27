@@ -203,6 +203,12 @@ final class DateTimeSettingsTests: XCTestCase {
         DatePrefs.timeFormat = .h24
         XCTAssertEqual(DatePrefs.time(day), "20:22")
     }
+
+    func testTaskRemindersFollowTheSetting() {
+        XCTAssertFalse(TaskReminders.enabled())
+        DatePrefs.taskReminders = true
+        XCTAssertTrue(TaskReminders.enabled())
+    }
 }
 
 final class AutomationsSettingsTests: XCTestCase {

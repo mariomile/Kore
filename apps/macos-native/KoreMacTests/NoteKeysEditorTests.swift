@@ -69,7 +69,7 @@ final class NoteKeysEditorTests: XCTestCase {
             view.setSelectedRange(selection)
             view.mark(row.kind)
             RunLoop.main.run(until: Date())
-            XCTAssertEqual(view.string, row.givesWhole ?? row.gives, row.start.debugDescription)
+            XCTAssertEqual(view.string, row.gives, row.start.debugDescription)
             view.undoManager?.undo()
             XCTAssertEqual(view.string, text, "undone: \(row.start.debugDescription)")
         }

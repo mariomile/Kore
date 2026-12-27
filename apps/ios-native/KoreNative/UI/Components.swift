@@ -128,8 +128,6 @@ struct EmptyState: View {
     var message: String? = nil
     /// A button under the message: the one thing to do about an empty screen.
     var action: (label: String, run: () -> Void)? = nil
-    /// A quieter one under it: the other way out.
-    var second: (label: String, run: () -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
@@ -153,17 +151,6 @@ struct EmptyState: View {
         } actions: {
             if let action {
                 KorePill(title: action.label, kind: .soft, action: action.run)
-            }
-            if let second {
-                Button(action: second.run) {
-                    Text(second.label)
-                        .font(.inter(15, .medium))
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
-                        .padding(.horizontal, Tokens.space5)
-                        .frame(height: 44)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(PressScaleStyle())
             }
         }
         // Settles in rather than popping onto the screen.
@@ -344,7 +331,7 @@ struct SendCopyLink: View {
 
     var body: some View {
         let name = NoteShare.name(note)
-        ShareLink(item: NoteWords(note: note, vault: vault), subject: Text(name), preview: SharePreview(name)) {
+        ShareLink(item: NoteShare.text(note, in: vault), subject: Text(name), preview: SharePreview(name)) {
             MenuLabel("Send a copy…", icon: "Share")
         }
     }
@@ -410,9 +397,9 @@ struct NoteLines: View {
     /// written: headings keep their weight, the rest draw their task
     /// metadata as chips.
     private static func lines(_ markdown: String, title: String) -> [(text: String, heading: Bool)] {
-        markdown.split(separator: "\n", omittingEmptySubsequences: false)
-            .compactMap { line -> (text: String, heading: Bool)? in
-                let s = String(line)
+        // A table reads row by row, its cells apart.
+        EditorSyntax.tablesAsWords(markdown.components(separatedBy: "\n"))
+            .compactMap { s -> (text: String, heading: Bool)? in
                 let bare = s.trimmingCharacters(in: .whitespaces)
                 for prefix in ["### ", "## ", "# "] where s.hasPrefix(prefix) {
                     return (String(s.dropFirst(prefix.count)), true)
@@ -423,12 +410,6 @@ struct NoteLines: View {
                     return (title.isEmpty ? (s as NSString).substring(with: m.range(at: 1)).capitalized : title, true)
                 }
                 if bare.hasPrefix("![") && (bare.hasSuffix("]]") || bare.hasSuffix(")")) { return nil }
-                // A table reads row by row, its cells apart; the rule under the head goes.
-                if bare.hasPrefix("|") {
-                    let cells = bare.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                    if cells.allSatisfy({ $0.allSatisfy { "-: ".contains($0) } }) { return nil }
-                    return (cells.joined(separator: "  ·  "), false)
-                }
                 return (s, false)
             }
             .drop(while: { $0.text.trimmingCharacters(in: .whitespaces).isEmpty || $0.text == title })

@@ -32,11 +32,6 @@ targets:
       - path: WhatsNew
         type: folder
         buildPhase: resources
-      # How the chat makes a page (skills/kore-pages).
-      - path: ../../skills
-        group: Shared
-        type: folder
-        buildPhase: resources
     dependencies:
       - target: KoreWidgets
       - target: KoreShare
@@ -98,7 +93,6 @@ targets:
           - UIApplicationShortcutItemType: app.kore.native.proto.record
             UIApplicationShortcutItemTitle: Record audio memo
             UIApplicationShortcutItemIconFile: Microphone
-        NSPhotoLibraryAddUsageDescription: Kore adds the image of a live page to your photos when you pick Save Image.
         NSPhotoLibraryUsageDescription: Kore shows your latest photos in the chat's + menu, so you can send one in a tap.
         # Open with Kore (App/KoreNativeApp.swift, openFile). Kore is offered,
         # never made the app a file opens in by itself.
@@ -181,24 +175,12 @@ targets:
             WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
-            CardItem+Reading.swift,
-            CardLook.swift,
             CardPictures.swift,
             CardPreview.swift,
             CardPreviews.swift,
             CardTable.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,
-            FollowNotes.swift,
-            Surroundings.swift,
-            RelationGroups.swift,
-            RelationEdit.swift,
-            RelationEditor.swift,
-            RelationSuggestions.swift,
-            RelationChoices.swift,
-            Nearby.swift,
-            NearMap.swift,
-            GraphColors.swift,
             VaultPins.swift,
             TypeDefinition.swift,
             TypeRenames.swift,
@@ -210,7 +192,6 @@ targets:
             TypeLayouts.swift,
             TypeTableModel.swift,
             DayDigest.swift,
-            CollectionDefinition.swift,
             CollectionFence.swift,
             CanvasFile.swift,
             CanvasLibrary.swift,
@@ -285,13 +266,17 @@ targets:
     type: app-extension
     platform: iOS
     sources:
+      # The sheet is the Tauri app's own, the same files: its views, what it
+      # reads and what it remembers. KoreShare holds only what differs: where
+      # a share is written (CaptureInbox) and how the sheet opens.
       - path: KoreShare
+      - path: ../desktop/src-tauri/gen/apple/ShareExtension
+        excludes: [CaptureInbox.swift, ShareViewController.swift, Info.plist, '*.entitlements']
       - path: KoreNative/Sync/NoteMerge.swift
       # What moves a note writes its links through it (Vault.rewrite).
       - path: KoreNative/Sync/NoteSave.swift
       - path: KoreNative/Vault
-        excludes:
-          [
+        excludes: [
             VaultStore.swift,
             OutsideAdd.swift,
             OutsideFile.swift,
@@ -299,24 +284,12 @@ targets:
             WebPagePicture.swift,
             CardFile.swift,
             CardItem.swift,
-            CardItem+Reading.swift,
-            CardLook.swift,
             CardPictures.swift,
             CardPreview.swift,
             CardPreviews.swift,
             CardTable.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,
-            FollowNotes.swift,
-            Surroundings.swift,
-            RelationGroups.swift,
-            RelationEdit.swift,
-            RelationEditor.swift,
-            RelationSuggestions.swift,
-            RelationChoices.swift,
-            Nearby.swift,
-            NearMap.swift,
-            GraphColors.swift,
             VaultPins.swift,
             TypeDefinition.swift,
             TypeRenames.swift,
@@ -328,7 +301,6 @@ targets:
             TypeLayouts.swift,
             TypeTableModel.swift,
             DayDigest.swift,
-            CollectionDefinition.swift,
             CollectionFence.swift,
             CanvasFile.swift,
             CanvasLibrary.swift,
@@ -357,6 +329,8 @@ targets:
             BlockMoveLinks.swift,
             TaskMove.swift,
             TagLineConversion.swift,
+            # The sheet's own ShareLook, in ShareChoices.swift.
+            ShareLook.swift,
             ShareTargetList.swift,
             FolderTree.swift,
           ]
@@ -404,7 +378,7 @@ targets:
     sources:
       - path: KoreNativeUITests
       # What the app writes while something moves, read by MotionCheck.
-      - path: KoreNative/Speed/MotionLog.swift
+      - path: KoreNative/Perf/MotionLog.swift
     dependencies:
       - target: KoreNative
     settings:

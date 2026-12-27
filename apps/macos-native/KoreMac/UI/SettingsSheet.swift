@@ -111,7 +111,6 @@ struct SettingsSheet: View {
             // On the page's own surface: macOS's soft edge drew the rows through the title.
             .safeAreaInset(edge: .top, spacing: 0) {
                 Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
-                    .accessibilityIdentifier("settings.title")
                     .modifier(PageColumn())
                     .frame(height: 52)
                     .overlay(alignment: .trailing) {

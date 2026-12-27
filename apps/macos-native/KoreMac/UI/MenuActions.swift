@@ -12,15 +12,13 @@ struct MenuAction {
     var shortcut: KeyboardShortcut?
     var destructive = false
     var enabled = true
-    /// The one in force: a check beside it.
-    var isOn = false
     let kind: Kind
 
     static let divider = MenuAction(kind: .divider)
 
-    static func button(_ title: String, icon: String? = nil, shortcut: KeyboardShortcut? = nil, enabled: Bool = true, destructive: Bool = false, isOn: Bool = false,
+    static func button(_ title: String, icon: String? = nil, shortcut: KeyboardShortcut? = nil, enabled: Bool = true, destructive: Bool = false,
                        _ action: @escaping () -> Void) -> MenuAction {
-        MenuAction(title: title, icon: icon, shortcut: shortcut, destructive: destructive, enabled: enabled, isOn: isOn, kind: .button(action))
+        MenuAction(title: title, icon: icon, shortcut: shortcut, destructive: destructive, enabled: enabled, kind: .button(action))
     }
 
     static func submenu(_ title: String, icon: String? = nil, _ items: [MenuAction]) -> MenuAction {
@@ -85,13 +83,10 @@ extension MenuAction {
         let front = tab.id == session.tabs[session.active].id && !tab.isSplit
         return groups(
             [.button("New tab", icon: "Plus", shortcut: KeyboardShortcut("t", modifiers: [.command, .option])) { session.newTab() },
-             .button("Duplicate tab", icon: "Layers") { session.newTab(tab.route) },
-             .button(tab.isPinned ? "Unpin tab" : "Pin tab", icon: tab.isPinned ? "PinOff" : "Pin") { session.togglePin(tab.id) }],
+             .button("Duplicate tab", icon: "Layers") { session.newTab(tab.route) }],
             file(of: tab.route, in: session),
             [.button("Close tab", icon: "Close", shortcut: front ? KeyboardShortcut("w") : nil) { session.close(tab.id) },
-             .button("Close other tabs", icon: "Close", enabled: !session.closable(besides: tab.id).isEmpty) { session.close(session.closable(besides: tab.id), then: tab.id) },
-             .button("Close to the right", icon: "Close", enabled: !session.closable(rightOf: tab.id).isEmpty) { session.close(session.closable(rightOf: tab.id), then: tab.id) },
-             .button("Close all", icon: "Close", enabled: !session.closable.isEmpty) { session.close(session.closable) }])
+             .button("Close other tabs", icon: "Close", enabled: session.tabs.count > 1) { session.closeOthers(tab.id) }])
     }
 
     /// A note's menu (note-context-menu), for SwiftUI and AppKit rows alike. A
@@ -237,7 +232,6 @@ extension NSMenu {
             case let .button(action):
                 let entry = BlockMenuItem(item.title, icon: item.icon, destructive: item.destructive, run: action)
                 entry.isEnabled = item.enabled
-                entry.state = item.isOn ? .on : .off
                 addItem(entry)
             case let .submenu(children):
                 let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")

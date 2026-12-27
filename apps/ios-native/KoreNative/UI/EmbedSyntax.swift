@@ -202,12 +202,6 @@ enum EmbedSyntax {
         let url: String
         let title: String?
         let height: CGFloat?
-
-        /// What the frame calls itself, else its site.
-        var name: String { title ?? URL(string: url)?.host?.replacingOccurrences(of: "www.", with: "") ?? url }
-
-        /// The room its page takes in a `width` wide column: its own height, else 16:9.
-        func height(in width: CGFloat) -> CGFloat { height ?? (width * 9 / 16).rounded() }
     }
 
     static func iframe(_ line: String) -> Iframe? {
@@ -218,7 +212,7 @@ enum EmbedSyntax {
             guard let r = attrs.range(of: "\\b\(name)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", options: [.regularExpression, .caseInsensitive]) else { return nil }
             let found = String(attrs[r])
             let value = found.drop { $0 != "=" }.dropFirst().trimmingCharacters(in: .whitespaces).dropFirst().dropLast()
-            return value.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'").trimmingCharacters(in: .whitespaces)
+            return value.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&quot;", with: "\"").trimmingCharacters(in: .whitespaces)
         }
         guard let src = attribute("src"), let url = URL(string: src), url.scheme?.lowercased() == "https", url.host != nil else { return nil }
         let title = attribute("title").flatMap { $0.isEmpty ? nil : $0 }

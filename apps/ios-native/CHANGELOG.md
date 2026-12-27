@@ -12,23 +12,7 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.56 (2026-12-28)
 
-### New
-- **[Sparkles] Live pages:** ask the chat for a page made of your notes, then correct it in words. It follows your notes.
-- **[Graph] Graph around a note:** a small map and the notes linked to it, by relation.
-- Tasks you share with your agents: every row says who has it, and a filter shows yours or an agent's. Open one to read what was said, then approve it, send it back or hand it over.
-- Tasks lists what has a person, a date or a priority, and what you write in a day. Old checkboxes stay in their notes, one filter away.
-- Let a live page act, and you tick a task or change a property from it, with Undo. It asks you first, can't reach the internet and never sees a private note.
-- Share a live page as it stands: a PDF, a web page or an image.
-- Search finds every page of Kore too: Tasks, Chat, Memory and each part of Settings.
-- Define a collection once and show it in any note, and let a type build on another one.
-- An HTML embed is as tall as what it holds.
-
-### Faster
-- Lifting a block, selecting blocks and the chat's + menu move without lost frames.
-
 ### Fixed
-- Showing or hiding the properties moves the text under them smoothly, also in a note whose title is its first line.
-- A deleted chat you bring back as Kore closes is still there at the next launch.
 - Bold, italic and links over several lines go around the words of each line, never across them.
 - Deleting in a table or beside it never breaks its rows.
 - A list item dropped before a paragraph stays a list item.

@@ -13,14 +13,6 @@ extension URLSession {
                 continuation.finish()
             }.makeAsyncIterator()
         }
-
-        /// The answer's lines; like Apple's, without the empty ones.
-        var lines: AsyncStream<String> {
-            AsyncStream { continuation in
-                String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).forEach { continuation.yield(String($0)) }
-                continuation.finish()
-            }
-        }
     }
 
     func bytes(for request: URLRequest) async throws -> (AsyncBytes, URLResponse) {

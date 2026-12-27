@@ -40,7 +40,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The cards of the note's blocks, by `MacEmbedBlock.key` and which of
     /// the blocks with the same text it is.
     private var embeds: [String: MacEmbedBlock] = [:]
-    var hasEmbedCards: Bool { !embeds.isEmpty }
     /// Headings folded shut (heading-fold-plugin), by their line as typed.
     var foldedHeadings: Set<String> = []
     /// The headings and bullets folded now (MacFolds). Moves with edits.
@@ -83,12 +82,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The columns of the table styled last, kept from one pass to the next:
     /// a long table styles over many, and each would measure all of it.
     private var tables = EditorSyntax.TableLayout()
-    /// The room of the wrapped table rows being styled, as they were before.
-    private var rowRooms: [Int: TableRowRoom] = [:]
-    private var tablePage: EditorSyntax.TablePage {
+    /// The table rows being styled, as they were before.
+    private var drawnRows = DrawnRows()
+    private func tablePage(in storage: NSTextStorage) -> EditorSyntax.TablePage {
         EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [body, marks] in
             Self.cellWidth($0, header: $1, body: body, commentsShow: marks == .show)
-        }, added: letters.width)
+        }, added: letters.width, caret: caret) { [drawnRows] row in
+            drawnRows.tables[row] ?? Self.tableRow(at: row, in: storage).map { .init(scroll: $0.scroll) }
+        }
+    }
+
+    /// The row of a table drawn at `location`.
+    static func tableRow(at location: Int, in storage: NSAttributedString) -> MacTableRow? {
+        guard location < storage.length else { return nil }
+        return storage.attribute(.macTable, at: location, effectiveRange: nil) as? MacTableRow
     }
     private let letters = LetterWidths(regular: MacAppearance.noteFont(MacMarkdownStyler.bodySize), heavy: MacAppearance.noteFont(MacMarkdownStyler.bodySize, .semibold),
                                        tracking: MacTokens.trackingSnug * MacMarkdownStyler.bodySize)
@@ -245,11 +252,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
         let lines = text.paragraphRange(for: editedRange)
-        let tableChange = tables.edit(text, lines, delta: delta, on: tablePage)
+        let tableChange = tables.edit(text, lines, delta: delta, on: tablePage(in: textStorage))
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
         // An equal embed typed or pasted above another shifts which is which.
-        let twinned = touched.components(separatedBy: "\n").contains {
+        let twinned = touched.contains("![") && touched.components(separatedBy: "\n").contains {
             LineEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
         }
         var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
@@ -423,16 +430,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// The column changed width (the window, a split, Full width): the
-    /// lines sized to it, tables, images and iframes, style again; the rest reflows.
+    /// lines sized to it, tables and images, style again; the rest reflows.
     func setColumnWidth(_ width: CGFloat, in storage: NSTextStorage) {
         guard abs(width - columnWidth) >= 0.5, width > 0 else { return }
         columnWidth = width
         let text = storage.string as NSString
         var lines = IndexSet()
-        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage, .macCardPicture, .macEmbed] {
+        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage, .macCardPicture] {
             storage.enumerateAttribute(key, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-                // A card in the note measures itself, but for an iframe's page.
-                if let card = value as? MacEmbedBlock, !card.isShownPage { return }
                 if value != nil, let span = Range(text.paragraphRange(for: range)) { lines.insert(integersIn: span) }
             }
         }
@@ -554,6 +559,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         }
         for fold in folds(turnedByCaretFrom: old, to: offset, in: text) { style(storage, in: fold.whole) }
+        // The caret leaving a table lets it scroll sideways, or fit the page again.
+        if let was, marks != .show, Self.tableRow(at: was.location, in: storage) != nil,
+           let rows = tables.settle(text, was, on: tablePage(in: storage)), let shown = untilScreenEnd(rows, in: storage) {
+            style(storage, in: shown)
+        }
         if let was { style(storage, in: was) }
         if let now { style(storage, in: now) }
         storage.endEditing()
@@ -689,18 +699,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         case media(EmbedSyntax.FileEmbed, VaultMedia.Kind)
         /// A YouTube Preview, by the video's id.
         case video(String)
-        /// A pasted `<iframe>` of an https page.
-        case page(EmbedSyntax.Iframe)
-
-        /// What every line that shows it holds.
-        var mark: String { if case .page = self { "<" } else { "![" } }
 
         init?(_ raw: String) {
-            guard raw.contains("![") || raw.contains("<") else { return nil }
+            guard raw.contains("![") else { return nil }
             let words = MacMarkdownStyler.words(of: raw)
-            if let frame = EmbedSyntax.iframe(words) {
-                self = .page(frame)
-            } else if let embed = EmbedSyntax.noteEmbed(raw) {
+            if let embed = EmbedSyntax.noteEmbed(raw) {
                 self = .note(embed)
             } else if let file = EmbedSyntax.fileEmbed(words), let kind = VaultMedia.kind(file.path) {
                 self = .media(file, kind)
@@ -738,7 +741,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private func twins(of embed: LineEmbed, before end: Int, in text: NSString) -> Int {
         var count = 0, from = 0
         while from < end {
-            let found = text.range(of: embed.mark, options: .literal, range: NSRange(location: from, length: end - from))
+            let found = text.range(of: "![", options: .literal, range: NSRange(location: from, length: end - from))
             guard found.location != NSNotFound else { break }
             let line = text.paragraphRange(for: found)
             if LineEmbed(text.substring(with: Self.trimmingNewline(line, text))) == embed { count += 1 }
@@ -765,7 +768,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         return block
     }
 
-    /// The card of a line's file, video or iframe, made once and kept.
+    /// The card of a line's file or video, made once and kept.
     private func player(_ embed: LineEmbed, _ words: String, width: CGFloat, twin: Int, in text: NSString) -> MacEmbedBlock? {
         switch embed {
         case .note:
@@ -781,11 +784,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let block = card(.video(made), id, twin: twin) { MacVideoCard.startHeight(width: width) }
             // One already drawn hears of its moments a beat after typing (`refreshMoments`).
             if block.video === made { made.moments = LinkLooks.moments(in: text as String, id: id) } else { block.video?.source = source }
-            return block
-        case .page(let frame):
-            // Nothing is asked before Show, so a private note has it too (iframe-cards.tsx).
-            let block = card(.page(frame), words, twin: twin) { MacEmbedBlock.noticeHeight }
-            if block.isShownPage { block.height = frame.height(in: width) }
             return block
         }
     }
@@ -873,7 +871,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = s.string as NSString
         guard text.length > 0 else { return }
         let whole = text.paragraphRange(for: NSRange(location: min(range.location, text.length), length: min(range.length, text.length - min(range.location, text.length))))
-        rowRooms = TableRowRoom.kept(in: whole, of: s, text, key: .macTable, column: columnWidth, textSize: Self.bodySize) { ($0 as? MacTableRow)?.room }
+        drawnRows = DrawnRows(in: whole, of: s, text, key: .macTable, column: columnWidth, textSize: Self.bodySize) { value in
+            (value as? MacTableRow).map { ($0.room, $0.scroll) }
+        }
+        defer { drawnRows = DrawnRows() }
         s.setAttributes(baseAttributes, range: whole)
         s.removeAttribute(.macMarker, range: whole)
         xWalks = LazyWalks()
@@ -901,6 +902,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     func isWords(_ line: NSRange, in s: NSTextStorage) -> Bool {
         let cards: [NSAttributedString.Key] = [.macEmbed, .macImage, .macPost, .macCard]
         return !fences.contains { NSIntersectionRange($0, line).length > 0 }
+            && s.attribute(.macTable, at: line.location, effectiveRange: nil) == nil
             && !(s.string as NSString).substring(with: line).trimmingCharacters(in: .whitespaces).hasPrefix("|")
             && cards.allSatisfy { s.attribute($0, at: line.location, effectiveRange: nil) == nil }
     }
@@ -918,13 +920,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// With the Markdown of every row shown there is nothing to scroll.
+    private func scroll(of table: EditorSyntax.TableLayout) -> TableScroll? { marks == .show ? nil : table.scroll }
+
     /// A row of a GFM table (Tauri's table, the iPhone's styleTableLine):
     /// the columns lined up, each cell padded, the header on a surface tone
     /// and the rows apart by space alone (no grid lines, the Craft rule),
     /// the separator row out of sight until the caret is on it, as a block
     /// break. The caret's row shows its Markdown;
     /// in a table wider than the page the words wrap inside their columns,
-    /// and one with too many columns for that keeps its pipes.
+    /// and one with too many columns for that scrolls sideways.
     private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange,
                                 _ table: EditorSyntax.TableLayout, active: Bool) {
         let pad = MacTokens.space3
@@ -936,7 +941,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         p.paragraphSpacingBefore = table.above
         p.paragraphSpacing = table.below
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, scroll: scroll(of: table)), range: line)
         let lineText = text.substring(with: content)
         let at = { (r: NSRange) in NSRange(location: content.location + r.location, length: r.length) }
         let (cells, pipes) = EditorSyntax.tableCells(lineText)
@@ -961,6 +966,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // hair each: after an empty last column they would wrap to a row of
         // their own, too low to see, and the caret at the row's end with them.
         p.tailIndent = 0
+        // The caret's row shows its comments, in the room the column has.
+        let ns = lineText as NSString
+        let widths = cells.map { cell in
+            let raw = ns.substring(with: cell)
+            return Self.cellWidth(raw, header: table.row == 0, body: body, commentsShow: marks == .show || editingLine && raw.contains("%%"))
+        }
+        p.firstLineHeadIndent += table.lead(of: widths.first ?? 0, in: 0)
         s.addAttribute(.paragraphStyle, value: p, range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
@@ -969,9 +981,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // cell the rest is hidden marks, and the caret would have none.
         for pipe in pipes {
             let mark = at(NSRange(location: pipe, length: 1))
-            if pipe == pipes.first { collapse(s, mark, in: face) } else { s.addAttributes(Self.hidden, range: mark) }
+            if pipe == pipes.first, pipe < cells.first?.location ?? .max { collapse(s, mark, in: face) } else { s.addAttributes(Self.hidden, range: mark) }
         }
-        let ns = lineText as NSString
         for (column, cell) in cells.enumerated() {
             let raw = ns.substring(with: cell)
             // The cell's own spaces take no room; the padding does it.
@@ -981,9 +992,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if trailing > 0, leading < cell.length { s.addAttributes(Self.hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
             // The last cell needs no padding: nothing lines up after it.
             guard column < cells.count - 1, column < table.widths.count else { continue }
-            // The caret's row shows its comments, in the room the column has.
-            let width = Self.cellWidth(raw, header: table.row == 0, body: body, commentsShow: marks == .show || editingLine && raw.contains("%%"))
-            let room = table.widths[column] - width + 2 * pad
+            let room = table.widths[column] - widths[column] - table.lead(of: widths[column], in: column)
+                + 2 * pad + table.lead(of: widths[column + 1], in: column + 1)
             // The padding rides on the hidden pipe that closes the cell.
             let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
             s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
@@ -993,12 +1003,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The caret's row in a table that wraps is no lower than its cells were:
     /// the rows under it stay where they are.
     private func keepRoom(_ s: NSTextStorage, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, style p: NSMutableParagraphStyle) {
-        guard let room = rowRooms[line.location], table.wraps || table.edges.isEmpty else { return }
+        guard let room = drawnRows.rooms[line.location], table.wraps || table.edges.isEmpty else { return }
         let markdown = NSMutableAttributedString(attributedString: s.attributedSubstring(from: content))
         markdown.removeAttribute(.macTable, range: NSRange(location: 0, length: markdown.length))
         p.paragraphSpacing = table.below + TableCells.spare(in: room, under: markdown, style: p)
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, room: room), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, room: room, scroll: scroll(of: table)), range: line)
     }
 
     /// A row whose words wrap inside their columns: each cell taken as it is
@@ -1029,7 +1039,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         folded.paragraphSpacing = table.below
         s.addAttribute(.paragraphStyle, value: folded, range: line)
         s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, cells: row,
-                                                     room: TableRowRoom(height: row.height, column: columnWidth, textSize: Self.bodySize)), range: line)
+                                                     room: TableRowRoom(height: row.height, column: columnWidth, textSize: Self.bodySize), scroll: table.scroll), range: line)
     }
 
     /// A cell's width as it reads: its Markdown syntax left out.
@@ -1045,8 +1055,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 return ""
             }
         }
+        let heavy = MacAppearance.noteFont(bodySize, .semibold)
+        if !header {
+            for words in EditorSyntax.boldWords(ofCell: shown) {
+                numbers += (words as NSString).size(withAttributes: [.font: heavy]).width - (words as NSString).size(withAttributes: [.font: body]).width
+            }
+        }
         shown = EditorSyntax.cellWords(shown)
-        let font = header ? MacAppearance.noteFont(bodySize, .semibold) : body
+        let font = header ? heavy : body
         return ceil(numbers + (shown as NSString).size(withAttributes: [.font: font, .kern: tracking]).width)
     }
 
@@ -1195,7 +1211,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 s.addAttributes(Self.hidden, range: marker)
                 s.addAttribute(.paragraphStyle, value: paragraph(after: MacTokens.space3), range: content)
             }
-        } else if BlockModel.headingLevel(raw) != nil {
+        } else if Self.headingLevel(raw) != nil {
             s.addAttribute(.paragraphStyle, value: paragraph(after: MacTokens.space3), range: content)
         }
         let size = (Self.bodySize * 1.5).rounded()
@@ -1383,8 +1399,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
         // A line that is one embed reads as its card, in place: the note it
         // names, a video or audio file's player, a YouTube video that plays
-        // in the note, an iframe behind Show. The caret on it (or the syntax
-        // always shown) shows the line as typed, small and muted, over the card.
+        // in the note. The caret on it (or the syntax always shown) shows
+        // the line as typed, small and muted, over the card.
         if drawsCards, let block = lineCard(raw, at: line, in: text) {
             let p = NSMutableParagraphStyle()
             p.paragraphSpacingBefore = blockGap
@@ -1414,8 +1430,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // A GFM table: one grid, its columns lined up.
-        if raw.hasPrefix("|") || raw.trimmingCharacters(in: .whitespaces).hasPrefix("|"),
-           tables.advance(text, line, active: active, on: tablePage) {
+        if raw.contains("|"), tables.advance(text, line, active: active, on: tablePage(in: s)) {
             styleTableLine(s, text, content, line, tables, active: active)
             return
         }
@@ -1488,7 +1503,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // Headings.
-        if !isItemText, let level = BlockModel.headingLevel(raw) {
+        if !isItemText, let level = Self.headingLevel(raw) {
             let markerLength = level + 1
             let isTitle = titleFromFirstHeading && level == 1 && line.location == Self.titleLine(text, after: frontmatter)?.location
             let size: CGFloat = ((isTitle ? MacTokens.textSubject : [MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1]) * MacAppearance.textScale).rounded()
@@ -1576,7 +1591,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         (EditorSyntax.code, .code),
         (NoteMarks.footnote, .footnote),
         (try! NSRegularExpression(pattern: #"!?\[\[([^\]\n]+)\]\]"#), .wiki),
-        (InlineLinks.rule, .link),
+        (try! NSRegularExpression(pattern: #"(?<!!)\[([^\]\n]+)\]\((https?://[^)\s]+|[^)\s]+)\)"#), .link),
         (EditorSyntax.strike, .strike),
         (EditorSyntax.highlight, .highlight),
         // Before the stars and underscores, tags and dates an address may hold.
@@ -1597,10 +1612,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private func styleInline(_ s: NSTextStorage, _ text: NSString, _ range: NSRange, active: Bool, base: NSFont) {
         guard range.length > 0 else { return }
-        // Matching a Swift bridge of the entire storage for every inline
-        // rule can copy the whole note per line. Keep offsets in UTF-16.
-        let string = text.substring(with: range)
-        let local = NSRange(location: 0, length: range.length)
+        let string = text as String
         var taken: [NSRange] = []
         func free(_ r: NSRange) -> Bool { !taken.contains { NSIntersectionRange($0, r).length > 0 } }
         /// Hides the marks around the words in `r`: its first `open` characters and its last `close`.
@@ -1653,19 +1665,17 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // comment) is one blank, so words around it are still theirs and a
         // `**` inside it never is.
         lazy var blanked: String = {
-            let line = NSMutableString(string: string)
+            let line = NSMutableString(string: text.substring(with: range))
             for r in taken {
                 line.replaceCharacters(in: NSRange(location: r.location - range.location, length: r.length), with: String(repeating: "\u{FFFC}", count: r.length))
             }
             return line as String
         }()
         for (regex, kind) in Self.rules {
-            // A standalone wiki link or code span already owns the whole
-            // line. No remaining rule can match outside it or wrap it.
-            if taken.first == range { break }
-            let source = kind.wraps && !taken.isEmpty ? blanked : string
-            for match in regex.matches(in: source, range: local) {
-                let m = match.adjustingRanges(offset: range.location)
+            let matches = kind.wraps && !taken.isEmpty
+                ? regex.matches(in: blanked, range: NSRange(location: 0, length: range.length)).map { $0.adjustingRanges(offset: range.location) }
+                : regex.matches(in: string, range: range)
+            for m in matches {
                 let r = m.range
                 switch kind {
                 case .code:
@@ -1708,22 +1718,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .macLink: target, .cursor: NSCursor.pointingHand], range: shown)
                     underline(s, shown)
                 case .link:
-                    // A picture, or an embedded file, is no link: its address reads as typed.
-                    guard free(r), m.range(at: 1).length == 0 else { continue }
-                    let label = m.range(at: 2), dest = m.range(at: 3)
-                    let href = text.substring(with: dest)
-                    let pdf = InlineLinks.pdf(href)
-                    guard label.length > 0 else { continue }
+                    guard free(r) else { continue }
                     taken.append(r)
+                    let label = m.range(at: 1), dest = m.range(at: 2)
+                    let href = text.substring(with: dest)
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .cursor: NSCursor.pointingHand], range: label)
                     underline(s, label)
-                    if let pdf {
-                        s.addAttribute(.macLink, value: pdf, range: label)
-                    } else if href.hasPrefix("http") {
-                        s.addAttribute(.macURL, value: href, range: label)
-                    } else {
-                        s.addAttribute(.macLink, value: href.removingPercentEncoding ?? href, range: label)
-                    }
+                    if href.hasPrefix("http") { s.addAttribute(.macURL, value: href, range: label) } else { s.addAttribute(.macLink, value: href.removingPercentEncoding ?? href, range: label) }
                     hide(r, open: 1, close: NSMaxRange(r) - NSMaxRange(label))
                     mention(s, text, link: r, label: label, href: href, active: active, base: base)
                 case .bold, .italic:
@@ -1972,6 +1973,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         return NSRange(location: line.location, length: end - line.location)
     }
 
+    static func headingLevel(_ raw: String) -> Int? {
+        var level = 0
+        for c in raw { if c == "#" { level += 1 } else { break } }
+        guard (1...6).contains(level), raw.count > level, raw[raw.index(raw.startIndex, offsetBy: level)] == " " else { return nil }
+        return level
+    }
+
     /// A divider line's height: the hairline sits in its middle.
     static let ruleHeight: CGFloat = 24
 }
@@ -2096,8 +2104,10 @@ final class MacTableRow: NSObject {
     let cells: TableCells?
     /// The room those words take, or took before the caret came to the row.
     let room: TableRowRoom?
-    init(first: Bool, last: Bool, cells: TableCells? = nil, room: TableRowRoom? = nil) {
-        self.first = first; self.last = last; self.cells = cells; self.room = room
+    /// How far a table wider than the page is scrolled; nil when it fits.
+    let scroll: TableScroll?
+    init(first: Bool, last: Bool, cells: TableCells? = nil, room: TableRowRoom? = nil, scroll: TableScroll? = nil) {
+        self.first = first; self.last = last; self.cells = cells; self.room = room; self.scroll = scroll
     }
 }
 

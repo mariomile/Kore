@@ -64,8 +64,6 @@ final class VaultStore {
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
-    /// The vault's live pages, by the name each gives itself.
-    @ObservationIgnored let pages: LivePageShelf
     /// The fields the person hid from the notes' properties.
     var hiddenFields = HiddenNoteFields()
     /// When this device last opened each note (Tauri's `kore.noteOpens`):
@@ -104,7 +102,6 @@ final class VaultStore {
     init(vault: Vault, id: String) {
         self.vault = vault
         vaultID = id
-        pages = LivePageShelf(root: vault.root, vault: id)
         let stored = Self.opensDefaults.dictionary(forKey: opensKey) as? [String: Double] ?? [:]
         opens = stored.mapValues { Date(timeIntervalSince1970: $0) }
     }
@@ -328,35 +325,9 @@ final class VaultStore {
         return batch
     }
 
-    /// Approves, sends back, hands over or comments on a task.
-    func take(_ step: TaskStep, on task: TaskItem) async -> TaskBatch {
-        await changeTasks([task]) { _ = try $0.take(step, on: $1) }
-    }
-
-    /// What an opened task shows: what is written under it, and the notes
-    /// linked there. Nil when the task is no longer where it was.
-    func thread(of task: TaskItem) async -> OpenedThread? {
-        let vault = self.vault
-        let found: (thread: TaskThread, paths: [(text: String, path: String)])? = await Task.detached(priority: .userInitiated) {
-            guard let thread = try? vault.thread(of: task) else { return nil }
-            return (thread, thread.links.compactMap { text in vault.resolve(link: text).map { (text, $0) } })
-        }.value
-        return found.map { found in
-            OpenedThread(found.thread, links: found.paths.compactMap { link in note(at: link.path).map { (link.text, $0) } })
-        }
-    }
-
-    /// Takes a change back; false when one of its notes was edited since.
-    func undo(_ rewrites: [NoteRewrite]) async -> Bool {
-        let vault = self.vault
-        let ok = await Task.detached(priority: .userInitiated) { (try? vault.undo(rewrites)) != nil }.value
-        if ok { for rewrite in rewrites { wrote(rewrite.path) } }
-        return ok
-    }
-
     /// A write made here to `path`: the open editor and the lists pick it up
     /// the way they pick up a Shortcut's write.
-    func wrote(_ path: String) {
+    private func wrote(_ path: String) {
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChanged(path)
     }
@@ -410,6 +381,14 @@ final class VaultStore {
         guard let done else { await loadTasks(); return nil }
         for rewrite in done { wrote(rewrite.path) }
         return done
+    }
+
+    /// Takes a change to tasks back; false when a note was edited since.
+    func undo(_ rewrites: [NoteRewrite]) async -> Bool {
+        let vault = self.vault
+        let ok = await Task.detached(priority: .userInitiated) { (try? vault.undo(rewrites)) != nil }.value
+        if ok { for rewrite in rewrites { wrote(rewrite.path) } }
+        return ok
     }
 
     func removeTask(_ task: TaskItem) async -> Bool {
@@ -764,7 +743,7 @@ final class VaultStore {
         if opens.keys.contains(where: { $0.hasPrefix(prefix) }) {
             saveOpens(Dictionary(opens.map { key, at in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, at) }, uniquingKeysWith: max))
         }
-        if pins.contains(where: { $0.kind != .type && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
+        if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
         SubfolderPages.moved(folder, to: destination)
         revision += 1
         onLocalChange?(nil)
@@ -846,6 +825,11 @@ final class VaultStore {
         return note
     }
 
+    /// The notes of the type `key` and of the tags nested under it.
+    func members(of key: String) -> [String] {
+        noteTags.keys.filter { isMember($0, of: key) }
+    }
+
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
     /// `values` are fields it starts with (a board lane's, a calendar day's).
     func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil, values: [String: FrontmatterValue] = [:]) -> NoteSummary? {
@@ -877,8 +861,6 @@ final class VaultStore {
         guard let path = try? vault.createLinkedNote(titled: title) else { return nil }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
-        // Pages that show links to it as missing read them again.
-        revision += 1
         onLocalChange?([path])
         return note
     }
@@ -1018,26 +1000,5 @@ final class VaultStore {
         let listed = self[keyPath: list]
         guard row != nil || listed.contains(where: { $0.path == path }) else { return }
         self[keyPath: list] = (row.map { [$0] } ?? []) + listed.filter { $0.path != path }
-    }
-}
-
-/// An opened task's thread as both apps show it: a detail that is only a
-/// link is the note itself, one tap away.
-struct OpenedThread {
-    let thread: TaskThread
-    let details: [String]
-    let notes: [NoteSummary]
-
-    init(_ thread: TaskThread, links: [(text: String, note: NoteSummary)]) {
-        self.thread = thread
-        let linked = Set(links.map { "[[\($0.text)]]" })
-        details = thread.notes.filter { !linked.contains($0) }
-        var seen: Set<String> = []
-        notes = links.map(\.note).filter { seen.insert($0.path).inserted }
-    }
-
-    /// What approving leaves the agent to do.
-    func lastStep(of task: TaskItem) -> String? {
-        thread.lastStep.map { "Then \(TaskPerson.name(of: task.assignee)): \(TaskText.plain($0))" }
     }
 }

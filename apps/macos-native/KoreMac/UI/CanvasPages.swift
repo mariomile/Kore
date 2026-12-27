@@ -65,7 +65,21 @@ struct CanvasesPage: View {
         }
     }
 
-    private func create() { session.namesCanvas = true }
+    private func create() {
+        if let path = Self.create(in: store) { session.go(.canvas(path)) }
+    }
+
+    /// A blank board, `Untitled canvas.canvas` (then 2, 3…) at the vault's
+    /// root; its path, or nil when the write fails.
+    static func create(in store: VaultStore) -> String? {
+        let fm = FileManager.default
+        var name = "Untitled canvas", n = 1
+        while fm.fileExists(atPath: store.vault.url(for: name + ".canvas").path) { n += 1; name = "Untitled canvas \(n)" }
+        let path = name + ".canvas"
+        guard (try? Data(#"{"nodes":[],"edges":[]}"#.utf8).write(to: store.vault.url(for: path), options: .atomic)) != nil else { return nil }
+        Vault.wrote(store.vault.url(for: path))
+        return path
+    }
 }
 
 /// One board, a card in a card: its shapes shrunk in the inner one, then its

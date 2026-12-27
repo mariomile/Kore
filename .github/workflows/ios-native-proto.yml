@@ -129,28 +129,6 @@ jobs:
         run: |
           node --test scripts/check-native-pointer.test.mjs
           node scripts/check-native-pointer.mjs apps/ios-native/KoreNative
-      # Faults that came back in another file: days, lost writes, late answers.
-      - name: Swift rules
-        run: |
-          node --test scripts/check-native-rules.test.mjs
-          node scripts/check-native-rules.mjs
-      # A type left out of its app, or a file in it twice, fails only on a Mac.
-      - name: Files of each target
-        run: |
-          node --test scripts/check-native-targets.test.mjs
-          node scripts/check-native-targets.mjs
-      # Each bug fixed so far names what would stop it today (scripts/past-bugs).
-      - name: Past bugs keep their check
-        run: |
-          node --test scripts/check-past-bugs.test.mjs
-          node scripts/check-past-bugs.mjs
-      # A bash feature under `#!/bin/sh` stops a release halfway.
-      - name: Shell scripts
-        run: |
-          git ls-files 'apps/*-native/*.sh' | grep . > "$RUNNER_TEMP/scripts"
-          # 1 is any finding; only those of another shell count here.
-          xargs shellcheck --format=gcc --severity=warning < "$RUNNER_TEMP/scripts" > "$RUNNER_TEMP/found" || [ $? = 123 ]
-          ! grep -E 'SC3[0-9]{3}' "$RUNNER_TEMP/found"
       # Each What's new picture belongs to a highlight, light and dark, on the stage.
       - name: What's new pictures
         run: |

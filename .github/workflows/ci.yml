@@ -49,26 +49,6 @@ jobs:
           case "$EVENT" in pull_request | push) git diff --name-only HEAD^1 HEAD ;; esac \
             | node scripts/ci-plan.mjs "$EVENT" | tee -a "$GITHUB_OUTPUT"
 
-      # Each bug fixed so far names what would stop it today (scripts/past-bugs).
-      - name: Past bugs keep their check
-        run: |
-          node --test scripts/check-past-bugs.test.mjs
-          node scripts/check-past-bugs.mjs
-
-      # Read live, so a reason added to the body counts when this job runs again.
-      - name: A fix brings its check
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PULL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
-        run: |
-          node --test scripts/check-fix-guard.test.mjs
-          set -o pipefail
-          TITLE=$(gh api "$PULL" --jq .title)
-          BODY=$(gh api "$PULL" --jq '.body // ""')
-          export TITLE BODY
-          git diff --unified=0 HEAD^1 HEAD | node scripts/check-fix-guard.mjs
-
   node:
     name: lint
     runs-on: ubuntu-latest

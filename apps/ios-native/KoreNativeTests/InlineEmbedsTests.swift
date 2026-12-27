@@ -46,18 +46,17 @@ final class InlineEmbedsTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let vault = Vault(root: root)
-        let source = "# Plan\n\n- [ ] Build \(post) and \(video) ^em0001\n- [ ] Next\n"
+        let source = "# Plan\n\n- [ ] Build \(post) and \(video)\n- [ ] Next\n"
         try source.write(to: root.appendingPathComponent("Plan.md"), atomically: true, encoding: .utf8)
         let item = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
         XCTAssertFalse(item.editableWords.contains("<!--"), "the field never shows the stored data")
-        XCTAssertFalse(item.editableWords.contains("^em0001"), "nor the id")
 
         let same = try vault.updateTask(item, text: item.editableWords, due: nil, time: nil, priority: 0)
         XCTAssertEqual(same, source, "saving the words untouched writes the same note")
 
         let typed = item.editableWords.replacingOccurrences(of: "Build", with: "Ship").replacingOccurrences(of: " and ![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)", with: "")
         let edited = try vault.updateTask(item, text: typed, due: nil, time: nil, priority: 1)
-        XCTAssertEqual(edited, "# Plan\n\n- [ ] ! Ship \(post) ^em0001\n- [ ] Next\n", "the post keeps its snapshot, the video went with its own")
+        XCTAssertEqual(edited, "# Plan\n\n- [ ] ! Ship \(post)\n- [ ] Next\n", "the post keeps its snapshot, the video went with its own")
     }
 
     func testAUsersOwnCommentIsEditable() {

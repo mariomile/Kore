@@ -58,7 +58,7 @@ enum TagLineConversion {
             out = (out as NSString).replacingCharacters(in: link.range, with: alias.isEmpty ? target : alias)
         }
         guard replaced else { return title }
-        let safe = LinkText.label(out)
+        let safe = DailyLinks.wikiLinkSafe(out)
         return safe.isEmpty ? title : safe
     }
 }

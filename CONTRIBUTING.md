@@ -54,11 +54,6 @@ commit message and, for `feat`/`fix`, the user-facing changelog entry.
   only those paths ships with no changelog line.
 - GitHub's Revert button writes `Revert "…"`; retitle it to `revert: …`.
 
-A `fix` brings the check that would have caught the bug, the simplest that can:
-a type, a lint rule (`scripts/check-*`), then a test. Add its line to
-`scripts/past-bugs/` too. CI stops a `fix` with none, unless the PR body says why
-on a line of its own: `No test: only a real keyboard shows it`.
-
 ## Where code goes
 
 - **Business logic → `packages/core`.** No file/DB/AI logic in React

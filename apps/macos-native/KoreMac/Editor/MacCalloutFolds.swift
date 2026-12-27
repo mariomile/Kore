@@ -50,10 +50,10 @@ extension EditorSession {
         guard let fold = styler.calloutFold(at: location, in: text) else { return false }
         let isShut = styler.isShut(fold, in: text), shutting = open.map { !$0 } ?? !isShut
         guard shutting != isShut else { return false }
-        if fold.isFolded(styler.toggledFolds) != shutting { styler.toggledFolds.formSymmetricDifference([fold.key]) }
+        fold.fold(shutting, in: &styler.toggledFolds)
         if shutting { leave(fold.body, under: fold.line) }
         styler.restyle(fold.whole, in: storage)
-        foldsChanged()
+        foldChanged(under: fold.line)
         return true
     }
 }

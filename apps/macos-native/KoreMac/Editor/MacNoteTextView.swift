@@ -67,18 +67,6 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
     }
 }
 
-extension NSTextLineFragment {
-    /// Where its last word ends: what follows it (a pill, an arrow) stands
-    /// clear of trailing spaces and the paragraph's newline.
-    var lastWordEnd: CGFloat {
-        let text = attributedString.string as NSString
-        var end = min(characterRange.upperBound, text.length)
-        while end > characterRange.location, let scalar = UnicodeScalar(text.character(at: end - 1)),
-              CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
-        return typographicBounds.minX + locationForCharacter(at: end).x
-    }
-}
-
 extension NSTextLayoutFragment {
     /// The asset `name` filled with `ink`.
     func drawIcon(_ name: String, in rect: CGRect, ink: NSColor, context: CGContext) {
@@ -328,7 +316,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     override func draw(at point: CGPoint, in context: CGContext) {
         drawBlock(at: point, in: context)
         drawChips(at: point, in: context)
-        drawArrow(at: point, in: context, appearance: host?.effectiveAppearance ?? NSAppearance.currentDrawing())
+        drawArrow(at: point, in: context, host: host)
         super.draw(at: point, in: context)
         guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }
         var ink = NSColor.gray.cgColor, accent = ink, onAccent = ink, muted = ink, full = ink, warning = ink
@@ -1460,6 +1448,8 @@ final class MacNoteTextView: NSTextView {
     var onToggleBullet: ((Int) -> Bool)?
     /// Folds or opens the heading, bullet or callout whose first line starts there.
     var onToggleFold: ((Int) -> Void)?
+    /// The fold's arrow that swings now, or the last that did.
+    var arrowTurn: MacArrowTurn?
 
     // MARK: Markdown keys
 

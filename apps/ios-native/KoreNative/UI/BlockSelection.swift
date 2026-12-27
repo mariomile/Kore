@@ -203,7 +203,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             let prefix = String(lineText[box])
             let mark = NSRange(location: line.location + (prefix as NSString).length - 3, length: 1)
             let done = editor.setDone(mark, in: view)
-            view.animateTick(at: line.location)
+            view.animateTurn(at: line.location)
             if done { Haptics.impact(.light) } else { Haptics.notify(.success) }
             editor.blocksEdited()
             return

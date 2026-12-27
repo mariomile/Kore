@@ -22,15 +22,56 @@ protocol MacFoldingLine: NSTextLayoutFragment {
     var arrowInk: MacTokens.Ink { get }
 }
 
+/// An arrow just pressed on its way to where it now points, as on the iPhone:
+/// its line is drawn again on each frame until it is there.
+@MainActor final class MacArrowTurn: NSObject {
+    /// Where its line starts.
+    let line: Int
+    private let began = CACurrentMediaTime()
+    private weak var view: MacNoteTextView?
+    private var link: CADisplayLink?
+
+    /// Tauri's `--duration-base`.
+    private static let duration: CFTimeInterval = 0.15
+
+    init(line: Int, in view: MacNoteTextView) {
+        self.line = line
+        self.view = view
+        super.init()
+        link = view.displayLink(target: self, selector: #selector(step))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    /// What is left of the way, from 1 to 0, slowing down.
+    var left: CGFloat {
+        let rest = 1 - min(1, (CACurrentMediaTime() - began) / Self.duration)
+        return rest * rest
+    }
+
+    func stop() { link?.invalidate(); link = nil }
+
+    @objc private func step() {
+        // The last frame draws it at rest.
+        if left == 0 || view == nil { stop() }
+        view?.redrawArrow(at: line)
+    }
+}
+
 extension MacFoldingLine {
-    func drawArrow(at point: CGPoint, in context: CGContext, appearance: NSAppearance) {
+    /// `host`: the view it is drawn in.
+    func drawArrow(at point: CGPoint, in context: CGContext, host: NSView?) {
         guard let isShut, let frame = arrowFrame else { return }
         var ink = NSColor.gray
-        appearance.performAsCurrentDrawingAppearance { ink = MacTokens.ns(arrowInk).usingColorSpace(.sRGB) ?? ink }
-        let size = MacBlock.iconSize
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance { ink = MacTokens.ns(arrowInk).usingColorSpace(.sRGB) ?? ink }
+        let size = MacBlock.iconSize, start = paragraphStart, turn = (host as? MacNoteTextView)?.arrowTurn
+        // Drawn on the main thread, as all of the page.
+        let left = MainActor.assumeIsolated { turn.map { $0.line == start ? $0.left : 0 } ?? 0 }
+        context.saveGState()
+        context.translateBy(x: point.x + frame.midX, y: point.y + frame.midY)
+        context.rotate(by: (isShut ? 1 : -1) * left * .pi / 2)
         drawIcon(KoreIcon.asset(isShut ? "ChevronRight" : "ChevronDown", size: size),
-                 in: CGRect(x: point.x + frame.midX - size / 2, y: point.y + frame.midY - size / 2, width: size, height: size),
-                 ink: ink, context: context)
+                 in: CGRect(x: -size / 2, y: -size / 2, width: size, height: size), ink: ink, context: context)
+        context.restoreGState()
     }
 }
 
@@ -75,6 +116,19 @@ extension MacNoteTextView {
         guard let (fragment, local) = drawnFragment(at: point), let line = fragment as? any MacFoldingLine, line.isShut != nil,
               line.arrowFrame?.insetBy(dx: -MacTokens.space1, dy: -MacTokens.space1).contains(local) == true else { return nil }
         return line.paragraphStart
+    }
+
+    /// Swings the arrow of the line at `start` to where it now points.
+    func turnArrow(at start: Int) {
+        arrowTurn?.stop()
+        arrowTurn = MacTokens.reduceMotion ? nil : MacArrowTurn(line: start, in: self)
+    }
+
+    fileprivate func redrawArrow(at start: Int) {
+        guard let manager = textLayoutManager, let place = manager.location(manager.documentRange.location, offsetBy: start),
+              let fragment = manager.textLayoutFragment(for: place), let frame = (fragment as? any MacFoldingLine)?.arrowFrame else { return }
+        let page = fragment.layoutFragmentFrame.origin
+        setNeedsDisplay(frame.offsetBy(dx: page.x + textContainerOrigin.x, dy: page.y + textContainerOrigin.y).insetBy(dx: -1, dy: -1))
     }
 
     /// Each arrow on screen, a button for VoiceOver and UI tests, named as in Tauri.

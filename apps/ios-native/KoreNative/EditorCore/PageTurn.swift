@@ -36,13 +36,13 @@ extension PageBlocks {
     /// back (`toggled`). A heading alone takes its section with it, and one
     /// that is folded what it hides (`hidden`, the lines out of sight). The
     /// note keeps its `title`.
-    static func turned(_ picked: [NSRange], at location: Int, hidden: [NSRange] = [], title: NSRange? = nil, in text: NSString) -> Toggle {
+    static func turned(_ picked: [NSRange], at location: Int, hidden: [NSRange], title: NSRange?, in text: NSString) -> Toggle {
         var blocks = picked.filter { $0.location != title?.location }
         if blocks.count < 2 {
             let line = ownLine(at: blocks.first?.location ?? location, in: text), protected = BlockModel.protectedRanges(text)
             guard line.location != title?.location else { return .refused(notAPage) }
             let isHeading = NoteLine(line, in: text).heading != nil && !isTitle(line, in: text)
-                && !(protected.fences + [protected.frontmatter].compactMap { $0 }).contains { NSLocationInRange(line.location, $0) }
+                && !BlockModel.verbatim(protected).contains { NSLocationInRange(line.location, $0) }
             guard isHeading else { return toggled(at: line.location, in: text) }
             blocks = [BlockModel.trimmed(BlockModel.branch(at: line, in: text, fences: protected.fences), in: text)]
         } else {
@@ -114,7 +114,7 @@ extension PageBlocks {
     static func unpaged(_ line: NSRange, into prefix: String, in text: NSString) -> BlockOps.Edit? {
         let content = ImageAtoms.content(of: line, in: text)
         guard let tail = marker(in: text.substring(with: content)), case let protected = BlockModel.protectedRanges(text),
-              !(protected.fences + [protected.frontmatter].compactMap { $0 }).contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
+              !BlockModel.verbatim(protected).contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
         let title = text.substring(with: NSRange(location: content.location, length: tail.location)) as NSString
         let mark = BlockOps.retyped(NSRange(location: 0, length: title.length), prefix: prefix, keepIndent: true, in: title)
         let head = title.replacingCharacters(in: mark.range, with: mark.replacement)

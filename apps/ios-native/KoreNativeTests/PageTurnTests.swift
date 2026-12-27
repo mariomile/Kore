@@ -247,7 +247,7 @@ final class PageTurnTests: XCTestCase {
             var dice = SeededKeys(seed: UInt64(seed))
             let note = randomNote(&dice), text = note as NSString
             for head in NoteHeadings.all(in: text, skipping: BlockModel.protectedRanges(text)) {
-                guard case .edit(let range, let replacement) = PageBlocks.turned([], at: head.range.location, in: text) else {
+                guard case .edit(let range, let replacement) = PageBlocks.turned([], at: head.range.location, hidden: [], title: nil, in: text) else {
                     XCTFail("refused, seed \(seed):\n\(note)")
                     continue
                 }
@@ -263,7 +263,7 @@ final class PageTurnTests: XCTestCase {
     /// one inside, or the one being read, needs none.
     func testAPageThatEndsTheNoteHasALineUnderIt() {
         for (note, zoom, isAdded) in [("Trip", nil, true), ("Trip\nAfter", nil, false), ("Trip\n", nil, false), ("Trip", NSRange(location: 0, length: 4), false)] as [(NSString, NSRange?, Bool)] {
-            guard case .edit(let range, let replacement) = PageBlocks.turned([], at: 0, in: note) else { return XCTFail("refused") }
+            guard case .edit(let range, let replacement) = PageBlocks.turned([], at: 0, hidden: [], title: nil, in: note) else { return XCTFail("refused") }
             XCTAssertEqual(PageBlocks.landing((range, replacement), open: .init(zoom: zoom), in: note).edit.replacement, replacement + (isAdded ? "\n" : ""), "\(note)")
         }
     }

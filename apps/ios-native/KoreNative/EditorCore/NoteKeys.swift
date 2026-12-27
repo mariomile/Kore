@@ -33,15 +33,16 @@ enum NoteKeys {
     }
 
     struct Page {
-        let text: NSString
-        let selection: NSRange
+        var text: NSString
+        var selection: NSRange
         /// Settings > Writing: Return at the end of a heading starts a bullet.
         var isBulletAfterHeading = true
         var substitution: Substitution?
         /// One level of a list, when `text` is a part of the note.
         var indentUnit: String?
-        /// The sections folded shut, each from its title on: Tab moves them
-        /// whole, and Return at the end of the title of an item goes after it.
+        /// The sections folded shut, each from its title on, which Tab moves
+        /// whole; for a Return at the end of a closed page's title, that page,
+        /// which it goes after.
         var shut: [NSRange] = []
     }
 
@@ -547,7 +548,7 @@ private struct Draft {
         let lines = selectedLines, protected = BlockModel.protectedRanges(text), walks = LazyWalks()
         // (Of an open page only the title stays as it is.)
         let pages = PageBlocks.all(in: text, skipping: protected).filter { NSLocationInRange($0.line.location, lines) }
-        let kept = protected.fences + [protected.frontmatter].compactMap { $0 } + pages.map(\.block)
+        let kept = BlockModel.verbatim(protected) + pages.map(\.block)
         return BlockModel.blocks(in: lines, of: text) { line in
             BlockGaps.isBlank(text, line) || kept.contains { NSLocationInRange(line.location, $0) }
                 || BlockModel.whole(at: line, in: text, fences: protected.fences, walks: walks) != nil ? nil : line

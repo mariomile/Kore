@@ -16,7 +16,7 @@ final class OpenPageTests: XCTestCase {
             var range = selection.length > 0 ? selection : NSRange(location: selection.location - (key == .backspace ? 1 : 0), length: 1)
             if case .pick = key { range = NoteKeyCase.slash(in: text as NSString, at: selection) }
             let pressed = key.pressed(deleting: range)
-            guard let outcome = page.press(pressed, selection: selection) else {
+            guard let outcome = page.press(pressed, on: .init(text: text as NSString, selection: selection)) else {
                 // As a plain text view.
                 var typed = ""
                 if case .type(let words) = key { typed = words }
@@ -64,7 +64,7 @@ final class OpenPageTests: XCTestCase {
                 let all = NSRange(location: 0, length: (text as NSString).length)
                 let range = NSRange(location: selection.location - (key == .backspace ? 1 : 0), length: 1), pressed = key.pressed(deleting: range)
                 let open = PageBlocks.Open(zoom: zoomed ? all : nil, inPlace: isOpen ? ["page-ab12cd"] : [])
-                if let done = OpenPage.press(pressed, on: .init(text: text as NSString, selection: selection), open: open) {
+                if let done = NoteKeys.press(pressed, on: .init(text: text as NSString, selection: selection), open: open) {
                     for edit in done.edits { text = (text as NSString).replacingCharacters(in: edit.range, with: edit.text) }
                     selection = done.selection
                 } else if pressed == .delete(range) {
@@ -80,7 +80,7 @@ final class OpenPageTests: XCTestCase {
     func testALongListCountsOnInOneEdit() throws {
         let items = { (numbers: ClosedRange<Int>) in numbers.map { "  \($0). a" }.joined(separator: "\n") }
         let note = "- Trip\n\(items(1...200))" as NSString, caret = NSRange(location: note.range(of: "1. a").location + 4, length: 0)
-        let done = try XCTUnwrap(OpenPage(NSRange(location: 0, length: note.length), in: note)?.press(.enter, selection: caret))
+        let done = try XCTUnwrap(OpenPage(NSRange(location: 0, length: note.length), in: note)?.press(.enter, on: .init(text: note, selection: caret)))
         XCTAssertEqual(done.edits.count, 2)
         let left = done.edits.reduce(note) { $0.replacingCharacters(in: $1.range, with: $1.text) as NSString }
         XCTAssertEqual(NoteKeyCase.mark(left as String, done.selection), "- Trip\n  1. a\n  2. ‸\n\(items(3...201))")
@@ -102,7 +102,7 @@ final class OpenPageTests: XCTestCase {
                     let passed = all.prefix(lines.count).filter { !$0.isEmpty }.count
                     let at = NSRange(location: first + caret + passed * (hang as NSString).length, length: 0)
                     for key in [NoteKeys.Key.enter, .lineBreak, .tab, .backtab, .numbered, .type(" "), .type("x")] {
-                        guard let done = page.press(key, selection: at) else { continue }
+                        guard let done = page.press(key, on: .init(text: note, selection: at)) else { continue }
                         var left = note
                         for edit in done.edits { left = left.replacingCharacters(in: edit.range, with: edit.text) as NSString }
                         let story = "\(key) in \(NoteKeyCase.mark(note as String, at).debugDescription) gave \(NoteKeyCase.mark(left as String, done.selection).debugDescription)"

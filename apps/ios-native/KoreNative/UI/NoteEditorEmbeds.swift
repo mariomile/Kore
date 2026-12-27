@@ -175,7 +175,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     /// One undo step; says why when it can't.
     private func turnPage(_ blocks: [NSRange], at location: Int, in view: UITextView) {
         let text = view.textStorage.string as NSString
-        let hidden = styler.foldableSections(text).filter { $0.isFolded(styler.folded) }.map(\.body)
+        let hidden = styler.foldableSections(text).filter(styler.isShut).map(\.body)
         switch PageBlocks.turned(blocks, at: location, hidden: hidden, title: styler.titleLineRange(in: text), in: text) {
         case .refused(let why): refusePage(why)
         case .edit(let range, let replacement):

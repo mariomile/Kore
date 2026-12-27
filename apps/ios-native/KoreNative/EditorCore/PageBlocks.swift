@@ -63,7 +63,7 @@ enum PageBlocks {
         // Most notes have none: one search, no walk.
         guard text.range(of: "^page-", options: .literal).location != NSNotFound else { return [] }
         let protected = protected ?? BlockModel.protectedRanges(text)
-        let verbatim = protected.fences + [protected.frontmatter].compactMap { $0 }
+        let verbatim = BlockModel.verbatim(protected)
         let walks = LazyWalks()
         var pages: [Page] = []
         var at = 0
@@ -221,11 +221,13 @@ enum PageBlocks {
         return Array(rows.prefix(glyphRows))
     }
 
-    /// The card's one-line reading for VoiceOver: the start of what the page
-    /// says (`EmbedSyntax.pagePreview` keeps 140 characters, so 40 lines do).
-    static func preview(of page: Page, in text: NSString) -> String {
-        let end = min(NSMaxRange(page.block), NSMaxRange(page.line) + 4_000)
-        let under = text.substring(with: NSRange(location: NSMaxRange(page.line), length: end - NSMaxRange(page.line)))
+    /// What a page with no name is called.
+    static let untitled = "Untitled page"
+
+    /// The start of what a page with these lines under its title says
+    /// (`EmbedSyntax.pagePreview` keeps 140 characters, so 40 lines do).
+    static func preview(of body: NSRange, in text: NSString) -> String {
+        let under = text.substring(with: NSRange(location: body.location, length: min(body.length, 4_000)))
         return EmbedSyntax.pagePreview(Array(under.components(separatedBy: "\n").filter { !BlockModel.isBlank($0) }.prefix(40)))
     }
 

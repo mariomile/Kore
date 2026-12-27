@@ -22,7 +22,7 @@ extension MacNoteTextView {
         let text = string as NSString, startsBullet = MacAppearance.bulletAfterHeading
         let shut = key == .tab || key == .backtab ? styler?.shut(in: text) ?? [] : []
         let page = NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last, shut: shut)
-        let done = OpenPage.press(key, on: page, open: styler?.openPages ?? .init())
+        let done = NoteKeys.press(key, on: page, open: styler?.openPages ?? .init())
         // The title of a page open where it is is drawn, with no place for a
         // caret: no words are joined to it there.
         if case .delete = key, let done, let styler, styler.pages.contains(where: { page in

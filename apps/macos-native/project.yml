@@ -96,6 +96,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
         group: Shared
+      # Where the arrow of a title, or a pill, follows its words.
+      - path: ../ios-native/KoreNative/EditorCore/LastWordEnd.swift
+        group: Shared
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
         group: Shared
@@ -411,6 +414,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PageBlocksTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ListColumnsTests.swift
         group: Shared

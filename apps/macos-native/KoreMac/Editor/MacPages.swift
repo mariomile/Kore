@@ -69,7 +69,7 @@ extension EditorSession {
         // A caret that was in a page now closed goes on under its card.
         let selection = view.selectedRange(), kept = aroundPages(from: NSRange(), to: selection)
         if kept != selection { view.setSelectedRange(kept) }
-        foldsChanged()
+        foldChanged(under: page.line)
     }
 
     /// Whether `line` is the title of the page being read: it stays one.
@@ -269,28 +269,15 @@ extension MacNoteTextView {
     /// Each page card on screen, a link named by its title and valued by what
     /// it says, for VoiceOver and UI tests: it is drawn, not text.
     func drawnPages() -> [NSAccessibilityElement] {
-        guard let styler, !styler.pages.isEmpty, let manager = textLayoutManager, let window,
-              let viewport = manager.textViewportLayoutController.viewportRange else { return [] }
+        guard let styler, !styler.pages.isEmpty else { return [] }
         let text = string as NSString
-        var found: [NSAccessibilityElement] = []
-        manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
-            guard fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
-            guard let drawn = fragment as? MacPageFragment, let card = drawn.card, let box = drawn.box, let start = drawn.paragraphStart,
-                  let page = styler.pages.first(where: { $0.line.location == start }) else { return true }
-            let origin = fragment.layoutFragmentFrame.origin
-            let rect = box.offsetBy(dx: origin.x + self.textContainerOrigin.x, dy: origin.y + self.textContainerOrigin.y)
-            let element = self.pageElements.next { MacPageElement() }
-            element.open = { [weak self] in self?.session?.openPage(at: start) }
-            element.setAccessibilityRole(.link)
-            element.setAccessibilityLabel("Open " + card.title)
-            element.setAccessibilityValue(PageBlocks.preview(of: page, in: text))
-            element.setAccessibilityFrame(window.convertToScreen(self.convert(rect, to: nil)))
-            element.setAccessibilityParent(self)
-            element.setAccessibilityIdentifier("editor.page")
-            found.append(element)
-            return true
+        return drawnControls(pageElements) { fragment, start in
+            guard let drawn = fragment as? MacPageFragment, let card = drawn.card, let box = drawn.box,
+                  let page = styler.pages.first(where: { $0.line.location == start }) else { return nil }
+            return DrawnControl(frame: box, role: .link, label: "Open " + card.title, value: PageBlocks.preview(of: page.body, in: text), identifier: "editor.page") { [weak self] in
+                self?.session?.openPage(at: start)
+            }
         }
-        return found
     }
 
     /// Under a zoomed item with nothing in it: how to start (block-zoom's leaf hint).
@@ -314,14 +301,4 @@ extension MacNoteTextView {
 /// Muted words over the page that never take a click from it.
 final class LeafHint: NSTextField {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-}
-
-/// A drawn page card for VoiceOver and UI tests: pressing it opens the page.
-final class MacPageElement: NSAccessibilityElement {
-    var open: (() -> Void)?
-    override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityPerformPress() -> Bool {
-        open?()
-        return open != nil
-    }
 }

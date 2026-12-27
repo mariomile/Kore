@@ -9,7 +9,7 @@ final class PageRow: NSObject {
     /// Its lines are put away, or it has none.
     let closed: Bool
     /// The caret is in the title.
-    let written: Bool
+    private let isEditing: Bool
     /// The title as plain words, nil without any.
     private let title: String?
     private let preview: NSAttributedString?
@@ -20,6 +20,7 @@ final class PageRow: NSObject {
     /// The card reaches this far past the text on both sides, so its icon and
     /// its title stand in the columns of the list around it.
     private static let bleed = Tokens.space2
+    /// (Between two of the tokens, as the card was drawn.)
     private static let pad: CGFloat = 10
     private static let icon: CGFloat = 20
     /// The room beside the title for the arrow, which never stands alone on a line.
@@ -29,16 +30,16 @@ final class PageRow: NSObject {
     static var titleHeight: CGFloat { (Tokens.leadingRelaxed * titleFont.pointSize).rounded() }
     private static var previewLine: CGFloat { (20 * Tokens.bodySize / 17).rounded() }
 
-    /// `line`: the page's own, as written. `body`: the lines under it, asked
-    /// for only when they are put away.
-    init(_ line: String, body: @autoclosure () -> String, closed: Bool, written: Bool, start: CGFloat, words: CGFloat, width: CGFloat) {
+    /// `line`: the page's own, as written. `preview`: what it says, asked for
+    /// only when that is put away.
+    init(_ line: String, preview says: @autoclosure () -> String, closed: Bool, isEditing: Bool, start: CGFloat, words: CGFloat, width: CGFloat) {
         let name = EmbedSyntax.pageTitle(line)
         title = name.isEmpty ? nil : name
         self.closed = closed
-        self.written = written
+        self.isEditing = isEditing
         self.start = start
         self.words = words
-        let says = closed ? EmbedSyntax.pagePreview(body().components(separatedBy: "\n")) : ""
+        let says = closed ? says() : ""
         guard !says.isEmpty else { (preview, previewHeight) = (nil, 0); return }
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = Self.previewLine
@@ -81,20 +82,19 @@ final class PageRow: NSObject {
         let left = frame.minX + Self.bleed
         UIImage.kore("Note", size: Self.icon)?.withTintColor(Tokens.text.resolvedColor(with: traits), renderingMode: .alwaysOriginal)
             .draw(in: CGRect(x: left, y: middle - Self.icon / 2, width: Self.icon, height: Self.icon))
-        let x = left + words - start
+        let column = left + words - start
         if let unnamed {
             let size = unnamed.size()
-            unnamed.draw(at: CGPoint(x: x, y: middle - size.height / 2))
+            unnamed.draw(at: CGPoint(x: column, y: middle - size.height / 2))
         }
-        preview?.draw(with: CGRect(x: x, y: frame.maxY - Self.pad - previewHeight, width: frame.maxX - Self.bleed - x, height: previewHeight),
+        preview?.draw(with: CGRect(x: column, y: frame.maxY - Self.pad - previewHeight, width: frame.maxX - Self.bleed - column, height: previewHeight),
                       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
     }
 
     /// What stands for a title with no words, until one is written.
     private var unnamed: NSAttributedString? {
-        title != nil || written ? nil : NSAttributedString(string: Self.untitled, attributes: [.font: Self.titleFont, .foregroundColor: Tokens.textMuted])
+        title != nil || isEditing ? nil : NSAttributedString(string: PageBlocks.untitled, attributes: [.font: Self.titleFont, .foregroundColor: Tokens.textMuted])
     }
-    private static let untitled = "Untitled page"
 
     /// How far the drawn name reaches past the line's own words.
     var unnamedWidth: CGFloat { unnamed.map { ceil($0.size().width) } ?? 0 }
@@ -103,5 +103,5 @@ final class PageRow: NSObject {
 extension PageRow: DrawnCard {
     var tap: EmbedBlock.Tap? { .page }
     /// Nothing while its title is written: the words speak for themselves.
-    var spoken: (label: String, value: String)? { written ? nil : (title ?? Self.untitled, preview?.string ?? "") }
+    var spoken: (label: String, value: String)? { isEditing ? nil : (title ?? PageBlocks.untitled, preview?.string ?? "") }
 }

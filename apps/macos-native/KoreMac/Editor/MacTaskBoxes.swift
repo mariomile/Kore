@@ -26,6 +26,7 @@ extension MacNoteTextView {
             element.setAccessibilityRole(drawn.role)
             element.setAccessibilityLabel(drawn.label)
             element.setAccessibilityValue(drawn.value)
+            element.setAccessibilityIdentifier(drawn.identifier)
             element.setAccessibilityFrame(window.convertToScreen(convert(rect, to: nil)))
             element.setAccessibilityParent(self)
             found.append(element)
@@ -93,6 +94,8 @@ struct DrawnControl {
     let role: NSAccessibility.Role
     let label: String
     var value: String?
+    /// What UI tests find it by, when its name is not enough.
+    var identifier: String?
     let press: @MainActor () -> Void
 }
 

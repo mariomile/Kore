@@ -112,7 +112,7 @@ final class WebEmbeds: NSObject {
             self?.press?(tap, location)
         }
         button.accessibilityCustomActions = fold.map { fold in
-            [UIAccessibilityCustomAction(name: fold.folded ? "Open here" : "Close") { [weak self] _ in
+            [UIAccessibilityCustomAction(name: fold.folded ? "Expand page" : "Collapse page") { [weak self] _ in
                 self?.turn?(fold.key)
                 return true
             }]

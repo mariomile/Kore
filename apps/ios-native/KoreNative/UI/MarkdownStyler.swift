@@ -1576,16 +1576,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// ordinary item, with its lines under it.
     private func stylePage(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, body: NSRange?, closed: Bool, active: Bool) {
         let lineText = text.substring(with: line), at = columns.item(at: line.location), font = PageRow.titleFont
-        let row = PageRow(lineText, body: body.map { text.substring(with: $0) } ?? "", closed: closed, written: active, start: at.start, words: at.words, width: contentWidth)
-        let p = listIndent(at: at.words)
-        row.space(p)
+        let row = PageRow(lineText, preview: body.map { PageBlocks.preview(of: $0, in: text) } ?? "", closed: closed, isEditing: active, start: at.start, words: at.words, width: contentWidth)
+        let style = listIndent(at: at.words)
+        row.space(style)
         s.addAttribute(.font, value: font, range: line)
         if let found = Self.pageMark.firstMatch(in: lineText, range: NSRange(location: 0, length: line.length)) {
             let lead = found.range(at: 1).length
-            hideLead(s, NSRange(location: line.location, length: lead), p)
+            hideLead(s, NSRange(location: line.location, length: lead), style)
             collapseMarker(s, NSRange(location: line.location + lead, length: found.range.length - lead))
         }
-        s.addAttributes([.paragraphStyle: p, .korePage: row], range: line)
+        s.addAttributes([.paragraphStyle: style, .korePage: row], range: line)
         styleInline(s, lineText, line, active: active, linkFont: font)
     }
     private static let pageMark = try! NSRegularExpression(pattern: #"^(\s*)(?:[-*+]|\d+\.) (?:\#(TaskMarks.box) )?(?:#{1,6} )?"#)
@@ -1593,9 +1593,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The last line of a page that is open where it is.
     private func endPage(_ s: NSTextStorage, _ line: NSRange) {
         guard let style = s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle, style !== collapsedParagraph,
-              style.paragraphSpacing < PageRow.foot, let p = style.mutableCopy() as? NSMutableParagraphStyle else { return }
-        p.paragraphSpacing = PageRow.foot
-        s.addAttribute(.paragraphStyle, value: p, range: line)
+              style.paragraphSpacing < PageRow.foot, let ended = style.mutableCopy() as? NSMutableParagraphStyle else { return }
+        ended.paragraphSpacing = PageRow.foot
+        s.addAttribute(.paragraphStyle, value: ended, range: line)
     }
 
     /// Where the item starts whose lazy continuation `line` is: the item just
@@ -2595,7 +2595,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     }
 
     /// Seconds since its box was ticked or its fold turned, while that shows.
-    private var turnAge: CFTimeInterval? { (host as? NoteTextView)?.tickAge(at: rangeInElement.location) }
+    private var turnAge: CFTimeInterval? { (host as? NoteTextView)?.turnAge(at: rangeInElement.location) }
 
     /// The gutter sits left of the text, outside the glyph bounds TextKit
     /// would otherwise clip the drawing to; a springing box reaches a little
@@ -2690,13 +2690,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// The fold chevron, just after the last word and level with its letters.
     var foldFrame: CGRect? {
         guard fold != nil, let line = ownLines.last else { return nil }
-        let text = line.attributedString.string as NSString
-        var end = NSMaxRange(line.characterRange)
-        while end > line.characterRange.location, let scalar = UnicodeScalar(text.character(at: end - 1)),
-              CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
-        let bounds = line.typographicBounds
-        let x = bounds.minX + line.locationForCharacter(at: end).x + (page?.unnamedWidth ?? 0) + Tokens.space2
-        return CGRect(x: x, y: line.lettersMidY - Self.arrow / 2, width: Self.arrow, height: Self.arrow)
+        return CGRect(x: line.lastWordEnd + (page?.unnamedWidth ?? 0) + Tokens.space2, y: line.lettersMidY - Self.arrow / 2, width: Self.arrow, height: Self.arrow)
     }
 
     /// The folded heading's key when `point` is on its chevron (a 44pt target).

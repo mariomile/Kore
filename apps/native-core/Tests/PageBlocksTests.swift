@@ -1,1 +1,1 @@
-../../macos-native/KoreMacTests/PageBlocksTests.swift
+../../ios-native/KoreNativeTests/PageBlocksTests.swift

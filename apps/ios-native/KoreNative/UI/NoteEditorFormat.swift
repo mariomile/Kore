@@ -64,10 +64,10 @@ extension NoteEditor.Coordinator {
         guard let section = styler.sections(text).first(where: { $0.key == key }) else { return }
         // What shows turns: a folded one is open while the caret is in it.
         let shutting = !styler.isShut(section)
-        if section.isFolded(styler.folded) != shutting { styler.folded.formSymmetricDifference([key]) }
+        section.fold(shutting, in: &styler.folded)
         FoldMemory.write(styler.folded, for: path)
         Haptics.selection()
-        (view as? NoteTextView)?.animateTick(at: section.line.location)
+        (view as? NoteTextView)?.animateTurn(at: section.line.location)
         // The caret inside waits at the title's end.
         if shutting, section.body.holds(caret: view.selectedRange.location, in: text) {
             view.selectedRange = NSRange(location: NSMaxRange(section.line) - 1, length: 0)

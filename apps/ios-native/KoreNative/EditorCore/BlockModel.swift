@@ -97,6 +97,11 @@ enum BlockModel {
         return (frontmatter, fences(in: text, after: frontmatter))
     }
 
+    /// `protected` in one list: where text is read as it is written.
+    static func verbatim(_ protected: (frontmatter: NSRange?, fences: [NSRange])) -> [NSRange] {
+        [protected.frontmatter].compactMap { $0 } + protected.fences
+    }
+
     /// The code blocks under the properties: each ends with the mark it opens
     /// with, or with the note. A key asks this more than once, so the characters are
     /// read in one go, and only a line that starts with a mark is looked at.

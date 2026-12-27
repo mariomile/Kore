@@ -3,7 +3,8 @@ import AppKit
 /// What folds in a note, one rule for all of it and the iPhone's: a section's
 /// lines stay in the file, out of sight, and show while the caret is in them,
 /// so nobody types where nothing is drawn. Headings and bullets are here;
-/// callouts, which say in the file how they start, in MacCalloutFolds.
+/// callouts, which say in the file how they start, in MacCalloutFolds;
+/// pages, which start closed, in MacPages.
 extension MacMarkdownStyler {
     /// Every line after `start` that has `sign` in it, code skipped. It looks
     /// for the sign, not at every line: this runs on each key in a note with folds.
@@ -166,9 +167,11 @@ extension EditorSession {
         if let heading { fold(heading, open: open) }
     }
 
-    /// What is hidden changed, not the text: what lies over it and Find follow.
-    func foldsChanged() {
+    /// What is hidden under `line` changed, not the text: its arrow, what lies
+    /// over the page and Find follow.
+    func foldChanged(under line: NSRange) {
         MainActor.assumeIsolated { find?.noteChanged() }
+        textView?.turnArrow(at: line.location)
         textView?.placeEmbedsSoon()
         textView?.layoutColumnSoon()
     }
@@ -187,13 +190,13 @@ extension EditorSession {
         let left = !opening && leave(NSRange(location: NSMaxRange(line), length: NSMaxRange(block) - NSMaxRange(line)), under: line)
         guard let edit = MacMarkdownStyler.bulletFoldEdit(line, text, open: opening) else {
             // Folded already, it showed for the caret alone.
-            if left { foldsChanged() }
+            if left { foldChanged(under: line) }
             return left
         }
         let selection = view.selectedRange()
         guard replace(edit.range, with: edit.marker) else { return false }
         view.setSelectedRange(selection)
-        foldsChanged()
+        foldChanged(under: line)
         return true
     }
 
@@ -207,7 +210,7 @@ extension EditorSession {
             styler.foldedHeadings.insert(fold.key)
         }
         storage.beginEditing(); styler.restyleAll(storage); storage.endEditing()
-        foldsChanged()
+        foldChanged(under: fold.line)
     }
 
     /// The caret goes from `body`, about to fold, to the end of its title on

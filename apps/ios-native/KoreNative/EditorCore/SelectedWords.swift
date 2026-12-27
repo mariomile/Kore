@@ -33,7 +33,7 @@ struct SelectedWords {
         let protected = BlockModel.protectedRanges(text), walks = LazyWalks()
         // A page reads as one card until it is opened.
         let pages = PageBlocks.closed(PageBlocks.all(in: text, skipping: protected), open: open)
-        let closed = [protected.frontmatter].compactMap { $0 } + protected.fences + pages.map(\.block)
+        let closed = BlockModel.verbatim(protected) + pages.map(\.block)
         var at = selection.location
         while at < NSMaxRange(selection) {
             let line = BlockModel.line(at: at, in: text)

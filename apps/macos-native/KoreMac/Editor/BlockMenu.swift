@@ -1,6 +1,6 @@
 import AppKit
 
-/// The verbs of the grip's menu, in the iPhone's order (Mario 2026-12-19):
+/// The verbs of the grip's menu, in the iPhone's order:
 /// Turn into, Move to note, Date, Ask AI, Zoom; position; Duplicate, Copy,
 /// Copy link; Delete. They act on the gripped block, or on all the selected
 /// blocks when it is one of them, which then stay selected.
@@ -158,8 +158,9 @@ extension EditorSession {
     /// The blocks are read again: a sync may have changed the note under the
     /// open menu.
     private func rewrite(at line: NSRange, caretAtEnd: Bool = false, _ edits: ([NSRange], NSString) -> [BlockOps.Edit]) {
-        guard let view = textView, let first = blocks(at: line.location).first else { return }
-        let blocks = blocks(at: line.location), selection = view.selectedRange()
+        let blocks = blocks(at: line.location)
+        guard let view = textView, let first = blocks.first else { return }
+        let selection = view.selectedRange()
         var written: NSRange?
         onBlock(line) { view, text in
             let edits = edits(blocks, text)
@@ -271,6 +272,8 @@ extension EditorSession {
             if let kept = nest([block], by: step, keeping: view.selectedRange()) { view.setSelectedRange(kept) }
         }
     }
+
+    // MARK: Written into the note
 
     /// One step deeper or shallower for `blocks` (`BlockOps.steps`), written as
     /// one edit, and their numbered lists counted again. Where `selection` is

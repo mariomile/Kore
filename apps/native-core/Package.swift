@@ -8,6 +8,7 @@ import PackageDescription
 /// Apple half moves out of the shared folders.
 let appleOnly = [
     "EditorCore/HiddenMarker.swift",
+    "EditorCore/LastWordEnd.swift",
     "EditorCore/TableCells.swift",
     "Search/SemanticIndex.swift",
     "Vault/CardFile.swift",

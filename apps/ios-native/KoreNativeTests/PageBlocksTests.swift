@@ -209,7 +209,7 @@ final class PageBlocksTests: XCTestCase {
         let page = PageBlocks.all(in: note)[0]
         XCTAssertEqual(PageBlocks.rows(of: page, in: note, fences: BlockModel.fences(in: note)).map(\.text), ["Food", "let day = 1 let two = 2", "map.png", "-"])
         XCTAssertEqual(PageBlocks.rows(of: PageBlocks.all(in: "- Empty ^page-abc123\n")[0], in: "- Empty ^page-abc123\n", fences: []), [])
-        XCTAssertEqual(PageBlocks.preview(of: PageBlocks.all(in: trip)[0], in: trip), "Hotel · Food · Lunch")
+        XCTAssertEqual(PageBlocks.preview(of: PageBlocks.all(in: trip)[0].body, in: trip), "Hotel · Food · Lunch")
     }
 
     // MARK: Copies

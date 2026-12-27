@@ -4,8 +4,8 @@ import AppKit
 /// index.css `.kore-page-card`): the page in miniature in the bullet column,
 /// its title with the arrow that opens it where it is, and the first lines of
 /// what it says. Open, those lines follow it and only the rest stays, where it
-/// stood. Measured once, when the line is styled; `MacPageFragment` draws it
-/// over the page's hidden lines.
+/// stood. Its places are worked out once, when the line is styled;
+/// `MacPageFragment` draws it over the page's hidden lines.
 final class MacPageCard: NSObject {
     let title: String
     /// The page is open where it is; nil with nothing in it to open.
@@ -30,7 +30,8 @@ final class MacPageCard: NSObject {
     static let inset: CGFloat = 6
     /// Between the sheet and the words.
     static let gap = MacTokens.space2
-    /// From an open page's title to what is in it.
+    /// From an open page's title to what is in it. (Between two of the
+    /// tokens, as the card was drawn.)
     private static let lead: CGFloat = 10
     /// Sets the titles, for their place on the page and to draw them: the
     /// arrow is where the last word ends.
@@ -41,7 +42,7 @@ final class MacPageCard: NSObject {
     /// `listStep` is a list level's width: the miniature fills the bullet column.
     init(page: PageBlocks.Page, in text: NSString, fences: [NSRange], column: CGFloat, indent: CGFloat, listStep: CGFloat) {
         let name = EmbedSyntax.pageTitle(text.substring(with: ImageAtoms.content(of: page.line, in: text)))
-        title = name.isEmpty ? "Untitled page" : name
+        title = name.isEmpty ? PageBlocks.untitled : name
         rows = PageBlocks.rows(of: page, in: text, fences: fences)
         isOpen = page.body.length > 0 ? page.isOpen : nil
         self.indent = indent
@@ -289,10 +290,9 @@ final class MacPageFragment: NSTextLayoutFragment, MacFoldingLine {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }
         let pressed = (host as? MacNoteTextView).map { $0.pressedPage != nil && $0.pressedPage == paragraphStart } ?? false
-        let appearance = host?.effectiveAppearance ?? NSAppearance.currentDrawing()
-        appearance.performAsCurrentDrawingAppearance {
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             card.draw(at: CGPoint(x: point.x + margin, y: point.y), pressed: pressed, in: context)
         }
-        drawArrow(at: point, in: context, appearance: appearance)
+        drawArrow(at: point, in: context, host: host)
     }
 }

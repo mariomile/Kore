@@ -76,6 +76,9 @@ final class AnimationUITests: KoreFlowTestCase {
         let app = start()
         let day = element(app, "onThisDay.toggle")
         reveal(app, day)
+        // Opened at the page's foot, its rows scroll into view and the line
+        // moves up with them; from there on it stays in its place.
+        for _ in 0..<2 { day.click(); sleep(2) }
         assertToggles("On this day", day, shows: element(app, "onThisDay.content"))
         if let month = spot(button(app, "Month view"), "Month zoom") {
             assertSmooth("Month opens", back: { app.typeKey(.escape, modifierFlags: []) }) { month.click() }
@@ -125,7 +128,7 @@ final class AnimationUITests: KoreFlowTestCase {
         let app = start()
         menu(app, "Graph")
         sleep(4)
-        guard let fit = spot(button(app, "Fit the whole map"), "Graph fits the window") else { return }
+        guard let fit = spot(button(app, "Show everything"), "Graph fits the window") else { return }
         let map = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
         assertSmooth("Graph fits the window", back: { map.scroll(byDeltaX: 200, deltaY: 200) }) { fit.click() }
     }
@@ -134,8 +137,10 @@ final class AnimationUITests: KoreFlowTestCase {
         let app = start()
         menu(app, "Chat")
         sleep(2)
-        element(app, "chat.model").click()
-        assertToggles("Other models", element(app, "model-others"))
-        app.typeKey(.escape, modifierFlags: [])
+        guard let chip = spot(element(app, "chat.model"), "Models") else { return }
+        assertSmooth("Models open", back: { app.typeKey(.escape, modifierFlags: []) }) { chip.click() }
+        XCTAssertTrue(element(app, "model-manage").exists, "the models show")
+        assertSmooth("Models close") { app.typeKey(.escape, modifierFlags: []) }
+        XCTAssertFalse(element(app, "model-manage").exists, "the models are gone")
     }
 }

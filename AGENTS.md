@@ -154,6 +154,14 @@ below. These additional gates are what actually turn CI red:
 - **Generated DB types.** After changing the SQLite schema
   (`crates/index-schema/`), run `pnpm --filter @kore/db db:codegen` and commit
   `packages/db/src/schema.gen.ts`. CI fails when it is stale.
+- **Generated CLI task tools.** `apps/cli/src/mcp/task-tools.gen.json` is written
+  from `packages/core/src/tasks/task-tools.ts`. After changing that file, a tool
+  description included, run
+  `npx vitest run --project core-node packages/core/src/headless/task-command.test.ts -u`
+  and commit it: the cloud tests pass with a stale copy, CI doesn't.
+- **Worker version.** Any change to what `apps/cloud` ships needs a new
+  `WORKER_VERSION` (`packages/core/src/cloud/worker-version.ts`): apps install a
+  Worker only when its version is newer, so the same number never reaches a user.
 - **Rust is `fmt` + `clippy` + `test`.** `cargo fmt --all -- --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, then
   `cargo test --workspace`. Warnings are errors. Stage the sidecars once per

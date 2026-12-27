@@ -10,7 +10,7 @@ final class NotePageTests: XCTestCase {
 
     private var env: [String: String] { ProcessInfo.processInfo.environment }
     private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
-    private var today: String { Date.now.formatted(.iso8601.year().month().day()) }
+    private var today: String { Date.now.localDay }
 
     override func setUp() {
         continueAfterFailure = true
@@ -79,7 +79,7 @@ final class NotePageTests: XCTestCase {
         let editor = editor()
         // The day pager keeps its neighbours' editors in the tree: tap the
         // visible page by its point, as a finger would.
-        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        editor.tapMiddle()
         p(1)
         app.typeText("Typed")
         XCTAssertTrue(wait("daily/\(today).md") { $0.contains("## Plan") && $0.contains("- [ ] Review ") && $0.contains("Typed") }, read("daily/\(today).md"))
@@ -114,7 +114,7 @@ final class NotePageTests: XCTestCase {
     func testSlashTemplate() {
         open("Props Note.md")
         let editor = editor()
-        editor.tap()
+        editor.tapMiddle()
         editor.typeText("\n/meet")
         p(1)
         shot("slash-template")

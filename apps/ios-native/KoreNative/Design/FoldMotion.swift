@@ -32,11 +32,13 @@ extension FoldPlace {
     ///   - moved: how far down the page the text below the section went.
     ///   - page: the text view, and in it the section's new `edge`.
     ///   - fixed: the pieces of the page that stay where they are.
+    ///   - leaving: a picture of lines on their way out, taken as they stood:
+    ///     it has this fold's movement alone.
     ///   - still: Reduce Motion. The text is in its place at once, and the
     ///     rows that go fade behind the mask.
     ///   - done: once everything is at rest.
     func run(_ moved: CGFloat, on page: FoldView, below edge: CGFloat, section: FoldView, fixed: [FoldView?],
-             still: Bool, done: @escaping @MainActor () -> Void = {}) {
+             leaving: FoldView? = nil, still: Bool, done: @escaping @MainActor () -> Void = {}) {
         guard let root = page.drawn, let shown = section.drawn else { return }
         let mask = shown.mask ?? CALayer()
         // Tall enough to cover the section's top wherever the edge is, wide
@@ -54,9 +56,14 @@ extension FoldPlace {
             let spring = KoreTokensGen.Motion.smooth
             // Layers may count upwards on the Mac: down the page is theirs to say.
             let back = page.toLayer(CGRect(x: 0, y: -moved, width: 0, height: 0)).minY - page.toLayer(.zero).minY
-            let staying = fixed.compactMap { $0?.drawn }
-            for piece in Self.pieces(of: root, below: edge, on: page, staying: staying) { piece.settle("position.y", from: back, spring) }
             settled = mask.settle("position.y", from: back, spring)
+            leaving?.drawn?.settle("position.y", from: back, spring)
+            let staying = (fixed + [leaving]).compactMap { $0?.drawn }
+            for piece in Self.pieces(of: root, below: edge, on: page, staying: staying) {
+                // On its way already, it turns around from where it is. Made
+                // since the last fold, it joins the others where they are.
+                if piece.isSettling { piece.settle("position.y", from: back, spring) } else { piece.settle(with: mask) }
+            }
         }
         turn += 1
         let last = turn
@@ -74,14 +81,23 @@ extension FoldPlace {
     /// starts a little above it still counts as below.
     private static func pieces(of parent: CALayer, below edge: CGFloat, on page: FoldView, staying: [CALayer]) -> [CALayer] {
         guard let root = page.drawn else { return [] }
-        return (parent.sublayers ?? []).flatMap { piece -> [CALayer] in
+        let inside = (parent.sublayers ?? []).flatMap { piece -> [CALayer] in
             guard !staying.contains(where: { $0 === piece }) else { return [] }
             let frame = page.fromLayer(piece.convert(piece.bounds, to: root))
             if frame.minY >= edge - 0.5 { return [piece] }
             guard frame.maxY > edge else { return [] }
-            if (piece.sublayers ?? []).isEmpty { return frame.midY > edge ? [piece] : [] }
+            if (piece.sublayers ?? []).isEmpty, freshViews(in: piece).isEmpty { return frame.midY > edge ? [piece] : [] }
             return pieces(of: piece, below: edge, on: page, staying: staying)
         }
+        return inside + freshViews(in: parent).filter { page.convert($0.bounds, from: $0).midY > edge }.compactMap { $0.drawn }
+    }
+
+    /// The views in `layer` made in this turn, as the Mac's text does with the
+    /// line under the title at every fold: AppKit puts their layers on the
+    /// page only with the next frame.
+    private static func freshViews(in layer: CALayer) -> [FoldView] {
+        guard let view = layer.delegate as? FoldView, view.drawn === layer else { return [] }
+        return view.subviews.filter { $0.drawn != nil && $0.drawn?.superlayer == nil }
     }
 }
 
@@ -110,6 +126,14 @@ extension CALayer {
         move.duration = move.settlingDuration
         add(move, forKey: Self.settleKey + UUID().uuidString)
         return move.duration
+    }
+
+    /// Moves as `lead` does, with a copy of each of its springs. None gets a
+    /// start time of its own: Core Animation starts them all at one commit.
+    func settle(with lead: CALayer) {
+        for key in lead.settleKeys {
+            if let move = lead.animation(forKey: key) { add(move, forKey: key) }
+        }
     }
 
     private static let settleKey = "kore.settle."

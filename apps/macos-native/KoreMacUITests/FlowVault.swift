@@ -34,6 +34,14 @@ extension KoreFlowTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@ OR title CONTAINS %@", words, words, words)).firstMatch
     }
 
+    /// What the page itself calls `name`: the sidebar lists notes and pages by the
+    /// same names, and the strip above has a Back and a tab of its own.
+    func onPage(_ app: XCUIApplication, _ name: String) -> XCUIElement? {
+        let corner = element(app, "sidebar.resize").frame.origin
+        return app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@ OR value == %@", name, name, name))
+            .allElementsBoundByIndex.first { $0.frame.minX > corner.x && $0.frame.minY > corner.y }
+    }
+
     /// Settings, on the page called `page`.
     func openSettings(_ app: XCUIApplication, page: String) {
         menu(app, "Settings…")

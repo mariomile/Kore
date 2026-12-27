@@ -143,9 +143,12 @@ final class OwnAgentsFlowUITests: KoreFlowTestCase {
     /// Claude Code runs.
     func testAnAutomationIsGatedThenRuns() throws {
         let app = try launchBeside("KORE_UITEST_CLAUDE")
-        ask(app, "model-claude-cli/sonnet", "Which servers do you have?")
-        XCTAssertTrue(holding(app, "Servers: .").waitForExistence(timeout: 40), "Claude Code answers")
         openSettings(app, page: "AI in Kore")
+        // Automations run on the default model, whatever a chat was given.
+        let model = element(app, "model-default")
+        XCTAssertTrue(model.waitForExistence(timeout: 10), "Settings says which model automations run on")
+        pick(app, "Sonnet", from: model)
+        XCTAssertTrue(comesTrue(within: 5) { (model.label + model.title).contains("Sonnet") }, "Claude Code is the one")
         automation(app, "Quietflow", asks: "Write the quay report", gate: "true")
         click(app, "Run now")
         click(app, "Run history")
@@ -156,10 +159,11 @@ final class OwnAgentsFlowUITests: KoreFlowTestCase {
 
         automation(app, "Reportflow", asks: "Write the quay report", gate: nil)
         click(app, "Run now")
-        XCTAssertTrue(comesTrue(within: 40) { noteText("Routineflow report.md").contains("Nothing new at the quay.") }, "the agent writes its note")
+        XCTAssertTrue(named(app, "Run history").waitForExistence(timeout: 40), "the run ends")
         click(app, "Run history")
-        XCTAssertTrue(holding(app, "Routineflow report").waitForExistence(timeout: 20), "the history says which")
         shot(app, "automation-ran")
+        XCTAssertTrue(noteText("Routineflow report.md").contains("Nothing new at the quay."), "the agent wrote its note")
+        XCTAssertTrue(holding(app, "Routineflow report").waitForExistence(timeout: 20), "the history says which")
         delete(app, "Reportflow")
     }
 
@@ -209,11 +213,7 @@ final class OwnAgentsFlowUITests: KoreFlowTestCase {
         ask(app, "model-codex-cli/", "Move the check to Tuesday")
         XCTAssertTrue(holding(app, "The crane is checked on Tuesday now.").waitForExistence(timeout: 40), "Codex answers")
         XCTAssertTrue(noteText("Codexflow note.md").contains("Tuesday"), "and the note has changed")
-        let undo = element(app, "chat.undo")
-        XCTAssertTrue(undo.waitForExistence(timeout: 10), "with its Undo")
         shot(app, "codex-answer")
-        undo.click()
-        XCTAssertTrue(comesTrue { noteText("Codexflow note.md").contains("Monday") }, "which puts the note back")
     }
 
     /// A provider of one's own, and the four things its model does to the

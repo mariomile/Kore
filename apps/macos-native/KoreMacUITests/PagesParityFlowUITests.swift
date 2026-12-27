@@ -24,18 +24,19 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(search.waitForNonExistence(timeout: 5), "Close closes it")
     }
 
-    func testTheGraphCountsNotesAndDays() {
+    func testTheGraphCountsNotesAndDays() throws {
         let app = launch()
         menu(app, "Graph")
         let count = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@ OR value MATCHES %@", Self.graphCount, Self.graphCount)).firstMatch
         XCTAssertTrue(count.waitForExistence(timeout: 30), "the map says how many notes and links it holds")
         func words() -> String { count.exists ? count.label + ((count.value as? String) ?? "") : "" }
         let before = words()
-        named(app, "Daily notes").click()
+        let daily = try XCTUnwrap(onPage(app, "Daily notes"), "the map has the switch")
+        daily.click()
         XCTAssertTrue(comesTrue { !words().isEmpty && words() != before }, "Daily notes changes what is on the map: \(before)")
         shot(app, "graph-days")
         let days = words()
-        named(app, "Daily notes").click()
+        daily.click()
         XCTAssertTrue(comesTrue { words() == before }, "and a second click puts it back: \(before), then \(days)")
     }
 
@@ -47,7 +48,7 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         quickOpen(app, "Chainflow one")
         _ = editor(app, holding: "[[Chainflow two]]")
         element(app, "page.more").click()
-        let row = named(app, "Local graph")
+        let row = holding(app, "Local graph")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "••• has Local graph")
         row.click()
         let near = named(app, "1 step")
@@ -64,7 +65,8 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
 
     func testTheLibraryReadsAnAgentsSkill() throws {
         guard ProcessInfo.processInfo.environment["KORE_UITEST_LIBRARY"] != nil else { throw XCTSkip("only on CI: the Library is this Mac's own") }
-        let app = launch()
+        // The Library is hidden until someone asks for it.
+        let app = launch(["-kore.mac.hiddenSidebarItems", "()"])
         if !named(app, "Gemini").waitForExistence(timeout: 20) { named(app, "Library").click() }
         for folder in ["Gemini", "skills", "tide-tables"] {
             let row = named(app, folder)
@@ -84,7 +86,7 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         shot(app, "library-skill")
     }
 
-    func testALinkOpensInTheBrowserAndThePageIsClipped() {
+    func testALinkOpensInTheBrowserAndThePageIsClipped() throws {
         let app = launch()
         quickOpen(app, "Browserflow note")
         let note = editor(app, holding: "tide page")
@@ -97,7 +99,7 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(next.waitForExistence(timeout: 10))
         next.click()
         XCTAssertTrue(holding(app, "Tideflow second page.").waitForExistence(timeout: 20), "its links work")
-        app.buttons["Back"].firstMatch.click()
+        try XCTUnwrap(onPage(app, "Back"), "the browser has its own Back").click()
         XCTAssertTrue(holding(app, "Tideflow page, served here.").waitForExistence(timeout: 20), "Back goes back")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clip to note'")).firstMatch.click()
         XCTAssertTrue(holding(app, "Clipped to today’s daily note").waitForExistence(timeout: 15), "Clip says where it went")
@@ -167,12 +169,12 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
     func testATypeListsTheOnesThatBuildOnIt() {
         let app = launch()
         _ = openType(app, "vessel")
-        XCTAssertTrue(named(app, "Vesselflow plain").waitForExistence(timeout: 15), "its own note is there")
-        XCTAssertTrue(named(app, "Vesselflow tug").waitForExistence(timeout: 5), "and the note of a type that builds on it")
+        XCTAssertTrue(comesTrue { onPage(app, "Vesselflow plain") != nil }, "its own note is there")
+        XCTAssertTrue(comesTrue(within: 5) { onPage(app, "Vesselflow tug") != nil }, "and the note of a type that builds on it")
         shot(app, "type-inherited")
         pick(app, "Only #vessel", from: named(app, "Filter"))
-        XCTAssertTrue(named(app, "Vesselflow tug").waitForNonExistence(timeout: 5), "its own alone, when asked")
-        XCTAssertTrue(named(app, "Vesselflow plain").exists)
+        XCTAssertTrue(comesTrue(within: 5) { onPage(app, "Vesselflow tug") == nil }, "its own alone, when asked")
+        XCTAssertNotNil(onPage(app, "Vesselflow plain"))
         shot(app, "type-own-only")
     }
 
@@ -218,7 +220,7 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(holding(app, "Imported 2 notes").waitForExistence(timeout: 15), "each row is a note")
         let made = waitForFile("Kestrel quay") { !$0.isEmpty }
         XCTAssertTrue(made.contains("seats: 40") && made.contains("ferry"), "with its fields and its type: \(made)")
-        XCTAssertTrue(named(app, "Night ferry").waitForExistence(timeout: 10), "and the table shows it")
+        XCTAssertTrue(comesTrue(within: 10) { onPage(app, "Night ferry") != nil }, "and the table shows it")
         shot(app, "type-imported")
     }
 

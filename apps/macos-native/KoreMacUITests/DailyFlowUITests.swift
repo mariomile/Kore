@@ -185,7 +185,7 @@ class KoreFlowTestCase: XCTestCase {
     /// push the later ones under its foot, where the click lands on the vault.
     func revealInSidebar(_ app: XCUIApplication, _ row: XCUIElement) {
         let window = app.windows.firstMatch
-        for _ in 0..<15 where row.frame.maxY > window.frame.maxY - 60 {
+        for _ in 0..<40 where row.frame.maxY > window.frame.maxY - 60 {
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -80)
             usleep(300_000)
         }

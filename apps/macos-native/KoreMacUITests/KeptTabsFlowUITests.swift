@@ -38,13 +38,13 @@ final class KeptTabsFlowUITests: KoreFlowTestCase {
         let tasks = tab(app, "Tasks")
         XCTAssertTrue(tasks.waitForExistence(timeout: 10), "Tasks has its tab")
         let wide = tasks.frame.width
-        tasks.rightClick()
+        rightClick(app, tasks)
         app.menuItems["Pin tab"].firstMatch.click()
         XCTAssertTrue(comesTrue(within: 5) { tasks.frame.width < wide / 2 }, "pinned, it is its icon alone")
         XCTAssertLessThan(tasks.frame.minX, tab(app, "All notes").frame.minX, "ahead of the others")
         shot(app, "pinned-tab")
 
-        tab(app, "All notes").rightClick()
+        rightClick(app, tab(app, "All notes"))
         app.menuItems["Close all"].firstMatch.click()
         XCTAssertTrue(tab(app, "All notes").waitForNonExistence(timeout: 5), "Close all closes the others")
         XCTAssertTrue(tasks.exists, "and leaves the pinned one")
@@ -56,13 +56,16 @@ final class KeptTabsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(tasks.waitForExistence(timeout: 15), "the pinned tab is back")
         XCTAssertLessThan(tasks.frame.width, wide / 2, "still pinned")
         menu(app, "New Tab")
-        tasks.rightClick()
+        rightClick(app, tasks)
         app.menuItems["Unpin tab"].firstMatch.click()
         XCTAssertTrue(comesTrue(within: 5) { tasks.frame.width > wide / 2 }, "unpinned, it has its name again")
-        tasks.rightClick()
+        rightClick(app, tasks)
         app.menuItems["Close tab"].firstMatch.click()
         XCTAssertTrue(tasks.waitForNonExistence(timeout: 5), "and closes")
     }
+
+    /// A tab stands in the title bar, where XCTest calls nothing hittable.
+    private func rightClick(_ app: XCUIApplication, _ tab: XCUIElement) { point(app, tab.frame).rightClick() }
 
     private func tab(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "tab.item").matching(NSPredicate(format: "label == %@", title)).firstMatch

@@ -245,7 +245,8 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ci/seed-flows.py "$PWD/ci-vault"
       - name: End-to-end flows (real app)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        # AnimationUITests alone has nothing to run here: its own step, below, builds Release.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.plan.outputs.flows != 'AnimationUITests' }}
         # Ends before the job does: a job cut at its own limit loses its whole log.
         # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
         timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 115 || 69 }}
@@ -288,7 +289,8 @@ jobs:
         run: |
           echo '::notice::Animations not judged here. Ask for the flow AnimationUITests, which builds Release.'
       - name: Animations, on a Release build
-        if: contains(needs.plan.outputs.flows, 'AnimationUITests')
+        # A red flow above says nothing about the animations.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(needs.plan.outputs.flows, 'AnimationUITests') }}
         run: |
           set -o pipefail
           xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \

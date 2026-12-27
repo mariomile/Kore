@@ -1,0 +1,297 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Caller } from './caller'
+import { type FakeD1, fakeD1 } from './d1-fake'
+import { NoteStore } from './store'
+import { callTool, toolsFor } from './tools'
+
+const grok: Caller = { agent: 'Grok', canWrite: true }
+
+/** One call of every tool that writes, on the vault `beforeEach` seeds. */
+const WRITES: readonly (readonly [tool: string, args: Record<string, unknown>])[] = [
+  ['append_to_note', { note: 'Atlas', markdown: 'Signed.' }],
+  ['edit_note', { note: 'Atlas', oldText: 'Kickoff.', newText: 'Kickoff done.' }],
+  ['create_note', { title: 'Orion', body: 'New.', tags: ['work'] }],
+  ['set_properties', { note: 'Atlas', set: { status: 'active' } }],
+  ['move_note', { from: 'notes/atlas.md', to: 'projects/atlas.md' }],
+  ['create_task', { text: 'Book the room', assignee: 'me' }],
+  ['claim_task', { task: 'ab12cd' }],
+  ['update_task', { task: 'ab12cd', comment: 'Halfway.' }],
+  ['complete_task', { task: 'ab12cd', outcome: 'Called.' }],
+  ['remember', { text: 'Atlas ships in May', source: 'chat' }],
+  ['log_episode', { title: 'Atlas kickoff', summary: 'Set up Atlas.' }],
+]
+
+let database: FakeD1
+let store: NoteStore
+/**
+ * What goes wrong with the next write: its answer is lost, the database goes
+ * away too, or the connection breaks while the write is still on its way.
+ */
+let fault: 'none' | 'answer-lost' | 'database-lost' | 'still-on-its-way'
+/** Whether the database can't be reached at all. */
+let isDown: boolean
+/** A write that is still on its way; run it and it goes in. */
+let land: () => Promise<unknown>
+
+function receipts(): number {
+  const row = database.sqlite.prepare('SELECT count(*) AS total FROM operations').get()
+  return (row as { total: number }).total
+}
+
+/** The database, with {@link fault} played out on the batch that leaves a receipt. */
+function faulty(binding: D1Database): D1Database {
+  return {
+    prepare: (sql: string) => {
+      if (isDown) {
+        throw new Error('D1_ERROR: Network connection lost.')
+      }
+      return binding.prepare(sql)
+    },
+    batch: async (statements: D1PreparedStatement[]) => {
+      if (fault === 'still-on-its-way') {
+        land = async () => await binding.batch(statements)
+        fault = 'none'
+        throw new Error('D1_ERROR: Network connection lost.')
+      }
+      const before = receipts()
+      const results = await binding.batch(statements)
+      if (fault !== 'none' && receipts() > before) {
+        isDown = fault === 'database-lost'
+        fault = 'none'
+        throw new Error('D1_ERROR: Network connection lost.')
+      }
+      return results
+    },
+  } as unknown as D1Database
+}
+
+beforeEach(async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  database = fakeD1()
+  fault = 'none'
+  isDown = false
+  const seeding = new NoteStore(database.binding)
+  await seeding.ensureSchema()
+  await seeding.writeMany(
+    Object.entries({
+      'AGENTS.md': '---\ncyber_brain: "0.5"\n---\n# Brain\n',
+      'notes/atlas.md': '# Atlas\n\nKickoff.\n',
+      'notes/tasks.md': '# Tasks\n\n- [ ] Call the printer @grok ^ab12cd\n',
+    }).map(([path, source]) => ({ path, source, baseVersion: 0 })),
+  )
+  store = new NoteStore(faulty(database.binding))
+})
+
+async function call(tool: string, args: Record<string, unknown>, caller = grok) {
+  const { content, isError } = await callTool(store, tool, args, caller)
+  const text = content[0]?.text ?? ''
+  // A refusal is a sentence, then its facts as JSON.
+  const facts = isError === true ? text.slice(text.indexOf('\n') + 1) : text
+  return JSON.parse(facts) as Record<string, unknown>
+}
+
+/** Every note, its revision and its text. */
+function vault(): unknown {
+  return database.sqlite.prepare('SELECT path, version, deleted, source FROM notes').all()
+}
+
+describe('a write over Kore Cloud', () => {
+  it('is tried here with every tool that writes', () => {
+    const tools = toolsFor(grok, true).filter(({ annotations }) => !annotations.readOnlyHint)
+    expect(WRITES.map(([tool]) => tool).toSorted()).toEqual(
+      tools.map(({ name }) => name).toSorted(),
+    )
+    for (const { inputSchema } of tools) {
+      expect(inputSchema.properties).toHaveProperty('idempotency_key')
+    }
+  })
+
+  describe.each(WRITES)('%s', (tool, args) => {
+    const keyed = { ...args, idempotency_key: 'one' }
+
+    it('gives the first answer again when it is repeated with its key', async () => {
+      const first = await call(tool, keyed)
+      const written = vault()
+      expect(first).toMatchObject({ outcome: 'applied', index_state: 'current', replayed: false })
+      const { version } = (await store.get(first.path as string))!
+      expect(first.revision).toBe(version)
+
+      expect(await call(tool, keyed)).toEqual({ ...first, replayed: true })
+      expect(vault()).toEqual(written)
+    })
+
+    it('writes nothing when it fails before the commit, and once when it is retried', async () => {
+      const before = vault()
+      database.sqlite.exec(
+        `CREATE TRIGGER broken BEFORE INSERT ON operations
+         BEGIN SELECT RAISE(ABORT, 'refused: SQLITE_CONSTRAINT'); END`,
+      )
+      const failed = await call(tool, keyed)
+      expect(failed).toMatchObject({ code: 'TEMPORARY' })
+      expect(vault()).toEqual(before)
+      expect(await call('get_operation_status', { operation_id: failed.operation_id })).toEqual({
+        outcome: 'not_found',
+      })
+
+      database.sqlite.exec('DROP TRIGGER broken')
+      expect(await call(tool, keyed)).toMatchObject({ outcome: 'applied', replayed: false })
+      expect(receipts()).toBe(1)
+    })
+
+    it('says it was written when only the answer got lost', async () => {
+      fault = 'answer-lost'
+      // No key: the call knows its own receipt.
+      const answer = await call(tool, args)
+      expect(answer).toMatchObject({ outcome: 'applied', replayed: false })
+      expect(await call('get_operation_status', { operation_id: answer.operation_id })).toEqual({
+        ...answer,
+        replayed: true,
+        tool,
+        at: expect.any(String) as string,
+      })
+      expect(receipts()).toBe(1)
+    })
+
+    it('says it cannot tell when the database is lost too, and can be asked later', async () => {
+      fault = 'database-lost'
+      const lost = await call(tool, keyed)
+      expect(lost).toMatchObject({ code: 'OUTCOME_UNKNOWN', idempotency_key: 'one' })
+      // Still away: a repeated call can't tell either, and must not say that nothing was written.
+      expect(await call(tool, keyed)).toMatchObject({ code: 'OUTCOME_UNKNOWN' })
+      isDown = false
+      const written = vault()
+
+      const status = await call('get_operation_status', { idempotency_key: 'one' })
+      expect(status).toMatchObject({ outcome: 'applied', operation_id: lost.operation_id, tool })
+      expect(await call(tool, keyed)).toMatchObject({
+        operation_id: lost.operation_id,
+        revision: status.revision,
+        replayed: true,
+      })
+      expect(vault()).toEqual(written)
+    })
+
+    it('is written once when the first try lands after it was given up', async () => {
+      fault = 'still-on-its-way'
+      expect(await call(tool, keyed)).toMatchObject({ code: 'OUTCOME_UNKNOWN' })
+      expect(receipts()).toBe(0)
+      await land()
+      const written = vault()
+      expect(await call(tool, keyed)).toMatchObject({ outcome: 'applied', replayed: true })
+      expect(vault()).toEqual(written)
+    })
+
+    it('is written once by two calls at the same time with one key', async () => {
+      const answers = await Promise.all([call(tool, keyed), call(tool, keyed)])
+      expect(answers.map(({ outcome }) => outcome)).toEqual(['applied', 'applied'])
+      expect(answers[0]!.operation_id).toBe(answers[1]!.operation_id)
+      expect(answers.map(({ replayed }) => replayed).toSorted()).toEqual([false, true])
+      expect(receipts()).toBe(1)
+    })
+
+    it('refuses its key for another change', async () => {
+      const first = await call(tool, keyed)
+      const written = vault()
+      const other = { markdown: 'Else.', note: 'Tasks', idempotency_key: 'one' }
+      expect(await call('append_to_note', other)).toEqual({
+        code: 'IDEMPOTENCY_CONFLICT',
+        operation_id: first.operation_id,
+        path: first.path,
+      })
+      expect(vault()).toEqual(written)
+    })
+  })
+
+  it('keeps keys and receipts apart between agents', async () => {
+    const args = { note: 'Atlas', markdown: 'Signed.', idempotency_key: 'one' }
+    const first = await call('append_to_note', args)
+    const claude = { agent: 'Claude', canWrite: true }
+    expect(await call('append_to_note', args, claude)).toMatchObject({ replayed: false })
+    expect(
+      await call('get_operation_status', { operation_id: first.operation_id }, claude),
+    ).toEqual({ outcome: 'not_found' })
+    const { writes } = await call('get_operation_status', {}, claude)
+    expect(writes).toMatchObject([{ tool: 'append_to_note', path: 'notes/atlas.md' }])
+  })
+
+  it('keeps two connections apart that go by one name', async () => {
+    const args = { note: 'Atlas', markdown: 'Signed.', idempotency_key: 'one' }
+    await call('append_to_note', args, { ...grok, connection: 'first' })
+    const second = { ...grok, connection: 'second' }
+    expect(await call('get_operation_status', {}, second)).toEqual({ writes: [] })
+    expect(await call('append_to_note', args, second)).toMatchObject({ replayed: false })
+  })
+
+  it('makes the Tasks note with its first task, in one write', async () => {
+    const { version } = (await store.get('notes/tasks.md'))!
+    await store.write({ path: 'notes/tasks.md', source: null, baseVersion: version })
+    const before = vault()
+    const task = { text: 'Book the room', assignee: 'me' }
+    database.sqlite.exec(
+      `CREATE TRIGGER broken BEFORE INSERT ON operations
+       BEGIN SELECT RAISE(ABORT, 'refused: SQLITE_CONSTRAINT'); END`,
+    )
+    expect(await call('create_task', task)).toMatchObject({ code: 'TEMPORARY' })
+    expect(vault()).toEqual(before)
+
+    database.sqlite.exec('DROP TRIGGER broken')
+    expect(await call('create_task', task)).toMatchObject({ outcome: 'applied' })
+    expect((await store.get('notes/tasks.md'))?.source).toMatch(/^# Tasks\n.*Book the room/s)
+  })
+
+  it('takes its receipts along when the note becomes private', async () => {
+    const { revision } = await call('append_to_note', { note: 'Atlas', markdown: 'Signed.' })
+    await call('move_note', { from: 'notes/tasks.md', to: 'projects/tasks.md' })
+    const gone = { path: 'notes/atlas.md', source: null, purge: true }
+    await store.write({ ...gone, baseVersion: revision as number })
+    const { writes } = await call('get_operation_status', {})
+    expect(writes).toMatchObject([{ tool: 'move_note' }])
+  })
+
+  it('is refused when the note changed since the revision it was meant for', async () => {
+    const { revision } = await call('read_note', { note: 'Atlas' })
+    const args = { note: 'Atlas', markdown: 'Mine.', expected_revision: revision }
+    expect(await call('append_to_note', args)).toMatchObject({ previous_revision: revision })
+    const written = vault()
+    const onAtlas = WRITES.filter(([, { note, from }]) => note ?? from)
+    expect(onAtlas).toHaveLength(4)
+    for (const [tool, change] of onAtlas) {
+      expect(await call(tool, { ...change, expected_revision: revision })).toEqual({
+        code: 'REVISION_CONFLICT',
+        path: 'notes/atlas.md',
+        revision: (revision as number) + 1,
+      })
+    }
+    expect(vault()).toEqual(written)
+  })
+
+  it('is refused by a title that several notes have, with their paths', async () => {
+    await store.write({ path: 'old/atlas.md', source: '# Atlas\n', baseVersion: 0 })
+    const refused = await call('append_to_note', { note: 'Atlas', markdown: 'Which?' })
+    expect(refused.code).toBe('AMBIGUOUS_TITLE')
+    expect((refused.paths as string[]).toSorted()).toEqual(['notes/atlas.md', 'old/atlas.md'])
+    const task = { text: 'Call', assignee: 'me', note: 'Atlas' }
+    expect(await call('create_task', task)).toMatchObject({ code: 'AMBIGUOUS_TITLE' })
+    const exact = { note: 'old/atlas.md', markdown: 'This.' }
+    expect(await call('append_to_note', exact)).toMatchObject({ path: 'old/atlas.md' })
+  })
+
+  it('logs a failure without the text it was given', async () => {
+    fault = 'answer-lost'
+    await call('append_to_note', { note: 'Atlas', markdown: 'Salary is 9000' })
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls)
+    expect(logged).toContain('append_to_note')
+    expect(logged).not.toMatch(/Salary|Atlas/)
+  })
+
+  it('tells a note it cannot parse from a database that is away', async () => {
+    await store.write({
+      path: 'notes/broken.md',
+      source: '---\nsalary: "9000\n---\n# Broken\n',
+      baseVersion: 0,
+    })
+    const change = { note: 'notes/broken.md', set: { status: 'active' } }
+    expect(await call('set_properties', change)).toMatchObject({ code: 'VALIDATION' })
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('9000')
+  })
+})

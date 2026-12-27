@@ -8,7 +8,7 @@ import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-prov
 import { handleApprovals } from './approvals'
 import { accessKeyMatches, bearer, handleAuthorize, handleAuthorizeStatus } from './consent'
 import { handleLayout, installStoredLayout } from './layout'
-import { callerFromProps } from './caller'
+import { callerFromProps, connectionOf } from './caller'
 import { DeviceRegistry, handleDevices } from './devices'
 import { FileStore, handleFiles } from './files'
 import { handleStoragePlan } from './storage'
@@ -20,6 +20,7 @@ import { PushRegistry, apnsConfig, type ApnsSend } from './push'
 import { retireCopies } from './spelling'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
+import { ALLOWANCE_SPENT, isAllowanceSpent } from './d1-errors'
 import { syncBookmarks } from './x-bookmarks'
 import { handleX } from './x-routes'
 import { handleReadwise, syncReadwise } from './readwise-sync'
@@ -172,8 +173,8 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
         fetch: async (request, env, ctx) =>
           await handleMcp(
             request,
-            await storeFor(env, notifyLive(env, ctx)),
-            callerFromProps(ctx.props),
+            async () => await storeFor(env, notifyLive(env, ctx)),
+            callerFromProps(ctx.props, connectionOf(request)),
           ),
       },
       defaultHandler: {
@@ -296,13 +297,9 @@ export { VaultLive } from './live'
  * daily reads or writes are spent, until 00:00 UTC.
  */
 function failure(cause: unknown): Response {
-  const message = cause instanceof Error ? cause.message : String(cause)
-  if (/daily|exceeded|limit/i.test(message) && /D1|row|read|write/i.test(message)) {
+  if (isAllowanceSpent(cause)) {
     return Response.json(
-      {
-        error:
-          "Kore Cloud used up Cloudflare's free daily database allowance. It starts again at 00:00 UTC, or right away on Workers Paid.",
-      },
+      { error: ALLOWANCE_SPENT },
       { status: 503, headers: { 'retry-after': '3600' } },
     )
   }
@@ -478,7 +475,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     key !== null &&
     (await accessKeyMatches(key, env.KORE_OWNER_KEY))
   ) {
-    return await handleMcp(request, await storeFor(env, notifyLive(env, ctx)))
+    return await handleMcp(request, async () => await storeFor(env, notifyLive(env, ctx)))
   }
   return await providerFor(url.origin, env).fetch(request, env, ctx)
 }

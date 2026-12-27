@@ -1,11 +1,13 @@
 import { isNotePath as isGraphNotePath } from '@kore/core/graph/paths'
 import type { Caller } from './caller'
 import { noteWriteEntry } from './cyber-brain-runs'
-import type { Refuse } from './cyber-brain-tools'
 import { followLinks, planLinkMove } from './follow-links'
 import { MAX_SOURCE_BYTES, byteLength } from './note'
 import { sameFile } from './spelling'
+import { requireRevision } from './note-writes'
+import { commitCall } from './operations'
 import type { NoteStore, WriteRequest } from './store'
+import { ToolError } from './tool-error'
 
 /**
  * Most linking notes one move rewrites, in the same atomic batch as the move.
@@ -46,6 +48,8 @@ export interface MoveOptions {
   readonly rewrite?: (source: string) => string
   /** An agent's own move, which leaves a run record; a connector's settings job leaves none. */
   readonly logsRun?: boolean
+  /** The revision of the note at `from` the caller read, if it said. */
+  readonly expectedRevision?: number | undefined
 }
 
 /**
@@ -65,8 +69,7 @@ export async function moveNote(
   from: string,
   destination: string,
   caller: Caller,
-  refuse: Refuse,
-  { rewrite, logsRun = false }: MoveOptions = {},
+  { rewrite, logsRun = false, expectedRevision }: MoveOptions = {},
 ): Promise<MoveResult> {
   // One spelling for every new path (`spelling.ts`); `from` is taken as it is stored.
   const to = destination.normalize('NFC')
@@ -76,28 +79,32 @@ export async function moveNote(
     ['to', to],
   ] as const) {
     if (!isGraphNotePath(path)) {
-      refuse(
+      throw new ToolError(
         `\`${key}\` must be a vault-relative Markdown path such as "projects/acme/plan.md": no "..", leading "/", backslash, drive letter, or hidden (dot) segment. Got "${path}".`,
       )
     }
   }
   if (from === to) {
-    refuse('`from` and `to` are the same path.')
+    throw new ToolError('`from` and `to` are the same path.')
   }
   if (sameFile(from, to)) {
-    refuse('`from` and `to` differ only in capitals, which is one file on a Mac.')
+    throw new ToolError('`from` and `to` differ only in capitals, which is one file on a Mac.')
   }
   const note = await store.get(from)
   if (note === null) {
-    refuse(`No note at "${from}". Pass the exact path from search or read_note.`)
+    throw new ToolError(
+      `No note at "${from}". Pass the exact path from search or read_note.`,
+      'NOT_FOUND',
+    )
   }
+  requireRevision(note, expectedRevision)
   if ((await store.get(to)) !== null) {
-    refuse(`A note already exists at "${to}". Pick another path.`)
+    throw new ToolError(`A note already exists at "${to}". Pick another path.`, 'ALREADY_EXISTS')
   }
 
   const move = await planLinkMove(store, note, to)
   if (move === null) {
-    refuse(`"${to}" has no wiki-link spelling (it holds [, ], |, # or a line break).`)
+    throw new ToolError(`"${to}" has no wiki-link spelling (it holds [, ], |, # or a line break).`)
   }
   const { name } = move
   // At the vault's top only `[[/Plan]]` is a path: `[[Plan]]` is the name.
@@ -154,20 +161,23 @@ export async function moveNote(
       { path: to, source: own.source, baseVersion: 0, ...by },
       ...rewrites,
     ]
-    const result = await store.commit({
+    const moved: MoveResult = { from, to, rewritten, failed }
+    const commit = {
       preconditions: writes.map(({ path, baseVersion }) => ({ path, version: baseVersion })),
       writes,
       logs: run === null ? [] : [run],
-    })
-    if (result !== null) {
-      return { from, to, rewritten, failed }
+    }
+    const receipt = { path: to, previousRevision: note.version, result: moved }
+    if ((await commitCall(store, caller, commit, receipt)) !== null) {
+      return moved
     }
     const versions = await store.versions(rewritten)
     const unchanged = rewrites.filter(({ path, baseVersion }) => versions.get(path) === baseVersion)
     const changed = rewrites.filter((request) => !unchanged.includes(request))
     if (changed.length === 0) {
-      refuse(
+      throw new ToolError(
         `"${from}" changed, or a note appeared at "${to}", while moving it. Nothing was moved; read it again and retry.`,
+        'TEMPORARY',
       )
     }
     for (const { path } of changed) {

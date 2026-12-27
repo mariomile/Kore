@@ -51,7 +51,7 @@ const fileTaskVault: TaskVault = {
       return await createTasksNote()
     }
   },
-  edit: async <Result>(path: string, edit: (source: string) => TaskEdit<Result>) => {
+  edit: async <Result extends object>(path: string, edit: (source: string) => TaskEdit<Result>) => {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
       const { source: expected } = await findNote(path)
       const { source, result } = edit(expected)

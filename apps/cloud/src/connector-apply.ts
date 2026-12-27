@@ -265,25 +265,16 @@ async function applyToNote(
   }
   try {
     // The rewrite and the move are one batch: a note is never left half applied.
-    const moved = await moveNote(
-      store,
-      note.path,
-      target,
-      caller,
-      (message) => {
-        throw new Error(message)
+    const moved = await moveNote(store, note.path, target, caller, {
+      rewrite: (current) => {
+        // Edited since it was read, so that a new key is now taken: nothing moves.
+        const next = reshape(current)
+        if (next === null) {
+          throw new Error('a new key is taken')
+        }
+        return next
       },
-      {
-        rewrite: (current) => {
-          // Edited since it was read, so that a new key is now taken: nothing moves.
-          const next = reshape(current)
-          if (next === null) {
-            throw new Error('a new key is taken')
-          }
-          return next
-        },
-      },
-    )
+    })
     return { path: target, moved: true, linksLeft: moved.failed.length }
   } catch {
     return null

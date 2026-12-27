@@ -25,6 +25,15 @@ import { LinkedNotes } from './linked-notes'
 import { type LogEntry, type LogTail, logEntryStatement, readLogTail } from './log-entries'
 import { describeNote } from './note'
 import {
+  type NewReceipt,
+  type Receipt,
+  Receipts,
+  expireStatement,
+  purgeStatement,
+  receiptStatement,
+  toReceipt,
+} from './receipts'
+import {
   AFTER_MIGRATIONS,
   BLOCK_ID_NOTES,
   HISTORY_DAYS,
@@ -273,6 +282,8 @@ export interface VaultCommit {
   readonly writes: readonly WriteRequest[]
   /** Records for the logs that tell of these writes, in the same transaction. */
   readonly logs: readonly LogEntry[]
+  /** The receipt of the call that writes them; stored only if they are. */
+  readonly receipt?: NewReceipt
 }
 
 /** What a {@link VaultCommit} did. */
@@ -281,6 +292,8 @@ export interface CommitResult {
   readonly outcomes: WriteOutcome[]
   /** One per log record: false when its file is full. */
   readonly logged: boolean[]
+  /** The commit's receipt as stored; null when it had none. */
+  readonly receipt: Receipt | null
 }
 
 /** Quote every term so input is never FTS5 syntax; the last one matches as a prefix. */
@@ -664,9 +677,10 @@ export class NoteStore {
     preconditions,
     writes: requests,
     logs,
+    receipt,
   }: VaultCommit): Promise<CommitResult | null> {
-    if (requests.length === 0 && logs.length === 0) {
-      return { outcomes: [], logged: [] }
+    if (requests.length === 0 && logs.length === 0 && receipt === undefined) {
+      return { outcomes: [], logged: [], receipt: null }
     }
     const reserved = requests.length + logs.length
     const now = this.#now()
@@ -736,6 +750,10 @@ export class NoteStore {
              AND path IN (SELECT path FROM notes WHERE path IN (${marks}) AND deleted = 1)`,
           )
           .bind(...purged.map(({ path }) => path)),
+        purgeStatement(
+          this.#db,
+          purged.map(({ path }) => path),
+        ),
       )
     }
     // Retention rides every write batch: one indexed range delete, no cron to provision.
@@ -744,9 +762,12 @@ export class NoteStore {
         .prepare('DELETE FROM note_versions WHERE replaced_at < ?1')
         .bind(before(now, HISTORY_DAYS * 86_400_000)),
     )
+    if (receipt !== undefined) {
+      statements.push(expireStatement(this.#db, now), receiptStatement(this.#db, receipt, now))
+    }
     let results: D1Result<{ version: number; seq: number }>[]
     try {
-      results = await this.#db.batch<{ version: number; seq: number }>(statements)
+      results = await this.#db.batch(statements)
     } catch (error) {
       if (guards.length > 0 && error instanceof Error && PRECONDITION_FAILED.test(error.message)) {
         return null
@@ -783,7 +804,16 @@ export class NoteStore {
         source: row === undefined || row.deleted === 1 ? null : row.source,
       }
     })
-    return { outcomes: settled, logged }
+    return {
+      outcomes: settled,
+      logged,
+      receipt: receipt === undefined ? null : toReceipt(results.at(-1)?.results[0]),
+    }
+  }
+
+  /** The receipts `agent`'s calls left; see {@link Receipts}. */
+  receipts(agent: string): Receipts {
+    return new Receipts(this.#db, agent)
   }
 
   /** The last `characters` of a log file, read without the rest of it. */

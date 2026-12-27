@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { implicitSessions } from '@kore/core/cyber-brain/sessions'
 import { formatCyberBrainRunRecord } from '@kore/core/cyber-brain/format'
 import { noteWriteLine, openSessionRuns } from './cyber-brain-runs'
@@ -171,14 +171,17 @@ describe('a month of agent work', () => {
       `CREATE TRIGGER full BEFORE UPDATE ON notes WHEN new.path GLOB '*/runs/*'
        BEGIN SELECT RAISE(ABORT, 'disk full'); END`,
     )
-    await expect(run('append_to_note', { note: 'Atlas', markdown: 'Lost?' })).rejects.toThrow()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await run('append_to_note', { note: 'Atlas', markdown: 'Lost?' })).toMatchObject({
+      error: true,
+    })
     database.sqlite.exec('DROP TRIGGER full')
 
     expect((await store.get('notes/atlas.md'))?.source).not.toContain('Lost?')
     expect(await runsText()).toBe(before)
   })
 
-  it('still writes the note, and says so, when the run log is full', async () => {
+  it('still keeps the memory when the run log is full', async () => {
     const path = `System/runs/${month()}.md`
     const full = `# Runs\n\n${'x'.repeat(999_900)}\n`
     const { version } = (await store.get(path))!
@@ -186,7 +189,7 @@ describe('a month of agent work', () => {
 
     const kept = await run('remember', { text: 'Atlas ships in May', source: 'chat' })
 
-    expect(kept).toMatchObject({ error: false, value: { queued: true, runLogged: false } })
+    expect(kept).toMatchObject({ error: false, value: { queued: true } })
     expect(await runsText()).toBe(full)
   })
 

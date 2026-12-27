@@ -1,15 +1,11 @@
 import { z } from 'zod'
 import { OWNER, type Caller } from './caller'
+import { cyberBrainSystemPath } from './cyber-brain-vault'
 import { ICON_DATA_URI } from './icon'
 import type { NoteStore } from './store'
-import {
-  INSTRUCTIONS,
-  INSTRUCTIONS_CONTRACT_MAX_CHARS,
-  cyberBrainSystemPath,
-  toolsFor,
-  callTool,
-  vaultContract,
-} from './tools'
+import { ALLOWANCE_SPENT, describeFailure, isAllowanceSpent } from './d1-errors'
+import { INSTRUCTIONS, INSTRUCTIONS_CONTRACT_MAX_CHARS, toolsFor, callTool } from './tools'
+import { vaultContract } from './vault-contract'
 
 /**
  * Kore Cloud's MCP endpoint: JSON-RPC over plain HTTP POST, one response per
@@ -126,7 +122,7 @@ async function answer(
 }
 
 async function safeAnswer(
-  store: NoteStore,
+  opening: Promise<NoteStore>,
   request: unknown,
   caller: Caller,
 ): Promise<RpcResponse | null> {
@@ -136,10 +132,17 @@ async function safeAnswer(
   }
   const rpc = parsed.data
   try {
-    return await answer(store, rpc, caller)
+    return await answer(await opening, rpc, caller)
   } catch (cause) {
-    console.error('mcp: request failed', cause)
-    return error(rpc.id, INTERNAL_ERROR, 'Kore Cloud could not complete the request')
+    console.error('mcp: request failed', describeFailure(cause))
+    // A tool answers for its own failures, so whatever ends here came before any write.
+    return error(
+      rpc.id,
+      INTERNAL_ERROR,
+      isAllowanceSpent(cause)
+        ? ALLOWANCE_SPENT
+        : 'Kore Cloud could not open the vault just now. Nothing was written: try again.',
+    )
   }
 }
 
@@ -150,10 +153,10 @@ function json(body: unknown, status = 200): Response {
   })
 }
 
-/** Handle one HTTP request to `/mcp` (already authenticated). */
+/** Handle one HTTP request to `/mcp` (already authenticated); `open` gives the vault's store. */
 export async function handleMcp(
   request: Request,
-  store: NoteStore,
+  open: () => Promise<NoteStore>,
   caller: Caller = OWNER,
 ): Promise<Response> {
   if (request.method !== 'POST') {
@@ -165,15 +168,18 @@ export async function handleMcp(
   } catch {
     return json(error(null, PARSE_ERROR, 'Body is not JSON'), 400)
   }
+  if (Array.isArray(body) && body.length > MAX_BATCH) {
+    return json(error(null, INVALID_REQUEST, `At most ${MAX_BATCH} calls per batch`), 400)
+  }
+  const opening = open()
+  // Each call that needs the vault reports this itself.
+  opening.catch(() => {})
   if (Array.isArray(body)) {
-    if (body.length > MAX_BATCH) {
-      return json(error(null, INVALID_REQUEST, `At most ${MAX_BATCH} calls per batch`), 400)
-    }
     const responses = (
-      await Promise.all(body.map((item) => safeAnswer(store, item, caller)))
+      await Promise.all(body.map((item) => safeAnswer(opening, item, caller)))
     ).filter((response) => response !== null)
     return responses.length === 0 ? new Response(null, { status: 202 }) : json(responses)
   }
-  const response = await safeAnswer(store, body, caller)
+  const response = await safeAnswer(opening, body, caller)
   return response === null ? new Response(null, { status: 202 }) : json(response)
 }

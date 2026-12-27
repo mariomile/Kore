@@ -55,7 +55,7 @@ describe('move_note', () => {
         '---\nproject: "[[_inbox/plan]]"\n---\n# A\n\nsee [[_inbox/plan|the plan]] and [[_Inbox/Plan.md#Goals]], by title [[Plan]]\n',
     })
     const moved = await move('_inbox/plan.md', 'projects/acme/plan.md')
-    expect(moved.value).toEqual({
+    expect(moved.value).toMatchObject({
       from: '_inbox/plan.md',
       to: 'projects/acme/plan.md',
       rewritten: ['a.md'],
@@ -326,7 +326,7 @@ describe('move_note', () => {
     await seed({ 'a/x.md': '# X\n', 'l.md': '# L\n\n[[a/x]]\n' }, raced)
     raced.path = 'l.md'
     const result = await move('a/x.md', 'b/x.md', raced)
-    expect(result.value).toEqual({
+    expect(result.value).toMatchObject({
       from: 'a/x.md',
       to: 'b/x.md',
       rewritten: [],

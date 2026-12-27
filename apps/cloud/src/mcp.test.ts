@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeD1 } from './d1-fake'
 import { MAX_BATCH, handleMcp } from './mcp'
 import { NoteStore } from './store'
@@ -13,7 +13,7 @@ beforeEach(async () => {
 async function post(body: unknown) {
   return await handleMcp(
     new Request('https://kore.example/mcp', { method: 'POST', body: JSON.stringify(body) }),
-    store,
+    async () => store,
   )
 }
 
@@ -66,15 +66,38 @@ describe('MCP endpoint', () => {
   })
 
   it('refuses non-POST and non-JSON bodies', async () => {
-    expect((await handleMcp(new Request('https://kore.example/mcp'), store)).status).toBe(405)
+    expect(
+      (await handleMcp(new Request('https://kore.example/mcp'), async () => store)).status,
+    ).toBe(405)
     expect(
       (
         await handleMcp(
           new Request('https://kore.example/mcp', { method: 'POST', body: '{' }),
-          store,
+          async () => store,
         )
       ).status,
     ).toBe(400)
+  })
+})
+
+describe('a vault that does not open', () => {
+  async function failed(message: string) {
+    const response = await handleMcp(
+      new Request('https://kore.example/mcp', {
+        method: 'POST',
+        body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/list' }),
+      }),
+      async () => await Promise.reject(new Error(message)),
+    )
+    return (await response.json()) as { id: number; error: { message: string } }
+  }
+
+  it('is answered in JSON-RPC, with the cause a client can act on', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const spent = await failed('D1_ERROR: Exceeded maximum daily rows read')
+    expect(spent).toMatchObject({ id: 7 })
+    expect(spent.error.message).toMatch(/daily database allowance/)
+    expect((await failed('D1_ERROR: storage reset')).error.message).toMatch(/Nothing was written/)
   })
 })
 

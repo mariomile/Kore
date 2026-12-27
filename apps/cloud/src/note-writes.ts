@@ -1,14 +1,14 @@
 import { collisionStem, noteFileStemForTitle, notePath } from '@kore/core/graph/paths'
-import { TaskToolError as ToolError } from '@kore/core/tasks/task-vault'
 import type { Caller } from './caller'
 import { noteWriteEntry, type NoteWrite } from './cyber-brain-runs'
-import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
-import type { NoteStore, StoredNote, WriteRequest } from './store'
+import { isNotePath } from './note'
+import { guardSource } from './note-guard'
+import { sameTitle } from './note-links'
+import { commitCall } from './operations'
+import type { NoteStore, StoredNote } from './store'
+import { ToolError } from './tool-error'
 
 /** How an agent's tool call finds a note and writes to it, shared by every tool. */
-
-/** Raised for anything the agent should read as a refusal, not a crash. */
-export { ToolError }
 
 /** How many times a structural write rereads and reapplies after losing a race. */
 const WRITE_ATTEMPTS = 3
@@ -16,41 +16,53 @@ const WRITE_ATTEMPTS = 3
 /** Collision-suffix attempts before `create_note` gives up on a title. */
 const CREATE_ATTEMPTS = 20
 
-/** A date, a path (with or without `.md`), or a title → the live note. */
-export async function resolveNote(store: NoteStore, reference: string): Promise<StoredNote> {
-  const ref = reference.trim()
+/** The live note a date or a path (with or without `.md`) names, or null. */
+async function noteAt(store: NoteStore, ref: string): Promise<StoredNote | null> {
   if (/^\d{4}-\d{2}-\d{2}$/.test(ref)) {
     const daily = await store.byDaily(ref)
     if (daily !== null) {
       return daily
     }
   }
-  for (const path of ref.endsWith('.md') ? [ref] : [`${ref}.md`]) {
-    if (isNotePath(path)) {
-      // An agent may hold the path of a copy that `retireCopies` took away.
-      const note = (await store.get(path)) ?? (await store.get(path.normalize('NFC')))
-      if (note !== null) {
-        return note
-      }
-    }
-  }
-  const titled = await store.byTitle(ref)
-  if (titled !== null) {
-    return titled
-  }
-  throw new ToolError(`No note matches "${ref}". Search for it first.`)
+  const path = ref.endsWith('.md') ? ref : `${ref}.md`
+  // An agent may hold the path of a copy that `retireCopies` took away.
+  return isNotePath(path)
+    ? ((await store.get(path)) ?? (await store.get(path.normalize('NFC'))))
+    : null
 }
 
-/** Refuse text Kore Cloud must not hold: a private note, or one past its size limit. */
-export function guardSource(source: string): void {
-  if (isPrivateSource(source)) {
+async function noteTitled(store: NoteStore, ref: string): Promise<StoredNote> {
+  const titled = await store.byTitle(ref)
+  if (titled === null) {
+    throw new ToolError(`No note matches "${ref}". Search for it first.`, 'NOT_FOUND')
+  }
+  return titled
+}
+
+/** A date, a path (with or without `.md`), or a title → the live note; the newest of several with one title. */
+export async function resolveNote(store: NoteStore, reference: string): Promise<StoredNote> {
+  const ref = reference.trim()
+  return (await noteAt(store, ref)) ?? (await noteTitled(store, ref))
+}
+
+/** {@link resolveNote} for a write, which may not guess: a title that several notes have is refused. */
+export async function resolveNoteToWrite(store: NoteStore, reference: string): Promise<StoredNote> {
+  const ref = reference.trim()
+  const exact = await noteAt(store, ref)
+  if (exact !== null) {
+    return exact
+  }
+  const titled = await noteTitled(store, ref)
+  const { sameTitle: others = [] } = await sameTitle(store, titled)
+  if (others.length > 0) {
+    const paths = [titled.path, ...others]
     throw new ToolError(
-      'Kore Cloud never holds private notes. Mark a note private in the Kore app instead.',
+      `Several notes are titled "${ref}": ${paths.join(', ')}. Nothing was written: pass the path of the one you mean.`,
+      'AMBIGUOUS_TITLE',
+      { paths },
     )
   }
-  if (byteLength(source) > MAX_SOURCE_BYTES) {
-    throw new ToolError('The note would be larger than Kore Cloud stores (1 MB).')
-  }
+  return titled
 }
 
 /** What a write did to the note, for its run record: everything but where the note is. */
@@ -60,68 +72,86 @@ export type NoteChange = NoteWrite extends infer Write
     : never
   : never
 
-/** One attempt of {@link rewrite}: the note's next text, and what changed for the run record. */
-export interface NoteEdit {
+/** One attempt of {@link rewrite}: the note's next text, what changed, and the tool's answer. */
+export interface NoteEdit<Result> {
   readonly source: string
+  /** For the run record. */
   readonly change: NoteChange
+  readonly result: Result
+}
+
+/** Which note to rewrite, and the revision the caller read it at, if it said. */
+export interface NoteTarget {
+  readonly note: string
+  readonly expectedRevision?: number | undefined
+}
+
+/** Refuse a write that was meant for another revision of `note`. */
+export function requireRevision(note: StoredNote, expected: number | undefined): void {
+  if (expected !== undefined && note.version !== expected) {
+    throw new ToolError(
+      `${note.path} is at revision ${note.version}, not ${expected}: it changed since you read it. Nothing was written: read it again.`,
+      'REVISION_CONFLICT',
+      { path: note.path, revision: note.version },
+    )
+  }
 }
 
 /**
  * Read the note, apply `edit`, and write it back guarded by the version that
  * was read. When another writer got there first, reread and reapply, so the
  * edit always lands on the current text and never replaces someone else's.
- * The run record goes in with it, in the same transaction.
+ * The run record and the call's receipt go in with it, in one transaction.
  */
-export async function rewrite(
+export async function rewrite<Result extends object>(
   store: NoteStore,
-  reference: string,
-  edit: (source: string) => NoteEdit,
+  target: NoteTarget,
+  edit: (note: StoredNote) => NoteEdit<Result>,
   caller: Caller,
-): Promise<StoredNote> {
-  let note = await resolveNote(store, reference)
+): Promise<Result> {
+  let note = await resolveNoteToWrite(store, target.note)
   for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt += 1) {
+    requireRevision(note, target.expectedRevision)
     const { path, title, version } = note
-    const { source, change } = edit(note.source)
-    guardSource(source)
-    const written = await commitNote(store, { path, source, baseVersion: version }, caller, {
-      ...change,
-      path,
-      title,
-    })
-    if (written !== null) {
-      return { ...note, source, version: written }
+    const { source, change, result } = edit(note)
+    const write = { path, source, baseVersion: version }
+    if (await commitNote(store, write, caller, { ...change, path, title }, result)) {
+      return result
     }
-    const current = await store.get(note.path)
+    const current = await store.get(path)
     if (current === null) {
-      throw new ToolError(`${note.path} was deleted while you were writing to it.`)
+      throw new ToolError(`${path} was deleted while you were writing to it.`, 'NOT_FOUND')
     }
     note = current
   }
-  throw new ToolError(`${note.path} kept changing while you wrote to it. Read it and try again.`)
+  throw new ToolError(
+    `${note.path} kept changing while you wrote to it. Nothing was written: read it and try again.`,
+    'TEMPORARY',
+  )
 }
 
 /**
- * Write one note with its run record; null, with nothing written, when the
- * note is no longer at the version the write is based on. Answers its version.
+ * Write one note with its run record and the call's receipt, whose answer is
+ * `result`. False, with nothing written, when the note is no longer at the
+ * version the write is based on.
  */
 export async function commitNote(
   store: NoteStore,
-  write: Pick<WriteRequest, 'path' | 'source' | 'baseVersion'>,
+  write: { readonly path: string; readonly source: string; readonly baseVersion: number },
   caller: Caller,
   record: NoteWrite,
-): Promise<number | null> {
+  result: object,
+): Promise<boolean> {
+  const { path, source, baseVersion } = write
+  guardSource(source)
   const entry = await noteWriteEntry(store, record, caller)
-  const result = await store.commit({
-    preconditions: [{ path: write.path, version: write.baseVersion }],
+  const commit = {
+    preconditions: [{ path, version: baseVersion }],
     writes: [{ ...write, author: caller.agent, why: caller.why }],
     logs: entry === null ? [] : [entry],
-  })
-  return result?.outcomes[0]?.version ?? null
-}
-
-/** {@link ToolError} as a function, for helpers that take how to refuse. */
-export function refuse(message: string): never {
-  throw new ToolError(message)
+  }
+  const receipt = { path, previousRevision: baseVersion, result }
+  return (await commitCall(store, caller, commit, receipt)) !== null
 }
 
 /** Write a new note with a free file name for `title`, in `folder` or the vault's new-note folder. */
@@ -129,17 +159,17 @@ export async function createNote(
   store: NoteStore,
   note: { readonly title: string; readonly source: string; readonly folder?: string },
   caller: Caller,
-): Promise<string> {
+): Promise<{ path: string; title: string }> {
   const { title, source, folder } = note
-  guardSource(source)
   const stem = noteFileStemForTitle(title)
   for (let ordinal = 1; ordinal <= CREATE_ATTEMPTS; ordinal += 1) {
     const name = collisionStem(stem, ordinal)
     const path = folder === undefined ? notePath(name) : `${folder}/${name}.md`
-    const record = { kind: 'create', path, title } as const
-    if ((await commitNote(store, { path, source, baseVersion: 0 }, caller, record)) !== null) {
-      return path
+    const created = { path, title }
+    const record = { kind: 'create', ...created } as const
+    if (await commitNote(store, { path, source, baseVersion: 0 }, caller, record, created)) {
+      return created
     }
   }
-  throw new ToolError(`No free file name for "${title}".`)
+  throw new ToolError(`No free file name for "${title}".`, 'ALREADY_EXISTS')
 }

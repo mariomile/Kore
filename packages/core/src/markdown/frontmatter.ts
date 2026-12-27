@@ -105,6 +105,14 @@ export function parseFrontmatter(raw: string | null): ParsedFrontmatter {
   return { data: frontmatterSchema.parse(loaded) }
 }
 
+/** A note's frontmatter can't be changed, because it is not YAML a parser can read whole. */
+export class InvalidFrontmatterError extends Error {
+  constructor(problem: string) {
+    super(`refusing to update invalid YAML frontmatter: ${problem}`)
+    this.name = 'InvalidFrontmatterError'
+  }
+}
+
 /**
  * Apply `patch` to a note's frontmatter, returning the new source. Minimal-diff:
  * the body is preserved byte-for-byte and only the frontmatter region is
@@ -140,7 +148,7 @@ export function upsertFrontmatter(source: string, patch: Record<string, unknown>
   // must not: re-serializing a partial parse would drop the bytes the parser
   // couldn't model. Refuse rather than silently corrupt the note's frontmatter.
   if (doc.errors.length > 0) {
-    throw new Error(`refusing to update invalid YAML frontmatter: ${doc.errors[0]!.message}`)
+    throw new InvalidFrontmatterError(doc.errors[0]!.message)
   }
   // A key whose stored value already equals the patch is left as written, so
   // a save that changes nothing keeps every byte (flow maps, quoting, spacing

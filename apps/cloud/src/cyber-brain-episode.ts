@@ -16,10 +16,11 @@ import {
   runEntry,
   transitPath,
   transitWrite,
-  type GuardSource,
-  type Refuse,
-} from './cyber-brain-tools'
+} from './cyber-brain-vault'
+import { commitCall } from './operations'
+import { guardSource } from './note-guard'
 import type { NoteStore } from './store'
+import { ToolError } from './tool-error'
 
 /** Tries before giving up: another episode may take the name, or another write the transit file. */
 const EPISODE_ATTEMPTS = 5
@@ -50,18 +51,16 @@ export async function writeCyberBrainEpisode(
   store: NoteStore,
   args: CyberBrainEpisodeArgs,
   caller: Caller,
-  guardSource: GuardSource,
-  refuse: Refuse,
-): Promise<{ path: string; facts: number; next: number; runLogged: boolean }> {
-  const { system, episodes } = await requirePaths(store, refuse)
+): Promise<{ path: string; facts: number; next: number }> {
+  const { system, episodes } = await requirePaths(store)
   const title = collapseOneLine(args.title)
   const summary = args.summary.trim()
   if (title === '' || summary === '') {
-    refuse('`title` and `summary` are required')
+    throw new ToolError('`title` and `summary` are required')
   }
   const next = args.next.map(collapseOneLine).filter(Boolean)
   const facts = args.facts.map(parseLearnedFact).filter((fact) => fact !== null)
-  const guard = await memoryGuard(store, system, refuse)
+  const guard = await memoryGuard(store, system)
   guard(`${title} ${summary} ${next.join(' ')}`)
   for (const fact of facts) guard(`${fact.text} ${fact.home ?? ''}`)
 
@@ -69,7 +68,7 @@ export async function writeCyberBrainEpisode(
   const agent = agentSlug(caller.agent)
   const given = args.started === undefined ? null : new Date(args.started)
   if (given !== null && Number.isNaN(given.getTime())) {
-    refuse(`\`started\` "${args.started}" is not an ISO date-time`)
+    throw new ToolError(`\`started\` "${args.started}" is not an ISO date-time`)
   }
   const open = await openSessionRuns(store, system, agent, now.iso)
   const runs = given === null ? open : open.filter((run) => run.at >= isoSeconds(given))
@@ -120,31 +119,28 @@ export async function writeCyberBrainEpisode(
       ],
     })
     const queued =
-      entries.length === 0
-        ? null
-        : await transitWrite(store, transit, entries, now.today, caller, guardSource)
-    const result = await store.commit({
+      entries.length === 0 ? null : await transitWrite(store, transit, entries, now.today, caller)
+    const episode = { path, facts: facts.length, next: next.length }
+    const commit = {
       preconditions: [{ path, version: 0 }, ...(queued === null ? [] : [queued.precondition])],
       writes: [
         { path, source: note, baseVersion: 0, author: caller.agent },
         ...(queued?.write == null ? [] : [queued.write]),
       ],
       logs: [run],
-    })
-    if (result !== null) {
-      return {
-        path,
-        facts: facts.length,
-        next: next.length,
-        runLogged: result.logged[0] === true,
-      }
+    }
+    const receipt = { path, previousRevision: 0, result: episode }
+    const done = await commitCall(store, caller, commit, receipt)
+    if (done !== null) {
+      return episode
     }
     // Another episode took the name in the same minute, or the transit file changed.
     if ((await store.get(path)) !== null) {
       ordinal += 1
     }
   }
-  return refuse(
+  throw new ToolError(
     'Other writes kept getting in the way of this episode. Nothing was written: try again.',
+    'TEMPORARY',
   )
 }

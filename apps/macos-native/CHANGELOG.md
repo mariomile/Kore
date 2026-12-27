@@ -9,12 +9,12 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.59 (2026-12-29)
+## 0.2.59 (2026-12-27)
 
 > Scrolling is smoother, and the text moves with the properties
 
 ### New
-- A web page pasted as an iframe is a card with its title, and Show loads the page in it.
+- **[Globe] Web pages in a note:** a page pasted as an iframe is a card with its title, and Show loads it there. Nothing loads before.
 - An HTML embed is as tall as what it holds, up to two thirds of the window.
 
 ### Faster

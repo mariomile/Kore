@@ -117,4 +117,26 @@ import XCTest
             XCTAssertLessThan(offset, text.string.utf16.count, "at \(part)")
         }
     }
+
+    /// A note that ends right about where the page is read, and gets shorter:
+    /// the place is a paragraph of the text there is now, or its end.
+    func testThePlaceBeingReadFollowsANoteThatGetsShorter() async throws {
+        let text = try await page(14, foot: Color.clear.frame(height: 40)), window = try XCTUnwrap(text.window)
+        for height in [600.0, 1_200, 2_000] {
+            window.setContentSize(NSSize(width: 900, height: height))
+            try await LiveWindow.live(0.2)
+            let whole = text.string.utf16.count
+            while text.string.utf16.count > 40 {
+                let words = text.string as NSString
+                let last = words.range(of: "\n", options: .backwards, range: NSRange(location: 0, length: words.length - 1)).location
+                text.insertText("", replacementRange: NSRange(location: last, length: words.length - last))
+                let now = text.string as NSString, offset = try XCTUnwrap(text.readingOffset)
+                XCTAssertTrue(offset == now.length || now.paragraphRange(for: NSRange(location: offset, length: 0)).location == offset, "\(offset) of \(now.length), window \(height)")
+                await Task.yield()
+            }
+            XCTAssertEqual(text.readingOffset, text.string.utf16.count, "the text ends above it, window \(height)")
+            while let undo = text.undoManager, undo.canUndo { undo.undo() }
+            XCTAssertEqual(text.string.utf16.count, whole, "window \(height)")
+        }
+    }
 }

@@ -63,8 +63,13 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Arrivalflow return.md").write_text("# Arrivalflow return\n\nLeft here.")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
+# An HTML fence 60 tall that a click opens to 1,560 (WebEmbedFlowUITests).
+(root / "HTML height flow.md").write_text("# HTML height flow\n\n```embed\n<style>*{margin:0}summary{height:60px;line-height:60px}li{height:50px}ul{padding:0 16px}</style><details><summary>Next days</summary><ul>" + "".join(f"<li>Day {day}</li>" for day in range(1, 31)) + "</ul></details>\n```\n\n" + "".join(f"Line {line} under the widget.\n\n" for line in range(1, 41)))
+# An HTML fence that gets shorter by itself, above another one (WebEmbedFlowUITests).
+(root / "HTML place flow.md").write_text("# HTML place flow\n\n```embed\n<div id=\"box\" style=\"height:300px\">Shorter soon</div><script>setTimeout(() => box.style.height = '100px', 20000)</script>\n```\n\n" + "".join(f"Line {line} between the widgets.\n\n" for line in range(1, 13)) + "```embed\n<p>Another widget</p>\n```\n\n" + "".join(f"Line {line} under both.\n\n" for line in range(1, 41)))
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
 (root / "Web embed flow.md").write_text("# Web embed flow\n\nA link:\n\n```embed\nhttps://example.com\n```\n\nSome markup:\n\n```embed\n<div style=\"padding:16px\"><h3>Hello widget</h3><p>Raw HTML in a frame.</p></div>\n```\n\nThe end.\n")
+(root / "Iframe flow.md").write_text("# Iframe flow\n\nThe harbour, from its site:\n\n<iframe src=\"https://example.com/\" title=\"Harbour map\" width=\"600\" height=\"320\"></iframe>\n\nNot over https, so it stays as typed:\n\n<iframe src=\"http://example.com/\"></iframe>\n\nThe end.\n")
 (root / "Private embed flow.md").write_text("---\nprivate: true\n---\n# Private embed flow\n\n```embed\n<div>secret widget</div>\n```\n\nThe end.\n")
 # A type whose notes hold fields it does not declare (FieldsOutsideTypeFlowUITests):
 # an open note per theme, and three more that give `status` its few values.
@@ -250,6 +255,10 @@ long = "for a job that takes a whole sentence to explain, much longer than its c
 (root / "Wide table.md").write_text("# Wide table\n\n| Tool | Use it when |\n|---|---|\n| rake | " + long + " |\n| [[Movedflow guide\\|can]] | the tomatoes by the wall look **tired**, " + long + " |\n| #garden/hoe | `weeds` |\n\nUnder the table.\n")
 # PDFs shown in a note (MediaFlowUITests): one that is locked, one that draws, a wide one in a task.
 (root / "PDF flow.md").write_text("# PDF flow\n\n![[Card flow/Locked contract.pdf]]\n\n![Spring works](<Card flow/Harbor report.pdf>)\n\n- [ ] ![[Card flow/Launch slides.pdf]]\n\nThe end.\n")
+# Links to a PDF kept in another folder and to one that is nowhere (PDFLinkFlowUITests).
+(root / "Trail box").mkdir(exist_ok=True)
+shutil.copy(root / "Card flow" / "Harbor report.pdf", root / "Trail box" / "Trail guide #2 (final).pdf")
+(root / "PDF links flow.md").write_text("# PDF links flow\n\nBefore the links.\n\n[Walking guide](Trail guide #2 (final).pdf)\n\n[Nowhere](Lost map.pdf)\n\nAfter them.\n")
 # Files opened from Finder (OutsidePageFlowUITests): beside the vault, never in it.
 outside = root.parent / "outside-files"
 shutil.rmtree(outside, ignore_errors=True)
@@ -315,6 +324,9 @@ for name in ("Agentwhy flow", "Agentback flow"):
 beds = "# Agenttable flow\n\nWhat a season of the garden takes.\n\n%sWater them in the evening.\n"
 table = "| Beds planted by the end of spring | Seedlings for a whole season | Baskets picked by early autumn |\n|---|---|---|\n| 4 | 48 | 12 |\n| 6 | 72 | 18 |\n| 8 | 96 | 24 |\n| about 11 | about 130 | 33 |\n\n"
 (root / "Agenttable flow.md").write_text(beds % "")
+# A table taller than the page, the owner's but for one row far down.
+tall = "# Agenttall flow\n\nEvery bed of the garden.\n\n| Bed | Seedlings | Place |\n|---|---|---|\n" + "".join(f"| Bed {n} | {n * 6} | North wall |\n" for n in range(1, 81)) + "\nWater them in the evening.\n"
+(root / "Agenttall flow.md").write_text(tall)
 git("add", "-A")
 git("commit", "-qm", "Kore sync")
 for agent, why, name, text in [
@@ -322,9 +334,10 @@ for agent, why, name, text in [
     ("Codex", None, "Agentmade flow", "# Agentmade flow\n\nThe press list, one name a line.\n"),
     ("Codex", None, "Agentlist flow", "# Agentlist flow\n\nWho gets the beta.\n"),
     ("ChatGPT", None, "Agenttable flow", beds % table),
+    ("ChatGPT", None, "Agenttall flow", tall.replace("| Bed 50 | 300 | North wall |", "| Bed 50 | 300 | South wall |")),
     ("Gemini", "The demo needs a room", "Agentback flow", plan % "Agentback flow" + "- Book the demo room\n"),
 ]:
-    ((root if name == "Agenttable flow" else week) / f"{name}.md").write_text(text)
+    ((root if name.startswith("Agentta") else week) / f"{name}.md").write_text(text)
     git("add", "-A")
     git("commit", "-q", f"--date={int(time.time()) - 7200} +0000", "-m", f"Update {name}", "-m", f"Kore-Agent: {agent}" + (f"\nKore-Why: {why}" if why else ""))
 git("mv", "Undo flow.md", "Undo flow moved.md")

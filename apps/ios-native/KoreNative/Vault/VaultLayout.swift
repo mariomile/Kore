@@ -176,6 +176,7 @@ final class AttachmentNames: @unchecked Sendable {
     private var building = false
     /// Files arrived while the names were being read: read them again.
     private var again = false
+    private var waiting: [@MainActor () -> Void] = []
     /// Posted on the main thread once a build finishes, so embeds that
     /// missed can look again.
     static let built = Notification.Name("koreAttachmentNamesBuilt")
@@ -184,11 +185,28 @@ final class AttachmentNames: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if builtFor == root { return byName[name.lowercased()] }
-        if !building {
-            building = true
-            DispatchQueue.global(qos: .utility).async { self.build(root) }
-        }
+        startBuild(root)
         return nil
+    }
+
+    /// Runs `body` once the names in `root` are read, at once when they are:
+    /// only then does a miss from `find` mean there is no such file.
+    @MainActor func whenRead(_ root: URL, _ body: @escaping @MainActor () -> Void) {
+        lock.lock()
+        let ready = builtFor == root
+        if !ready {
+            waiting.append(body)
+            startBuild(root)
+        }
+        lock.unlock()
+        if ready { body() }
+    }
+
+    /// With `lock` held.
+    private func startBuild(_ root: URL) {
+        guard !building else { return }
+        building = true
+        DispatchQueue.global(qos: .utility).async { self.build(root) }
     }
 
     /// Files arrived or left: the names are read again when next asked for.
@@ -216,7 +234,12 @@ final class AttachmentNames: @unchecked Sendable {
         byName = found
         builtFor = root
         building = false
+        let ready = waiting
+        waiting = []
         lock.unlock()
-        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.built, object: nil) }
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: Self.built, object: nil)
+            MainActor.assumeIsolated { ready.forEach { $0() } }
+        }
     }
 }

@@ -123,7 +123,8 @@ struct UnderItem {
             guard let inset = BlockModel.width(ofLine: above, in: text), inset <= width else { continue }
             guard inset == width else { return nil }
             if let known = homes[above.location] { return known }
-            return NoteLine(above, in: text).listItem.map { _ in above }
+            // A post is closed: nothing goes under it.
+            return NoteLine(above, in: text).listItem == nil || EditorSyntax.xCard(text, above) != nil ? nil : above
         }
         return nil
     }
@@ -166,8 +167,22 @@ struct UnderItem {
     /// other words get a blank line, to stay apart from them.
     func out(_ rest: NSRange, of holder: NSRange) -> [Edit] {
         var edits = moves(rest, to: lead(of: holder))
-        if !edits.isEmpty, isRunOn(text.lineRange(for: NSRange(location: rest.location, length: 0))) { edits[0].replacement = "\n" + edits[0].replacement }
+        if !edits.isEmpty, isRunOn(text.lineRange(for: NSRange(location: rest.location, length: 0))) {
+            let newline = text.substring(with: NoteLine(at: rest.location - 1, in: text).newline)
+            edits[0].replacement = newline + edits[0].replacement
+        }
         return edits
+    }
+
+    /// The edits that take an item set in as `into` does back to its own
+    /// item's level; nil when it stands another way, or its step out would
+    /// leave what an open page hides (`lead`).
+    func out(ofItem block: NSRange, lead hidden: (_ line: NSRange) -> Int) -> [Edit]? {
+        let line = text.lineRange(for: NSRange(location: block.location, length: 0))
+        guard let holder = BlockModel.item(over: line, in: text, walks: walks), let marker = NoteLine(holder, in: text).listItem else { return nil }
+        let level = lead(of: holder)
+        guard BlockModel.width(ofLine: line, in: text) == BlockModel.width(Self.lead(under: marker, at: level)[...]), level.count >= hidden(line) else { return nil }
+        return moves(block, to: level)
     }
 
     // MARK: Lines

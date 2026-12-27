@@ -73,7 +73,7 @@ extension MacMarkdownStyler {
 
     /// The heading whose section `location` is in, or on.
     func heading(over location: Int, in text: NSString) -> FoldSection? {
-        headings(in: text).last { $0.line.location <= location }
+        headings(in: text).last { $0.whole.holds(caret: location, in: text) }
     }
 
     // MARK: Out of sight

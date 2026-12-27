@@ -35,7 +35,9 @@ final class TurnIntoTests: XCTestCase {
         let text = "- ## Plan\n  - one\n"
         XCTAssertEqual(turn("Plan", "### ", in: text), "- ### Plan\n  - one\n")
         XCTAssertEqual(turn("Plan", "- ", keepIndent: true, in: text), "- Plan\n  - one\n")
-        XCTAssertEqual(turn("Plan", "- [ ] ", keepIndent: true, in: text), "- [ ] Plan\n  - one\n")
+        XCTAssertEqual(turn("Plan", "- [ ] ", keepIndent: true, in: text), "- [ ] ## Plan\n  - one\n", "another kind of item, the same title")
+        XCTAssertEqual(turn("Plan", "1. ", keepIndent: true, in: text), "1. ## Plan\n  - one\n")
+        XCTAssertEqual(turn("Plan", "- ", keepIndent: true, in: "  - [x] ## Plan\n"), "  - ## Plan\n")
         XCTAssertEqual(turn("Plan", "", keepIndent: true, in: text), "Plan\n  - one\n")
         XCTAssertEqual(turn("Plan", "### ", in: "- ## Plan\n"), "- ### Plan\n", "with nothing under it yet")
     }

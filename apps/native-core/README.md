@@ -26,6 +26,8 @@ apps still compile the same files as part of their own target.
 
 - A new file in `Vault`, `Search`, `Sync`, `EditorCore`, `Chat`, `Memory` or
   `Connectors` joins by itself.
+- `Graph` is the map of the Mac app (`apps/macos-native/KoreMac/Graph`), linked
+  as a folder: its drawing stays in that app.
 - A file from `UI` or `Speed` joins with its own link in
   `Sources/KoreCore/UI` or `Speed`, once it draws nothing and knows no screen.
 - A test joins with a link in `Tests`, once every type it names is in the core.
@@ -43,8 +45,8 @@ Apple can compile are named in `appleOnly` in `Package.swift`. That list only
 gets shorter: split a file so its plain half compiles everywhere before you add
 one.
 
-`Linux/` holds the system modules (`CryptoKit`, `Network`, `os`, `SQLite3`,
-`libxml2`) under Apple's names, with only what the core uses.
+`Linux/` holds the system modules (`Accelerate`, `CryptoKit`, `Network`,
+`os`, `SQLite3`, `libxml2`) under Apple's names, with only what the core uses.
 
 A green run here is about the logic. Speed, the keyboard, the look, iCloud and
 a disk that ignores capitals are checked in the apps.

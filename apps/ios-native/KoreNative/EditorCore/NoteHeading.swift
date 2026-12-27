@@ -44,6 +44,13 @@ struct NoteHeading: Hashable, Sendable {
         return BlockModel.isBlank(above) ? Array(headings.dropFirst()) : headings
     }
 
+    /// The heading a link's `#name` leads to: the first with those words,
+    /// whatever their capitals or marks.
+    static func named(_ name: String, in note: String) -> NoteHeading? {
+        let wanted = EmbedSyntax.plain(name)
+        return all(in: note).first { $0.text.caseInsensitiveCompare(wanted) == .orderedSame }
+    }
+
     /// Which of `headings` is being read at `offset`: the last one at or
     /// above it, else the first.
     static func reading(_ headings: [NoteHeading], at offset: Int) -> Int {

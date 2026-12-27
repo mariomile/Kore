@@ -15,6 +15,8 @@ enum FileRoute: Hashable {
     case memorySession(MemoryEpisodeEntry)
     /// Notes Kore Cloud keeps after they were deleted anywhere.
     case recentlyDeleted
+    /// The Graph around a note.
+    case graph(String)
     /// A file opened from Files or another app, where it is.
     case outside(OutsideGrant)
 
@@ -48,6 +50,7 @@ enum FileRoute: Hashable {
         case .memory: MemoryScreen(withBack: true)
         case .memorySession(let entry): SessionDetail(entry: entry, withBack: true)
         case .recentlyDeleted: RecentlyDeletedScreen()
+        case .graph(let path): NearGraphScreen(path: path)
         case .outside(let grant): OutsideScreen(grant: grant)
         }
     }

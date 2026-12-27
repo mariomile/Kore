@@ -14,6 +14,7 @@ the app.
 > Collections you can use again
 
 ### New
+- **[Graph] A Graph you can walk:** your vault in groups of linked notes. Click one to go in, or put a note at the centre and add, name or remove its links there.
 - **[TableView] Reusable collections:** define a collection once and show it in any note.
 - **[GithubMark] Open a vault from GitHub:** open a vault you keep in a GitHub repository. It stays in sync.
 - **[Pin] Pinned tabs:** right-click a tab to pin it. "Close all" and "Close other tabs" leave it open.

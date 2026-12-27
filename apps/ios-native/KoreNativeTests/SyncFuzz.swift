@@ -1,4 +1,4 @@
-import XCTest
+import Foundation
 @testable import Kore_Native
 
 /// The same throws for the same seed.
@@ -120,15 +120,5 @@ actor FuzzCloud: CloudNotesAPI {
         }
         if lost != nil { throw URLError(.networkConnectionLost) }
         return CloudPushResult(results: results, paused: held ? .init(deleted: losses + losing, tracked: notes.count) : nil)
-    }
-}
-
-extension FileManager {
-    /// A write so near the one before that the file's date stays the same.
-    func writeKeepingDate(_ text: String, to file: URL) throws {
-        let date = try XCTUnwrap(attributesOfItem(atPath: file.path)[.modificationDate] as? Date)
-        try XCTSkipIf(-date.timeIntervalSinceNow > FileDate.step, "Too slow a machine: the first write is old by now")
-        try Data(text.utf8).write(to: file)
-        try setAttributes([.modificationDate: date], ofItemAtPath: file.path)
     }
 }

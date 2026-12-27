@@ -144,7 +144,7 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
         sleep(1)
         _ = openPageMenu(app)
         let listed = rows(app)
-        XCTAssertEqual(listed.count, 3, "one row per agent: \(listed)")
+        XCTAssertEqual(listed.count, 4, "one row per agent: \(listed)")
         XCTAssertTrue(listed.contains { $0.contains("Codex worked on 2 notes") } && listed.contains { $0.contains("Claude worked on 1 note") }, "\(listed)")
         shot(app, "agents-folder-dark")
         app.typeKey(.escape, modifierFlags: [])

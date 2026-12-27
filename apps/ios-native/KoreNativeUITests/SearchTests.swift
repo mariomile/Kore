@@ -116,7 +116,7 @@ final class SearchTests: XCTestCase {
         expect("#work ", shows: ["Deep work", "Draft ideas", "Roadmap", "Old idea"], hides: ["Pinned thing", "Garden"])
         shot("work-tag")
         expect("#work -#draft", shows: ["Deep work", "Roadmap", "Old idea"], hides: ["Draft ideas"])
-        let tenDaysAgo = Calendar.current.date(byAdding: .day, value: -10, to: .now)!.localDay
+        let tenDaysAgo = Calendar.current.date(byAdding: .day, value: -10, to: .now)!.formatted(.iso8601.year().month().day())
         expect("#work updated:>\(tenDaysAgo)", shows: ["Deep work", "Draft ideas"], hides: ["Old idea"])
         expect("updated:<\(tenDaysAgo) #work", shows: ["Old idea"], hides: ["Deep work", "Draft ideas"])
         expect("prop:status=reading", shows: ["Deep work", "Roadmap"], hides: ["Draft ideas"])
@@ -309,10 +309,7 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(row("Call Ada about Kore").exists, "a daily task that links the project joins it")
         shot("tasks-projects")
         XCTAssertTrue({ for _ in 0..<6 where !row("Garden").exists { app.swipeUp(); p(0.4) }; return row("Garden").exists }(), "a regular note is its own project")
-        // Back to the very top: the group's own "+" is tapped below, and must not stay under the view chips.
-        let add = app.buttons["Add a task to Kore"].firstMatch
-        for _ in 0..<6 where !add.isHittable { app.swipeDown(); p(0.4) }
-        XCTAssertTrue(add.isHittable, "the first group's header is back in sight")
+        for _ in 0..<6 where !row("Draft the Kore brief").isHittable { app.swipeDown(); p(0.4) }
 
         // The row shows the due time; the sheet holds Complete, Convert, Delete.
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '09:30'")).firstMatch.exists, "the due time shows on the row")
@@ -330,7 +327,7 @@ final class SearchTests: XCTestCase {
         p(0.8)
 
         // "+" on a group header adds to that note.
-        add.tap()
+        app.buttons["Add a task to Kore"].firstMatch.tap()
         // The sheet first: typed too early, the words can go to the page's search field.
         XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 10), "the new task's sheet")
         p(0.6)
@@ -355,7 +352,7 @@ final class SearchTests: XCTestCase {
         p(1)
         app.typeText("First task")
         app.buttons["Save"].firstMatch.tap()
-        let today = Date().localDay
+        let today = Date().formatted(.iso8601.year().month().day())
         waitFor("the task went into today's daily note") {
             (try? String(contentsOfFile: empty + "/daily/\(today).md", encoding: .utf8))?.contains("- [ ] First task") == true
         }

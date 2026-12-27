@@ -251,6 +251,7 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         app.buttons["Board"].firstMatch.click()
         XCTAssertTrue(comesTrue { hull.exists && mast.exists && abs(hull.frame.minY - mast.frame.minY) < 6 && hull.frame.minX + 200 < mast.frame.minX },
                       "on the board today's and tomorrow's stand side by side")
+        XCTAssertLessThan(hull.frame.height, 40, "a card's words take its width, the day and the note go under them")
         shot(app, "tasks-board")
         app.buttons["List"].firstMatch.click()
         XCTAssertTrue(comesTrue { hull.exists && mast.exists && hull.frame.maxY < mast.frame.minY }, "in the list one under the other")

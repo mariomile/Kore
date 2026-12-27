@@ -283,7 +283,7 @@ flow_env("KORE_UITEST_OUTSIDE", outside)
 # The last gaps with Tauri (LastGapsFlowUITests): a tag to click, links to give a look, a task to
 # drop on a day, and a file in the folder the project type keeps its notes in.
 (daily.parent / f"{datetime.date.today() + datetime.timedelta(days=1)}.md").write_text("#tagturn Lunch with Sam\n\nAfter lunch.\n")
-(root / "Tag click flow.md").write_text("# Tag click flow\n\nBefore the tag.\n\n#tagclick\n\nAfter it.\n")
+(root / "Tag click flow.md").write_text("# Tag click flow\n\nBefore the tag.\n\nAfter it.\n\n#tagclick\n")
 for theme in ("light", "dark"):
     (root / f"Link look {theme}.md").write_text(f"# Link look {theme}\n\nBefore the {theme} link.\n\n[Example site](https://example.com/look)\n\nAfter it.\n")
 (root / "Day drop flow.md").write_text("# Day drop flow\n\n- [ ] Daydrop task\n\t- Daydrop child\n\nDaydrop stays.\n")

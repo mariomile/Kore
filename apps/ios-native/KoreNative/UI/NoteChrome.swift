@@ -207,6 +207,7 @@ final class NoteTextView: HistoryTextView {
         // The text itself, not a button or a view laid over it.
         let onText = hit.map { found in found.isDescendant(of: self) && !overText.contains { found.isDescendant(of: $0) } } ?? false
         holdsCaret = false
+        leftCaret.letGo(touched: true)
         landing = nil
         touch = onText ? (point, CACurrentMediaTime()) : nil
         return hit
@@ -361,9 +362,7 @@ final class NoteTextView: HistoryTextView {
     /// on a short page with the keyboard up scrolled every line out of view.
     override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
         ScrollProbe.log("asked_rect \(Int(rect.minY))-\(Int(rect.maxY)) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
-        // The keyboard goes as the app is left and comes back as it is opened,
-        // and both times UIKit asks for the caret: the page stays where it is read.
-        guard !going, UIApplication.shared.applicationState == .active else { return }
+        guard !going, !leftCaret.stands() else { return }
         // The scroll that goes with the place UIKit wanted (`selectedTextRange`
         // below): the end of the note, however far from the line tapped.
         if holdsCaret, let caret = selectedTextRange?.end {
@@ -411,9 +410,12 @@ final class NoteTextView: HistoryTextView {
     private var editGeneration = 0
     private var editObserver: NSObjectProtocol?
 
+    private lazy var leftCaret = LeftCaret(view: self)
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
         fill?.updateVisibility()
+        _ = leftCaret
         if let editObserver {
             NotificationCenter.default.removeObserver(editObserver)
             self.editObserver = nil
@@ -1145,6 +1147,7 @@ final class NoteTextView: HistoryTextView {
     /// So do a hardware keyboard's.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         holdsCaret = false
+        leftCaret.letGo(touched: false)
         touch = nil
         super.pressesBegan(presses, with: event)
     }
@@ -1243,6 +1246,13 @@ final class NoteTextView: HistoryTextView {
         }
         _ = goNear(at)
         bring(caretRect(for: end).insetBy(dx: 0, dy: -Tokens.space2), animated: false)
+    }
+
+    /// A key wrote: the first one since the app was left and opened again
+    /// takes the page to it, however far it had been scrolled away.
+    func keyWrote() {
+        guard leftCaret.isFirstKey() else { return }
+        DispatchQueue.main.async { [weak self] in self?.revealCaret() }
     }
 
     /// The first paragraph on screen, and where its top sits in the page.

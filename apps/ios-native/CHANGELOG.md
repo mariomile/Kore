@@ -36,7 +36,6 @@ words for the person using the app: what they can now do, what works better.
 - Typing or pasting over a selected block replaces that block alone.
 - The rows of a table stay where they are while you edit one of them.
 - The arrow that folds a list item stands level with its words.
-- After Edit text on a saved post no selection handles are left behind.
 - Granola stays connected when Kore wakes up while the iPhone is locked.
 - Pages fade out softly under the week in Daily and under the bar in Settings, with no line across.
 

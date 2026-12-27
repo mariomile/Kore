@@ -50,6 +50,18 @@ final class AnimationUITests: KoreFlowTestCase {
         assertSmooth("Tab closes, Reopen shows", back: { self.menu(app, "Reopen Closed Tab") }) { menu(app, "Close Tab") }
     }
 
+    func testTabsInTheSidebar() {
+        let app = start(["-kore.mac.sidebarTabs", "YES"])
+        // Tabs that went somewhere: the last untouched Today does not close.
+        menu(app, "All Notes")
+        menu(app, "New Tab")
+        menu(app, "Tasks")
+        sleep(2)
+        let rows = app.staticTexts.matching(identifier: "tabs.row.title"), before = rows.count
+        assertSmooth("Tab row closes in the sidebar", back: { self.menu(app, "Reopen Closed Tab") }) { menu(app, "Close Tab") }
+        XCTAssertEqual(rows.count, before - 1, "one row left")
+    }
+
     func testQuickOpen() {
         let app = start()
         assertSmooth("Quick Open rises", back: { app.typeKey(.escape, modifierFlags: []) }) { menu(app, "Quick Open…") }
@@ -70,10 +82,22 @@ final class AnimationUITests: KoreFlowTestCase {
         XCTAssertFalse(button(app, "Appearance").exists, "Settings is gone")
     }
 
+    func testWhatsNew() {
+        let notes = ProcessInfo.processInfo.environment["KORE_UITEST_RELEASES"] ?? ""
+        let app = start(["-KoreReleaseNotes", notes, "-kore.whatsNew.lastSeenVersion", "0.2.0", "-kore.whatsNew.unreadSince", "0.2.0"])
+        menu(app, "What’s New in Kore")
+        XCTAssertTrue(app.buttons["Next"].firstMatch.waitForExistence(timeout: 10), "What's new has pages")
+        sleep(1)
+        assertSmooth("What's new turns its page", back: { app.typeKey(.leftArrow, modifierFlags: []) }) { app.typeKey(.rightArrow, modifierFlags: []) }
+    }
+
     // MARK: The day and the note
 
     func testDaily() {
         let app = start()
+        assertSmooth("Next day scrolls in", back: { self.menu(app, "Previous Day") }) { menu(app, "Next Day") }
+        menu(app, "Previous Day")
+        sleep(2)
         let day = element(app, "onThisDay.toggle")
         reveal(app, day)
         // Opened at the page's foot, its rows scroll into view and the line
@@ -97,6 +121,10 @@ final class AnimationUITests: KoreFlowTestCase {
             assertSmooth("Outline opens under the pointer", back: { page.hover() }) { enter(over) }
             XCTAssertFalse(rail.exists && rail.isHittable, "the outline takes the dashes' place")
             assertSmooth("Outline closes") { page.hover() }
+            enter(over)
+            if let section = spot(button(app, "Second section"), "Page goes to a heading") {
+                assertSmooth("Page goes to a heading") { section.click() }
+            }
         }
     }
 

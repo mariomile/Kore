@@ -12,9 +12,10 @@ final class LinkTextTests: XCTestCase {
     }
 
     func testWikiLinkForSelection() {
-        XCTAssertEqual(LinkText.wikiLink(stem: "Ada Lovelace", title: "Ada Lovelace", text: "beta"), "[[Ada Lovelace|beta]]")
-        XCTAssertEqual(LinkText.wikiLink(stem: "Ada Lovelace", title: "Ada Lovelace", text: "ada lovelace"), "[[Ada Lovelace]]")
-        XCTAssertEqual(LinkText.wikiLink(stem: "Ada", title: "Ada", text: "a|b]"), "[[Ada|a b]]")
+        XCTAssertEqual(LinkText.wikiLink(stem: "Ada Lovelace", text: "beta"), "[[Ada Lovelace|beta]]")
+        XCTAssertEqual(LinkText.wikiLink(stem: "Ada Lovelace", text: "ada lovelace"), "[[Ada Lovelace]]")
+        XCTAssertEqual(LinkText.wikiLink(stem: "Ada", text: "a|b]"), "[[Ada|a b]]")
+        XCTAssertEqual(LinkText.wikiLink(stem: "ada-lovelace", text: "Ada Lovelace"), "[[ada-lovelace|Ada Lovelace]]", "a slug doesn't read as its title")
         XCTAssertEqual(LinkText.webLink(url: "https://x.io", text: "go"), "[go](https://x.io)")
     }
 }

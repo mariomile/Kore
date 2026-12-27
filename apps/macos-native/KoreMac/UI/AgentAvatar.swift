@@ -32,7 +32,7 @@ struct AgentSymbol: View {
     let size: CGFloat
 
     var body: some View {
-        if let mark = AgentLook.mark(agent.lowercased()) {
+        if let mark = MemoryFormat.agentMark(agent.lowercased()) {
             AgentLogo(mark: mark, size: size)
         } else {
             Text(agent.prefix(1).uppercased()).font(MacTokens.font(size * 0.86, .semibold))

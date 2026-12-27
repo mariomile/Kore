@@ -161,6 +161,8 @@ struct MonthOverlay: View {
             if presented {
                 MonthZoom(origin: day, store: store) { session.showsMonth = false }
                     .compositingGroup()
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("month.page")
                     // Tauri's kore-month-zoom-in: the month grows out of the day, 1.12 to 1.
                     .transition(.scale(scale: 1.12).combined(with: .opacity))
             }

@@ -13,11 +13,9 @@ struct TaskReminder: Equatable, Sendable {
 
     /// Every reminder still ahead for the open `tasks`: one at each task's
     /// own time, and a morning line for those due on a day without one. None
-    /// while the setting (Due-task reminders) is off. A task an agent has is
-    /// its to remember, until it waits for the user.
-    static func ahead(for open: [TaskItem], now: Date = Date(), calendar: Calendar = .current) -> [TaskReminder] {
+    /// while the setting (Due-task reminders) is off.
+    static func ahead(for tasks: [TaskItem], now: Date = Date(), calendar: Calendar = .current) -> [TaskReminder] {
         guard DatePrefs.taskReminders else { return [] }
-        let tasks = open.filter { $0.isListed && $0.isYours }
         let timed = tasks.compactMap { task -> TaskReminder? in
             guard let day = task.due, let time = task.dueTime else { return nil }
             let parts = time.split(separator: ":").compactMap { Int($0) }

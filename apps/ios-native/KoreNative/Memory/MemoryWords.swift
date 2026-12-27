@@ -9,7 +9,7 @@ enum MemoryWords {
 
     /// Under a session's title in the list: `Claude Code, 5:35pm, 2 notes`.
     static func row(_ episode: MemoryEpisode) -> String {
-        var parts = [AgentLook.name(episode.agent)]
+        var parts = [MemoryFormat.agentName(episode.agent)]
         if let date = MemoryFormat.date(episode) { parts.append(MemoryFormat.time(date)) }
         if !episode.touched.isEmpty { parts.append(notes(episode.touched.count)) }
         return parts.joined(separator: ", ")
@@ -17,7 +17,7 @@ enum MemoryWords {
 
     /// Under an open session's title: `Claude Code, today at 5:35pm, 35 min`.
     static func meta(_ episode: MemoryEpisode, now: Date = .now) -> String {
-        var parts = [AgentLook.name(episode.agent)]
+        var parts = [MemoryFormat.agentName(episode.agent)]
         if let date = MemoryFormat.date(episode) { parts.append("\(day(date, now: now)) at \(MemoryFormat.time(date))") }
         if let minutes = episode.durationMin, minutes > 0 { parts.append("\(minutes) min") }
         return parts.joined(separator: ", ")
@@ -43,7 +43,7 @@ enum MemoryWords {
     static func waiting(_ entry: MemoryTransit) -> String {
         let kind = kinds[entry.kind] ?? entry.kind
         let article = kind.first.map { "aeiou".contains($0) } == true ? "An" : "A"
-        let line = "\(article) \(kind) from \(AgentLook.name(entry.agent))"
+        let line = "\(article) \(kind) from \(MemoryFormat.agentName(entry.agent))"
         return entry.target == "?" ? line : line + ", for \(MemoryText.stem(MemoryText.linkName(entry.target)))"
     }
 
@@ -53,8 +53,8 @@ enum MemoryWords {
     static func waitsFor(_ loop: MemoryLoop) -> String? {
         var parts: [String] = []
         if loop.status == "waiting-user" { parts.append("Waiting on you") }
-        if let owner = loop.owner, owner != "user" { parts.append(AgentLook.name(owner)) }
-        if let state = loop.state, state != "open" { parts.append(AgentLook.name(state)) }
+        if let owner = loop.owner, owner != "user" { parts.append(MemoryFormat.agentName(owner)) }
+        if let state = loop.state, state != "open" { parts.append(MemoryFormat.agentName(state)) }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
@@ -62,7 +62,7 @@ enum MemoryWords {
 
     /// Who wrote, and with what: `Claude Code, log episode`.
     static func writer(_ run: MemoryRun) -> String {
-        "\(AgentLook.name(run.agent)), \(run.skill.replacingOccurrences(of: "-", with: " "))"
+        "\(MemoryFormat.agentName(run.agent)), \(run.skill.replacingOccurrences(of: "-", with: " "))"
     }
 
     /// A day the kit wrote (`2026-12-28`, or a full time) as people write it;

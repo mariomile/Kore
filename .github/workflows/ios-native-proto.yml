@@ -67,7 +67,7 @@ on:
 # newest push waits for it. On a feature branch only the newest run matters.
 # Full passes queue apart, or a push would replace the nightly one that waits.
 concurrency:
-  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}-${{ inputs.runner || 'xcode-27' }}
+  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}-${{ inputs.runner || 'xcode-27' }}-${{ github.run_id }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' }}
 
 permissions:
@@ -222,8 +222,9 @@ jobs:
         if: matrix.part == 'scoped, light' || matrix.part == 'full, unit'
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
+          UNITS: ${{ inputs.suites == 'ParityTests' && 'all' || '' }}
         run: |
-          if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
+          if [ "$FULL" = true ]; then ci/unit-tests.sh all; elif [ "$SUITES" = "" ]; then echo none; else ci/unit-tests.sh ${UNITS:-$SUITES}; fi
       - name: Flows on the real app
         if: ${{ !cancelled() && matrix.part != 'full, unit' }}
         env:

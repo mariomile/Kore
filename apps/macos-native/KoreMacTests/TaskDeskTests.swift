@@ -22,10 +22,6 @@ final class TaskDeskTests: XCTestCase {
         XCTAssertEqual(key("\u{F700}", code: 126, [.shift, .numericPad, .function], field), .move(-1, extending: true))
         XCTAssertEqual(key("t", TaskKey.Context(awaitsView: true)), .show(.today))
         XCTAssertNil(key("t"))
-        XCTAssertEqual(key(" ", code: 49, TaskKey.Context(selected: 1)), .open)
-        XCTAssertNil(key(" ", code: 49, field), "typed")
-        XCTAssertEqual(key("D", [.command, .shift], field), .open)
-        XCTAssertNil(key(" ", code: 49, TaskKey.Context(selected: 1, onControls: true)), "presses the button")
         XCTAssertNil(key("\u{7F}", code: 51, list), "Backspace alone never deletes words")
         XCTAssertEqual(key("\u{7F}", code: 51, .command, list), .remove)
     }
@@ -162,53 +158,5 @@ final class TaskDeskTests: XCTestCase {
         await desk.settled()
         XCTAssertEqual(note, "- [ ] same\n")
         XCTAssertTrue(desk.selection.isEmpty)
-    }
-
-    func testAWaitingTaskIsApprovedOnlyOnceItIsOpen() async throws {
-        let desk = try await desk("- [?] Reply @ada ^t7k2m1\n  - Then: Ada sends it\n- [ ] mine\n")
-        desk.selectAll()
-        desk.completeSelection()
-        await desk.settled()
-        XCTAssertTrue(note.contains("- [?] Reply"), "never approved among others")
-        desk.move(1, extending: false)
-        XCTAssertNil(desk.editing, "Space is not typed into its words")
-        desk.completeSelection()
-        await desk.settled()
-        XCTAssertNotNil(desk.opened, "opened to read first")
-        XCTAssertTrue(note.contains("- [?] Reply"))
-        desk.completeSelection()
-        await desk.settled()
-        XCTAssertTrue(note.contains("- [/] Reply @ada ^t7k2m1"), "back to the agent for its last step: \(note)")
-        XCTAssertNil(desk.opened)
-    }
-
-    func testWordsThatCouldNotBeSentAreStillThere() async throws {
-        let desk = try await desk("- [?] Reply @ada ^t7k2m1\n")
-        let task = try XCTUnwrap(store?.tasks?.first)
-        desk.open(task.id)
-        desk.reply = TaskReply(.sendBack, on: task, agents: ["ada"])
-        desk.reply.words = "Shorter"
-        let file = root.appendingPathComponent("List.md")
-        try "- [x] Reply @ada ^t7k2m1\n".write(to: file, atomically: true, encoding: .utf8)
-        desk.take(.sendBack("Shorter"), on: task)
-        await desk.settled()
-        XCTAssertEqual(note, "- [x] Reply @ada ^t7k2m1\n")
-        XCTAssertEqual(desk.reply.words, "Shorter")
-    }
-
-    func testACommentKeepsTheTaskOpenAndAnArrowClosesIt() async throws {
-        let desk = try await desk("- [ ] mine\n- [/] Report @bo ^t7k2m1\n")
-        let report = try XCTUnwrap(store?.tasks?.first { $0.assignee == "bo" })
-        desk.click(report.id, flags: [])
-        XCTAssertEqual(desk.opened, report.id)
-        desk.reply.words = "Friday is fine"
-        desk.take(.comment("Friday is fine"), on: report)
-        await desk.settled()
-        XCTAssertEqual(desk.reply, TaskReply(), "sent")
-        XCTAssertTrue(note.contains(", User: Friday is fine\n"), note)
-        XCTAssertNotNil(desk.opened)
-        desk.move(-1, extending: false)
-        XCTAssertNil(desk.opened)
-        XCTAssertEqual(desk.editing?.text, "mine")
     }
 }

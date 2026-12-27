@@ -24,20 +24,30 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(search.waitForNonExistence(timeout: 5), "Close closes it")
     }
 
-    func testTheGraphCountsNotesAndDays() throws {
+    func testTheGraphCountsNotesAndDays() {
         let app = launch()
         menu(app, "Graph")
         let count = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@ OR value MATCHES %@", Self.graphCount, Self.graphCount)).firstMatch
         XCTAssertTrue(count.waitForExistence(timeout: 30), "the map says how many notes and links it holds")
         func words() -> String { count.exists ? count.label + ((count.value as? String) ?? "") : "" }
         let before = words()
-        let daily = try XCTUnwrap(onPage(app, "Daily notes"), "the map has the switch")
+        let daily = option(app, "Daily notes")
         daily.click()
         XCTAssertTrue(comesTrue { !words().isEmpty && words() != before }, "Daily notes changes what is on the map: \(before)")
         shot(app, "graph-days")
         let days = words()
         daily.click()
         XCTAssertTrue(comesTrue { words() == before }, "and a second click puts it back: \(before), then \(days)")
+    }
+
+    /// A switch of the Graph's View options, opened.
+    private func option(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        element(app, "graph.options").click()
+        // Its words don't turn it, the switch does.
+        let option = app.popovers.descendants(matching: .any).matching(NSPredicate(format: "(label == %@ OR title == %@) AND elementType IN %@", name, name,
+            [XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.checkBox.rawValue])).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 10), "View options has \(name)")
+        return option
     }
 
     private static let graphCount = "[0-9.,]+ notes, [0-9.,]+ links?"
@@ -48,19 +58,21 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         quickOpen(app, "Chainflow one")
         _ = editor(app, holding: "[[Chainflow two]]")
         element(app, "page.more").click()
-        let row = holding(app, "Local graph")
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "••• has Local graph")
-        row.click()
-        let near = named(app, "1 step")
-        XCTAssertTrue(near.waitForExistence(timeout: 10), "it opens beside the note")
-        near.click()
-        XCTAssertTrue(holding(app, "2 notes").waitForExistence(timeout: 10), "one step out is the linked note")
-        named(app, "2 steps").click()
-        XCTAssertTrue(holding(app, "3 notes").waitForExistence(timeout: 10), "two steps reach the note after it")
+        app.popovers.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Graph'")).firstMatch.click()
+        func dot(_ note: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: "graph.dot").matching(NSPredicate(format: "label BEGINSWITH %@", note)).firstMatch
+        }
+        XCTAssertTrue(dot("Chainflow two").waitForExistence(timeout: 15), "the note it links to is on the map beside it")
+        XCTAssertFalse(dot("Chainflow three").exists, "and the one after it is not")
+        let two = option(app, "Two steps")
+        two.click()
+        XCTAssertTrue(dot("Chainflow three").waitForExistence(timeout: 10), "two steps reach the note after it")
         shot(app, "local-graph")
-        named(app, "1 step").click()
-        named(app, "Whole vault").click()
-        XCTAssertTrue(field(app, "Find in graph").waitForExistence(timeout: 15), "Whole vault opens the map")
+        two.click()
+        XCTAssertTrue(dot("Chainflow three").waitForNonExistence(timeout: 10), "and one step leaves it out again")
+        app.typeKey(.escape, modifierFlags: [])
+        element(app, "graph.whole").click()
+        XCTAssertTrue(element(app, "graph.legend").waitForExistence(timeout: 15), "Whole vault opens the map")
     }
 
     func testTheLibraryReadsAnAgentsSkill() throws {

@@ -26,7 +26,7 @@ import UniformTypeIdentifiers
                 sheet?.show(from: corner)
             } catch {
                 guard seat.isSeen else { return }
-                session.notify("Couldn’t share the page", failed: true, again: { [weak self, weak session] in
+                session.notify("Couldn’t share the page", failed: true, offer: .again { [weak self, weak session] in
                     if let session { self?.share(format, in: session) }
                 })
             }

@@ -24,13 +24,12 @@ the app.
 - Links to PDFs with spaces, parentheses or # in their name open, and a PDF that isn't in the vault says so instead of making an empty note.
 - The month keeps your place when you visit another tab, and Esc closes it there too.
 
-## 0.2.58 (2026-12-28)
+## 0.2.58 (2026-12-27)
 
 > Lists hold lists, and Kore no longer stops for a moment while an agent writes
 
 ### New
-- A numbered list fits inside a bullet: every level starts right under the words of the one above, and counts by itself.
-- An item can hold its own text and code, set in under it.
+- **[List] Numbered lists inside bullets:** every level starts right under the words of the one above and counts by itself, and an item keeps its own text and code under it.
 - Numbers typed in the text of an item become a real list, with the lines between them as the text of each.
 
 ### Faster

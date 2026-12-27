@@ -135,22 +135,26 @@ function lostUndos(code) {
     .filter((index) => {
       const before = code.slice(0, index).split('\n').slice(-3).join('\n')
       const after = code.slice(index).split('\n').slice(0, 5).join('\n')
-      return !/\bshouldChangeText\(/.test(before) && !/\bundoManager\?\.removeAllActions\(\)/.test(after)
+      return (
+        !/\bshouldChangeText\(/.test(before) && !/\bundoManager\?\.removeAllActions\(\)/.test(after)
+      )
     })
 }
 
 /** A note's text kept before a closure that runs later, and used in it as if nothing was typed since. */
 function staleTexts(code) {
   const found = []
-  for (const kept of code.matchAll(/^( *)let (\w+) = [\w.?]*\btextStorage\??\.string\b(?: as NSString)?$/gm)) {
+  for (const kept of code.matchAll(
+    /^( *)let (\w+) = [\w.?]*\btextStorage\??\.string(?: as NSString)?$/gm,
+  )) {
     const [line, indent, name] = kept
     const scope = code.slice(kept.index + line.length)
-    const end = scope.search(new RegExp(`^ {0,${Math.max(indent.length - 1, 0)}}\\}`, 'm'))
+    const end = scope.search(new RegExp(String.raw`^ {0,${Math.max(indent.length - 1, 0)}}\}`, 'm'))
     const rest = end < 0 ? scope : scope.slice(0, end)
     for (const later of rest.matchAll(/\{\s*\[(?:weak|unowned)\b/g)) {
       const body = rest.slice(later.index, closing(rest, later.index))
-      const compared = new RegExp(`==\\s*${name}\\b`).test(body)
-      if (!compared && new RegExp(`\\b${name}\\b(?!:)`).test(body)) {
+      const compared = new RegExp(String.raw`==\s*${name}\b`).test(body)
+      if (!compared && new RegExp(String.raw`\b${name}\b(?!:)`).test(body)) {
         found.push(kept.index + indent.length)
         break
       }
@@ -161,7 +165,11 @@ function staleTexts(code) {
 
 /** A page pushed in an app's main stack that leaves the system's black round the keyboard. */
 function barePages(code) {
-  return [...code.matchAll(/\bnavigationDestination\(for: (?:NoteSummary|FileRoute|SettingsRoute|SettingsPage|[\w.]+\.Place)\.self\) \{/g)]
+  return [
+    ...code.matchAll(
+      /\bnavigationDestination\(for: (?:NoteSummary|FileRoute|SettingsRoute|SettingsPage|[\w.]+\.Place)\.self\) \{/g,
+    ),
+  ]
     .filter((match) => {
       const open = match.index + match[0].length - 1
       return !/\.pageSurface\(\)/.test(code.slice(open, closing(code, open)))
@@ -180,16 +188,17 @@ export const RULES = {
   },
   'greenwich-day': {
     find: matches(
-      /\.iso8601(?:\s*\.\w+\([^)\n]*\))*?\s*\.(?:year|month|day)\((?![^\n]*\.time)|\bISO8601DateFormatter\b[^\n]*prefix\(10\)|\[\.withFullDate\]|= \.withFullDate\b/g,
+      /\.iso8601(?:\s*\.\w+\([^)\n]*\))*?\s*\.(?:year|month|day)\((?![^\n]*\.time)|\bISO8601DateFormatter\b[^\n]+prefix\(10\)|\[\.withFullDate\]|= \.withFullDate\b/g,
     ),
     homes: ['CivilDay.swift'],
     instead:
       'A day in a note is the day where the person is: write it with `CivilDay(date).stored`, read it with `CivilDay(stored:)`. The day of ISO 8601 is the one in Greenwich.',
   },
   'textkit-1': {
-    find: matches(/(?<!Text)\blayoutManager\b|\bNSLayoutManager\b/g),
+    find: matches(/\blayoutManager\b|\bNSLayoutManager\b/g),
     homes: [],
-    instead: 'Touching `layoutManager` turns a text view back to TextKit 1. Use `textLayoutManager`.',
+    instead:
+      'Touching `layoutManager` turns a text view back to TextKit 1. Use `textLayoutManager`.',
   },
   'main-screen': {
     find: matches(/\b(?:NS|UI)Screen\.main\b/g),
@@ -217,15 +226,18 @@ export const RULES = {
     find: skippedDefaults,
     homes: [],
     instead:
-      '`init(usingTextLayoutManager:)` leaves a text view\'s stored values zeroed: make it optional or `lazy`.',
+      "`init(usingTextLayoutManager:)` leaves a text view's stored values zeroed: make it optional or `lazy`.",
   },
   'storeless-preview': {
     find: storelessPreviews,
     homes: [],
-    instead: 'A preview is hosted outside the page and a view in it that reads the vault crashes: pass `.environment(store)`.',
+    instead:
+      'A preview is hosted outside the page and a view in it that reads the vault crashes: pass `.environment(store)`.',
   },
   'calls-itself': {
-    find: matches(/\bfunc (\w+)\([^\n)]*\)(?: -> \w+)? \{\s*(?:guard [^\n]*\n\s*)*(?:return )?(?:[A-Z]\w*\.)?\1\(\)\s*\}/g),
+    find: matches(
+      /\bfunc (\w+)\([^\n)]*\)(?: -> \w+)? \{\s*(?:guard [^\n]*\n\s*)*(?:return )?(?:[A-Z]\w*\.)?\1\(\)\s*\}/g,
+    ),
     homes: [],
     instead: 'This function only calls itself, for ever.',
   },
@@ -238,12 +250,13 @@ export const RULES = {
     find: lostUndos,
     homes: ['EditorUndo.swift'],
     instead:
-      "Undo knows nothing of this write and undoes the typing around it: use `view.edit(range, text)` on the iPhone, `shouldChangeText` first on the Mac.",
+      'Undo knows nothing of this write and undoes the typing around it: use `view.edit(range, text)` on the iPhone, `shouldChangeText` first on the Mac.',
   },
   'stale-text': {
     find: staleTexts,
     homes: [],
-    instead: 'The note can change before this closure runs: read `textStorage.string` again inside it.',
+    instead:
+      'The note can change before this closure runs: read `textStorage.string` again inside it.',
   },
   'narrow-rows': {
     find: matches(/\brows\([^\n]*\bwidth: bounds\.width\b/g),
@@ -254,12 +267,14 @@ export const RULES = {
   'bare-page': {
     find: barePages,
     homes: [],
-    instead: "UIKit paints a pushed page in the system's background, black beside the keyboard: add `.pageSurface()`.",
+    instead:
+      "UIKit paints a pushed page in the system's background, black beside the keyboard: add `.pageSurface()`.",
   },
   'cut-lines': {
     find: matches(/\bbytes\.lines\b|\bawait \w+ in [\w.]+\.lines\b/g),
     homes: [],
-    instead: "Foundation's `lines` also cuts at U+2028, inside a JSON string: read `.wireLines` (Chat/WireLines.swift).",
+    instead:
+      "Foundation's `lines` also cuts at U+2028, inside a JSON string: read `.wireLines` (Chat/WireLines.swift).",
   },
   'nameless-icon': {
     find: namelessIcons,
@@ -273,7 +288,10 @@ function withoutComments(source) {
   const blank = (text) => text.replaceAll(/[^\n]/g, ' ')
   return source
     .replaceAll(/\/\*[\s\S]*?\*\//g, blank)
-    .replaceAll(/(^|[\s;{}])\/\/[^\n]*/g, (comment, lead) => lead + blank(comment.slice(lead.length)))
+    .replaceAll(
+      /(^|[\s;{}])\/\/[^\n]*/g,
+      (comment, lead) => lead + blank(comment.slice(lead.length)),
+    )
 }
 
 /** Every broken rule in a file, as `{ rule, line }`. */
@@ -286,10 +304,11 @@ export function brokenRules(file, source) {
   )
 }
 
-const total = (counts) =>
-  Object.values(counts)
+function total(counts) {
+  return Object.values(counts)
     .flatMap((files) => Object.values(files))
     .reduce((sum, count) => sum + count, 0)
+}
 
 /** The spots over what the baseline allows, whether it allows more than there is, and the baseline after this run. */
 export function compare(found, baseline) {
@@ -328,7 +347,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     )
   }
   if (stale && !update) {
-    console.error('Some of these are mended: run `node scripts/check-native-rules.mjs --update` and commit the baseline.')
+    console.error(
+      'Some of these are mended: run `node scripts/check-native-rules.mjs --update` and commit the baseline.',
+    )
   }
   if (over.length > 0 || (stale && !update)) process.exit(1)
   console.log(`check-native-rules: ${files.length} files keep ${Object.keys(RULES).length} rules.`)

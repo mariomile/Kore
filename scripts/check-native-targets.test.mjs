@@ -23,7 +23,9 @@ function faultsOf(files, project = PROJECT) {
       mkdirSync(dirname(join(root, name)), { recursive: true })
       writeFileSync(join(root, name), text)
     }
-    return faults(join(root, 'project.yml'), [root]).map((fault) => fault.replaceAll(`${root}/`, ''))
+    return faults(join(root, 'project.yml'), [root]).map((fault) =>
+      fault.replaceAll(`${root}/`, ''),
+    )
   } finally {
     rmSync(root, { recursive: true })
   }
@@ -42,12 +44,18 @@ test('a listed path that is gone is found', () => {
 })
 
 test('a file listed twice is found', () => {
-  const twice = PROJECT.replace('      - path: Shared/Note.swift\n', '      - path: Shared/Note.swift\n      - path: App/Page.swift\n')
+  const twice = PROJECT.replace(
+    '      - path: Shared/Note.swift\n',
+    '      - path: Shared/Note.swift\n      - path: App/Page.swift\n',
+  )
   assert.match(faultsOf(WHOLE, twice).join('\n'), /App\/Page\.swift/)
 })
 
 test('two files of one name are found', () => {
-  assert.match(faultsOf({ ...WHOLE, 'App/Note.swift': 'struct Other {}\n' }).join('\n'), /Note\.swift/)
+  assert.match(
+    faultsOf({ ...WHOLE, 'App/Note.swift': 'struct Other {}\n' }).join('\n'),
+    /Note\.swift/,
+  )
 })
 
 test('two types of one name are found', () => {
@@ -55,16 +63,38 @@ test('two types of one name are found', () => {
 })
 
 test('a type whose file the target leaves out is found', () => {
-  const files = { ...WHOLE, 'App/Page.swift': 'struct Page { let glow: Glow }\n', 'Other/Glow.swift': 'struct Glow {}\n' }
+  const files = {
+    ...WHOLE,
+    'App/Page.swift': 'struct Page { let glow: Glow }\n',
+    'Other/Glow.swift': 'struct Glow {}\n',
+  }
   assert.match(faultsOf(files).join('\n'), /needs Glow from Other\/Glow\.swift/)
 })
 
 test('a target whose sources this check cannot read is told, not passed', () => {
-  assert.match(faultsOf(WHOLE, PROJECT.replace(/sources:[^]*?settings/, 'sources: [App]\nsettings')).join('\n'), /no Swift file/)
+  assert.match(
+    faultsOf(WHOLE, PROJECT.replace(/sources:[\s\S]*?settings/, 'sources: [App]\nsettings')).join(
+      '\n',
+    ),
+    /no Swift file/,
+  )
 })
 
 test('a member declared twice in one type is found, one in another type or in a function is not', () => {
-  const once = ['struct Page {', '    var title = ""', '    func draw() {', '        let title = 1', '    }', '}', 'struct Row {', '    var title = ""', '}'].join('\n')
+  const once = [
+    'struct Page {',
+    '    var title = ""',
+    '    func draw() {',
+    '        let title = 1',
+    '    }',
+    '}',
+    'struct Row {',
+    '    var title = ""',
+    '}',
+  ].join('\n')
   assert.deepEqual(twins(once), [])
-  assert.equal(twins(once.replace('    func draw() {', '    var title = "x"\n    func draw() {')).length, 1)
+  assert.equal(
+    twins(once.replace('    func draw() {', '    var title = "x"\n    func draw() {')).length,
+    1,
+  )
 })

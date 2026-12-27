@@ -10,7 +10,9 @@ import { pathToFileURL } from 'node:url'
 const PROJECTS = ['apps/ios-native/project.yml', 'apps/macos-native/project.yml']
 
 /** Where both apps declare their types. */
-const HOMES = ['KoreNative', 'KoreWidgets', 'KoreShare'].map((folder) => `apps/ios-native/${folder}`)
+const HOMES = ['KoreNative', 'KoreWidgets', 'KoreShare'].map(
+  (folder) => `apps/ios-native/${folder}`,
+)
 HOMES.push('apps/macos-native/KoreMac')
 
 /** The targets of a project.yml: name, sources, and the targets they build on. */
@@ -20,7 +22,10 @@ export function targetsIn(yaml) {
   let list = null
   let excludes = false
   const names = (text) => [...text.matchAll(/[\w+*.-]+/g)].map(([name]) => name)
-  for (const raw of yaml.slice(yaml.search(/^targets:/m)).split('\n').slice(1)) {
+  for (const raw of yaml
+    .slice(yaml.search(/^targets:/m))
+    .split('\n')
+    .slice(1)) {
     const line = raw.replace(/(^|\s)#.*$/, '')
     if (line.trim() === '') continue
     if (/^\S/.test(line)) break
@@ -117,7 +122,10 @@ export function compiled(source, isMac) {
 /** The names of the types that `code` declares at its top level. */
 export function declared(code) {
   const kinds = 'struct|class|enum|actor|protocol|typealias'
-  const start = new RegExp(`^(?:@\\w+(?:\\([^)\\n]*\\))? +|final +|public +|indirect +|nonisolated +)*(?:${kinds}) +([A-Z]\\w*)`, 'gm')
+  const start = new RegExp(
+    String.raw`^(?:@\w+(?:\([^)\n]*\))? +|final +|public +|indirect +|nonisolated +)*(?:${kinds}) +([A-Z]\w*)`,
+    'gm',
+  )
   return [...code.matchAll(start)].map((match) => match[1])
 }
 
@@ -135,8 +143,12 @@ export function twins(code) {
     while (around.length > 0 && around.at(-1).depth >= depth) around.pop()
     const parent = around.at(-1)
     around.push({ depth, line, index })
-    if (parent && !/^\s*(?:[@\w()]+ +)*(?:struct|class|enum|actor|extension) /.test(parent.line)) continue
-    const member = /^\s*(?:@\w+(?:\([^)]*\))? +|\w+(?:\(set\))? +)*(?:(?:var|let) +\w+|(?:func +|init\()[^{]*(?=\{))/.exec(line)
+    if (parent && !/^\s*(?:[@\w()]+ +)*(?:struct|class|enum|actor|extension) /.test(parent.line))
+      continue
+    const member =
+      /^\s*(?:@\w+(?:\([^)]*\))? +|\w+(?:\(set\))? +)*(?:(?:var|let) +\w+|(?:func |init\()[^{]*(?=\{))/.exec(
+        line,
+      )
     if (!member) continue
     const name = /(?:\bstatic +)?(?:var|let|func|init)\b.*$/.exec(member[0])[0].trim()
     const key = `${parent?.index}${name}`
@@ -159,7 +171,9 @@ export function faults(project, typeHomes = HOMES) {
     if (!codes.has(file)) codes.set(file, compiled(readFileSync(file, 'utf8'), isMac))
     return codes.get(file)
   }
-  const everywhere = typeHomes.flatMap((folder) => (existsSync(folder) ? swiftFilesUnder(folder) : []))
+  const everywhere = typeHomes.flatMap((folder) =>
+    existsSync(folder) ? swiftFilesUnder(folder) : [],
+  )
   const homes = new Map()
   for (const file of everywhere) for (const type of declared(code(file))) homes.set(type, file)
 
@@ -176,9 +190,12 @@ export function faults(project, typeHomes = HOMES) {
     }
     const owners = new Map()
     for (const file of new Set(files)) {
-      found.push(...twins(code(file)).map((line) => `${name} compiles ${file}, which says twice: ${line}`))
+      found.push(
+        ...twins(code(file)).map((line) => `${name} compiles ${file}, which says twice: ${line}`),
+      )
       for (const type of declared(code(file))) {
-        if (owners.has(type)) found.push(`${name} has two types ${type}: ${owners.get(type)} and ${file}`)
+        if (owners.has(type))
+          found.push(`${name} has two types ${type}: ${owners.get(type)} and ${file}`)
         owners.set(type, file)
       }
     }
@@ -186,7 +203,15 @@ export function faults(project, typeHomes = HOMES) {
       ...files,
       ...targets.filter((target) => needs.includes(target.name)).flatMap((target) => target.files),
     ])
-    const here = new Set([...reachable].flatMap((file) => [...code(file).matchAll(/\b(?:struct|class|enum|actor|protocol|typealias|case|associatedtype) +([A-Z]\w*)|[<,] *([A-Z]\w*) *[:,>]/g)].map((match) => match[1] ?? match[2])))
+    const here = new Set(
+      [...reachable].flatMap((file) =>
+        [
+          ...code(file).matchAll(
+            /\b(?:struct|class|enum|actor|protocol|typealias|case|associatedtype) +([A-Z]\w*)|[<,] *([A-Z]\w*) *[:,>]/g,
+          ),
+        ].map((match) => match[1] ?? match[2]),
+      ),
+    )
     for (const file of files) {
       for (const [, type] of code(file).matchAll(/(?<![.\w])([A-Z]\w*)\b(?!:)/g)) {
         if (homes.has(type) && !here.has(type)) {

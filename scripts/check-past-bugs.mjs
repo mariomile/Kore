@@ -29,11 +29,20 @@ export function readList(text) {
 }
 
 /**
- * The variables a Swift test asks for before it runs: without them it skips
- * itself, and passes. Its class's `setUp` counts too.
+ * The variables a test asks for before it runs: without them it skips itself,
+ * and passes. A Swift class's `setUp` and a `describe` count too.
  */
 export function skipsWithout(text, name) {
-  const bodies = [...text.matchAll(/^( *)(?:.*\s)?func (\w+)\([^]*?^\1\}/gm)]
+  const lines = text.split('\n')
+  const conditional = lines.flatMap((line) => {
+    const asked = /(\w+)\.(?:skipIf|runIf)\(.*?process\.env\.(\w+)/.exec(line)
+    return asked && (asked[1] === 'describe' || line.includes(name)) ? [asked[2]] : []
+  })
+  return [...conditional, ...swiftSkipsWithout(text, name)]
+}
+
+function swiftSkipsWithout(text, name) {
+  const bodies = [...text.matchAll(/^( *)(?:.*\s)?func (\w+)\((?:.|\n)+?^\1\}/gm)]
   return bodies
     .filter(([, , title]) => title === name || title.startsWith('setUp'))
     .flatMap(([body]) => body.split('\n').filter((line) => line.includes('XCTSkip')))
@@ -60,7 +69,7 @@ export function wrongLine({ commit, guard, subject }, read, isSet = () => true) 
   if (lines.length === 0) return `${file} no longer has “${words}”`
   const asleep = (line) => /\.skip\b|\bxit\(|^\s*(?:\/\/|#(?!\[))/.test(line)
   if (lines.every(asleep)) return `${file} skips “${words}”`
-  const unset = file.endsWith('.swift') && skipsWithout(text, words).find((name) => !isSet(name))
+  const unset = skipsWithout(text, words).find((name) => !isSet(name))
   return unset ? `“${words}” always skips: no workflow or script sets ${unset}` : null
 }
 

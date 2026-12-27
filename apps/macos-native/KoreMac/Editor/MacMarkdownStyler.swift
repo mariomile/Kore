@@ -962,7 +962,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // cell the rest is hidden marks, and the caret would have none.
         for pipe in pipes {
             let mark = at(NSRange(location: pipe, length: 1))
-            if pipe == pipes.first { collapse(s, mark, in: face) } else { s.addAttributes(Self.hidden, range: mark) }
+            if pipe == pipes.first, pipe < cells.first?.location ?? .max { collapse(s, mark, in: face) } else { s.addAttributes(Self.hidden, range: mark) }
         }
         for (column, cell) in cells.enumerated() {
             let raw = ns.substring(with: cell)
@@ -1036,8 +1036,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 return ""
             }
         }
+        let heavy = MacAppearance.noteFont(bodySize, .semibold)
+        if !header {
+            for words in EditorSyntax.boldWords(ofCell: shown) {
+                numbers += (words as NSString).size(withAttributes: [.font: heavy]).width - (words as NSString).size(withAttributes: [.font: body]).width
+            }
+        }
         shown = EditorSyntax.cellWords(shown)
-        let font = header ? MacAppearance.noteFont(bodySize, .semibold) : body
+        let font = header ? heavy : body
         return ceil(numbers + (shown as NSString).size(withAttributes: [.font: font, .kern: tracking]).width)
     }
 

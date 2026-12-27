@@ -1157,6 +1157,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let ns = lineText as NSString
         let widths = cells.map { Self.cellWidth(ns.substring(with: $0), header: table.row == 0) }
         p.firstLineHeadIndent += table.lead(of: widths.first ?? 0, in: 0)
+        // The columns take the whole line, to the point.
+        p.tailIndent = 0
         s.addAttribute(.paragraphStyle, value: p, range: line)
         for (column, cell) in cells.enumerated() {
             let raw = ns.substring(with: cell)
@@ -1243,8 +1245,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 shown = (shown as NSString).replacingCharacters(in: m.range, with: "")
             }
         }
-        shown = EditorSyntax.cellWords(shown)
         let size = Tokens.bodySize
+        if !header {
+            for words in EditorSyntax.boldWords(ofCell: shown) {
+                let width = { (weight: Tokens.Weight) in (words as NSString).size(withAttributes: [.font: Tokens.prose(size, weight)]).width }
+                numbers += width(.semibold) - width(.regular)
+            }
+        }
+        shown = EditorSyntax.cellWords(shown)
         return ceil(numbers + (shown as NSString).size(withAttributes: [
             .font: Tokens.prose(size, header ? .semibold : .regular), .kern: Tokens.trackingSnug * size,
         ]).width)

@@ -153,7 +153,7 @@ final class EmbedBlock: NSObject {
     static func excerpt(_ markdown: String) -> NSAttributedString {
         let out = NSMutableAttributedString()
         var fenced = false
-        let lines = NoteMarks.reading(markdown).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let lines = EditorSyntax.tablesAsWords(NoteMarks.reading(markdown).components(separatedBy: "\n"))
         for raw in lines {
             if raw.hasPrefix("```") { fenced.toggle(); continue }
             var line = raw
@@ -181,9 +181,6 @@ final class EmbedBlock: NSObject {
                 line = String(line[m.upperBound...])
                 attributes[.font] = Tokens.interItalic(15)
                 attributes[.foregroundColor] = Tokens.textSecondary
-            } else if line.hasPrefix("|") {
-                line = EditorSyntax.cellTexts(line).filter { $0.range(of: #"^:?-+:?$"#, options: .regularExpression) == nil }.joined(separator: "  ·  ")
-                if line.isEmpty { continue }
             }
             if !fenced {
                 line = line.replacingOccurrences(of: #"!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]"#, with: "", options: .regularExpression)

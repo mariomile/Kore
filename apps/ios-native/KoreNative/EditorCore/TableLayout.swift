@@ -5,11 +5,18 @@ extension EditorSyntax {
     private static let tableSeparator = try! NSRegularExpression(pattern: #"^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$"#)
 
     /// The GFM table holding `line`: a run of rows whose second one is the
-    /// `|---|` separator, and which row `line` is. The rows all start with a
-    /// pipe, or none does (`a | b`).
-    static func table(_ text: NSString, _ line: NSRange) -> (block: NSRange, rows: [NSRange], row: Int)? {
+    /// `|---|` separator, and which row `line` is. A row may do without its
+    /// outer pipes (`a | b`). With `walks`, the lines of a long run that is
+    /// no table look for one once.
+    static func table(_ text: NSString, _ line: NSRange, walks: LazyWalks? = nil) -> (block: NSRange, rows: [NSRange], row: Int)? {
+        if let none = walks?.noTable, NSLocationInRange(line.location, none) { return nil }
         let rows = pipedRows(text, line)
-        guard rows.count >= 2, let row = rows.firstIndex(where: { $0.location == line.location }), isTable(text, rows) else { return nil }
+        guard let first = rows.first, let last = rows.last else { return nil }
+        guard isTable(text, rows) else {
+            walks?.noTable = NSUnionRange(first, last)
+            return nil
+        }
+        guard let row = rows.firstIndex(where: { $0.location == line.location }) else { return nil }
         return (NSRange(location: rows[0].location, length: NSMaxRange(rows[rows.count - 1]) - rows[0].location), rows, row)
     }
 
@@ -40,7 +47,8 @@ extension EditorSyntax {
         guard let first = letters.firstIndex(where: { !isBlank($0) }), !cells(letters).pipes.isEmpty else { return false }
         let next = first + 1 < letters.count ? letters[first + 1] : 32
         switch letters[first] {
-        case 124, 35, 62: return false // | # >
+        case 124, 62: return false // | >
+        case 35: return !isBlank(letters[first...].first { $0 != 35 } ?? 32) // # opens a tag too
         case 42, 43, 45: return !isBlank(next) // * + -
         case 96, 126: return next != letters[first] // ` ~
         case 48...57:
@@ -50,25 +58,23 @@ extension EditorSyntax {
         }
     }
 
-    /// Whether `row` goes on a table whose rows start with a pipe, or (`bare`) don't.
-    private static func isRow(_ text: NSString, _ row: NSRange, bare: Bool) -> Bool {
-        bare ? isBare(text, row) : startsWithPipe(text, row)
+    private static func isRow(_ text: NSString, _ row: NSRange) -> Bool {
+        startsWithPipe(text, row) || isBare(text, row)
     }
 
-    /// The whole run of rows around `line`, however long. Without outer pipes
-    /// a table starts at the header over its dashes, and the lines above it are words.
+    /// The whole run of rows around `line`, however long. A table starts at
+    /// the header over its dashes; the lines above that are words.
     private static func pipedRows(_ text: NSString, _ line: NSRange) -> [NSRange] {
         guard text.length > 0 else { return [] }
         let own = text.lineRange(for: NSRange(location: min(line.location, text.length - 1), length: 0))
-        let bare = !startsWithPipe(text, own)
-        guard !bare || isBare(text, own) else { return [] }
+        guard isRow(text, own) else { return [] }
         var above: [NSRange] = [], below: [NSRange] = [own]
         while case let top = above.last ?? own, top.location > 0,
-              case let previous = text.lineRange(for: NSRange(location: top.location - 1, length: 0)), isRow(text, previous, bare: bare) { above.append(previous) }
+              case let previous = text.lineRange(for: NSRange(location: top.location - 1, length: 0)), isRow(text, previous) { above.append(previous) }
         while case let end = NSMaxRange(below[below.count - 1]), end < text.length,
-              case let next = text.lineRange(for: NSRange(location: end, length: 0)), isRow(text, next, bare: bare) { below.append(next) }
+              case let next = text.lineRange(for: NSRange(location: end, length: 0)), isRow(text, next) { below.append(next) }
         let run = above.reversed() + below
-        guard bare, let header = run.indices.dropLast().first(where: { isTable(text, Array(run[$0...($0 + 1)])) }) else { return run }
+        guard let header = run.indices.dropLast().first(where: { isTable(text, Array(run[$0...($0 + 1)])) }) else { return run }
         return Array(own.location >= run[header].location ? run[header...] : run[..<header])
     }
 
@@ -104,8 +110,6 @@ extension EditorSyntax {
     /// size changes.
     struct TableLayout {
         private(set) var rows: [NSRange] = []
-        /// The rows are written without outer pipes.
-        private var isBare = false
         /// The page the columns were shared over.
         private var page: TablePage?
         /// Every cell measured so far: a table whose rows moved reads them again.
@@ -168,7 +172,7 @@ extension EditorSyntax {
             refused = NSRange(location: 0, length: 0)
             guard !measurements.isEmpty, page.width == self.page?.width else { forget(); return .elsewhere }
             guard let changed = index(of: lines), changed != 1, rows[changed].length + delta == lines.length,
-                  text.lineRange(for: NSRange(location: lines.location, length: 0)) == lines, EditorSyntax.isRow(text, lines, bare: isBare) else {
+                  text.lineRange(for: NSRange(location: lines.location, length: 0)) == lines, EditorSyntax.isRow(text, lines), changed > 0 || EditorSyntax.isTable(text, [lines, NSRange(location: rows[1].location + delta, length: rows[1].length)]) else {
                 if !isBeside(lines, in: text, delta: delta) { forget() }
                 return .elsewhere
             }
@@ -204,11 +208,11 @@ extension EditorSyntax {
         /// rows move along with the text.
         private mutating func isBeside(_ lines: NSRange, in text: NSString, delta: Int) -> Bool {
             guard let first = rows.first, let end = rows.last.map(NSMaxRange), lines.length > 0 else { return false }
-            if lines.location >= end { return lines.location > end || !EditorSyntax.isRow(text, lines, bare: isBare) }
+            if lines.location >= end { return lines.location > end || !EditorSyntax.isRow(text, lines) }
             guard NSMaxRange(lines) - delta <= first.location else { return false }
             // The line right over the table, which a newline in it may have left a row.
             let nearest = text.lineRange(for: NSRange(location: first.location + delta - 1, length: 0))
-            guard !EditorSyntax.isRow(text, nearest, bare: isBare) else { return false }
+            guard !EditorSyntax.isRow(text, nearest) else { return false }
             for index in rows.indices { rows[index].location += delta }
             return true
         }
@@ -232,7 +236,6 @@ extension EditorSyntax {
                 forget()
                 self.page = page
                 rows = found
-                isBare = !EditorSyntax.startsWithPipe(text, line)
                 row = own
             }
             // A caret-only restyle needs no grid. The first displayed row
@@ -370,11 +373,11 @@ extension EditorSyntax {
     }
 
     /// Whether a cell may show more than its words: a pill (`#`, a web link),
-    /// or less (a comment, a footnote's number).
+    /// less (a comment, a footnote's number), or some of them in bold.
     fileprivate static func hasExtras(_ cell: ArraySlice<unichar>) -> Bool {
         var before: unichar = 0
         for letter in cell {
-            if letter == 35 || letter == 37 || letter == 94 || (letter == 40 && before == 93) { return true }
+            if letter == 35 || letter == 37 || letter == 94 || (letter == 40 && before == 93) || (letter == before && (letter == 42 || letter == 95)) { return true }
             before = letter
         }
         return false
@@ -409,10 +412,11 @@ extension EditorSyntax {
         linked.reserveCapacity(raw.count)
         var at = raw.startIndex
         while at < raw.endIndex {
+            // One inside a link's address went with it.
+            breaks = breaks.drop { $0.lowerBound < at }
             if let next = breaks.first, next.lowerBound == at {
                 linked.append(10)
                 at = next.upperBound
-                breaks.removeFirst()
             } else if raw[at] == 91, let link = link(in: raw, at: at) {
                 linked += raw[link.words]
                 at = link.end
@@ -468,6 +472,43 @@ extension EditorSyntax {
             shown += letters[at..<NSMaxRange(cell)]
             return String(decoding: shown, as: UTF16.self).replacingOccurrences(of: "\\|", with: "|").trimmingCharacters(in: .whitespaces)
         }
+    }
+
+    /// The words of `cell` a reader sees in bold, but not the marks around them.
+    static func boldWords(ofCell cell: String) -> [String] {
+        guard cell.contains("**") || cell.contains("__") else { return [] }
+        let whole = NSRange(location: 0, length: (cell as NSString).length)
+        return bold.matches(in: cell, range: whole).map {
+            String(decoding: cellWords(Array((cell as NSString).substring(with: $0.range).utf16)[...]), as: UTF16.self)
+        }
+    }
+
+    /// The table that starts at `lines[index]`: its cells, without the dashes,
+    /// and how many lines it takes. For the previews of a note.
+    static func tableTexts(_ lines: [String], at index: Int) -> (rows: [[String]], count: Int)? {
+        guard index + 1 < lines.count, lines[index].contains("|"), lines[index + 1].contains("-") else { return nil }
+        let end = lines[index...].firstIndex { !$0.contains("|") } ?? lines.endIndex
+        let text = lines[index..<max(end, index + 2)].joined(separator: "\n") as NSString
+        guard let table = table(text, text.lineRange(for: NSRange(location: 0, length: 0))), table.row == 0 else { return nil }
+        let rows = table.rows.enumerated().filter { $0.offset != 1 }.map { cellTexts(text.substring(with: $0.element).trimmingCharacters(in: .newlines)) }
+        return (rows, table.rows.count)
+    }
+
+    /// `lines` with each table row as its words, the dashes gone; code stays as it is.
+    static func tablesAsWords(_ lines: [String]) -> [String] {
+        var out: [String] = [], index = 0, isCode = false
+        while index < lines.count {
+            let line = lines[index].trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("```") || line.hasPrefix("~~~") { isCode.toggle() }
+            if !isCode, let table = tableTexts(lines, at: index) {
+                out += table.rows.map { $0.filter { !$0.isEmpty }.joined(separator: "  ·  ") }
+                index += table.count
+            } else {
+                out.append(lines[index])
+                index += 1
+            }
+        }
+        return out
     }
 
     /// The link that opens at the `[` at `start`: what it shows, and where it ends.

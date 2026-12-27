@@ -160,7 +160,7 @@ enum BlockModel {
     static func atom(at line: NSRange, in text: NSString, fences: [NSRange]? = nil, walks: LazyWalks? = nil) -> NSRange? {
         guard text.length > 0, line.location < text.length else { return nil }
         if let fence = (fences ?? self.fences(in: text)).first(where: { NSLocationInRange(line.location, $0) }) { return fence }
-        return EditorSyntax.table(text, line)?.block ?? EditorSyntax.xCard(text, line, walks: walks)?.item
+        return EditorSyntax.table(text, line, walks: walks)?.block ?? EditorSyntax.xCard(text, line, walks: walks)?.item
     }
 
     /// The block of several lines level with each other that `line` is any

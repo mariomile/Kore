@@ -79,6 +79,53 @@ final class TableShapesTests: XCTestCase {
         XCTAssertEqual(table.rows.count, 3, "words over it leave it as it was")
     }
 
+    func testRowsWithAndWithoutOuterBarsGoTogether() {
+        for note in ["Bed | Plant\n|---|---|\n1 | Mint\n| 2 | Sage |", "| Bed | Plant |\n|---|---|\n1 | Mint"] {
+            XCTAssertEqual(rows(note, at: "1 |")?.first, note.components(separatedBy: "\n")[0])
+        }
+        XCTAssertEqual(rows("Tag | Use\n--- | ---\n#garden | beds", at: "#garden")?.count, 3)
+        XCTAssertEqual(rows("Tag | Use\n--- | ---\n# Garden | beds", at: "Tag")?.count, 2, "a heading ends it")
+    }
+
+    /// Emptied, the first or last cell of a row without outer bars stays a cell.
+    func testClearingAnEndCellKeepsTheTable() throws {
+        for (word, cells) in [("Bed", ["", "Plant"]), ("Plant", ["Bed", ""]), ("1", ["", "Mint"]), ("Mint", ["1", ""])] {
+            let text = "Bed | Plant\n--- | ---\n1 | Mint" as NSString, range = text.range(of: word)
+            let edit = try XCTUnwrap(TableKeys.deleting(range, from: NSMaxRange(range), in: text), word)
+            let after = text.replacingCharacters(in: edit.range, with: edit.text) as NSString
+            let row = after.lineRange(for: NSRange(location: edit.caret, length: 0))
+            XCTAssertEqual(EditorSyntax.table(after, row)?.rows.count, 3, word)
+            XCTAssertEqual(self.cells(after.substring(with: row).trimmingCharacters(in: .newlines)), cells, word)
+            // The next key stays in the table.
+            let next = TableKeys.deleting(NSRange(location: edit.caret - 1, length: 1), from: edit.caret, in: after)
+            XCTAssertEqual(next?.range.length, 0, word)
+        }
+    }
+
+    func testAHeaderThatNoLongerFitsItsDashesEndsTheTable() {
+        let before = "Bed | Plant\n--- | ---\n1 | Mint" as NSString, after = "Bed | Pl|ant\n--- | ---\n1 | Mint" as NSString
+        var table = layout(before as String)
+        XCTAssertEqual(table.edit(after, after.lineRange(for: NSRange(location: 0, length: 0)), delta: 1, on: page), .elsewhere)
+        XCTAssertFalse(table.advance(after, after.lineRange(for: NSRange(location: 0, length: 0)), active: false, on: page))
+    }
+
+    /// The lines of a log are asked one by one what block they are.
+    func testALongRunOfLinesWithBarsIsReadOnce() {
+        let text = String(repeating: "10:02 | info | all is well\n", count: 3000) as NSString, walks = LazyWalks()
+        let clock = ContinuousClock(), start = clock.now
+        text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byLines, .substringNotRequired]) { _, _, line, _ in
+            XCTAssertNil(EditorSyntax.table(text, line, walks: walks))
+        }
+        XCTAssertLessThan(clock.now - start, .seconds(5))
+    }
+
+    func testPreviewsReadEveryTable() {
+        let lines = ["Bed | Plant", "--- | ---", "1 | [[Mint|mint]]", "", "```", "a | b", "--- | ---", "```"]
+        XCTAssertEqual(EditorSyntax.tablesAsWords(lines), ["Bed  ·  Plant", "1  ·  [[Mint|mint]]"] + lines[3...])
+        XCTAssertEqual(EditorSyntax.tableTexts(lines, at: 0)?.count, 3)
+        XCTAssertNil(EditorSyntax.tableTexts(lines, at: 2))
+    }
+
     // MARK: Columns
 
     func testColumnsHangFromTheSideTheDashesSay() {
@@ -92,6 +139,8 @@ final class TableShapesTests: XCTestCase {
 
     func testABreakInACellPutsTheRestUnderIt() {
         XCTAssertEqual(EditorSyntax.cellWords("mint<br>sage<BR />`<br>`"), "mint\nsage\n<br>")
+        XCTAssertEqual(EditorSyntax.cellWords("[a](u<br>v) c<br>d"), "a c\nd")
+        XCTAssertEqual(EditorSyntax.boldWords(ofCell: "a **[[Roses|red]]** b"), ["red"])
         let table = layout("| a | b |\n|---|---|\n| mint<br>sage | 2 |")
         XCTAssertTrue(table.wraps, "its words take two lines, though the table fits the page")
         XCTAssertEqual(table.edges.last, 400)

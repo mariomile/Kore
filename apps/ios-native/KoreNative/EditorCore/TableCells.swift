@@ -192,7 +192,12 @@ final class TableCells: NSObject {
         guard let row = rows.first(where: { point.y < $0.bounds.maxY }) ?? rows.last else { return cell.range.location }
         var nearest = (offset: row.characters.location, distance: CGFloat.infinity)
         // A wrapped row's end is the next one's start.
-        let end = row.characters.upperBound - (row.characters.upperBound < cell.text.length ? 1 : 0)
+        var end = row.characters.upperBound - (row.characters.upperBound < cell.text.length ? 1 : 0)
+        // And no place is inside the `<br>` that ended it.
+        let letters = cell.text.string as NSString
+        if end < letters.length, letters.character(at: end) == 0x2028 {
+            while end > row.characters.location, letters.character(at: end - 1) == 0x200B { end -= 1 }
+        }
         for offset in row.characters.location...max(row.characters.location, end) {
             let letter = cell.left + row.x(offset), distance = abs(letter - point.x)
             // Hidden syntax takes no room, so several places share a spot: the

@@ -52,6 +52,8 @@ struct TableSample {
         TableSample(name: "breaks", cells: [["Bed", "Plants"], ["1", "mint<br>sage<br/>thyme"], ["2", "roses"]]),
         TableSample(name: "breaks, wide", cells: [["Bed", "Plants"], ["1", "mint<br>" + long], ["2", "roses"]]),
         TableSample(name: "marks", cells: [["**Bed**", "`code`"], ["**1**", "a **bold** word"], ["~~2~~", #"red \| white"#]]),
+        TableSample(name: "a total in bold", cells: [["Plant", "Cost"], ["Mint", "4.50"], ["**Total**", "**12.00**"]], sides: [.leading, .trailing]),
+        TableSample(name: "tags first", cells: [["Tag", "Use"], ["#garden", "beds"], ["#house", "pots"]], isClosed: false),
         TableSample(name: "one column", cells: [["Bed"], ["1"], ["2"]]),
         TableSample(name: "empty header", cells: [["", ""], ["Mint", "daily"]]),
         TableSample(name: "other letters", cells: [["Größe", "Ελλάδα"], ["città", "Москва"], ["日本", "🌱 seeds"]]),
@@ -144,7 +146,7 @@ struct TableSample {
 
     /// The pipes between the cells and at the ends of the row.
     private func pipes(beside cells: [NSRange], in text: NSString, of line: NSRange) -> [Int] {
-        cells.dropLast().map { NSMaxRange($0) + 1 } + (isClosed ? [NSMaxRange(line) - 1] : [])
+        cells.dropLast().map { NSMaxRange($0) + 1 } + (isClosed ? [line.location, NSMaxRange(line) - 1] : [])
     }
 
     /// The words of `cell` that start on one line and end on another.

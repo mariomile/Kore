@@ -8,7 +8,12 @@ final class ListLookTests: XCTestCase {
     private var harness: EditorHarness!
 
     override func setUp() async throws { harness = EditorHarness("") }
-    override func tearDown() async throws { harness.tearDown() }
+    /// XCTest keeps every test until the last one: an editor left in it goes
+    /// on answering for the note, and took the line a later test asked for.
+    override func tearDown() async throws {
+        harness.tearDown()
+        harness = nil
+    }
 
     func testEveryLineStartsUnderWhatHoldsIt() throws {
         for note in ListLook.notes {

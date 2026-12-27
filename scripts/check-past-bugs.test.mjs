@@ -46,9 +46,30 @@ test('a Swift test that waits for a variable nothing sets is no guard', () => {
     }
 }`
   const check = (name, isSet) => wrongLine(bug(`IndexTests.swift#${name}`), swift, isSet)
-  assert.match(check('testAQuickRead', () => false), /always skips/)
-  assert.equal(check('testAQuickRead', (name) => name === 'KORE_PERF_VAULT'), null)
-  assert.equal(check('testAPlainRead', () => false), null)
+  assert.match(
+    check('testAQuickRead', () => false),
+    /always skips/,
+  )
+  assert.equal(
+    check('testAQuickRead', (name) => name === 'KORE_PERF_VAULT'),
+    null,
+  )
+  assert.equal(
+    check('testAPlainRead', () => false),
+    null,
+  )
+})
+
+test('nor is one in a describe that waits for it', () => {
+  const bench = () => `describe.skipIf(process.env.KORE_BENCH === undefined)('bench', () => {
+  it('lists many notes', () => {})
+})`
+  const guard = bug('bench.test.ts#lists many notes')
+  assert.match(
+    wrongLine(guard, bench, () => false),
+    /KORE_BENCH/,
+  )
+  assert.equal(wrongLine(guard, bench), null)
 })
 
 test('lines are read with their number, notes are skipped', () => {

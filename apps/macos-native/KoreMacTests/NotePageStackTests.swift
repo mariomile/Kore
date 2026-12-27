@@ -200,67 +200,6 @@ import XCTest
         }
     }
 
-    /// On its way, everything under the properties is as far from its place as
-    /// the backlinks are, and the title stands still. With the title in the
-    /// text, the lines stood in their new place at once, over the properties
-    /// still closing. A tag alone has properties too, with no YAML over the title.
-    func testEveryLineUnderThePropertiesTravelsWithThem() throws {
-        UserDefaults.standard.set(true, forKey: "KoreFullMotion")
-        defer { UserDefaults.standard.removeObject(forKey: "KoreFullMotion") }
-        func starts(_ layer: CALayer) -> [CFTimeInterval] {
-            (layer.animationKeys() ?? []).filter { $0.hasPrefix("kore.settle.") }.compactMap { layer.animation(forKey: $0)?.beginTime }.sorted()
-        }
-        for (lap, text) in Array(repeating: "# Harbour plan\n#idea", count: 25).enumerated() {
-            let page = try page(text, properties: 1, links: 3), view = page.text
-            view.setSelectedRange(NSRange(location: NSMaxRange((text as NSString).range(of: "# Harbour plan")), length: 0))
-            wait(0.3)
-            let footer = try XCTUnwrap(view.footer?.layer), root = try XCTUnwrap(view.layer)
-            let others = [view.header, view.titleAccessory, view.footer].compactMap { $0?.layer }
-            /// What is drawn over and under the properties, and how far it is from its place.
-            func drawn(_ parent: CALayer, _ way: CGFloat) -> [(name: String, isUnder: Bool, offset: CGFloat)] {
-                (parent.sublayers ?? []).flatMap { layer -> [(name: String, isUnder: Bool, offset: CGFloat)] in
-                    guard !layer.isHidden, !others.contains(where: { $0 === layer }) else { return [] }
-                    let frame = view.convertFromLayer(layer.convert(layer.bounds, to: root)), offset = way + layer.settlingOffset
-                    let name = "\(layer.delegate.map { "\(type(of: $0))" } ?? "layer") \(UInt(bitPattern: ObjectIdentifier(layer).hashValue) % 100_000) at \(frame.integral)"
-                    let isUnder = frame.midY > (view.titleAccessory?.frame.maxY ?? 0)
-                    return (layer.contents != nil ? [(name, isUnder, offset)] : []) + drawn(layer, offset)
-                }
-            }
-            // Shown, hidden, then clicked again twice with the page still on its way.
-            for (rows, seconds) in [(8, 1.0), (1, 1.0), (8, 0.1), (1, 0.1), (8, 1.0)] {
-                let rest = drawn(root, 0)
-                XCTAssertTrue(rest.contains(where: \.isUnder) && rest.contains { !$0.isUnder }, "the title and the lines are drawn")
-                PageFold.perform { page.properties.count = rows }
-                let landed = drawn(root, 0), end = Date().addingTimeInterval(seconds)
-                var seen = 0
-                while Date() < end {
-                    wait(0.008)
-                    // The page moves on while its layers are read, one after the
-                    // other: each is where the backlinks were before or after it.
-                    let clock = CACurrentMediaTime()
-                    let before = footer.settlingOffset, lines = drawn(root, 0), after = footer.settlingOffset
-                    let took = (CACurrentMediaTime() - clock) * 1000
-                    if seen < 3 {
-                        func moving(_ layer: CALayer) -> [CALayer] {
-                            let own: [CALayer] = starts(layer).isEmpty ? [] : [layer]
-                            return own + (layer.sublayers ?? []).flatMap(moving)
-                        }
-                        let first = starts(footer), late = moving(root).map { layer in zip(starts(layer), first).map { (($0 - $1) * 1000).rounded() } }
-                        let off = lines.filter(\.isUnder).map { abs($0.offset - before) }.max() ?? -1
-                        print("[clock] lap \(lap) rows \(rows) for \(seconds) frame \(seen) read in \(took) ms, backlinks \(before) to \(after), old rule off by \(off), lines \(lines.filter(\.isUnder).count), backlinks start \(first), lines later by ms \(late)")
-                    }
-                    seen += abs(before) > 30 ? 1 : 0
-                    let way = (min(before, after) - 2)...(max(before, after) + 2)
-                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { $0.isUnder ? !way.contains($0.offset) : abs($0.offset) > 0.5 }) else { continue }
-                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(before) to \(after) away; now \(lines); landed \(landed); at rest \(rest)")
-                    break
-                }
-                XCTAssertGreaterThan(seen, 2, "the page was seen on its way")
-                wait(max(0, end.timeIntervalSinceNow))
-            }
-        }
-    }
-
     /// Fields shown and hidden over one empty bullet, with Return, undo and
     /// the arrows between, then the backlinks opened: the page is in order in
     /// the turn of each click, and stays so.

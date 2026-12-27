@@ -13,6 +13,10 @@ the app.
 
 > Scrolling is smoother, and the text moves with the properties
 
+### New
+- A web page pasted as an iframe is a card with its title, and Show loads the page in it.
+- An HTML embed is as tall as what it holds, up to two thirds of the window.
+
 ### Faster
 - Scrolling a note is smoother, and cards and link previews do less work.
 
@@ -22,6 +26,8 @@ the app.
 - Deleting next to a table, or in one, never breaks its cells.
 - A list item dragged before a paragraph no longer takes it in.
 - Bold, italic, highlight and links over several lines go around the words of each line and cell, so the marks never show and a table or list keeps its shape.
+- Typing the first letter in a new pane's search no longer empties the list before the results come.
+- What an agent changed far down a tall table, callout or code block shows its mark beside it.
 - Links to PDFs with spaces, parentheses or # in their name open, and a PDF that isn't in the vault says so instead of making an empty note.
 - The month keeps your place when you visit another tab, and Esc closes it there too.
 

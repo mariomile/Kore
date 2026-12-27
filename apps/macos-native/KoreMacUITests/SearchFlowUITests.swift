@@ -61,34 +61,43 @@ final class SearchFlowUITests: KoreFlowTestCase {
         menu(app, "Split Right")
         let field = app.textFields.matching(NSPredicate(format: "label == 'Open in this pane' OR placeholderValue BEGINSWITH 'Open a note'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the split shows its launcher")
-        // The list's words, its heading first: what is under the field, between its edges.
+        // The notes listed under `heading` in the field's column, nil without that heading.
+        // The heading starts left of the field's words, and a row is a button.
         // One picture of the screen: a question per row could outlast the wait.
-        let edges = field.frame
-        let list = { () -> [String] in
-            var words: [String] = []
+        let notes = { (heading: String) -> [String]? in
+            var texts: [XCUIElementSnapshot] = [], buttons: [XCUIElementSnapshot] = [], fields: [XCUIElementSnapshot] = []
             func walk(_ element: XCUIElementSnapshot) {
-                if element.elementType == .staticText, element.frame.minY > edges.maxY, element.frame.minX >= edges.minX, element.frame.maxX <= edges.maxX {
-                    words.append((element.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? element.label)
+                switch element.elementType {
+                case .staticText: texts.append(element)
+                case .button: buttons.append(element)
+                case .textField where element.label == "Open in this pane" || element.placeholderValue?.hasPrefix("Open a note") == true: fields.append(element)
+                default: break
                 }
                 element.children.forEach(walk)
             }
-            if let tree = try? app.snapshot() { walk(tree) }
-            return words
+            do { walk(try app.snapshot()) } catch { print("[e2e] launcher: no picture of the screen: \(error)") }
+            guard let column = fields.first?.frame.insetBy(dx: -40, dy: 0) else { return nil }
+            let under = { (element: XCUIElementSnapshot, top: CGFloat) in
+                element.frame.minY >= top && element.frame.minX >= column.minX && element.frame.maxX <= column.maxX
+            }
+            guard let title = texts.first(where: { under($0, column.maxY) && ($0.value as? String == heading || $0.label == heading) }) else { return nil }
+            return buttons.filter { under($0, title.frame.maxY) }.map(\.label)
         }
-        let holds = { (heading: String) in
-            for _ in 0..<20 where !list().contains(heading) { usleep(500_000) }
-            return list()
+        let settled = { (heading: String) -> [String] in
+            for _ in 0..<20 where notes(heading) == nil { usleep(500_000) }
+            return notes(heading) ?? []
         }
-        XCTAssertGreaterThan(holds("Recent").count, 1, "the launcher lists the recent notes")
+        let recent = settled("Recent")
+        print("[e2e] launcher, recent: \(recent)")
+        XCTAssertFalse(recent.isEmpty, "the launcher lists the recent notes")
         field.click()
         field.typeText("a\r")
-        let waiting = list()
-        print("[e2e] launcher, waiting: \(waiting)")
-        XCTAssertTrue(waiting.contains("Recent") && waiting.count > 1, "the recent notes stay while the letter is looked up: \(waiting)")
+        XCTAssertEqual(notes("Recent"), recent, "the recent notes stay while the letter is looked up")
         shot(app, "launcher-first-letter")
-        let found = holds("Notes")
+        let found = settled("Notes")
         print("[e2e] launcher, found: \(found)")
-        XCTAssertTrue(found.contains("Notes") && !found.contains("Recent"), "the results take their place: \(found)")
+        XCTAssertFalse(found.isEmpty, "the results are listed")
+        XCTAssertNil(notes("Recent"), "they take the recent notes' place")
         shot(app, "launcher-found")
     }
 

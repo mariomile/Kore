@@ -53,6 +53,15 @@ final class ListColumnsTests: XCTestCase {
         check("0 10|- a\n·|words\n10 20|  - b\n·|\n·|  set in on their own")
     }
 
+    /// A heading keeps less room over it when it opens its item.
+    func testTheFirstThingInAnItemIsKnown() {
+        func first(_ text: String) -> [String] {
+            columns(text).lines.filter(\.isFirst).map { (text as NSString).substring(with: $0.range).trimmingCharacters(in: .whitespacesAndNewlines) }
+        }
+        XCTAssertEqual(first("- a\n  ## b\n  words\n  - c\n    d\n  e"), ["## b", "d"])
+        XCTAssertEqual(first("- a\n\n  - b\n  - c\n- d\n  \n  e\nwords"), ["- b", "e"])
+    }
+
     /// The caret waits on an empty line under the item: at its words already.
     func testAnEmptyLineSetInIsTheItems() {
         check("0 10|- a\n10|  \n0 10|- b")

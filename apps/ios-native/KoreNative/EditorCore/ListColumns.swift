@@ -37,9 +37,12 @@ struct ListColumns {
         /// It is in some item: the spaces it starts with only say which.
         let isHeld: Bool
         let isCode: Bool
+        /// The first thing in the item that holds it.
+        let isFirst: Bool
 
         fileprivate func looks(like other: Line) -> Bool {
-            range.location == other.range.location && start == other.start && words == other.words && isHeld == other.isHeld
+            range.location == other.range.location && start == other.start && words == other.words
+                && isHeld == other.isHeld && isFirst == other.isFirst
         }
     }
 
@@ -54,32 +57,36 @@ struct ListColumns {
         /// Items in a row that the same item holds, all numbers or none.
         struct List { let holder: Int?, depth: Int, isNumbered: Bool; var digits: Int }
         var lists: [List] = []
-        var found: [(line: BlockModel.Line, holder: Int?, list: Int?)] = []
+        var found: [(line: BlockModel.Line, holder: Int?, list: Int?, isFirst: Bool)] = []
+        // The list of the item just above, blank lines aside.
+        var above: Int?
         // The items a deeper line would be in, outermost first.
         var open: [(width: Int, list: Int)] = []
         BlockModel.eachLine(in: text, skipping: protected) { line in
             if line.isBlank {
                 guard let holder = open.last(where: { $0.width < line.width }) else { return }
-                found.append((line, holder.list, nil))
+                found.append((line, holder.list, nil, false))
                 return
             }
-            var above: Int?
-            while let last = open.last, last.width >= line.width { above = last.list; open.removeLast() }
-            let holder = open.last?.list
+            var closed: Int?
+            while let last = open.last, last.width >= line.width { closed = last.list; open.removeLast() }
+            let holder = open.last?.list, isFirst = holder != nil && holder == above
+            above = nil
             guard !line.isFence, let digits = Self.digits(line.range, lead: line.lead, in: text) else {
-                if let holder { found.append((line, holder, nil)) }
+                if let holder { found.append((line, holder, nil, isFirst)) }
                 return
             }
             let depth = line.width == 0 ? 0 : Self.depth(NSRange(location: line.range.location, length: line.lead - line.range.location), in: text)
             var list = lists.count
-            if let above, lists[above].isNumbered == (digits > 0), holder != nil || lists[above].depth == depth {
-                list = above
+            if let closed, lists[closed].isNumbered == (digits > 0), holder != nil || lists[closed].depth == depth {
+                list = closed
                 lists[list].digits = max(lists[list].digits, digits)
             } else {
                 lists.append(List(holder: holder, depth: depth, isNumbered: digits > 0, digits: digits))
             }
             open.append((line.width, list))
-            found.append((line, holder, list))
+            found.append((line, holder, list, isFirst))
+            above = list
         }
         // A list comes after the one that holds it.
         var places: [(start: CGFloat, words: CGFloat)] = []
@@ -90,7 +97,7 @@ struct ListColumns {
         step = sizes.step
         lines = found.map { line in
             let place = line.list.map { places[$0] } ?? line.holder.map { (places[$0].words, places[$0].words) } ?? (0, 0)
-            return Line(range: line.line.range, start: place.0, words: place.1, isHeld: line.holder != nil, isCode: line.line.isFence)
+            return Line(range: line.line.range, start: place.0, words: place.1, isHeld: line.holder != nil, isCode: line.line.isFence, isFirst: line.isFirst)
         }
     }
 

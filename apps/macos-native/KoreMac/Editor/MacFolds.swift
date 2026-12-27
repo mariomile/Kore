@@ -52,10 +52,23 @@ extension MacMarkdownStyler {
             .filter { $0.line.location != title }
     }
 
+    /// The headings' sections folded shut, each from its heading on.
+    func shut(in text: NSString) -> [NSRange] {
+        foldedHeadings.isEmpty ? [] : headings(in: text).filter(\.startsFolded).map(\.whole)
+    }
+
     /// The headings and bullets folded now, worked out from the text.
     func workOutFolds(in text: NSString) -> [FoldSection] {
         (foldedHeadings.isEmpty ? [] : headings(in: text).filter(\.startsFolded))
             + Self.bulletFolds(in: text, fences: fences, from: frontmatter.map(NSMaxRange) ?? 0)
+    }
+
+    /// Whether the heading on `line` has anything under it.
+    func hasSection(_ line: NSRange, in text: NSString) -> Bool {
+        let start = NSMaxRange(line)
+        guard start < text.length else { return false }
+        let next = NoteLine(at: start, in: text)
+        return BlockModel.sectionEnd(of: NoteLine(line, in: text), before: next.isTitle ? [next] : [], in: text, fences: fences) > start
     }
 
     /// The heading whose section `location` is in, or on.
@@ -170,17 +183,6 @@ extension EditorSession {
         view.setSelectedRange(selection)
         foldsChanged()
         return true
-    }
-
-    /// Opens every folded bullet over `location`: what was just nested under
-    /// one stays in sight (Tauri's withVisibleSelection).
-    func openBullets(over location: Int) {
-        guard let view = textView else { return }
-        let text = view.string as NSString
-        for fold in styler.folds where fold.body.holds(caret: location, in: text) {
-            guard let edit = MacMarkdownStyler.bulletFoldEdit(fold.line, text, open: true) else { continue }
-            replace(edit.range, with: edit.marker)
-        }
     }
 
     private func foldHeading(over location: Int, open: Bool?) {

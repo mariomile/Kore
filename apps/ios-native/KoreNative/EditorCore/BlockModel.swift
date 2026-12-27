@@ -544,12 +544,13 @@ enum BlockModel {
     }
 
     /// Return with the caret at the end of a folded bullet's words, or of a
-    /// closed page's (`isShut`): the open bullet to insert under the lines it
+    /// line's that starts a section in `shut`: the open bullet to insert under the lines it
     /// hides, which stay its own (Tauri's doSplitList), and where the caret
     /// goes. Nil anywhere else.
-    static func returnAfterFoldedBullet(_ caret: Int, in text: NSString, isShut: Bool = false) -> (at: Int, insert: String, caret: Int)? {
+    static func returnAfterFoldedBullet(_ caret: Int, in text: NSString, shut: [NSRange] = []) -> (at: Int, insert: String, caret: Int)? {
         let line = text.lineRange(for: NSRange(location: caret, length: 0))
-        guard caret == contentEnd(line, in: text), isShut || bulletFoldEdit(line, in: text, open: true) != nil else { return nil }
+        guard caret == contentEnd(line, in: text),
+              shut.contains(where: { $0.location == line.location }) || bulletFoldEdit(line, in: text, open: true) != nil else { return nil }
         let at = contentEnd(block(at: line, in: text), in: text)
         let insert = "\n" + text.substring(with: line).prefix { $0 == " " || $0 == "\t" } + "- "
         return (at, insert, at + (insert as NSString).length)

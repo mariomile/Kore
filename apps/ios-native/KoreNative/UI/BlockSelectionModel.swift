@@ -9,6 +9,8 @@ import UIKit
     func blockRanges(at locations: [Int]) -> [NSRange]
     /// The note's code blocks.
     var fences: [NSRange] { get }
+    /// The sections folded shut, each from its title on.
+    var shut: [NSRange] { get }
     /// The table, code block, post card or callout `location` is anywhere in.
     func wholeBlock(at location: Int) -> NSRange?
     func canMoveBlock(at location: Int, up: Bool) -> Bool

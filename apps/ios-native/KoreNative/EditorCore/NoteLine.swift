@@ -94,6 +94,13 @@ struct NoteLine {
         }
     }
 
+    /// The marks of the title on `line`, nil when it has none: a look, before
+    /// the line is read.
+    static func heading(on line: NSRange, in text: NSString) -> NSRange? {
+        guard text.range(of: "# ", options: .literal, range: line).location != NSNotFound else { return nil }
+        return NoteLine(line, in: text).heading
+    }
+
     /// How high its title is, 1 to 6; nil when it is none.
     var level: Int? { heading.map { $0.length - 1 } }
 

@@ -284,6 +284,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return sections
     }
 
+    /// The headings' sections folded shut, each from its heading on. (A
+    /// bullet's lines are its block already.)
+    func shut(in text: NSString) -> [NSRange] {
+        folded.isEmpty ? [] : sections(text).filter { !$0.startsFolded && $0.isFolded(folded) }.map(\.whole)
+    }
+
     // MARK: Slices
 
     /// The stretch of the note on screen, with some room around it. A page
@@ -359,7 +365,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             post = item && raw.contains("**") && EditorSyntax.xCard(text, line) != nil
             let lead = raw.drop { $0 == " " || $0 == "\t" }
             digits = ListColumns.digits(line, lead: line.location + raw.utf16.count - lead.utf16.count, in: text)
-            marks = [lead.hasPrefix("#"), lead.hasPrefix(">"), BlockModel.fenceMark(raw) != nil, EditorSyntax.isRule(raw.trimmingCharacters(in: .newlines)),
+            marks = [lead.hasPrefix("#") || item && NoteLine.heading(on: line, in: text) != nil, lead.hasPrefix(">"), BlockModel.fenceMark(raw) != nil, EditorSyntax.isRule(raw.trimmingCharacters(in: .newlines)),
                      raw.contains("[!"), raw.contains("^p")]
         }
 
@@ -1281,7 +1287,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return ((traits?[.weight] as? CGFloat) ?? 0) >= UIFont.Weight.semibold.rawValue - 0.01
     }
 
-    private static let heading = try! NSRegularExpression(pattern: #"^(#{1,6})\s+.*$"#)
+    private static let heading = try! NSRegularExpression(pattern: #"^([ \t]*)(#{1,6})\s+.*$"#)
     private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) \[([ xX/>-])\] "#)
     private static let bullet = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) "#)
     private static let ordered = try! NSRegularExpression(pattern: #"^(\s*)(\d+)\. "#)
@@ -1341,6 +1347,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// Tauri's heading: `1.25em 0 0.4em` around it on its paragraph, and the
+    /// face of its words.
+    private static func styleHeading(_ p: NSMutableParagraphStyle, _ level: Int, size: CGFloat) -> (font: UIFont, attributes: [NSAttributedString.Key: Any]) {
+        let font = Tokens.prose(size, .semibold)
+        p.paragraphSpacingBefore = (1.25 * size).rounded()
+        p.paragraphSpacing = (0.4 * size).rounded()
+        p.minimumLineHeight = 0
+        p.lineHeightMultiple = (level == 1 ? 1.2 : 1.25) * size / font.lineHeight
+        return (font, [.font: font, .kern: (level == 1 ? -0.02 : Tokens.trackingSnug) * size])
+    }
+
     private static let quotedHeading = try! NSRegularExpression(pattern: #"^\s*> ?(#{1,6})\s+"#)
 
     /// A heading inside a quote, a callout or a saved post (`> ### Words`):
@@ -1392,30 +1409,32 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        if let m = Self.heading.firstMatch(in: lineText, range: local) {
-            let level = m.range(at: 1).length
-            let size = level == 1 && demotesTitleLine && isTitleLine(text, line) ? 24 + Tokens.bodySize - 17 : Self.headingSize(level)
-            let weight = Tokens.Weight.semibold
-            let p = NSMutableParagraphStyle()
-            // Tauri's `1.25em 0 0.4em`, none above a heading that opens the
-            // note (after its frontmatter, when it has one).
+        let place = columns.line(at: line.location)
+
+        // At the margin, or in the text of an item; set in under none, it is words.
+        if let m = Self.heading.firstMatch(in: lineText, range: local), m.range(at: 1).length == 0 || place?.isHeld == true {
+            let level = m.range(at: 2).length, lead = m.range(at: 1).length
             let title = isTitleLine(text, line)
-            p.paragraphSpacingBefore = title ? 0 : (1.25 * size).rounded()
-            p.paragraphSpacing = title && level == 1 && titleRoom > 0 ? titleRoom : (0.4 * size).rounded()
-            p.lineHeightMultiple = (level == 1 ? 1.2 : 1.25) * size / Tokens.prose(size, weight).lineHeight
+            let size = level == 1 && demotesTitleLine && title ? 24 + Tokens.bodySize - 17 : Self.headingSize(level)
+            let p = NSMutableParagraphStyle()
+            var face = Self.styleHeading(p, level, size: size)
+            p.firstLineHeadIndent = place?.start ?? 0
+            p.headIndent = p.firstLineHeadIndent
+            // None above a heading that opens the note (after its frontmatter,
+            // when it has one), less above one that opens an item.
+            if title { p.paragraphSpacingBefore = 0 } else if place?.isFirst == true { p.paragraphSpacingBefore = Self.blockMargin }
+            if title, level == 1, titleRoom > 0 { p.paragraphSpacing = titleRoom }
             var icon: TitleIcon?
             if title, level == 1, let titleGlyph {
                 icon = TitleIcon(glyph: titleGlyph, size: size)
                 p.firstLineHeadIndent = icon!.room
             }
             if let icon { s.addAttribute(.koreTitleIcon, value: icon, range: line) }
-            s.addAttributes([
-                .font: Tokens.prose(size, weight),
-                .kern: (level == 1 ? -0.02 : Tokens.trackingSnug) * size,
-                .paragraphStyle: p,
-            ], range: line)
-            marker(s, NSRange(location: line.location, length: level + 1), active: active)
-            styleInline(s, lineText, line, active: active, linkFont: Tokens.prose(size, weight))
+            face.attributes[.paragraphStyle] = p
+            s.addAttributes(face.attributes, range: line)
+            hideLead(s, NSRange(location: line.location, length: lead), p)
+            marker(s, NSRange(location: line.location + lead, length: level + 1), active: active)
+            styleInline(s, lineText, line, active: active, linkFont: face.font)
             return
         }
 
@@ -1434,8 +1453,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let state = NoteMarks.TaskState(mark: (lineText as NSString).substring(with: m.range(at: 3))) ?? .todo
             let rest = NSRange(location: line.location + m.range.length, length: line.length - m.range.length)
             // The marker stays drawn on the caret's line too: the text never jumps.
-            styleMark(s, text, line, m, .task(state))
-            styleInline(s, lineText, line, active: active)
+            let heading = styleMark(s, text, line, m, .task(state), active: active)
+            styleInline(s, lineText, line, active: active, linkFont: heading)
             if state.isClosed {
                 // After the inline pass, so a link in a done task reads done
                 // too. Its strike is drawn by `MarkerFragment`, which can sweep it.
@@ -1458,8 +1477,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 return
             }
             // The marker stays drawn on the caret's line too: the text never jumps.
-            styleMark(s, text, line, m, .bullet)
-            styleInline(s, lineText, line, active: active)
+            let heading = styleMark(s, text, line, m, .bullet, active: active)
+            styleInline(s, lineText, line, active: active, linkFont: heading)
             // A bullet that is nothing but a web link draws as its card too,
             // inset with the list; its dot stays, beside the card's top (Tauri).
             let rest = (lineText as NSString).substring(from: m.range.length)
@@ -1474,9 +1493,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // Nesting shows as indent, never as the raw tab or spaces.
             let p = listIndent(at: column.words, gap: !Self.continues(text, line, walks: walks))
             p.firstLineHeadIndent = column.start
+            let heading = styleItemHeading(s, text, line, p, active: active)
             hideLead(s, at(lead), p)
             s.addAttribute(.paragraphStyle, value: p, range: line)
-            styleInline(s, lineText, line, active: active)
+            styleInline(s, lineText, line, active: active, linkFont: heading)
             // All the room up to the words goes before its space: a caret
             // stands halfway through what follows a character.
             let number = (lineText as NSString).substring(with: Self.afterIndent(m))
@@ -1528,13 +1548,27 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// A line led by a drawn mark, a dot or a box. The mark stays drawn on
-    /// the caret's line too: the text never jumps.
-    private func styleMark(_ storage: NSTextStorage, _ text: NSString, _ line: NSRange, _ found: NSTextCheckingResult, _ kind: ListMarker.Kind) {
+    /// the caret's line too: the text never jumps. The face of its title, when
+    /// its words are one.
+    private func styleMark(_ storage: NSTextStorage, _ text: NSString, _ line: NSRange, _ found: NSTextCheckingResult, _ kind: ListMarker.Kind, active: Bool) -> UIFont? {
         let style = listIndent(at: columns.item(at: line.location).words, gap: !Self.continues(text, line, walks: walks)), lead = found.range(at: 1).length
+        let heading = styleItemHeading(storage, text, line, style, active: active)
         hideLead(storage, NSRange(location: line.location, length: lead), style)
         collapseMarker(storage, NSRange(location: line.location + lead, length: found.range.length - lead))
         storage.addAttribute(.paragraphStyle, value: style, range: line)
-        storage.addAttribute(.koreMarker, value: ListMarker(kind: kind, room: listStep), range: line)
+        storage.addAttribute(.koreMarker, value: ListMarker(kind: kind, room: listStep, font: heading ?? body), range: line)
+        return heading
+    }
+
+    /// A title that is an item's own words (`- ## Words`): the look of one at
+    /// the margin, beside the item's mark. Its face, nil when they are none.
+    private func styleItemHeading(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, _ p: NSMutableParagraphStyle, active: Bool) -> UIFont? {
+        guard let marks = NoteLine.heading(on: line, in: text) else { return nil }
+        let level = marks.length - 1, face = Self.styleHeading(p, level, size: Self.headingSize(level))
+        if columns.line(at: line.location)?.isFirst == true || isTitleLine(text, line) { p.paragraphSpacingBefore = 0 }
+        s.addAttributes(face.attributes, range: NSRange(location: marks.location, length: NSMaxRange(line) - marks.location))
+        marker(s, marks, active: active)
+        return face.font
     }
 
     /// A page's title in the note (`PageRow`): the line's own words, its mark
@@ -1554,7 +1588,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         s.addAttributes([.paragraphStyle: p, .korePage: row], range: line)
         styleInline(s, lineText, line, active: active, linkFont: font)
     }
-    private static let pageMark = try! NSRegularExpression(pattern: #"^(\s*)(?:[-*+]|\d+\.) (?:\#(TaskMarks.box) )?"#)
+    private static let pageMark = try! NSRegularExpression(pattern: #"^(\s*)(?:[-*+]|\d+\.) (?:\#(TaskMarks.box) )?(?:#{1,6} )?"#)
 
     /// The last line of a page that is open where it is.
     private func endPage(_ s: NSTextStorage, _ line: NSRange) {
@@ -1596,7 +1630,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let aboveText = text.substring(with: above).trimmingCharacters(in: .newlines)
             if endsLazy(aboveText) { break }
             if listItem(aboveText) != nil {
-                found = LazyWalks.Item(location: above.location, steps: walked.count)
+                // A title ends with its line: what is right under it is a paragraph.
+                if NoteLine.heading(on: above, in: text) == nil { found = LazyWalks.Item(location: above.location, steps: walked.count) }
                 break
             }
             cursor = above.location
@@ -2456,12 +2491,15 @@ final class ListMarker: NSObject {
     let kind: Kind
     /// How far left of the line's words the mark's own column starts.
     let room: CGFloat
+    /// The face of the words it is level with.
+    let font: UIFont
     /// Its children are folded away: a bullet draws Tauri's collapsed ring.
     var folded = false
 
-    init(kind: Kind, room: CGFloat) {
+    init(kind: Kind, room: CGFloat, font: UIFont = Tokens.prose(Tokens.bodySize)) {
         self.kind = kind
         self.room = room
+        self.font = font
     }
 }
 
@@ -2886,7 +2924,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     var markerFrame: CGRect? {
         guard let marker, let line = textLineFragments.first else { return nil }
         let baseline = line.typographicBounds.minY + line.glyphOrigin.y
-        let centerY = cardMarkerY ?? baseline - Tokens.prose(Tokens.bodySize).xHeight / 2
+        let centerY = cardMarkerY ?? baseline - marker.font.xHeight / 2
         // From the paragraph's indent, not the glyphs: an empty item's
         // collapsed marker would otherwise shift its dot off the column.
         let indent = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle

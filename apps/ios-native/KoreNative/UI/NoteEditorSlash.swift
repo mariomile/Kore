@@ -127,30 +127,35 @@ extension NoteEditor.Coordinator {
     }
 
     /// Makes the caret's line a heading, list item or quote, in place of
-    /// whatever block marker it had, keeping its indent and its text.
+    /// whatever block marker it had, keeping its indent and its text. A page
+    /// keeps its kind here, as on the Mac: Turn into changes it.
     func setBlockPrefix(_ prefix: String, in view: UITextView) {
-        let text = view.textStorage.string as NSString
-        let caret = view.selectedRange.location
-        let line = caretLine(text, caret)
-        let lineText = line.length > 0 ? text.substring(with: line) : ""
-        // A page keeps its kind here, as on the Mac: Turn into changes it.
+        let line = currentLine(in: view), text = view.textStorage.string as NSString
         if PageBlocks.isTitle(line, in: text) { return }
         if let edit = PageBlocks.unpaged(line, into: prefix, in: text) {
             view.edit(edit.range, edit.replacement)
             view.selectedRange = NSRange(location: PageBlocks.caret(after: edit), length: 0)
             return
         }
-        let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
-        let indentLength = (indent as NSString).length
-        let rest = (lineText as NSString).substring(from: indentLength)
-        var marker = 0
-        if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
-            marker = (String(rest[m]) as NSString).length
-        }
-        let edit = BlockGaps.marking(NSRange(location: line.location, length: indentLength + marker), with: indent + prefix, in: text)
+        writeMarker(BlockOps.retyped(line, prefix: prefix, in: text), in: view)
+    }
+
+    /// Gives the item on the caret's line the mark `item`, its title kept. A
+    /// page always has one.
+    func setItemMark(_ item: String, in view: UITextView) {
+        let line = currentLine(in: view), text = view.textStorage.string as NSString
+        if item.isEmpty, PageBlocks.isTitle(line, in: text) { return }
+        writeMarker(BlockOps.remarked(line, item: item, in: text), in: view)
+    }
+
+    private func writeMarker(_ marker: BlockOps.Edit, in view: UITextView) {
+        let caret = view.selectedRange.location
+        let edit = BlockGaps.marking(marker.range, with: marker.replacement, in: view.textStorage.string as NSString)
         view.edit(edit.range, edit.text)
         view.selectedRange = NSRange(location: max(edit.caret, caret + (edit.text as NSString).length - edit.range.length), length: 0)
     }
+
+    private func currentLine(in view: UITextView) -> NSRange { caretLine(view.textStorage.string as NSString, view.selectedRange.location) }
 
     /// The line holding `caret`; an empty range at the end on the empty
     /// last line after a final newline (lineRange would give the line above).

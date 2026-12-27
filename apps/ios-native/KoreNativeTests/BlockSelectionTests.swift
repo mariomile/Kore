@@ -285,6 +285,34 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertTrue(BlockSelectionModel.shared.state.canOutdent, "the item under the first can still come out")
     }
 
+    /// A title that comes out takes along the blocks after it in the item, and
+    /// all of them stay picked: Indent puts everything back.
+    func testWhatComesOutOfAnItemStaysPicked() {
+        let inside = "- item\n\n  ## One\n\n  words\n\n  ## Two\n\nafter\n\nlast"
+        let h = opened(inside)
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "## One"))
+        selector.indent(-1)
+        XCTAssertEqual(h.text, "- item\n\n## One\n\nwords\n\n## Two\n\nafter\n\nlast")
+        XCTAssertEqual(selector.starts, ["## One", "words", "## Two"].map { at(h, $0) })
+        selector.indent(1)
+        XCTAssertEqual(h.text, inside)
+    }
+
+    /// Turn into: Heading on a bullet that holds something keeps the bullet.
+    func testABulletThatHoldsSomethingTurnsIntoATitle() {
+        let h = opened("- plan\n  - under\n- alone\n\nlast")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "- plan"))
+        selector.setKind(.heading(2))
+        XCTAssertEqual(h.text, "- ## plan\n  - under\n- alone\n\nlast")
+        XCTAssertEqual(BlockSelectionModel.shared.state.kind, .heading(2))
+        selector.setKind(.bullet)
+        XCTAssertEqual(h.text, "- plan\n  - under\n- alone\n\nlast")
+    }
+
     // MARK: Toggling
 
     func testATapTogglesABlockAndNeverEdits() {

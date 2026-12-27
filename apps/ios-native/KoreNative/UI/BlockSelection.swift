@@ -751,13 +751,17 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func indent(_ step: Int) {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString, unit = BlockModel.indentUnit(text)
-        let (moving, edits) = BlockOps.steps(of: covered, by: step, unit: unit, in: text, fences: editor.fences)
+        // What a title folded shut hides goes with it, and is picked no more than before.
+        let shut = editor.shut
+        let (moving, edits, _) = BlockOps.steps(of: covered.map { BlockOps.reach($0, shut: shut) }, by: step, unit: unit, in: text, fences: editor.fences)
+        let picked = moving.map(\.location).filter { start in !shut.contains { $0.location < start && start < NSMaxRange($0) } }
         guard let whole = BlockOps.merged(edits, in: text) else { return }
         view.keepingPlace {
             view.edit(whole.range, whole.replacement)
             // Items that nested under selected words are in their block: they
-            // are picked again, for when they come out of it.
-            starts = BlockOps.moved(Set(starts + moving.map(\.location)).sorted(), by: edits)
+            // are picked again, for when they come out of it. So is all that
+            // came out with a block: a step in puts everything back.
+            starts = BlockOps.moved(Set(starts + picked).sorted(), by: edits)
             renumber(in: view, after: .shifted)
             editor.blocksEdited()
         }

@@ -34,7 +34,7 @@ struct OpenPage {
     static func press(_ key: NoteKeys.Key, on page: NoteKeys.Page, open: PageBlocks.Open) -> NoteKeys.Outcome? {
         if let titled = pressInTitle(key, on: page, open: open) { return titled }
         guard let zoom = open.zoom else { return NoteKeys.press(key, on: page) }
-        return OpenPage(zoom, in: page.text)?.press(key, selection: page.selection, isBulletAfterHeading: page.isBulletAfterHeading, substitution: page.substitution)
+        return OpenPage(zoom, in: page.text)?.press(key, selection: page.selection, isBulletAfterHeading: page.isBulletAfterHeading, substitution: page.substitution, shut: page.shut)
     }
 
     /// In the title of a page that is one block of what is shown, a Return at
@@ -57,7 +57,7 @@ struct OpenPage {
         if selection.length == 0, selection.location >= NSMaxRange(title), NSLocationInRange(selection.location, line), !open.contains(shown) {
             guard case .delete(let range) = key else {
                 var page = page
-                page.isShut = true
+                page.shut.append(shown.block)
                 return NoteKeys.press(.enter, on: page)
             }
             // What follows its words is out of sight: nothing joins them.
@@ -67,7 +67,8 @@ struct OpenPage {
     }
 
     /// What `key` does in the page; nil when it is the text view's own.
-    func press(_ key: NoteKeys.Key, selection: NSRange, isBulletAfterHeading: Bool = true, substitution: NoteKeys.Substitution? = nil) -> NoteKeys.Outcome? {
+    func press(_ key: NoteKeys.Key, selection: NSRange, isBulletAfterHeading: Bool = true, substitution: NoteKeys.Substitution? = nil,
+               shut: [NSRange] = []) -> NoteKeys.Outcome? {
         // What follows the page is out of sight: nothing joins it.
         if case .delete(let range) = key, selection.length == 0, shown(range.location) == text.length, range.location >= selection.location {
             return .init(edits: [], selection: selection)
@@ -75,7 +76,7 @@ struct OpenPage {
         if let done = pressOverPage(key, selection, isBulletAfterHeading) ?? pressInTitle(key, selection) { return done }
         let page = NoteKeys.Page(text: text, selection: shown(selection), isBulletAfterHeading: isBulletAfterHeading,
                                  substitution: substitution.map { .init(range: shown($0.range), original: $0.original) },
-                                 indentUnit: hang.hasSuffix("\t") ? "\t" : nil)
+                                 indentUnit: hang.hasSuffix("\t") ? "\t" : nil, shut: shut.filter { NSIntersectionRange($0, zoom) == $0 }.map(shown))
         guard let (outcome, numbers, _) = NoteKeys.act(onPage(key), on: page) else { return joinPlainly(key, selection) }
         var after = self, edits: [NoteKeys.Edit] = []
         for edit in outcome.edits { edits.append(after.make(edit)) }

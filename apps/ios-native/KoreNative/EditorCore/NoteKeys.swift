@@ -40,8 +40,9 @@ enum NoteKeys {
         var substitution: Substitution?
         /// One level of a list, when `text` is a part of the note.
         var indentUnit: String?
-        /// The caret is in the title of a page that hides the lines under it.
-        var isShut = false
+        /// The sections folded shut, each from its title on: Tab moves them
+        /// whole, and Return at the end of the title of an item goes after it.
+        var shut: [NSRange] = []
     }
 
     struct Outcome: Equatable {
@@ -98,7 +99,7 @@ private struct Draft {
     private let isBulletAfterHeading: Bool
     private let undoable: NoteKeys.Substitution?
     private let ownUnit: String?
-    private let isShut: Bool
+    private let shut: [NSRange]
     private var isCounted = false
     private var isShifted = false
     private(set) var outcome: NoteKeys.Outcome
@@ -109,7 +110,7 @@ private struct Draft {
         isBulletAfterHeading = page.isBulletAfterHeading
         undoable = page.substitution
         ownUnit = page.indentUnit
-        isShut = page.isShut
+        shut = page.shut
         outcome = NoteKeys.Outcome(edits: [], selection: page.selection)
     }
 
@@ -249,7 +250,7 @@ private struct Draft {
         guard let item = NoteLine(line.range, upTo: caret, in: text).item else { return false }
         if line.end == NSMaxRange(item.marker) {
             leave(item)
-        } else if let folded = BlockModel.returnAfterFoldedBullet(caret, in: text, isShut: isShut) {
+        } else if let folded = BlockModel.returnAfterFoldedBullet(caret, in: text, shut: shut) {
             // After the lines a folded bullet or a closed page hides, which stay its own.
             apply(Edit(range: NSRange(location: folded.at, length: 0), text: folded.insert, caret: folded.caret))
         } else {
@@ -582,7 +583,8 @@ private struct Draft {
         let hasNewline = text.substring(with: lines).hasSuffix("\n")
         let end = BlockOps.moved(NSMaxRange(lines), by: edits) - (hasNewline ? 1 : 0)
         // (The break over the first line can go too.)
-        let start = min(lines.location, whole.range.location)
+        let first = edits.first { $0.range.location < lines.location && NSMaxRange($0.range) >= lines.location }
+        let start = first?.range.location ?? lines.location
         apply(Edit(range: whole.range, text: whole.replacement, caret: start))
         select(NSRange(location: start, length: end - start))
         isCounted = true
@@ -643,7 +645,7 @@ private struct Draft {
             let moved = BlockModel.line(at: line.range.location, in: text).length - line.range.length
             select(NSRange(location: caret, length: max(0, end + moved - caret)))
         } else if isOneLine, line.item == nil || line.item?.kind == .quote || line.item?.isQuoted == true {
-            step(BlockOps.steps(of: [line.range], by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)).edits)
+            step(BlockOps.steps(of: [BlockOps.reach(line.range, shut: shut)], by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)).edits)
         }
         return true
     }
@@ -680,17 +682,19 @@ private struct Draft {
             return apply(Edit(range: edit.0, text: edit.1, caret: caret + (step > 0 ? (edit.1 as NSString).length : -out)))
         }
         let line = BlockModel.line(at: caret, in: text)
-        let move = BlockOps.indent(BlockModel.block(at: line, in: text), by: step, unit: indentUnit, caret: caret, in: text)
-        apply(Edit(range: move.range, text: move.replacement, caret: move.caret))
+        let edits = BlockOps.steps(of: [line], by: step, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)).edits
+        guard let whole = BlockOps.merged(edits, in: text) else { return }
+        apply(Edit(range: whole.range, text: whole.replacement, caret: max(line.location, BlockOps.moved(caret + 1, by: edits) - 1)))
     }
 
     /// Every block the selection reaches, one level in or out, or every line of
-    /// code when it holds no more; the lines stay selected. False when nothing
+    /// code when it holds no more; the lines stay selected, those that came out
+    /// with them too, so that the other key puts all back. False when nothing
     /// in it has a level.
     private mutating func shiftLines(back: Bool) -> Bool {
-        let lines = text.lineRange(for: selection)
-        guard let shifts = BlockOps.shifts(of: lines, by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)) else { return false }
-        move(lines, by: shifts)
+        let reached = BlockOps.reach(text.lineRange(for: selection), shut: shut)
+        guard let (lines, edits) = BlockOps.shifts(of: reached, by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)) else { return false }
+        move(lines, by: edits)
         isShifted = true
         return true
     }

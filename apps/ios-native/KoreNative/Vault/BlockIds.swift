@@ -66,7 +66,8 @@ enum BlockIds {
         let wanted = fragment.lowercased()
         return lines.first { range in
             let line = ns.substring(with: range)
-            guard let words = line.range(of: #"^#{1,6} +"#, options: .regularExpression) else { return false }
+            // At the margin, in an item's text or an item's own words.
+            guard let words = line.range(of: #"^\s*(?:(?:[-*+]|\d+\.) (?:\#(TaskMarks.box) )?)?#{1,6} +"#, options: .regularExpression) else { return false }
             return line[words.upperBound...].trimmingCharacters(in: .whitespaces).lowercased() == wanted
         }?.location
     }

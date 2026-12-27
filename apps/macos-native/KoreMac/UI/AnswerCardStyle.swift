@@ -55,12 +55,12 @@ struct CardRowControls: ViewModifier {
     private var active: Bool { hovering || focused || here }
 
     private func button(_ way: Int, _ icon: String, _ help: String) -> some View {
-        RoundIconButton(icon: icon, help: help) { turn(way) }.focused($here).transition(.opacity)
+        FloatingRoundButton(icon: icon, help: help) { turn(way) }.focused($here).transition(.opacity)
     }
 }
 
 /// A round button that floats over what it moves: a row of cards, a chat.
-struct RoundIconButton: View {
+struct FloatingRoundButton: View {
     static let size: CGFloat = 32
     let icon: String
     let help: String

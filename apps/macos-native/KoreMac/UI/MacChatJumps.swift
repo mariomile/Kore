@@ -52,7 +52,7 @@ struct MacChatJumps: ViewModifier {
     /// Lines leave softly under ↓, never cut across.
     private var edge: some View {
         LinearGradient(colors: [MacTokens.surface, MacTokens.surface.opacity(0)], startPoint: .bottom, endPoint: .top)
-            .frame(height: RoundIconButton.size + MacTokens.space8)
+            .frame(height: FloatingRoundButton.size + MacTokens.space8)
             .opacity(covered ? 1 : 0)
             .toneFade(covered)
             .allowsHitTesting(false)
@@ -60,7 +60,7 @@ struct MacChatJumps: ViewModifier {
     }
 
     private var down: some View {
-        RoundIconButton(icon: "ArrowDown", help: "Latest message") {
+        FloatingRoundButton(icon: "ArrowDown", help: "Latest message") {
             if let question = room.start(of: place.answer, visible: visible) { ask(question) } else { toEnd() }
         }
         .accessibilityIdentifier("chat-scroll-to-end")

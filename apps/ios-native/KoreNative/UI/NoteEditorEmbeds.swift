@@ -154,37 +154,62 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     // MARK: Sub pages
 
-    /// `/page`: the caret's block becomes a page (a bullet ending in a hidden
-    /// `^page-…`), or a page goes back to a block (D/editor/page-block-commands.ts).
-    /// `at`: a block the action bar picked (Turn into: Page), which only ever
-    /// turns a block into a page, never back.
-    func togglePage(in view: UITextView, at location: Int? = nil) {
+    /// `/page` and ⌥⌘P: the caret's block becomes a page, or a page the block
+    /// it was, one undo step (`PageBlocks`, the Mac's rule too).
+    func togglePage(in view: UITextView) {
+        switch PageBlocks.toggled(at: view.selectedRange.location, in: view.textStorage.string as NSString) {
+        case .refused(let why): refusePage(why)
+        case .edit(let range, let replacement): writePage((range, replacement), in: view)
+        }
+    }
+
+    /// Turn into: Page, for the selected blocks: one becomes a page (and a
+    /// page stays one), several go into a page together.
+    func makePage(of blocks: [NSRange]) {
+        guard let view = textView, let first = blocks.first else { return }
         let text = view.textStorage.string as NSString
-        let line = text.lineRange(for: NSRange(location: min(location ?? view.selectedRange.location, text.length), length: 0))
-        var lineText = text.substring(with: line)
-        let newline = lineText.hasSuffix("\n")
-        if newline { lineText.removeLast() }
-        if EmbedSyntax.pageId(lineText) != nil {
-            if location != nil { return }
-            let plainText = lineText.replacingOccurrences(of: #"\s*\^page-[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
-            view.edit(NSRange(location: line.location, length: (lineText as NSString).length), plainText)
-            view.selectedRange = NSRange(location: line.location + (plainText as NSString).length, length: 0)
-            return
+        if let edit = PageBlocks.gathered(blocks, in: text) {
+            writePage(edit, in: view)
+        } else {
+            switch PageBlocks.toggled(at: first.location, in: text) {
+            case .refused(let why): return refusePage(why)
+            case .edit where EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: BlockModel.line(at: first.location, in: text), in: text))) != nil: return
+            case .edit(let range, let replacement): writePage((range, replacement), in: view)
+            }
         }
-        if EmbedSyntax.blockId(lineText) != nil {
-            Haptics.notify(.error)
-            return
-        }
-        let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
-        let words = lineText.dropFirst(indent.count)
-            .replacingOccurrences(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-        let head = indent + "- " + words
-        let item = head + (words.isEmpty ? "" : " ") + "^" + EmbedSyntax.newPageId()
+        blocksEdited()
+    }
+
+    private func refusePage(_ why: String) {
+        IntentInbox.shared.notice = why
+        Haptics.notify(.error)
+    }
+
+    private func writePage(_ edit: BlockOps.Edit, in view: UITextView) {
+        leavePage(changedBy: [edit])
         styler.needsFullRestyle = true
-        view.edit(NSRange(location: line.location, length: (lineText as NSString).length), item)
-        view.selectedRange = NSRange(location: line.location + (head as NSString).length, length: 0)
+        let text = view.textStorage.string as NSString
+        var replacement = edit.replacement
+        let caret = PageBlocks.caret(after: edit), isLast = NSMaxRange(edit.range) == text.length
+        let after = text.replacingCharacters(in: edit.range, with: replacement) as NSString
+        let cards = PageBlocks.closed(PageBlocks.all(in: after), zoom: styler.zoom)
+        // A page that ends the note leaves a line to go on writing on.
+        if isLast, !replacement.hasSuffix("\n"), PageBlocks.card(at: caret, among: cards, in: after) != nil { replacement += "\n" }
+        view.edit(edit.range, replacement)
+        // Its card is no place for the caret, which goes on under it.
+        let now = view.textStorage.string as NSString, shown = styler.zoom ?? NSRange(location: 0, length: now.length)
+        let place = PageBlocks.stepped(caret, from: 0, over: PageBlocks.closed(PageBlocks.all(in: now), zoom: styler.zoom), within: shown, in: now)
+        view.selectedRange = NSRange(location: place, length: 0)
         Haptics.notify(.success)
+    }
+
+    /// The open page is a page no more once `edits` are in: the note shows
+    /// what holds it first.
+    func leavePage(changedBy edits: [BlockOps.Edit]) {
+        guard let view = textView, let zoom = styler.zoom else { return }
+        let text = view.textStorage.string as NSString, title = ImageAtoms.content(of: BlockModel.line(at: zoom.location, in: text), in: text)
+        guard EmbedSyntax.pageId(text.substring(with: title)) != nil, edits.contains(where: { $0.range.location <= NSMaxRange(title) }) else { return }
+        zoomUp()
     }
 
     // MARK: Zoom

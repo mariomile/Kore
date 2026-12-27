@@ -82,6 +82,12 @@ extension EditorSession {
             }
         }
         view.undoManager?.beginUndoGrouping()
+        // Words that kept a page's mark lose it, or a bullet would make them one again.
+        if filled.count == 1, let edit = PageBlocks.unpaged(filled[0], into: prefix, keepIndent: keepIndent, in: text) {
+            defer { view.undoManager?.endUndoGrouping() }
+            if replace(edit.range, with: edit.replacement) { placeCaret(PageBlocks.caret(after: edit)) }
+            return true
+        }
         let edits = filled.map { line in
             let retyped = BlockOps.retyped(line, prefix: prefix, keepIndent: keepIndent, in: text)
             return sel.length == 0 ? BlockGaps.retyping(retyped.range, with: retyped.replacement, caret: sel.location, in: text)

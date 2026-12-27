@@ -45,6 +45,8 @@ enum NotePick: Equatable {
     private static func retyping(_ line: NoteLine, to marker: String, caret: Int, in text: NSString) -> Edit? {
         let whole = BlockModel.whole(at: line.range, in: text)
         if let whole, whole.location == line.range.location || BlockModel.atom(at: line.range, in: text) != nil { return nil }
+        // A page keeps its kind, as under the format bar's keys: its mark would stay on words that are none.
+        if EmbedSyntax.pageId(text.substring(with: NSRange(location: line.range.location, length: line.end - line.range.location))) != nil { return nil }
         // Inside a callout, or on an item in a quote, the `> ` stays.
         var start = line.range.location
         if let item = line.item, whole != nil || item.isQuoted { start = item.isQuoted ? item.indent.location : NSMaxRange(item.marker) }

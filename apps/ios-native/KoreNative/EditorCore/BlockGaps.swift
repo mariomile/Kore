@@ -203,13 +203,39 @@ enum BlockGaps {
         return isTakenIn(below, under: NSRange(location: above.length, length: 0), in: above)
     }
 
-    /// Whether words right above the line at `next` would run on into it:
-    /// Markdown keeps apart only what starts a block of its own there. Of a
-    /// row of dashes it makes a heading, of a number but 1 more words.
-    private static func takesIn(_ next: Int, in text: NSString) -> Bool {
-        let line = text.substring(with: text.lineRange(for: NSRange(location: next, length: 0))).trimmingCharacters(in: .whitespacesAndNewlines)
-        return line.range(of: ownBlock, options: .regularExpression) == nil
+    /// Whether the block `below`, set right under `above`, would be one with it
+    /// for Markdown: words run on under words, an item or a table, and two
+    /// quotes or two tables are one.
+    static func joins(_ below: String, to above: String) -> Bool {
+        let over = String(above[(above.dropLast().lastIndex { $0.isNewline }.map(above.index(after:)) ?? above.startIndex)...])
+        let under = String(below.prefix { !$0.isNewline })
+        let words = over.trimmingCharacters(in: .whitespacesAndNewlines), next = under.trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty, !next.isEmpty else { return false }
+        if words.hasPrefix(">"), next.hasPrefix(">") { return true }
+        // An item goes on a list, or ends the text of the one above.
+        if BlockModel.isItem(under), BlockModel.isItem(over) || BlockModel.width(of: over) > BlockModel.width(of: under) { return false }
+        return !startsItsOwn(next) && !BlockModel.isHeading(words) && !EditorSyntax.isRule(words) && BlockModel.fenceMark(words) == nil
     }
+
+    /// `lines` as they go in place of `block`, whole lines of `text`: a blank
+    /// line keeps them apart from a neighbour they would be one with.
+    static func apart(_ lines: [String], inPlaceOf block: NSRange, in text: NSString) -> String {
+        let line = { (at: Int) in text.substring(with: text.lineRange(for: NSRange(location: at, length: 0))) }
+        let body = BlockModel.frontmatter(text).map(NSMaxRange) ?? 0, end = NSMaxRange(block)
+        var written = lines.joined(separator: "\n")
+        if end < text.length, joins(line(end), to: written) { written += "\n" }
+        if block.location > body, joins(written, to: line(block.location - 1)) { written = "\n" + written }
+        return written + (end > block.location && text.character(at: end - 1) == 10 ? "\n" : "")
+    }
+
+    /// Whether words right above the line at `next` would run on into it.
+    private static func takesIn(_ next: Int, in text: NSString) -> Bool {
+        !startsItsOwn(text.substring(with: text.lineRange(for: NSRange(location: next, length: 0))).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Whether `line` starts a block of its own right under words: Markdown
+    /// makes a heading of a row of dashes, more words of a number but 1.
+    private static func startsItsOwn(_ line: String) -> Bool { line.range(of: ownBlock, options: .regularExpression) != nil }
 
     private static let ownBlock = #"^(?:#{1,6}[ \t]|>|```|~~~|(?:[-*+]|1[.)])[ \t]+\S|([*_])(?:[ \t]*\1){2,}$)"#
 

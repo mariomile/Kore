@@ -387,12 +387,11 @@ extension EditorSession {
             for (title, prefix, keep) in choices {
                 kinds.addItem(BlockMenuItem(title) { [weak self] in
                     self?.onBlock(line) { view, _ in
-                        // Any other kind takes a page back to an ordinary block.
-                        guard let line = self?.unmarkPage(line) else { return }
                         let text = view.string as NSString
                         let edits = prefix == "1. " ? BlockOps.numbered([BlockModel.block(at: line, in: text)], in: text)
                             : [BlockOps.turned(line, into: prefix, keepIndent: keep, in: text)]
                         guard let edit = BlockOps.merged(edits, in: text), edit.replacement != text.substring(with: edit.range) else { return }
+                        self?.leavePage(changedBy: [edit])
                         self?.replace(edit.range, with: edit.replacement)
                         self?.renumber(around: line.location)
                     }
@@ -415,13 +414,19 @@ extension EditorSession {
             kinds.addItem(BlockMenuItem("Code") { [weak self] in
                 self?.onBlock(line) { view, _ in
                     guard let self else { return }
-                    let line = self.unmarkPage(line), text = view.string as NSString
+                    // Code shows its lines as they are written: a page's mark goes first.
+                    if let edit = PageBlocks.unpaged(line, into: "- ", keepIndent: true, in: view.string as NSString) {
+                        self.leavePage(changedBy: [edit])
+                        self.replace(edit.range, with: edit.replacement)
+                    }
+                    let text = view.string as NSString, line = BlockModel.line(at: line.location, in: text)
                     guard let block = self.styler.gripBlock(at: line, in: text) else { return }
                     let edit = BlockOps.fenced(block, in: text)
                     self.replace(edit.range, with: edit.replacement)
                 }
             })
-            if !isPage {
+            // Several selected blocks go into one together.
+            if !isPage || blocksForPage(at: line.location).count > 1 {
                 kinds.addItem(BlockMenuItem("Page") { [weak self] in
                     guard let self, let view = self.textView else { return }
                     view.window?.makeFirstResponder(view)

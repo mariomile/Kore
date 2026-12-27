@@ -119,7 +119,7 @@ extension NoteEditor.Coordinator {
         case .zoomOut: zoomUp(); return
         case .moveBranch: moveBranchOfCaret(in: view); return
         case .foldHeading: foldHeadingAtCaret(in: view); return
-        case .makePage: makePage(at: view.selectedRange.location); return
+        case .makePage: togglePage(in: view); blocksEdited(); return
         case .format(let kind): format(kind, in: view); return
         case .link: linkSelection(in: view); return
         case .wikiLink: insertWikiLink(in: view); return

@@ -45,33 +45,190 @@ enum PageBlocks {
         return line
     }
 
-    /// The edit that makes the block around `location` a page, or a page an
-    /// ordinary block again. The lines under it stay where they are.
+    /// The edit that makes the block around `location` a page, the lines under
+    /// it left where they are, or a page an ordinary block again: words, with
+    /// what it held under them, or an item when it is one of a list.
     static func toggled(at location: Int, in text: NSString) -> Toggle {
         let line = ownLine(at: location, in: text)
         let content = ImageAtoms.content(of: line, in: text)
         let raw = text.substring(with: content)
-        if let tail = marker(in: raw) {
+        let tail = marker(in: raw)
+        if let tail, EmbedSyntax.pageId(raw) != nil {
+            if !isInList(line, in: text), let edit = unpaged(line, into: "", keepIndent: true, in: text) { return .edit(range: edit.range, replacement: edit.replacement) }
             return .edit(range: NSRange(location: content.location + tail.location, length: tail.length), replacement: "")
         }
         let protected = BlockModel.protectedRanges(text)
         guard protected.frontmatter.map({ NSLocationInRange(line.location, $0) }) != true,
               BlockModel.atom(at: line, in: text, fences: protected.fences) == nil else { return .refused(notAPage) }
-        guard BlockIds.id(of: raw) == nil else { return .refused(linkedLine) }
+        guard tail != nil || BlockIds.id(of: raw) == nil else { return .refused(linkedLine) }
         guard raw.range(of: rule, options: .regularExpression) == nil else { return .refused(notAPage) }
-        let indent = String(raw.prefix { $0 == " " || $0 == "\t" })
-        let rest = String(raw.dropFirst(indent.count))
-        let mark = rest.range(of: BlockOps.markerPattern, options: .regularExpression)
-        let words = mark.map { String(rest[$0.upperBound...]) } ?? rest
+        let rest = raw.drop { $0 == " " || $0 == "\t" }
         let bullet = rest.hasPrefix("+ ") || rest.hasPrefix("* ") ? String(rest.prefix(2)) : "- "
-        let gap = words.isEmpty || words.hasSuffix(" ") || words.hasSuffix("\t") ? "" : " "
-        return .edit(range: content, replacement: indent + bullet + words + gap + "^" + freshId(in: text))
+        // (A line that kept its id when it lost its marker is that page again.)
+        let id = tail.map { (raw as NSString).substring(with: $0).trimmingCharacters(in: .whitespaces) } ?? "^" + freshId(in: text)
+        return .edit(range: content, replacement: raw.prefix(raw.count - rest.count) + bullet + named(words(of: raw).text, id))
     }
 
-    /// The space and `^page-…` that make a line a page's; nil on any other line.
-    private static func marker(in raw: String) -> NSRange? {
-        EmbedSyntax.pageId(raw) == nil ? nil : BlockIds.tail(of: raw)
+    /// A title's words and the id after them.
+    private static func named(_ words: String, _ id: String) -> String {
+        words + (words.isEmpty || words.hasSuffix(" ") || words.hasSuffix("\t") ? "" : " ") + id
     }
+
+    /// The words of a line, its marker, a heading's marks and a hidden `^id`
+    /// gone (`- ## Trip ^page-…` says `Trip`), and whether it is a heading.
+    private static func words(of raw: String) -> (text: String, isHeading: Bool) {
+        let line = hiddenId(in: raw).map { (raw as NSString).substring(to: $0.location) } ?? raw
+        var words = line.drop { $0 == " " || $0 == "\t" }, isHeading = BlockModel.isHeading(String(words))
+        if let mark = words.range(of: BlockOps.markerPattern, options: .regularExpression) {
+            let isItem = BlockModel.isItem(String(words))
+            words = words[mark.upperBound...]
+            if isItem, let marks = words.range(of: #"^#{1,6} "#, options: .regularExpression) {
+                words = words[marks.upperBound...]
+                isHeading = true
+            }
+        }
+        return (String(words), isHeading)
+    }
+
+    /// Whether the page on `line` is one of a list's items: under one, or
+    /// right over or under another, that is no page.
+    private static func isInList(_ line: NSRange, in text: NSString) -> Bool {
+        let isPlainItem = { (at: Int) -> Bool in
+            let words = text.substring(with: ImageAtoms.content(of: text.lineRange(for: NSRange(location: at, length: 0)), in: text))
+            return BlockModel.isItem(words) && EmbedSyntax.pageId(words) == nil
+        }
+        if let item = BlockModel.item(over: line, in: text) { return isPlainItem(item.location) }
+        let end = NSMaxRange(BlockModel.block(at: line, in: text))
+        let above = BlockModel.sibling(of: line, up: true, in: text), below = BlockModel.sibling(of: line, up: false, in: text)
+        return above.map { NSMaxRange($0) == line.location && isPlainItem($0.location) } == true
+            || below.map { $0.location == end && isPlainItem($0.location) } == true
+    }
+
+    /// The edit that makes the page on `line` a block with the marker `prefix`:
+    /// its id goes. An item keeps what the page held under it; of any other
+    /// kind that comes out to its level, set apart where Markdown would run
+    /// the two together. The same for a line that kept a page's id when it
+    /// lost its marker; nil for every other line.
+    static func unpaged(_ line: NSRange, into prefix: String, keepIndent: Bool, in text: NSString) -> BlockOps.Edit? {
+        let content = ImageAtoms.content(of: line, in: text)
+        guard let tail = marker(in: text.substring(with: content)), case let protected = BlockModel.protectedRanges(text),
+              !(protected.fences + [protected.frontmatter].compactMap { $0 }).contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
+        let title = text.substring(with: NSRange(location: content.location, length: tail.location)) as NSString
+        let mark = BlockOps.retyped(NSRange(location: 0, length: title.length), prefix: prefix, keepIndent: keepIndent, in: title)
+        let head = title.replacingCharacters(in: mark.range, with: mark.replacement)
+        if BlockModel.isItem(prefix) { return (content, head) }
+
+        let block = BlockModel.block(at: line, in: text, fences: protected.fences), depth = keepIndent ? indent(of: head) : ""
+        let held = NSRange(location: NSMaxRange(line), length: NSMaxRange(block) - NSMaxRange(line))
+        let under = BlockOps.unindented(BlockOps.lines(of: held, in: text).lines).map { BlockModel.isBlank($0) ? $0 : depth + $0 }
+        // (A page with no name leaves no empty line over what it held.)
+        var lines = held.length > 0 && prefix.isEmpty && BlockModel.isBlank(head) ? Array(under.drop { BlockModel.isBlank($0) }) : [head]
+        if held.length > 0, lines == [head] { lines += (BlockGaps.joins(under[0], to: head) ? [""] : []) + under }
+        return (block, BlockGaps.apart(lines, inPlaceOf: block, in: text))
+    }
+
+    /// The edit that makes one page of `picked`, the blocks selected: named
+    /// after the first heading among them, else after the first block with
+    /// words, and holding the rest in the order it stood. The page takes the
+    /// place and the depth of the first. Nil for one block (`toggled`).
+    static func gathered(_ picked: [NSRange], in text: NSString) -> BlockOps.Edit? {
+        let blocks = BlockOps.outermost(picked), fences = BlockModel.fences(in: text)
+        guard blocks.count > 1 else { return nil }
+        let names = blocks.compactMap { Name($0, in: text, fences: fences) }
+        let name = names.first { $0.isHeading } ?? names.first
+        // How many blank lines part a block from the one before it; nil with
+        // another block between.
+        let gaps = [nil] + zip(blocks, blocks.dropFirst()).map { above, below -> Int? in
+            let between = NSRange(location: NSMaxRange(above), length: below.location - NSMaxRange(above))
+            return BlockGaps.isBlank(text, between) ? BlockOps.lines(of: between, in: text).lines.count - (between.length == 0 ? 1 : 0) : nil
+        }
+
+        let id = name?.pageId ?? "^" + freshId(in: text)
+        let depth = indent(of: text.substring(with: blocks[0])), title = "- " + named(name?.words ?? "", id)
+        var held: [String] = [], last: (head: String, width: Int)?, isTitleOver = false
+        for (block, gap) in zip(blocks, gaps) {
+            var lines = BlockOps.lines(of: block, in: text).lines
+            if block == name?.block, name?.isLinked == false {
+                isTitleOver = true
+                lines = Array(lines.dropFirst().drop { BlockModel.isBlank($0) })
+            }
+            guard let width = lines.first.map(BlockModel.width) else { continue }
+            lines = BlockOps.unindented(lines)
+            let blanks: Int = if let last {
+                if !isTitleOver, let gap {
+                    gap == 0 && width != last.width && BlockGaps.joins(lines[0], to: held[held.count - 1]) ? 1 : gap
+                } else {
+                    BlockModel.isHeading(last.head) || !isTitleOver && BlockModel.isItem(last.head) && BlockModel.isItem(lines[0]) ? 0 : 1
+                }
+            } else {
+                BlockGaps.joins(lines[0], to: title) ? 1 : 0
+            }
+            held += Array(repeating: "", count: blanks) + lines
+            (last, isTitleOver) = ((lines[0], width), false)
+        }
+
+        let step = depth + BlockModel.indentUnit(text)
+        let page = [depth + title] + held.map { BlockModel.isBlank($0) ? $0 : step + $0 }
+        let together = gaps.dropFirst().prefix { $0 != nil }.count + 1
+        let place = NSUnionRange(blocks[0], blocks[together - 1])
+        let gone = BlockOps.removals(of: Array(blocks[together...]), in: text).map { (range: $0, replacement: "") }
+        return BlockOps.merged([(place, BlockGaps.apart(page, inPlaceOf: place, in: text))] + gone, in: text)
+    }
+
+    /// Where the caret stands once `edit`, one of those above, is in: after the
+    /// words of the page's title, or of the line it became.
+    static func caret(after edit: BlockOps.Edit) -> Int {
+        let written = edit.replacement as NSString
+        var at = 0
+        while at < written.length {
+            let line = written.lineRange(for: NSRange(location: at, length: 0)), raw = written.substring(with: ImageAtoms.content(of: line, in: written))
+            if !BlockModel.isBlank(raw) { return edit.range.location + at + (hiddenId(in: raw)?.location ?? (raw as NSString).length) }
+            at = NSMaxRange(line)
+        }
+        return edit.range.location
+    }
+
+    /// What a block selected with others can call their page.
+    private struct Name {
+        let block: NSRange, words: String, isHeading: Bool
+        /// The `^page-…` of a block that is a page already: it stays that page.
+        let pageId: String?
+        /// Whether links lead to its line, which then stays as it is, in the page.
+        let isLinked: Bool
+
+        /// Nil for a block with no words of its own: code, a table, a callout,
+        /// a picture, an embed, a divider.
+        init?(_ block: NSRange, in text: NSString, fences: [NSRange]) {
+            let line = text.lineRange(for: NSRange(location: block.location, length: 0)), content = ImageAtoms.content(of: line, in: text)
+            let raw = text.substring(with: content), (words, isHeading) = PageBlocks.words(of: raw)
+            guard !BlockModel.isBlank(words), !EditorSyntax.isRule(raw), BlockModel.whole(at: line, in: text, fences: fences) == nil,
+                  ImageAtoms.pictureLine(content, in: text) == nil, EmbedSyntax.noteEmbed(raw) == nil, EmbedSyntax.fileEmbed(raw) == nil else { return nil }
+            (self.block, self.words, self.isHeading) = (block, words, isHeading)
+            pageId = marker(in: raw).map { (raw as NSString).substring(with: $0).trimmingCharacters(in: .whitespaces) }
+            isLinked = pageId == nil && BlockIds.id(of: raw) != nil
+        }
+    }
+
+    /// The space and `^page-…` a line ends with, a page's or one left on a
+    /// line that is none; nil on any other line.
+    private static func marker(in raw: String) -> NSRange? {
+        BlockIds.id(of: raw)?.hasPrefix("page-") == true ? hiddenId(in: raw) : nil
+    }
+
+    /// The hidden `^id` a line ends with, one with no words too.
+    private static func hiddenId(in raw: String) -> NSRange? {
+        BlockIds.tail(of: raw) ?? BlockIds.hiddenTail(raw).map { NSRange(location: $0.start, length: (raw as NSString).length - $0.start) }
+    }
+
+    /// Where on `raw`, a line with no newline, the mark of a page is out of
+    /// sight, the caret there or not: after a title's words. Nil on a page
+    /// with no name yet, whose mark is all it has.
+    static func hiddenMark(in raw: String) -> NSRange? {
+        guard raw.contains("^page-"), let mark = marker(in: raw), !BlockModel.isBlank(words(of: raw).text) else { return nil }
+        return mark
+    }
+
+    private static func indent(of raw: String) -> String { String(raw.prefix { $0 == " " || $0 == "\t" }) }
 
     /// A page id `text` does not use yet.
     static func freshId(in text: NSString) -> String {

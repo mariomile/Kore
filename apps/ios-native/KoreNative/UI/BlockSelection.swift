@@ -692,6 +692,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             let stays = { (now: BlockKind?) in now == nil || now == .code && kind != .text }
             if starts.contains(where: { stays(self.kind(at: $0, in: text)) }) { IntentInbox.shared.notice = Self.atomsStay }
         }
+        editor.leavePage(changedBy: edits)
         // A fence that comes or goes changes how every line after it reads.
         let isFence = edits.contains { $0.replacement.contains("```") || text.substring(with: $0.range).contains("```") }
         for edit in edits.reversed() {
@@ -836,11 +837,13 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         editor.zoomBlock(at: start)
     }
 
-    /// Turn into: Page, for the one selected block.
+    /// Turn into: Page, one for all the selected blocks. A table or a code
+    /// block can go in one, but is none by itself.
     func makePage() {
-        guard let editor, starts.count == 1, let start = starts.first, !staysAsIs(start) else { return }
+        guard let editor, let start = starts.first, starts.count > 1 || !staysAsIs(start) else { return }
+        let blocks = editor.blockRanges(at: starts)
         clear()
-        editor.makePage(at: start)
+        editor.makePage(of: blocks)
     }
 
     func askAI() {

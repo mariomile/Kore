@@ -133,6 +133,13 @@ extension NoteEditor.Coordinator {
         let caret = view.selectedRange.location
         let line = caretLine(text, caret)
         let lineText = line.length > 0 ? text.substring(with: line) : ""
+        // A page keeps its kind here, as on the Mac: Turn into changes it.
+        if EmbedSyntax.pageId(lineText.trimmingCharacters(in: .newlines)) != nil { return }
+        if let edit = PageBlocks.unpaged(line, into: prefix, keepIndent: true, in: text) {
+            view.edit(edit.range, edit.replacement)
+            view.selectedRange = NSRange(location: PageBlocks.caret(after: edit), length: 0)
+            return
+        }
         let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
         let indentLength = (indent as NSString).length
         let rest = (lineText as NSString).substring(from: indentLength)

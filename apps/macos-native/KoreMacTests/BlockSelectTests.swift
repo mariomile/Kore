@@ -57,6 +57,48 @@ final class BlockSelectTests: XCTestCase {
         XCTAssertEqual(view.string, "# Title\n\nOne\n\nTwo\n\nThree\n")
     }
 
+    /// ⌥⌘P on selected blocks: one page named after the heading among them,
+    /// the others in it, the caret past its card; one Undo.
+    func testSelectedBlocksGoIntoOnePageNamedAfterTheHeading() throws {
+        let trip = "# Title\n\nBefore\n\nRome first\n\n## Trip\n\n- Hotel\n  - Two nights\n\nAfter\n"
+        let (session, view) = try editor(trip, selecting: "Rome first\n\n## Trip\n\n- Hotel\n  - Two nights\n")
+        session.togglePage()
+        let made = view.string.replacingOccurrences(of: #"\^page-[a-z0-9]{6}"#, with: "^page-ID", options: .regularExpression)
+        XCTAssertEqual(made.debugDescription, "# Title\n\nBefore\n\n- Trip ^page-ID\n\n  Rome first\n  - Hotel\n    - Two nights\n\nAfter\n".debugDescription)
+        XCTAssertEqual(session.styler.pages.count, 1, "a closed page")
+        XCTAssertFalse(session.blockMode)
+        XCTAssertEqual(view.selectedRange(), NSRange(location: (view.string as NSString).range(of: "After").location, length: 0))
+        view.undoManager?.undo()
+        assertText(of: view, trip, "one undo step")
+    }
+
+    /// The handle's Page takes every selected block when its own is one of them.
+    func testTheHandlesPageTakesTheSelectedBlocks() throws {
+        for (grip, blocks) in [("Two", 2), ("Four", 0)] {
+            let (session, _) = try editor(selecting: "Two\n\nThree\n")
+            XCTAssertEqual(session.blocksForPage(at: (note as NSString).range(of: grip).location).count, blocks, grip)
+            editors?.close()
+        }
+    }
+
+    /// Text on a page, open or closed: its mark goes, its lines come out, and
+    /// the note shows them all.
+    func testAPageTurnedIntoTextLeavesNothingOfThePage() throws {
+        let trip = "# Title\n\n- Trip ^page-ab12cd\n  - Hotel\n\nAfter\n", at = (trip as NSString).range(of: "- Trip").location
+        for isOpen in [false, true] {
+            let (session, view) = try editor(trip, selecting: "After\n")
+            session.blockMode = false
+            if isOpen { session.openPage(at: at) }
+            let kinds = try XCTUnwrap(session.blockMenu(at: at)?.menu.items.first { $0.title == "Turn into" }?.submenu)
+            kinds.performActionForItem(at: try XCTUnwrap(kinds.items.firstIndex { $0.title == "Text" }))
+            assertText(of: view, "# Title\n\nTrip\n- Hotel\n\nAfter\n", "open: \(isOpen)")
+            XCTAssertNil(session.styler.zoom, "open: \(isOpen)")
+            view.undoManager?.undo()
+            assertText(of: view, trip, "open: \(isOpen), one undo step")
+            editors?.close()
+        }
+    }
+
     private let list = "# Title\n\nWords\n\n- one\n  - under\n- two\n\n## Then\n\n1. three\n2. four\n"
     private let nested = "# Title\n\nWords\n\n  - one\n    - under\n  - two\n\n## Then\n\n  1. three\n  2. four\n"
 

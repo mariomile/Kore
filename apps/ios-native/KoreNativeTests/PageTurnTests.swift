@@ -1,0 +1,240 @@
+import XCTest
+@testable import Kore_Native
+
+/// Turn into: Page and back, the one rule iPhone and Mac share: one block or
+/// several become a page, and a page becomes a block again.
+final class PageTurnTests: XCTestCase {
+    /// The note with each page id as `^page-ID`.
+    private func masked(_ text: String) -> String {
+        text.replacingOccurrences(of: #"\^page-[a-z0-9]{6}"#, with: "^page-ID", options: .regularExpression)
+    }
+
+    private func turned(_ line: String, into prefix: String, keepIndent: Bool = true, in text: String) -> String {
+        let source = text as NSString
+        let edit = BlockOps.turned(source.lineRange(for: source.range(of: line)), into: prefix, keepIndent: keepIndent, in: source)
+        return source.replacingCharacters(in: edit.range, with: edit.replacement)
+    }
+
+    // MARK: A page back to a block
+
+    func testAPageTurnedIntoAnotherKindLeavesNoMark() {
+        let page = "- Trip ^page-ab12cd\n"
+        XCTAssertEqual(turned("- Trip", into: "", in: page), "Trip\n")
+        XCTAssertEqual(turned("- Trip", into: "## ", keepIndent: false, in: page), "## Trip\n")
+        XCTAssertEqual(turned("- Trip", into: "> ", keepIndent: false, in: page), "> Trip\n")
+        XCTAssertEqual(turned("- Trip", into: "- ", in: page), "- Trip\n")
+        XCTAssertEqual(turned("- Trip", into: "- [ ] ", in: page), "- [ ] Trip\n")
+    }
+
+    func testWhatAPageHeldComesOutWithIt() {
+        XCTAssertEqual(turned("- Trip", into: "", in: "- Trip ^page-ab12cd\n  - Hotel\n    - Seat\n"), "Trip\n- Hotel\n  - Seat\n")
+        XCTAssertEqual(turned("- Trip", into: "", in: "- Trip ^page-ab12cd\n\n  Some words\n\n  ### Food\n\nAfter"), "Trip\n\nSome words\n\n### Food\n\nAfter")
+        XCTAssertEqual(turned("- Trip", into: "# ", keepIndent: false, in: "- Trip ^page-ab12cd\n\tWords\n"), "# Trip\nWords\n")
+    }
+
+    func testWordsThatComeOutStayBlocksOfTheirOwn() {
+        XCTAssertEqual(turned("- Trip", into: "", in: "Before\n- Trip ^page-ab12cd\n  Words\nAfter\n"), "Before\n\nTrip\n\nWords\n\nAfter\n")
+        XCTAssertEqual(turned("- Trip", into: "> ", keepIndent: false, in: "- Trip ^page-ab12cd\n  > Said\n"), "> Trip\n\n> Said\n")
+    }
+
+    func testAnItemKeepsWhatThePageHeldUnderIt() {
+        XCTAssertEqual(turned("- Trip", into: "- [ ] ", in: "- Trip ^page-ab12cd\n  - Hotel\n"), "- [ ] Trip\n  - Hotel\n")
+    }
+
+    func testANestedPageComesBackAtItsLevel() {
+        XCTAssertEqual(turned("  - Trip", into: "", in: "- All\n  - Trip ^page-ab12cd\n    - Hotel\n  - Next\n"), "- All\n\n  Trip\n  - Hotel\n  - Next\n")
+    }
+
+    func testALineLeftWithAPagesMarkLosesIt() {
+        XCTAssertEqual(turned("Trip", into: "", in: "Trip ^page-ab12cd\n  - Hotel\n"), "Trip\n- Hotel\n")
+        XCTAssertEqual(toggled("Trip", in: "Trip ^page-ab12cd\n  - Hotel\n"), "- Trip ^page-ab12cd\n  - Hotel\n")
+    }
+
+    func testAPageNumberedIsAPageNoMore() {
+        let text = "1. Trip ^page-ab12cd\n   - Hotel\n" as NSString
+        let edits = BlockOps.numbered([NSRange(location: 0, length: text.length)], in: text)
+        XCTAssertEqual(BlockOps.merged(edits, in: text).map { text.replacingCharacters(in: $0.range, with: $0.replacement) }, "1. Trip\n   - Hotel\n")
+    }
+
+    func testCodeThatSaysItIsAPageStaysAsItIs() {
+        let code = "```\n- Trip ^page-ab12cd\n```\n" as NSString
+        XCTAssertNil(PageBlocks.unpaged(code.lineRange(for: code.range(of: "- Trip")), into: "", keepIndent: true, in: code))
+    }
+
+    // MARK: The page key, there and back
+
+    private func toggled(_ line: String, in text: String) -> String {
+        let source = text as NSString
+        guard case .edit(let range, let replacement) = PageBlocks.toggled(at: source.range(of: line).location, in: source) else { return "refused" }
+        return masked(source.replacingCharacters(in: range, with: replacement).replacingOccurrences(of: "^page-ab12cd", with: "^page-AB12CD")).replacingOccurrences(of: "AB12CD", with: "ab12cd")
+    }
+
+    func testAPageGoesBackToWordsOrToItsList() {
+        XCTAssertEqual(toggled("- Trip", in: "- Trip ^page-ab12cd\n\n  Words\n"), "Trip\n\nWords\n")
+        XCTAssertEqual(toggled("- Trip", in: "- Bag\n- Trip ^page-ab12cd\n  - Hotel\n"), "- Bag\n- Trip\n  - Hotel\n")
+        XCTAssertEqual(toggled("- Trip", in: "- Trip ^page-ab12cd\n  - Hotel\n- Bag\n"), "- Trip\n  - Hotel\n- Bag\n")
+        XCTAssertEqual(toggled("- Trip", in: "- Home ^page-ffffff\n- Trip ^page-ab12cd\n"), "- Home ^page-ID\n\nTrip\n")
+        XCTAssertEqual(toggled("- ## Trip", in: "- ## Trip\n"), "- Trip ^page-ID\n")
+    }
+
+    // MARK: Several blocks, one page
+
+    /// The note once the blocks holding `needles` are one page.
+    private func gathered(_ needles: String..., in text: String) -> String {
+        let source = text as NSString
+        let blocks = needles.map { needle -> NSRange in
+            BlockModel.block(at: source.lineRange(for: NSRange(location: source.range(of: needle).location, length: 0)), in: source)
+        }
+        guard let edit = PageBlocks.gathered(blocks, in: source) else { return "nothing" }
+        return masked(source.replacingCharacters(in: edit.range, with: edit.replacement))
+    }
+
+    func testAPageTakesTheNameOfTheFirstHeadingAndHoldsTheRest() {
+        let note = "Before\n\n# Prompts\n\nSome words\n\n## 1. History\n\n> Say it again\n\n## 2. Compute\n- one\n- two\n\nAfter\n"
+        XCTAssertEqual(gathered("# Prompts", "Some words", "## 1.", "> Say", "## 2.", "- one", "- two", in: note),
+                       "Before\n\n- Prompts ^page-ID\n\n  Some words\n\n  ## 1. History\n\n  > Say it again\n\n  ## 2. Compute\n  - one\n  - two\n\nAfter\n")
+    }
+
+    func testBlocksOverTheHeadingGoInFirst() {
+        XCTAssertEqual(gathered("Intro", "### Plan", "Then", in: "Intro\n\n### Plan\nThen"), "- Plan ^page-ID\n\n  Intro\n\n  Then")
+        XCTAssertEqual(gathered("- bag", "## Plan", "- map", in: "- bag\n\n## Plan\n- map\n"), "- Plan ^page-ID\n  - bag\n\n  - map\n")
+    }
+
+    func testWithNoHeadingTheFirstWordsNameThePage() {
+        XCTAssertEqual(gathered("Trip", "Rome", in: "Trip\n\nRome\n"), "- Trip ^page-ID\n\n  Rome\n")
+        XCTAssertEqual(gathered("- [ ] Trip", "- Bag", in: "- [ ] Trip\n  - Hotel\n- Bag\n"), "- Trip ^page-ID\n  - Hotel\n  - Bag\n")
+        XCTAssertEqual(gathered("```", "Trip", in: "```\ncode\n```\n\nTrip\n"), "- Trip ^page-ID\n  ```\n  code\n  ```\n")
+        XCTAssertEqual(gathered("```", "| A", in: "```\ncode\n```\n\n| A | B |\n| - | - |\n| x | y |\n"), "- ^page-ID\n  ```\n  code\n  ```\n\n  | A | B |\n  | - | - |\n  | x | y |\n")
+    }
+
+    func testAHeadingInAListNamesThePageToo() {
+        XCTAssertEqual(gathered("- Bag", "- ## Trip", in: "- Bag\n- ## Trip\n  - Hotel\n"), "- Trip ^page-ID\n  - Bag\n\n  - Hotel\n")
+    }
+
+    func testBlocksSelectedApartMeetInThePage() {
+        XCTAssertEqual(gathered("# Trip", "- a", "- c", in: "# Trip\n\nStays\n\n- a\n- b\n- c\n"), "- Trip ^page-ID\n  - a\n  - c\n\nStays\n\n- b\n")
+        XCTAssertEqual(gathered("One", "Three", in: "One\n\nTwo\n\nThree"), "- One ^page-ID\n\n  Three\n\nTwo")
+    }
+
+    func testAPageInTheSelectionStaysThatPage() {
+        XCTAssertEqual(gathered("- Trip", "Rome", in: "- Trip ^page-ab12cd\n  - Hotel\n\nRome\n").replacingOccurrences(of: "page-ID", with: "page"), "- Trip ^page\n  - Hotel\n\n  Rome\n")
+        XCTAssertEqual(gathered("# All", "- Trip", in: "# All\n- Trip ^page-ab12cd\n  - Hotel\n"), "- All ^page-ID\n  - Trip ^page-ID\n    - Hotel\n")
+    }
+
+    func testALineOthersLinkToKeepsItsId() {
+        XCTAssertEqual(gathered("## Trip", "Rome", in: "## Trip ^abc123\n\nRome\n"), "- Trip ^page-ID\n  ## Trip ^abc123\n\n  Rome\n")
+    }
+
+    func testThePageStandsAtTheDepthOfItsFirstBlock() {
+        XCTAssertEqual(gathered("  - b", "  - c", in: "- a\n\t- x\n  - b\n  - c\n"), "- a\n\t- x\n  - b ^page-ID\n  \t- c\n")
+        XCTAssertEqual(gathered("- b", "Words", in: "- a\n  - b\n\nWords\nMore\n"), "- a\n  - b ^page-ID\n\n    Words\n\nMore\n")
+    }
+
+    func testAnItemSelectedWithItsParentGoesAlongInIt() {
+        XCTAssertEqual(gathered("- a", "  - b", "- c", in: "- a\n  - b\n- c\n"), "- a ^page-ID\n  - b\n  - c\n")
+        XCTAssertEqual(gathered("- a", "  - b", in: "- a\n  - b\n"), "nothing")
+    }
+
+    // MARK: No word is ever lost
+
+    /// A note of random blocks, every one with a word of its own (`w12`).
+    private func randomNote(_ dice: inout SeededKeys) -> String {
+        var word = 0, note = "", deepest = 0
+        for _ in 0..<Int.random(in: 2...12, using: &dice) {
+            let says = { () -> String in word += 1; return "w\(word)" }
+            // Set in only under an item: what is set in under a heading is under
+            // whatever takes its place.
+            let level = Int.random(in: 0...deepest, using: &dice), depth = String(repeating: "  ", count: level)
+            let block = switch Int.random(in: 0..<14, using: &dice) {
+            case 0: "## \(says())\n"
+            case 1: "\(depth)- ### \(says())\n"
+            case 2: "\(depth)- [ ] \(says())\n"
+            case 3: "\(depth)1. \(says())\n"
+            case 4: "> \(says())\n> \(says())\n"
+            case 5: "> [!NOTE] \(says())\n> \(says())\n"
+            case 6: "```\n\(says())\n\n  \(says())\n```\n"
+            case 7: "| \(says()) | b |\n| - | - |\n| \(says()) | d |\n"
+            case 8: "\(depth)- \(says()) ^page-\(Int.random(in: 100_000...999_999, using: &dice))\n"
+            case 9: "\(says()) ^link\(word)\n"
+            case 10: "---\n\n"
+            case 11: "\(depth)\(says())\n"
+            default: "\(depth)- \(says())\n"
+            }
+            deepest = BlockModel.isItem(block) ? level + 1 : BlockModel.width(of: block) / 2
+            note += block + (Bool.random(using: &dice) ? "\n" : "")
+        }
+        return Bool.random(using: &dice) ? String(note.drop { $0 == "\n" }.dropLast()) : String(note.drop { $0 == "\n" })
+    }
+
+    private func words(_ text: String) -> [String] {
+        text.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.range(of: #"^w\d+$"#, options: .regularExpression) != nil }
+    }
+
+    func testAPageMadeOfAnyBlocksHoldsThemAllAndNothingElse() {
+        for seed in 1...1_500 {
+            var dice = SeededKeys(seed: UInt64(seed))
+            let note = randomNote(&dice), text = note as NSString, fences = BlockModel.fences(in: text)
+            guard BlockModel.frontmatter(text) == nil else { continue }
+            let blocks = BlockModel.blocks(in: NSRange(location: 0, length: text.length), of: text) { line in
+                BlockGaps.isBlank(text, line) ? nil : BlockModel.block(at: line, in: text, fences: fences)
+            }
+            let picked = blocks.filter { _ in Int.random(in: 0..<3, using: &dice) > 0 }
+            guard picked.count > 1, let edit = PageBlocks.gathered(picked, in: text) else { continue }
+            let after = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+            let page = PageBlocks.all(in: after).first { $0.line.location == picked[0].location }
+            let within = words(page.map { after.substring(with: $0.block) } ?? "")
+            let chosen = words(picked.map { text.substring(with: $0) }.joined())
+            // The title first, then the rest as it stood; a title others link
+            // to is there twice, as the name and as its line.
+            let name = within.first
+            XCTAssertEqual(within.filter { $0 != name }, chosen.filter { $0 != name }, "seed \(seed):\n\(note)\n->\n\(after)")
+            XCTAssertTrue(chosen.contains(name ?? ""), "seed \(seed):\n\(note)\n->\n\(after)")
+            XCTAssertEqual(words(after as String).filter { !within.contains($0) }, words(note).filter { !chosen.contains($0) }, "seed \(seed):\n\(note)\n->\n\(after)")
+        }
+    }
+
+    // MARK: The mark and the caret
+
+    /// The mark is out of sight after words, on any kind of line, and stays
+    /// all there is to see on a page with no name yet.
+    func testTheMarkHidesAfterTheWordsOnly() {
+        let hides: [(line: String, range: NSRange?)] = [
+            ("- Trip ^page-ab12cd", NSRange(location: 6, length: 13)), ("  - [ ] Trip ^page-ab12cd", NSRange(location: 12, length: 13)),
+            ("Trip ^page-ab12cd", NSRange(location: 4, length: 13)), ("- ^page-ab12cd", nil), ("- Trip ^ab12cd", nil), ("- Trip", nil),
+        ]
+        for (line, range) in hides { XCTAssertEqual(PageBlocks.hiddenMark(in: line), range, line) }
+    }
+
+    /// A page with no name gives none: the next block's words do.
+    func testAPageWithNoNameTakesTheOthersWords() {
+        XCTAssertEqual(gathered("- ^page", "Trip", in: "- ^page-ab12cd\n  - Hotel\n\nTrip\n"), "- Trip ^page-ID\n  - ^page-ID\n    - Hotel\n")
+    }
+
+    func testTheCaretGoesToTheEndOfTheTitlesWords() {
+        for (written, words) in [("- Trip ^page-ab12cd\n  - Hotel", "- Trip"), ("\n- Trip ^page-ab12cd\n", "\n- Trip"), ("Trip\n- Hotel", "Trip"), ("- ^page-ab12cd\n  Hotel", "- ")] {
+            XCTAssertEqual(PageBlocks.caret(after: (NSRange(location: 10, length: 3), written)), 10 + (words as NSString).length, written)
+        }
+    }
+
+    /// Another kind picked with `/` or on the format bar leaves a page one.
+    func testAMarkerPickedOnAPagesLineLeavesItAPage() {
+        let note = "- Trip ^page-ab12cd\n- Hotel" as NSString
+        XCTAssertNil(NotePick.marker("## ").edit(at: 6, in: note))
+        XCTAssertNotNil(NotePick.marker("## ").edit(at: note.length, in: note))
+    }
+
+    func testAnyPageTurnedBackKeepsEveryWordInOrder() {
+        for seed in 1...1_500 {
+            var dice = SeededKeys(seed: UInt64(seed))
+            let note = randomNote(&dice), text = note as NSString
+            for page in PageBlocks.all(in: text) {
+                for prefix in ["", "## ", "> ", "- ", "- [ ] "] {
+                    let edit = BlockOps.turned(page.line, into: prefix, keepIndent: prefix.isEmpty || prefix.hasPrefix("-"), in: text)
+                    let after = text.replacingCharacters(in: edit.range, with: edit.replacement)
+                    XCTAssertEqual(words(after), words(note), "seed \(seed), \(prefix):\n\(note)\n->\n\(after)")
+                    XCTAssertEqual(PageBlocks.all(in: after as NSString).count, PageBlocks.all(in: text).count - 1, "seed \(seed)")
+                }
+            }
+        }
+    }
+}

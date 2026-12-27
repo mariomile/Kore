@@ -68,11 +68,7 @@ private struct CardBody: View {
 
     var body: some View {
         Capped(limit: 180) {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(look.preview.blocks.enumerated()), id: \.offset) { _, block in
-                    CardBlock(block: block, look: look)
-                }
-            }
+            CardBlocks(look: look)
             LinearGradient(colors: [MacTokens.surface.opacity(0), MacTokens.surface], startPoint: .top, endPoint: .bottom)
         }
         .clipped()
@@ -98,6 +94,19 @@ private struct Capped: Layout {
         subviews[0].place(at: bounds.origin, proposal: width)
         let fade = cut ? Self.fade : 0
         subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - fade), proposal: ProposedViewSize(width: bounds.width, height: fade))
+    }
+}
+
+/// The start of a note as it reads, at its own height.
+struct CardBlocks: View {
+    let look: NoteLook
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(look.preview.blocks.enumerated()), id: \.offset) { _, block in
+                CardBlock(block: block, look: look)
+            }
+        }
     }
 }
 

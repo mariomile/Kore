@@ -74,14 +74,14 @@ final class ChatStatusTests: XCTestCase {
 
     func testEndsOnWhatItRead() {
         var message = ChatMessage(role: .assistant, text: "")
-        func line() -> String? { ActivityRuns.finished(message) { $0 } }
+        func line() -> String? { ActivityRuns.finished(message) }
         XCTAssertNil(line())
         message.thinking = ChatThinking(text: "", durationMs: 12_000)
         XCTAssertEqual(line(), "Thought for 12s")
         message.error = "No connection"
         XCTAssertNil(line(), "it failed before a word")
         message.activity = [ToolActivity(tool: "read_notes", summary: "", paths: ["A.md"]), ToolActivity(tool: "search_notes", summary: "", failed: true)]
-        XCTAssertEqual(line(), "Read A.md \u{00B7} 1 didn\u{2019}t work")
+        XCTAssertEqual(line(), "Read 1 note \u{00B7} 1 didn\u{2019}t work")
     }
 
     func testAPhraseStaysASecond() {

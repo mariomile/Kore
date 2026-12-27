@@ -137,6 +137,47 @@ final class ChatFlowUITests: KoreFlowTestCase {
         shot(app, "chat-sources-opened")
     }
 
+    /// The notes an answer used are a row of cards under it: they come when it
+    /// ends, one is as large as another, a button brings the rest, one no
+    /// longer there says so, and a click opens the note.
+    func testAnAnswersNotesAreCardsUnderIt() {
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        menu(app, "Chat")
+        let field = element(app, "chat.composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
+        field.click()
+        field.typeText("My day, with the notes used\r")
+        func card(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier == 'chat.note' AND label BEGINSWITH %@", title)).firstMatch
+        }
+        let atlas = card("Project Atlas")
+        XCTAssertTrue(atlas.waitForExistence(timeout: 40), "the cards come with the end of the answer")
+        XCTAssertEqual(element(app, "chat.status").label, "Read 6 notes")
+        sleep(2)
+        let row = element(app, "chat.notes")
+        app.scrollViews.containing(.any, identifier: "chat.notes").firstMatch.scroll(byDeltaX: 0, deltaY: -2000)
+        sleep(1)
+        shot(app, "chat-note-cards")
+        for title in ["Project Atlas", "Ada Lovelace"] {
+            XCTAssertEqual(card(title).frame.width, 168, accuracy: 1, title)
+            XCTAssertEqual(card(title).frame.height, 196, accuracy: 1, title)
+        }
+        let copy = app.buttons["Copy reply"].firstMatch
+        XCTAssertGreaterThan(copy.frame.minY, atlas.frame.maxY, "the actions are under the cards")
+        row.hover()
+        let more = app.buttons["More notes"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "the row goes on")
+        shot(app, "chat-note-cards-hover")
+        more.click()
+        XCTAssertTrue(app.buttons["Previous notes"].firstMatch.waitForExistence(timeout: 5), "and back")
+        if more.exists { more.click() }
+        sleep(1)
+        shot(app, "chat-note-cards-end")
+        XCTAssertTrue(element(app, "chat.note-quiet").exists, "a note no longer there says so")
+        card("Writing well").click()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 10), "a click opens the note")
+    }
+
     /// Settings > AI in Kore picks the model new chats start on, and takes a
     /// model out of the chat's menu.
     func testSettingsPickTheDefaultAndTheShownModels() {

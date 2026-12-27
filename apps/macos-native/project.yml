@@ -173,6 +173,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/FileCardContent.swift
         group: Shared
+      # The cards of the notes an answer used (each app's surface: AnswerCardSurface).
+      - path: ../ios-native/KoreNative/UI/AnswerNoteCards.swift
+        group: Shared
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
         buildPhase: resources

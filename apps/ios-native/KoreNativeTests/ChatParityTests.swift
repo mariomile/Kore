@@ -52,12 +52,11 @@ final class ChatParityTests: XCTestCase {
         let edit = ToolActivity(tool: "edit_note", summary: "Edited Atlas", paths: ["Atlas.md"])
         let steps = ActivityRuns.steps([search, read, edit, failed])
         XCTAssertEqual(steps, [search, read, failed], "a changed note is not a step")
-        let name = { (path: String) in ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
-        XCTAssertEqual(ActivityRuns.title(steps, name: name), "Read Roadmap and Q4 Plan")
-        XCTAssertEqual(ActivityRuns.title(steps + [ToolActivity(tool: "read_notes", summary: "Read", paths: ["Q4 Plan.md", "c.md", "d.md"])], name: name),
-                       "Read Roadmap, Q4 Plan and 2 more")
-        XCTAssertEqual(ActivityRuns.title([search], name: name), "Worked \u{00B7} 1 step")
-        XCTAssertEqual(ActivityRuns.title([search, failed], name: name), "Worked \u{00B7} 2 steps")
+        XCTAssertEqual(ActivityRuns.title(steps), "Read 2 notes")
+        XCTAssertEqual(ActivityRuns.title(steps + [ToolActivity(tool: "read_notes", summary: "Read", paths: ["Q4 Plan.md", "c.md", "d.md"])]),
+                       "Read 4 notes")
+        XCTAssertEqual(ActivityRuns.title([search]), "Worked \u{00B7} 1 step")
+        XCTAssertEqual(ActivityRuns.title([search, failed]), "Worked \u{00B7} 2 steps")
         XCTAssertEqual(ActivityRuns.failedNote(2), "\u{00B7} 2 didn\u{2019}t work")
         XCTAssertNil(ActivityRuns.failedNote(0))
         XCTAssertEqual(ActivityRuns.failedLabel("search_notes"), "Couldn\u{2019}t search")

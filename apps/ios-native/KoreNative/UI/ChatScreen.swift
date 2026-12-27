@@ -777,28 +777,26 @@ private struct MessageView: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             VStack(alignment: .leading, spacing: Tokens.space3) {
-                if let paths = message.sources, !paths.isEmpty {
-                    ChatContextSources(paths: paths, openNote: openNote)
-                }
                 ChatStatusLine(message: message, progress: progress, style: status) { line in
                     if line.failed { FailedToolRow(line: line) } else { step(line) }
                 }
                 if !message.text.isEmpty {
                     MarkdownText(markdown: message.text, streaming: streaming)
-                    if !streaming {
-                        HStack(spacing: 0) {
-                            CopyReplyButton(text: message.text)
-                            Button(action: saveReply) {
-                                KoreIcon(name: "NotePlus", size: 16)
-                                    .foregroundStyle(Color(token: Tokens.textMuted))
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.vertical, -10)
-                            .accessibilityLabel("Save reply as note")
-                            .accessibilityIdentifier("chat-save-reply")
+                }
+                AnswerNoteCards(answer: message, streaming: streaming, open: openNote)
+                if !streaming, !message.text.isEmpty {
+                    HStack(spacing: 0) {
+                        CopyReplyButton(text: message.text)
+                        Button(action: saveReply) {
+                            KoreIcon(name: "NotePlus", size: 16)
+                                .foregroundStyle(Color(token: Tokens.textMuted))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, -10)
+                        .accessibilityLabel("Save reply as note")
+                        .accessibilityIdentifier("chat-save-reply")
                     }
                 }
                 // With their Undo, so once the answer has ended.

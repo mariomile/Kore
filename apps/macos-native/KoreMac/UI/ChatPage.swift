@@ -315,7 +315,7 @@ struct ChatComposer: View {
 // MARK: Messages
 
 /// One turn: the user's words in a quiet bubble on the right; the answer as
-/// text on the page, what it read folded over it and the notes it changed under it.
+/// text on the page, then cards of the notes it used and the notes it changed.
 private struct ChatMessageView: View {
     let message: ChatMessage
     /// What the AI does now; nil once the answer has ended.
@@ -355,11 +355,12 @@ private struct ChatMessageView: View {
 
     private var answer: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
-            if let paths = message.sources, !paths.isEmpty { MacChatSources(paths: paths) }
             ChatStatusLine(message: message, progress: progress, style: status) { row($0) }
             if !message.text.isEmpty {
                 MacMarkdownText(markdown: message.text, streaming: streaming, sources: true)
             }
+            AnswerNoteCards(answer: message, streaming: streaming) { session.openPath($0) }
+            if !streaming, !message.text.isEmpty { replyActions }
             // With their Undo, so once the answer has ended.
             let changed = streaming ? [] : ActivityRuns.changed(message.activity)
             if !changed.isEmpty {
@@ -386,7 +387,6 @@ private struct ChatMessageView: View {
                 .padding(.vertical, 10)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
             }
-            if !streaming, !message.text.isEmpty { replyActions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

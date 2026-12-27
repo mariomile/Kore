@@ -50,7 +50,7 @@ struct ChatStatusLine<Row: View>: View {
     private func name(_ note: String) -> String { ActivityRuns.name(note, in: store) }
 
     private var finished: ChatStatus? {
-        ActivityRuns.finished(message, name: name).map { ChatStatus(icon: nil, words: $0) }
+        ActivityRuns.finished(message).map { ChatStatus(icon: nil, words: $0) }
     }
 
     /// The reasoning, then every step so far.

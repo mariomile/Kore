@@ -373,7 +373,8 @@ targets:
       # The check that an animation loses no frame, shared with the iPhone.
       - path: ../ios-native/KoreNativeUITests/MotionCheck.swift
         group: Shared
-      - path: ../ios-native/KoreNative/Speed/MotionLog.swift
+      - path: ../ios-native/KoreNative/Speed
+        includes: [MotionLog.swift]
         group: Shared
       # What a page owes a person: the same rules as the iPhone's sweep.
       - path: ../ios-native/KoreNativeUITests/LayoutFaults.swift

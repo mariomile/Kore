@@ -154,6 +154,7 @@ struct AgentInkBar: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent-ink-bar")
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { open.barTopMoved($0) }
         .padding(.horizontal, Tokens.space4)
         .padding(.bottom, Tokens.space3 + tabBarClearance)
         .transition(reduceMotion ? .opacity : .offset(y: Tokens.space6).combined(with: .opacity))

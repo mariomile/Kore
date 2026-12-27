@@ -9,11 +9,12 @@ enum LinkText {
     }
 
     /// The wiki link that puts `text` on a picked note: `[[stem|text]]`, or
-    /// just `[[stem]]` when the text already reads as the note's name.
-    static func wikiLink(stem: String, title: String, text: String) -> String {
+    /// just `[[stem]]` when the text already reads as the file's name. A title
+    /// the file name doesn't say stays written: the link shows no other words.
+    static func wikiLink(stem: String, text: String) -> String {
         let label = label(text.replacingOccurrences(of: "\\", with: " "))
         func key(_ words: String) -> String { words.precomposedStringWithCanonicalMapping.lowercased() }
-        if label.isEmpty || key(label) == key(stem) || key(label) == key(title) { return "[[\(stem)]]" }
+        if label.isEmpty || key(label) == key(stem) { return "[[\(stem)]]" }
         return "[[\(stem)|\(label)]]"
     }
 

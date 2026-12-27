@@ -29,6 +29,8 @@ final class AgentInkMarks {
     /// How far TextKit had the lines on screen from their own heights then.
     private var drift: CGFloat = 0
     private var shade: AgentInkShade?
+    /// What the open mark leaves lit, in the page's own heights.
+    private var lit: [ClosedRange<CGFloat>] = []
     private var pending: DispatchWorkItem?
     private var observer: NSObjectProtocol?
 
@@ -200,6 +202,7 @@ final class AgentInkMarks {
     }
 
     private func bar(for block: AgentBlock) {
+        var highest = CGFloat.infinity
         chrome.openInk = OpenInk(block: block, keep: { [weak self] in
             Haptics.selection()
             self?.close()
@@ -215,7 +218,21 @@ final class AgentInkMarks {
                 _ = await NoteWrites.shared.settled(vault.url(for: path))
                 AgentInk.shared.undo(runs, in: vault).announce()
             }
+        }, barTopMoved: { [weak self] top in
+            // The bar never covers what it is about. Only a bar that rises can:
+            // one on its way down leaves the page where the reader has it.
+            guard top < highest else { return }
+            highest = top
+            self?.clear(block, of: top)
         })
+    }
+
+    /// Scrolls the lines around the open mark over the bar, whose top is at
+    /// `top` on screen; the mark alone where they are further down its table.
+    private func clear(_ block: AgentBlock, of top: CGFloat) {
+        guard let view, let mark = marks.first(where: { $0.block == block }) else { return }
+        let band = lit.first { $0.contains(mark.center.y) } ?? mark.frame.minY...mark.frame.maxY
+        view.raise(band, above: top - Tokens.space2)
     }
 
     /// The page steps back around what the open mark is about: all that its
@@ -224,11 +241,13 @@ final class AgentInkMarks {
         guard let view, let open = chrome.openInk?.block else {
             shade?.leave()
             shade = nil
+            lit = []
+            view?.giveRaisedRoomBack()
             view?.laidOver = marks
             return
         }
         let text = view.textStorage.string as NSString, unseen = styler.unseen(text)
-        let bands = blocks.lit(with: open).compactMap { stretch -> ClosedRange<CGFloat>? in
+        lit = blocks.lit(with: open).compactMap { stretch -> ClosedRange<CGFloat>? in
             if let near, NSIntersectionRange(NSUnionRange(stretch.first, stretch.last), near).length == 0 { return nil }
             let ends = [stretch.first, stretch.last].filter { !unseen.holds($0.location) }
                 .compactMap { view.words(of: text.lineRange(for: $0))?.box }
@@ -237,7 +256,7 @@ final class AgentInkMarks {
         }
         let shade = self.shade ?? AgentInkShade(over: view) { [weak self] in self?.close() }
         self.shade = shade
-        shade.lay(bands, colour: view.backgroundColor ?? Tokens.surfaceApp)
+        shade.lay(lit, colour: view.backgroundColor ?? Tokens.surfaceApp)
         view.laidOver = marks + [shade]
         // The page and the other marks under it, the open one over it.
         view.bringSubviewToFront(shade)

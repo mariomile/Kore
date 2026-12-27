@@ -28,8 +28,32 @@ export function readList(text) {
     })
 }
 
-/** What is wrong with a bug's line, or null. `read` gives a file's text, or null. */
-export function wrongLine({ commit, guard, subject }, read) {
+/**
+ * The variables a test asks for before it runs: without them it skips itself,
+ * and passes. A Swift class's `setUp` and a `describe` count too.
+ */
+export function skipsWithout(text, name) {
+  const lines = text.split('\n')
+  const conditional = lines.flatMap((line) => {
+    const asked = /(\w+)\.(?:skipIf|runIf)\(.*?process\.env\.(\w+)/.exec(line)
+    return asked && (asked[1] === 'describe' || line.includes(name)) ? [asked[2]] : []
+  })
+  return [...conditional, ...swiftSkipsWithout(text, name)]
+}
+
+function swiftSkipsWithout(text, name) {
+  const bodies = [...text.matchAll(/^( *)(?:.*\s)?func (\w+)\([^]*?^\1\}/gm)]
+  return bodies
+    .filter(([, , title]) => title === name || title.startsWith('setUp'))
+    .flatMap(([body]) => body.split('\n').filter((line) => line.includes('XCTSkip')))
+    .flatMap((line) => [...line.matchAll(/\w+\["(\w+)"\]/g)].map(([, variable]) => variable))
+}
+
+/**
+ * What is wrong with a bug's line, or null. `read` gives a file's text, or
+ * null; `isSet` tells whether a workflow or a script names a variable.
+ */
+export function wrongLine({ commit, guard, subject }, read, isSet = () => true) {
   if (!/^[0-9a-f]{7,40}$/.test(commit ?? '') || !guard || !subject) {
     return 'needs a commit, a guard and a subject, with tabs between them'
   }
@@ -44,13 +68,36 @@ export function wrongLine({ commit, guard, subject }, read) {
   const lines = text.split('\n').filter((line) => line.includes(words))
   if (lines.length === 0) return `${file} no longer has “${words}”`
   const asleep = (line) => /\.skip\b|\bxit\(|^\s*(?:\/\/|#(?!\[))/.test(line)
-  return lines.every(asleep) ? `${file} skips “${words}”` : null
+  if (lines.every(asleep)) return `${file} skips “${words}”`
+  const unset = skipsWithout(text, words).find((name) => !isSet(name))
+  return unset ? `“${words}” always skips: no workflow or script sets ${unset}` : null
 }
 
 export function countGuards(bugs) {
   const none = bugs.filter(({ guard }) => guard.startsWith('none')).length
   const near = bugs.filter(({ guard }) => guard.startsWith('near ')).length
   return { all: bugs.length, own: bugs.length - near - none, near, none }
+}
+
+/** The text of everything that can start a test: workflows and CI scripts. */
+function startersText(root) {
+  const folders = [
+    '.github/workflows',
+    'scripts',
+    ...['ios-native', 'macos-native', 'native-core'].flatMap((app) => [
+      `apps/${app}/ci`,
+      `apps/${app}/scripts`,
+    ]),
+  ]
+  return folders
+    .map((folder) => join(root, folder))
+    .filter((folder) => existsSync(folder))
+    .flatMap((folder) =>
+      readdirSync(folder)
+        .filter((entry) => /(?<!\.test)\.(?:ya?ml|sh|py|mjs)$/.test(entry))
+        .map((entry) => readFileSync(join(folder, entry), 'utf8')),
+    )
+    .join('\n')
 }
 
 function main() {
@@ -63,11 +110,13 @@ function main() {
     }
     return texts.get(file)
   }
+  const starters = startersText(root)
+  const isSet = (name) => starters.includes(name)
   const lists = readdirSync(join(root, LIST)).filter((entry) => entry.endsWith('.tsv'))
   for (const name of lists) {
     const bugs = readList(read(`${LIST}/${name}`))
     const wrong = bugs.flatMap((bug) => {
-      const reason = wrongLine(bug, read)
+      const reason = wrongLine(bug, read, isSet)
       return reason === null
         ? []
         : [`${LIST}/${name}:${bug.number} ${reason} (${bug.subject ?? ''})`]

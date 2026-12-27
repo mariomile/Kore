@@ -35,6 +35,43 @@ test('a guard that is skipped is no guard', () => {
   )
 })
 
+test('a Swift test that waits for a variable nothing sets is no guard', () => {
+  const swift = () => `final class IndexTests: XCTestCase {
+    func testAQuickRead() throws {
+        guard let path = env["KORE_PERF_VAULT"] else { throw XCTSkip("set it to time a read") }
+    }
+
+    func testAPlainRead() throws {
+        XCTAssertEqual(1, 1)
+    }
+}`
+  const check = (name, isSet) => wrongLine(bug(`IndexTests.swift#${name}`), swift, isSet)
+  assert.match(
+    check('testAQuickRead', () => false),
+    /always skips/,
+  )
+  assert.equal(
+    check('testAQuickRead', (name) => name === 'KORE_PERF_VAULT'),
+    null,
+  )
+  assert.equal(
+    check('testAPlainRead', () => false),
+    null,
+  )
+})
+
+test('nor is one in a describe that waits for it', () => {
+  const bench = () => `describe.skipIf(process.env.KORE_BENCH === undefined)('bench', () => {
+  it('lists many notes', () => {})
+})`
+  const guard = bug('bench.test.ts#lists many notes')
+  assert.match(
+    wrongLine(guard, bench, () => false),
+    /KORE_BENCH/,
+  )
+  assert.equal(wrongLine(guard, bench), null)
+})
+
 test('lines are read with their number, notes are skipped', () => {
   const [first, second] = readList(
     '# a note\nabcdef012\tbuild\tfix: one\n\nabcdef013\tnone\tfix: two\n',

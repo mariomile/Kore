@@ -511,7 +511,7 @@ final class NoteTextView: HistoryTextView {
         return fill.heights.total + drift
     }
 
-    private var drift: CGFloat = 0
+    private(set) var drift: CGFloat = 0
 
     /// Text was styled off screen. UIKit takes any change of the text as
     /// typing and scrolls to the caret in the next layout: not for that one.

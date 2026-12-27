@@ -735,17 +735,24 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return parts
     }
 
-    /// The line that wears an agent's mark for `line`: its own, or the first of
-    /// the card, the callout, the table or the fence it is in, which reads as
-    /// one piece (`boxed`). Nil for a line the page does not show.
-    func markedLine(for line: NSRange, in text: NSString, unseen: [NSRange]) -> (line: NSRange, boxed: Bool)? {
+    /// The line that wears an agent's mark for `line`: its own, and the first
+    /// of the callout, the table or the fence it is in, which reads as one piece
+    /// (`corner`). A card has only its first. Nil for a line the page does not show.
+    func markedLine(for line: NSRange, in text: NSString, unseen: [NSRange]) -> (line: NSRange, corner: NSRange?)? {
         guard !unseen.holds(line.location), !NoteMarks.isCommentLine(text.substring(with: line).trimmingCharacters(in: .newlines)) else { return nil }
+        guard let piece = self.piece(at: line, in: text) else { return (line, nil) }
+        let corner = text.lineRange(for: NSRange(location: piece.range.location, length: 0))
+        return (piece.isCard ? corner : line, corner)
+    }
+
+    /// The card, the callout, the table or the fence `line` is in.
+    func piece(at line: NSRange, in text: NSString) -> (range: NSRange, isCard: Bool)? {
         // A page zoomed into shows its lines, not its card.
         let widget = blocks.widgets.map(\.range).first { widget in
             NSLocationInRange(line.location, widget) && !(zoom.map { NSLocationInRange($0.location, widget) } ?? false)
         }
-        guard let box = widget ?? BlockModel.whole(at: line, in: text, fences: fences(in: text)) else { return (line, false) }
-        return (text.lineRange(for: NSRange(location: box.location, length: 0)), true)
+        if let widget { return (widget, true) }
+        return BlockModel.whole(at: line, in: text, fences: fences(in: text)).map { ($0, false) }
     }
 
     /// Words still being composed keep their marks: `finishComposing` styles

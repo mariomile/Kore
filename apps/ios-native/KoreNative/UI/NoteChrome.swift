@@ -207,7 +207,7 @@ final class NoteTextView: HistoryTextView {
         // The text itself, not a button or a view laid over it.
         let onText = hit.map { found in found.isDescendant(of: self) && !overText.contains { found.isDescendant(of: $0) } } ?? false
         holdsCaret = false
-        leftCaret.letGo(touched: true)
+        leftCaret.letGo()
         landing = nil
         touch = onText ? (point, CACurrentMediaTime()) : nil
         return hit
@@ -369,7 +369,7 @@ final class NoteTextView: HistoryTextView {
             bring(caretRect(for: caret), animated: animated)
             return
         }
-        guard !styledAway else { return }
+        guard !styledAway || key != nil else { return }
         // UIKit wants the caret in view, and it is screens away (an undo):
         // where is only a guess until the page is there.
         if abs(rect.midY - contentOffset.y) > 3 * bounds.height, let caret = selectedTextRange?.end, rect.intersects(caretRect(for: caret).insetBy(dx: -1, dy: -1)) {
@@ -517,6 +517,28 @@ final class NoteTextView: HistoryTextView {
     /// typing and scrolls to the caret in the next layout: not for that one.
     var styledAway = false
 
+    /// The key at work, until the layout that follows what it wrote. The
+    /// scroll to the caret is for it then, also when that pass styles lines:
+    /// UIKit asks once, and a letter typed on a page still styling left the
+    /// caret off the screen. The keyboard may write a pass later than it asks.
+    private enum Key { case coming, written }
+    private var key: Key?
+
+    func keyComes() {
+        key = .coming
+        leftCaret.letGo()
+    }
+
+    /// The text has changed: by the key, if one is at work.
+    func textWritten() {
+        if key != nil { key = .written }
+    }
+
+    /// The editor has done what the key does, maybe nothing.
+    func keyDone() {
+        if key == .coming { key = nil }
+    }
+
     /// The bottom of the paragraph that ends at `offset`, nil while it waits
     /// for its layout (its place reads zero until then).
     private func laidOutBottom(before offset: Int) -> CGFloat? {
@@ -601,6 +623,7 @@ final class NoteTextView: HistoryTextView {
         if !going { fill?.styleNear() }
         super.layoutSubviews()
         styledAway = false
+        if key == .written { key = nil }
         heightsChanged()
         holdLanding()
         placePlaceholder()
@@ -1147,7 +1170,7 @@ final class NoteTextView: HistoryTextView {
     /// So do a hardware keyboard's.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         holdsCaret = false
-        leftCaret.letGo(touched: false)
+        leftCaret.letGo()
         touch = nil
         super.pressesBegan(presses, with: event)
     }
@@ -1246,13 +1269,6 @@ final class NoteTextView: HistoryTextView {
         }
         _ = goNear(at)
         bring(caretRect(for: end).insetBy(dx: 0, dy: -Tokens.space2), animated: false)
-    }
-
-    /// A key wrote: the first one since the app was left and opened again
-    /// takes the page to it, however far it had been scrolled away.
-    func keyWrote() {
-        guard leftCaret.isFirstKey() else { return }
-        DispatchQueue.main.async { [weak self] in self?.revealCaret() }
     }
 
     /// The first paragraph on screen, and where its top sits in the page.

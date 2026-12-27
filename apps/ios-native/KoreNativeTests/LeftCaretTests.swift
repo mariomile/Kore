@@ -39,18 +39,33 @@ final class LeftCaretTests: XCTestCase {
         XCTAssertLessThan(offsetAsked(h.view), 400, "and shown from then on, also back where it was left")
     }
 
-    /// UIKit asks once for the caret a key moved, and the ask is lost when the
-    /// page is styling itself just then: the first key goes there by itself.
-    func testTheFirstKeyAfterComingBackShowsTheCaret() async throws {
-        let h = EditorHarness(raw: Self.note, selection: NSRange(location: 0, length: 0))
-        defer { h.tearDown() }
-        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared)
-        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: UIApplication.shared)
-        h.view.setContentOffset(CGPoint(x: 0, y: 900), animated: false)
-        XCTAssertGreaterThan(h.view.contentOffset.y, 800)
-        h.view.styledAway = true
-        h.type("x")
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertLessThan(h.view.contentOffset.y, 400, "the key's line is on the page")
+    /// UIKit asks once for the caret a key moved, also while the page is
+    /// styling lines off the screen: before the key, or in the key's own layout.
+    func testAKeyOnAPageStillStylingShowsTheCaret() {
+        for (step, left) in [("read", false), ("left and opened again", true)] {
+            for early in [true, false] {
+                let h = EditorHarness(raw: Self.note, selection: NSRange(location: 0, length: 0)), name = "\(step), styled \(early ? "before" : "after") the key"
+                defer { h.tearDown() }
+                if left {
+                    NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared)
+                    NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: UIApplication.shared)
+                }
+                h.view.setContentOffset(CGPoint(x: 0, y: 900), animated: false)
+                h.view.layoutIfNeeded()
+                h.view.styledAway = true
+                h.view.scrollRectToVisible(h.view.caretRect(for: h.view.selectedTextRange!.end), animated: false)
+                XCTAssertGreaterThan(h.view.contentOffset.y, 800, "\(name): styling alone moves nothing")
+
+                XCTAssertTrue(h.coordinator.textView(h.view, shouldChangeTextIn: h.view.selectedRange, replacementText: "x"), "\(name): UIKit writes the letter")
+                // The keyboard on the screen writes a pass later than it asks.
+                h.view.setNeedsLayout()
+                h.view.layoutIfNeeded()
+                h.view.styledAway = early
+                h.view.insertText("x")
+                h.view.styledAway = true
+                EditorHarness.spin(0.3)
+                XCTAssertLessThan(h.view.contentOffset.y, 400, "\(name): the letter's line is on the page")
+            }
+        }
     }
 }

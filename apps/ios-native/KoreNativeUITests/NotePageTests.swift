@@ -131,7 +131,11 @@ final class NotePageTests: XCTestCase {
         status.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the value opens for editing")
         app.typeText(" two")
-        app.buttons["Close"].firstMatch.tap()
+        // Back to the list of properties, which has the Close.
+        app.navigationBars["status"].buttons.firstMatch.tap()
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "the list of properties is back")
+        close.tap()
         XCTAssertTrue(wait("Props Note.md") { $0.contains("status: Draft two") }, read("Props Note.md"))
         menu("Lock from AI")
         XCTAssertTrue(wait("Props Note.md") { $0.contains("private: true") }, read("Props Note.md"))

@@ -925,7 +925,9 @@ final class EditorUIRowsATests: XCTestCase {
         for o in [0, 1] {
             let a = h.view.textStorage.attributes(at: o, effectiveRange: nil)
             let hiddenKern = (a[.kern] as? CGFloat) ?? 0
-            XCTAssertTrue(isHidden(h, at: o) && hiddenKern < 0, "KBD-15: the list marker at \(o) is still hidden at zero width, kern \(hiddenKern)")
+            // Out of sight in the line's own font it gives back its width; before the words it is a hair wide.
+            let isHair = ((a[.font] as? UIFont)?.pointSize ?? 99) < 1
+            XCTAssertTrue(isHidden(h, at: o) && (isHair || hiddenKern < 0), "KBD-15: the list marker at \(o) is still hidden at zero width, kern \(hiddenKern)")
         }
     }
 

@@ -144,7 +144,7 @@ final class EmbedTests: XCTestCase {
 
     func testSlashEmbeds() {
         start(with: "Slash.md", "# Slash\n\n")
-        app.textViews.firstMatch.tap()
+        app.textViews.firstMatch.tapMiddle()
         p(0.8)
         app.typeText("/embed")
         p(1.2)

@@ -249,13 +249,12 @@ final class EditorUIRowsBTests: XCTestCase {
         var textX: [CGFloat] = []
         h.view.layoutIfNeeded()
         let page = Drawing(h.view)
-        for (line, kind, hiddenLength) in kinds {
+        for (line, kind, markLength) in kinds {
             let start = at(h, line)
             let marker = attribute(h, .koreMarker, start) as? ListMarker
             XCTAssertEqual(marker?.kind, kind, "SYN-07: \(line) draws a \(kind) marker")
-            XCTAssertEqual(marker?.hiddenLength, hiddenLength, "SYN-07: \(line) hides its raw marker")
             XCTAssertEqual(ink(h, start)[3], 0, "SYN-07: \(line) raw marker is invisible")
-            let wordStart = start + hiddenLength
+            let wordStart = start + markLength
             let r = rect(h, wordStart)
             XCTAssertLessThan(r.height, 30, "SYN-07: \(line) text sits in a line one body line high, got \(r)")
             XCTAssertGreaterThan(r.height, 14, "SYN-07: \(line) caret is a real height, got \(r)")

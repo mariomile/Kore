@@ -97,6 +97,14 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TypedNumbers.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/ListColumns.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/HiddenMarker.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
@@ -387,6 +395,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ListColumnsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ListLook.swift
+        group: Shared
       # What must stay still while writing is one list for both editors.
       - path: ../ios-native/KoreNativeTests/EditorStillness.swift
         group: Shared
@@ -476,6 +488,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/DayDigestTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/AgentUndoTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/AgentInkFileTests.swift
         group: Shared
       # A note edited on two devices at once, and what Kore Cloud keeps.
       - path: ../ios-native/KoreNativeTests/ConflictMarkersTests.swift

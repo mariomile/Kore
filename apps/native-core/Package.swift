@@ -29,6 +29,7 @@ let appleOnly = [
     "Vault/CardItem+Reading.swift",
     "Vault/CardPictures.swift",
     "Vault/CardPreviews.swift",
+    "Vault/NameOnDisk.swift",
     "Vault/Perf.swift",
     "Vault/ProcessStart.swift",
     "Vault/ShareWake.swift",

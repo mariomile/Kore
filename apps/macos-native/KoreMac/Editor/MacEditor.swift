@@ -51,16 +51,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         let session = context.coordinator
         let text = MacNoteTextView.make()
         session.textView = text
-        text.onFold = { [weak session, weak text] open in
-            guard let session, let text else { return }
-            session.fold(at: text.selectedRange().location, open: open)
-        }
-        text.onToggleBullet = { [weak session, weak text] start in
-            guard let session, let storage = text?.textStorage else { return false }
-            let ns = storage.string as NSString
-            return session.foldBullet(line: ns.paragraphRange(for: NSRange(location: min(start, ns.length), length: 0)), open: nil)
-        }
-        text.onToggleFold = { [weak session] start in session?.fold(at: start, open: nil) }
+        session.takeFolds(from: text)
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }

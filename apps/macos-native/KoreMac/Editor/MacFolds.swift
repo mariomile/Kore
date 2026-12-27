@@ -151,6 +151,20 @@ extension MacMarkdownStyler {
 }
 
 extension EditorSession {
+    /// The fold keys, a bullet's dot and the arrows of `text` turn this note's folds.
+    func takeFolds(from text: MacNoteTextView) {
+        text.onFold = { [weak self, weak text] open in
+            guard let self, let text else { return }
+            fold(at: text.selectedRange().location, open: open)
+        }
+        text.onToggleBullet = { [weak self, weak text] start in
+            guard let self, let text else { return false }
+            let string = text.string as NSString
+            return foldBullet(line: string.paragraphRange(for: NSRange(location: min(start, string.length), length: 0)), open: nil)
+        }
+        text.onToggleFold = { [weak self] start in self?.fold(at: start, open: nil) }
+    }
+
     /// Folds or opens what stands at `location` (⌥⌘[ and ⌥⌘]): the page or the
     /// bullet with lines under it on its line, else the callout it is in,
     /// else the closer of the heading over it and the page it is in.

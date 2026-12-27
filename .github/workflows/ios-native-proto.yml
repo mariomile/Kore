@@ -167,7 +167,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || inputs.dark && '["scoped, light", "scoped, dark"]' || '["scoped, light"]') }}
+        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || inputs.dark && '["scoped, dark"]' || '["scoped, light"]') }}
     defaults:
       run:
         working-directory: apps/ios-native

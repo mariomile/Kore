@@ -1559,12 +1559,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     // MARK: Inline
 
     private static let rules: [(NSRegularExpression, Inline)] = [
-        (try! NSRegularExpression(pattern: #"`[^`\n]+`"#), .code),
+        (EditorSyntax.code, .code),
         (NoteMarks.footnote, .footnote),
         (try! NSRegularExpression(pattern: #"!?\[\[([^\]\n]+)\]\]"#), .wiki),
         (InlineLinks.rule, .link),
-        (try! NSRegularExpression(pattern: #"~~(?=\S)(.+?)(?<=\S)~~"#), .strike),
-        (try! NSRegularExpression(pattern: #"==(?=\S)(.+?)(?<=\S)=="#), .highlight),
+        (EditorSyntax.strike, .strike),
+        (EditorSyntax.highlight, .highlight),
         // Before the stars and underscores, tags and dates an address may hold.
         (EditorSyntax.bareURL, .url),
         (EditorSyntax.bold, .bold),

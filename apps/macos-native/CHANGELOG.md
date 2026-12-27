@@ -21,6 +21,7 @@ the app.
 - Shift-Down then Shift-Up gives back the block it just took, not another one.
 - Deleting next to a table, or in one, never breaks its cells.
 - A list item dragged before a paragraph no longer takes it in.
+- Bold, italic, highlight and links over several lines go around the words of each line and cell, so the marks never show and a table or list keeps its shape.
 - Links to PDFs with spaces, parentheses or # in their name open, and a PDF that isn't in the vault says so instead of making an empty note.
 - The month keeps your place when you visit another tab, and Esc closes it there too.
 

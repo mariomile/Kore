@@ -643,7 +643,7 @@ private struct Draft {
 
     /// The start of the next cell's words, or of the one before.
     private func cell(in rows: [NSRange], back: Bool) -> Int? {
-        let starts = TableKeys.stops(in: rows, of: text)
+        let starts = TableKeys.words(in: rows, of: text).map(\.location)
         return back ? starts.last { $0 < caret - 1 } : starts.first { $0 > caret }
     }
 

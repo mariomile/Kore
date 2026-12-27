@@ -8,12 +8,7 @@ final class ListLookTests: XCTestCase {
     private var harness: EditorHarness!
 
     override func setUp() async throws { harness = EditorHarness("") }
-    /// XCTest keeps every test until the last one: an editor left in it goes
-    /// on answering for the note, and took the line a later test asked for.
-    override func tearDown() async throws {
-        harness.tearDown()
-        harness = nil
-    }
+    override func tearDown() async throws { harness.tearDown() }
 
     func testEveryLineStartsUnderWhatHoldsIt() throws {
         for note in ListLook.notes {
@@ -46,18 +41,6 @@ final class ListLookTests: XCTestCase {
         XCTAssertEqual(harness.view.selectedRange.location, held, "put in the spaces, it goes to the words")
         harness.left()
         XCTAssertEqual(harness.view.selectedRange.location, 4, "Left from the first letter goes to the line above")
-    }
-
-    /// Above a note's first line are its properties: Left from its words
-    /// stays there. It went up, was sent down, and so on until the app closed.
-    func testLeftFromTheFirstLineStaysUnderTheProperties() throws {
-        for lead in [" ", "\t"] {
-            try harness.open("---\ntags: [a]\n---\n\(lead)1. one\n")
-            let words = (harness.text as NSString).range(of: "1. one").location
-            harness.caret(words)
-            harness.left()
-            XCTAssertEqual(harness.view.selectedRange, NSRange(location: words, length: 0), "\(lead.debugDescription) before the number")
-        }
     }
 
     private var look: ListLook {

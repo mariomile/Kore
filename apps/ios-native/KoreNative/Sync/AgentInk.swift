@@ -374,7 +374,7 @@ final class AgentInk {
     /// `{ "path", "agent", "why"?, "minutesAgo", "added" }`: the note on disk
     /// as the text after, and the same text without the `added` lines before.
     /// Each launch starts from its seed alone: runs an earlier one kept or
-    /// undid are forgotten, and so is when the owner last wrote.
+    /// undid are forgotten.
     func seed(from file: String, vault: Vault) {
         struct Seed: Decodable { let path: String; let agent: String; let why: String?; let minutesAgo: Double; let added: String? }
         guard let data = FileManager.default.contents(atPath: file),
@@ -384,8 +384,6 @@ final class AgentInk {
         writes = []
         kept = []
         UserDefaults.standard.removeObject(forKey: Self.keptKey)
-        ownerLastMs = 0
-        UserDefaults.standard.removeObject(forKey: ownerKey(vault.root))
         let nowMs = Int64(now().timeIntervalSince1970 * 1000)
         record(seeds.enumerated().compactMap { index, seed in
             guard let after = try? vault.read(seed.path) else { return nil }

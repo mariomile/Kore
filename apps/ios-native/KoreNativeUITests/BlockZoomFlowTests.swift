@@ -10,8 +10,8 @@ final class BlockZoomFlowTests: XCTestCase {
     private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
     private var scheme: String { env["KORE_SCHEME"] ?? "light" }
     /// Where the dots of a bullet and of one nested in it are drawn, text at
-    /// size 17: right under the first letter of what holds them.
-    private let dots: [CGFloat] = [21.5, 47.5]
+    /// size 17: the middle of the marker's column.
+    private let dots: [CGFloat] = [29, 55]
     /// Under the day's title: a letter of "Saturday" passes for a dot.
     private let textTop: CGFloat = 240
 
@@ -109,7 +109,7 @@ final class BlockZoomFlowTests: XCTestCase {
     }
 
     func testAFoldedBulletOpensWithItsLines() throws {
-        try launch("+ A folded point\n  - The line under it\n- Later point\n")
+        try launch("+ A folded point\n  - The line under it\n- Another point\n")
         let before = page("folded-before")
         let y = try XCTUnwrap(before.dot(x: dots[0], from: textTop, to: 600), "the folded point's dot")
         XCTAssertNil(before.dot(x: dots[1], from: y, to: y + 80), "its line is folded away")

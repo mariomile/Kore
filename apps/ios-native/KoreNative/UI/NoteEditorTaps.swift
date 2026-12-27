@@ -90,8 +90,7 @@ extension NoteEditor.Coordinator {
         bar?.turn(to: isPost ? .caret : FormatBar.Target(selected, in: textView.textStorage.string as NSString))
         if selected.length > 0 {
             let text = textView.textStorage.string as NSString
-            let tools: [(InlineFormat, FormatBar.Action)] = [(.bold, .bold), (.italic, .italic), (.strike, .strike), (.code, .code), (.highlight, .highlight)]
-            bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
+            bar?.setActive(InlineFormat.applied(in: text, selection: selected, zoom: styler.zoom))
         }
         guard textView.isFirstResponder else { return }
         if keepOutOfProperties(textView) || keepOutOfPosts(textView) { return }
@@ -122,9 +121,7 @@ extension NoteEditor.Coordinator {
             let words = NSMaxRange(lead), above = lead.location - 1
             // Left from the first letter goes on to the line above, as from any other line's.
             let isLeft = lastSelection == NSRange(location: words, length: 0) && selection.location == words - 1 && (textView as? NoteTextView)?.isTapped != true
-            // Above the first line are the properties, no place for a caret.
-            let first = max(styler.zoom?.location ?? 0, styler.textStart ?? 0)
-            textView.selectedRange = NSRange(location: isLeft && above >= first ? above : words, length: 0)
+            textView.selectedRange = NSRange(location: isLeft && above >= styler.zoom?.location ?? 0 ? above : words, length: 0)
             return
         }
         moveCaret(to: textView.selectedRange.location, in: textView)

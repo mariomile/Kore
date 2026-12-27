@@ -18,9 +18,11 @@ enum WebSandbox {
 @MainActor
 final class WebPagePicture: NSObject, WKNavigationDelegate {
     private static let card = CGSize(width: 960, height: 600)
-    /// A page waits for WebKit to start, which a busy machine does slowly. A
-    /// whole page is asked for by someone who waits for it, as for one to open.
-    private static let limit: Duration = .seconds(15), wholeLimit: Duration = .seconds(30)
+    /// A page waits for WebKit to start, which a busy machine does slowly: it
+    /// was seen to take over half a minute. A card can do without its picture;
+    /// a whole page is asked for by someone who waits for it, and WebKit says
+    /// by itself when it fails.
+    private static let limit: Duration = .seconds(15), wholeLimit: Duration = .seconds(60)
     private static var last: Task<Data, Error>?
 
     enum Failure: Error { case noSandbox, tooSlow, processEnded }

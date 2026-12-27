@@ -50,41 +50,43 @@ final class LeftCaretTests: XCTestCase {
                     NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared)
                     NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: UIApplication.shared)
                 }
+                NoteTextView.trace = []
                 // Styled to its end, and the ask that came with the caret answered.
                 h.fill()
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after h.fill")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after h.fill")
                 h.view.setContentOffset(CGPoint(x: 0, y: 900), animated: false)
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.setContentOffset")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.setContentOffset")
                 h.view.layoutIfNeeded()
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.layoutIfNeeded")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.layoutIfNeeded")
                 XCTAssertGreaterThan(h.view.contentOffset.y, 800, "\(name): the page is away from the caret")
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after XCTAssertGreaterThan")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after XCTAssertGreaterThan")
                 // Measured first: UIKit lays the page out to find the caret, and styling ends with a layout.
                 let caret = h.view.caretRect(for: h.view.selectedTextRange!.end)
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after let caret = h.view.caretRect")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after let caret = h.view.caretRect")
                 h.view.styledAway = true
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.styledAway = true")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.styledAway = true")
                 h.view.scrollRectToVisible(caret, animated: false)
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.scrollRectToVisible")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.scrollRectToVisible")
                 XCTAssertGreaterThan(h.view.contentOffset.y, 800, "\(name): styling alone moves nothing")
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after XCTAssertGreaterThan")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after XCTAssertGreaterThan")
 
                 XCTAssertTrue(h.coordinator.textView(h.view, shouldChangeTextIn: h.view.selectedRange, replacementText: "x"), "\(name): UIKit writes the letter")
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after XCTAssertTrue")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after XCTAssertTrue")
                 // The keyboard on the screen writes a pass later than it asks.
                 h.view.setNeedsLayout()
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.setNeedsLayout")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.setNeedsLayout")
                 h.view.layoutIfNeeded()
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.layoutIfNeeded")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.layoutIfNeeded")
                 h.view.styledAway = early
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.styledAway = early")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.styledAway = early")
                 h.view.insertText("x")
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.insertText")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.insertText")
                 h.view.styledAway = true
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.styledAway = true")
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after h.view.styledAway = true")
                 EditorHarness.spin(0.3)
                 XCTAssertLessThan(h.view.contentOffset.y, 400, "\(name): the letter's line is on the page")
-                print("[ask] test \(name): offset \(h.view.contentOffset.y) after XCTAssertLessThan")
+                XCTFail("TRACE " + NoteTextView.trace.joined(separator: " ¦ "))
+                NoteTextView.seen("[ask] test \(name): offset \(h.view.contentOffset.y) after XCTAssertLessThan")
             }
         }
     }

@@ -362,7 +362,7 @@ final class NoteTextView: HistoryTextView {
     /// on a short page with the keyboard up scrolled every line out of view.
     override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
         ScrollProbe.log("asked_rect \(Int(rect.minY))-\(Int(rect.maxY)) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
-        print("[ask] rect=\(rect) offset=\(contentOffset.y) going=\(going) stands=\(leftCaret.stands()) holds=\(holdsCaret) styledAway=\(styledAway) key=\(String(describing: key)) by=\(Thread.callStackSymbols.dropFirst().prefix(12).joined(separator: " | "))")
+        Self.seen("[ask] rect=\(rect) offset=\(contentOffset.y) going=\(going) stands=\(leftCaret.stands()) holds=\(holdsCaret) styledAway=\(styledAway) key=\(String(describing: key)) by=\(Thread.callStackSymbols.dropFirst().prefix(12).map { $0.split(separator: " ").dropFirst(3).joined(separator: " ").prefix(70) }.joined(separator: " | "))")
         guard !going, !leftCaret.stands() else { return }
         // The scroll that goes with the place UIKit wanted (`selectedTextRange`
         // below): the end of the note, however far from the line tapped.
@@ -517,6 +517,8 @@ final class NoteTextView: HistoryTextView {
     /// Text was styled off screen. UIKit takes any change of the text as
     /// typing and scrolls to the caret in the next layout: not for that one.
     var styledAway = false
+    static var trace: [String] = []
+    static func seen(_ line: String) { print(line); trace.append(line) }
 
     /// The key at work, until the layout that follows what it wrote. The
     /// scroll to the caret is for it then, also when that pass styles lines:
@@ -621,8 +623,8 @@ final class NoteTextView: HistoryTextView {
     override func layoutSubviews() {
         let began = PerfBench.on ? DispatchTime.now().uptimeNanoseconds : 0
         defer { if PerfBench.on { Perf.shared.record("view_layout", ms: Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000) } }
-        print("[ask] layout from offset=\(contentOffset.y) styledAway=\(styledAway)")
-        defer { print("[ask] layout done offset=\(contentOffset.y)") }
+        Self.seen("[ask] layout from offset=\(contentOffset.y) styledAway=\(styledAway)")
+        defer { Self.seen("[ask] layout done offset=\(contentOffset.y)") }
         if !going { fill?.styleNear() }
         super.layoutSubviews()
         styledAway = false
@@ -1324,7 +1326,7 @@ final class NoteTextView: HistoryTextView {
     /// The app's own scrolls and UIKit's to the caret end the hold.
     override func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {
         landing = nil
-        print("[ask] offset \(self.contentOffset.y) to \(contentOffset.y)")
+        Self.seen("[ask] offset \(self.contentOffset.y) to \(contentOffset.y)")
         super.setContentOffset(contentOffset, animated: animated)
     }
 

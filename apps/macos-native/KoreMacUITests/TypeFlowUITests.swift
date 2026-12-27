@@ -300,6 +300,41 @@ final class TypeFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5), "Discard closes the editor")
     }
 
+    /// The types X and Readwise carry their logos with no icon in their notes;
+    /// another icon wins, and Remove icon gives the logo back.
+    func testXAndReadwiseCarryTheirLogos() {
+        for theme in ["light", "midnight"] {
+            let app = launch(["-kore.mac.theme", theme], vault: "KORE_UITEST_LOGO_VAULT")
+            let row = element(app, "sidebar.type.x")
+            XCTAssertTrue(row.waitForExistence(timeout: 30) && element(app, "sidebar.type.readwise").exists, "the sidebar lists both types")
+            row.click()
+            let more = named(app, "More")
+            XCTAssertTrue(more.waitForExistence(timeout: 20), "the type page has its More menu")
+            sleep(1)
+            shot(app, "type-logos-\(theme)")
+            pick(app, "Edit the type", from: more)
+            let icon = element(app, "type-icon"), picker = element(app, "type-icon-picker")
+            XCTAssertTrue(icon.waitForExistence(timeout: 10), "the type editor opens")
+            icon.click()
+            XCTAssertTrue(picker.waitForExistence(timeout: 5), "the icon opens the picker")
+            let logo = app.buttons["x"].firstMatch, remove = app.buttons["Remove icon"].firstMatch
+            XCTAssertTrue(logo.waitForExistence(timeout: 5), "the logo is in the picker")
+            XCTAssertTrue(logo.isSelected, "and is the icon the type has")
+            XCTAssertFalse(remove.exists, "no icon of its own to remove")
+            shot(app, "type-logos-picker-\(theme)")
+            app.buttons["layers"].firstMatch.click()
+            XCTAssertTrue(picker.waitForNonExistence(timeout: 5), "picking closes the picker")
+            icon.click()
+            XCTAssertTrue(remove.waitForExistence(timeout: 5), "a chosen icon can be removed")
+            remove.click()
+            XCTAssertTrue(picker.waitForNonExistence(timeout: 5), "removing closes the picker")
+            icon.click()
+            XCTAssertTrue(logo.waitForExistence(timeout: 5))
+            XCTAssertTrue(logo.isSelected, "Remove icon gives the logo back")
+            app.terminate()
+        }
+    }
+
     /// Edit type, Views: the type's own views, one out and back, one more of
     /// a layout it has, a name typed over; Save writes them and the tabs follow.
     /// The type keeps its new views: the runner can't write the vault, and no

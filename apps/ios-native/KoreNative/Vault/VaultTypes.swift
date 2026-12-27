@@ -80,14 +80,32 @@ struct NoteType: Identifiable, Hashable, Sendable {
 
     /// The Kore glyph asset for a symbol icon (`icon:users-group` → `Sym-users-group`).
     var symbol: String? {
-        guard let icon, icon.hasPrefix("icon:") else { return nil }
-        return "Sym-" + icon.dropFirst(5)
+        shownIcon.flatMap(Self.symbol)
+    }
+
+    /// The asset a stored icon names, nil for an emoji.
+    static func symbol(_ icon: String) -> String? {
+        icon.hasPrefix("icon:") ? "Sym-" + icon.dropFirst(5) : nil
     }
 
     /// An emoji icon.
     var glyph: String? {
-        guard let icon, !icon.hasPrefix("icon:"), !icon.isEmpty else { return nil }
-        return icon
+        guard let shownIcon, !shownIcon.hasPrefix("icon:"), !shownIcon.isEmpty else { return nil }
+        return shownIcon
+    }
+
+    /// The icon the type is drawn with: the one its definition names, else
+    /// the logo of the service it is named after.
+    var shownIcon: String? { icon ?? Self.logo(forKey: key) }
+
+    /// The logo a type named after a service carries while its definition
+    /// names no icon. The whole tag counts: `work/x` is not the X type.
+    static func logo(forKey key: String) -> String? {
+        switch key {
+        case "x", "type/x": "icon:x"
+        case "readwise", "type/readwise": "icon:readwise"
+        default: nil
+        }
     }
 
     static func fold(_ s: String) -> String {

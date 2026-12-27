@@ -151,7 +151,7 @@ struct MacTypeEditor: View {
         HStack(spacing: MacTokens.space3) {
             // The icon picker (tag-icon-picker.tsx): the app's symbols, searched.
             Button { pickingIcon.toggle() } label: {
-                TypeIconGlyph(icon: draft.icon, size: 20)
+                TypeIconGlyph(icon: draft.icon ?? NoteType.logo(forKey: folded), size: 20)
                     .frame(width: 44, height: 44)
                     .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
                     .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
@@ -160,7 +160,7 @@ struct MacTypeEditor: View {
             .iconHelp("Choose an icon")
             .accessibilityIdentifier("type-icon")
             .popover(isPresented: $pickingIcon, arrowEdge: .bottom) {
-                TypeIconPopover(current: draft.icon) { icon in
+                TypeIconPopover(current: draft.icon, logo: NoteType.logo(forKey: folded)) { icon in
                     draft.icon = icon
                     pickingIcon = false
                 }
@@ -564,8 +564,8 @@ struct TypeIconGlyph: View {
     var size: CGFloat = 20
 
     var body: some View {
-        if let icon, icon.hasPrefix("icon:") {
-            KoreIcon(name: "Sym-" + icon.dropFirst(5), size: size).foregroundStyle(MacTokens.textSecondary)
+        if let symbol = icon.flatMap(NoteType.symbol) {
+            KoreIcon(name: symbol, size: size).foregroundStyle(MacTokens.textSecondary)
         } else if let icon {
             Text(icon).font(.system(size: size + 2))
         } else {
@@ -578,6 +578,8 @@ struct TypeIconGlyph: View {
 /// and Remove icon while one is set. Values are `icon:<name>`.
 private struct TypeIconPopover: View {
     let current: String?
+    /// The logo the type carries by itself: picking it stores no icon.
+    let logo: String?
     let pick: (String?) -> Void
     @State private var query = ""
     private let columns = Array(repeating: GridItem(.fixed(36), spacing: MacTokens.space1), count: 8)
@@ -600,7 +602,8 @@ private struct TypeIconPopover: View {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: MacTokens.space1) {
                     ForEach(shown, id: \.name) { symbol in
-                        IconCell(name: symbol.name, hint: symbol.hint, selected: current == "icon:" + symbol.name) { pick("icon:" + symbol.name) }
+                        let stored = "icon:" + symbol.name
+                        IconCell(name: symbol.name, hint: symbol.hint, selected: stored == current ?? logo) { pick(stored == logo ? nil : stored) }
                     }
                 }
                 if shown.isEmpty {

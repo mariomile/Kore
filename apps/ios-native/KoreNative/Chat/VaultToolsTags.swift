@@ -148,7 +148,7 @@ extension VaultTools {
         let types = Dictionary(vault.noteTypes().filter { !hidden($0.path) }.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         func line(_ tag: String, _ count: Int, _ type: NoteType?) -> String {
             var parts = ["\(count) \(count == 1 ? "note" : "notes")"]
-            if let type { parts += ["icon: " + (type.icon ?? "none"), "\(type.properties.count) \(type.properties.count == 1 ? "property" : "properties")"] }
+            if let type { parts += ["icon: " + (type.shownIcon ?? "none"), "\(type.properties.count) \(type.properties.count == 1 ? "property" : "properties")"] }
             return "#\(tag) (" + parts.joined(separator: ", ") + ")"
         }
         var seen = Set<String>()

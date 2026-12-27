@@ -201,31 +201,33 @@ import XCTest
     }
 
     /// On its way, everything under the properties is as far from its place as
-    /// the backlinks are. With the title in the text, the lines stood in their
-    /// new place at once, over the properties still closing.
+    /// the backlinks are, and the title stands still. With the title in the
+    /// text, the lines stood in their new place at once, over the properties
+    /// still closing. A tag alone has properties too, with no YAML over the title.
     func testEveryLineUnderThePropertiesTravelsWithThem() throws {
         UserDefaults.standard.set(true, forKey: "KoreFullMotion")
         defer { UserDefaults.standard.removeObject(forKey: "KoreFullMotion") }
-        for text in ["# Harbour plan\n- ", "# Harbour plan\n- One\n- ", "# Harbour plan\nWords", "# Harbour plan\n\nWords.\n\n- One\n- Two\n"] {
-            let page = try page(Self.fields + text, properties: 1, links: 3), view = page.text
-            view.setSelectedRange(NSRange(location: ((Self.fields + "# Harbour plan") as NSString).length, length: 0))
+        for text in [Self.fields + "# Harbour plan\n- ", Self.fields + "# Harbour plan\n- One\n- ", Self.fields + "# Harbour plan\nWords",
+                     Self.fields + "# Harbour plan\n\nWords.\n\n- One\n- Two\n", "# Harbour plan\n#idea", "# Harbour plan\n#idea\n- One\n- "] {
+            let page = try page(text, properties: 1, links: 3), view = page.text
+            view.setSelectedRange(NSRange(location: NSMaxRange((text as NSString).range(of: "# Harbour plan")), length: 0))
             wait(0.3)
             let footer = try XCTUnwrap(view.footer?.layer), root = try XCTUnwrap(view.layer)
             let others = [view.header, view.titleAccessory, view.footer].compactMap { $0?.layer }
-            /// What is drawn under the properties, and how far it is from its place.
-            func drawn(_ parent: CALayer, _ offset: CGFloat) -> [(name: String, offset: CGFloat)] {
-                (parent.sublayers ?? []).flatMap { layer -> [(name: String, offset: CGFloat)] in
+            /// What is drawn over and under the properties, and how far it is from its place.
+            func drawn(_ parent: CALayer, _ way: CGFloat) -> [(name: String, isUnder: Bool, offset: CGFloat)] {
+                (parent.sublayers ?? []).flatMap { layer -> [(name: String, isUnder: Bool, offset: CGFloat)] in
                     guard !layer.isHidden, !others.contains(where: { $0 === layer }) else { return [] }
-                    let frame = view.convertFromLayer(layer.convert(layer.bounds, to: root)), offset = offset + layer.settlingOffset
+                    let frame = view.convertFromLayer(layer.convert(layer.bounds, to: root)), offset = way + layer.settlingOffset
                     let name = "\(layer.delegate.map { "\(type(of: $0))" } ?? "layer") \(UInt(bitPattern: ObjectIdentifier(layer).hashValue) % 100_000) at \(frame.integral)"
-                    let isUnder = layer.contents != nil && frame.minY >= (view.titleAccessory?.frame.maxY ?? 0)
-                    return (isUnder ? [(name, offset)] : []) + drawn(layer, offset)
+                    let isUnder = frame.midY > (view.titleAccessory?.frame.maxY ?? 0)
+                    return (layer.contents != nil ? [(name, isUnder, offset)] : []) + drawn(layer, offset)
                 }
             }
             // Shown, hidden, then clicked again twice with the page still on its way.
             for (rows, seconds) in [(8, 1.0), (1, 1.0), (8, 0.1), (1, 0.1), (8, 1.0)] {
                 let rest = drawn(root, 0)
-                XCTAssertFalse(rest.isEmpty, "the lines are drawn")
+                XCTAssertTrue(rest.contains(where: \.isUnder) && rest.contains { !$0.isUnder }, "the title and the lines are drawn")
                 PageFold.perform { page.properties.count = rows }
                 let landed = drawn(root, 0), end = Date().addingTimeInterval(seconds)
                 var seen = 0
@@ -233,7 +235,8 @@ import XCTest
                     wait(0.008)
                     let away = footer.settlingOffset, lines = drawn(root, 0)
                     seen += abs(away) > 30 ? 1 : 0
-                    guard lines.isEmpty || lines.contains(where: { abs($0.offset - away) > 10 }) else { continue }
+                    // Ten points: less than a frame's way when the page is fastest.
+                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { $0.isUnder ? abs($0.offset - away) > 10 : abs($0.offset) > 0.5 }) else { continue }
                     XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(Int(away)) away\nnow \(lines)\nlanded \(landed)\nat rest \(rest)")
                     break
                 }

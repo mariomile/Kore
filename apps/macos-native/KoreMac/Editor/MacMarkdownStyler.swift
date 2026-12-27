@@ -1492,7 +1492,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let markerLength = level + 1
             let isTitle = titleFromFirstHeading && level == 1 && line.location == Self.titleLine(text, after: frontmatter)?.location
             let size: CGFloat = ((isTitle ? MacTokens.textSubject : [MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1]) * MacAppearance.textScale).rounded()
-            let font = MacAppearance.noteFont(size, isTitle ? .semibold : (level <= 3 ? .semibold : .semibold))
+            let font = MacAppearance.noteFont(size, .semibold)
             s.addAttributes([.font: font, .kern: (isTitle ? -0.02 : MacTokens.trackingSnug) * size,
                              .paragraphStyle: paragraph(before: isTitle ? 0 : MacTokens.space3, after: isTitle ? MacTokens.space4 + titleGap : 4, spacing: 4)], range: content)
             if isTitle { s.addAttribute(.macTitle, value: true, range: content) }

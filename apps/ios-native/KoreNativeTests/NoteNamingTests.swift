@@ -30,27 +30,15 @@ final class NoteNamingTests: XCTestCase {
         XCTAssertEqual(title("# Mario Miletta\n\nCV for Adatum.", "CVs/CV Adatum.md"), "Mario Miletta")
     }
 
-    func testObsidianVaultNamesTheNoteByItsFile() throws {
+    func testObsidianVaultNamesFilesByTitle() throws {
         try obsidian()
         XCTAssertTrue(ObsidianSettings(root: root).namesFilesByTitle)
-        XCTAssertEqual(title("# Mario Miletta\n\nCV for Adatum.", "CVs/CV Adatum.md"), "CV Adatum")
-    }
-
-    func testFrontmatterTitleStillNames() throws {
-        try obsidian()
-        XCTAssertEqual(title("---\ntitle: Adatum application\n---\n# Mario Miletta\n", "CVs/CV Adatum.md"), "Adatum application")
     }
 
     func testHeadingThatSaysTheFileNameIsTheName() throws {
         try obsidian()
         XCTAssertEqual(title("# heart framework\n", "Resources/HEART Framework.md"), "heart framework")
         XCTAssertEqual(title("# [[Resources/HEART Framework|HEART Framework]]\n", "Resources/HEART Framework.md"), "[[Resources/HEART Framework|HEART Framework]]")
-    }
-
-    func testDailyAndPlaceholderNotesKeepTheirHeading() throws {
-        try obsidian()
-        XCTAssertEqual(title("# Planning day\n", "daily/2026-12-08.md"), "Planning day")
-        XCTAssertEqual(title("# Fresh idea\n", "01jf0zq4x8m2n3p4q5r6s7t8v9.md"), "Fresh idea")
     }
 
     func testBrokenAppJsonIsNotObsidianNaming() throws {

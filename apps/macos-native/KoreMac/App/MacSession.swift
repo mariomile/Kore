@@ -365,7 +365,6 @@ final class MacSession {
             await checked.value
             if self.store === store { linkLookup.prepare(store) }
             watcher.start()
-            await watcher.reconcile()
             // Granola, the shared runner (Readwise runs on Kore Cloud); the
             // Kore app writes it itself while it is open.
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
@@ -468,7 +467,7 @@ final class MacSession {
     func rebuildIndex() async {
         guard let store else { return }
         await store.load()
-        await watcher?.reconcile(force: true)
+        await watcher?.reconcile()
         MacSemantic.update(store)
     }
 

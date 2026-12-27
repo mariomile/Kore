@@ -53,8 +53,8 @@ final class ChatModelMenuTests: XCTestCase {
 
     func testLiveListTakesTheCatalogTiers() {
         let google = config(.google, model: "gemini-4-carbon")
-        let live = [AIModelOption(id: "gemini-5-preview", label: "Gemini 5 Preview", contextWindow: 0),
-                    AIModelOption(id: "gemini-4-carbon", label: "Gemini 4 Carbon", contextWindow: 0)]
+        let live = [AIModelOption(id: "gemini-5-preview", label: "Gemini 5 Preview"),
+                    AIModelOption(id: "gemini-4-carbon", label: "Gemini 4 Carbon")]
         let s = ModelSections.sections(hosts: [], providers: [google], models: { _ in live }, current: .apple)[0]
         XCTAssertEqual(s.listed.map(\.choice.model), ["gemini-4-carbon"])
         XCTAssertEqual(s.listed.first?.tier, .smartest)
@@ -64,7 +64,7 @@ final class ChatModelMenuTests: XCTestCase {
     func testCustomEndpointShowsItsFirstThree() {
         var local = config(.openAICompatible, model: "a", hint: "")
         local.baseURL = "http://localhost:1234/v1"
-        let live = ["a", "b", "c", "d"].map { AIModelOption(id: $0, label: $0.uppercased(), contextWindow: 0) }
+        let live = ["a", "b", "c", "d"].map { AIModelOption(id: $0, label: $0.uppercased()) }
         let s = ModelSections.sections(hosts: [], providers: [local], models: { _ in live }, current: .apple)[0]
         XCTAssertEqual(s.listed.map(\.label), ["A", "B", "C"])
         XCTAssertEqual(s.models.filter { !$0.listed }.map(\.label), ["D"])
@@ -73,8 +73,8 @@ final class ChatModelMenuTests: XCTestCase {
 
     func testHostSectionKeepsThePickedModel() {
         let host = HostEngine(id: "claude-cli", name: "Claude Code", logo: "Logo-claude", maker: "Claude", via: "your subscription", models: [
-            AIModelOption(id: "opus", label: "Opus 5.6", contextWindow: 0, tier: .smartest, featured: true),
-            AIModelOption(id: "fable", label: "Fable 5.2", contextWindow: 0),
+            AIModelOption(id: "opus", label: "Opus 5.6", tier: .smartest, featured: true),
+            AIModelOption(id: "fable", label: "Fable 5.2"),
         ], make: { _, _, _ in DemoEngine() })
         let s = ModelSections.sections(hosts: [host], providers: [], models: { $0.info.models },
                                    current: ChatModelChoice(providerID: "claude-cli", model: "fable"))[0]
@@ -122,7 +122,7 @@ final class ChatModelMenuTests: XCTestCase {
 
     func testRetiredHostModelsRunTheFirstOne() {
         let host = HostEngine(id: "claude-cli", name: "Claude Code", logo: "Logo-claude", via: "your subscription", models: [
-            AIModelOption(id: "opus", label: "Opus 5.6", contextWindow: 0),
+            AIModelOption(id: "opus", label: "Opus 5.6"),
         ], retired: ["default"], make: { _, _, _ in DemoEngine() })
         XCTAssertEqual(host.modelID("default"), "opus")
         XCTAssertEqual(host.modelID(nil), "opus")

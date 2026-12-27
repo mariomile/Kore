@@ -29,11 +29,6 @@ struct ConnectorNote {
     let fields: [String: String]
     /// The full markdown for a note that does not exist yet.
     let source: String
-    /// Fresh source data folded into the note on disk; nil leaves it untouched.
-    let merge: (String) -> String?
-    /// Whether a file without this connector's id, at this note's natural path,
-    /// is the same item written by another app.
-    var adopts: ((String) -> Bool)?
     /// The day (`YYYY-MM-DD`) and local `HH:MM` the daily-note link lands on.
     var day: (date: String, time: String?)?
     let title: String
@@ -172,18 +167,6 @@ enum ConnectorMarkdown {
     /// A title safe to use as a one-line H1.
     static func headingText(_ title: String) -> String {
         title.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-    }
-
-    /// Indent every line after the first so multi-line text stays inside a list item.
-    static func indentContinuation(_ text: String, _ indent: String) -> String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines).enumerated().map { index, line in
-            index == 0 || line.trimmingCharacters(in: .whitespaces).isEmpty ? line.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) : indent + line
-        }.joined(separator: "\n")
-    }
-
-    /// Append `block` to `source`, separated by exactly one blank line.
-    static func appendBlock(_ source: String, _ block: String) -> String {
-        source.replacingOccurrences(of: #"\s*$"#, with: "", options: .regularExpression) + "\n\n" + block.trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
     }
 
     /// A frontmatter value: one string or a list of strings.
@@ -435,7 +418,6 @@ struct SyncInput {
 
 struct SyncResult {
     var created = 0
-    var updated = 0
     /// When this run started: the next run's `since`. Nil when the run was cut short.
     var syncedAt: Date?
 }
@@ -443,7 +425,7 @@ struct SyncResult {
 enum ConnectorEngine {
     private static let maxPathAttempts = 100
 
-    private enum Placement { case created, updated, unchanged }
+    private enum Placement { case created, unchanged }
 
     /// The window start: the last sync minus the overlap, but never before `floor`.
     static func effectiveSince(_ since: Date?, floor: Date?, overlap: TimeInterval) -> Date? {
@@ -473,15 +455,11 @@ enum ConnectorEngine {
 
         func itemID(_ id: String?, _ note: ConnectorNote) -> Bool { id.map { ([note.sourceId] + note.aliases).contains($0) } ?? false }
 
-        func merge(_ path: String, _ note: ConnectorNote) throws -> Placement {
-            try change(input.root.appendingPathComponent(path)) { $0.flatMap(note.merge) } ? .updated : .unchanged
-        }
-
         func place(_ note: ConnectorNote) throws -> Placement {
             if let known = knownItemPath(note), let existing = read(input.root, known),
                itemID(ConnectorMarkdown.frontmatterID(existing, key: def.idKey), note) {
                 ids.placed[note.sourceId] = known
-                return try merge(known, note)
+                return .unchanged
             }
             for ordinal in 1...maxPathAttempts {
                 let path = candidatePath(def, folder, pattern, note, ordinal)
@@ -489,16 +467,11 @@ enum ConnectorEngine {
                     ids.placed[note.sourceId] = path
                     return .created
                 }
-                // Occupied: ours from another device, or the same item written by
-                // the source's Obsidian plugin (merge into either), or an
-                // unrelated file (never touched; try the next name).
-                if let existing = read(input.root, path) {
-                    let id = ConnectorMarkdown.frontmatterID(existing, key: def.idKey)
-                    let owned = id != nil ? itemID(id, note) : (note.adopts?(existing) ?? false)
-                    if owned {
-                        ids.placed[note.sourceId] = path
-                        return try merge(path, note)
-                    }
+                // Occupied: the same item from another device (left as it is), or
+                // an unrelated file (never touched; try the next name).
+                if let existing = read(input.root, path), itemID(ConnectorMarkdown.frontmatterID(existing, key: def.idKey), note) {
+                    ids.placed[note.sourceId] = path
+                    return .unchanged
                 }
             }
             throw ConnectorError(kind: .io, message: "no free filename for “\(fallbackStem(def, note))” in \(folder.isEmpty ? "the vault" : folder)")
@@ -517,7 +490,6 @@ enum ConnectorEngine {
                 if dailyHeading != nil, let path = ids.placed[note.sourceId] {
                     dailyEntries.append(DailyLinkEntry(path: path, title: note.title, date: note.day?.date ?? today, time: note.day?.time))
                 }
-            case .updated: result.updated += 1
             case .unchanged: break
             }
         }

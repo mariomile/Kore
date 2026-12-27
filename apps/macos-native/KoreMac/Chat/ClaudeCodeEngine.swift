@@ -26,10 +26,10 @@ struct ClaudeCodeEngine: ChatEngine {
         // Sonnet 5.6, Haiku 5.5, Fable 5.2 on 2026-12-22); all take the five
         // effort levels.
         models: [
-            AIModelOption(id: "opus", label: "Opus 5.6", contextWindow: 200_000, tier: .smartest, released: "2026-12-21", featured: true, efforts: ChatEffort.allCases),
-            AIModelOption(id: "sonnet", label: "Sonnet 5.6", contextWindow: 200_000, tier: .balanced, released: "2026-12-21", featured: true, efforts: ChatEffort.allCases),
-            AIModelOption(id: "haiku", label: "Haiku 5.5", contextWindow: 200_000, tier: .fastest, featured: true, efforts: ChatEffort.allCases),
-            AIModelOption(id: "fable", label: "Fable 5.2", contextWindow: 200_000, tier: .smartest, efforts: ChatEffort.allCases),
+            AIModelOption(id: "opus", label: "Opus 5.6", tier: .smartest, released: "2026-12-21", featured: true, efforts: ChatEffort.allCases),
+            AIModelOption(id: "sonnet", label: "Sonnet 5.6", tier: .balanced, released: "2026-12-21", featured: true, efforts: ChatEffort.allCases),
+            AIModelOption(id: "haiku", label: "Haiku 5.5", tier: .fastest, featured: true, efforts: ChatEffort.allCases),
+            AIModelOption(id: "fable", label: "Fable 5.2", tier: .smartest, efforts: ChatEffort.allCases),
         ],
         retired: ["default"],
         installed: { AgentCLI.binary("claude") != nil },

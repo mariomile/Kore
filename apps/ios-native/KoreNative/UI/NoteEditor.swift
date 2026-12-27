@@ -220,7 +220,6 @@ struct NoteEditorScreen: View {
         chrome.vault = store.vault
         chrome.store = store
         chrome.fileTypes = store.types
-        chrome.addTag = { addingTag = true }
         let current = note
         chrome.moveTo = { folder in
             let store = self.store
@@ -508,7 +507,7 @@ struct NoteEditor: UIViewRepresentable {
             MainActor.assumeIsolated { FocusMode.light(view, active: FocusMode.shared.active) }
         }
         c.blockDrag = BlockDrag(view: view) { [weak c] in c?.didMoveBlock() }
-        let tags = TagActionsMenu(view: view)
+        let tags = TagActionsMenu(on: view)
         tags.open = { [weak c] tag in c?.openTagFromMenu(tag) }
         tags.convert = { [weak c] tag in c?.convertTaggedLineFromMenu(tag) }
         c.tagMenu = tags

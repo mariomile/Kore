@@ -116,7 +116,6 @@ indirect enum BaseValue: Equatable, Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    var isList: Bool { if case .list = self { true } else { false } }
     var isDuration: Bool { if case .duration = self { true } else { false } }
     var isNumber: Bool { if case .number = self { true } else { false } }
     /// Null or the empty string: the values that sort last and equal each other.

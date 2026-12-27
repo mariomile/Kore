@@ -13,7 +13,7 @@ struct PropertyValue: View {
         case "checkbox":
             PropertyValueBox(name: line.name, keyboard: keyboard) { if $0 == .open { toggle() } } content: {
                 // An empty circle is only its line: without a shape a click in its middle finds nothing.
-                Button(action: toggle) { PropertyDisplay(value: .bool(checked), field: nil, key: line.key).propertyTextFace().contentShape(Rectangle()) }
+                Button(action: toggle) { PropertyDisplay(value: .bool(checked)).propertyTextFace().contentShape(Rectangle()) }
                     .buttonStyle(.korePlain)
                     .accessibilityLabel(line.name)
                     .accessibilityValue(checked ? "On" : "Off")
@@ -50,7 +50,7 @@ struct PropertyValue: View {
             RelationField(line: line, keyboard: keyboard, set: set)
         case _ where PropertyLine.readOnly.contains(line.type):
             Group {
-                if let value = line.value, !line.isBlank { PropertyDisplay(value: value, field: nil, key: line.key) } else { PropertyEmpty() }
+                if let value = line.value, !line.isBlank { PropertyDisplay(value: value) } else { PropertyEmpty() }
             }
             .propertyTextFace()
         default:

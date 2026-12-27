@@ -102,7 +102,7 @@ struct GraphPage: View {
             guard !Task.isCancelled else { return nil }
             // The list holds notes only; the days come from the index.
             let notes = withDays ? listed + (vault.index?.rows("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' ORDER BY n.mtime DESC", [], { NoteSummary($0) }) ?? []) : listed
-            var built = GraphMap.build(notes: notes, tags: tags, vault: vault, layout: false)
+            var built = GraphMap.build(notes: notes, tags: tags, vault: vault)
             guard !Task.isCancelled else { return nil }
             for i in built.nodes.indices { built.nodes[i].isDaily = layout.date(of: built.nodes[i].path) != nil }
             let radii = built.incoming.map(GraphReadability.radius)
@@ -572,7 +572,7 @@ struct GraphMap: Sendable {
         return index
     }
 
-    static func build(notes: [NoteSummary], tags: [String: [String]], vault: Vault, layout laysOut: Bool = true) -> GraphMap {
+    static func build(notes: [NoteSummary], tags: [String: [String]], vault: Vault) -> GraphMap {
         let index = resolver(notes)
         var nodes: [Node] = []
         var seen = Set<Int64>()
@@ -602,7 +602,6 @@ struct GraphMap: Sendable {
         for (a, b) in edges where directed.contains(Int64(a) << 32 | Int64(b)) && directed.contains(Int64(b) << 32 | Int64(a)) {
             weights[Int64(a) << 32 | Int64(b)] = 2
         }
-        if laysOut { layout(&nodes, edges) }
         return GraphMap(nodes: nodes, edges: edges, links: directed.count, incoming: incoming, weights: weights)
     }
 

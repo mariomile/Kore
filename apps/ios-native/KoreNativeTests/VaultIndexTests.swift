@@ -649,30 +649,6 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(VaultTools(vault: vault, allowPrivate: true).search(query, limit: 5).activity.paths, ["Ada.md"])
         XCTAssertEqual(VaultTools(vault: vault, allowPrivate: false).search(query, limit: 5).activity.paths, [])
     }
-
-    /// The first build and one note's update on a big vault (`KORE_PERF_VAULT`).
-    func testTimings() throws {
-        guard let path = ProcessInfo.processInfo.environment["KORE_PERF_VAULT"] else { throw XCTSkip("set KORE_PERF_VAULT to time the index") }
-        let vault = Vault(root: URL(fileURLWithPath: path))
-        VaultIndex.forget(vault.root)
-        func ms(_ body: () throws -> Void) rethrows -> Double {
-            let start = ContinuousClock.now
-            try body()
-            return Double((ContinuousClock.now - start) / .microseconds(1)) / 1000
-        }
-        var notes: [NoteSummary] = []
-        let build = ms { notes = vault.listNotes() }
-        let again = ms { _ = vault.listNotes() }
-        let note = try XCTUnwrap(notes.first { $0.path.hasPrefix("Projects/") }).path
-        let text = try vault.read(note)
-        defer { try? text.write(to: vault.url(for: note), atomically: true, encoding: .utf8) }
-        let updates = try (0..<20).map { i in
-            try (text + "\nEdit \(i).\n").write(to: vault.url(for: note), atomically: true, encoding: .utf8)
-            return ms { Vault.wrote(vault.url(for: note)); _ = vault.index?.rows("SELECT 1", [], { _ in }) }
-        }.sorted()
-        let searches = ["a", "an", "project", "weekly review", "#work"].map { query in "\(query) \(Int(ms { _ = vault.search(query, limit: 100) }))" }
-        print("[index-perf] notes \(notes.count), first build \(Int(build)) ms, listing again \(Int(again)) ms, one note \(updates[10]) ms, search (ms): \(searches.joined(separator: ", "))")
-    }
 }
 
 /// The same numbers on every run, so a failure can be run again.

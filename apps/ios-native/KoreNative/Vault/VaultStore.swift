@@ -744,6 +744,7 @@ final class VaultStore {
             saveOpens(Dictionary(opens.map { key, at in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, at) }, uniquingKeysWith: max))
         }
         if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
+        SubfolderPages.moved(folder, to: destination)
         revision += 1
         onLocalChange?(nil)
         let gone = prefix
@@ -771,6 +772,7 @@ final class VaultStore {
         forget { $0.hasPrefix(prefix) }
         notes.removeAll { $0.path.hasPrefix(prefix) }
         conflicts.removeAll { $0.path.hasPrefix(prefix) }
+        SubfolderPages.moved(folder, to: nil)
         revision += 1
         onLocalChange?(nil)
         Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
@@ -909,6 +911,12 @@ final class VaultStore {
             for (note, _) in rows { await NoteSearchIndex.update(note) }
         }
         TodayWidgetSync.refresh(vault)
+    }
+
+    /// `koreNoteChangedOnDisk` arrived: the note's row follows, unless the list
+    /// already holds the change (sync puts its batch there itself).
+    func heardChangeOnDisk(_ note: Notification) {
+        if let path = note.object as? String, note.userInfo?["listed"] == nil { noteChangedOnDisk(path) }
     }
 
     /// A note written outside the editors (a Shortcut): treat it as a save.

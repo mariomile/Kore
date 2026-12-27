@@ -46,10 +46,10 @@ import XCTest
     func testShowGrowsTheRowIntoItsFrame() throws {
         let (styler, storage) = styled(note)
         let card = try XCTUnwrap(block(storage, at: "```embed\n<div>"))
-        styler.embedMeasured(card, height: HTMLCardFit.standard, in: storage)
+        styler.embedMeasured(card, height: MacEmbedBlock.htmlFrameHeight, in: storage)
         XCTAssertTrue(block(storage, at: "```embed\n<div>") === card, "the card on screen stays")
         let style = storage.attribute(.paragraphStyle, at: at(storage, "```embed\n<div>"), effectiveRange: nil) as? NSParagraphStyle
-        XCTAssertEqual(style?.minimumLineHeight, HTMLCardFit.standard)
+        XCTAssertEqual(style?.minimumLineHeight, MacEmbedBlock.htmlFrameHeight)
     }
 
     func testAPrivateNoteLocksBothKinds() throws {
@@ -108,7 +108,7 @@ import XCTest
         let last = (storage.string as NSString).range(of: "```embed", options: .backwards).location
         let second = try XCTUnwrap(storage.attribute(.macEmbed, at: last, effectiveRange: nil) as? MacEmbedBlock)
         XCTAssertFalse(first === second, "each fence keeps its own card")
-        styler.embedMeasured(second, height: HTMLCardFit.standard, in: storage)
+        styler.embedMeasured(second, height: MacEmbedBlock.htmlFrameHeight, in: storage)
         XCTAssertEqual(first.height, MacEmbedBlock.noticeHeight, "Show on one leaves the other a row")
     }
 

@@ -86,7 +86,7 @@ enum BlockOps {
         // The last line of the note may have no newline.
         // (Asked of UTF-16: to a String, `\r\n` does not end in `\n`.)
         if b.utf16.last != 10 { b += "\n"; a = a.utf16.last == 10 ? String(a.dropLast()) : a }
-        let between = gap.length == 0 && BlockGaps.runsOn(a, under: b) ? "\n" : text.substring(with: gap)
+        let between = text.substring(with: gap)
         let newStart = up ? first.location : whole.location + (b as NSString).length + (between as NSString).length
         return Move(range: whole, replacement: b + between + a, caret: newStart + max(0, caret - mine.location), firstNumber: number)
     }
@@ -104,9 +104,8 @@ enum BlockOps {
     /// starting at `target` (a block drag); nil when they stay where they are.
     /// No empty line stays where they were (`removals`), and a block that
     /// stood apart from its neighbours stands apart where it lands, except
-    /// right under a heading, and beside an item when it is one. So do words
-    /// that what is above would take in (`BlockGaps.runsOn`). `piece` may
-    /// rewrite a block's Markdown for its place, between the lines `next` and `previous`.
+    /// right under a heading, and beside an item when it is one. `piece` may rewrite a block's Markdown
+    /// for its place, between the lines `next` and `previous`.
     static func relocate(_ blocks: [NSRange], to target: Int, in text: NSString,
                          piece: (_ block: String, _ next: String?, _ previous: String?) -> String = { block, _, _ in block }) -> Relocation? {
         // Work with every line ending in a newline; a note without a final
@@ -119,7 +118,7 @@ enum BlockOps {
             let isLast = open && NSMaxRange(block) == text.length
             blocks.append(NSRange(location: block.location, length: block.length + (isLast ? 1 : 0)))
         }
-        let target = listEnd(before: open && target == text.length ? whole.length : target, for: blocks, in: whole)
+        let target = open && target == text.length ? whole.length : target
         guard let first = blocks.first, !blocks.contains(where: { target > $0.location && target < NSMaxRange($0) }) else { return nil }
 
         let gone = removals(of: blocks, in: whole)
@@ -134,17 +133,12 @@ enum BlockOps {
             let isClear = { (location: Int) in location >= whole.length || BlockGaps.blankLine(at: location, in: whole) != nil }
             return isClear(NSMaxRange(block)) && (block.location <= body || isClear(block.location - 1) || isUnderHeading(block.location, in: whole))
         }
-        // Set down where they are, they stand as they stood.
-        let isTogether = zip(blocks, blocks.dropFirst()).allSatisfy { NSMaxRange($0) == $1.location }
-        let isMoved = !isTogether || target < first.location || target > NSMaxRange(blocks[blocks.count - 1])
-        let over = kept.substring(to: at)
-        var landed = "", above = previous
         // The blank line between two blocks that end up side by side.
         let gap = { (above: String?, below: String?) -> String in
-            guard let above, let below, !BlockModel.isBlank(above), !BlockModel.isBlank(below), !BlockModel.isHeading(above) else { return "" }
-            if isApart, !(BlockModel.isItem(above) && BlockModel.isItem(below)) { return "\n" }
-            return isMoved && BlockGaps.runsOn(below, under: over + landed) ? "\n" : ""
+            guard isApart, let above, let below, !BlockModel.isBlank(above), !BlockModel.isBlank(below), !BlockModel.isHeading(above) else { return "" }
+            return BlockModel.isItem(above) && BlockModel.isItem(below) ? "" : "\n"
         }
+        var landed = "", above = previous
         var starts: [Int] = []
         for block in blocks {
             let moved = piece(whole.substring(with: block), next, previous)
@@ -164,15 +158,6 @@ enum BlockOps {
         let replacement = result.substring(with: NSRange(location: low, length: result.length - (text.length - high) - low))
         guard replacement != text.substring(with: range) else { return nil }
         return Relocation(edit: (range, replacement), starts: starts)
-    }
-
-    /// Where items set down at `target` go: those that land between a list and
-    /// the words under it end the list, over the break that keeps the two apart.
-    private static func listEnd(before target: Int, for blocks: [NSRange], in text: NSString) -> Int {
-        let isItem = { (location: Int) in BlockModel.isItem(text.substring(with: text.lineRange(for: NSRange(location: location, length: 0)))) }
-        guard target < text.length, !isItem(target), blocks.allSatisfy({ isItem($0.location) }),
-              let gap = BlockGaps.blankLine(at: target - 1, in: text), gap.location > 0, isItem(gap.location - 1) else { return target }
-        return gap.location
     }
 
     /// Whether the line over `location` is a heading: what follows one

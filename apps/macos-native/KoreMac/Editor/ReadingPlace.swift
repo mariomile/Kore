@@ -129,16 +129,6 @@ extension MacNoteTextView {
         }
     }
 
-    /// Runs `change`, a new height for the card at `frame`: when the card is
-    /// above the window's top, the line being read stays where it is. A card
-    /// in sight is what is being used: its own top stays.
-    func keepingPlace(under frame: NSRect, _ change: () -> Void) {
-        let isAbove = enclosingScrollView.map { frame.maxY <= $0.contentView.bounds.minY } ?? false
-        heldPlace = isAbove ? heldPlace ?? readingPlace : nil
-        change()
-        keepPlace()
-    }
-
     /// Where `place`'s line starts in the text now, once `zoom` was written in:
     /// a line after the block moved with it, one inside may be gone, and the
     /// block's first stands for it.

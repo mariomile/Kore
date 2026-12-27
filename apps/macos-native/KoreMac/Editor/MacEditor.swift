@@ -137,8 +137,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                     return NSHostingView(rootView: card.environment(store).environment(current))
                 case .diagram, .math:
                     return MacWebCard(block: block, edit: actions.edit, onHeight: grow)
-                case .html, .page:
-                    return MacFrameCard(block: block, edit: actions.edit, onHeight: grow)
+                case .html:
+                    return MacHTMLEmbedCard(block: block, edit: actions.edit, onShow: grow)
                 case .locked:
                     return NSHostingView(rootView: MacEmbedNotice.locked(edit: actions.edit))
                 case .media(let file, let kind, let name):
@@ -365,8 +365,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var find: NoteFind? { MainActor.assumeIsolated { MacSession.current?.noteFind.flatMap { $0.session === self ? $0 : nil } } }
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
-    /// The end ⇧↑↓ reach out from while blocks are selected (BlockReach).
-    var blockAnchor: BlockReach.Anchor?
+    /// The block ⇧↑↓ reach out from while blocks are selected (BlockReach).
+    var blockAnchor: NSRange?
     var header: NSView?
     var footer: NSView?
     /// The text column's width, which the header, the title's properties and

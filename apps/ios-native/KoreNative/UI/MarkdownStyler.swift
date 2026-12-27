@@ -735,24 +735,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return parts
     }
 
-    /// The line that wears an agent's mark for `line`: its own, and the first
-    /// of the callout, the table or the fence it is in, which reads as one piece
-    /// (`corner`). A card has only its first. Nil for a line the page does not show.
-    func markedLine(for line: NSRange, in text: NSString, unseen: [NSRange]) -> (line: NSRange, corner: NSRange?)? {
+    /// The line that wears an agent's mark for `line`: its own, or the first of
+    /// the card, the callout, the table or the fence it is in, which reads as
+    /// one piece (`boxed`). Nil for a line the page does not show.
+    func markedLine(for line: NSRange, in text: NSString, unseen: [NSRange]) -> (line: NSRange, boxed: Bool)? {
         guard !unseen.holds(line.location), !NoteMarks.isCommentLine(text.substring(with: line).trimmingCharacters(in: .newlines)) else { return nil }
-        guard let piece = self.piece(at: line, in: text) else { return (line, nil) }
-        let corner = text.lineRange(for: NSRange(location: piece.range.location, length: 0))
-        return (piece.isCard ? corner : line, corner)
-    }
-
-    /// The card, the callout, the table or the fence `line` is in.
-    func piece(at line: NSRange, in text: NSString) -> (range: NSRange, isCard: Bool)? {
         // A page zoomed into shows its lines, not its card.
         let widget = blocks.widgets.map(\.range).first { widget in
             NSLocationInRange(line.location, widget) && !(zoom.map { NSLocationInRange($0.location, widget) } ?? false)
         }
-        if let widget { return (widget, true) }
-        return BlockModel.whole(at: line, in: text, fences: fences(in: text)).map { ($0, false) }
+        guard let box = widget ?? BlockModel.whole(at: line, in: text, fences: fences(in: text)) else { return (line, false) }
+        return (text.lineRange(for: NSRange(location: box.location, length: 0)), true)
     }
 
     /// Words still being composed keep their marks: `finishComposing` styles
@@ -1021,8 +1014,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         guard card.first else { return }
         // The byline: the name in ink, the handle, day and pill quiet.
         let local = NSRange(location: 0, length: content.length)
-        let labels = EditorSyntax.link.matches(in: lineText, range: local).map { $0.range(at: 1) }
-            + EditorSyntax.wiki.matches(in: lineText, range: local).map { m in
+        let labels = Self.link.matches(in: lineText, range: local).map { $0.range(at: 1) }
+            + Self.wiki.matches(in: lineText, range: local).map { m in
                 m.range(at: 2).location == NSNotFound ? m.range(at: 1) : NSRange(location: m.range(at: 2).location + 1, length: m.range(at: 2).length - 1)
             }
         for label in labels {
@@ -1231,7 +1224,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // A comment is out of sight, a footnote its small number; not in code.
         if shown.contains("%%") || shown.contains("[^") {
             for r in comments(shown).reversed() { shown = (shown as NSString).replacingCharacters(in: r, with: "") }
-            let inCode = EditorSyntax.code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range)
+            let inCode = code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range)
             for m in NoteMarks.footnote.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).reversed()
             where !inCode.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
                 numbers += ((shown as NSString).substring(with: m.range(at: 1)) as NSString)
@@ -1674,6 +1667,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Inline
 
+    private static let code = try! NSRegularExpression(pattern: #"`[^`\n]+`"#)
+    private static let strike = try! NSRegularExpression(pattern: #"~~[^~\n]+~~"#)
+    private static let highlight = try! NSRegularExpression(pattern: #"==[^=\n]+=="#)
+    private static let wiki = try! NSRegularExpression(pattern: #"\[\[([^\]|\n]+)(\|[^\]\n]+)?\]\]"#)
+    // The address may hold balanced parentheses (`…/Kore_(film)`).
+    private static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#)
     private static let tag = try! NSRegularExpression(pattern: #"(?<![\w#/])#[\p{L}\p{N}_/-]+"#)
 
     /// A link in body text reads medium (`linkWeight`), a named web link as a
@@ -1688,7 +1687,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
         // Each pattern runs only on a line that holds its mark: a styling
         // pass over a long note is mostly plain lines.
-        let codes = lineText.contains("`") ? EditorSyntax.code.matches(in: lineText, range: local) : []
+        let codes = lineText.contains("`") ? Self.code.matches(in: lineText, range: local) : []
         for m in codes {
             s.addAttributes([.font: Tokens.mono(Tokens.bodySize - 2), .backgroundColor: Tokens.surfaceActive], range: at(m.range))
             ends(m.range, 1).forEach { marker(s, at($0), active: active) }
@@ -1696,8 +1695,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Nothing inside a hidden comment draws or answers a tap.
         let comments = Self.comments(lineText)
         let shown = { (m: NSTextCheckingResult) in active || !comments.contains { NSIntersectionRange($0, m.range).length > 0 } }
-        let wikis = lineText.contains("[[") ? EditorSyntax.wiki.matches(in: lineText, range: local).filter(shown) : []
-        let links = lineText.contains("](") ? EditorSyntax.link.matches(in: lineText, range: local).filter(shown) : []
+        let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local).filter(shown) : []
+        let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local).filter(shown) : []
         let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local).filter(shown) : []
         let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local).filter(shown) : []
         if lineText.contains("*") || lineText.contains("_") {
@@ -1726,13 +1725,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 ends(m.range, 1).forEach { marker(s, at($0), active: active) }
             }
         }
-        for m in lineText.contains("~~") ? EditorSyntax.strike.matches(in: lineText, range: local) : [] {
+        for m in lineText.contains("~~") ? Self.strike.matches(in: lineText, range: local) : [] {
             s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
         }
         // `==words==`: a highlighter pen in the accent's tone (Meowdown's highlight mark).
         if lineText.contains("==") {
-            for m in EditorSyntax.highlight.matches(in: lineText, range: local) {
+            for m in Self.highlight.matches(in: lineText, range: local) {
                 s.addAttribute(.backgroundColor, value: Tokens.accentSoft, range: at(m.range))
                 ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             }
@@ -2076,12 +2075,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         case .embed(.html(let html)):
             let key = "h:\(html.hashValue)" + twin
             if first {
-                let row = EmbedBlock(.placeholder(icon: "Layers", title: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", tap: .show(key)), width: contentWidth)
-                // Shown, the row stays until its page is measured.
-                let height = embeds.height(key)
                 block = embeds.isShown(key)
-                    ? EmbedBlock(.web(WebSpec(key: key, source: .html(html), height: height ?? row.size.height)), width: contentWidth, waiting: height == nil ? row : nil)
-                    : row
+                    ? EmbedBlock(.web(WebSpec(key: key, source: .html(html), height: 384)), width: contentWidth)
+                    : EmbedBlock(.placeholder(icon: "Layers", title: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", tap: .show(key)), width: contentWidth)
             }
         }
         if caretInside {
@@ -2130,10 +2126,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         } else if let frame = EmbedSyntax.iframe(lineText) {
             let key = "i:\(frame.url)"
+            let host = URL(string: frame.url)?.host?.replacingOccurrences(of: "www.", with: "") ?? frame.url
             if embeds.isShown(key) {
-                block = EmbedBlock(.web(WebSpec(key: key, source: .page(frame), height: frame.height(in: contentWidth))), width: contentWidth)
+                block = EmbedBlock(.web(WebSpec(key: key, source: .page(frame.url), height: frame.height ?? (contentWidth * 9 / 16).rounded())), width: contentWidth)
             } else {
-                block = EmbedBlock(.placeholder(icon: "Globe", title: frame.name, caption: "Embedded page. Nothing loads until you open it.", tap: .show(key)), width: contentWidth)
+                block = EmbedBlock(.placeholder(icon: "Globe", title: frame.title ?? host, caption: "Embedded page. Nothing loads until you open it.", tap: .show(key)), width: contentWidth)
             }
         } else {
             return false

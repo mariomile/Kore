@@ -198,11 +198,7 @@ extension MacNoteTextView {
         if !deleteShown(forward: true, { moveWordForwardAndModifySelection(sender) }) { super.deleteWordForward(sender) }
     }
 
-    /// At the start of a line, where the system's own may do nothing, it is a
-    /// plain Backspace in every note.
     override func deleteToBeginningOfLine(_ sender: Any?) {
-        let caret = selectedRange()
-        if caret.length == 0, BlockModel.line(at: caret.location, in: string as NSString).location == caret.location { return deleteBackward(sender) }
         if !deleteShown(forward: false, { moveToBeginningOfLineAndModifySelection(sender) }) { super.deleteToBeginningOfLine(sender) }
     }
 

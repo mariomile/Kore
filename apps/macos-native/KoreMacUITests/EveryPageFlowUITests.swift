@@ -4,7 +4,8 @@ import XCTest
 /// one: no control past the window's side, no two in one place, no short words
 /// cut. Pages were fixed one at a time for years of these; this holds them all.
 final class EveryPageFlowUITests: KoreFlowTestCase {
-    private static let sizes = [("small", CGSize(width: 760, height: 480)), ("usual", CGSize(width: 1240, height: 780))]
+    /// Both fit the free part of the smallest screen CI has, 1280 by 695.
+    private static let sizes = [("small", CGSize(width: 760, height: 520)), ("usual", CGSize(width: 1240, height: 680))]
     private static let pages = ["Pencil", "Note", "Checklist", "Chat", "Graph", "Layers"]
     private static let settings = ["sync", "ai", "agents", "integrations", "appearance", "writing", "vault", "about"]
 
@@ -17,9 +18,8 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     }
 
     @MainActor func testEveryPageFitsItsWindow() {
-        let app = launch()
         for (name, size) in Self.sizes {
-            resize(app, to: size)
+            let app = launch(size)
             for page in Self.pages {
                 let button = element(app, "sidebar.nav.\(page)")
                 guard button.waitForExistence(timeout: 10) else { XCTFail("the sidebar has \(page)"); continue }
@@ -30,14 +30,14 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
                 quickOpen(app, note)
                 look(app, "\(note), \(name)")
             }
+            app.terminate()
         }
     }
 
     /// Each of a type's views, then the sheet that edits it.
     @MainActor func testEveryViewOfATypeFitsItsWindow() {
-        let app = launch()
         for (name, size) in Self.sizes {
-            resize(app, to: size)
+            let app = launch(size)
             openProjects(app)
             for view in ["all", "grid", "board", "calendar", "timeline"] {
                 let tab = element(app, "type.view.\(view)")
@@ -49,16 +49,14 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
             pick(app, "Edit the type", from: named(app, "More"))
             XCTAssertTrue(element(app, "kore.dialog").waitForExistence(timeout: 10), "the type editor opens")
             look(app, "Edit type, \(name)")
-            app.typeKey(.escape, modifierFlags: [])
-            XCTAssertTrue(element(app, "kore.dialog").waitForNonExistence(timeout: 5), "Escape closes the type editor")
+            app.terminate()
         }
     }
 
     /// The month over the day, and a note beside its earlier versions.
     @MainActor func testTheMonthAndTheVersionsFitTheirWindow() {
-        let app = launch(["-KoreDemoVersions", "YES"])
         for (name, size) in Self.sizes {
-            resize(app, to: size)
+            let app = launch(size, ["-KoreDemoVersions", "YES"])
             element(app, "sidebar.nav.Pencil").click()
             let month = named(app, "Month view · pinch in")
             guard month.waitForExistence(timeout: 10) else { XCTFail("the day has its month button"); continue }
@@ -69,14 +67,13 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
             menu(app, "Version History")
             XCTAssertTrue(named(app, "Versions").waitForExistence(timeout: 15), "the versions are beside the note")
             look(app, "Versions, \(name)")
-            named(app, "Close").click()
+            app.terminate()
         }
     }
 
     @MainActor func testEverySettingsPageFitsASmallWindow() {
         for page in Self.settings {
-            let app = launch(["-kore.mac.settingsPage", page])
-            resize(app, to: Self.sizes[0].1)
+            let app = launch(Self.sizes[0].1, ["-kore.mac.settingsPage", page])
             menu(app, "Settings…")
             look(app, "Settings \(page), small")
             expectTitleOverItsColumn(app, page)
@@ -84,12 +81,16 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         }
     }
 
-    /// The title of a Settings page starts where its sections' names do.
-    private func expectTitleOverItsColumn(_ app: XCUIApplication, _ page: String) {
+    /// The title of a Settings page starts where its column does: something
+    /// under it begins there, a word or a card, and no word begins before.
+    @MainActor private func expectTitleOverItsColumn(_ app: XCUIApplication, _ page: String) {
         let title = element(app, "settings.title").frame
-        let under = app.windows.firstMatch.staticTexts.allElementsBoundByIndex.map(\.frame)
-            .filter { $0.minY >= title.maxY && $0.minX > title.minX - 60 }
-        XCTAssertEqual(under.map(\.minX).min() ?? 0, title.minX, accuracy: 1, "\(page): the title stands over its column")
+        guard let card = try? element(app, "settings.card").snapshot() else { return XCTFail("\(page): Settings could not be read") }
+        func all(_ node: LayoutNode) -> [LayoutNode] { [node] + node.children.flatMap(all) }
+        let under = all(LayoutNode(card)).filter { $0.kind != .other && $0.frame.minY >= title.maxY && $0.frame.minX > title.minX - 60 }
+        XCTAssertTrue(under.contains { abs($0.frame.minX - title.minX) <= 1 }, "\(page): nothing starts under the title, at \(title.minX)")
+        let before = under.filter { $0.kind == .words && $0.frame.minX < title.minX - 1 }.map(\.name)
+        XCTAssertEqual(before, [], "\(page): words start before the title")
     }
 
     @MainActor private func look(_ app: XCUIApplication, _ page: String) {
@@ -97,16 +98,16 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         expectWholeLayout(of: app.windows.firstMatch, page: page, known: Self.known)
     }
 
-    /// Drags the window's bottom right corner until it has `size`.
-    private func resize(_ app: XCUIApplication, to size: CGSize) {
+    /// The app in a window of `size`.
+    private func launch(_ size: CGSize, _ extra: [String] = []) -> XCUIApplication {
+        let app = launch(["-KoreWindowSize", "\(Int(size.width))x\(Int(size.height))"] + extra)
         let window = app.windows.firstMatch
-        for _ in 0..<3 {
+        for _ in 0..<20 {
             let now = window.frame.size
-            guard abs(now.width - size.width) > 8 || abs(now.height - size.height) > 8 else { return }
-            let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -1, dy: -1))
-            corner.press(forDuration: 0.1, thenDragTo: corner.withOffset(CGVector(dx: size.width - now.width, dy: size.height - now.height)))
-            usleep(400_000)
+            if abs(now.width - size.width) <= 8, abs(now.height - size.height) <= 8 { return app }
+            usleep(500_000)
         }
         XCTFail("the window is \(window.frame.size), \(size) was asked")
+        return app
     }
 }

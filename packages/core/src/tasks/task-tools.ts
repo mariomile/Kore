@@ -252,17 +252,21 @@ export const TASK_TOOLS: readonly TaskTool[] = [
       )
       const note =
         args.note === undefined ? await vault.tasksNote() : await vault.findNote(args.note)
-      const created = await vault.edit(note.path, (source) => {
+      return await vault.edit(note.path, (source) => {
         const next = pasteTaskBlock(source, { lines }, tasksHeading(source))
-        const result = readSharedTasks(next).find((task) => task.id === id)
-        if (result === undefined) {
+        const created = readSharedTasks(next).find((task) => task.id === id)
+        if (created === undefined) {
           throw new TaskToolError(
             `${note.path} ends inside a code block, so the task would read as code. Name another note.`,
           )
         }
-        return { source: next, before: '', after: lines.join('\n'), result }
+        return {
+          source: next,
+          before: '',
+          after: lines.join('\n'),
+          result: describeTask({ note, task: created }),
+        }
       })
-      return describeTask({ note, task: created })
     },
   }),
   defineTool({
@@ -273,17 +277,21 @@ export const TASK_TOOLS: readonly TaskTool[] = [
     writes: true,
     run: async (vault, args, caller) => {
       const { slug } = callerIdentity(args, caller)
-      let alreadyYours = false
-      const claimed = await changeTask(vault, args.task, caller, (task) => {
-        refuseClosed(task)
-        refuseOthers(task, slug)
-        if (task.state === 'to_approve') {
-          throw new TaskToolError(`"${task.text}" is done and waits for the user’s ok.`)
-        }
-        alreadyYours = task.state === 'doing' && holds(task, slug)
-        return { state: 'doing', assignee: slug }
-      })
-      return alreadyYours ? { ...claimed, already_yours: true } : claimed
+      return await changeTask(
+        vault,
+        args.task,
+        caller,
+        (task) => {
+          refuseClosed(task)
+          refuseOthers(task, slug)
+          if (task.state === 'to_approve') {
+            throw new TaskToolError(`"${task.text}" is done and waits for the user’s ok.`)
+          }
+          return { state: 'doing', assignee: slug }
+        },
+        (before) =>
+          before.state === 'doing' && holds(before, slug) ? { already_yours: true } : {},
+      )
     },
   }),
   defineTool({

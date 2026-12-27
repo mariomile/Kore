@@ -128,6 +128,20 @@ export const SCHEMA: readonly string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS note_versions_path ON note_versions(path, replaced_at)`,
   `CREATE INDEX IF NOT EXISTS note_versions_age ON note_versions(replaced_at)`,
+  // What each agent's write did, for a client whose answer got lost (see `receipts.ts`).
+  `CREATE TABLE IF NOT EXISTS operations (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    key TEXT,
+    tool TEXT NOT NULL,
+    request TEXT NOT NULL,
+    path TEXT NOT NULL,
+    previous_revision INTEGER NOT NULL,
+    revision INTEGER NOT NULL,
+    result TEXT NOT NULL,
+    at TEXT NOT NULL
+  ) WITHOUT ROWID`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS operations_key ON operations(owner, key) WHERE key IS NOT NULL`,
   // The devices that sync this vault (see `devices.ts`); keys are stored hashed.
   `CREATE TABLE IF NOT EXISTS devices (
     id TEXT PRIMARY KEY,

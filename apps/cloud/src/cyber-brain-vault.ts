@@ -11,7 +11,10 @@ import {
 import { parseFrontmatter, splitFrontmatter } from '@kore/core/markdown/frontmatter'
 import type { Caller } from './caller'
 import type { LogEntry } from './log-entries'
+import { commitCall } from './operations'
+import { guardSource } from './note-guard'
 import type { NoteStore, WritePrecondition, WriteRequest } from './store'
+import { ToolError } from './tool-error'
 
 export const WRITE_ATTEMPTS = 3
 
@@ -91,9 +94,6 @@ export interface CyberBrainRememberArgs {
   readonly since?: string
 }
 
-export type Refuse = (message: string) => never
-export type GuardSource = (source: string) => void
-
 /** A memory write's time stamps, taken once so every line of one call agrees. */
 export interface Clock {
   readonly iso: string
@@ -110,11 +110,7 @@ export function clock(): Clock {
 export type MemoryGuard = (payload: string) => void
 
 /** A guard over the vault's exclusions, read once for every item of one call. */
-export async function memoryGuard(
-  store: NoteStore,
-  system: string,
-  refuse: Refuse,
-): Promise<MemoryGuard> {
+export async function memoryGuard(store: NoteStore, system: string): Promise<MemoryGuard> {
   const exclusionsNote = await store.get(`${system}/memory/exclusions.md`)
   const exclusions =
     exclusionsNote === null
@@ -123,19 +119,28 @@ export async function memoryGuard(
   return (payload) => {
     const secret = findCyberBrainSecret(payload)
     if (secret !== null) {
-      refuse(`Refused: looks like a secret (${secret}). Secrets are never stored in memory.`)
+      throw new ToolError(
+        `Refused: looks like a secret (${secret}). Secrets are never stored in memory.`,
+        'PERMISSION',
+      )
     }
     const matched = matchMemoryExclusion(payload, exclusions)
     if (matched !== null) {
-      refuse(`Refused: matches exclusion "${matched.topic}" in ${system}/memory/exclusions.md.`)
+      throw new ToolError(
+        `Refused: matches exclusion "${matched.topic}" in ${system}/memory/exclusions.md.`,
+        'PERMISSION',
+      )
     }
   }
 }
 
-export async function requirePaths(store: NoteStore, refuse: Refuse): Promise<CyberBrainPaths> {
+export async function requirePaths(store: NoteStore): Promise<CyberBrainPaths> {
   const paths = await cyberBrainPaths(store)
   if (paths === null) {
-    refuse('This vault has no cyber-brain contract (`cyber_brain:` in AGENTS.md).')
+    throw new ToolError(
+      'This vault has no cyber-brain contract (`cyber_brain:` in AGENTS.md).',
+      'NOT_FOUND',
+    )
   }
   return paths
 }
@@ -150,15 +155,14 @@ function transitEntry(
   args: CyberBrainRememberArgs,
   today: string,
   guard: MemoryGuard,
-  refuse: Refuse,
 ): { entry: string; kind: CyberBrainTransitKind; since: string } {
   const rawKind = args.kind ?? 'fact'
   if (!CYBER_BRAIN_TRANSIT_KINDS.includes(rawKind as CyberBrainTransitKind)) {
-    refuse(`\`kind\` must be one of ${CYBER_BRAIN_TRANSIT_KINDS.join(', ')}`)
+    throw new ToolError(`\`kind\` must be one of ${CYBER_BRAIN_TRANSIT_KINDS.join(', ')}`)
   }
   const kind = rawKind as CyberBrainTransitKind
   if (args.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(args.since)) {
-    refuse('`since` must be YYYY-MM-DD')
+    throw new ToolError('`since` must be YYYY-MM-DD')
   }
   guard(`${args.text} ${args.source} ${args.replaces ?? ''} ${args.target ?? ''}`)
   const since = args.since ?? today
@@ -186,7 +190,6 @@ export async function transitWrite(
   entries: readonly string[],
   today: string,
   caller: Caller,
-  guardSource: GuardSource,
 ): Promise<TransitWrite> {
   const current = await store.get(path)
   const existing = current?.source ?? `# Transit ${today}\n`
@@ -222,12 +225,10 @@ export async function queueCyberBrainMemory(
   store: NoteStore,
   args: CyberBrainRememberArgs,
   caller: Caller,
-  guardSource: GuardSource,
-  refuse: Refuse,
-): Promise<{ path: string; queued: true; since: string; runLogged: boolean }> {
-  const { system } = await requirePaths(store, refuse)
+): Promise<{ path: string; queued: true; since: string }> {
+  const { system } = await requirePaths(store)
   const now = clock()
-  const item = transitEntry(args, now.today, await memoryGuard(store, system, refuse), refuse)
+  const item = transitEntry(args, now.today, await memoryGuard(store, system))
   const path = transitPath(system, caller, now.today)
   const run = runEntry(system, now, caller, {
     skill: 'remember',
@@ -235,22 +236,17 @@ export async function queueCyberBrainMemory(
     writes: [`${path} | (none) | ${item.entry}`],
   })
   for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt += 1) {
-    const { precondition, write } = await transitWrite(
+    const { precondition, write } = await transitWrite(store, path, [item.entry], now.today, caller)
+    const queued = { path, queued: true as const, since: item.since }
+    const done = await commitCall(
       store,
-      path,
-      [item.entry],
-      now.today,
       caller,
-      guardSource,
+      { preconditions: [precondition], writes: write === null ? [] : [write], logs: [run] },
+      { path, previousRevision: precondition.version, result: queued },
     )
-    const result = await store.commit({
-      preconditions: [precondition],
-      writes: write === null ? [] : [write],
-      logs: [run],
-    })
-    if (result !== null) {
-      return { path, queued: true, since: item.since, runLogged: result.logged[0] === true }
+    if (done !== null) {
+      return queued
     }
   }
-  return refuse(`${path} kept changing while writing. Try again.`)
+  throw new ToolError(`${path} kept changing while writing. Try again.`, 'TEMPORARY')
 }

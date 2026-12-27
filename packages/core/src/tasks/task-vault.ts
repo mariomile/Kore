@@ -33,7 +33,7 @@ export interface TaskEdit<Result> {
   readonly source: string
   readonly before: string
   readonly after: string
-  /** What {@link TaskVault.edit} answers once this is written. */
+  /** What {@link TaskVault.edit}, and with it the tool, answers once this is written. */
   readonly result: Result
 }
 
@@ -51,7 +51,10 @@ export interface TaskVault {
    * Apply `edit` to the note's current text and write it only if nobody wrote
    * in between, else run `edit` again on the newer text: what makes a claim safe.
    */
-  edit<Result>(path: string, edit: (source: string) => TaskEdit<Result>): Promise<Result>
+  edit<Result extends object>(
+    path: string,
+    edit: (source: string) => TaskEdit<Result>,
+  ): Promise<Result>
 }
 
 /** Who is calling, when, and with what new id. */
@@ -191,22 +194,28 @@ export async function changeTask(
   reference: string,
   caller: TaskCaller,
   patch: (task: SharedTask) => TaskPatch,
+  /** What the answer tells beside the task, given the task as it was. */
+  extra: (before: SharedTask) => object = () => ({}),
 ): Promise<TaskView> {
   const { note, task: seen } = await findTask(vault, reference)
   const id = seen.id ?? caller.newId
-  const changed = await vault.edit(note.path, (source) => {
+  return await vault.edit(note.path, (source) => {
     const task = sameTask(readSharedTasks(source), seen)
     if (task === undefined) {
       throw new TaskToolError(`"${seen.text}" just changed in ${note.path}. Look it up again.`)
     }
     const today = caller.now.toISOString().slice(0, 10)
     const next = patchSharedTask(source, task, patch(task), id, today)
-    const result = readSharedTasks(next).find(({ line }) => line === task.line) ?? task
+    const changed = readSharedTasks(next).find(({ line }) => line === task.line) ?? task
     const lines = (text: string, { line, end }: SharedTask) =>
       text.split('\n').slice(line, end).join('\n')
-    return { source: next, before: lines(source, task), after: lines(next, result), result }
+    return {
+      source: next,
+      before: lines(source, task),
+      after: lines(next, changed),
+      result: { ...describeTask({ note, task: changed }), ...extra(task) },
+    }
   })
-  return describeTask({ note, task: changed })
 }
 
 /** Sorts by due date, then priority; tasks without either go last. */

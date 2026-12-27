@@ -47,7 +47,7 @@ describe('agent tools', () => {
       body: 'Seats.',
       tags: ['#strategy'],
     })
-    expect(created.value).toEqual({ path: 'notes/pricing-ideas.md', title: 'Pricing Ideas' })
+    expect(created.value).toMatchObject({ path: 'notes/pricing-ideas.md', title: 'Pricing Ideas' })
     const again = await call('create_note', { title: 'pricing ideas' })
     expect(again.error).toBe(true)
   })
@@ -67,12 +67,12 @@ describe('agent tools', () => {
   it('creates a note in a nested folder, suffixing a collision inside it', async () => {
     await store.write({ path: 'projects/acme/plan.md', source: '# Other\n', baseVersion: 0 })
     const created = await call('create_note', { title: 'Plan', folder: 'projects/acme/' })
-    expect(created.value).toEqual({ path: 'projects/acme/plan-2.md', title: 'Plan' })
+    expect(created.value).toMatchObject({ path: 'projects/acme/plan-2.md', title: 'Plan' })
     const fresh = await call('create_note', { title: 'Brief', folder: 'projects/acme' })
     expect(fresh.value).toMatchObject({ path: 'projects/acme/brief.md' })
     expect((await store.get('projects/acme/brief.md'))?.source).toContain('# Brief')
     const inbox = await call('create_note', { title: 'Call Dana', folder: 'inbox/' })
-    expect(inbox.value).toEqual({ path: 'inbox/call-dana.md', title: 'Call Dana' })
+    expect(inbox.value).toMatchObject({ path: 'inbox/call-dana.md', title: 'Call Dana' })
   })
 
   it('refuses a folder that could escape or hide the note', async () => {
@@ -108,7 +108,7 @@ describe('agent tools', () => {
   it('appends without losing text another writer added in between', async () => {
     await store.write({ path: 'n.md', source: '# N\n\nfrom the Mac\n', baseVersion: 0 })
     const result = await call('append_to_note', { note: 'n.md', markdown: 'from Claude' })
-    expect(result.value).toEqual({ path: 'n.md', appended: true })
+    expect(result.value).toMatchObject({ path: 'n.md', appended: true })
     expect((await store.get('n.md'))?.source).toBe('# N\n\nfrom the Mac\n\nfrom Claude\n')
   })
 
@@ -190,7 +190,7 @@ describe('agent tools', () => {
       since: '2025-03-14',
     })
     expect(saved.error).toBe(false)
-    expect(saved.value).toMatchObject({ queued: true, since: '2025-03-14', runLogged: true })
+    expect(saved.value).toMatchObject({ queued: true, since: '2025-03-14' })
     const transitPath = (saved.value as { path: string }).path
     expect((await store.get(transitPath))?.source).toContain(
       '- [observation] Prefers Italian in chat -> ? [source: ChatGPT export; since: 2025-03-14]',

@@ -8,8 +8,9 @@ import {
 } from '@kore/core/cyber-brain/brief'
 import { collapseOneLine } from '@kore/core/cyber-brain/format'
 import type { Caller } from './caller'
-import { agentSlug, clock, requirePaths, type Refuse } from './cyber-brain-tools'
+import { agentSlug, clock, requirePaths } from './cyber-brain-vault'
 import type { NoteStore } from './store'
+import { ToolError } from './tool-error'
 
 /** Where `facts` never looks, like the kit (SPEC 7): archive, runs, transit and skills. */
 function factsSkip(system: string): readonly string[] {
@@ -24,11 +25,10 @@ export async function cyberBrainFacts(
   store: NoteStore,
   query: string,
   at: string | undefined,
-  refuse: Refuse,
 ): Promise<BriefFact[]> {
-  const { system } = await requirePaths(store, refuse)
+  const { system } = await requirePaths(store)
   if (at !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(at)) {
-    refuse('`at` must be YYYY-MM-DD')
+    throw new ToolError('`at` must be YYYY-MM-DD')
   }
   const date = at ?? clock().today
   const skip = factsSkip(system)
@@ -43,9 +43,8 @@ export async function cyberBrainBrief(
   store: NoteStore,
   args: { readonly topic?: string; readonly budget?: number },
   caller: Caller,
-  refuse: Refuse,
 ): Promise<Brief> {
-  const paths = await requirePaths(store, refuse)
+  const paths = await requirePaths(store)
   const topic = collapseOneLine(args.topic ?? '')
   const read = async (relative: string): Promise<string | undefined> =>
     (await store.get(`${paths.system}/${relative}`))?.source
@@ -54,7 +53,7 @@ export async function cyberBrainBrief(
     read('identity/USER.md'),
     read('memory/loops.md'),
     store.inFolder(paths.episodes, BRIEF_EPISODES),
-    topic === '' ? Promise.resolve([]) : cyberBrainFacts(store, topic, undefined, refuse),
+    topic === '' ? Promise.resolve([]) : cyberBrainFacts(store, topic, undefined),
   ])
   return buildBrief({
     today: clock().today,

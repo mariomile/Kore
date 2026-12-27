@@ -7,7 +7,7 @@
 import { collapseOneLine, parseRunRecords, type RunRecord } from '@kore/core/cyber-brain/format'
 import { SESSION_GAP_MIN } from '@kore/core/cyber-brain/sessions'
 import type { Caller } from './caller'
-import { clock, cyberBrainPaths, runEntry } from './cyber-brain-tools'
+import { clock, cyberBrainPaths, runEntry } from './cyber-brain-vault'
 import type { LogEntry } from './log-entries'
 import type { NoteStore } from './store'
 

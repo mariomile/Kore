@@ -439,3 +439,4 @@ c1a2d2103	apps/cloud/src/rows-read.test.ts#a Worker that starts again on a vault
 63b45165d	apps/desktop/src-tauri/src/lib.rs#desktop_capability_allows_main_window_hide	fix: let the Mac close button hide the app (#811)
 d5d9bdc76	apps/desktop/src/components/settings/sync-section.test.tsx#opens the conflicted note listed under GitHub sync	fix: link conflict warnings to affected notes (#714)
 56b1023cb	apps/desktop/src/editor/editor-look.test.tsx#draws a page break stronger than the app’s hairline	fix: make page breaks visible in the editor (#850)
+b15b88ad1	apps/cloud/src/rows-read.test.ts#adds to a log on D1 itself, in the transaction of the note it tells of	fix(cloud): agents no longer hit internal errors when the month's run log is long (#1302)

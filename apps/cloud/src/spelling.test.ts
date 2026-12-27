@@ -90,9 +90,7 @@ describe('two spellings of one path', () => {
 
   it('moves a note to the one spelling of the path an agent gives', async () => {
     await push({ path: 'plan.md', source: 'plan\n', baseVersion: 0 })
-    await moveNote(store, 'plan.md', COPY, { agent: 'Claude', canWrite: true }, (reason) => {
-      throw new Error(reason)
-    })
+    await moveNote(store, 'plan.md', COPY, { agent: 'Claude', canWrite: true })
     expect((await store.get(NOTE))?.source).toBe('plan\n')
     expect(await store.get(COPY)).toBeNull()
   })

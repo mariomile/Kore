@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPlatformProxy, type PlatformProxy } from 'wrangler'
 import { AFTER_MIGRATIONS, SCHEMA } from './schema'
 import { NoteStore } from './store'
+import { callTool } from './tools'
 
 /*
  * Cloudflare's free plan stops D1 after 5 million rows read a day. A query plan
@@ -68,5 +69,17 @@ describe('rows read', () => {
     })
     expect(await store.logTail(path, 5)).toEqual({ text: '## 2\n', isWhole: false })
     expect(await store.history(path, 5)).toEqual([])
+  })
+
+  it('leaves the receipt of a write on D1 itself, and answers its repeat from it', async () => {
+    const store = new NoteStore(proxy.env.DB)
+    const args = { note: 'Title 7', markdown: 'Once.', idempotency_key: 'k' }
+    const first = await callTool(store, 'append_to_note', args)
+    const again = await callTool(store, 'append_to_note', args)
+
+    const answer = JSON.parse(first.content[0]!.text) as { path: string }
+    expect(answer).toMatchObject({ outcome: 'applied', previous_revision: 1, revision: 2 })
+    expect(JSON.parse(again.content[0]!.text)).toEqual({ ...answer, replayed: true })
+    expect((await store.get(answer.path))!.source.match(/Once\./g)).toHaveLength(1)
   })
 })

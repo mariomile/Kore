@@ -21,10 +21,14 @@ extension MacNoteTextView {
     private func outcome(of key: NoteKeys.Key, after last: NoteKeys.Substitution?) -> NoteKeys.Outcome? {
         let text = string as NSString, startsBullet = MacAppearance.bulletAfterHeading
         let shut = key == .tab || key == .backtab ? styler?.shut(in: text) ?? [] : []
-        if let zoom = styler?.zoom {
-            return OpenPage(zoom, in: text)?.press(key, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last, shut: shut)
-        }
-        return NoteKeys.press(key, on: NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last, shut: shut))
+        let page = NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last, shut: shut)
+        let done = OpenPage.press(key, on: page, open: styler?.openPages ?? .init())
+        // The title of a page open where it is is drawn, with no place for a
+        // caret: no words are joined to it there.
+        if case .delete = key, let done, let styler, styler.pages.contains(where: { page in
+            page.isOpen && done.edits.contains { NSIntersectionRange($0.range, page.line).length > 0 }
+        }) { return .init(edits: [], selection: selectedRange()) }
+        return done
     }
 
     /// What AppKit types over by itself, so that the letters after it are one

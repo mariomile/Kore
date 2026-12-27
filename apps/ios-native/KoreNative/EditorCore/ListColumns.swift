@@ -15,6 +15,8 @@ struct ListColumns {
         /// How wide a digit is, and what follows them: the dot and the gap
         /// before the words.
         let digit: CGFloat, tail: CGFloat
+        /// How much further in what is in a page starts, under the words of its card.
+        var page: CGFloat = 0
 
         /// The room a number takes. Counted in digits, not measured number by
         /// number: the words of a list move at 10, 100 and 1000 only.
@@ -54,8 +56,10 @@ struct ListColumns {
     init(step: CGFloat = 0) { self.step = step }
 
     init(_ text: NSString, skipping protected: (frontmatter: NSRange?, fences: [NSRange]), sizes: Sizes) {
-        /// Items in a row that the same item holds, all numbers or none.
-        struct List { let holder: Int?, depth: Int, isNumbered: Bool; var digits: Int }
+        /// Items in a row that the same item holds, all numbers or none; a
+        /// page is by itself.
+        struct List { let holder: Int?, depth: Int, isNumbered: Bool, isPage: Bool; var digits: Int }
+        let hasPages = sizes.page > 0 && text.range(of: "^page-", options: .literal).location != NSNotFound
         var lists: [List] = []
         var found: [(line: BlockModel.Line, holder: Int?, list: Int?, isFirst: Bool)] = []
         // The list of the item just above, blank lines aside.
@@ -77,12 +81,13 @@ struct ListColumns {
                 return
             }
             let depth = line.width == 0 ? 0 : Self.depth(NSRange(location: line.range.location, length: line.lead - line.range.location), in: text)
+            let isPage = hasPages && PageBlocks.isTitle(line.range, in: text)
             var list = lists.count
-            if let closed, lists[closed].isNumbered == (digits > 0), holder != nil || lists[closed].depth == depth {
+            if let closed, !isPage, !lists[closed].isPage, lists[closed].isNumbered == (digits > 0), holder != nil || lists[closed].depth == depth {
                 list = closed
                 lists[list].digits = max(lists[list].digits, digits)
             } else {
-                lists.append(List(holder: holder, depth: depth, isNumbered: digits > 0, digits: digits))
+                lists.append(List(holder: holder, depth: depth, isNumbered: digits > 0, isPage: isPage, digits: digits))
             }
             open.append((line.width, list))
             found.append((line, holder, list, isFirst))
@@ -92,7 +97,7 @@ struct ListColumns {
         var places: [(start: CGFloat, words: CGFloat)] = []
         for list in lists {
             let start = list.holder.map { places[$0].words } ?? CGFloat(list.depth) * sizes.step
-            places.append((start, start + max(sizes.step, list.isNumbered ? sizes.number(list.digits) : 0)))
+            places.append((start, start + (list.isPage ? sizes.step + sizes.page : max(sizes.step, list.isNumbered ? sizes.number(list.digits) : 0))))
         }
         step = sizes.step
         lines = found.map { line in

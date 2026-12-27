@@ -430,8 +430,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         super.init()
         Self.register(self)
         styler.imageURL = { [vault] in vault.attachmentURL($0) }
-        styler.toggledCallouts = FoldMemory.read(path)
-        styler.onCalloutsToggled = { FoldMemory.write($0, for: path) }
+        styler.toggledFolds = FoldMemory.read(path)
+        styler.onFoldsToggled = { FoldMemory.write($0, for: path) }
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
                 guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }

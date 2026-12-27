@@ -47,10 +47,16 @@ extension MacMarkdownStyler {
     /// The note's headings with their sections. The title has none: folding
     /// it would hide the note (Mario 2026-12-15).
     private func headings(in text: NSString) -> [FoldSection] {
-        let title = titleFromFirstHeading ? Self.titleLine(text, after: frontmatter)?.location : nil
+        let title = noteTitle(in: text)?.location
         return Self.headingFolds(in: text, fences: fences, folded: foldedHeadings, from: frontmatter.map(NSMaxRange) ?? 0)
             .filter { $0.line.location != title }
     }
+
+    /// The heading that is the note's title, or nil.
+    func noteTitle(in text: NSString) -> NSRange? { titleFromFirstHeading ? Self.titleLine(text, after: frontmatter) : nil }
+
+    /// The lines out of sight under each folded heading and bullet.
+    func hiddenSections(in text: NSString) -> [NSRange] { folds.filter { isShut($0, in: text) }.map(\.body) }
 
     /// The headings' sections folded shut, each from its heading on.
     func shut(in text: NSString) -> [NSRange] {
@@ -85,7 +91,7 @@ extension MacMarkdownStyler {
 
     /// Out of sight now: folded, without the caret in its body.
     func isShut(_ fold: FoldSection, in text: NSString) -> Bool {
-        fold.isFolded(toggledCallouts) && canFold(fold, in: text) && !(caret.map { fold.body.holds(caret: $0, in: text) } ?? false)
+        fold.isFolded(toggledFolds) && canFold(fold, in: text) && !(caret.map { fold.body.holds(caret: $0, in: text) } ?? false)
     }
 
     /// Whether the heading or bullet on `line` has its lines out of sight.
@@ -105,7 +111,7 @@ extension MacMarkdownStyler {
     func folds(turnedByCaretFrom old: Int?, to new: Int?, in text: NSString) -> [FoldSection] {
         (folds + calloutFolds).filter { fold in
             func holds(_ caret: Int?) -> Bool { caret.map { fold.body.holds(caret: $0, in: text) } ?? false }
-            return fold.isFolded(toggledCallouts) && holds(old) != holds(new)
+            return fold.isFolded(toggledFolds) && holds(old) != holds(new)
         }
     }
 
@@ -144,14 +150,20 @@ extension MacMarkdownStyler {
 }
 
 extension EditorSession {
-    /// Folds or opens what stands at `location`: its bullet with lines under
-    /// it, else the callout it is in, else the heading over it (⌥⌘[ and ⌥⌘]).
+    /// Folds or opens what stands at `location` (⌥⌘[ and ⌥⌘]): the page or the
+    /// bullet with lines under it on its line, else the callout it is in,
+    /// else the closer of the heading over it and the page it is in.
     func fold(at location: Int, open: Bool?) {
         guard let view = textView else { return }
         let text = view.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(location, text.length), length: 0))
+        if PageBlocks.isTitle(line, in: text) { return foldPage(at: location, open: open) }
         if foldBullet(line: line, open: open) || foldCallout(at: location, open: open) { return }
-        foldHeading(over: location, open: open)
+        let heading = styler.heading(over: location, in: text)
+        if let page = styler.openPage(around: location, in: text), heading.map({ $0.line.location < page.line.location }) ?? true {
+            return foldPage(at: page.line.location, open: open)
+        }
+        if let heading { fold(heading, open: open) }
     }
 
     /// What is hidden changed, not the text: what lies over it and Find follow.
@@ -185,10 +197,9 @@ extension EditorSession {
         return true
     }
 
-    private func foldHeading(over location: Int, open: Bool?) {
+    private func fold(_ fold: FoldSection, open: Bool?) {
         guard let view = textView, let storage = view.textStorage else { return }
         let text = storage.string as NSString
-        guard let fold = styler.heading(over: location, in: text) else { return }
         if open ?? styler.isShut(under: fold.line, in: text) {
             styler.foldedHeadings.remove(fold.key)
         } else {

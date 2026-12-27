@@ -7,16 +7,15 @@ extension MacNoteTextView {
     /// What the text only draws, on screen, as elements VoiceOver and UI
     /// tests can name and press: `control` says what a line's fragment, whose
     /// line starts at the given offset, draws.
-    func drawnControls(_ kept: DrawnElements, _ control: (MacMarkerFragment, Int) -> DrawnControl?) -> [NSAccessibilityElement] {
+    func drawnControls(_ kept: DrawnElements, _ control: (NSTextLayoutFragment, Int) -> DrawnControl?) -> [NSAccessibilityElement] {
         guard let manager = textLayoutManager, let content = manager.textContentManager, let window, let storage = textStorage,
               let viewport = manager.textViewportLayoutController.viewportRange else { return [] }
         let text = storage.string as NSString
         var found: [NSAccessibilityElement] = []
         manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
             guard fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
-            guard let line = fragment as? MacMarkerFragment else { return true }
             let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-            guard let drawn = control(line, start) else { return true }
+            guard let drawn = control(fragment, start) else { return true }
             let rect = drawn.frame.offsetBy(dx: fragment.layoutFragmentFrame.minX + textContainerOrigin.x, dy: fragment.layoutFragmentFrame.minY + textContainerOrigin.y)
             let element = kept.next { DrawnControlElement() }
             let raw = text.substring(with: text.paragraphRange(for: NSRange(location: start, length: 0)))
@@ -40,7 +39,7 @@ extension MacNoteTextView {
     func drawnTaskBoxes() -> [NSAccessibilityElement] {
         let text = string as NSString
         return drawnControls(boxElements) { fragment, start in
-            guard let state = fragment.marker?.kind.task, let box = fragment.markerFrame else { return nil }
+            guard let line = fragment as? MacMarkerFragment, let state = line.marker?.kind.task, let box = line.markerFrame else { return nil }
             let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: start, length: 0)), text))
             let words = ListItem.parse(raw).map { String(raw.dropFirst($0.markerLength)) } ?? ""
             return DrawnControl(frame: box, role: .checkBox, label: "Task " + words, value: state.title) { [weak self] in self?.onToggleTask?(start) }

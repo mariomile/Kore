@@ -16,6 +16,11 @@ enum PageBlocks {
         let line: NSRange
         /// That line and every line under it.
         let block: NSRange
+        /// It is open where it is, on an app that draws its title as a card too.
+        var isOpen = false
+
+        /// What its card stands for: all of it, or its own line while it is open.
+        var card: NSRange { isOpen ? line : block }
 
         /// The lines under it.
         var body: NSRange { NSRange(location: NSMaxRange(line), length: NSMaxRange(block) - NSMaxRange(line)) }
@@ -33,9 +38,13 @@ enum PageBlocks {
         /// The ids of the pages open where they are.
         var inPlace: Set<String> = []
 
-        func contains(_ page: Page) -> Bool {
-            inPlace.contains(page.id) || zoom.map { NSLocationInRange($0.location, page.block) } == true
-        }
+        /// Open where it is; with nothing under it, there is nothing to open.
+        fileprivate func showsInPlace(_ page: Page) -> Bool { page.body.length > 0 && inPlace.contains(page.id) }
+
+        /// Read full size, or around what is.
+        fileprivate func isRead(_ page: Page) -> Bool { zoom.map { NSLocationInRange($0.location, page.block) } == true }
+
+        func contains(_ page: Page) -> Bool { showsInPlace(page) || isRead(page) }
     }
 
     // MARK: Pages in a note
@@ -71,10 +80,14 @@ enum PageBlocks {
     }
 
     /// The pages drawn as cards: neither open nor inside another card.
-    static func closed(_ pages: [Page], open: Open) -> [Page] {
+    static func closed(_ pages: [Page], open: Open) -> [Page] { cards(pages, open: open).filter { !$0.isOpen } }
+
+    /// The closed pages and the titles of those open where they are.
+    static func cards(_ pages: [Page], open: Open) -> [Page] {
         var shown: [Page] = []
-        for page in pages where !open.contains(page) {
-            if let outer = shown.last, NSMaxRange(outer.block) > page.line.location { continue }
+        for var page in pages where !open.isRead(page) {
+            if let outer = shown.last, NSMaxRange(outer.card) > page.line.location { continue }
+            page.isOpen = open.showsInPlace(page)
             shown.append(page)
         }
         return shown
@@ -97,14 +110,15 @@ enum PageBlocks {
         return outside(caret, forward: forward, cards, bounds, text) ?? outside(caret, forward: !forward, cards, bounds, text) ?? caret
     }
 
-    /// `range` with every card it touches taken whole.
+    /// `range` with every page whose card it touches taken whole: no title
+    /// goes without its lines.
     static func widened(_ range: NSRange, over cards: [Page]) -> NSRange {
         guard range.length > 0 else { return range }
-        return cards.reduce(range) { NSIntersectionRange($0, $1.block).length > 0 ? NSUnionRange($0, $1.block) : $0 }
+        return cards.reduce(range) { NSIntersectionRange($0, $1.card).length > 0 ? NSUnionRange($0, $1.block) : $0 }
     }
 
     /// The card a Backspace at the start of a line's words, or a Delete at
-    /// their end, would join text into: it is selected instead.
+    /// their end, would join text into: its page is selected instead.
     static func beside(_ caret: Int, forward: Bool, among cards: [Page], in text: NSString) -> Page? {
         guard !cards.isEmpty else { return nil }
         let line = BlockModel.line(at: caret, in: text)
@@ -122,25 +136,25 @@ enum PageBlocks {
         guard caret <= line.location + indent.utf16.count + marker else { return nil }
         var above = line.location
         if above > 0, let gap = breakLine(at: above - 1, in: text) { above = gap.location }
-        return cards.first { NSMaxRange($0.block) == above }
+        return cards.first { !$0.isOpen && NSMaxRange($0.block) == above }
     }
 
     /// The card whose hidden text holds a caret at `caret`.
     static func card(at caret: Int, among cards: [Page], in text: NSString) -> Page? {
-        cards.first { caret >= $0.block.location && caret <= NSMaxRange(ImageAtoms.content(of: $0.block, in: text)) }
+        cards.first { caret >= $0.card.location && caret <= NSMaxRange(ImageAtoms.content(of: $0.card, in: text)) }
     }
 
     /// The first place beyond the cards at `caret`, one way; nil at the edge.
     private static func outside(_ caret: Int, forward: Bool, _ cards: [Page], _ bounds: NSRange, _ text: NSString) -> Int? {
         var at = caret
-        while let card = card(at: at, among: cards, in: text) {
+        while let page = card(at: at, among: cards, in: text) {
             if forward {
-                guard NSMaxRange(card.block) > NSMaxRange(ImageAtoms.content(of: card.block, in: text)) else { return nil }
-                at = NSMaxRange(card.block)
+                guard NSMaxRange(page.card) > NSMaxRange(ImageAtoms.content(of: page.card, in: text)) else { return nil }
+                at = NSMaxRange(page.card)
                 if let gap = breakLine(at: at, in: text) { at = NSMaxRange(gap) }
             } else {
-                guard card.block.location > bounds.location else { return nil }
-                at = card.block.location - 1
+                guard page.block.location > bounds.location else { return nil }
+                at = page.block.location - 1
                 if let gap = breakLine(at: at, in: text), gap.location > bounds.location { at = gap.location - 1 }
             }
             // The end of a zoom is already the next block's line.

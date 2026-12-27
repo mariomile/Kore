@@ -124,7 +124,7 @@ extension MacMarkdownStyler {
     func gripBlock(at line: NSRange, in text: NSString) -> NSRange? {
         guard line.length > 0, !text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         if let frontmatter, NSLocationInRange(line.location, frontmatter) { return nil }
-        if titleFromFirstHeading, line.location == Self.titleLine(text, after: frontmatter)?.location { return nil }
+        if line.location == noteTitle(in: text)?.location { return nil }
         if let atom = BlockModel.atom(at: line, in: text, fences: fences) { return atom }
         return EditorSyntax.quote(text, line) ?? BlockModel.block(at: line, in: text, fences: fences)
     }
@@ -240,7 +240,7 @@ extension MacNoteTextView {
         let text = storage.string as NSString
         var line = BlockModel.line(at: index, in: text)
         // Beside a page's card, the page's own line, never one it hides.
-        if let page = styler?.pages.first(where: { NSLocationInRange(line.location, $0.block) }) { line = page.line }
+        if let page = styler?.pages.first(where: { NSLocationInRange(line.location, $0.card) }) { line = page.line }
         guard line.length > 0, let rect = firstRectForLine(line), point.y <= rect.maxY + MacTokens.space1 else { return nil }
         return line
     }
@@ -367,7 +367,7 @@ extension EditorSession {
         let text = view.string as NSString
         let line = text.lineRange(for: NSRange(location: min(location, text.length), length: 0))
         guard let block = styler.gripBlock(at: line, in: text) else { return nil }
-        let isPage = styler.pages.contains { $0.line == line }
+        let isPage = PageBlocks.isTitle(line, in: text)
         // Under an open page the depth counts from the page.
         let lead = styler.zoomedItem(in: text)?.lead(of: line, in: text) ?? 0
         let item = ListItem.parse(text.substring(with: NSRange(location: line.location + lead, length: line.length - lead)))

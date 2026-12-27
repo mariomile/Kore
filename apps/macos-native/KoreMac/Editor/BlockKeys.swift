@@ -63,8 +63,8 @@ extension EditorSession {
         if case .numbers = key { return view.press(.numbered) }
         // Lines with words take the marker, or every one loses it when all
         // had it already; a lone line toggles even when empty.
-        // A page keeps its kind, closed (its card) or open (its title).
-        let own = lines.filter { line in !isOpenPageTitle(line, in: text) && !styler.pages.contains { NSLocationInRange(line.location, $0.block) } }
+        // A page keeps its kind, as a card or as the title of what is read.
+        let own = lines.filter { line in !isOpenPageTitle(line, in: text) && !styler.pages.contains { NSLocationInRange(line.location, $0.card) } }
         let filled = own.count == 1 ? own : own.filter { !text.substring(with: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard !filled.isEmpty else { return true }
         let prefix: String

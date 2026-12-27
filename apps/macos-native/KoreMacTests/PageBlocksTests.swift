@@ -91,6 +91,24 @@ final class PageBlocksTests: XCTestCase {
         XCTAssertEqual(PageBlocks.hiding(at("Lunch", in: trip), pages: pages, open: outer), pages[1])
     }
 
+    /// On the Mac the title of an open page is drawn as the card's is: the
+    /// caret steps over it, and what is picked or deleted with it is all of it.
+    func testTheTitleOfAPageOpenWhereItIsIsACardOfItsOwnLine() {
+        let pages = PageBlocks.all(in: trip), cards = PageBlocks.cards(pages, open: .init(inPlace: [pages[0].id]))
+        XCTAssertEqual(cards.map { trip.substring(with: $0.card) }, ["- Trip ^page-abc123\n", "  - Food ^page-def456\n    - Lunch\n"])
+        XCTAssertEqual(cards.map(\.isOpen), [true, false])
+        let whole = NSRange(location: 0, length: trip.length)
+        XCTAssertEqual(PageBlocks.stepped(at("Trip", in: trip), from: 0, over: cards, within: whole, in: trip), NSMaxRange(pages[0].line), "into the page")
+        XCTAssertEqual(PageBlocks.stepped(at("Trip", in: trip), from: at("Hotel", in: trip), over: cards, within: whole, in: trip), 6, "out of it")
+        let inside = NSRange(location: at("Hotel", in: trip), length: 5)
+        XCTAssertEqual(PageBlocks.widened(inside, over: cards), inside)
+        XCTAssertEqual(PageBlocks.widened(NSRange(location: 0, length: 9), over: cards), NSRange(location: 0, length: NSMaxRange(pages[0].block)))
+        XCTAssertNil(PageBlocks.beside(at("Hotel", in: trip), forward: false, among: cards, in: trip), "in the page")
+        XCTAssertEqual(PageBlocks.beside(6, forward: true, among: cards, in: trip), cards[0])
+        let empty = "- Empty ^page-abc123\nNext" as NSString
+        XCTAssertEqual(PageBlocks.cards(PageBlocks.all(in: empty), open: .init(inPlace: ["page-abc123"])).map(\.isOpen), [false], "nothing to open")
+    }
+
     func testAPageFoldsFromTheStartAndAnEmptyOneNever() throws {
         let fold = try XCTUnwrap(PageBlocks.all(in: trip)[0].fold)
         XCTAssertEqual(trip.substring(with: fold.body), "  - Hotel\n  - Food ^page-def456\n    - Lunch\n")

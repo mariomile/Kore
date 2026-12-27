@@ -44,13 +44,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var foldedHeadings: Set<String> = []
     /// The headings and bullets folded now (MacFolds). Moves with edits.
     var folds: [FoldSection] = []
-    /// The callouts with a fold sign, and the keys of those a press turned
-    /// from how they start (MacCalloutFolds). Moves with edits.
+    /// The callouts with a fold sign (MacCalloutFolds). Moves with edits.
     var calloutFolds: [FoldSection] = []
-    var toggledCallouts: Set<String> = [] {
-        didSet { if toggledCallouts != oldValue { onCalloutsToggled?(toggledCallouts) } }
+    /// The keys of the callouts and pages a press turned from how they start.
+    var toggledFolds: Set<String> = [] {
+        didSet { if toggledFolds != oldValue { onFoldsToggled?(toggledFolds) } }
     }
-    var onCalloutsToggled: ((Set<String>) -> Void)?
+    var onFoldsToggled: ((Set<String>) -> Void)?
     /// The block the editor is zoomed into (block-zoom-plugin): only its
     /// lines show, its first reading as the page's title. A view state: the
     /// Markdown never changes. Moves with edits.
@@ -63,9 +63,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var post: Int
         var fields: [(range: NSRange, height: CGFloat)]
     }
-    /// The pages inside the note drawn as one card each (page-block-plugin):
-    /// every one but the page the zoom is in. Kept in step with edits.
+    /// The pages inside the note, each drawn as a card (page-block-plugin):
+    /// all of a closed one, the title of one open where it is. The page the
+    /// zoom is in has none. Kept in step with edits.
     private(set) var pages: [PageBlocks.Page] = []
+    /// The pages whose lines show, full size or where they are.
+    var openPages: PageBlocks.Open { .init(zoom: zoom, inPlace: toggledFolds) }
     /// Off where a page's lines must show, as in an earlier version's text.
     var cardsPages = true
     /// The lines of cards, folds and lists that came, went or changed with an
@@ -115,7 +118,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     /// Where the lines of the note's lists start, as the page draws them.
     private var columns = ListColumns()
-    private lazy var columnSizes = ListColumns.Sizes(step: listStep, digit: shownWidth("0"), tail: shownWidth(".") + MacTokens.space2)
+    private lazy var columnSizes = ListColumns.Sizes(step: listStep, digit: shownWidth("0"), tail: shownWidth(".") + MacTokens.space2, page: MacPageCard.gap)
     /// The widths of marks shown as typed, measured once.
     private var shownWidths: [String: CGFloat] = [:]
     private let blockGap: CGFloat = 6
@@ -298,11 +301,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // A table's columns are as wide as its widest cells: its rows restyle
         // together, unless an edit's new words leave the columns in place.
         tableRows(after: tableChange, touching: range, in: textStorage).forEach { range = NSUnionRange(range, $0) }
-        if let moved = repaged(around: lines, touched: touched, in: text) {
-            range = NSUnionRange(range, moved)
-            settleLater(moved)
+        let paged = repaged(around: lines, touched: touched, in: text)
+        if let paged {
+            range = NSUnionRange(range, paged)
+            settleLater(paged)
         }
-        if !columns.stand(after: editedRange, replaced: editedRange.length - delta, in: text) { readLists(around: range, in: textStorage) }
+        // What is in a page starts further in than what is in an item.
+        if paged != nil || !columns.stand(after: editedRange, replaced: editedRange.length - delta, in: text) { readLists(around: range, in: textStorage) }
         style(textStorage, in: range)
     }
 
@@ -356,16 +361,23 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private func repaged(around lines: NSRange, touched: String, in text: NSString) -> NSRange? {
         guard !pages.isEmpty || touched.contains("^page-") else { return nil }
         let old = pages
-        pages = closedPages(in: text)
+        pages = cardedPages(in: text)
         let changed = old.filter { !pages.contains($0) && NSMaxRange($0.block) <= text.length }
-            + pages.filter { !old.contains($0) || NSIntersectionRange($0.block, lines).length > 0 }
+            + pages.filter { !old.contains($0) || NSIntersectionRange($0.card, lines).length > 0 }
         guard let first = changed.first else { return nil }
         return text.paragraphRange(for: changed.dropFirst().reduce(first.block) { NSUnionRange($0, $1.block) })
     }
 
-    private func closedPages(in text: NSString) -> [PageBlocks.Page] {
+    private func cardedPages(in text: NSString) -> [PageBlocks.Page] {
         guard cardsPages else { return [] }
-        return PageBlocks.closed(PageBlocks.all(in: text, skipping: (frontmatter, fences)), zoom: zoom)
+        return PageBlocks.cards(PageBlocks.all(in: text, skipping: (frontmatter, fences)), open: openPages)
+    }
+
+    /// Opens `page` where it is, or closes it.
+    func turn(_ page: PageBlocks.Page, in storage: NSTextStorage) {
+        toggledFolds.formSymmetricDifference([page.id])
+        pages = cardedPages(in: storage.string as NSString)
+        restyle(page.block, in: storage)
     }
 
     private func settleLater(_ lines: NSRange) {
@@ -475,7 +487,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         columns = listColumns(text)
         folds = workOutFolds(in: text)
         calloutFolds = Self.calloutFolds(in: text, fences: fences)
-        pages = closedPages(in: text)
+        pages = cardedPages(in: text)
         movedLines = nil
         let head = Self.paragraphEnd(after: Self.firstChars, in: text)
         style(storage, in: NSRange(location: 0, length: head))
@@ -579,7 +591,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         for i in folds.indices { move(&folds[i]) }
         for i in calloutFolds.indices { move(&calloutFolds[i]) }
-        pages = pages.map { PageBlocks.Page(line: shift($0.line), block: shift($0.block)) }
+        pages = pages.map { PageBlocks.Page(id: $0.id, line: shift($0.line), block: shift($0.block), isOpen: $0.isOpen) }
         movedLines = movedLines.map(shift)
         if let open = openWords {
             openWords = OpenWords(post: open.post >= location ? open.post + delta : open.post,
@@ -1286,8 +1298,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if fold(hiding: line.location, in: text) != nil { return hideLine(s, line) }
 
         // A page inside the note is one card, whatever the syntax setting:
-        // its lines are read by opening it (page-block-plugin).
-        if let page = pages.first(where: { NSLocationInRange(line.location, $0.block) }) {
+        // its lines are read by opening it (page-block-plugin), and stand
+        // under its title when it is open where it is.
+        if let page = pages.first(where: { NSLocationInRange(line.location, $0.card) }) {
             guard line.location == page.line.location else { return hideLine(s, line) }
             let card = MacPageCard(page: page, in: text, fences: fences, column: columnWidth,
                                    indent: column.start, listStep: listStep)

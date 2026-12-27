@@ -8,8 +8,8 @@ final class ListColumnsTests: XCTestCase {
     /// A step of 10; a number takes 4 a digit and 4 more: 100 is the first to need more.
     private let sizes = ListColumns.Sizes(step: 10, digit: 4, tail: 0)
 
-    private func columns(_ text: String) -> ListColumns {
-        ListColumns(text as NSString, skipping: BlockModel.protectedRanges(text as NSString), sizes: sizes)
+    private func columns(_ text: String, sizes: ListColumns.Sizes? = nil) -> ListColumns {
+        ListColumns(text as NSString, skipping: BlockModel.protectedRanges(text as NSString), sizes: sizes ?? self.sizes)
     }
 
     private func check(_ note: String, file: StaticString = #filePath, at: UInt = #line) {
@@ -42,6 +42,16 @@ final class ListColumnsTests: XCTestCase {
         check("0 10|- a\n10 20|    - b\n20 30|        - c\n10 20|    - d")
         check("0 10|- a\n10 20|\t- b\n20 30|\t\t- c")
         check("0 10|1. a\n10 20|   - b\n0 10|2. c")
+    }
+
+    /// On the Mac a page's card has a sheet beside its words: what is in the
+    /// page starts under the words, the items around it where they did.
+    func testWhatIsInAPageStartsUnderItsWords() {
+        let text = "- a\n- Trip ^page-ab12cd\n  - Hotel\n  words\n- b\n  - c"
+        let page = columns(text, sizes: .init(step: 10, digit: 4, tail: 0, page: 3))
+        XCTAssertEqual(page.lines.map(\.start), [0, 0, 13, 13, 0, 10])
+        XCTAssertEqual(page.lines.map(\.words), [10, 13, 23, 13, 10, 20])
+        XCTAssertEqual(columns(text).lines.map(\.start), [0, 0, 10, 10, 0, 10], "on the iPhone as in any item")
     }
 
     func testAnItemsOwnTextStartsWhereItsWordsDo() {

@@ -30,11 +30,11 @@ extension MacMarkdownStyler {
     /// it, stays as it was left under its new key. One whose title line went
     /// whole (deleted, moved) has nothing left at its place to match.
     private func keepToggles(from old: [FoldSection]) {
-        guard !toggledCallouts.isEmpty else { return }
+        guard !toggledFolds.isEmpty else { return }
         let now = Dictionary(calloutFolds.map { ($0.line.location, $0.key) }, uniquingKeysWith: { first, _ in first })
         let kept = old.filter { $0.line.length > 0 }.compactMap { fold in now[fold.line.location].map { (was: fold.key, key: $0) } }
-        toggledCallouts = toggledCallouts.subtracting(kept.flatMap { [$0.was, $0.key] })
-            .union(kept.filter { toggledCallouts.contains($0.was) }.map(\.key))
+        toggledFolds = toggledFolds.subtracting(kept.flatMap { [$0.was, $0.key] })
+            .union(kept.filter { toggledFolds.contains($0.was) }.map(\.key))
     }
 }
 
@@ -50,7 +50,7 @@ extension EditorSession {
         guard let fold = styler.calloutFold(at: location, in: text) else { return false }
         let isShut = styler.isShut(fold, in: text), shutting = open.map { !$0 } ?? !isShut
         guard shutting != isShut else { return false }
-        if fold.isFolded(styler.toggledCallouts) != shutting { styler.toggledCallouts.formSymmetricDifference([fold.key]) }
+        if fold.isFolded(styler.toggledFolds) != shutting { styler.toggledFolds.formSymmetricDifference([fold.key]) }
         if shutting { leave(fold.body, under: fold.line) }
         styler.restyle(fold.whole, in: storage)
         foldsChanged()

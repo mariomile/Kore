@@ -2,9 +2,9 @@ import AppKit
 
 /// Pages inside a note on the Mac (Tauri's page-block-plugin.ts and
 /// page-block-commands.ts): ⌥⌘P or `/page` turns the caret's block into one,
-/// a click on its card zooms into it, and what is written there stays under
-/// it. The rules are the shared `PageBlocks` and `ZoomedItem`; `MacPageCard`
-/// draws the card.
+/// a click on its card zooms into it, the arrow after its title opens it
+/// where it is, and what is written there stays under it. The rules are the
+/// shared `PageBlocks` and `ZoomedItem`; `MacPageCard` draws the card.
 extension EditorSession {
     // MARK: Making and opening
 
@@ -15,14 +15,15 @@ extension EditorSession {
     func togglePage(at location: Int? = nil) {
         guard let view = textView, let storage = view.textStorage, view.isEditable else { return }
         let text = storage.string as NSString
-        switch PageBlocks.turned(blocksForPage(at: location), at: location ?? view.selectedRange().location, in: text) {
+        switch PageBlocks.turned(blocksForPage(at: location), at: location ?? view.selectedRange().location, hidden: styler.hiddenSections(in: text),
+                                 title: styler.noteTitle(in: text), in: text) {
         case .refused(let why):
             MainActor.assumeIsolated { MacSession.current?.notify(why, failed: true) }
         case .edit(let range, let replacement):
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
             leavePage(changedBy: [(range, replacement)])
-            let (edit, caret) = PageBlocks.landing((range, replacement), zoom: styler.zoom, in: text)
+            let (edit, caret) = PageBlocks.landing((range, replacement), open: styler.openPages, in: text)
             guard editStaysInZoom(edit.range) else { NSSound.beep(); return }
             blockMode = false
             guard replace(edit.range, with: edit.replacement) else { return }
@@ -43,9 +44,9 @@ extension EditorSession {
         zoom(in: false)
     }
 
-    /// Shows the closed page at `location` alone, its title ready to type at.
+    /// Shows the page whose card is at `location` alone, its title ready to type at.
     func openPage(at location: Int) {
-        guard let view = textView, let page = styler.pages.first(where: { NSLocationInRange(location, $0.block) }) else { return }
+        guard let view = textView, let page = styler.pages.first(where: { NSLocationInRange(location, $0.card) }) else { return }
         zoom(into: page)
         let text = view.string as NSString
         guard let item = styler.zoomedItem(in: text) else { return }
@@ -56,11 +57,25 @@ extension EditorSession {
         zoom(into: BlockZoomPath.zoomRange(in: (textView?.string ?? "") as NSString, at: page.line.location) ?? page.block, focus: focus)
     }
 
-    /// Opens the closed page that hides the text at `location`, if one does.
+    /// Opens the page whose card hides the text at `location`, if one does.
     func openPage(hiding location: Int, focus: Bool = false) {
         let text = (textView?.string ?? "") as NSString
-        guard let page = PageBlocks.hiding(location, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom) else { return }
+        let titled = styler.pages.first { $0.isOpen && NSLocationInRange(location, $0.line) }
+        guard let page = titled ?? PageBlocks.hiding(location, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), open: styler.openPages) else { return }
         zoom(into: page, focus: focus)
+    }
+
+    /// Opens the page titled at `location` where it is, or closes it; `open`
+    /// nil turns it. A view state: no edit, no undo step.
+    func foldPage(at location: Int, open: Bool?) {
+        guard let view = textView, let storage = view.textStorage,
+              let page = styler.pages.first(where: { NSLocationInRange(location, $0.line) }), page.body.length > 0,
+              (open ?? !page.isOpen) != page.isOpen else { return }
+        styler.turn(page, in: storage)
+        // A caret that was in a page now closed goes on under its card.
+        let selection = view.selectedRange(), kept = aroundPages(from: NSRange(), to: selection)
+        if kept != selection { view.setSelectedRange(kept) }
+        foldsChanged()
     }
 
     /// Whether `line` is the title of the page being read: it stays one.
@@ -158,6 +173,13 @@ extension EditorSession {
     }
 }
 
+extension MacMarkdownStyler {
+    /// The innermost page open where it is around a caret at `location`.
+    func openPage(around location: Int, in text: NSString) -> PageBlocks.Page? {
+        pages.last { $0.isOpen && $0.block.holds(caret: location, in: text) }
+    }
+}
+
 // MARK: The cards in the text view
 
 extension MacNoteTextView {
@@ -166,11 +188,9 @@ extension MacNoteTextView {
 
     /// The page card drawn under `point`.
     func pageCard(at point: NSPoint) -> MacPageFragment? {
-        let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        guard styler?.pages.isEmpty == false, let fragment = textLayoutManager?.textLayoutFragment(for: local) as? MacPageFragment,
-              let box = fragment.box?.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY),
-              box.contains(local) else { return nil }
-        return fragment
+        guard styler?.pages.isEmpty == false, let (fragment, local) = drawnFragment(at: point),
+              let card = fragment as? MacPageFragment, card.box?.contains(local) == true else { return nil }
+        return card
     }
 
     /// Draws the card whose page starts at `start` again (its pressed tone).
@@ -245,7 +265,7 @@ extension MacNoteTextView {
         return true
     }
 
-    /// Return on a selected card opens it, as on a selected picture.
+    /// Return on a selected page opens it, as on a selected picture.
     func openSelectedPage() -> Bool {
         guard let page = styler?.pages.first(where: { $0.block == selectedRange() }) else { return false }
         session?.openPage(at: page.line.location)
@@ -261,7 +281,7 @@ extension MacNoteTextView {
         var found: [NSAccessibilityElement] = []
         manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
             guard fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
-            guard let drawn = fragment as? MacPageFragment, let card = drawn.card, let box = drawn.box, let start = drawn.lineStart,
+            guard let drawn = fragment as? MacPageFragment, let card = drawn.card, let box = drawn.box, let start = drawn.paragraphStart,
                   let page = styler.pages.first(where: { $0.line.location == start }) else { return true }
             let origin = fragment.layoutFragmentFrame.origin
             let rect = box.offsetBy(dx: origin.x + self.textContainerOrigin.x, dy: origin.y + self.textContainerOrigin.y)

@@ -67,7 +67,33 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
     }
 }
 
+extension NSTextLineFragment {
+    /// Where its last word ends: what follows it (a pill, an arrow) stands
+    /// clear of trailing spaces and the paragraph's newline.
+    var lastWordEnd: CGFloat {
+        let text = attributedString.string as NSString
+        var end = min(characterRange.upperBound, text.length)
+        while end > characterRange.location, let scalar = UnicodeScalar(text.character(at: end - 1)),
+              CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
+        return typographicBounds.minX + locationForCharacter(at: end).x
+    }
+}
+
 extension NSTextLayoutFragment {
+    /// The asset `name` filled with `ink`.
+    func drawIcon(_ name: String, in rect: CGRect, ink: NSColor, context: CGContext) {
+        guard let mask = NSImage(named: name)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        context.saveGState()
+        // The view is flipped; a CGImage mask draws upright only unflipped.
+        context.translateBy(x: rect.minX, y: rect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        let local = CGRect(origin: .zero, size: rect.size)
+        context.clip(to: local, mask: mask)
+        context.setFillColor(ink.cgColor)
+        context.fill(local)
+        context.restoreGState()
+    }
+
     /// The paragraph's offset in the note.
     var paragraphStart: Int? {
         guard let content = textLayoutManager?.textContentManager else { return nil }
@@ -169,7 +195,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         }
         let label = NSAttributedString(string: words, attributes: [.font: MacTokens.inter(MacTokens.textXs - 1), .foregroundColor: ink])
         let size = label.size()
-        let width = size.width + MacTokens.space2 * 2, height = size.height + 2, end = lastWordEnd(of: line)
+        let width = size.width + MacTokens.space2 * 2, height = size.height + 2, end = line.lastWordEnd
         let x = isRightToLeft ? end - MacTokens.space2 - width : end + MacTokens.space2
         guard x >= -layoutFragmentFrame.minX, x + width <= columnWidth - layoutFragmentFrame.minX else { return }
         let box = CGRect(x: point.x + x, y: point.y + capMiddle(of: line) - height / 2, width: width, height: height)
@@ -299,34 +325,10 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         line.typographicBounds.minY + line.glyphOrigin.y - font.capHeight / 2
     }
 
-    /// Where the last word on `line` ends: what follows it (a pill, a
-    /// chevron) stands clear of trailing spaces and the paragraph's newline.
-    func lastWordEnd(of line: NSTextLineFragment) -> CGFloat {
-        let text = line.attributedString.string as NSString
-        var end = min(line.characterRange.upperBound, text.length)
-        while end > line.characterRange.location, let scalar = UnicodeScalar(text.character(at: end - 1)),
-              CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
-        return line.typographicBounds.minX + line.locationForCharacter(at: end).x
-    }
-
-    /// The asset `name` filled with `ink`.
-    func drawIcon(_ name: String, in rect: CGRect, ink: NSColor, context: CGContext) {
-        guard let mask = NSImage(named: name)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        context.saveGState()
-        // The view is flipped; a CGImage mask draws upright only unflipped.
-        context.translateBy(x: rect.minX, y: rect.maxY)
-        context.scaleBy(x: 1, y: -1)
-        let local = CGRect(origin: .zero, size: rect.size)
-        context.clip(to: local, mask: mask)
-        context.setFillColor(ink.cgColor)
-        context.fill(local)
-        context.restoreGState()
-    }
-
     override func draw(at point: CGPoint, in context: CGContext) {
         drawBlock(at: point, in: context)
         drawChips(at: point, in: context)
-        drawArrow(at: point, in: context)
+        drawArrow(at: point, in: context, appearance: host?.effectiveAppearance ?? NSAppearance.currentDrawing())
         super.draw(at: point, in: context)
         guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }
         var ink = NSColor.gray.cgColor, accent = ink, onAccent = ink, muted = ink, full = ink, warning = ink
@@ -1326,7 +1328,7 @@ final class MacNoteTextView: NSTextView {
             return
         }
         // A page's card opens when the press ends on it.
-        if let start = pageCard(at: point)?.lineStart {
+        if let start = pageCard(at: point)?.paragraphStart {
             window?.makeFirstResponder(self)
             pressedPage = start
             return
@@ -1425,12 +1427,18 @@ final class MacNoteTextView: NSTextView {
         return nil
     }
 
-    /// The line whose fragment draws at `point`, and `point` in that fragment.
-    func markerFragment(at point: NSPoint) -> (line: MacMarkerFragment, local: NSPoint)? {
+    /// The fragment that draws at `point`, and `point` in it.
+    func drawnFragment(at point: NSPoint) -> (NSTextLayoutFragment, local: NSPoint)? {
         let container = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        guard let line = textLayoutManager?.textLayoutFragment(for: container) as? MacMarkerFragment else { return nil }
-        let frame = line.layoutFragmentFrame
-        return (line, NSPoint(x: container.x - frame.minX, y: container.y - frame.minY))
+        guard let fragment = fragment(at: container) else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        return (fragment, NSPoint(x: container.x - frame.minX, y: container.y - frame.minY))
+    }
+
+    /// The line with a mark or a block that draws at `point`, and `point` in its fragment.
+    private func markerFragment(at point: NSPoint) -> (line: MacMarkerFragment, local: NSPoint)? {
+        guard let (fragment, local) = drawnFragment(at: point), let line = fragment as? MacMarkerFragment else { return nil }
+        return (line, local)
     }
 
     /// The task line start when `point` is on a drawn checkbox.

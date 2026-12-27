@@ -319,6 +319,9 @@ for name in ("Agentwhy flow", "Agentback flow"):
 beds = "# Agenttable flow\n\nWhat a season of the garden takes.\n\n%sWater them in the evening.\n"
 table = "| Beds planted by the end of spring | Seedlings for a whole season | Baskets picked by early autumn |\n|---|---|---|\n| 4 | 48 | 12 |\n| 6 | 72 | 18 |\n| 8 | 96 | 24 |\n| about 11 | about 130 | 33 |\n\n"
 (root / "Agenttable flow.md").write_text(beds % "")
+# A table taller than the page, the owner's but for one row far down.
+tall = "# Agenttall flow\n\nEvery bed of the garden.\n\n| Bed | Seedlings | Place |\n|---|---|---|\n" + "".join(f"| Bed {n} | {n * 6} | North wall |\n" for n in range(1, 81)) + "\nWater them in the evening.\n"
+(root / "Agenttall flow.md").write_text(tall)
 git("add", "-A")
 git("commit", "-qm", "Kore sync")
 for agent, why, name, text in [
@@ -326,9 +329,10 @@ for agent, why, name, text in [
     ("Codex", None, "Agentmade flow", "# Agentmade flow\n\nThe press list, one name a line.\n"),
     ("Codex", None, "Agentlist flow", "# Agentlist flow\n\nWho gets the beta.\n"),
     ("ChatGPT", None, "Agenttable flow", beds % table),
+    ("ChatGPT", None, "Agenttall flow", tall.replace("| Bed 50 | 300 | North wall |", "| Bed 50 | 300 | South wall |")),
     ("Gemini", "The demo needs a room", "Agentback flow", plan % "Agentback flow" + "- Book the demo room\n"),
 ]:
-    ((root if name == "Agenttable flow" else week) / f"{name}.md").write_text(text)
+    ((root if name.startswith("Agentta") else week) / f"{name}.md").write_text(text)
     git("add", "-A")
     git("commit", "-q", f"--date={int(time.time()) - 7200} +0000", "-m", f"Update {name}", "-m", f"Kore-Agent: {agent}" + (f"\nKore-Why: {why}" if why else ""))
 git("mv", "Undo flow.md", "Undo flow moved.md")

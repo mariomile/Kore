@@ -34,8 +34,12 @@ extension MacTokens {
     /// Tauri's `--ease-swift`, for the layers and scrolls Core Animation moves.
     static let easeSwift = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
 
-    /// `ReduceMotion`, the one answer both apps share.
-    static var reduceMotion: Bool { ReduceMotion.isOn }
+    /// The Mac's Reduce Motion setting. `-KoreFullMotion YES` plays the full
+    /// motion regardless: CI runners have the setting on, and the motion
+    /// video and the frame bench have to see what a Mac shows.
+    static var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !UserDefaults.standard.bool(forKey: "KoreFullMotion")
+    }
 }
 
 extension NSScrollView {

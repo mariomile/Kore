@@ -43,6 +43,21 @@ class KoreFlowTestCase: XCTestCase {
         return app
     }
 
+    /// The test vault, as the app writes it.
+    var testVault: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "") }
+
+    /// Waits until the note on disk passes `check` (the app writes, the runner reads).
+    func waitForFile(_ rel: String, timeout: TimeInterval = 15, _ check: (String) -> Bool) -> String {
+        let end = Date().addingTimeInterval(timeout)
+        var text = ""
+        repeat {
+            text = (try? String(contentsOf: testVault.appendingPathComponent(rel), encoding: .utf8)) ?? ""
+            if check(text) { return text }
+            usleep(300_000)
+        } while Date() < end
+        return text
+    }
+
     /// Allows what macOS asks about the app (the microphone, which a sound
     /// card with an input asks for as a video plays). GitHub's Macs come with
     /// it allowed; elsewhere the question stays over the window and hides
@@ -161,8 +176,6 @@ class KoreFlowTestCase: XCTestCase {
     /// lands there in one jump does not always count as entering.
     func rest(on element: XCUIElement) {
         // Measured once, from the window: what opens under the pointer may take the element's place.
-        // One caught while it changes looks has no frame for an instant.
-        for _ in 0..<20 where element.frame.isNull || element.frame.isInfinite || element.frame.isEmpty { usleep(100_000) }
         let frame = element.frame, window = XCUIApplication().windows.firstMatch, corner = window.frame.origin
         let middle = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX - corner.x, dy: frame.midY - corner.y))
         middle.withOffset(CGVector(dx: -frame.width / 2 - 24, dy: 0)).hover()

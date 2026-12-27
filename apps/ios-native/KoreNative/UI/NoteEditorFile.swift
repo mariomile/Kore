@@ -26,17 +26,6 @@ extension NoteEditor.Coordinator {
         base = disk
     }
 
-    /// Where a note still without a title asks for one: after its `#`. A
-    /// note made in a type starts with its fields, maybe with a template's
-    /// text too, so only its first visit asks when it holds more than the `#`.
-    private func untitledCaret(in text: String) -> Int? {
-        if text == "# " { return 2 }
-        guard !arrived, outside == nil, CaretMemory.saved(path) == nil,
-              let line = styler.titleLineRange(in: text as NSString) else { return nil }
-        let title = (text as NSString).substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
-        return title == "#" ? CaretMemory.titleEnd(of: line, in: text as NSString) : nil
-    }
-
     @discardableResult
     func load() -> TextChange? {
         guard let view = textView else { return nil }
@@ -88,8 +77,8 @@ extension NoteEditor.Coordinator {
         guardWritingTools(text, in: view)
         PerfBench.lap("load_done")
         PerfBench.stamp("editor_loaded")
-        if let caret = untitledCaret(in: text) {
-            view.selectedRange = NSRange(location: caret, length: 0)
+        if text == "# " {
+            view.selectedRange = NSRange(location: 2, length: 0)
             view.becomeFirstResponder()
         } else if text != stored, seedText == nil {
             // The seeded bullet: the caret waits inside it.
@@ -227,10 +216,6 @@ extension NoteEditor.Coordinator {
             // The file is written under another name now: the app fills the card in there.
             self.postReads.forEach { $0.cancel() }
         }
-        observe(.koreNoteMoved) { [weak self] note in
-            guard let self, let departure = note.object as? Departure, departure.path == self.path, let new = departure.movedTo else { return }
-            self.noteMoved(to: new)
-        }
         observe(.koreWriteAtEnd) { [weak self] note in
             guard let self, note.object as? String == self.path, let view = self.textView else { return }
             view.selectedRange = NSRange(location: (view.textStorage.string as NSString).length, length: 0)
@@ -301,7 +286,7 @@ extension NoteEditor.Coordinator {
                     }
                     self.tookIn(theirs)
                     if let view = self.textView { self.reloadKeepingPlace(caret: view.selectedRange) }
-                    self.onSaved(path, theirs)
+                    self.onSaved(theirs, .saved)
                 }
             }
         case .both:
@@ -512,9 +497,7 @@ extension NoteEditor.Coordinator {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDelay, execute: work)
     }
 
-    /// `remade`: also with nothing new typed, to take the words of a file made
-    /// again at the note's old path to its new one (`NoteSaveChain`).
-    func flush(remade: Bool = false) {
+    func flush() {
         pendingSave?.cancel()
         pendingSave = nil
         guard !retired, let shown = textView?.textStorage.string else { return }
@@ -522,10 +505,10 @@ extension NoteEditor.Coordinator {
         if textView?.markedTextRange != nil { scheduleSave(); return }
         // What load showed for the file, untouched: nothing to write (a
         // whitespace-only file shown as an empty bullet stays as it is).
-        guard remade || shown != opened(fromDisk(base)) || seedText != nil else { return }
+        guard shown != opened(fromDisk(base)) || seedText != nil else { return }
         let lf = saved(shown)
         let text = toDisk(lf)
-        guard remade || text != base else { return }
+        guard text != base else { return }
         // The note has a file from here on: the seed is its text, not a stand-in.
         seedText = nil
         refreshProperties(lf)
@@ -533,7 +516,7 @@ extension NoteEditor.Coordinator {
         if let view = textView { guardWritingTools(lf, in: view) }
         let base = self.base
         self.base = text
-        let vault = self.vault, path = self.path, onSaved = self.onSaved, chain = self.saves, store = chrome.store
+        let vault = self.vault, path = self.path, onSaved = self.onSaved, chain = self.saves
         let file = vault.url(for: path)
         NoteWrites.shared.began(file)
         io.async { [weak self, leave] in
@@ -561,21 +544,20 @@ extension NoteEditor.Coordinator {
                     return
                 }
                 MainActor.assumeIsolated { AgentInk.shared.ownerWrote() }
-                if let copy = chain.takeCleared() { store?.noteRemovedOnDisk(copy) }
                 switch outcome {
                 case .saved:
-                    onSaved(path, text)
+                    onSaved(text, .saved)
                 case .merged(let merged):
                     // Their lines landed beside ours: the page takes them
                     // in, merged with anything typed since this save.
-                    onSaved(path, merged)
+                    onSaved(merged, .saved)
                     guard let self, let view = self.textView else { return }
                     self.mergeFromDisk(caret: view.selectedRange.location)
                 case .clash(let theirs):
-                    onSaved(path, text)
+                    onSaved(text, .saved)
                     guard let self else { return }
                     self.clash = (base: self.clash?.base ?? base, theirs: theirs)
-                    if !self.chrome.clash { withAnimation(.snappy.reduced(ReduceMotion.isOn)) { self.chrome.clash = true } }
+                    if !self.chrome.clash { withAnimation(.snappy) { self.chrome.clash = true } }
                     Haptics.notify(.warning)
                 }
             }

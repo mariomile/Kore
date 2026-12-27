@@ -320,13 +320,13 @@ enum EditorSyntax {
 /// paragraph's walk up reached (nil: none). Long runs of continuation lines
 /// then cost one walk, not one per line of up to 30 paragraphs each.
 final class LazyWalks {
-    struct Item { let location: Int; let steps: Int }
+    struct Item { let depth: Int; let steps: Int }
     var found: [Int: Item?] = [:]
     /// The X post last met, and the indented lines last found to be in none:
     /// each of a post's lines asks which post it is in, and a post can be
     /// hundreds of lines long.
     var post: (item: NSRange, post: NSRange)?
     var noPost: NSRange?
-    /// The list item over the words set in that start here, if there is one.
-    var itemOver: [Int: NSRange?] = [:]
+    /// Whether the words set in that start here are under a list item.
+    var underItem: [Int: Bool] = [:]
 }

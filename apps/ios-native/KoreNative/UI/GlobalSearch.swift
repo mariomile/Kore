@@ -65,6 +65,7 @@ struct GlobalSearchSheet: View {
     /// binding: the cover is built before the App's state settles.
     @Binding var seed: String
     let open: (NoteSummary) -> Void
+    let openFile: (FileRoute) -> Void
     /// Takes the cover down, once nothing of it shows.
     let closed: () -> Void
     @Environment(VaultStore.self) private var store
@@ -96,6 +97,7 @@ struct GlobalSearchSheet: View {
     var body: some View {
         let typed = searchText.trimmingCharacters(in: .whitespaces)
         let notes = typed.isEmpty ? store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } : (results?.notes ?? [])
+        let pages = store.pages.named(typed)
         VStack(spacing: 0) {
             HStack(spacing: Tokens.space2) {
                 SearchPill(placeholder: SearchPill.anything, text: $query, focused: $focused, lit: true)
@@ -114,17 +116,21 @@ struct GlobalSearchSheet: View {
             .padding(.bottom, Tokens.space3)
 
             ScrollView {
-                GlobalSearchRows(notes: notes, words: typed.isEmpty ? "" : results?.words ?? "", zoom: zoom, arrived: arrived, typeOf: { [store] in store.types(of: $0).first }, open: leave(for:))
+                LivePageRows(pages: pages) { page in leave { openFile(.page(page)) } }
+                    .opacity(arrived ? 1 : 0)
+                    .animation(.koreFade, value: arrived)
+                GlobalSearchRows(notes: notes, words: typed.isEmpty ? "" : results?.words ?? "", zoom: zoom, arrived: arrived, typeOf: { [store] in store.types(of: $0).first }, open: { note in leave { open(note) } })
                     .equatable()
             }
             .scrollDismissesKeyboard(.immediately)
-            .overlay { emptyState(typed: typed, found: !notes.isEmpty).opacity(arrived ? 1 : 0) }
+            .overlay { emptyState(typed: typed, found: !notes.isEmpty || !pages.isEmpty).opacity(arrived ? 1 : 0) }
         }
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea().opacity(arrived ? 1 : 0).animation(.koreFade, value: arrived))
         .presentationBackground(.clear)
         .onAppear {
             arrive()
             if !seed.isEmpty { query = seed; seed = "" }
+            store.pages.list()
             let index = store.vault.index
             Task.detached(priority: .userInitiated) { index?.warm() }
         }
@@ -175,11 +181,11 @@ struct GlobalSearchSheet: View {
     /// its row once the cover is down.
     private func cancel() { close(keepingField: PullSearch.shared.distance > 0) }
 
-    /// The note opens underneath while search fades off it.
-    private func leave(for note: NoteSummary) {
+    /// The note or page opens underneath while search fades off it.
+    private func leave(_ open: () -> Void) {
         guard !closing else { return }
         PullSearch.shared.putBack(nil)
-        open(note)
+        open()
         close(keepingField: false)
     }
 

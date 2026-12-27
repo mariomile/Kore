@@ -42,13 +42,9 @@ extension EditorSession {
     func zoom(into range: NSRange?, focus: Bool = true) {
         guard let view = textView, let storage = view.textStorage else { return }
         let clip = view.enclosingScrollView?.contentView
-        if range != nil, styler.zoom == nil {
-            beforeZoom = clip.map { BeforeZoom(place: view.readingPlace, scroll: $0.bounds.minY) }
-        }
-        let left = styler.zoom, back = range == nil ? beforeZoom : nil
-        let line = back?.place.flatMap { view.offset(of: $0, writtenIn: left) }
-        if range == nil { beforeZoom = nil }
-        view.heldPlace = nil
+        if range != nil, styler.zoom == nil { zoomScroll = clip?.bounds.origin.y }
+        let scroll = range == nil ? zoomScroll : 0
+        if range == nil { zoomScroll = nil }
         // The page changes under the eye: a short fade, never a slide of the text.
         if !MacTokens.reduceMotion, let layer = view.enclosingScrollView?.layer {
             let fade = CATransition()
@@ -57,9 +53,6 @@ extension EditorSession {
             layer.add(fade, forKey: "zoom")
         }
         styler.setZoom(range, in: storage)
-        // What is about to be shown can't wait for its slice: until it comes
-        // the lines there are still hidden, and the page too short to go back.
-        styler.styleTail(through: (range?.location ?? line ?? 0) + MacMarkdownStyler.firstChars)
         MainActor.assumeIsolated { find?.noteChanged() }
         view.zoomBar = range.map { breadcrumb(above: $0, in: storage.string as NSString) }
         let selection = view.selectedRange()
@@ -72,11 +65,7 @@ extension EditorSession {
             placeCaret(NSMaxRange(selection))
         }
         view.placeEmbedsSoon()
-        if let place = back?.place, let line {
-            view.goBack(to: place, at: line)
-        } else if let clip, let scroll = range == nil ? back?.scroll : 0 {
-            // First as tall as the text, or the scroll is cut short.
-            view.sizeToFit()
+        if let clip, let scroll {
             clip.setBoundsOrigin(NSPoint(x: 0, y: scroll))
             view.enclosingScrollView?.reflectScrolledClipView(clip)
         }
@@ -133,16 +122,9 @@ extension EditorSession {
             view.zoomBar = breadcrumb(above: range, in: now)
         } else {
             view.zoomBar = nil
-            beforeZoom = nil
+            zoomScroll = nil
         }
     }
-}
-
-/// Where a note was before a zoom: the line being read, or near its top, where
-/// none is held, how far it was scrolled.
-struct BeforeZoom {
-    let place: ReadingPlace?
-    let scroll: CGFloat
 }
 
 /// The way back up from a zoom (block-zoom.css `.kore-zoom-breadcrumb`): the

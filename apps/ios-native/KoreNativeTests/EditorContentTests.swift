@@ -402,8 +402,6 @@ final class EditorContentTests: XCTestCase {
             ("- a\n  - b|", "x\ny", "- a\n  - bx\n    y|"),
             ("- a|", "x\n\ny", "- ax\n\n  y|"),
             ("- |", "- x\n  more\n- y", "- x\n  more\n- y|"),
-            ("- a|b", "x\n", "- ax|b"),
-            ("- a|", "- x\n", "- a\n- x|"),
         ] {
             let h = EditorHarness(start)
             h.paste(pasted)
@@ -413,7 +411,7 @@ final class EditorContentTests: XCTestCase {
             h.tearDown()
         }
         XCTAssertNil(TypingRules.pasteInItem("x\ny", line: "a", caret: 1), "PST-02: only on a list item")
-        XCTAssertNil(TypingRules.pasteInItem("x", line: "- a", caret: 3), "PST-02: words pasted without a line end go in as they are")
+        XCTAssertNil(TypingRules.pasteInItem("x\n", line: "- a", caret: 3), "PST-02: one line pastes as it is")
         XCTAssertNil(TypingRules.pasteInItem("x\ny", line: "- a", caret: 0), "PST-02: before the marker the item keeps it")
     }
 

@@ -22,17 +22,12 @@ struct LocalGraphPage: View {
             map
                 .padding(MacTokens.space4)
         }
-        .task(id: Source(path: path, depth: depth, tags: tags, revision: store.revision, noteTags: store.noteTags)) {
+        .task(id: "\(path)-\(depth)-\(tags)-\(store.revision)") {
             let next = await LocalGraph.build(around: path, depth: depth, tags: tags, store: store)
             guard !Task.isCancelled else { return }
             colors = GraphColors(noteTags: store.noteTags)
             graph = next
         }
-    }
-
-    /// What the map is made of: the tags are read after the notes are listed.
-    private struct Source: Equatable {
-        let path: String, depth: Int, tags: Bool, revision: Int, noteTags: [String: [String]]
     }
 
     private var controls: some View {

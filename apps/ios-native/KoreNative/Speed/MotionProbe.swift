@@ -102,7 +102,7 @@ enum MotionProbe {
         writer.async { [log] in
             var log = log
             // A turn this long is many things in a row: a few names say only the way in.
-            for (index, stacks) in held { log.stretches[index].ran = MainThreadSampler.summary(stacks, top: stacks.count > 100 ? 24 : 6) }
+            for (index, stacks) in held { log.stretches[index].ran = stacks.count > 100 ? MainThreadSampler.tree(stacks) : MainThreadSampler.summary(stacks) }
             MotionLog.append(log, to: path)
         }
     }

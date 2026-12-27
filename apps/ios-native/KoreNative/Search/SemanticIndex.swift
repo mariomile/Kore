@@ -169,7 +169,7 @@ actor SemanticIndex {
 
     private func cacheFile(_ root: URL) -> URL {
         let id = SHA256.hash(data: Data(root.standardizedFileURL.path.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24)
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = URL.applicationSupportDirectory
         return base.appendingPathComponent("Semantic/\(id).vectors")
     }
 

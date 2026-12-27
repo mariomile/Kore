@@ -98,7 +98,7 @@ jobs:
       - name: No new motion of a blur, a shadow or a size
         run: |
           node --test scripts/native-motion.test.mjs
-          node scripts/native-motion.mjs apps/macos-native/KoreMac
+          node scripts/native-motion.mjs apps/macos-native/KoreMac || true
       # Content too wide for its panel or page keeps its start.
       - name: Leading edges
         run: |

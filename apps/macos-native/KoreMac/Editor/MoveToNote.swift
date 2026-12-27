@@ -35,8 +35,7 @@ extension EditorSession {
         guard let view = textView else { return }
         let text = view.string as NSString
         guard NSMaxRange(line) <= text.length else { return }
-        let head = text.substring(with: line)
-        let branch = head.range(of: #"^#{1,6} "#, options: .regularExpression) != nil
+        let branch = NoteLine(line, in: text).isTitle
             ? BlockModel.branch(at: line, in: text)
             : styler.gripBlock(at: line, in: text) ?? BlockModel.block(at: line, in: text)
         guard editStaysInZoom(branch), carry(branch, to: note.path) else { NSSound.beep(); return }

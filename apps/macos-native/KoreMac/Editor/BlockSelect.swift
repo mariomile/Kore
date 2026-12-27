@@ -107,7 +107,7 @@ extension EditorSession {
         guard step < 0 || blocks.count != 1 || !BlockModel.isItem(text.substring(with: line)) || BlockModel.canIndent(line, in: text) else { NSSound.beep(); return }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
-        guard let kept = nest(blocks, by: step, keeping: view.selectedRange()) else { NSSound.beep(); return }
+        guard let kept = nest(blocks, by: step, keeping: view.selectedRange(), isWhole: true) else { NSSound.beep(); return }
         blockMode = true
         view.setSelectedRange(kept)
     }

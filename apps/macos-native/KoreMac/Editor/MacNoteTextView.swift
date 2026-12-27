@@ -39,11 +39,6 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 rule.host = host
                 return rule
             }
-            var folded = false
-            string.enumerateAttribute(.macFolded, in: NSRange(location: 0, length: string.length)) { value, _, stop in
-                if value != nil { folded = true; stop.pointee = true }
-            }
-            if folded { return MacFoldedFragment(textElement: textElement, range: textElement.elementRange) }
             if let embed = string.attribute(.macImage, at: 0, effectiveRange: nil) as? MacImageEmbed {
                 let image = MacImageFragment(textElement: textElement, range: textElement.elementRange)
                 image.embed = embed
@@ -57,6 +52,7 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
             let marker = string.attribute(.macMarker, at: 0, effectiveRange: nil) as? MacListMarker
             var chips = string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil
                 || string.attribute(.macTable, at: 0, effectiveRange: nil) != nil
+                || string.attribute(.macFold, at: 0, effectiveRange: nil) != nil
             string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, _, stop in
                 if value != nil { chips = true; stop.pointee = true }
             }
@@ -146,7 +142,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     }
 
     /// Whether its words start at the column's right edge (the styler's `setDirection`).
-    private var isRightToLeft: Bool {
+    var isRightToLeft: Bool {
         guard let words = textLineFragments.first?.attributedString, words.length > 0 else { return false }
         return (words.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.baseWritingDirection == .rightToLeft
     }
@@ -155,8 +151,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     var markerFrame: CGRect? {
         guard let marker, let line = textLineFragments.first else { return nil }
         let bounds = line.typographicBounds
-        let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
-        let centerY = bounds.minY + (marker.top ?? line.glyphOrigin.y - cap / 2)
+        let centerY = marker.top.map { bounds.minY + $0 } ?? capMiddle(of: line, in: marker.font)
         let x = -layoutFragmentFrame.minX + (isRightToLeft ? columnWidth - padding - marker.center : padding + marker.center)
         let size: CGFloat = marker.kind == .bullet ? 5 : Self.box
         return CGRect(x: x - size / 2, y: centerY - size / 2, width: size, height: size)
@@ -299,8 +294,8 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     }
 
     /// The middle of `line`'s capitals, where an icon beside it is centred.
-    func capMiddle(of line: NSTextLineFragment) -> CGFloat {
-        line.typographicBounds.minY + line.glyphOrigin.y - MacTokens.inter(MacMarkdownStyler.bodySize).capHeight / 2
+    func capMiddle(of line: NSTextLineFragment, in font: NSFont = MacTokens.inter(MacMarkdownStyler.bodySize)) -> CGFloat {
+        line.typographicBounds.minY + line.glyphOrigin.y - font.capHeight / 2
     }
 
     /// Where the last word on `line` ends: what follows it (a pill, a
@@ -330,7 +325,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     override func draw(at point: CGPoint, in context: CGContext) {
         drawBlock(at: point, in: context)
         drawChips(at: point, in: context)
-        drawChevron(at: point, in: context)
+        drawArrow(at: point, in: context)
         super.draw(at: point, in: context)
         guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }
         var ink = NSColor.gray.cgColor, accent = ink, onAccent = ink, muted = ink, full = ink, warning = ink
@@ -573,12 +568,12 @@ final class MacNoteTextView: NSTextView {
     /// The pieces over the text (header, footer, cards) are its children for
     /// VoiceOver and UI tests too: a text view names only its text otherwise.
     override func accessibilityChildren() -> [Any]? {
-        for kept in [bylineElements, pictureElements, boxElements, pageElements, chevronElements] { kept.startOver() }
-        let drawn: [Any] = postBylines() + drawnPictures() + drawnTaskBoxes() + drawnPages() + drawnCalloutChevrons()
+        for kept in [bylineElements, pictureElements, boxElements, pageElements, arrowElements] { kept.startOver() }
+        let drawn: [Any] = postBylines() + drawnPictures() + drawnTaskBoxes() + drawnPages() + drawnFoldArrows()
         let handle: [Any] = grip.superview === self && !grip.isHidden ? [grip] : []
         return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + drawn
     }
-    let bylineElements = DrawnElements(), pictureElements = DrawnElements(), boxElements = DrawnElements(), pageElements = DrawnElements(), chevronElements = DrawnElements()
+    let bylineElements = DrawnElements(), pictureElements = DrawnElements(), boxElements = DrawnElements(), pageElements = DrawnElements(), arrowElements = DrawnElements()
 
     /// Each X post, named for VoiceOver by its byline ("X post by …"), which
     /// is drawn, not text: the text view alone would read its Markdown. Its
@@ -653,8 +648,8 @@ final class MacNoteTextView: NSTextView {
         if owned {
             let point = convert(event.locationInWindow, from: nil)
             // A saved post opens on a click: the pointing hand, as on a link.
-            // So do a page's card, a tag, a drawn checkbox and a bullet or callout that folds: they act on a click.
-            let acts = post(at: point) != nil || pageCard(at: point) != nil || attribute(.macTag, at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil || calloutChevron(at: point) != nil
+            // So do a page's card, a tag, a drawn checkbox and a bullet, heading or callout that folds: they act on a click.
+            let acts = post(at: point) != nil || pageCard(at: point) != nil || attribute(.macTag, at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil || foldArrow(at: point) != nil
             (acts ? .pointingHand : (attribute(.cursor, at: point) as? NSCursor) ?? .iBeam).set()
         } else if pointerOwned {
             NSCursor.arrow.set()
@@ -1321,7 +1316,7 @@ final class MacNoteTextView: NSTextView {
         if let start = taskBox(at: point) { onToggleTask?(start); return }
         // A click on a bullet with lines under it folds them away or back (Tauri).
         if let start = bulletDot(at: point), !event.modifierFlags.contains(.command), onToggleBullet?(start) == true { return }
-        if let start = calloutChevron(at: point) { onToggleCallout?(start); return }
+        if let start = foldArrow(at: point) { onToggleFold?(start); return }
         if pressPost(event) { return }
         // A click selects a picture whole; a double click opens it large.
         if let hit = picture(at: point) {
@@ -1454,8 +1449,8 @@ final class MacNoteTextView: NSTextView {
 
     /// Folds or opens the bullet starting at a line (true when it had lines under it).
     var onToggleBullet: ((Int) -> Bool)?
-    /// Folds or opens the callout whose first line starts there.
-    var onToggleCallout: ((Int) -> Void)?
+    /// Folds or opens the heading, bullet or callout whose first line starts there.
+    var onToggleFold: ((Int) -> Void)?
 
     // MARK: Markdown keys
 
@@ -2241,29 +2236,6 @@ final class MacRuleFragment: NSTextLayoutFragment {
         context.setFillColor(ink)
         context.fill(CGRect(x: point.x - layoutFragmentFrame.minX + padding, y: y, width: columnWidth - padding * 2, height: 1))
         context.restoreGState()
-    }
-}
-
-/// A folded heading: the heading, then a "…" pill saying its section is shut.
-final class MacFoldedFragment: NSTextLayoutFragment {
-    override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds.union(CGRect(x: 0, y: 0, width: layoutFragmentFrame.width + 60, height: layoutFragmentFrame.height))
-    }
-
-    override func draw(at point: CGPoint, in context: CGContext) {
-        super.draw(at: point, in: context)
-        guard let line = ownLines.last else { return }
-        let bounds = line.typographicBounds
-        let pill = CGRect(x: point.x + bounds.maxX + 8, y: point.y + bounds.midY - 9, width: 30, height: 18)
-        let previous = NSGraphicsContext.current
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        defer { NSGraphicsContext.current = previous }
-        MacTokens.ns(.surfaceHover).setFill()
-        NSBezierPath(roundedRect: pill, xRadius: 9, yRadius: 9).fill()
-        let attrs: [NSAttributedString.Key: Any] = [.font: MacTokens.inter(MacTokens.textXs, .medium), .foregroundColor: MacTokens.ns(.textSecondary)]
-        let dots = "…" as NSString
-        let size = dots.size(withAttributes: attrs)
-        dots.draw(at: CGPoint(x: pill.midX - size.width / 2, y: pill.midY - size.height / 2), withAttributes: attrs)
     }
 }
 

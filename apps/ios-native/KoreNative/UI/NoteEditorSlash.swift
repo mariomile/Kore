@@ -129,21 +129,22 @@ extension NoteEditor.Coordinator {
     /// Makes the caret's line a heading, list item or quote, in place of
     /// whatever block marker it had, keeping its indent and its text.
     func setBlockPrefix(_ prefix: String, in view: UITextView) {
-        let text = view.textStorage.string as NSString
+        writeMarker(BlockOps.retyped(currentLine(in: view), prefix: prefix, in: view.textStorage.string as NSString), in: view)
+    }
+
+    /// Gives the item on the caret's line the mark `item`, its title kept.
+    func setItemMark(_ item: String, in view: UITextView) {
+        writeMarker(BlockOps.remarked(currentLine(in: view), item: item, in: view.textStorage.string as NSString), in: view)
+    }
+
+    private func writeMarker(_ marker: BlockOps.Edit, in view: UITextView) {
         let caret = view.selectedRange.location
-        let line = caretLine(text, caret)
-        let lineText = line.length > 0 ? text.substring(with: line) : ""
-        let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
-        let indentLength = (indent as NSString).length
-        let rest = (lineText as NSString).substring(from: indentLength)
-        var marker = 0
-        if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
-            marker = (String(rest[m]) as NSString).length
-        }
-        let edit = BlockGaps.marking(NSRange(location: line.location, length: indentLength + marker), with: indent + prefix, in: text)
+        let edit = BlockGaps.marking(marker.range, with: marker.replacement, in: view.textStorage.string as NSString)
         view.edit(edit.range, edit.text)
         view.selectedRange = NSRange(location: max(edit.caret, caret + (edit.text as NSString).length - edit.range.length), length: 0)
     }
+
+    private func currentLine(in view: UITextView) -> NSRange { caretLine(view.textStorage.string as NSString, view.selectedRange.location) }
 
     /// The line holding `caret`; an empty range at the end on the empty
     /// last line after a final newline (lineRange would give the line above).

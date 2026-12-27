@@ -188,7 +188,9 @@ enum BlockGaps {
         for _ in 0..<lazyReach where start > 0 {
             let above = text.lineRange(for: NSRange(location: start - 1, length: 0))
             let raw = text.substring(with: above)
-            if BlockModel.isItem(raw) || raw.drop(while: { $0 == " " }).hasPrefix(">") { return true }
+            // A title ends with its line, an item's own included.
+            if BlockModel.isItem(raw) { return NoteLine.heading(on: above, in: text) == nil }
+            if raw.drop(while: { $0 == " " }).hasPrefix(">") { return true }
             guard !isBlank(text, above), isWords(above, in: text) else { return false }
             start = above.location
         }

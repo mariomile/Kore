@@ -12,26 +12,19 @@ extension MacNoteTextView {
         guard isEditable, !hasMarkedText(), let done = outcome(of: key, after: last) else { return false }
         asOwnEdit { carryOut(done, isTyped: isTyped(key, done)) }
         substitution = done.substitution
-        if key == .tab, !done.edits.isEmpty { showNested() }
         if case .type = key { return true }
         // Lines that stay selected leave the page where it is read.
         if selectedRange().length == 0 { scrollRangeToVisible(selectedRange()) }
         return true
     }
 
-    /// What Tab put under a folded bullet stays in sight.
-    private func showNested() {
-        let selection = selectedRange()
-        session?.openBullets(over: selection.location)
-        setSelectedRange(selection)
-    }
-
     private func outcome(of key: NoteKeys.Key, after last: NoteKeys.Substitution?) -> NoteKeys.Outcome? {
         let text = string as NSString, startsBullet = MacAppearance.bulletAfterHeading
+        let shut = key == .tab || key == .backtab ? styler?.shut(in: text) ?? [] : []
         if let zoom = styler?.zoom {
-            return OpenPage(zoom, in: text)?.press(key, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last)
+            return OpenPage(zoom, in: text)?.press(key, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last, shut: shut)
         }
-        return NoteKeys.press(key, on: NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last))
+        return NoteKeys.press(key, on: NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last, shut: shut))
     }
 
     /// What AppKit types over by itself, so that the letters after it are one

@@ -20,8 +20,7 @@ extension NoteEditor.Coordinator {
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return }
         let location = min(view.selectedRange.location, text.length - 1)
-        let head = text.substring(with: text.lineRange(for: NSRange(location: location, length: 0)))
-        let range = head.range(of: #"^#{1,6} "#, options: .regularExpression) != nil
+        let range = NoteLine(at: location, in: text).isTitle
             ? BlockZoomPath.zoomRange(in: text, at: location)
             : blockRange(at: location)
         guard let range, range.length > 0 else { return }
@@ -124,19 +123,18 @@ extension NoteEditor.Coordinator {
         case .link: linkSelection(in: view); return
         case .wikiLink: insertWikiLink(in: view); return
         case .heading(let level): setBlockPrefix(level == 0 ? "" : String(repeating: "#", count: level) + " ", in: view)
-        case .bullets: setBlockPrefix(lineParts(view).marker.hasPrefix("- ") && !lineParts(view).marker.contains("[") ? "" : "- ", in: view)
+        case .bullets: itemMark(view) == "- " ? setItemMark("", in: view) : setBlockPrefix("- ", in: view)
         case .numbers: Haptics.selection(); press(.numbered, in: view); updateCapabilities(in: view); return
         case .checklist: cycleTask(in: view)
         case .toggleDone:
-            let parts = lineParts(view)
-            guard parts.marker.contains("[") else { cycleTask(in: view); break }
+            guard let mark = itemMark(view), mark.contains("[") else { cycleTask(in: view); break }
             let before = view.textStorage.string
-            setBlockPrefix(!TaskMarks.closed(in: parts.marker) ? "- [x] " : "- [ ] ", in: view)
+            setItemMark(TaskMarks.closed(in: mark) ? "- [ ] " : "- [x] ", in: view)
             addOccurrences(since: before, in: view)
         case .circleTask:
             guard !isProtected(view.selectedRange.location, in: view) else { Haptics.notify(.warning); return }
             let before = view.textStorage.string
-            setBlockPrefix(TypingRules.circled(lineParts(view).marker), in: view)
+            if let mark = itemMark(view) { setItemMark(TypingRules.circled(mark), in: view) } else { setBlockPrefix(TypingRules.circled(""), in: view) }
             addOccurrences(since: before, in: view)
         case .indent: Haptics.selection(); indentSelection(by: 1, in: view); return
         case .outdent: Haptics.selection(); indentSelection(by: -1, in: view); return
@@ -290,34 +288,21 @@ extension NoteEditor.Coordinator {
         insert((needsSpace ? " " : "") + trigger + (trigger == "[[" ? "]]" : ""), caretAfter: (needsSpace ? 1 : 0) + (trigger as NSString).length, in: view)
     }
 
-    /// The caret line's indent, its block marker and the rest of its text.
-    private func lineParts(_ view: UITextView) -> (line: NSRange, indent: String, marker: String, body: String) {
+    /// The mark of the item on the caret's line (`- `, `1. `, `- [ ] `), nil on any other line.
+    private func itemMark(_ view: UITextView) -> String? {
         let text = view.textStorage.string as NSString
-        let line = caretLine(text, view.selectedRange.location)
-        var lineText = line.length > 0 ? text.substring(with: line) : ""
-        if lineText.hasSuffix("\n") { lineText.removeLast() }
-        let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
-        let rest = String(lineText.dropFirst(indent.count))
-        var marker = ""
-        if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
-            marker = String(rest[m])
-        }
-        return (line, indent, marker, String(rest.dropFirst(marker.count)))
+        guard let item = NoteLine(caretLine(text, view.selectedRange.location), in: text).item, item.kind != .quote else { return nil }
+        return text.substring(with: item.own)
     }
 
     /// Plain, then bullet, then numbered, then plain again.
     private func cycleList(in view: UITextView) {
-        if lineParts(view).marker.range(of: #"^([-*+]|\d+\.) $"#, options: .regularExpression) != nil {
-            press(.numbered, in: view)
-        } else {
-            setBlockPrefix("- ", in: view)
-        }
+        if let mark = itemMark(view), !mark.contains("[") { press(.numbered, in: view) } else { setBlockPrefix("- ", in: view) }
     }
 
     /// A to-do, and back to the text it was.
     private func cycleTask(in view: UITextView) {
-        let marker = lineParts(view).marker
-        setBlockPrefix(marker.contains("[") ? "" : "- [ ] ", in: view)
+        itemMark(view)?.contains("[") == true ? setItemMark("", in: view) : setBlockPrefix("- [ ] ", in: view)
     }
 
     /// Indent and Outdent do what Tab and Shift-Tab do; words set in on their

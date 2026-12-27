@@ -21,6 +21,8 @@ enum BlockKind: Hashable {
     var isItem: Bool { [.task, .bullet, .numbered].contains(self) }
 
     static func of(_ line: String) -> BlockKind {
+        // An item that is a title (`- ## a`) is a heading that keeps its bullet.
+        if let level = NoteLine(at: 0, in: line as NSString).level { return .heading(level) }
         let rest = line.drop { $0 == " " || $0 == "\t" }
         if rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil { return .task }
         if rest.range(of: #"^[-*+] "#, options: .regularExpression) != nil { return .bullet }

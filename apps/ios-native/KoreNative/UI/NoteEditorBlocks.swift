@@ -17,6 +17,8 @@ extension NoteEditor.Coordinator: BlockEditing {
         return styler.fences(in: text) ?? BlockModel.fences(in: text)
     }
 
+    var shut: [NSRange] { textView.map { styler.shut(in: $0.textStorage.string as NSString) } ?? [] }
+
     func wholeBlock(at location: Int) -> NSRange? {
         guard let text = textView.map({ $0.textStorage.string as NSString }), text.length > 0 else { return nil }
         return BlockModel.whole(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))

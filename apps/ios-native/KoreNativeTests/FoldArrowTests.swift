@@ -21,6 +21,8 @@ final class FoldArrowTests: XCTestCase {
         ("heading 2", "## One H\nunder"),
         ("heading 3", "### One H\nunder"),
         ("heading 6", "###### One H\nunder"),
+        ("a bullet that is a heading", "- ## One H\n  - under"),
+        ("a heading under a bullet", "- top\n  ## One H\n  under"),
         ("a callout", "> [!note]- One H\n> under"),
     ]
 

@@ -68,22 +68,22 @@ extension EditorSession {
         let filled = own.count == 1 ? own : own.filter { !text.substring(with: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard !filled.isEmpty else { return true }
         let prefix: String
-        var keepIndent = true
+        var keepIndent = true, isOff = false
         switch key {
         case .heading(let level):
             prefix = level == 0 ? "" : String(repeating: "#", count: level) + " "
             keepIndent = false
         default:
-            let off = filled.allSatisfy { text.substring(with: $0).range(of: key.pattern, options: .regularExpression) != nil }
+            isOff = filled.allSatisfy { text.substring(with: $0).range(of: key.pattern, options: .regularExpression) != nil }
             switch key {
-            case _ where off: prefix = ""
+            case _ where isOff: prefix = ""
             case .checklist: prefix = "- [ ] "
             default: prefix = "- "
             }
         }
         view.undoManager?.beginUndoGrouping()
         let edits = filled.map { line in
-            let retyped = BlockOps.retyped(line, prefix: prefix, keepIndent: keepIndent, in: text)
+            let retyped = isOff ? BlockOps.remarked(line, item: "", in: text) : BlockOps.retyped(line, prefix: prefix, keepIndent: keepIndent, in: text)
             return sel.length == 0 ? BlockGaps.retyping(retyped.range, with: retyped.replacement, caret: sel.location, in: text)
                 : BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
         }

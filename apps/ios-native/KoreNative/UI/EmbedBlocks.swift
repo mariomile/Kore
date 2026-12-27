@@ -166,8 +166,8 @@ final class EmbedBlock: NSObject {
                 attributes[.foregroundColor] = Tokens.textSecondary
             } else if line.trimmingCharacters(in: .whitespaces).isEmpty {
                 continue
-            } else if let m = line.range(of: #"^#{1,6} "#, options: .regularExpression) {
-                let level = line[m].count - 1
+            } else if let m = line.range(of: #"^\s*((?:[-*+]|\d+\.) (?:\#(TaskMarks.box) )?)?#{1,6} "#, options: .regularExpression) {
+                let level = line[m].count { $0 == "#" }
                 line = String(line[m.upperBound...])
                 attributes[.font] = Tokens.inter(level == 1 ? 18 : 16, .semibold)
                 paragraph.paragraphSpacingBefore = 4

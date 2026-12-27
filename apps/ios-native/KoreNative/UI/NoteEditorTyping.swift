@@ -90,8 +90,9 @@ extension NoteEditor.Coordinator {
     /// does it by itself. `after` is what the last key substituted.
     @discardableResult
     func press(_ key: NoteKeys.Key, after last: NoteKeys.Substitution? = nil, in view: UITextView) -> Bool {
-        let page = NoteKeys.Page(text: view.textStorage.string as NSString, selection: view.selectedRange,
+        var page = NoteKeys.Page(text: view.textStorage.string as NSString, selection: view.selectedRange,
                                  isBulletAfterHeading: EditorPrefs.bulletAfterHeading, substitution: last)
+        if key == .tab || key == .backtab { page.shut = shut }
         guard let outcome = NoteKeys.press(key, on: page) else { return false }
         func carryOut() {
             for edit in outcome.edits { apply(edit, in: view) }

@@ -266,7 +266,7 @@ enum BlockOps {
 
     /// One step in or out for all that `ranges` reach (blocks picked whole, or
     /// lines) and what the titles in them hide (`shut`). An item moves by the
-    /// note's `unit` with what is under it; any other block goes under the item
+    /// note's `unit` with what is under it, or as the blocks beside it; any other block goes under the item
     /// above it, or comes out from under its own (`UnderItem`). `lead` is how
     /// much of a line's indent an open page hides: no level of its own. A
     /// bullet folded shut opens for what goes in.
@@ -280,12 +280,21 @@ enum BlockOps {
             let at = steps.edits.firstIndex { $0.range.location > marker.location } ?? steps.edits.endIndex
             steps.edits.insert((marker, "-"), at: at)
         }
-        under.eachStep(of: ranges.map { reach($0, shut: shut) }, by: step, lead: lead) { moved in
+        var moves: [UnderItem.Step] = []
+        under.eachStep(of: ranges.map { reach($0, shut: shut) }, by: step, lead: lead) { moves.append($0); return true }
+        // Items that go in with other blocks stand level with them: one step out takes all back.
+        let shared = Set(moves.compactMap { if case .into(_, let home) = $0 { home.location } else { nil } })
+        for moved in moves {
             switch moved {
             case .item(let block, let home):
                 if let home { open(home) }
                 steps.blocks.append(block)
-                steps.edits += shifts(ofEachLineIn: block, by: step, unit: unit, in: text, lead: lead)
+                if let home, shared.contains(home.location) {
+                    steps.edits += under.into(block, under: home)
+                } else {
+                    steps.edits += (step < 0 ? under.out(ofItem: block, lead: lead) : nil)
+                        ?? shifts(ofEachLineIn: block, by: step, unit: unit, in: text, lead: lead)
+                }
             case .into(let block, let home):
                 open(home)
                 steps.blocks.append(block)
@@ -295,7 +304,6 @@ enum BlockOps {
                 steps.blocks += BlockModel.blocks(in: rest, of: text) { BlockGaps.isBlank(text, $0) ? nil : BlockModel.block(at: $0, in: text, fences: fences) }
                 steps.edits += under.out(rest, of: holder)
             }
-            return true
         }
         return steps
     }
@@ -483,7 +491,8 @@ enum BlockOps {
     /// had, keeping its text; a list keeps its depth, a heading, quote or
     /// paragraph (`keepIndent` false) moves to the margin, unless it is under
     /// an item: there it stays. An item that holds something, made a heading,
-    /// still holds it: `- ## Plan`. The slash menu's block kinds, and Turn
+    /// still holds it: `- ## Plan`; as another kind of item it stays a title.
+    /// The slash menu's block kinds, and Turn
     /// into on any block but a callout (`turned`).
     static func retyped(_ line: NSRange, prefix: String, keepIndent: Bool = true, in text: NSString) -> Edit {
         var lineText = line.length > 0 ? text.substring(with: line) : ""
@@ -495,6 +504,7 @@ enum BlockOps {
             let old = NSMaxRange(item)
             return (NSRange(location: old, length: line.location + (indent as NSString).length + marker - old), prefix)
         }
+        if let own = NoteLine(line, in: text).listItem, let kind = NoteLine.kind(of: prefix), kind != own.kind { return remarked(line, item: prefix, in: text) }
         let range = NSRange(location: line.location, length: (indent as NSString).length + marker)
         let stays = keepIndent || !indent.isEmpty && BlockModel.item(over: line, in: text) != nil
         return (range, (stays ? indent : "") + prefix)

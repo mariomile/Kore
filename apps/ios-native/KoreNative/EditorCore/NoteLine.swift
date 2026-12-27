@@ -96,6 +96,11 @@ struct NoteLine {
         }
     }
 
+    /// The kind of list item `mark` (`1. `) makes; nil when it makes none.
+    static func kind(of mark: String) -> Item.Kind? {
+        NoteLine(NSRange(location: 0, length: (mark as NSString).length), in: mark as NSString).listItem?.kind
+    }
+
     /// The marks of the title on `line`, nil when it has none: a look, before
     /// the line is read.
     static func heading(on line: NSRange, in text: NSString) -> NSRange? {

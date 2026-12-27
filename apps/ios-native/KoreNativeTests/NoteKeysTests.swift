@@ -107,6 +107,29 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// Titles, words and items that went in together come out as they were.
+    func testABlockAndTheItemsBesideItComeBackOut() {
+        for (picked, text, within) in [
+            (["## H", "- x", "w"], "1. a\n\n## H\n\n- x\n\n  w\n", "1. a\n\n   ## H\n\n   - x\n\n     w\n"),
+            (["## H", "- s1"], "- x\n    - y\n\n- a\n\n## H\n\n- s1\n    - s2\n", "- x\n    - y\n\n- a\n\n  ## H\n\n  - s1\n      - s2\n"),
+            (["2. b", "words"], "1. a\n2. b\n\nwords\n", "1. a\n   2. b\n\n   words\n"),
+            (["words", "- x"], "- a\n  - b\n\n  words\n\n  - x\n", "- a\n  - b\n\n    words\n\n    - x\n"),
+        ] {
+            XCTAssertEqual(stepped(text, at: picked, by: 1), within)
+            XCTAssertEqual(stepped(within, at: picked, by: -1), text)
+        }
+    }
+
+    /// A saved post is closed: words go neither into it nor under it.
+    func testNothingGoesIntoAPost() {
+        let text = "- **Ann** @ann [link](https://x.com/ann/status/1)\n  > post\n\nwords\n"
+        XCTAssertEqual(stepped(text, at: ["words"], by: 1), text)
+    }
+
+    func testABreakIsWrittenAsTheNoteWritesIts() {
+        XCTAssertEqual(stepped("- a\r\n  words\r\n", at: ["  words"], by: -1), "- a\r\n\r\nwords\r\n")
+    }
+
     /// What has no step out is left whole.
     func testOutdentLeavesWhatIsUnderNothing() {
         for text in ["# T\n\n    let x\n\n    let y\n\n- a\n", "- [Ann](https://x.com/ann/status/1)\n  > post words\n  - my note\n- b\n", "- - -\n"] {

@@ -114,7 +114,7 @@ enum AgentCommits {
         let commits = log.split(separator: "\u{1e}").compactMap { Commit($0, owner: owner) }
         let changes = commits.filter { $0.atMs >= since }.flatMap(\.agentChanges).filter { VaultPath.isNote($0.path) }.prefix(noteLimit)
         guard let texts = GitBackup.texts(Set(changes.flatMap { [$0.before, $0.after].compactMap { $0 } }), in: root) else { return nil }
-        return Week(head: head, writes: changes.compactMap { $0.write(texts) }.sharingTexts(),
+        return Week(head: head, writes: changes.compactMap { $0.write(texts) },
                     ownerMs: commits.filter { $0.author == .owner }.map(\.atMs).max() ?? 0)
     }
 

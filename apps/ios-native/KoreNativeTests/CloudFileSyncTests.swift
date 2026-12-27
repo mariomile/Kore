@@ -552,16 +552,6 @@ final class CloudFileSyncTests: XCTestCase {
         XCTAssertNotNil(rows["photo.jpg"]?.hash, "this iPhone's photo went up anyway")
     }
 
-    func testAFileWrittenAgainWithTheSameDateGoesUp() async throws {
-        let cloud = FakeFileCloud(), sync = engine(cloud)
-        try write("photo.jpg", "one")
-        _ = try await sync.sync()
-        try FileManager.default.writeKeepingDate("two", to: root.appendingPathComponent("photo.jpg"))
-        _ = try await sync.sync()
-        let row = await cloud.rows["photo.jpg"]
-        XCTAssertEqual(row?.hash, CloudFileRules.hash(Data("two".utf8)))
-    }
-
     func testAnOffloadedICloudFileIsNotADeletion() async throws {
         let cloud = FakeFileCloud()
         await cloud.put("img/cat.png", Data("cat".utf8))

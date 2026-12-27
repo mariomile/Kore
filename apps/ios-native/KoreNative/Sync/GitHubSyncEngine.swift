@@ -11,7 +11,7 @@ import Foundation
 final class GitHubSyncState {
     struct Entry: Codable {
         var blob: String
-        /// 0 when the file no longer matches the agreed blob, or may not (`FileDate`): it is read and hashed next time.
+        /// 0 when the file no longer matches the agreed blob: it is read and hashed next time.
         var modifiedMs: Int64
         var size: Int
         var mode: String
@@ -274,11 +274,11 @@ actor GitHubSyncEngine {
                 unreadable.insert(path) // kept here, and never mistaken for a deleted file
                 continue
             }
-            let modified = values.contentModificationDate ?? .distantPast, kept = FileDate.kept(modified)
-            if let known = state.files[path], FileDate.isKept(known.modifiedMs, modified), known.size == size {
-                found[path] = Local(blob: known.blob, modifiedMs: known.modifiedMs, size: size)
+            let mtime = Int64(((values.contentModificationDate ?? .distantPast).timeIntervalSince1970 * 1000).rounded())
+            if let known = state.files[path], known.modifiedMs == mtime, known.size == size {
+                found[path] = Local(blob: known.blob, modifiedMs: mtime, size: size)
             } else if let data = try? Data(contentsOf: url) {
-                found[path] = Local(blob: GitHubAPI.blobSha(data), modifiedMs: kept, size: data.count)
+                found[path] = Local(blob: GitHubAPI.blobSha(data), modifiedMs: mtime, size: data.count)
             } else {
                 unreadable.insert(path)
             }
@@ -412,8 +412,11 @@ actor GitHubSyncEngine {
     }
 
     private func write(_ data: Data, to path: String, over known: Data?, blob: String, mode: String) throws {
-        try Vault.put(data, at: vault.url(for: path), over: known)
-        state.set(path, .init(blob: blob, modifiedMs: 0, size: data.count, mode: mode))
+        let url = vault.url(for: path)
+        try Vault.put(data, at: url, over: known)
+        let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+        let mtime = Int64(((values?.contentModificationDate ?? Date()).timeIntervalSince1970 * 1000).rounded())
+        state.set(path, .init(blob: blob, modifiedMs: mtime, size: data.count, mode: mode))
         removed.remove(path)
         changed.insert(path)
     }
@@ -443,11 +446,11 @@ actor GitHubSyncEngine {
         try await forEachParallel(uploads) { item in
             let url = vault.url(for: item.path)
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            let kept = values?.contentModificationDate.map { FileDate.kept($0) } ?? 0
+            let mtime = Int64(((values?.contentModificationDate ?? Date()).timeIntervalSince1970 * 1000).rounded())
             let data = try Data(contentsOf: url)
             let sha = GitHubAPI.blobSha(data)
             if !known.contains(sha) { _ = try await api.createBlob(link, data) }
-            return (item, GitHubSyncState.Entry(blob: sha, modifiedMs: kept, size: data.count, mode: item.mode))
+            return (item, GitHubSyncState.Entry(blob: sha, modifiedMs: mtime, size: data.count, mode: item.mode))
         } each: { item, entry in
             sent[item.path] = entry
             edits.append(.init(path: item.path, mode: item.mode, sha: entry.blob))

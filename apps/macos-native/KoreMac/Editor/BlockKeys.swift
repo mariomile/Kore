@@ -33,6 +33,7 @@ enum BlockKey {
     /// The marker this kind of line has after its indent.
     var pattern: String {
         switch self {
+        case .numbers: #"^[ \t]*\d+\. "#
         case .checklist: #"^[ \t]*[-*+] "# + TaskMarks.box + " "
         default: #"^[ \t]*[-*+] (?!"# + TaskMarks.box + " )"
         }
@@ -52,15 +53,11 @@ extension EditorSession {
             .filter { line in !styler.fences.contains { NSIntersectionRange($0, line).length > 0 } }
         guard !lines.isEmpty else { return false }
         if case .nest(let step) = key {
-            // Words go into the item above and come out, as with Tab.
-            guard lines.contains(where: { ListItem.parse(text.substring(with: $0)) != nil })
-                || ItemText.canStep(lines[0], back: step < 0, in: text, fences: styler.fences) else { return false }
+            guard lines.contains(where: { ListItem.parse(text.substring(with: $0)) != nil }) else { return false }
             guard !blockMode else { nestSelectedBlocks(by: step); return true }
             // It is Tab: what is under each item moves with it.
             return view.press(step > 0 ? .tab : .backtab)
         }
-        // The number of an item is `NoteKeys`' too, on both apps.
-        if case .numbers = key { return view.press(.numbered) }
         // Lines with words take the marker, or every one loses it when all
         // had it already; a lone line toggles even when empty.
         // A page keeps its kind, closed (its card) or open (its title).
@@ -77,6 +74,7 @@ extension EditorSession {
             let off = filled.allSatisfy { text.substring(with: $0).range(of: key.pattern, options: .regularExpression) != nil }
             switch key {
             case _ where off: prefix = ""
+            case .numbers: prefix = "1. "
             case .checklist: prefix = "- [ ] "
             default: prefix = "- "
             }

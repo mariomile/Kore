@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.58'
-    CURRENT_PROJECT_VERSION: '202612262211'
+    MARKETING_VERSION: '0.2.57'
+    CURRENT_PROJECT_VERSION: '202612262010'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -96,14 +96,6 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/TypedNumbers.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/ListColumns.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/HiddenMarker.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared
@@ -395,10 +387,6 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
         group: Shared
-      - path: ../ios-native/KoreNativeTests/ListColumnsTests.swift
-        group: Shared
-      - path: ../ios-native/KoreNativeTests/ListLook.swift
-        group: Shared
       # What must stay still while writing is one list for both editors.
       - path: ../ios-native/KoreNativeTests/EditorStillness.swift
         group: Shared
@@ -488,8 +476,6 @@ targets:
       - path: ../ios-native/KoreNativeTests/DayDigestTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/AgentUndoTests.swift
-        group: Shared
-      - path: ../ios-native/KoreNativeTests/AgentInkFileTests.swift
         group: Shared
       # A note edited on two devices at once, and what Kore Cloud keeps.
       - path: ../ios-native/KoreNativeTests/ConflictMarkersTests.swift

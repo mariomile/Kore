@@ -256,10 +256,9 @@ final class SyncSpeedTests: XCTestCase {
         while !worker.pushed.contains(where: { $0.path == "Mine.md" }), ContinuousClock.now - typed < .seconds(5) { try await Task.sleep(for: .milliseconds(10)) }
         let up = ContinuousClock.now - typed
 
-        // What the app does with a pulled note (KoreNativeApp's onReceive).
+        // The app's own answer to a pulled note, wired as KoreNativeApp does.
         let heard = NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { note in
-            guard let path = note.object as? String, note.userInfo?["listed"] == nil else { return }
-            MainActor.assumeIsolated { store.noteChangedOnDisk(path) }
+            MainActor.assumeIsolated { store.heardChangeOnDisk(note) }
         }
         defer { NotificationCenter.default.removeObserver(heard) }
         worker.put("Theirs.md", "# Theirs\n\nFrom the Mac.\n")

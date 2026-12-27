@@ -76,7 +76,8 @@ final class SameMomentTests: XCTestCase {
                 writers.addTask { for count in 0..<100 { try vault.append("line \(writer) \(count)", to: note) } }
             }
             writers.addTask {
-                for count in 0..<100 {
+                // An odd number of ticks: the box ends the other way round.
+                for count in 0..<101 {
                     let source = try vault.read(note)
                     guard let task = TaskText.extract(source, path: note, title: "", modified: .distantPast, openOnly: false).first else { throw CocoaError(.fileReadUnknown) }
                     _ = try vault.toggleTask(task)
@@ -86,7 +87,8 @@ final class SameMomentTests: XCTestCase {
             try await writers.waitForAll()
         }
         let words = (0..<3).flatMap { writer in (0..<100).map { "line \(writer) \($0)" } }
-        XCTAssertEqual(missing(words, in: try vault.read(note)), [])
+        XCTAssertEqual(missing(words + ["pinned: true"], in: try vault.read(note)), [])
+        XCTAssertTrue(try vault.read(note).contains("- [x] call"), "the ticks were written too")
     }
 
     // MARK: Another app
@@ -157,6 +159,83 @@ final class SameMomentTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path).filter { ![note, ".kore"].contains($0) }, [])
     }
 
+    /// An app that opened the note before the trade can ask where its file is
+    /// at any time after it, also once Kore looked at that file: its save is
+    /// found on the desk. Once the desk has gone it lands in the note, or fails.
+    func testASaveThatLandsOnACheckedDeskIsFound() throws {
+        for isLate in [false, true] {
+            let file = try vault("phone").url(for: "Day.md")
+            try "One\n".write(to: file, atomically: true, encoding: .utf8)
+            var desk = try WriteDesk(for: file)
+            defer { desk.clear() }
+            try "Mine\n".write(to: desk.file, atomically: true, encoding: .utf8)
+            XCTAssertEqual(desk.trade(), .done)
+            let checked = desk.node, place = desk.file
+            if isLate { XCTAssertTrue(desk.empty(of: checked)) }
+            let isSaved = (try? "Theirs\n".write(to: place, atomically: true, encoding: .utf8)) != nil
+            if !isLate { XCTAssertFalse(desk.empty(of: checked)) }
+            XCTAssertTrue(isSaved || isLate)
+            XCTAssertEqual(try String(contentsOf: isLate ? file : desk.file, encoding: .utf8), isSaved ? "Theirs\n" : "Mine\n")
+        }
+    }
+
+    /// A save not over yet when the desk goes fails, and Kore's write stands.
+    func testASaveHalfwayDoesNotUndoTheWrite() throws {
+        let file = try vault("phone").url(for: "Day.md")
+        try "One\n".write(to: file, atomically: true, encoding: .utf8)
+        var desk = try WriteDesk(for: file)
+        defer { desk.clear() }
+        try "Mine\n".write(to: desk.file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(desk.trade(), .done)
+        let new = desk.file.appendingPathExtension("theirs"), checked = desk.node
+        try "Theirs\n".write(to: new, atomically: true, encoding: .utf8)
+        XCTAssertTrue(desk.empty(of: checked))
+        XCTAssertNotEqual(rename(new.path, desk.file.path), 0)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "Mine\n")
+    }
+
+    /// The old file goes from a folder no save gets into, not even as that
+    /// folder goes: an app that asks its file's place meanwhile is told no.
+    func testNoSaveLandsWhereTheOldFileGoes() throws {
+        try XCTSkipIf(geteuid() == 0, "nothing is closed to root")
+        let home = try vault("phone").root, file = home.appendingPathComponent("Day.md")
+        for round in 0..<300 {
+            try "One\n".write(to: file, atomically: true, encoding: .utf8)
+            let closed = try XCTUnwrap(ClosedFolder(in: home)), opened = open(file.path, O_RDONLY)
+            defer { close(opened) }
+            XCTAssertNotNil(closed.take(file))
+            let place = try XCTUnwrap(Self.place(of: opened)), new = place + ".theirs"
+            let other = DispatchGroup(), started = DispatchSemaphore(value: 0), saved = Saved()
+            DispatchQueue.global(qos: .userInitiated).async(group: other) {
+                for count in 0..<200 {
+                    if count == 5 { started.signal() }
+                    if FileManager.default.createFile(atPath: new, contents: Data()) { saved.is = true }
+                }
+            }
+            started.wait()
+            closed.discard()
+            closed.remove()
+            other.wait()
+            XCTAssertFalse(saved.is, "round \(round)")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: home.path), [], "round \(round)")
+        }
+    }
+
+    /// A save that landed on the desk goes back there, never over a newer one.
+    func testAClosedFolderGivesBackNothingOverANewerSave() throws {
+        let home = try vault("phone").root, file = home.appendingPathComponent("Day.md")
+        for newer in [nil, "Newer\n"] {
+            try "Theirs\n".write(to: file, atomically: true, encoding: .utf8)
+            let closed = try XCTUnwrap(ClosedFolder(in: home))
+            XCTAssertNotNil(closed.take(file))
+            try newer?.write(to: file, atomically: true, encoding: .utf8)
+            closed.giveBack(to: file)
+            closed.remove()
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), newer ?? "Theirs\n")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: home.path), ["Day.md"])
+        }
+    }
+
     #if canImport(Darwin)
     /// A save makes a new file: the day the note was created, its Finder tags
     /// and other marks and its permissions are the old one's.
@@ -197,7 +276,9 @@ final class SameMomentTests: XCTestCase {
             try files.createSymbolicLink(at: made.appendingPathComponent("name"), withDestinationURL: home)
             return made
         }
-        _ = try desk("closed")
+        let half = try desk("closed").appendingPathComponent("half")
+        try files.createDirectory(at: half.appendingPathComponent("closed"), withIntermediateDirectories: true)
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: half.path)
         let text = try desk("crashed").appendingPathComponent("Day.md")
         try "theirs\n".write(to: text, atomically: true, encoding: .utf8)
         try files.createDirectory(at: system.appendingPathComponent("another app's"), withIntermediateDirectories: true)
@@ -217,27 +298,46 @@ final class SameMomentTests: XCTestCase {
         try testASaveThatFollowsItsFileIsNeverLost()
     }
 
-    private final class Saved: @unchecked Sendable { var `is` = false }
+    final class Saved: @unchecked Sendable { var `is` = false }
 
-    /// Opens the file, writes a new one beside where the open one is by then,
-    /// and renames it over that place.
+    /// Opens the file, a moment later writes a new one beside where the open
+    /// one is by then, and renames it over that place.
     private static func saveFollowing(_ file: URL, _ data: Data, slowly pause: UInt32) -> Bool {
         let opened = open(file.path, O_RDONLY)
         guard opened >= 0 else { return false }
         defer { close(opened) }
-        #if canImport(Darwin)
-        var place = [CChar](repeating: 0, count: Int(PATH_MAX))
-        guard fcntl(opened, F_GETPATH, &place) == 0 else { return false }
-        let path = String(cString: place)
-        #else
-        guard let path = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\(opened)"), !path.hasSuffix(" (deleted)") else { return false }
-        #endif
+        usleep(pause)
+        guard let path = place(of: opened) else { return false }
         let new = path + ".theirs"
         guard FileManager.default.createFile(atPath: new, contents: data) else { return false }
         usleep(pause)
         if rename(new, path) == 0 { return true }
         unlink(new)
         return false
+    }
+
+    /// Where an open file is by now.
+    private static func place(of opened: Int32) -> String? {
+        #if canImport(Darwin)
+        var place = [CChar](repeating: 0, count: Int(PATH_MAX))
+        return fcntl(opened, F_GETPATH, &place) == 0 ? String(cString: place) : nil
+        #else
+        let place = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\(opened)")
+        return place.flatMap { $0.hasSuffix(" (deleted)") ? nil : $0 }
+        #endif
+    }
+
+    /// Another app writes right after a sync read the note, so near that the
+    /// file's date is the one the sync kept.
+    func testAWriteWithTheDateOfTheOneBeforeGoesUp() async throws {
+        let cloud = FuzzCloud(), mine = try vault("mac"), note = "Day.md", file = mine.url(for: note)
+        let mac = CloudSyncEngine(cloud: cloud, vault: mine, state: CloudSyncState(folder: folder.appendingPathComponent("mac/record")))
+        try mine.append("- [ ] Milk", to: note)
+        _ = try await mac.sync()
+        try FileManager.default.writeKeepingDate("- [x] Milk\n", to: file)
+        _ = try await mac.sync()
+        let there = await cloud.notes[note]
+        XCTAssertEqual(there, "- [x] Milk\n")
     }
 
     /// The same as Kore Cloud's changes land: in a note untouched here, and in one changed on both sides.
@@ -250,22 +350,25 @@ final class SameMomentTests: XCTestCase {
         try mine.append(start, to: note)
         _ = try await phone.sync()
         _ = try await mac.sync()
-        var lost: [Int] = []
+        var lost: [Int] = [], refused: [String] = []
         for round in 0..<100 {
             try other.change(note) { ($0 ?? "") + "mac \(round)\n" }
             await mac.localChanged([note])
             _ = try await mac.flush()
             if round.isMultiple(of: 2) { try mine.change(note) { "phone \(round)\n" + ($0 ?? "") } }
             let before = try mine.read(note)
-            let writer = Task.detached {
+            let writer = Task.detached { () -> String? in
                 usleep(UInt32(round % 25) * 200)
-                try "other \(round)\n\(before)".write(to: file, atomically: true, encoding: .utf8)
+                do { try "other \(round)\n\(before)".write(to: file, atomically: true, encoding: .utf8) } catch { return "\(error)" }
+                return nil
             }
             _ = try await phone.sync()
-            try await writer.value
-            if try !mine.read(note).contains("other \(round)\n") { lost.append(round) }
+            // A save its app was told had failed is that app's to do again.
+            if let failure = await writer.value { refused.append("\(round): \(failure)") } else if try !mine.read(note).contains("other \(round)\n") { lost.append(round) }
             for engine in [phone, mac, phone] { await engine.localChanged([note]); _ = try await engine.sync() }
         }
+        if !refused.isEmpty { print("Executed another app's save refused in rounds \(refused)") }
         XCTAssertEqual(lost, [])
+        XCTAssertLessThan(refused.count, 10, "another app's save goes through")
     }
 }

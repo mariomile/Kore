@@ -185,7 +185,6 @@ enum MacReminders {
             d.removeObject(forKey: "kore.mac.taskReminders")
         }
         TaskReminders.install()
-        TaskReminders.dailySummary = true
     }
 }
 

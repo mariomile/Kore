@@ -49,7 +49,7 @@ final class TouchTargetTests: XCTestCase {
         // Away from today the Today pill appears beside the week.
         app.swipeRight()
         Thread.sleep(forTimeInterval: 1)
-        if button("Today").exists { assertTarget(button("Today"), "Today") }
+        assertTarget(button("Today"), "Today")
     }
 
     func testTaskViewChips() {

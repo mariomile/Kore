@@ -153,40 +153,6 @@ extension NoteEditor.Coordinator {
         return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0))
     }
 
-    /// The number an item on the caret's line takes.
-    func nextNumber(in view: UITextView) -> Int {
-        let text = view.textStorage.string as NSString
-        return BlockGaps.nextNumber(on: caretLine(text, view.selectedRange.location), in: text)
-    }
-
-    /// `/page`: a new note linked from here, named by the words before
-    /// the slash on this line (else "Untitled"), made where Tauri makes
-    /// linked notes. The words become the link.
-    private func insertPage(in view: UITextView) {
-        let text = view.textStorage.string as NSString
-        let caret = view.selectedRange.location
-        let line = caretLine(text, caret)
-        let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
-        let marker = before.range(of: #"^\s*(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)?"#, options: .regularExpression)
-            .map { (String(before[$0]) as NSString).length } ?? 0
-        let words = (before as NSString).substring(from: marker).trimmingCharacters(in: .whitespaces)
-        let title = words.isEmpty ? "Untitled" : words
-        guard let path = try? tools.createLinkedNote(titled: title) else {
-            Haptics.notify(.error)
-            return
-        }
-        // The list learns of the note as of any note written beside the editor.
-        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        // A name already taken got a numbered file: the link names the file.
-        let free = stem == Vault.slug(title) || stem == Vault.titleStem(title)
-        let link = free ? "[[\(title)]]" : "[[\(stem)|\(title)]]"
-        let replaced = NSRange(location: line.location + marker, length: caret - line.location - marker)
-        view.edit(replaced, link)
-        view.selectedRange = NSRange(location: replaced.location + (link as NSString).length, length: 0)
-        Haptics.notify(.success)
-    }
-
     func insert(_ string: String, caretAfter: Int?, in view: UITextView) {
         write(string, over: NSRange(location: view.selectedRange.location, length: 0),
               selecting: NSRange(location: caretAfter ?? (string as NSString).length, length: 0), in: view)

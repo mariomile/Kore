@@ -64,7 +64,7 @@ enum ModelSections {
         func complete(_ list: [AIModelOption], id: String, _ ids: [String] = [], label: (String) -> String) -> [AIModelOption] {
             var seen = Set(list.map(\.id))
             let missing = (ids + always.filter { $0.providerID == id }.map(\.model)).filter { seen.insert($0).inserted }
-            return missing.map { AIModelOption(id: $0, label: label($0), contextWindow: 0) } + list
+            return missing.map { AIModelOption(id: $0, label: label($0)) } + list
         }
         var out: [ModelMenuSection] = []
         for host in hosts {

@@ -737,6 +737,7 @@ final class MacNoteTextView: NSTextView {
             self.placing = false
             guard self.window != nil, !self.isHiddenOrHasHiddenAncestor else { return }
             self.placeEmbeds()
+            if self.heldPlace != nil { self.followText() }
             self.onPlaced?()
         }
     }
@@ -1083,6 +1084,14 @@ final class MacNoteTextView: NSTextView {
     /// caret's height a pass later).
     override func layout() {
         layingOut { super.layout() }
+        followText()
+    }
+
+    /// The column under the text and the line being read at its place, where
+    /// lines were just laid out. The title's room lays out the note's first
+    /// ones, far over the screen: TextKit then guesses the lines between
+    /// anew, and tells nobody that the text's end moved with them.
+    private func followText() {
         followTextEnd()
         keepPlace()
     }
@@ -1124,7 +1133,7 @@ final class MacNoteTextView: NSTextView {
         guard width > 0, let container = textContainer else { return }
         container.widthTracksTextView = false
         guard abs(container.size.width - width) > 0.5 else { return }
-        if heldPlace == nil, string.utf16.count <= Self.heldLength { heldPlace = readingPlace }
+        if heldPlace?.isWhole != true, (textStorage?.length ?? 0) <= Self.heldLength { heldPlace = readingPlace }
         lastEnd = nil
         container.size = NSSize(width: width, height: container.size.height)
         // Now, before anything lays out the screen where the page stood.
@@ -1134,6 +1143,8 @@ final class MacNoteTextView: NSTextView {
     /// The line being read, from the moment the lines wrap again until the
     /// page is scrolled, folded or written on (ReadingPlace.swift).
     var heldPlace: ReadingPlace?
+    /// The line being read before the key being carried out changed the text.
+    var placeBeforeEdit: ReadingPlace?
     /// What scrolls the page now is its own layout, not the reader.
     private(set) var isLayingOut = false
 
@@ -1619,9 +1630,12 @@ final class MacNoteTextView: NSTextView {
         // Kore's own copy (or Obsidian's) brings its Markdown; rich text
         // from Safari, Mail, Notes or Pages arrives as Markdown.
         let own = board.data(RichText.markdownType).map { String(decoding: $0, as: UTF8.self) }
-        let copied = own ?? RichText.markdown(from: board) ?? plain
+        let copied = own ?? RichText.markdown(from: board) ?? plain, start = BlockOps.pasteStart(selection, in: text)
         // Over whole blocks it takes their place.
-        if let copied, WholeLines(selection, in: text) != nil, writeInPlace(copied, over: selection) { return true }
+        if let copied, WholeLines(selection, in: text) != nil, writeInPlace(copied, over: selection) {
+            if own == nil { countPasted(from: start) }
+            return true
+        }
         if inFence?(selection.location) == true {
             guard let plain else { return false }
             let item = styler?.zoomedItem(in: text).flatMap { selection.location >= NSMaxRange($0.root) ? $0 : nil }
@@ -1630,18 +1644,33 @@ final class MacNoteTextView: NSTextView {
             return true
         }
         guard var pasted = copied else { return false }
-        // Lines pasted into a list item stay in it, under its text (Tauri:
-        // `- a` + `x⏎y` is `- ax` and `  y`), never new items.
-        let line = text.paragraphRange(for: NSRange(location: selection.location, length: 0))
-        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
-        if pasted.contains("\n"), let item = ListItem.parse(raw) {
-            let marker = (raw as NSString).substring(to: item.markerLength)
-            let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
-            let hang = indent + String(repeating: " ", count: (marker as NSString).length - (indent as NSString).length)
-            pasted = pasted.trimmingCharacters(in: .newlines).replacingOccurrences(of: "\n", with: "\n" + hang)
+        // Lines pasted into a list item stay in that item.
+        let line = MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: selection.location, length: 0)), text)
+        var replaced = selection
+        if let paste = TypingRules.pasteInItem(pasted, line: text.substring(with: line), caret: selection.location - line.location) {
+            pasted = paste.text
+            if paste.replacesItem { replaced = line }
         }
-        typePasted(pasted, in: selection)
+        typePasted(pasted, in: replaced)
+        // Kore's own copy goes back as it was.
+        if own == nil { countPasted(from: start) }
         return true
+    }
+
+    /// Makes real items of the numbers written in what was pasted from
+    /// `start` to the caret (`BlockOps.pastedNumbers`): a step of Undo of its
+    /// own, which gives back the words as they came.
+    private func countPasted(from start: Int) {
+        guard let counted = BlockOps.pastedNumbers(from: start, to: selectedRange().location, in: string as NSString) else { return }
+        breakUndoCoalescing()
+        defer { breakUndoCoalescing() }
+        // All that one event writes is one step: this ends the paste's. AppKit
+        // opens one group an event, and closes the one it finds at its end.
+        if let undoManager, undoManager.groupsByEvent, undoManager.groupingLevel == 1 {
+            undoManager.endUndoGrouping()
+            undoManager.beginUndoGrouping()
+        }
+        type(counted.edit.replacement, in: counted.edit.range, caret: counted.caret)
     }
 
     /// Pasted lines at `selection`, the caret after them; a hidden `^id`
@@ -1917,25 +1946,25 @@ final class MacNoteTextView: NSTextView {
         if !nestPost(by: -1), !press(.backtab) { super.insertBacktab(sender) }
     }
 
-    /// Wraps the selection in a Markdown mark (⌘B, ⌘I, ⌘⇧X, ⌘E, ⌘⇧H).
-    func wrap(_ mark: String) {
-        let sel = selectedRange()
-        guard let storage = textStorage else { return }
-        let text = storage.string as NSString
-        let inner = text.substring(with: sel)
-        let m = mark.count
-        // Already wrapped: unwrap.
-        if sel.location >= m, NSMaxRange(sel) + m <= text.length,
-           text.substring(with: NSRange(location: sel.location - m, length: m)) == mark,
-           text.substring(with: NSRange(location: NSMaxRange(sel), length: m)) == mark {
-            let outer = NSRange(location: sel.location - m, length: sel.length + 2 * m)
-            insertText(inner, replacementRange: outer)
-            setSelectedRange(NSRange(location: outer.location, length: sel.length))
-            return
+    /// The words selected take a mark, or lose it (⌘B, ⌘I, ⌘⇧X, ⌘E, ⌘⇧H). At
+    /// the caret the next words typed do.
+    func mark(_ kind: InlineFormat) {
+        let selection = selectedRange(), mark = kind.rawValue
+        guard selection.length == 0 else {
+            return apply(kind.toggle(in: string as NSString, selection: selection, zoom: styler?.zoom))
         }
-        if sel.length == 0, stepOut(of: mark) { return }
-        insertText(mark + inner + mark, replacementRange: sel)
-        selectBeforeCaret(sel.length, skipping: m)
+        if stepOut(of: mark) { return }
+        insertText(mark + mark, replacementRange: selection)
+        selectBeforeCaret(0, skipping: mark.count)
+    }
+
+    /// An edit of the words selected, one step of Undo; a beep where there is none to make.
+    func apply(_ edit: InlineFormat.Edit?) {
+        guard let edit, !hasMarkedText() else { return NSSound.beep() }
+        breakUndoCoalescing()
+        asOwnEdit {
+            if write(edit.text, over: edit.range) { setSelectedRange(edit.selection) }
+        }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -1947,9 +1976,9 @@ final class MacNoteTextView: NSTextView {
         if let block = BlockKey(event), onBlockKey?(block) == true { return true }
         if flags == .command {
             switch key {
-            case "b": wrap("**"); return true
-            case "i": wrap("*"); return true
-            case "e": wrap("`"); return true
+            case "b": mark(.bold); return true
+            case "i": mark(.italic); return true
+            case "e": mark(.code); return true
             case "k" where selectedRange().length > 0: if onLinkMenu?() == true { return true }
             case "\r": toggleTaskAtCaret(); return true
             default: break
@@ -1969,8 +1998,8 @@ final class MacNoteTextView: NSTextView {
             return true
         } else if flags == [.command, .shift] {
             switch key {
-            case "x": wrap("~~"); return true
-            case "h": wrap("=="); return true
+            case "x": mark(.strike); return true
+            case "h": mark(.highlight); return true
             case "j": onAIMenu?(); return onAIMenu != nil
             case "k": insertWikiLink(); return true
             // ⇧⌘M moves the caret's block to a note (move-branch-picker).
@@ -1991,6 +2020,7 @@ final class MacNoteTextView: NSTextView {
     private func insertWikiLink() {
         let sel = selectedRange()
         let inner = (string as NSString).substring(with: sel)
+        guard !inner.contains(where: \.isNewline) else { return NSSound.beep() }
         insertText("[[" + inner + "]]", replacementRange: sel)
         selectBeforeCaret(sel.length, skipping: 2)
     }
@@ -2012,8 +2042,6 @@ final class MacNoteTextView: NSTextView {
     var onDuplicateBlock: (() -> Void)?
     /// The block line a pointer at a point shows the grip for (BlockHandle).
     var onGripLine: ((NSPoint) -> NSRange?)?
-    /// A list level's width (the styler's listStep), for the marker column.
-    var onGripStep: (() -> CGFloat)?
     /// A block from another note's grip, as it lands here (BlockDragOut).
     var onLandBlock: ((String, any NSDraggingInfo) -> String)?
     /// The words an empty note shows (MacNoteTextView+Prompt).

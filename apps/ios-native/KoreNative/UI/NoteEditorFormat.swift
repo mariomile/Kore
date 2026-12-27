@@ -104,7 +104,7 @@ extension NoteEditor.Coordinator {
     func run(_ command: NoteTextView.Command) {
         guard let view = textView, !runOnPost(command, in: view) else { return }
         switch command {
-        case .bullets, .numbers, .checklist:
+        case .bullets, .checklist:
             if prefixLines(command, in: view) { Haptics.selection(); textViewDidChange(view); return }
         default: break
         }
@@ -125,7 +125,7 @@ extension NoteEditor.Coordinator {
         case .wikiLink: insertWikiLink(in: view); return
         case .heading(let level): setBlockPrefix(level == 0 ? "" : String(repeating: "#", count: level) + " ", in: view)
         case .bullets: setBlockPrefix(lineParts(view).marker.hasPrefix("- ") && !lineParts(view).marker.contains("[") ? "" : "- ", in: view)
-        case .numbers: setBlockPrefix(lineParts(view).marker.range(of: #"^\d+\. $"#, options: .regularExpression) != nil ? "" : "\(nextNumber(in: view)). ", in: view)
+        case .numbers: Haptics.selection(); press(.numbered, in: view); updateCapabilities(in: view); return
         case .checklist: cycleTask(in: view)
         case .toggleDone:
             let parts = lineParts(view)
@@ -150,11 +150,12 @@ extension NoteEditor.Coordinator {
 
     /// Wraps or unwraps the selection's Markdown, as one undoable edit.
     func format(_ kind: InlineFormat, in view: UITextView) {
-        commit(kind.toggle(in: view.textStorage.string as NSString, selection: view.selectedRange), in: view)
+        guard let edit = kind.toggle(in: view.textStorage.string as NSString, selection: view.selectedRange, zoom: styler.zoom) else { return Haptics.notify(.warning) }
+        commit(edit, in: view)
     }
 
-    /// `[words](url)`: the copied address when there is one, else the
-    /// caret waits where the address goes.
+    /// The words selected link to what is picked. At the caret `[words](url)`:
+    /// the copied address when there is one, else the caret waits where it goes.
     func linkSelection(in view: UITextView) {
         // The caret is inside a link already: no link in a link. Its
         // words are selected (Tauri edits the link here; Kore Native
@@ -164,10 +165,7 @@ extension NoteEditor.Coordinator {
             Haptics.selection()
             return
         }
-        if let range = selectionLinkRange(in: view) {
-            presentLinkSheet(range, in: view)
-            return
-        }
+        if view.selectedRange.length > 0 { return presentLinkSheet(in: view) }
         let copied = UIPasteboard.general.hasURLs ? UIPasteboard.general.url?.absoluteString : nil
         let address = copied.flatMap { $0.hasPrefix("http") ? $0 : nil }
         commit(InlineFormat.link(in: view.textStorage.string as NSString, selection: view.selectedRange, address: address), in: view)
@@ -211,41 +209,14 @@ extension NoteEditor.Coordinator {
         return nil
     }
 
-    /// The selected words a link would wrap: inside one line, not code,
-    /// not already a link, trimmed of spaces (Tauri's `selectionLinkRange`).
-    private func selectionLinkRange(in view: UITextView) -> (range: NSRange, text: String)? {
-        let text = view.textStorage.string as NSString
-        let selection = view.selectedRange
-        guard selection.length > 0, NSMaxRange(selection) <= text.length else { return nil }
-        let raw = text.substring(with: selection)
-        guard !raw.contains("\n") else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
-        let lead = (raw as NSString).range(of: trimmed).location
-        let range = NSRange(location: selection.location + lead, length: (trimmed as NSString).length)
-        if view.textStorage.attribute(.koreURL, at: range.location, effectiveRange: nil) != nil
-            || view.textStorage.attribute(.koreLink, at: range.location, effectiveRange: nil) != nil { return nil }
-        if InlineFormat.code.isApplied(in: text, selection: range) { return nil }
-        return (range, trimmed)
-    }
-
     /// Words a hold may link: plain prose, not a link, tag, code,
     /// frontmatter or code fence, and not a link to this note's own name.
     func linkable(_ range: NSRange, in view: UITextView) -> Bool {
         let text = view.textStorage.string as NSString
-        guard NSMaxRange(range) <= text.length, PostBlock.at(range.location, in: text) == nil else { return false }
-        let protected = BlockModel.protectedRanges(text)
-        if let frontmatter = protected.frontmatter, NSIntersectionRange(frontmatter, range).length > 0 { return false }
-        if protected.fences.contains(where: { NSIntersectionRange($0, range).length > 0 }) { return false }
-        // A footnote's number, where it is referred to and where it is defined.
-        let line = text.lineRange(for: NSRange(location: range.location, length: 0))
-        if let note = NoteMarks.definition(text.substring(with: line)), range.location < line.location + note.words { return false }
-        for key in [NSAttributedString.Key.koreLink, .koreURL, .koreTag, .koreFootnote] {
-            var hit = false
-            view.textStorage.enumerateAttribute(key, in: range) { value, _, stop in if value != nil { hit = true; stop.pointee = true } }
-            if hit { return false }
-        }
-        return !InlineFormat.code.isApplied(in: text, selection: range)
+        guard let words = WordsToLink(in: text, selection: range, zoom: styler.zoom), words.label == text.substring(with: range) else { return false }
+        var isTag = false
+        view.textStorage.enumerateAttribute(.koreTag, in: range) { value, _, stop in if value != nil { isTag = true; stop.pointee = true } }
+        return !isTag
     }
 
     /// The notes a held word could mean, with their types.
@@ -258,7 +229,8 @@ extension NoteEditor.Coordinator {
     /// read the same.
     func link(_ range: NSRange, words: String, to note: NoteSummary?, in view: UITextView) {
         let text = view.textStorage.string as NSString
-        guard NSMaxRange(range) <= text.length, text.substring(with: range) == words else { return }
+        guard NSMaxRange(range) <= text.length, text.substring(with: range) == words,
+              let held = WordsToLink(in: text, selection: range, zoom: styler.zoom) else { return }
         let markdown: String
         if let note {
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -270,32 +242,29 @@ extension NoteEditor.Coordinator {
             let free = stem == Vault.slug(words) || stem == Vault.titleStem(words)
             markdown = free ? "[[\(words)]]" : "[[\(stem)|\(words)]]"
         }
-        view.edit(range, markdown)
+        guard let edit = held.edit(in: text, { _ in markdown }) else { return }
+        view.edit(edit.range, edit.text)
         textViewDidChange(view)
     }
 
-    /// The Link sheet over the selected words; a pick writes the link only
-    /// while the range still holds those words.
-    private func presentLinkSheet(_ target: (range: NSRange, text: String), in view: UITextView) {
-        let write: (String) -> Void = { [weak self, weak view] markdown in
+    /// The Link sheet over the selected words: each line and cell of them links
+    /// to the pick, only while the selection still holds the same words.
+    private func presentLinkSheet(in view: UITextView) {
+        guard let words = WordsToLink(in: view.textStorage.string as NSString, selection: view.selectedRange, zoom: styler.zoom) else { return Haptics.notify(.warning) }
+        let write: ((String) -> String) -> Void = { [weak self, weak view] link in
             guard let self, let view else { return }
-            let text = view.textStorage.string as NSString
-            guard NSMaxRange(target.range) <= text.length, text.substring(with: target.range) == target.text else { return }
-            Haptics.selection()
-            view.edit(target.range, markdown)
-            view.selectedRange = NSRange(location: target.range.location + (markdown as NSString).length, length: 0)
-            self.textViewDidChange(view)
-            self.textViewDidChangeSelection(view)
+            guard let edit = words.edit(in: view.textStorage.string as NSString, link) else { return Haptics.notify(.warning) }
+            self.commit(edit, in: view)
         }
         let current = path
-        let sheet = LinkSelectionSheet(selection: target.text,
+        let sheet = LinkSelectionSheet(selection: words.label ?? "",
             search: { [weak self] q in (self?.suggest(q) ?? []).filter { $0.path != current } },
             typeOf: { [weak self] in self?.typeOf($0) },
             pickNote: { note in
                 let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-                write(NotePickerRows.wikiLink(stem: stem, title: note.title, text: target.text))
+                write { NotePickerRows.wikiLink(stem: stem, title: note.title, text: $0) }
             },
-            pickURL: { url in write(NotePickerRows.webLink(url: url, text: target.text)) })
+            pickURL: { url in write { NotePickerRows.webLink(url: url, text: $0) } })
         let host = UIHostingController(rootView: sheet.repaintsWithAppearance())
         host.modalPresentationStyle = .pageSheet
         var top = view.window?.rootViewController
@@ -338,11 +307,8 @@ extension NoteEditor.Coordinator {
 
     /// Plain, then bullet, then numbered, then plain again.
     private func cycleList(in view: UITextView) {
-        let marker = lineParts(view).marker
-        if marker.range(of: #"^[-*+] $"#, options: .regularExpression) != nil {
-            setBlockPrefix("\(nextNumber(in: view)). ", in: view)
-        } else if marker.range(of: #"^\d+\. $"#, options: .regularExpression) != nil {
-            setBlockPrefix("", in: view)
+        if lineParts(view).marker.range(of: #"^([-*+]|\d+\.) $"#, options: .regularExpression) != nil {
+            press(.numbered, in: view)
         } else {
             setBlockPrefix("- ", in: view)
         }
@@ -354,12 +320,12 @@ extension NoteEditor.Coordinator {
         setBlockPrefix(marker.contains("[") ? "" : "- [ ] ", in: view)
     }
 
-    /// Indent and Outdent: the caret's block, or over several lines what Tab
-    /// and Shift-Tab do.
+    /// Indent and Outdent do what Tab and Shift-Tab do; words set in on their
+    /// own, which have no level, still come out.
     private func indentSelection(by step: Int, in view: UITextView) {
-        if FormatBar.Target(view.selectedRange, in: view.textStorage.string as NSString) == .lines {
-            press(step > 0 ? .tab : .backtab, in: view)
-        } else {
+        let before = view.textStorage.string
+        press(step > 0 ? .tab : .backtab, in: view)
+        if step < 0, view.selectedRange.length == 0, view.textStorage.string == before {
             shiftIndent(by: step, in: view)
             textViewDidChange(view)
         }
@@ -399,15 +365,17 @@ extension NoteEditor.Coordinator {
         let text = view.textStorage.string as NSString
         if FormatBar.Target(view.selectedRange, in: text) == .lines {
             let lines = text.lineRange(for: view.selectedRange), fences = self.fences
-            bar.update(.init(outdent: BlockOps.canShift(lines, by: -1, in: text, fences: fences),
-                             indent: BlockOps.canShift(lines, by: 1, in: text, fences: fences), moveUp: false, moveDown: false))
+            let canStep = { step in
+                BlockOps.canShift(lines, by: step, in: text, fences: fences) || ItemText.canStep(lines, back: step < 0, in: text, fences: fences)
+            }
+            bar.update(.init(outdent: canStep(-1), indent: canStep(1), moveUp: false, moveDown: false))
             return
         }
         let line = caretLine(text, view.selectedRange.location)
         guard line.length > 0 else { bar.update(.init(outdent: false, indent: false, moveUp: false, moveDown: false)); return }
         let lineText = text.substring(with: line)
         let lead = lineText.prefix { $0 == " " || $0 == "\t" }
-        bar.update(.init(outdent: !lead.isEmpty, indent: BlockModel.canIndent(line, in: text),
+        bar.update(.init(outdent: !lead.isEmpty, indent: BlockModel.canIndent(line, in: text) || ItemText.canStep(line, back: false, in: text, fences: fences),
                          moveUp: BlockModel.sibling(of: line, up: true, in: text, fences: styler.fences(in: text)) != nil,
                          moveDown: BlockModel.sibling(of: line, up: false, in: text, fences: styler.fences(in: text)) != nil))
     }

@@ -79,8 +79,10 @@ struct Bench {
         // `-KoreBenchFocus store`: only the saves, the searches and a sync.
         // `-KoreBenchFocus hub`: only the note 150 others link to (with
         // `-KoreBenchProfile YES`, where its time goes too).
+        // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
         switch UserDefaults.standard.string(forKey: "KoreBenchFocus") {
         case "store": return await storeWork(profiled: true)
+        case "ink": return await ink()
         case "hub": return await hub(profiled: UserDefaults.standard.bool(forKey: "KoreBenchProfile"))
         default: break
         }
@@ -366,6 +368,31 @@ struct Bench {
         }
     }
 
+    /// Agent ink after an agent wrote 130 times in a note of 420 KB, 110 MB of
+    /// texts: read again as at launch, one write more, and what a backup brings.
+    private mutating func ink() async {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "kore-bench-ink-\(UUID().uuidString)")
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        var note = (0..<6000).map { "- Line \($0) of a list an agent keeps adding to, about 70 bytes long" }.joined(separator: "\n")
+        func write(_ index: Int) -> AgentWrite {
+            let before = note
+            note += "\n- Added \(index)"
+            return AgentWrite(path: "Long.md", agent: "claude-code", why: nil, atMs: nowMs - Int64(200 - index) * 60_000, seq: index, before: before, after: note)
+        }
+        let week = (0..<130).map(write), more = (130..<135).map(write)
+        let ink = AgentInk.shared
+        ink.open(folder)
+        ink.record(week)
+        for _ in 0..<3 {
+            ink.open(folder.appending(path: "other"))
+            await settle()
+            record("inkOpenBlock", await longestBlock(for: 10) { ink.open(folder) })
+        }
+        for write in more { record("inkWriteBlock", await longestBlock(for: 4) { ink.record([write]) }) }
+        record("inkHistoryBlock", await longestBlock(for: 20) { ink.setHistory(week, ownerMs: 0) })
+        ink.open(store.vault.root)
+    }
+
     /// ⌘K opened on a word: its own `search_results`, to the frame that has them.
     private mutating func quickSearch(_ metric: String) async {
         func last() -> Double? { Perf.shared.samples.last { $0.name == "search_results" }?.ms }
@@ -623,7 +650,7 @@ struct Bench {
 
     /// A note 150 posts link to: its open, its backlinks folded then opened,
     /// the scroll over them and the keys above them. `profiled` also prints
-    /// where the scroll, the keys and the rest after them spend their time.
+    /// where opening them, the scroll, the keys and the rest after them spend their time.
     private mutating func hub(profiled: Bool = false) async {
         let hub = "Media/X posts.md"
         guard FileManager.default.fileExists(atPath: store.vault.url(for: hub).path) else { return }
@@ -647,10 +674,7 @@ struct Bench {
         }
         _ = await timeToShow(snippet(of: hub)) { session.go(.note(hub)) }
         await settle()
-        // The sampler attaches first: attaching holds the process for a moment,
-        // which an expand timed right after it would count.
-        let sampler = Self.startSample(seconds: 6)
-        try? await Task.sleep(for: .milliseconds(800))
+        let expanded = await start(11)
         for _ in 0..<3 {
             session.backlinksOpen = false
             await settle()
@@ -672,7 +696,7 @@ struct Bench {
             record("backlinksExpandBodies", Double(IncomingBacklinks.bodies - bodies))
             record("backlinksExpandSettle", await longestBlock(for: 1))
         }
-        Self.printMain(await Self.finish(sampler), label: "backlinks expand")
+        await finish(expanded, "backlinks expand")
         if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {
             let scrolled = await start(6)
             await scrollPasses(scroll, metric: "backlinkHubScrollFrame", step: 120, turn: true)
@@ -753,7 +777,8 @@ struct Bench {
 
     /// The longest run-loop turn of the main thread in the next `seconds`:
     /// work between waking and sleeping again, the twin of a long task.
-    private func longestBlock(for seconds: Double) async -> Double {
+    /// `action` runs in them, in a turn of its own.
+    private func longestBlock(for seconds: Double, during action: (@MainActor () -> Void)? = nil) async -> Double {
         final class Turns { var start = 0.0; var worst = 0.0 }
         let turns = Turns()
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { _, activity in
@@ -761,6 +786,7 @@ struct Bench {
             if activity == .afterWaiting { turns.start = now } else if turns.start > 0 { turns.worst = max(turns.worst, now - turns.start) }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        if let action { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { MainActor.assumeIsolated(action) } }
         try? await Task.sleep(for: .seconds(seconds))
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
         return turns.worst * 1000

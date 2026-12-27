@@ -10,8 +10,6 @@ struct ChoiceRow: View {
     var icon: String?
     var detail: String?
     let chosen: Bool
-    /// An icon in place of the check (a sort's direction arrow).
-    var trailing: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -24,7 +22,7 @@ struct ChoiceRow: View {
                     Text(detail).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary)).monospacedDigit()
                 }
                 if chosen {
-                    KoreIcon(name: trailing ?? "Check", size: 18).foregroundStyle(Color(token: Tokens.accent))
+                    KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent))
                 }
             }
             .padding(.horizontal, Tokens.rowPadding)
@@ -43,19 +41,12 @@ struct ChoiceRow: View {
 /// A group of rows in a card with its label above (a sheet's section).
 private struct SheetSection<Content: View>: View {
     let title: String?
-    var footer: String? = nil
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             if let title { SectionLabel(text: title).padding(.horizontal, Tokens.cardPadding) }
             KoreCard(content: content)
-            if let footer {
-                Text(footer)
-                    .font(.kore(.secondary))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .padding(.horizontal, Tokens.cardPadding)
-            }
         }
     }
 }

@@ -3,13 +3,22 @@ import UIKit
 /// What a key does: the typing rules, Delete, Return and Tab in lists, and the numbers that follow.
 extension NoteEditor.Coordinator {
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        textView.undoableKey(text, over: range) { leavesKey(range, text, in: textView) }
+        leaves(text, over: range, in: textView)
     }
 
     /// Words that come whole, pasted or dropped, written where the rules for
     /// keys and posts put them; false when they only go in at `range`.
     func takes(_ words: String, over range: NSRange, in view: UITextView) -> Bool {
-        !view.undoableKey(words, over: range) { leavesKey(range, words, in: view, isKey: false) }
+        !leaves(words, over: range, in: view, isKey: false)
+    }
+
+    /// `leavesKey`, for the Undo and for the page, which goes to the caret of what is typed.
+    private func leaves(_ text: String, over range: NSRange, in view: UITextView, isKey: Bool = true) -> Bool {
+        let page = view as? NoteTextView
+        page?.keyComes()
+        let isLeft = view.undoableKey(text, over: range) { leavesKey(range, text, in: view, isKey: isKey) }
+        if !isLeft { page?.keyDone() }
+        return isLeft
     }
 
     /// Before Undo or Redo writes `change`: when whole lines, a fence's marks
@@ -92,7 +101,7 @@ extension NoteEditor.Coordinator {
         }
         // Lines that moved together stay selected, from end to end of a long
         // note maybe: the page stays where it is read, not at either end.
-        if key == .tab || key == .backtab, FormatBar.Target(page.selection, in: page.text) == .lines, let note = view as? NoteTextView {
+        if key == .tab || key == .backtab || key == .numbered, FormatBar.Target(page.selection, in: page.text) == .lines, let note = view as? NoteTextView {
             note.keepingPlace(carryOut)
             return true
         }
@@ -117,6 +126,7 @@ extension NoteEditor.Coordinator {
 
     func textViewDidChange(_ textView: UITextView) {
         textView.editorUndo?.textChanged()
+        (textView as? NoteTextView)?.textWritten()
         if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
         if diskChangeWaiting, textView.markedTextRange == nil { DispatchQueue.main.async { [weak self] in self?.diskChanged() } }
         web?.textChanged()
@@ -198,9 +208,9 @@ extension NoteEditor.Coordinator {
         view.selectedRange = NSRange(location: min(caret, view.textStorage.length), length: 0)
     }
 
-    /// The bullets, numbers or checklist command over a selection of
-    /// lines: every line that has text takes the marker (numbered by
-    /// position), or every line loses it when all had it already.
+    /// The bullets or checklist command over a selection of lines: every line
+    /// that has text takes the marker, or every line loses it when all had it
+    /// already. Numbers are a key of their own (`NoteKeys.Key.numbered`).
     func prefixLines(_ kind: NoteTextView.Command, in view: UITextView) -> Bool {
         let text = view.textStorage.string as NSString
         let selection = view.selectedRange
@@ -210,22 +220,18 @@ extension NoteEditor.Coordinator {
         let marker = #"^(\s*)([-*+] "# + NoteMarks.box + #" |[-*+] |\d+\. )?"#
         let has: (String) -> Bool = { l in
             switch kind {
-            case .numbers: return l.range(of: #"^\s*\d+\. "#, options: .regularExpression) != nil
             case .checklist: return l.range(of: #"^\s*[-*+] "# + NoteMarks.box + #" "#, options: .regularExpression) != nil
             default: return l.range(of: #"^\s*[-*+] (?!"# + NoteMarks.box + #" )"#, options: .regularExpression) != nil
             }
         }
         let filled = rows.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         let off = !filled.isEmpty && filled.allSatisfy(has)
-        var n = 0
         let out = rows.map { l -> String in
             guard !l.trimmingCharacters(in: .whitespaces).isEmpty, let m = l.range(of: marker, options: .regularExpression) else { return l }
             let indent = String(l.prefix { $0 == " " || $0 == "\t" })
             let body = String(l[m.upperBound...])
             if off { return indent + body }
-            n += 1
             switch kind {
-            case .numbers: return indent + "\(n). " + body
             case .checklist: return indent + "- [ ] " + body
             default: return indent + "- " + body
             }

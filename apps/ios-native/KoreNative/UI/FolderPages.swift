@@ -28,10 +28,10 @@ final class FolderChoice {
 
 extension View {
     /// The folder pages, pushed by `choice.pages` in the stack around this view.
-    func folderPages(_ choice: FolderChoice, title: Binding<String>, footnote: String? = nil, done: @escaping () -> Void) -> some View {
+    func folderPages(_ choice: FolderChoice, title: Binding<String>, done: @escaping () -> Void) -> some View {
         navigationDestination(for: FolderChoice.Page.self) { page in
             switch page {
-            case .folders: FolderPage(choice: choice, title: title, footnote: footnote, done: done)
+            case .folders: FolderPage(choice: choice, title: title, done: done)
             case .level(let folder): FolderLevel(choice: choice, folder: folder, done: done)
             }
         }
@@ -44,7 +44,6 @@ extension View {
 struct FolderPage: View {
     let choice: FolderChoice
     @Binding var title: String
-    var footnote: String? = nil
     let done: () -> Void
     @State private var query = ""
 
@@ -68,12 +67,6 @@ struct FolderPage: View {
                 FolderRows(label: "All folders", folders: [""] + choice.tree.subfolders(of: ""), choice: choice, detail: choice.tree.contents)
             } else {
                 FoundFolders(choice: choice, query: query, scope: "")
-            }
-            if let footnote {
-                Text(footnote)
-                    .font(.kore(.secondary))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .frame(maxWidth: .infinity)
             }
         }
     }

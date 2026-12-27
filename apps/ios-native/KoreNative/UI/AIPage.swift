@@ -329,6 +329,9 @@ private struct ChipsRow: View {
                     }
                 }
             }
+            // The chips start on the row's words and leave at the card's edge.
+            .contentMargins(.horizontal, Tokens.space5, for: .scrollContent)
+            .padding(.horizontal, -Tokens.space5)
         }
         .padding(.vertical, Tokens.space1)
     }
@@ -358,7 +361,6 @@ private struct InlineNotice: View {
 /// The sheet's full-width call to action.
 private struct SheetButton: View {
     let title: String
-    var destructive = false
     var busy = false
     let action: () -> Void
 
@@ -373,7 +375,7 @@ private struct SheetButton: View {
             }
             .foregroundStyle(Color(token: Tokens.textOnAccent))
             .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-            .background(Capsule().fill(Color(token: destructive ? Tokens.destructive : Tokens.accentFill)).opacity(enabled ? 1 : 0.4))
+            .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(enabled ? 1 : 0.4))
         }
         .buttonStyle(PressScaleStyle())
     }

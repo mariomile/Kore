@@ -53,7 +53,7 @@ struct InsightsPage: View {
             let notes = store.notes
             let vault = store.vault
             files = await Task.detached(priority: .utility) { Self.markdownFiles(in: vault.root) }.value
-            let map = await Task.detached(priority: .utility) { GraphMap.build(notes: notes, tags: [:], vault: vault, layout: false) }.value
+            let map = await Task.detached(priority: .utility) { GraphMap.build(notes: notes, tags: [:], vault: vault) }.value
             linked = zip(map.nodes, map.incoming).filter { $0.1 > 0 }
                 .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.title < $1.0.title }
                 .prefix(10).map { ($0.0.path, $0.0.title, $0.1) }

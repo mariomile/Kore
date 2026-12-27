@@ -260,7 +260,6 @@ private struct BlockSheetWide: View {
     let icon: String
     var pressed = false
     var disabled = false
-    var danger = false
     let action: () -> Void
 
     var body: some View {
@@ -269,7 +268,7 @@ private struct BlockSheetWide: View {
                 KoreIcon(name: icon, size: 20)
                 Text(title).font(.inter(15, .medium))
             }
-            .foregroundStyle(Color(token: danger ? Tokens.destructive : pressed ? Tokens.accentSoftText : Tokens.text))
+            .foregroundStyle(Color(token: pressed ? Tokens.accentSoftText : Tokens.text))
             .frame(maxWidth: .infinity, minHeight: 48)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(token: pressed ? Tokens.accentSoft : Tokens.surfaceHover)))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -360,7 +359,7 @@ private struct BlockDateSheet: View {
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onAppear {
-            if let date = model.state.date, let day = try? Date(date, strategy: .iso8601.year().month().day()) { picked = day }
+            if let date = model.state.date, let day = CivilDay(stored: date)?.start() { picked = day }
         }
     }
 

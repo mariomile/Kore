@@ -9,7 +9,22 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.57 (2026-12-26)
+## 0.2.58 (2026-12-27)
+
+> Lists hold lists, and Kore no longer stops for a moment while an agent writes
+
+### New
+- **[List] Numbered lists inside bullets:** every level starts right under the words of the one above and counts by itself, and an item keeps its own text and code under it.
+- Numbers typed in the text of an item become a real list, with the lines between them as the text of each.
+
+### Faster
+- A long note that an agent writes in all day no longer makes Kore stop at launch, at each of its writes or after a backup.
+- Search by meaning saves only the notes you changed, not all of them.
+
+### Fixed
+- What another app writes in the same instant Kore saves or syncs a note stays.
+
+## 0.2.57 (2026-12-27)
 
 > The caret stands between two letters, and the arrows move it
 
@@ -19,7 +34,8 @@ the app.
 
 ### Fixed
 - **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
-- The right arrow moves the caret on from before the first letter of a list, a task, a quote or a heading.
+- The arrows go from letter to letter on every line, also where it starts with bold words or a link, and from one table cell to the next.
+- Typing or deleting beside bold, italic, code or a link never breaks it, and ⌘B at the end of bold words goes on plain.
 - The caret stands before a letter, no longer over its edge.
 - Shift with the arrows selects from a line's first word on, never the hidden marker before it.
 - Typing or pasting over a selected block replaces that block alone: the next one stays on its own line.

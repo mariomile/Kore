@@ -507,7 +507,6 @@ struct TypeCalendar: View {
 /// a week, month or quarter zoom; Today brings today back a quarter in.
 /// A bar off screen leaves a chip at that edge that scrolls back to it.
 struct TypeTimeline: View {
-    let type: NoteType
     let rows: [TypeRow]
     let fields: TypeTimelineLayout.Fields
     let open: (NoteSummary) -> Void
@@ -522,7 +521,6 @@ struct TypeTimeline: View {
     static let barHeight: CGFloat = 32
 
     init(type: NoteType, rows: [TypeRow], fields: TypeTimelineLayout.Fields, open: @escaping (NoteSummary) -> Void) {
-        self.type = type
         self.rows = rows
         self.fields = fields
         self.open = open
@@ -537,11 +535,6 @@ struct TypeTimeline: View {
     private static let narrowWeekday: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "EEEEE"
-        return f
-    }()
-    private static let longDay: DateFormatter = {
-        let f = DateFormatter()
-        f.dateStyle = .medium
         return f
     }()
 

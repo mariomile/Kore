@@ -234,7 +234,7 @@ struct QuickOpen: View {
         ].compactMap(\.self)
     }
 
-    private var commands: [PaletteCommand] { PaletteCommand.all.filter { $0.applies(in: session) } }
+    private var commands: [PaletteCommand] { PaletteCommand.allCases.filter { $0.applies(in: session) } }
 
     /// The row that stays under the list: a note of the name typed, or this
     /// search kept when it has filters.
@@ -367,8 +367,6 @@ enum PaletteCommand: String, CaseIterable, Hashable {
     case replaceInVault, audioMemo, summarizeNote, toggleTheme, showLogs
     case focusPaneLeft, focusPaneRight, focusPaneAbove, focusPaneBelow
     case copyLink, copyAppLink, copyPath, makePrivate, attachFile, exportHTML, renameNote, pinNote
-
-    static let all = allCases
 
     var title: String {
         switch self {

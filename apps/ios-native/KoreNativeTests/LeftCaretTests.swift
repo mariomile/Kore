@@ -38,4 +38,19 @@ final class LeftCaretTests: XCTestCase {
         XCTAssertGreaterThan(read(), 800)
         XCTAssertLessThan(offsetAsked(h.view), 400, "and shown from then on, also back where it was left")
     }
+
+    /// UIKit asks once for the caret a key moved, and the ask is lost when the
+    /// page is styling itself just then: the first key goes there by itself.
+    func testTheFirstKeyAfterComingBackShowsTheCaret() async throws {
+        let h = EditorHarness(raw: Self.note, selection: NSRange(location: 0, length: 0))
+        defer { h.tearDown() }
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: UIApplication.shared)
+        h.view.setContentOffset(CGPoint(x: 0, y: 900), animated: false)
+        XCTAssertGreaterThan(h.view.contentOffset.y, 800)
+        h.view.styledAway = true
+        h.type("x")
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertLessThan(h.view.contentOffset.y, 400, "the key's line is on the page")
+    }
 }

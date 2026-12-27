@@ -9,7 +9,7 @@ extension MacRoute {
         case .today, .day: "Pencil"
         case .allNotes, .note: "Note"
         case .tasks: "Checklist"
-        case .graph, .localGraph: "Graph"
+        case .graph, .graphPart, .localGraph: "Graph"
         case .similar: "Notes"
         case .chat: "Chat"
         case .folder: "Folder"
@@ -91,18 +91,21 @@ private struct SidebarTabRow: View {
             .lineLimit(1)
             .truncationMode(.tail)
             Spacer(minLength: 0)
-            Button { session.close(tab.id) } label: {
-                KoreIcon(name: "Close", size: 12)
-                    .foregroundStyle(MacTokens.textMuted)
-                    .frame(width: 20, height: 20)
-                    .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear))
-                    .contentShape(Circle())
+            // A pinned tab has no ×.
+            if !tab.isPinned {
+                Button { session.close(tab.id) } label: {
+                    KoreIcon(name: "Close", size: 12)
+                        .foregroundStyle(MacTokens.textMuted)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.korePlain)
+                .opacity(active || hovering ? 1 : 0)
+                .help("Close tab  ⌘W")
+                .accessibilityLabel("Close tab")
+                .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
             }
-            .buttonStyle(.korePlain)
-            .opacity(active || hovering ? 1 : 0)
-            .help("Close tab  ⌘W")
-            .accessibilityLabel("Close tab")
-            .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
         }
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, SidebarAxis.glyphPad(20))
@@ -112,6 +115,7 @@ private struct SidebarTabRow: View {
             .toneFade(hovering).animation(MacTokens.snappy, value: active))
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
+        .modifier(TabClicks(tab: tab.id))
         .onHover { hovering = $0 }
         .help(session.title(of: tab.route))
         .draggable(TabDrag(tab: tab.id)) {
@@ -139,16 +143,19 @@ struct CollapsedRail: View {
     /// its buttons; the page's own gutter is part of them.
     static var width: CGFloat { 48 - MacLook.current.gutter }
     @Environment(MacSession.self) private var session
+    @State private var room = NavFit.room(inStrip: .infinity)
 
     var body: some View {
         VStack(spacing: MacTokens.space1) {
             RailButton(icon: "Search", help: "Search  ⌘K") { session.showsQuickOpen = true }
             AudioMemoButton()
-            SidebarPages { pages in
+            SidebarPages(room: room) { row in
                 VStack(spacing: MacTokens.space1) {
-                    ForEach(pages, id: \.self) { page in
+                    ForEach(row.shown, id: \.self) { page in
                         RailButton(icon: page.icon, help: page.help, active: page.holds(session.route)) { session.go(page.route) }
                     }
+                    MorePages(row: row) { active in RailFace(icon: "MoreHorizontal", active: active) }
+                        .accessibilityIdentifier("rail.more")
                 }
             }
             .padding(.top, MacTokens.space3)
@@ -169,6 +176,9 @@ struct CollapsedRail: View {
         .padding(.top, MacTokens.space1)
         .padding(.leading, SidebarAxis.inset)
         .frame(width: Self.width, alignment: .leading)
+        // The height it is given, not the one its buttons would like.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: Int.self) { NavFit.room(inStrip: $0.size.height) } action: { room = $0 }
     }
 }
 
@@ -179,18 +189,26 @@ private struct RailButton: View {
     let help: String
     var active = false
     let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { RailFace(icon: icon, active: active) }
+            .buttonStyle(.korePlain)
+            .iconHelp(help)
+    }
+}
+
+/// What a strip's button shows, a menu's too.
+private struct RailFace: View {
+    let icon: String
+    var active = false
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            KoreIcon(name: icon)
-                .foregroundStyle(active ? MacTokens.accent : hovering ? MacTokens.text : MacTokens.textSecondary)
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
-        .iconHelp(help)
+        KoreIcon(name: icon)
+            .foregroundStyle(active ? MacTokens.accent : hovering ? MacTokens.text : MacTokens.textSecondary)
+            .frame(width: 32, height: 32)
+            .background(Circle().fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+            .contentShape(Circle())
+            .onHover { hovering = $0 }
     }
 }

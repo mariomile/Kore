@@ -1195,7 +1195,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 s.addAttributes(Self.hidden, range: marker)
                 s.addAttribute(.paragraphStyle, value: paragraph(after: MacTokens.space3), range: content)
             }
-        } else if Self.headingLevel(raw) != nil {
+        } else if BlockModel.headingLevel(raw) != nil {
             s.addAttribute(.paragraphStyle, value: paragraph(after: MacTokens.space3), range: content)
         }
         let size = (Self.bodySize * 1.5).rounded()
@@ -1488,11 +1488,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // Headings.
-        if !isItemText, let level = Self.headingLevel(raw) {
+        if !isItemText, let level = BlockModel.headingLevel(raw) {
             let markerLength = level + 1
             let isTitle = titleFromFirstHeading && level == 1 && line.location == Self.titleLine(text, after: frontmatter)?.location
             let size: CGFloat = ((isTitle ? MacTokens.textSubject : [MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1]) * MacAppearance.textScale).rounded()
-            let font = MacAppearance.noteFont(size, isTitle ? .semibold : (level <= 3 ? .semibold : .semibold))
+            let font = MacAppearance.noteFont(size, .semibold)
             s.addAttributes([.font: font, .kern: (isTitle ? -0.02 : MacTokens.trackingSnug) * size,
                              .paragraphStyle: paragraph(before: isTitle ? 0 : MacTokens.space3, after: isTitle ? MacTokens.space4 + titleGap : 4, spacing: 4)], range: content)
             if isTitle { s.addAttribute(.macTitle, value: true, range: content) }
@@ -1970,13 +1970,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var end = NSMaxRange(line)
         while end > line.location, [10, 13].contains(text.character(at: end - 1)) { end -= 1 }
         return NSRange(location: line.location, length: end - line.location)
-    }
-
-    static func headingLevel(_ raw: String) -> Int? {
-        var level = 0
-        for c in raw { if c == "#" { level += 1 } else { break } }
-        guard (1...6).contains(level), raw.count > level, raw[raw.index(raw.startIndex, offsetBy: level)] == " " else { return nil }
-        return level
     }
 
     /// A divider line's height: the hairline sits in its middle.

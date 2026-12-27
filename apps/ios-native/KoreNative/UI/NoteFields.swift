@@ -278,13 +278,3 @@ final class NoteChromeModel {
         }
     }
 }
-
-/// One heading of a note, as its outline lists it.
-struct OutlineEntry: Equatable {
-    let level: Int
-    let text: String
-    /// Where its line starts in the note.
-    let location: Int
-
-    var name: String { text.isEmpty ? "Untitled heading" : text }
-}

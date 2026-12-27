@@ -9,6 +9,26 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.60 (2026-12-28)
+
+> Collections you can use again
+
+### New
+- **[Graph] A Graph you can walk:** your vault in groups of linked notes. Click one to go in, or put a note at the centre and add, name or remove its links there.
+- **[TableView] Reusable collections:** define a collection once and show it in any note.
+- **[GithubMark] Open a vault from GitHub:** open a vault you keep in a GitHub repository. It stays in sync.
+- **[Pin] Pinned tabs:** right-click a tab to pin it. "Close all" and "Close other tabs" leave it open.
+- Every page of Kore opens from the sidebar's ••• menu, ⌘K and ⌘P.
+- Select several notes in a reusable collection: set a property on all of them, or remove them together.
+- Types can build on other types: a note has the properties of both.
+- Allow and update the vault's memory kit from the Memory page.
+- An agent's personality can have a model of its own.
+- See and change a property's key.
+- Give a new canvas a name and a folder as you make it.
+
+### Fixed
+- Exported HTML stands alone: tables, pictures and formatting are all in the file.
+
 ## 0.2.59 (2026-12-27)
 
 > Scrolling is smoother, and the text moves with the properties

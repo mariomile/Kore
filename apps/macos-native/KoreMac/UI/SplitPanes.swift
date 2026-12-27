@@ -623,7 +623,7 @@ struct PaneRoot: View {
             // A file outside the vault has a line of its own, with the corner in it.
             if visibility.split, !page.route.isOutside {
                 HStack(spacing: MacTokens.space2) {
-                    PaneTitle(route: page.route, about: about)
+                    PaneTitle(route: page.place(in: session), about: about)
                     SplitPaneCorner(pane: page.pane, route: page.route)
                 }
                 .padding(.horizontal, MacTokens.space3)
@@ -742,7 +742,7 @@ struct PaneCorner: View {
     /// a page with a title and tools there is taller than a note's.
     static func bar(of route: MacRoute) -> CGFloat {
         switch route {
-        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .outside, .graph, .memory, .canvases, .canvas, .trash, .base("", _): MacTokens.pageBar
+        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .outside, .graph, .graphPart, .localGraph, .memory, .canvases, .canvas, .trash, .base("", _): MacTokens.pageBar
         default: MacTokens.titleBar
         }
     }
@@ -806,8 +806,7 @@ struct PaneLauncher: View {
     @State private var query = ""
     @State private var results = FoundNotes()
     @State private var highlight = LitRow()
-    /// The split is drawn: its two panes in place, this one still empty.
-    @State private var opened = false
+    @FocusState private var focused: Bool
 
     /// Also the kinds the tab strip's + offers (NewTabPicker).
     static let picks: [(label: String, icon: String, route: MacRoute)] = [
@@ -821,16 +820,6 @@ struct PaneLauncher: View {
     private var answered: Bool { results.words == trimmed }
 
     var body: some View {
-        // The turn that opens a split also wraps the page beside it anew: the
-        // pane shows first, what it offers the turn after.
-        if opened {
-            launcher
-        } else {
-            Color.clear.onAppear { ActionSignpost.nextTurn { opened = true } }
-        }
-    }
-
-    private var launcher: some View {
         // The picks sit high in a tall pane; in a short one the gap above gives way first.
         GeometryReader { proxy in
         PageScroll {
@@ -847,17 +836,21 @@ struct PaneLauncher: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         }
+        .onAppear { focused = true }
         .task(id: trimmed) { await refresh() }
     }
 
     private var field: some View {
         HStack(spacing: MacTokens.space2) {
             KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
-            // It comes in a turn after its pane, where `@FocusState` is dropped.
-            KeyField(text: $query, placeholder: "Open a note, a page or a chat…", size: MacTokens.textXs, weight: .regular,
-                     accessibilityLabel: "Open in this pane",
-                     submit: { if answered, let note = results.notes.indices.contains(highlight.index) ? results.notes[highlight.index] : results.notes.first { open(note) } },
-                     keys: { step($0 == .down ? 1 : -1) })
+            TextField("Open a note, a page or a chat…", text: $query)
+                .textFieldStyle(.plain)
+                .font(MacTokens.row)
+                .focused($focused)
+                .onSubmit { if answered, let note = results.notes.indices.contains(highlight.index) ? results.notes[highlight.index] : results.notes.first { open(note) } }
+                .onKeyPress(.downArrow) { step(1) }
+                .onKeyPress(.upArrow) { step(-1) }
+                .accessibilityLabel("Open in this pane")
         }
         .padding(.horizontal, MacTokens.space3)
         .frame(height: 40)
@@ -886,9 +879,10 @@ struct PaneLauncher: View {
         }
     }
 
-    private func step(_ by: Int) {
-        guard answered, !results.notes.isEmpty else { return }
+    private func step(_ by: Int) -> KeyPress.Result {
+        guard answered, !results.notes.isEmpty else { return .ignored }
         highlight.light(max(0, min(results.notes.count - 1, highlight.index + by)))
+        return .handled
     }
 
     private func refresh() async {

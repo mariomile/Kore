@@ -24,9 +24,7 @@ struct NotesPage: View {
     /// All notes' Show pill (show-menu.tsx): everything, notes, no type, a
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
-    /// Folders whose page also lists their subfolders' notes, one per line
-    /// (the iPhone's key; folder-settings-menu.tsx).
-    @AppStorage("kore.folder.withSubfolders") private var withSubfolders = ""
+    @AppStorage(SubfolderPages.key) private var withSubfolders = ""
     @State private var files: [VaultFile]
     /// The vault's files were listed once.
     @State private var filesRead: Bool
@@ -51,7 +49,7 @@ struct NotesPage: View {
     private final class Listing {
         struct Key: Equatable {
             let scope: Scope, show: String, filter: String, sort: String
-            let store: ObjectIdentifier, notes: Int, revision: Int, tags: Int
+            let store: ObjectIdentifier, notes: Int, revision: Int
             let files: [VaultFile], tagged: Int, below: Bool, said: [String: String]
             /// "Today" is another day tomorrow.
             let types: [NoteType], day: Date
@@ -70,7 +68,7 @@ struct NotesPage: View {
 
     private var current: Listing {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
-                              store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.revision,
+                              store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision,
                               files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }(), said: said,
                               types: store.types, day: Calendar.current.startOfDay(for: .now))
         let listing = filter.isEmpty ? (Self.kept[scope] ?? Listing()) : filtered
@@ -181,8 +179,7 @@ struct NotesPage: View {
         let vault = store.vault
         let found = await Task.detached(priority: .userInitiated) { vault.files() }.value
         guard !Task.isCancelled else { return }
-        // The same files again would list and sort the vault a second time.
-        if files != found { files = found }
+        files = found
         filesRead = true
     }
 
@@ -221,13 +218,13 @@ struct NotesPage: View {
     }
 
     private func includes(_ folder: String) -> Bool {
-        withSubfolders.split(separator: "\n").contains { String($0) == folder }
+        SubfolderPages.folders(in: withSubfolders).contains(folder)
     }
 
     private func setIncludes(_ folder: String, _ on: Bool) {
-        var included = Set(withSubfolders.split(separator: "\n").map(String.init))
+        var included = SubfolderPages.folders(in: withSubfolders)
         if on { included.insert(folder) } else { included.remove(folder) }
-        withSubfolders = included.sorted().joined(separator: "\n")
+        withSubfolders = SubfolderPages.stored(included)
     }
 
     private var title: String {
@@ -404,8 +401,6 @@ struct NotesGrid: Equatable {
 struct TagChips: View {
     let tags: [String]
     var max = 2
-    /// A type column's chips: neutral tone, never a colour (§11 type chips).
-    var neutral = false
     /// A × stands over the chip's end.
     var removing = false
 
@@ -415,12 +410,12 @@ struct TagChips: View {
                 let color = OptionColor.hashed(tag)
                 Text(tag.split(separator: "/").last.map(String.init) ?? tag)
                     .font(MacTokens.meta)
-                    .foregroundStyle(neutral ? MacTokens.textSecondary : MacTokens.optionInk(color))
+                    .foregroundStyle(MacTokens.optionInk(color))
                     .lineLimit(1)
                     .chipEnd(fading: removing)
                     .padding(.horizontal, MacTokens.space2)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill(neutral ? MacTokens.surfaceHover : MacTokens.optionWash(color)))
+                    .background(Capsule().fill(MacTokens.optionWash(color)))
             }
             if tags.count > max {
                 Text("+\(tags.count - max)").font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
@@ -527,37 +522,6 @@ struct ShowMenu: View {
     }
 }
 
-/// A subfolder on its parent's page.
-struct FolderTile: View {
-    let folder: String
-    let count: Int
-    @Environment(MacSession.self) private var session
-    @State private var hovering = false
-
-    var body: some View {
-        Button { session.go(.folder(folder)) } label: {
-            HStack(spacing: MacTokens.space3) {
-                KoreIcon(name: "Folder", size: 20).foregroundStyle(MacTokens.textSecondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text((folder as NSString).lastPathComponent)
-                        .font(MacTokens.font(MacTokens.textSm, .medium))
-                        .foregroundStyle(MacTokens.text)
-                        .lineLimit(1)
-                    Text(count == 1 ? "1 note" : "\(count) notes")
-                        .font(MacTokens.font(MacTokens.text2xs))
-                        .foregroundStyle(MacTokens.textMuted)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(MacTokens.space3)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
-            .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-        }
-        .buttonStyle(.korePlain)
-        .onPointer { hovering = $0 }
-    }
-}
-
 /// A note's right-click menu.
 struct NoteMenu: View {
     let note: NoteSummary
@@ -575,8 +539,6 @@ struct FilterField: View {
     @Binding var text: String
     var placeholder = "Filter notes"
     var width: CGFloat? = 176
-    /// How many things match, for a page that dims the others.
-    var found: Int?
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -584,9 +546,6 @@ struct FilterField: View {
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
                 .font(MacTokens.font(MacTokens.textXs))
-            if let found {
-                Text(found.formatted()).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().fixedSize()
-            }
         }
         .padding(.horizontal, MacTokens.space3)
         .frame(width: width, height: 28)
@@ -650,30 +609,13 @@ struct EmptyState: View {
     }
 }
 
-/// "Today", "Yesterday", a weekday this week, else a short date.
 enum RelativeDay {
     /// Kore's recency label (`formatRecencyLabel`): `6:21pm` today,
     /// Yesterday, `Dec 9` this year, `Dec 9, 2025` before.
-    private static let clock: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "h:mma"
-        return f
-    }()
-
     static func recency(_ date: Date, now: Date = Date()) -> String {
         let cal = Calendar.current
         if cal.isDateInToday(date) { return DateDisplay.time(date) }
         if cal.isDateInYesterday(date) { return "Yesterday" }
-        if cal.component(.year, from: date) == cal.component(.year, from: now) { return date.formatted(.dateTime.month(.abbreviated).day()) }
-        return date.formatted(.dateTime.month(.abbreviated).day().year())
-    }
-
-    static func label(_ date: Date, now: Date = Date()) -> String {
-        let cal = Calendar.current
-        if cal.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
-        if cal.isDateInYesterday(date) { return "Yesterday" }
-        if let days = cal.dateComponents([.day], from: date, to: now).day, days < 7 { return date.formatted(.dateTime.weekday(.wide)) }
         if cal.component(.year, from: date) == cal.component(.year, from: now) { return date.formatted(.dateTime.month(.abbreviated).day()) }
         return date.formatted(.dateTime.month(.abbreviated).day().year())
     }

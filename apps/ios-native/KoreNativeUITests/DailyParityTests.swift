@@ -153,14 +153,4 @@ final class DailyParityTests: XCTestCase {
         XCTAssertEqual(header.frame.minY, y, accuracy: 1, "open again, the header is still where it was")
         XCTAssertTrue(row.isHittable, "its rows are back")
     }
-
-    func testLook() {
-        shot("daily-top")
-        app.swipeUp()
-        Thread.sleep(forTimeInterval: 1)
-        shot("daily-mid")
-        app.swipeUp()
-        Thread.sleep(forTimeInterval: 1)
-        shot("daily-bottom")
-    }
 }

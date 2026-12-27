@@ -6,7 +6,6 @@ import SwiftUI
 struct CollectionCalendar: View {
     let rows: [TypeRow]
     let field: SchemaProperty
-    @Environment(MacSession.self) private var session
     @State private var month = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
 
     private static let calendar: Calendar = {
@@ -39,7 +38,7 @@ struct CollectionCalendar: View {
                     HStack(alignment: .top, spacing: MacTokens.space1) {
                         ForEach(week, id: \.self) { day in
                             DayCell(day: day, inMonth: Self.calendar.isDate(day, equalTo: month, toGranularity: .month),
-                                    rows: byDay[TypeViewsDay.key(day)] ?? [])
+                                    rows: byDay[TypeLens.dayFormat.string(from: day)] ?? [])
                         }
                     }
                 }
@@ -77,11 +76,6 @@ struct CollectionCalendar: View {
         }
         return weeks
     }
-}
-
-/// `YYYY-MM-DD` for a day, as the views store dates.
-enum TypeViewsDay {
-    static func key(_ day: Date) -> String { TypeLens.dayFormat.string(from: day) }
 }
 
 private struct DayCell: View {

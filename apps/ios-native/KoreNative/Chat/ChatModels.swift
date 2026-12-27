@@ -33,6 +33,7 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
         case "list_tasks", "complete_task": "CheckCircle"
         case "add_to_today", "append_to_note", "edit_note", "create_note", "set_note_property": "Pencil"
         case "list_collection": "LayoutGrid"
+        case "note_neighborhood": "Graph"
         case "read_assets": "Image"
         case "open_web_page", "read_web_page": "Globe"
         case "remember", "record_decision", "log_episode": "Notebook"

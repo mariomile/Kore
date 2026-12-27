@@ -68,8 +68,8 @@ indirect enum PaneTree: Equatable, Codable {
 
     /// `leaf` on `side` of the node `target`. A target already in a split
     /// along the same axis gives the new pane half its share; otherwise it
-    /// becomes a split of two halves named `splitID`.
-    func splitting(_ target: UUID, side: Side, with leaf: UUID, splitID: UUID = UUID()) -> PaneTree {
+    /// becomes a split of two halves.
+    func splitting(_ target: UUID, side: Side, with leaf: UUID) -> PaneTree {
         let axis = side.axis
         let new = PaneTree.pane(leaf)
         if id == target {
@@ -79,7 +79,7 @@ indirect enum PaneTree: Equatable, Codable {
                 return .split(id: id, axis: axis, children: side.before ? [new] + children : children + [new],
                               sizes: Self.normalized(side.before ? [share] + rest : rest + [share]))
             }
-            return .split(id: splitID, axis: axis, children: side.before ? [new, self] : [self, new], sizes: [0.5, 0.5])
+            return .split(id: UUID(), axis: axis, children: side.before ? [new, self] : [self, new], sizes: [0.5, 0.5])
         }
         guard case .split(let id, let ownAxis, var children, var sizes) = self else { return self }
         if ownAxis == axis, let index = children.firstIndex(where: { $0.id == target }) {
@@ -90,7 +90,7 @@ indirect enum PaneTree: Equatable, Codable {
             sizes.insert(half, at: at)
             return .split(id: id, axis: axis, children: children, sizes: Self.normalized(sizes))
         }
-        return .split(id: id, axis: ownAxis, children: children.map { $0.splitting(target, side: side, with: leaf, splitID: splitID) }, sizes: sizes)
+        return .split(id: id, axis: ownAxis, children: children.map { $0.splitting(target, side: side, with: leaf) }, sizes: sizes)
     }
 
     /// The tree without pane `leaf`: its share goes to its siblings, a split

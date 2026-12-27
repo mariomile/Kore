@@ -1,7 +1,8 @@
 # KoreCore
 
 What Kore Native for iPhone and for Mac share below their screens: the vault
-and its index, search, sync, the editor's text model, connectors and memory.
+and its index, search, sync, the editor's text model, the AI chat behind its
+page, connectors and memory.
 
 It builds on Linux, so the logic gets its answer in minutes and without a Mac;
 on a Mac the apps themselves compile and test the same files.
@@ -23,10 +24,12 @@ push to a `claude/` branch touches the shared code
 `Tests` to those in `apps/ios-native/KoreNativeTests`. Edit them there: both
 apps still compile the same files as part of their own target.
 
-- A new file in `Vault`, `Search`, `Sync`, `EditorCore`, `Memory` or
+- A new file in `Vault`, `Search`, `Sync`, `EditorCore`, `Chat`, `Memory` or
   `Connectors` joins by itself.
-- A file from `UI` joins with its own link in `Sources/KoreCore/UI`, once it
-  draws nothing and knows no screen.
+- `Graph` is the map of the Mac app (`apps/macos-native/KoreMac/Graph`), linked
+  as a folder: its drawing stays in that app.
+- A file from `UI` or `Speed` joins with its own link in
+  `Sources/KoreCore/UI` or `Speed`, once it draws nothing and knows no screen.
 - A test joins with a link in `Tests`, once every type it names is in the core.
 
 ## What may live here
@@ -42,8 +45,8 @@ Apple can compile are named in `appleOnly` in `Package.swift`. That list only
 gets shorter: split a file so its plain half compiles everywhere before you add
 one.
 
-`Linux/` holds the system modules (`CryptoKit`, `Network`, `os`, `SQLite3`,
-`libxml2`) under Apple's names, with only what the core uses.
+`Linux/` holds the system modules (`Accelerate`, `CryptoKit`, `Network`,
+`os`, `SQLite3`, `libxml2`) under Apple's names, with only what the core uses.
 
 A green run here is about the logic. Speed, the keyboard, the look, iCloud and
 a disk that ignores capitals are checked in the apps.

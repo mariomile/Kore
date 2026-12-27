@@ -80,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CloseKey.install()
         FrameMeter.shared.install()
         MainThreadWatch.shared.install()
+        MotionProbe.start()
         SystemReports.shared.start()
         KoreLinks.claimOnce()
     }
@@ -186,7 +187,6 @@ enum MacReminders {
             d.removeObject(forKey: "kore.mac.taskReminders")
         }
         TaskReminders.install()
-        TaskReminders.dailySummary = true
     }
 }
 

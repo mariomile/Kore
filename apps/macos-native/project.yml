@@ -293,6 +293,7 @@ targets:
                 public.png,
                 public.jpeg,
                 public.heic,
+                public.heif,
                 com.compuserve.gif,
                 org.webmproject.webp,
                 public.svg-image,

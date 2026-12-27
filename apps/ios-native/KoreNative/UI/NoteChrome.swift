@@ -1468,7 +1468,6 @@ final class NoteTextView: HistoryTextView {
     /// that opens on it (`arriving`) is there from the start: what loads under
     /// the text just then cut a smooth scroll short, the line still below.
     func reveal(_ location: Int, arriving: Bool = false) {
-        picked = location
         let there = goNear(location, y: Tokens.space4, straight: arriving)
         // Past the marker: hidden, it stands at the foot of its line.
         let text = textStorage.mutableString

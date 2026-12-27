@@ -94,9 +94,7 @@ struct NotesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AdaptiveToolbar(title: title) { toolbar }
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .clipped()
+            toolbar.fixedSize()
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
                 .frame(height: MacTokens.pageBar)

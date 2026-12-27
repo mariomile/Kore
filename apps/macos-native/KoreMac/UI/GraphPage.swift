@@ -72,8 +72,9 @@ struct GraphPage: View {
             Spacer(minLength: MacTokens.space2)
             HeaderSwitch(title: "Daily notes", on: $daily)
                 .padding(.trailing, MacTokens.space2)
-            FilterField(text: $highlight, placeholder: "Find in graph", found: found)
+            FilterField(text: $highlight, placeholder: "Find in graph", found: found).frame(width: 300)
         }
+        .fixedSize()
     }
 
     private var query: String { highlight.trimmingCharacters(in: .whitespaces).lowercased() }

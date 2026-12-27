@@ -189,7 +189,7 @@ struct SchemeCards: View {
     let pick: (KoreTheme) -> Void
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MacTokens.space3), count: 5), spacing: MacTokens.space4) {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(150), spacing: MacTokens.space3), count: 5), spacing: MacTokens.space4) {
             ForEach(KoreTheme.allCases) { theme in
                 PreviewCard(theme.label, lit: theme.rawValue == selected, action: { pick(theme) }) {
                     if theme == .system {

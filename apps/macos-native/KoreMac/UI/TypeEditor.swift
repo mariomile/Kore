@@ -77,7 +77,7 @@ struct MacTypeEditor: View {
         }
         // As tall as the window allows, up to 680: the footer never falls off a small window.
         .panelWidth(600)
-        .frame(minHeight: 360, maxHeight: 680)
+        .frame(height: 680)
         .background(MacTokens.surface)
         .onAppear {
             load()

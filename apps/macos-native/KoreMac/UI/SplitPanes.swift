@@ -133,10 +133,10 @@ final class PaneArea: PageCard {
     /// stronger, one at most where two meet; so is the one being dragged,
     /// wherever the pointer has gone. None in a window that isn't the key one.
     private func lightLine(under point: NSPoint?) {
-        let point = window?.isKeyWindow == true ? point : nil
+        // as before
         let held = drag?.gap ?? point.flatMap { gap(at: convert($0, from: nil)) }
         for (line, gap) in zip(lines, tree?.gaps(in: bounds, gap: Self.gap) ?? []) {
-            line.lit = gap.split == held?.split && gap.index == held?.index
+            line.lit = point.map { Self.reach(gap).contains(convert($0, from: nil)) } ?? (gap.split == held?.split && gap.index == held?.index)
         }
     }
 
@@ -721,7 +721,7 @@ struct AdaptiveToolbar<Content: View>: View {
                     }
             }
         }
-        .padding(.trailing, besideCorner && !visibility.split ? PaneCorner.room - MacTokens.space5 : 0)
+        .padding(.trailing, 0)
         .onChange(of: dismissOnSearch) { expanded = false }
     }
 }

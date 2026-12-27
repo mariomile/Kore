@@ -51,9 +51,8 @@ struct VersionHistoryView: View {
     /// The moment and its writer, then the two actions; a narrow pane gets
     /// the short words before it would cut the moment.
     private var bar: some View {
-        ViewThatFits(in: .horizontal) {
+        Group {
             barRow(short: false)
-            barRow(short: true)
         }
         .padding(.leading, MacTokens.pageGutter)
         .padding(.trailing, MacTokens.space4)

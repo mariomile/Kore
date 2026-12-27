@@ -94,21 +94,11 @@ struct CollectionPage: View {
             }
             // Tabs and tools on one line when they fit, the tools below the
             // tabs when the page is narrow (as Kore wraps them).
-            ViewThatFits(in: .horizontal) {
+            Group {
                 HStack(spacing: MacTokens.space2) {
                     tabs(state)
                     Spacer(minLength: MacTokens.space4)
                     tools(state)
-                }
-                HStack(spacing: MacTokens.space2) {
-                    tabs(state)
-                    Spacer(minLength: MacTokens.space4)
-                    tools(state, compact: true)
-                }
-                VStack(alignment: .leading, spacing: MacTokens.space2) {
-                    // Too narrow for every view: they scroll under a soft edge.
-                    ViewTabs(state: state, type: type)
-                    AdaptiveToolbar(title: "View options", dismissOnSearch: searching, besideCorner: false) { tools(state, compact: true) }
                 }
             }
             if searching { FilterField(text: $query) }

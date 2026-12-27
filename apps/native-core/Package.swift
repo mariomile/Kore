@@ -7,15 +7,29 @@ import PackageDescription
 /// Files that only an Apple system can run. They leave this list as their
 /// Apple half moves out of the shared folders.
 let appleOnly = [
+    "Chat/AppleEngine.swift",
+    "Chat/AttachmentReading.swift",
+    "Chat/ChatGPTSignInPage.swift",
+    "Chat/ChatPicking.swift",
+    "Chat/Dictation.swift",
+    "Chat/Keychain.swift",
+    "Chat/OnDeviceSpeech.swift",
+    "Chat/TauriKeychain.swift",
     "EditorCore/HiddenMarker.swift",
     "EditorCore/TableCells.swift",
-    "EditorCore/TableStage.swift",
+    "LivePages/LivePageCard.swift",
+    "LivePages/LivePageHost.swift",
+    "LivePages/LivePageSeat.swift",
+    "LivePages/LivePageSnapshot.swift",
+    "LivePages/LivePageStore.swift",
+    "LivePages/LivePageTrial.swift",
     "Search/SemanticIndex.swift",
+    "Sync/GitHubVault.swift",
     "Vault/CardFile.swift",
-    "Vault/CardItem.swift",
+    "Vault/CardItem+Reading.swift",
     "Vault/CardPictures.swift",
     "Vault/CardPreviews.swift",
-    "Vault/GitHubVault.swift",
+    "Vault/NameOnDisk.swift",
     "Vault/Perf.swift",
     "Vault/ProcessStart.swift",
     "Vault/ShareWake.swift",
@@ -33,7 +47,7 @@ let package = Package(
     targets: [
         .target(
             name: "KoreCore",
-            dependencies: ["CryptoKit", "Network", "libxml2", "os", "SQLite3"],
+            dependencies: ["Accelerate", "CryptoKit", "Network", "libxml2", "os", "SQLite3"],
             exclude: appleOnly,
             swiftSettings: [slashRegex]
         ),
@@ -46,6 +60,7 @@ let package = Package(
             swiftSettings: [slashRegex, .unsafeFlags(["-module-alias", "Kore_Native=KoreCore"])]
         ),
         // The system modules Linux lacks: Apple's names, over what Linux has.
+        .target(name: "Accelerate", path: "Linux/Accelerate"),
         .target(name: "CryptoKit", dependencies: [.product(name: "Crypto", package: "swift-crypto")], path: "Linux/CryptoKit"),
         .target(name: "Network", path: "Linux/Network"),
         .target(name: "os", path: "Linux/os"),

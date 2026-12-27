@@ -39,12 +39,15 @@ struct NoteKeyCase {
         Paste(id: "PST-31 a real list is one already", start: "a\n\n‸", pasted: "1. b\n2. c", lands: "a\n\n1. b\n2. c‸", gives: nil),
     ]
 
-    /// What a mark over the words selected leaves in the file.
-    static let marks: [(start: String, kind: InlineFormat, gives: String)] = [
-        ("- on⟦e\n- two\n\nthr⟧ee\n", .bold, "- on**e**\n- **two**\n\n**thr**ee\n"),
-        ("on**⟦e**\n\n**thr⟧**ee\n", .bold, "one\n\nthree\n"),
-        ("a ⟦b\n\n```\nlet x\n```\n\nc⟧ d\n", .italic, "a *b*\n\n```\nlet x\n```\n\n*c* d\n"),
-        ("a\n\n| ⟦b | c⟧ |\n| - | - |\n\nd\n", .highlight, "a\n\n| ==b== | ==c== |\n| - | - |\n\nd\n"),
+    /// What a mark over the words selected leaves in the file. On the Mac a
+    /// selection that reaches another block takes both whole: `givesWhole`,
+    /// where that is not the same.
+    static let marks: [(start: String, kind: InlineFormat, gives: String, givesWhole: String?)] = [
+        ("- on⟦e\n- two\n\nthr⟧ee\n", .bold, "- on**e**\n- **two**\n\n**thr**ee\n", "- **one**\n- **two**\n\n**three**\n"),
+        ("on**⟦e**\n\n**thr⟧**ee\n", .bold, "one\n\nthree\n", "**one**\n\n**three**\n"),
+        ("⟦**one**\n\n**two**⟧\n", .bold, "one\n\ntwo\n", nil),
+        ("a ⟦b\n\n```\nlet x\n```\n\nc⟧ d\n", .italic, "a *b*\n\n```\nlet x\n```\n\n*c* d\n", "*a b*\n\n```\nlet x\n```\n\n*c d*\n"),
+        ("a\n\n| ⟦b | c⟧ |\n| - | - |\n\nd\n", .highlight, "a\n\n| ==b== | ==c== |\n| - | - |\n\nd\n", nil),
     ]
 
     enum Key: Equatable {

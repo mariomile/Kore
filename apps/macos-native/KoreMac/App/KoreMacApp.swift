@@ -80,8 +80,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CloseKey.install()
         FrameMeter.shared.install()
         MainThreadWatch.shared.install()
+        MotionProbe.start()
         SystemReports.shared.start()
         KoreLinks.claimOnce()
+        Task.detached(priority: .utility) { SentFile.clear() }
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity,
@@ -94,6 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PropertyDraft.open?.write()
         EditorSession.saveAll()
         SpeedRecorder.shared.flush()
+        MacSession.current?.flushTabs()
+        SentFile.clear()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

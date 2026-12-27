@@ -339,8 +339,6 @@ final class LazyWalks {
     /// hundreds of lines long.
     var post: (item: NSRange, post: NSRange)?
     var noPost: NSRange?
-    /// The lines with pipes last found to be no table.
-    var noTable: NSRange?
     /// The list item over the words set in that start here, if there is one.
     var itemOver: [Int: NSRange?] = [:]
 }

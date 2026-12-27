@@ -88,7 +88,6 @@ struct KoreTabBar: View {
     /// Tauri's use-double-tap window: 450 ms.
     @State private var lastTap: (tab: AppTab, at: Date)?
     @Namespace private var selection
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let outer = vertical ? AnyLayout(VStackLayout(spacing: Tokens.space3)) : AnyLayout(HStackLayout(spacing: Tokens.space3))
@@ -174,7 +173,7 @@ struct KoreTabBar: View {
 
     private func show(_ item: AppTab) {
         if tab != item { PerfBench.untilNextFrame("tab_switch") }
-        withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item }
+        withAnimation(.koreSnappy) { tab = item }
     }
 
     private func select(_ item: AppTab) {
@@ -460,8 +459,14 @@ extension View {
     /// The room this screen leaves for the keyboard follows `keyboard`, and so
     /// does that of every page inside it (`pageSurface`).
     func keyboardRoom(_ keyboard: KeyboardWatch) -> some View {
-        modifier(KeyboardRoom()).environment(\.keyboardIsDown, !keyboard.visible)
+        modifier(KeyboardRoom()).modifier(KeyboardDown(keyboard: keyboard))
     }
+}
+
+private struct KeyboardDown: ViewModifier {
+    let keyboard: KeyboardWatch
+
+    func body(content: Content) -> some View { content.environment(\.keyboardIsDown, !keyboard.visible) }
 }
 
 /// Paints the window itself in the app surface. UIKit leaves it black, and

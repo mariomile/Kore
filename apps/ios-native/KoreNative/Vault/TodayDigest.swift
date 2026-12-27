@@ -66,7 +66,7 @@ struct TodayDigestStore: Sendable {
         for (file, tick) in waiting() where tick.vault == name {
             let note = tick.task.notePath
             do {
-                _ = try vault.toggleTask(tick.task, onlyComplete: true)
+                _ = try vault.toggleTask(tick.task, to: true)
                 changed.append(note)
             } catch {
                 let gone = isReadable(vault) && !FileManager.default.fileExists(atPath: vault.url(for: note).path)
@@ -82,7 +82,7 @@ struct TodayDigestStore: Sendable {
         guard isReadable(vault) else { return clear() }
         let path = DailyLayout.load(root: vault.root).path(for: now)
         let preview = String(NoteText.prose((try? vault.read(path)) ?? "").prefix(1_000))
-        let digest = TodayDigest(vault: TodayDigest.name(of: vault), day: TodayDigest.day(now), tasks: vault.tasks(in: path), preview: preview)
+        let digest = TodayDigest(vault: TodayDigest.name(of: vault), day: TodayDigest.day(now), tasks: vault.tasks(in: path).filter { !$0.waitsForApproval }, preview: preview)
         guard digest != stored() else { return false }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try JSONEncoder().encode(digest).write(to: file, options: .atomic)

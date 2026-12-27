@@ -4,11 +4,11 @@ import Foundation
 /// `buildIndexedNote` (packages/core/src/markdown/extract.ts and
 /// indexing/indexed-note.ts). VaultIndexTests holds the two to the same
 /// answers on one vault, so a rule changed there has to change here. Two
-/// differences are meant: Obsidian's `[/]`, `[>]` and `[-]` are tasks here,
-/// and a table's `[[Note\|words]]` is a link to `Note`.
+/// differences are meant: Obsidian's `[/]`, `[>]`, `[-]` and `[?]` are tasks
+/// here, and a table's `[[Note\|words]]` is a link to `Note`.
 struct IndexedNote {
     /// Raise when the same file would be read differently: the index rebuilds.
-    static let projection = 3
+    static let projection = 5
 
     enum Kind: String, Sendable { case daily, note, template, tag }
 
@@ -19,6 +19,8 @@ struct IndexedNote {
         var pathKey: String?
         var from: Int
         var to: Int
+        /// The property it is a value of, as written; nil for one in the text.
+        var relation: String?
     }
 
     struct Tag {
@@ -40,6 +42,11 @@ struct IndexedNote {
         var checked: Bool
         /// How many list items it sits under.
         var depth: Int
+        /// More than a line of a checklist: it has a person, an id, a date
+        /// or a priority (`isListedTask`, packages/core/src/tasks/shared-task.ts).
+        var isShared = false
+        /// What was last said under it, when it is shared.
+        var update: String?
     }
 
     struct Property: Equatable {
@@ -85,16 +92,14 @@ struct IndexedNote {
         var hasher = Hasher()
         hasher.combine(title)
         hasher.combine(preview)
-        hasher.combine(frontmatter.pin.isPinned)
-        hasher.combine(frontmatter.pin.order)
         hasher.combine(hasConflict)
-        hasher.combine(frontmatter.id)
         hasher.combine(aliases)
         hasher.combine(attachments)
         for tag in tags { hasher.combine(tag.key); hasher.combine(tag.isMember) }
-        for task in tasks { hasher.combine(task.raw); }
-        for link in links { hasher.combine(link.target); }
-        for property in properties { hasher.combine(property.key); hasher.combine(property.value) }
+        for task in tasks { hasher.combine(task.raw); hasher.combine(task.update) }
+        for link in links { hasher.combine(link.target); hasher.combine(link.relation) }
+        // Every field, also the ones that are no property: a reusable collection's rules are under `kore:`.
+        for (key, value) in frontmatter.entries { hasher.combine(key); hasher.combine(value) }
         return hasher.finalize()
     }
 
@@ -237,12 +242,41 @@ struct IndexedNote {
     private static func frontmatterLinks(_ units: [UInt16], upTo end: Int) -> [Link] {
         guard end > 0, units[..<end].contains(91) else { return [] }
         let header = NSString(units: units[..<end])
+        let relations = FrontmatterRelations(header)
         return frontmatterLink.all(header).compactMap { match in
             let target = TextRules.trim(header.substring(with: match.range(at: 1)))
             guard !target.isEmpty else { return nil }
-            return Link(isWiki: true, target: target, key: "", from: match.range.location, to: match.range.upperBound)
+            return Link(isWiki: true, target: target, key: "", from: match.range.location, to: match.range.upperBound,
+                        relation: relations.key(at: match.range.location))
         }
     }
+}
+
+/// Which property each line of a note's frontmatter belongs to
+/// (core's `frontmatterKeyAt`): its own, or the one over it for a list's
+/// items and indented lines.
+private struct FrontmatterRelations {
+    private var lines: [(from: Int, key: String?)] = []
+    private static let key = UnitPattern("^(?:\"([^\"\\r\\n]+)\"|'([^'\\r\\n]+)'|([^\\s#'\"\\-:][^:\\r\\n]*?))\\s*:(?:\\s|$)")
+
+    init(_ header: NSString) {
+        var from = 0
+        var current: String?
+        for line in header.components(separatedBy: "\n") {
+            let words = line.hasSuffix("\r") ? String(line.dropLast()) : line
+            if let match = Self.key.first(words as NSString) {
+                let name = (1...3).map(match.range(at:)).first { $0.location != NSNotFound && $0.length > 0 }
+                let key = name.map { TextRules.trim((words as NSString).substring(with: $0)) }
+                current = key?.isEmpty == false ? key : nil
+            } else if words == "---" || words.first.map({ !" \t-".contains($0) }) == true {
+                current = nil
+            }
+            lines.append((from, current))
+            from += line.utf16.count + 1
+        }
+    }
+
+    func key(at index: Int) -> String? { lines.last { $0.from <= index }?.key }
 }
 
 extension MarkdownNode {
@@ -305,11 +339,7 @@ private struct BodyReader {
 
     private mutating func visit(_ node: MarkdownNode, in ancestors: [MarkdownNode]) {
         let span = TextSpan(from: node.from, to: node.to)
-        if node.kind.isMark || node.kind == .url || node.kind == .codeInfo || node.kind == .taskMarker {
-            cuts.append(span)
-        } else if node.kind == .horizontalRule || node.kind == .tableDelimiter {
-            cuts.append(TextSpan(from: node.from, to: node.to, text: [32]))
-        }
+        if let cut = PlainText.markup(node) { cuts.append(cut) }
         if let noise = PreviewText.noise(node, units) { previewNoise.append(noise) }
         switch node.kind {
         case .task: addTask(node, ancestors)
@@ -363,10 +393,7 @@ private struct BodyReader {
         var name = inner[..<(pipe ?? inner.endIndex)]
         if pipe != nil, name.last == 92 { name.removeLast() }
         let target = TextRules.unescape(TextRules.trim(TextRules.string(name)))
-        if node.kind == .wikilink, let pipe, !TextRules.unescape(TextRules.trim(TextRules.string(inner[(pipe + 1)...]))).isEmpty {
-            previewNoise.append(TextSpan(from: start, to: pipe + 1))
-            previewNoise.append(TextSpan(from: node.to - 2, to: node.to))
-        }
+        if node.kind == .wikilink { previewNoise += PlainText.hiddenHalf(node, units) }
         let link = IndexedNote.Link(isWiki: true, target: target, key: "", from: start + offset, to: node.to + offset)
         if node.kind == .wikiEmbed, let file = NoteReference.embeddedAttachment(target) {
             attachments.append(file)
@@ -403,13 +430,19 @@ private struct BodyReader {
     }
 
     func tasks() -> [IndexedNote.Task] {
-        taskNodes.compactMap { node in
+        lazy var source = body as NSString
+        return taskNodes.compactMap { node in
             let marker = slice(node.from, min(node.from + 3, units.count))
             guard marker.range(of: TaskMarks.box, options: .regularExpression) != nil else { return nil }
             let end = units[node.from...].firstIndex(of: 10) ?? units.count
+            let raw = slice(node.from, end), stamps = TaskStamps(raw)
+            // Only an agent or the user's answer to one signs a comment.
+            let isAgents = stamps.id != nil || stamps.assignee != nil
             return .init(
-                offset: node.from + offset, raw: slice(node.from, end), text: plain.string(node.from, end),
-                checked: TaskMarks.closed(in: marker), depth: node.depth)
+                offset: node.from + offset, raw: raw, text: plain.string(node.from, end),
+                checked: TaskMarks.closed(in: marker), depth: node.depth,
+                isShared: stamps.lists(raw),
+                update: isAgents ? TaskThread(at: node.from, in: source).comments.last?.text : nil)
         }
     }
 

@@ -241,26 +241,17 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             tone = MacTokens.ns(.surfaceHover).cgColor
         }
-        let band = tableSlice(row).offsetBy(dx: point.x - layoutFragmentFrame.minX, dy: point.y - layoutFragmentFrame.minY)
-        guard band.height > 1 else { return }
+        let frame = layoutFragmentFrame
+        let top = point.y - openingRoom + MacTokens.space2
+        let bottom = point.y - openingRoom + drawnFrame.height - (row.last ? MacTokens.space2 : 0)
+        guard bottom - top > 1 else { return }
+        let band = CGRect(x: point.x - frame.minX + padding, y: top, width: columnWidth - 2 * padding, height: bottom - top)
         context.saveGState()
         context.setFillColor(tone)
         context.addPath(CGPath(roundedRect: band, cornerWidth: MacTokens.radiusMd, cornerHeight: MacTokens.radiusMd, transform: nil))
         context.fillPath()
         context.restoreGState()
     }
-
-    /// The row's part of its table, in the text container: the room over the
-    /// first row and under the last is the page's.
-    func tableSlice(_ row: MacTableRow) -> CGRect {
-        let top = layoutFragmentFrame.minY - openingRoom + (row.first ? MacTokens.space2 : 0)
-        let foot = layoutFragmentFrame.minY - openingRoom + drawnFrame.height - (row.last ? MacTokens.space2 : 0)
-        return CGRect(x: padding, y: top, width: columnWidth - 2 * padding, height: max(0, foot - top))
-    }
-
-    /// Drawn away from its page, as a picture of the line: the words of a wide
-    /// table are not laid over it there.
-    var isPicture = false
 
     /// The table row this line is, when its words wrap inside their columns.
     var cells: TableCells? {
@@ -278,12 +269,6 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     private func drawBlock(at point: CGPoint, in context: CGContext) {
         guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0 else { return }
         if let row = string.attribute(.macTable, at: 0, effectiveRange: nil) as? MacTableRow {
-            if row.scroll != nil, let cells = row.cells, !isPicture {
-                // The words of a table wider than the page are laid over the text.
-                let lent = cells.lent(to: self)
-                MainActor.assumeIsolated { (host as? MacNoteTextView)?.wideTables?.stage.redraw(row, lent: lent) }
-                return
-            }
             drawTable(row, at: point, in: context)
             if let cells = row.cells, let origin = cellsOrigin {
                 cells.draw(at: CGPoint(x: point.x + origin.x, y: point.y + origin.y), lent: cells.lent(to: self), host: host as? NSTextView, in: context)
@@ -567,7 +552,6 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func scrollRangeToVisible(_ range: NSRange) {
-        revealCell(at: range.location, isCaret: range.length == 0)
         guard embedded else { return super.scrollRangeToVisible(range) }
         guard let rect = glyphRect(for: range) ?? firstRectForLine(range),
               let outer = enclosingScrollView?.superview else { return }
@@ -628,11 +612,8 @@ final class MacNoteTextView: NSTextView {
         var views: [NSView] = [titleAccessory, zoomBar, header, footer].compactMap { $0 }
         views += postWords?.views ?? []
         views += embedViews.values.sorted { $0.frame.minY < $1.frame.minY }
-        views += wideTables?.stage.pressable ?? []
         return views + (agentViews?() ?? [])
     }
-    /// The tables wider than the page, once the note shows one.
-    var wideTables: MacWideTables?
     /// What agents wrote or show here, laid over the text (MacAgentMarks).
     var agentViews: (() -> [NSView])?
     /// Told once the text is laid out and its cards are placed.
@@ -648,19 +629,27 @@ final class MacNoteTextView: NSTextView {
     /// view its cursor and hover events by area, whatever covers it, so the
     /// I-beam and the block grip leaked through Settings.
     private func ownsPointer(_ event: NSEvent) -> Bool {
-        guard let content = window?.contentView else { return true }
-        guard pointerLandsHere(event) else { return false }
-        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        guard let hit = content.hitTest(point) else { return false }
+        guard let hit = pointerHit(event) else { return false }
         return !overlays.contains { hit === $0 || hit.isDescendant(of: $0) }
     }
 
     private var pointerOwned = false
+    // TextKit resolves a point once for the cursor, tag, link and footnote
+    // checks of this event. Never reuse that position across scrolls or edits.
+    private var pointerInsertion: (point: NSPoint, index: Int)?
+
+    private func insertion(at point: NSPoint) -> Int {
+        if let pointerInsertion, pointerInsertion.point == point { return pointerInsertion.index }
+        return characterIndexForInsertion(at: point)
+    }
 
     /// No area-wide cursor rects: the cursor follows the pointer test above.
     override func resetCursorRects() {}
 
-    override func cursorUpdate(with event: NSEvent) { updatePointer(event) }
+    override func cursorUpdate(with event: NSEvent) {
+        defer { pointerInsertion = nil }
+        updatePointer(event)
+    }
 
     /// The text's own cursor (I-beam, or a link's hand) while the pointer is
     /// on the text; the arrow once when it leaves for something laid over it,
@@ -671,6 +660,7 @@ final class MacNoteTextView: NSTextView {
         defer { pointerOwned = owned }
         if owned {
             let point = convert(event.locationInWindow, from: nil)
+            pointerInsertion = (point, characterIndexForInsertion(at: point))
             // A saved post opens on a click: the pointing hand, as on a link.
             // So do a page's card, a tag, a drawn checkbox and a bullet or callout that folds: they act on a click.
             let acts = post(at: point) != nil || pageCard(at: point) != nil || attribute(.macTag, at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil || calloutChevron(at: point) != nil
@@ -705,6 +695,7 @@ final class MacNoteTextView: NSTextView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil { endHover() }
         followCaretSoon()
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
@@ -718,6 +709,7 @@ final class MacNoteTextView: NSTextView {
         // TextKit lays the text out as it scrolls into view: the cards follow.
         scrollWatch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.endHover()
                 self?.placeEmbedsSoon(updateTitle: false)
                 self?.readingSoon()
                 self?.releaseHold()
@@ -792,6 +784,10 @@ final class MacNoteTextView: NSTextView {
     /// The cards' lines on screen, with where each starts.
     private func embedPlaces() -> [(place: EmbedPlace, start: Int)] {
         guard let storage = textStorage, let viewport = embedRange else { return [] }
+        return embedPlaces(storage, in: viewport)
+    }
+
+    private func embedPlaces(_ storage: NSTextStorage, in viewport: NSRange) -> [(place: EmbedPlace, start: Int)] {
         let text = storage.string as NSString
         var found: [(place: EmbedPlace, start: Int)] = []
         var seen: [MacEmbedBlock: Int] = [:]
@@ -819,11 +815,11 @@ final class MacNoteTextView: NSTextView {
             placeTitleAccessory()
         }
         if !cardedBlocks.isEmpty { placeBlockCards() }
-        placeWideTables()
         placePostRing()
         postWords?.place()
-        guard embedRange != nil else { return }
-        let places = embedPlaces()
+        if embedViews.isEmpty, let styler, !styler.hasEmbedCards { return }
+        guard let viewport = embedRange else { return }
+        let places = embedPlaces(storage, in: viewport)
         if let first = places.first, let last = places.last {
             layOut(through: NSRange(location: first.start, length: last.start - first.start + 1))
         }
@@ -1257,13 +1253,14 @@ final class MacNoteTextView: NSTextView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let hoverArea { removeTrackingArea(hoverArea) }
+        guard hoverArea == nil else { return }
         let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         hoverArea = area
     }
 
     override func mouseMoved(with event: NSEvent) {
+        defer { pointerInsertion = nil }
         guard updatePointer(event) else {
             pointerLeft()
             return
@@ -1271,7 +1268,6 @@ final class MacNoteTextView: NSTextView {
         let point = convert(event.locationInWindow, from: nil)
         placeGrip(at: point)
         hoverLogo(at: point)
-        if let table = wideTable(at: point) { wideTables?.stage.showBar(of: table) }
         onPointer?(point)
         let target = (attribute(.macLink, at: point) as? String).map(Hover.link)
             ?? (attribute(.macFootnote, at: point) as? String).map(Hover.footnote)
@@ -1286,7 +1282,10 @@ final class MacNoteTextView: NSTextView {
     }
 
     private func endHover() {
+        guard hovered != nil else { return }
+        LinkPeek.shared.cancelRead(from: self)
         hoverTimer?.invalidate()
+        hoverTimer = nil
         hovered = nil
     }
 
@@ -1303,11 +1302,11 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// Calls off the hover card due for the link under the pointer.
-    func dropHoverCard() { hoverTimer?.invalidate() }
+    func dropHoverCard() { endHover() }
 
     /// The glyphs under `point` of its link (or of `key`'s run), in view coordinates.
     func linkRect(at point: NSPoint, _ key: NSAttributedString.Key = .macLink) -> NSRect {
-        let index = characterIndexForInsertion(at: point)
+        let index = insertion(at: point)
         guard let storage = textStorage, storage.length > 0 else { return NSRect(origin: point, size: .zero) }
         var range = NSRange()
         let at = min(max(0, index), storage.length - 1)
@@ -1333,6 +1332,8 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        let received = CACurrentMediaTime()
+        pressedLink = nil
         endHover()
         forceTaken = false
         pressedPost = nil
@@ -1358,7 +1359,7 @@ final class MacNoteTextView: NSTextView {
         }
         // A link opens when the press ends as a click: held harder, it peeks instead (`force`).
         if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) {
-            pressedLink = target
+            pressedLink = (target, event.timestamp, received, CACurrentMediaTime())
             return
         }
         // So does a tag (TagClick.swift).
@@ -1395,7 +1396,7 @@ final class MacNoteTextView: NSTextView {
     /// link's glyphs in this view.
     var onForceLink: ((String, NSRect) -> Void)?
     /// The link a press began on, opened on mouse up unless it was force-clicked.
-    var pressedLink: String?
+    var pressedLink: (target: String, down: CFTimeInterval, received: CFTimeInterval, hit: CFTimeInterval)?
     /// The tag a press began on, and what a click on one does.
     var pressedTag: String?
     var onTag: ((String, NSPoint) -> Void)?
@@ -1439,7 +1440,7 @@ final class MacNoteTextView: NSTextView {
 
     /// The attribute under a point, only when the point is on its glyphs.
     func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? {
-        let index = characterIndexForInsertion(at: point)
+        let index = insertion(at: point)
         guard let storage = textStorage, storage.length > 0 else { return nil }
         for i in [index, index - 1] where i >= 0 && i < storage.length {
             if let value = storage.attribute(key, at: i, effectiveRange: nil) {
@@ -1603,7 +1604,7 @@ final class MacNoteTextView: NSTextView {
             for pasted in files {
                 guard let path = saveFile?(pasted.data, pasted.name, pasted.ownName) else { continue }
                 let destination = path.replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
-                let label = PastedResources.wikiLinkSafe(pasted.name).replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
+                let label = LinkText.label(pasted.name)
                 links.append(PastedResources.Kind.of(file: pasted.name) == .image ? "![](\(destination))" : "[\(label)](\(destination))")
             }
             guard !links.isEmpty else { NSSound.beep(); return true }
@@ -1838,8 +1839,6 @@ final class MacNoteTextView: NSTextView {
         let hadCells = selectsCells
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if hadCells || selectsCells { needsDisplay = true }
-        // A table wider than the page follows the caret, or the end that moved.
-        revealCell(at: selectedRange().movedEnd(since: before), isCaret: selectedRange().length == 0)
         keepFixedEnd(from: before)
         if let made = substitution, selectedRange() != NSRange(location: NSMaxRange(made.range), length: 0) { substitution = nil }
         if let openedLine, BlockModel.line(at: selectedRange().location, in: string as NSString).location != openedLine.line { self.openedLine = nil }
@@ -1910,15 +1909,21 @@ final class MacNoteTextView: NSTextView {
 
     override func doCommand(by selector: Selector) {
         let name = NSStringFromSelector(selector), before = selectedRange()
-        let up = selector == #selector(moveUp(_:)), isVertical = up || selector == #selector(moveDown(_:))
-        let column = isVertical ? columnForArrows(from: up ? before.location : NSMaxRange(before)) : nil
+        let extends = name.hasSuffix("AndModifySelection:")
+        let start: Int? = switch selector {
+        case #selector(moveUp(_:)): before.location
+        case #selector(moveDown(_:)): NSMaxRange(before)
+        case #selector(moveUpAndModifySelection(_:)), #selector(moveDownAndModifySelection(_:)): movingEnd
+        default: nil
+        }
+        let column = start.flatMap(columnForArrows)
         arrowColumn = nil
-        arrow = name.hasPrefix("move") ? Arrow(column: column, extends: name.hasSuffix("AndModifySelection:")) : nil
+        arrow = name.hasPrefix("move") ? Arrow(column: column, extends: extends) : nil
         defer { arrow = nil }
         if takeMarks(toDelete: name) { return }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
-        if let column { arrowColumn = (selectedRange().location, column) }
+        if let column { arrowColumn = (extends ? movingEnd ?? selectedRange().location : selectedRange().location, column) }
     }
 
     /// A key that moves the caret is being carried out: up and down keep

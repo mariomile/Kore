@@ -188,8 +188,6 @@ final class NoteTextView: HistoryTextView {
     /// The agents' marks and the shade an open one brings. Optional, as every
     /// stored property here (`ticks`).
     var laidOver: [UIView]?
-    /// The tables wider than the page, once the note shows one.
-    var wideTables: WideTables?
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if focusedSinceTouch, event?.type == .touches {
@@ -371,7 +369,7 @@ final class NoteTextView: HistoryTextView {
             bring(caretRect(for: caret), animated: animated)
             return
         }
-        guard !styledAway || key != nil else { return }
+        guard !styledAway || key != .none else { return }
         // UIKit wants the caret in view, and it is screens away (an undo):
         // where is only a guess until the page is there.
         if abs(rect.midY - contentOffset.y) > 3 * bounds.height, let caret = selectedTextRange?.end, rect.intersects(caretRect(for: caret).insetBy(dx: -1, dy: -1)) {
@@ -523,8 +521,10 @@ final class NoteTextView: HistoryTextView {
     /// scroll to the caret is for it then, also when that pass styles lines:
     /// UIKit asks once, and a letter typed on a page still styling left the
     /// caret off the screen. The keyboard may write a pass later than it asks.
-    private enum Key { case coming, written }
-    private var key: Key?
+    /// `none` comes first: it is what the zeros this view starts with mean
+    /// (`ticks`), where an optional's would be its first case, a key at work.
+    private enum Key { case none, coming, written }
+    private var key = Key.none
 
     func keyComes() {
         key = .coming
@@ -533,12 +533,12 @@ final class NoteTextView: HistoryTextView {
 
     /// The text has changed: by the key, if one is at work.
     func textWritten() {
-        if key != nil { key = .written }
+        if key != .none { key = .written }
     }
 
     /// The editor has done what the key does, maybe nothing.
     func keyDone() {
-        if key == .coming { key = nil }
+        if key == .coming { key = .none }
     }
 
     /// The bottom of the paragraph that ends at `offset`, nil while it waits
@@ -625,7 +625,7 @@ final class NoteTextView: HistoryTextView {
         if !going { fill?.styleNear() }
         super.layoutSubviews()
         styledAway = false
-        if key == .written { key = nil }
+        if key == .written { key = .none }
         heightsChanged()
         holdLanding()
         placePlaceholder()
@@ -646,7 +646,6 @@ final class NoteTextView: HistoryTextView {
         // Every frame, outside the key: the live cards follow the scroll
         // (made near the viewport, dropped past it).
         webEmbeds?.place()
-        placeWideTables()
         onFollow?()
         followOutline()
         if let zoomBar {
@@ -1417,7 +1416,6 @@ final class NoteTextView: HistoryTextView {
     override func scrollRangeToVisible(_ range: NSRange) {
         ScrollProbe.log("asked_range \(range) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
         let there = goNear(range.location)
-        revealCell(at: range.location, isCaret: range.length == 0)
         guard let start = position(from: beginningOfDocument, offset: range.location),
               let end = position(from: start, offset: range.length) else { return }
         bring(caretRect(for: start).union(caretRect(for: end)), animated: !there)
@@ -1427,7 +1425,7 @@ final class NoteTextView: HistoryTextView {
     // MARK: Outline
 
     /// The note's section headings, read again when nobody is typing.
-    var sections: [OutlineEntry]?
+    var sections: [NoteHeading]?
 
     /// Told the name of the section on screen at every step of a scroll and as
     /// the note takes or leaves the caret; nil for none: the note has no

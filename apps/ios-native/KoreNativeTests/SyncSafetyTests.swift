@@ -15,7 +15,11 @@ private actor SafeCloud: CloudNotesAPI {
     /// Writes the Worker refuses, by path, with its reason (sync.ts `rejectWrite`).
     var refusals: [String: String] = [:]
 
+    /// Bytes of notes the Worker can hold at once: a larger page kills it.
+    var heldBytes = Int.max
+
     func setPageSize(_ size: Int) { pageSize = size }
+    func setHeldBytes(_ size: Int) { heldBytes = size }
     func refuse(_ path: String, _ reason: String?) { refusals[path] = reason }
     /// What happens elsewhere while a push is on its way, once.
     private var duringPush: (@Sendable () -> Void)?
@@ -34,6 +38,9 @@ private actor SafeCloud: CloudNotesAPI {
     func changes(since: Int, limit: Int) async throws -> CloudChangePage {
         let all = rows.filter { $0.value.seq > since }.sorted { $0.value.seq < $1.value.seq }
         let page = Array(all.prefix(min(limit, pageSize)))
+        guard page.reduce(0, { $0 + ($1.value.source?.utf8.count ?? 0) }) <= heldBytes else {
+            throw CloudError.http(500, "error code: 1101", path: "/sync/changes")
+        }
         let changes = page.map { CloudChange(path: $0.key, source: $0.value.source, version: $0.value.version, seq: $0.value.seq, author: nil) }
         return CloudChangePage(changes: changes, cursor: page.last?.value.seq ?? since, more: all.count > page.count)
     }
@@ -512,6 +519,15 @@ final class SyncSafetyTests: XCTestCase {
         XCTAssertEqual(read("Untitled.md"), "# Mine\n")
         let up = await cloud.text("Untitled.md")
         XCTAssertEqual(up, "# Mine\n")
+    }
+
+    /// A page of long notes kills the Worker: the engine asks for fewer.
+    func testAPageTooLargeForTheWorkerIsAskedInSmallerOnes() async throws {
+        let cloud = SafeCloud()
+        for n in 1...30 { await cloud.put("Long \(n).md", "# Long \(n)\n" + String(repeating: "word ", count: 200)) }
+        await cloud.setHeldBytes(2500)
+        _ = try await engine(cloud).sync()
+        XCTAssertEqual(vault.markdownPaths().count, 30)
     }
 
     /// The first pull goes on after the app closes mid-way: an old copy of a

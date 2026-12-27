@@ -26,7 +26,8 @@ extension MacNoteTextView {
 
     /// The cells of the row at `location`, as it is styled: nothing is laid out to answer.
     func tableCells(at location: Int) -> TableCells? {
-        tableRow(at: location)?.cells
+        guard let storage = textStorage, location < storage.length else { return nil }
+        return (storage.attribute(.macTable, at: location, effectiveRange: nil) as? MacTableRow)?.cells
     }
 
     /// The row holding `range`, when it is drawn in cells.

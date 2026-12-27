@@ -69,16 +69,9 @@ extension PageBlocks {
     /// gone (`- ## Trip ^page-…` says `Trip`), and whether it is a heading.
     private static func words(of raw: String) -> (text: String, isHeading: Bool) {
         let line = hiddenId(in: raw).map { (raw as NSString).substring(to: $0.location) } ?? raw
-        var words = line.drop { $0 == " " || $0 == "\t" }, isHeading = BlockModel.isHeading(String(words))
-        if let mark = words.range(of: BlockOps.markerPattern, options: .regularExpression) {
-            let isItem = BlockModel.isItem(String(words))
-            words = words[mark.upperBound...]
-            if isItem, let marks = words.range(of: #"^#{1,6} "#, options: .regularExpression) {
-                words = words[marks.upperBound...]
-                isHeading = true
-            }
-        }
-        return (String(words), isHeading)
+        let words = line.drop { $0 == " " || $0 == "\t" }
+        guard let mark = words.range(of: BlockOps.markerPattern, options: .regularExpression) else { return (String(words), false) }
+        return (String(words[mark.upperBound...]), words[mark].contains("#"))
     }
 
     /// Whether the page on `line` is one of a list's items: under one, or

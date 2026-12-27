@@ -5,7 +5,7 @@ import AppKit
 /// attributes change. Away from the caret the syntax disappears (`#`, `**`,
 /// `[[ ]]`, list and task markers) and bullets and checkboxes are drawn by
 /// `MacMarkerFragment`; the caret's line shows its Markdown, muted, so it
-/// stays editable. Sizes are the Tauri Mac prose (16 pt at a 1.7 line).
+/// stays editable. Sizes are the Tauri Mac prose at Small (16 pt at a 1.7 line), a step up at Medium.
 ///
 /// Speed: a keystroke restyles only its own paragraph and its neighbours;
 /// an edit that can open or close a block (a fence, the frontmatter)
@@ -92,8 +92,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private let letters = LetterWidths(regular: MacAppearance.noteFont(MacMarkdownStyler.bodySize), heavy: MacAppearance.noteFont(MacMarkdownStyler.bodySize, .semibold),
                                        tracking: MacTokens.trackingSnug * MacMarkdownStyler.bodySize)
 
-    /// Prose size: 16 pt, or Settings > Appearance > Note text (14 / 18).
+    /// Prose size: 18 pt, or Settings > Appearance > Text size (16 / 20).
     static var bodySize: CGFloat { (MacTokens.textBase * MacAppearance.textScale).rounded() }
+    /// Code and footnotes, a step under the prose.
+    static var smallSize: CGFloat { bodySize * 0.875 }
     let body = MacAppearance.noteFont(MacMarkdownStyler.bodySize)
     private lazy var lineSpacing: CGFloat = max(0, (Self.bodySize * MacAppearance.lineSpacing.multiple).rounded() - ceil(body.ascender - body.descender + body.leading))
     /// How tall words of plain text stand, as TextKit sets them: it rounds a
@@ -1058,7 +1060,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let style = paragraph(head: inset + MacBlock.padding, before: first ? MacBlock.outer + MacBlock.codeInner : 0,
                               after: last ? MacBlock.outer + MacBlock.codeInner : 0, spacing: 5).mutableCopy() as! NSMutableParagraphStyle
         style.tailIndent = -MacBlock.padding
-        s.addAttributes([.font: MacTokens.mono(MacTokens.textSm), .paragraphStyle: style,
+        s.addAttributes([.font: MacTokens.mono(Self.smallSize), .paragraphStyle: style,
                          .foregroundColor: MacTokens.ns(isFence ? .textMuted : .textSecondary),
                          .macBlock: MacBlock(kind: MacBlock.code, first: first, last: last, inset: inset)], range: line)
         if !isFence { colourCode(s, text, fence: fence, content) }
@@ -1342,7 +1344,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // A footnote's definition, `[^1]: words`: its number small, its words
         // a size down and quieter, so the notes read as a list at the foot.
         if marks != .show, !isItemText, let note = NoteMarks.definition(raw) {
-            let small = MacAppearance.noteFont(MacTokens.textSm)
+            let small = MacAppearance.noteFont(Self.smallSize)
             s.addAttributes([.font: small, .foregroundColor: MacTokens.ns(.textSecondary), .paragraphStyle: paragraph(after: 2)], range: content)
             let label = NSRange(location: content.location + note.label.location, length: note.label.length)
             let head = NSRange(location: content.location, length: note.label.location)
@@ -1477,7 +1479,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let isTitle = titleFromFirstHeading && level == 1 && line.location == Self.titleLine(text, after: frontmatter)?.location
             let font: NSFont
             if isTitle {
-                let size = (MacTokens.textSubject * MacAppearance.textScale).rounded()
+                let size = MacTokens.titleSize
                 font = MacAppearance.noteFont(size, .semibold)
                 s.addAttributes([.kern: -0.02 * size, .paragraphStyle: paragraph(after: MacTokens.space4 + titleGap, spacing: Self.headingGap), .macTitle: true], range: content)
             } else {

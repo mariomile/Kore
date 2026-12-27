@@ -29,10 +29,7 @@ struct KoreNativeApp: App {
     @State private var showSearch = false
     /// What a `kore://search?q=` link opens the search with.
     @State private var searchSeed = ""
-    /// A chat picked from the Chat button's long-press menu.
-    @State private var chatToOpen: UUID?
-    @State private var chatAskAbout: String?
-    @State private var chatDraft: String?
+    @State private var chatOpening = ChatOpening()
     @State private var recentChats: [(id: UUID, title: String)] = []
     /// The capture sheet's Task with nothing typed: a new task once it closes.
     @State private var newTaskAsked = false
@@ -152,7 +149,7 @@ struct KoreNativeApp: App {
                         ChatScreen(openNote: { path in
                             showChat = false
                             openNote(at: path)
-                        }, conversation: $chatToOpen, askAbout: $chatAskAbout, draftRequest: $chatDraft)
+                        }, opening: $chatOpening)
                         .environment(store)
                         .environment(cloud)
                         .environment(github)
@@ -430,18 +427,12 @@ struct KoreNativeApp: App {
             // About this note's "Ask about this note": Chat, focused on it.
             .onReceive(NotificationCenter.default.publisher(for: .koreAskAboutNote)) { note in
                 guard let path = note.object as? String else { return }
-                chatToOpen = nil
-                chatAskAbout = path
-                chatDraft = nil
-                showChat = true
+                openChat(ChatOpening(askAbout: path))
             }
             // A type's "Suggest with AI": a new chat with the request drafted.
             .onReceive(NotificationCenter.default.publisher(for: .koreDraftInChat)) { note in
                 guard let request = note.object as? String else { return }
-                chatToOpen = nil
-                chatAskAbout = nil
-                chatDraft = request
-                showChat = true
+                openChat(ChatOpening(draft: request))
             }
             .onReceive(NotificationCenter.default.publisher(for: .koreOpenDay)) { note in
                 guard let day = note.object as? Date else { return }
@@ -471,9 +462,9 @@ struct KoreNativeApp: App {
     }
 
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
-        KoreTabBar(tab: $tabs.tab, reselect: popToRoot, doubleTap: doubleTap, chat: { chatToOpen = nil; chatAskAbout = nil; chatDraft = nil; showChat = true }, new: { showCapture = true },
+        KoreTabBar(tab: $tabs.tab, reselect: popToRoot, doubleTap: doubleTap, chat: { openChat() }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
-                       QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; chatDraft = nil; showChat = true }
+                       QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { openChat(ChatOpening(conversation: chat.id)) }
                    }, vertical: vertical, chatZoom: chatZoom, openSync: { showSyncSettings = true })
             .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
@@ -525,6 +516,13 @@ struct KoreNativeApp: App {
             ShareTargetList.publish(from: vault)
             ShareWake.publish(cloud: CloudAccess.saved?.url)
         }
+    }
+
+    /// Chat, over the note on screen: it goes along as what the chat is about.
+    private func openChat(_ opening: ChatOpening = ChatOpening()) {
+        chatOpening = opening
+        chatOpening.note = tabs.note
+        showChat = true
     }
 
     /// The Chat button's long-press menu: the six latest chats.
@@ -706,8 +704,7 @@ struct KoreNativeApp: App {
         case "deleted":
             tabs.open(.all, NavigationPath([FileRoute.recentlyDeleted]))
         case "chat":
-            chatDraft = nil
-            showChat = true
+            openChat()
         case "pair":
             // The same link twice (a double tap) must not restart a claim
             // whose one-time code is already spent.

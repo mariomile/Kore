@@ -40,28 +40,35 @@ final class ChatController {
     var attachedImages: [ChatImage] = []
     /// Files (PDF, text, Markdown, CSV, JSON) the user added to the next message.
     var attachedFiles: [ChatFile] = []
-    /// The notes on screen next to the chat in a split (the Mac's ChatPage
-    /// sets them with `showSplit` as the split changes): they ride every
-    /// message, as the attached notes do, and show as pills over the field
-    /// until the user takes one off (`hiddenSplit`).
-    private(set) var splitNotes: [NoteSummary] = []
-    /// Split notes the user took off this conversation's context.
-    var hiddenSplit: Set<String> = []
+    /// The notes the user has open: the one the chat was opened over and, on
+    /// the Mac, those beside it in a split. The chat's page sets them with
+    /// `showOpen`; they ride every message, as the attached notes do, and show
+    /// over the field until the user takes one off (`leftOut`).
+    private(set) var openNotes: [NoteSummary] = []
+    /// Open notes the user took off this conversation's context.
+    var leftOut: Set<String> = []
 
-    /// The split notes still in the context, without the ones also attached.
-    var splitContext: [NoteSummary] {
-        splitNotes.filter { note in !hiddenSplit.contains(note.path) && !attached.contains { $0.path == note.path } }
+    /// The open notes still in the context, without the ones also attached.
+    var openContext: [NoteSummary] {
+        openNotes.filter { note in !leftOut.contains(note.path) && !attached.contains { $0.path == note.path } }
     }
 
-    /// Every note the next message carries: attached first, then the split's.
-    var context: [NoteSummary] { attached + splitContext }
+    /// Every note the next message carries: attached first, then the open ones.
+    var context: [NoteSummary] { attached + openContext }
 
-    /// The notes on screen next to the chat. A `private: true` note (or one
-    /// that can't be read now) never joins: its title and path would reach a
-    /// cloud model in the message itself.
-    func showSplit(_ notes: [NoteSummary], vault: Vault) {
+    /// The notes the user has open. A `private: true` note (or one that can't
+    /// be read now) never joins: its title and path would reach a cloud model
+    /// in the message itself.
+    func showOpen(_ notes: [NoteSummary], vault: Vault) {
         let shared = notes.filter { Self.shareable($0.path, in: vault) }
-        if shared.map(\.path) != splitNotes.map(\.path) { splitNotes = shared }
+        if shared.map(\.path) != openNotes.map(\.path) { openNotes = shared }
+    }
+
+    /// The chat is about exactly `notes`: an open one not among them stays out.
+    func focus(on notes: [NoteSummary]) {
+        let picked = Set(notes.map(\.path)), open = Set(openNotes.map(\.path)), before = Set(attached.map(\.path))
+        attached = notes.filter { !open.contains($0.path) || before.contains($0.path) }
+        leftOut = open.subtracting(picked)
     }
 
     /// Whether a cloud model may hear of the note at all.
@@ -99,7 +106,7 @@ final class ChatController {
         attached = []
         attachedImages = []
         attachedFiles = []
-        hiddenSplit = []
+        leftOut = []
     }
 
     /// Renames the open conversation (the chat menu's Rename).
@@ -152,14 +159,17 @@ final class ChatController {
         attached = []
         attachedImages = []
         attachedFiles = []
-        hiddenSplit = []
+        leftOut = []
     }
 
     /// Sends `text` (and the attached notes) and streams the reply in.
     func send(_ text: String, vault: Vault, onWrite: @escaping (String) -> Void) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // One made private since the chat opened stays out.
+        showOpen(openNotes, vault: vault)
         let context = context
-        guard !words.isEmpty || (current.messages.isEmpty && !context.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
+        // An open note rides along: by itself it asks nothing.
+        guard !words.isEmpty || (current.messages.isEmpty && !attached.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
         // The model reads the notes with its tools; the user sees chips.
         let question = words + ChatMessage.attaching(context.map { "[[\($0.displayTitle)]] (path: \($0.path))" })
         if current.messages.isEmpty {

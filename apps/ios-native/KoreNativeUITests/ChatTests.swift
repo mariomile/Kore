@@ -26,6 +26,8 @@ final class ChatTests: XCTestCase {
     }
 
     func testEmptyStateAndSteering() {
+        // On Daily the chat would be about the day.
+        app.buttons["Tasks"].firstMatch.tap()
         app.buttons["Chat"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.5)
         if app.keyboards.firstMatch.exists { app.buttons.matching(NSPredicate(format: "label == 'Summarize my week'")).firstMatch.tap() }

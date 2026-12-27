@@ -15,6 +15,56 @@ final class ChatSplitContextTests: XCTestCase {
         XCTAssertEqual(tab.besideChat, [.note("Active/Roadmap.md"), .note("Active/Goals/Q4 Plan.md")])
     }
 
+    private let roadmap = "Active/Roadmap.md", plan = "Active/Goals/Q4 Plan.md"
+
+    func testAChatIsAboutTheNoteItWasOpenedOn() {
+        let session = MacSession()
+        session.go(.note(roadmap))
+        XCTAssertEqual(session.chatNotePaths, [], "no chat on screen")
+        session.go(.chat)
+        XCTAssertEqual(session.chatNotePaths, [roadmap])
+        session.goBack()
+        XCTAssertEqual(session.chatNotePaths, [])
+        session.chat.leftOut = [roadmap]
+        session.go(.chat)
+        XCTAssertEqual(session.chatNotePaths, [roadmap])
+        XCTAssertEqual(session.chat.leftOut, [], "a click on Chat brings back a note taken off")
+        session.follow(from: roadmap, to: plan)
+        XCTAssertEqual(session.chatNotePaths, [plan], "renamed")
+        session.go(.allNotes)
+        session.go(.chat)
+        XCTAssertEqual(session.chatNotePaths, [], "the page left last is no note")
+        session.go(.note(roadmap))
+        session.newTab(.chat)
+        XCTAssertEqual(session.chatNotePaths, [roadmap], "a tab of its own")
+    }
+
+    func testAChatInASplitIsAboutThePagesThere() {
+        let session = MacSession()
+        session.go(.note(roadmap))
+        let left = session.tabs[session.active].focus
+        session.split(.right, route: .note(plan))
+        session.go(.chat)
+        XCTAssertEqual(session.chatNotePaths, [plan, roadmap], "clicked on the plan, the roadmap beside it")
+        // Asked from the roadmap, Chat takes the plan's pane: it leaves with it.
+        session.go(.note(plan))
+        session.focusPane(left)
+        session.openToTheRight(.chat)
+        XCTAssertEqual(session.chatNotePaths, [roadmap])
+        // A second chat, clicked on the note beside the first.
+        session.focusPane(left)
+        session.go(.chat)
+        XCTAssertEqual(session.chatNotePaths, [roadmap])
+    }
+
+    func testTheDayWrittenInTheStreamStaysWithItsPage() {
+        let session = MacSession()
+        session.go(.allNotes)
+        session.streamPath = "Daily/2026-12-24.md"
+        session.go(.today)
+        XCTAssertNil(session.streamPath)
+    }
+
     func testHostModelsAreRealModels() {
         // Routines and a chat with no pick run on the first model; what was
         // saved as "Account default" runs there too.

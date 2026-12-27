@@ -40,6 +40,7 @@ final class PhoneDataFlowTests: KoreFlowTestCase {
             if Date.now.timeIntervalSince(pressed) > 15 {
                 (inner.exists ? inner : row).tap()
                 pressed = .now
+                shot("calendar-asked")
             }
             allow()
             return toggle(label).value as? String == "1"

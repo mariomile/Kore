@@ -76,11 +76,6 @@ final class EditorParityTests: XCTestCase {
         }
     }
 
-    private func undo() {
-        let before = editor.value as? String
-        press(until: { editor.value as? String != before }) { app.typeKey("z", modifierFlags: .command) }
-    }
-
     // MARK: Pills
 
     /// A tag's pill and a date's chip add room around their text: typing
@@ -165,9 +160,9 @@ final class EditorParityTests: XCTestCase {
         type("- one\n")
         type("two")
         expect("- one\n- two", "Return carries the list on")
-        undo()
+        app.undoByShaking()
         expectOnScreen("- one\n- ", "Undo takes back the typing first")
-        undo()
+        app.undoByShaking()
         expectOnScreen("- one", "then the list item Return started, with no stray text")
         type(" more")
         expect("- one more", "the caret is back at the end of the first item")

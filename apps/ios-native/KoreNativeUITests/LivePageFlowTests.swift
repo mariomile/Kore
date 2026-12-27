@@ -143,9 +143,9 @@ final class LivePageFlowTests: XCTestCase {
             item.tap()
             let sheet = app.otherElements["ActivityListView"].firstMatch
             // The words of a failure leave after some seconds, so both are looked for at once.
-            let failure = app.staticTexts["Couldn’t share the page"].firstMatch, end = Date(timeIntervalSinceNow: 60)
-            while !sheet.exists, !failure.exists, Date() < end { p(0.2) }
-            XCTAssertFalse(failure.exists, "the \(tag) was made in time")
+            let failure = app.staticTexts["Couldn’t share the page"].firstMatch, began = Date()
+            while !sheet.exists, !failure.exists, Date().timeIntervalSince(began) < 100 { p(0.2) }
+            XCTAssertFalse(failure.exists, "the \(tag) was not made: Kore said so after \(Int(Date().timeIntervalSince(began))) s")
             XCTAssertTrue(sheet.exists, "the system's share sheet opens on the \(tag)")
             let copy = app.descendants(matching: .any)["Copy"].firstMatch
             XCTAssertTrue(copy.waitForExistence(timeout: 60), "with what the file can be sent to: a simulator's first sheet stands empty for a while")

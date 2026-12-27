@@ -182,7 +182,7 @@ final class EmbedBlock: NSObject {
                 attributes[.font] = Tokens.interItalic(15)
                 attributes[.foregroundColor] = Tokens.textSecondary
             } else if line.hasPrefix("|") {
-                line = line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.range(of: #"^:?-+:?$"#, options: .regularExpression) == nil }.joined(separator: "  ·  ")
+                line = EditorSyntax.cellTexts(line).filter { $0.range(of: #"^:?-+:?$"#, options: .regularExpression) == nil }.joined(separator: "  ·  ")
                 if line.isEmpty { continue }
             }
             if !fenced {

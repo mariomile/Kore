@@ -412,7 +412,7 @@ struct NoteLines: View {
                 if bare.hasPrefix("![") && (bare.hasSuffix("]]") || bare.hasSuffix(")")) { return nil }
                 // A table reads row by row, its cells apart; the rule under the head goes.
                 if bare.hasPrefix("|") {
-                    let cells = bare.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                    let cells = EditorSyntax.cellTexts(bare).filter { !$0.isEmpty }
                     if cells.allSatisfy({ $0.allSatisfy { "-: ".contains($0) } }) { return nil }
                     return (cells.joined(separator: "  ·  "), false)
                 }

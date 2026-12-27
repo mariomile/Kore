@@ -7,6 +7,27 @@ final class NoteTableFlowUITests: KoreFlowTestCase {
     func testAWideTableWrapsAndIsWrittenInItsCells() { wraps("light") }
     func testAWideTableWrapsInTheDark() { wraps("dark") }
 
+    /// The tables an agent writes in other ways than ours: they show as tables,
+    /// and opening and leaving the note writes nothing.
+    func testEveryShapeOfTableIsOne() { shapes("light") }
+    func testEveryShapeOfTableIsOneInTheDark() { shapes("dark") }
+
+    private func shapes(_ theme: String) {
+        let app = launch(["-kore.mac.theme", theme])
+        quickOpen(app, "Table shapes")
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 15), "the note opens")
+        sleep(1)
+        let original = (editor.value as? String) ?? ""
+        XCTAssertTrue(original.contains("Bed | Plant | Water"), "the note is the seeded one: \(original.debugDescription)")
+        shot(app, "table-shapes-\(theme)")
+        // Down through every table and its hidden lines.
+        for _ in 0..<12 { editor.typeKey(.downArrow, modifierFlags: []) }
+        sleep(1)
+        shot(app, "table-shapes-caret-\(theme)")
+        XCTAssertEqual((editor.value as? String) ?? "", original, "the note is as it was")
+    }
+
     private func wraps(_ theme: String) {
         let app = launch(["-kore.mac.theme", theme])
         quickOpen(app, "Wide table")

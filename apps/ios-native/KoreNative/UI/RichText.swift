@@ -386,12 +386,6 @@ enum RichText {
             guard index < all.count, case .text = all[index].kind else { return nil }
             return all[index].text
         }
-        func cells(_ row: String) -> [String] {
-            let ns = row as NSString
-            return EditorSyntax.tableCells(row).cells.map {
-                ns.substring(with: $0).replacingOccurrences(of: "\\|", with: "|").trimmingCharacters(in: .whitespaces)
-            }
-        }
         var out: [Line] = []
         var index = 0
         while index < all.count {
@@ -399,10 +393,10 @@ enum RichText {
             index += 1
             if let row = text(index - 1), row.hasPrefix("|"), let rule = text(index),
                rule.range(of: #"^\|\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$"#, options: .regularExpression) != nil {
-                var rows = [cells(row)]
+                var rows = [EditorSyntax.cellTexts(row)]
                 index += 1
                 while let next = text(index), next.hasPrefix("|") {
-                    rows.append(cells(next))
+                    rows.append(EditorSyntax.cellTexts(next))
                     index += 1
                 }
                 out.append(Line(kind: .table(rows), depth: 0, text: ""))

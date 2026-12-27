@@ -349,6 +349,16 @@ final class BlockTests: XCTestCase {
         XCTAssertFalse(cells.count == 4 && cells[2].hasSuffix("zq "), "not at the row's end: \(row())")
     }
 
+    /// The tables an agent writes in other ways than ours show as tables.
+    func testEveryShapeOfTableIsOne() {
+        let note = "# Table shapes\n\nBed | Plant | Water\n--- | --- | ---\n1 | [[Table|The mint]] | daily\n2 | Sage | weekly\n\nWhat they cost:\n\n| Plant | Seen | Cost |\n|:---|:---:|---:|\n| Mint | yes | 4.50 |\n| Sage | no | 12.00 |\n\nWhat goes where:\n\n| Bed | Plants | Why |\n|---|---|---:|\n| 1 | mint<br>sage<br>thyme | they like the same water |\n| 2 | roses | the wall keeps the wind away from them all winter, and the morning sun reaches them first |\n\nUnder the tables.\n"
+        let path = (env["KORE_VAULT"] ?? "") + "/Table shapes.md"
+        try? note.write(toFile: path, atomically: true, encoding: .utf8)
+        open("Table shapes.md")
+        shot("v48-table-shapes")
+        XCTAssertEqual(try? String(contentsOfFile: path, encoding: .utf8), note, "opening it writes nothing")
+    }
+
     /// A bullet folds its children away (Mario 2026-12-20, Tauri's
     /// collapsed item): the file says so with `+ `, as Tauri and the Mac
     /// write it, and the fold is still there when the note opens again.

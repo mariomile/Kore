@@ -161,6 +161,21 @@ final class TableCellsTests: XCTestCase {
         XCTAssertEqual(cell.text.attribute(.backgroundColor, at: (cell.text.string as NSString).range(of: "tomatoes").location, effectiveRange: nil) as? UIColor, .red)
     }
 
+    /// The tables people and agents write, each drawn as a reader expects it.
+    func testEveryTableShowsRight() throws {
+        for sample in TableSample.written + TableSample.made(40, seed: 27) {
+            let h = opened(sample.note)
+            defer { h.tearDown() }
+            let edge = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
+            let faults = sample.faults(width: h.coordinator.styler.contentWidth) { place in
+                (h.view.textStorage.attribute(.font, at: place, effectiveRange: nil) as? UIFont)?.pointSize ?? 99 <= 1
+            } lines: { words in
+                rects(h, words).map { $0.offsetBy(dx: -edge, dy: 0) }
+            }
+            XCTAssertEqual(faults, [], "\(sample.name)\n\(sample.note)")
+        }
+    }
+
     // MARK: Touch
 
     func testATouchOnACellAnswersWithItsWords() throws {

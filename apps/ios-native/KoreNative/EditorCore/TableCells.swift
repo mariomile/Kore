@@ -97,17 +97,37 @@ final class TableCells: NSObject {
     /// paragraph of their own.
     init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, table: EditorSyntax.TableLayout, least: CGFloat,
          prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
-        self.cells = zip(cells, zip(table.edges, table.widths)).map { cell, column in
+        self.cells = zip(cells, zip(table.edges, table.widths)).enumerated().map { index, cell in
+            let (cell, column) = cell
             let placed = EditorSyntax.words(ofCell: NSRange(location: content.location + cell.location, length: cell.length), in: text)
             let range = NSRange(location: placed.location - content.location, length: placed.length)
             let words = NSMutableAttributedString(attributedString: styled.attributedSubstring(from: placed))
             prepare(words, range)
+            Self.breakLines(of: words)
+            Self.hang(words, from: index < table.sides.count ? table.sides[index] : .leading)
             return Cell(text: words, range: range, left: column.0 + table.pad, width: column.1)
         }
         height = self.cells.reduce(least) { tallest, cell in
             guard cell.text.length > 0 else { return tallest }
             return max(tallest, Self.page.paragraphs(of: cell.text, width: cell.width).map(\.fragment.layoutFragmentFrame.maxY).max() ?? 0)
         }.rounded(.up)
+    }
+
+    /// Each `<br>` as the new line it asks for. It keeps its letters' places,
+    /// so a touch or a selection on the words after it still finds them.
+    private static func breakLines(of words: NSMutableAttributedString) {
+        for found in EditorSyntax.breaks(in: Array(words.string.utf16)[...]) {
+            let start = NSRange(location: found.lowerBound, length: found.count - 1)
+            words.replaceCharacters(in: NSRange(found), with: String(repeating: "\u{200B}", count: start.length) + "\u{2028}")
+            words.addAttribute(.kern, value: 0, range: start)
+        }
+    }
+
+    private static func hang(_ words: NSMutableAttributedString, from side: EditorSyntax.ColumnSide) {
+        guard side != .leading, words.length > 0,
+              let style = (words.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+        style.alignment = side == .center ? .center : .right
+        words.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: words.length))
     }
 
     /// What is left of `room` under the row's Markdown, set as the one

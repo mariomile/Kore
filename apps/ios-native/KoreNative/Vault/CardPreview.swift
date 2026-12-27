@@ -83,7 +83,7 @@ struct CardPreview: Equatable {
                     let row = lines[at].trimmingCharacters(in: .whitespaces)
                     at += 1
                     if row.range(of: #"^\|[\s:|-]+\|?$"#, options: .regularExpression) != nil { continue }
-                    rows.append(row.trimmingCharacters(in: CharacterSet(charactersIn: "|")).components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) })
+                    rows.append(EditorSyntax.cellTexts(row))
                 }
                 index = at
                 if !rows.isEmpty { blocks.append(.table(rows)); used += rows.joined().joined().count }

@@ -886,6 +886,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     func isWords(_ line: NSRange, in s: NSTextStorage) -> Bool {
         let cards: [NSAttributedString.Key] = [.macEmbed, .macImage, .macPost, .macCard]
         return !fences.contains { NSIntersectionRange($0, line).length > 0 }
+            && s.attribute(.macTable, at: line.location, effectiveRange: nil) == nil
             && !(s.string as NSString).substring(with: line).trimmingCharacters(in: .whitespaces).hasPrefix("|")
             && cards.allSatisfy { s.attribute($0, at: line.location, effectiveRange: nil) == nil }
     }
@@ -946,6 +947,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // hair each: after an empty last column they would wrap to a row of
         // their own, too low to see, and the caret at the row's end with them.
         p.tailIndent = 0
+        // The caret's row shows its comments, in the room the column has.
+        let ns = lineText as NSString
+        let widths = cells.map { cell in
+            let raw = ns.substring(with: cell)
+            return Self.cellWidth(raw, header: table.row == 0, body: body, commentsShow: marks == .show || editingLine && raw.contains("%%"))
+        }
+        p.firstLineHeadIndent += table.lead(of: widths.first ?? 0, in: 0)
         s.addAttribute(.paragraphStyle, value: p, range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
@@ -956,7 +964,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let mark = at(NSRange(location: pipe, length: 1))
             if pipe == pipes.first { collapse(s, mark, in: face) } else { s.addAttributes(Self.hidden, range: mark) }
         }
-        let ns = lineText as NSString
         for (column, cell) in cells.enumerated() {
             let raw = ns.substring(with: cell)
             // The cell's own spaces take no room; the padding does it.
@@ -966,9 +973,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if trailing > 0, leading < cell.length { s.addAttributes(Self.hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
             // The last cell needs no padding: nothing lines up after it.
             guard column < cells.count - 1, column < table.widths.count else { continue }
-            // The caret's row shows its comments, in the room the column has.
-            let width = Self.cellWidth(raw, header: table.row == 0, body: body, commentsShow: marks == .show || editingLine && raw.contains("%%"))
-            let room = table.widths[column] - width + 2 * pad
+            let room = table.widths[column] - widths[column] - table.lead(of: widths[column], in: column)
+                + 2 * pad + table.lead(of: widths[column + 1], in: column + 1)
             // The padding rides on the hidden pipe that closes the cell.
             let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
             s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
@@ -1399,8 +1405,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // A GFM table: one grid, its columns lined up.
-        if raw.hasPrefix("|") || raw.trimmingCharacters(in: .whitespaces).hasPrefix("|"),
-           tables.advance(text, line, active: active, on: tablePage) {
+        if raw.contains("|"), tables.advance(text, line, active: active, on: tablePage) {
             styleTableLine(s, text, content, line, tables, active: active)
             return
         }

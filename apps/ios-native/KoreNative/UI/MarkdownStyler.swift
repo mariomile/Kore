@@ -1155,6 +1155,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         for pipe in pipes { s.addAttributes(hidden, range: at(NSRange(location: pipe, length: 1))) }
         let ns = lineText as NSString
+        let widths = cells.map { Self.cellWidth(ns.substring(with: $0), header: table.row == 0) }
+        p.firstLineHeadIndent += table.lead(of: widths.first ?? 0, in: 0)
+        s.addAttribute(.paragraphStyle, value: p, range: line)
         for (column, cell) in cells.enumerated() {
             let raw = ns.substring(with: cell)
             // The cell's own spaces take no room; the padding does it.
@@ -1164,7 +1167,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if trailing > 0, leading < cell.length { s.addAttributes(hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
             // The last cell needs no padding: nothing lines up after it.
             guard column < cells.count - 1, column < table.widths.count else { continue }
-            let room = table.widths[column] - Self.cellWidth(raw, header: table.row == 0) + 2 * pad
+            let room = table.widths[column] - widths[column] - table.lead(of: widths[column], in: column)
+                + 2 * pad + table.lead(of: widths[column + 1], in: column + 1)
             // The padding rides on the hidden pipe that closes the cell.
             let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
             s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))

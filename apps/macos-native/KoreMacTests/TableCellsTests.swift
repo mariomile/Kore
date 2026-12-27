@@ -53,6 +53,19 @@ final class TableCellsTests: XCTestCase {
         XCTAssertGreaterThan(under.minY - above.minY, cells.height)
     }
 
+    /// The tables people and agents write, each drawn as a reader expects it.
+    func testEveryTableShowsRight() throws {
+        for sample in TableSample.written + TableSample.made(40, seed: 27) {
+            let (view, _, _) = try opened(sample.note)
+            let faults = sample.faults(width: 360) { place in
+                (view.textStorage?.attribute(.font, at: place, effectiveRange: nil) as? NSFont)?.pointSize ?? 99 <= 1
+            } lines: { words in
+                (view.cellBoxes(for: words) ?? view.glyphRect(for: words).map { [$0] } ?? []).filter { $0.width > 1 && $0.height > 1 }
+            }
+            XCTAssertEqual(faults, [], "\(sample.name)\n\(sample.note)")
+        }
+    }
+
     func testAPointOnACellsWordsAnswersWithThem() throws {
         let (view, _, text) = try opened()
         for words in ["rake", "tomatoes", "hoe"] {

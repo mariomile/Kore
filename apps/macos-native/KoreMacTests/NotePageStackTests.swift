@@ -233,11 +233,13 @@ import XCTest
                 var seen = 0
                 while Date() < end {
                     wait(0.008)
-                    let away = footer.settlingOffset, lines = drawn(root, 0)
-                    seen += abs(away) > 30 ? 1 : 0
-                    // Ten points: less than a frame's way when the page is fastest.
-                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { $0.isUnder ? abs($0.offset - away) > 10 : abs($0.offset) > 0.5 }) else { continue }
-                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(Int(away)) away\nnow \(lines)\nlanded \(landed)\nat rest \(rest)")
+                    // The page moves on while its layers are read, one after the
+                    // other: each is where the backlinks were before or after it.
+                    let before = footer.settlingOffset, lines = drawn(root, 0), after = footer.settlingOffset
+                    seen += abs(before) > 30 ? 1 : 0
+                    let way = (min(before, after) - 2)...(max(before, after) + 2)
+                    guard !lines.contains(where: \.isUnder) || lines.contains(where: { $0.isUnder ? !way.contains($0.offset) : abs($0.offset) > 0.5 }) else { continue }
+                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(before) to \(after) away; now \(lines); landed \(landed); at rest \(rest)")
                     break
                 }
                 XCTAssertGreaterThan(seen, 2, "the page was seen on its way")

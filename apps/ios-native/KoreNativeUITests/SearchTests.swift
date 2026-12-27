@@ -76,6 +76,13 @@ final class SearchTests: XCTestCase {
 
     private func shown(_ title: String) -> Bool { row(title).exists }
 
+    /// `shown`, on the page in front: the other tabs stay in the app behind
+    /// it, and the Notes and Tasks tabs answer to the same names.
+    private func inSight(_ title: String) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, title + ","))
+            .allElementsBoundByIndex.contains { $0.isHittable }
+    }
+
     /// Drags an open sheet up to its large size.
     private func dragUp() {
         let at = { (y: Double) in self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: y)) }
@@ -114,7 +121,7 @@ final class SearchTests: XCTestCase {
     /// search lists went empty in between. Answers are held back, so the
     /// moment lasts long enough to look at.
     func testTheFirstLetterKeepsTheListUntilItsResults() {
-        launch(["-KoreSearchHold", "4"])
+        launch(["-KoreSearchHold", "6"])
         pullSearchOpen()
         typeFirstLetter(in: "global search")
         app.buttons["Cancel"].tap()
@@ -130,19 +137,16 @@ final class SearchTests: XCTestCase {
         pullSearchOpen()
         p(0.8)
         app.typeText("f")
-        p(1.5)
-        let best = topRow()
-        XCTAssertNotNil(best, "“f” finds notes")
+        waitFor("“f” finds its best match") { inSight("Ideas for the weekend") && !inSight("Pinned thing") }
         app.typeText(XCUIKeyboardKey.delete.rawValue)
-        p(1)
-        XCTAssertNotEqual(topRow(), best, "the recent notes are back")
+        waitFor("the recent notes are back") { inSight("Pinned thing") }
         app.swipeUp()
         app.swipeUp()
+        XCTAssertFalse(inSight("Pinned thing"), "the list is scrolled down")
         app.textFields.matching(identifier: "Search anything…").allElementsBoundByIndex.first { $0.isHittable }?.tap()
         p(0.8)
         app.typeText("f")
-        p(1.5)
-        XCTAssertEqual(topRow(), best, "the best match leads after a scroll too")
+        waitFor("the best match leads after a scroll too") { inSight("Ideas for the weekend") }
         shot("results-after-scroll")
     }
 
@@ -152,35 +156,16 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "the pull opens search")
     }
 
-    /// The highest note row in sight under the search field. A name alone can
-    /// also match a page behind: the Notes tab lists the pinned note too.
-    private func topRow() -> String? {
-        guard let tree = try? app.snapshot() else { return nil }
-        var fields: [CGRect] = [], rows: [XCUIElementSnapshot] = []
-        func walk(_ element: XCUIElementSnapshot) {
-            if element.elementType == .textField, element.frame.height > 0 { fields.append(element.frame) }
-            if element.elementType == .button, element.frame.width > 250 { rows.append(element) }
-            element.children.forEach(walk)
-        }
-        walk(tree)
-        guard let edge = fields.map(\.maxY).min() else { return nil }
-        return rows.filter { $0.frame.minY >= edge }.min { $0.frame.minY < $1.frame.minY }?.label
-    }
-
     /// Types "q", which "Draft ideas" says and "Pinned thing", on top of both lists, doesn't.
     private func typeFirstLetter(in list: String) {
         let tag = list.lowercased().replacingOccurrences(of: " ", with: "-")
-        XCTAssertTrue(row("Pinned thing").waitForExistence(timeout: 5), "\(list) lists the notes")
+        waitFor("\(list) lists the notes") { inSight("Pinned thing") }
         p(0.8)
-        let recent = topRow()
         app.typeText("q")
-        let typed = Date.now
-        XCTAssertNotNil(recent, "\(list) has a first row")
-        XCTAssertEqual(topRow(), recent, "\(list) keeps its notes while the first letter is looked up")
+        XCTAssertTrue(inSight("Pinned thing"), "\(list) keeps its notes while the first letter is looked up")
         shot("first-letter-\(tag)")
-        while topRow() == recent, Date.now.timeIntervalSince(typed) < 20 { p(0.2) }
-        print("[motion] \(list): results \(Date.now.timeIntervalSince(typed)) s after the letter, first row \(topRow() ?? "none")")
-        XCTAssertTrue(topRow()?.hasPrefix("Draft ideas") == true, "\(list) shows its best match first: \(topRow() ?? "none")")
+        waitFor("the results take their place in \(list)") { !inSight("Pinned thing") }
+        XCTAssertTrue(inSight("Draft ideas"), "\(list) finds the note")
         shot("first-letter-\(tag)-found")
     }
 

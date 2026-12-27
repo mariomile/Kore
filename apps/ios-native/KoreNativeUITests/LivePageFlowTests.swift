@@ -143,10 +143,13 @@ final class LivePageFlowTests: XCTestCase {
             item.tap()
             let sheet = app.otherElements["ActivityListView"].firstMatch
             XCTAssertTrue(sheet.waitForExistence(timeout: 30), "the system's share sheet opens on the file")
-            p(2)
+            let copy = app.descendants(matching: .any)["Copy"].firstMatch
+            XCTAssertTrue(copy.waitForExistence(timeout: 60), "with what the file can be sent to: a simulator's first sheet stands empty for a while")
+            p(1)
             shot("share-sheet-\(tag)")
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
-            XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
+            // On the page above it, clear of the clock: a tap there is the system's.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), "a tap on the page closes it")
         }
     }
 

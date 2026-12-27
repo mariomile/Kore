@@ -52,6 +52,8 @@ struct TableSample {
         TableSample(name: "breaks", cells: [["Bed", "Plants"], ["1", "mint<br>sage<br/>thyme"], ["2", "roses"]]),
         TableSample(name: "breaks, wide", cells: [["Bed", "Plants"], ["1", "mint<br>" + long], ["2", "roses"]]),
         TableSample(name: "marks", cells: [["**Bed**", "`code`"], ["**1**", "a **bold** word"], ["~~2~~", #"red \| white"#]]),
+        TableSample(name: "code beside words", cells: [["Tool", "Kind", "No."], ["`watering_can`", "`iron` and `wood`", "1"], ["rake", "*old*", "2"], ["**`hoe`**", "==new==", "3"]], sides: [.leading, .trailing, .center]),
+        TableSample(name: "code, wide", cells: [["Tool", "Why"], ["the `watering_can_lid` too", long], ["rake", "short"]]),
         TableSample(name: "a total in bold", cells: [["Plant", "Cost"], ["Mint", "4.50"], ["**Total**", "**12.00**"]], sides: [.leading, .trailing]),
         TableSample(name: "tags first", cells: [["Tag", "Use"], ["#garden", "beds"], ["#house", "pots"]], isClosed: false),
         TableSample(name: "more columns than the page", cells: [["Plant", "January", "February", "March", "April", "May", "June", "Whole year"], ["Mint", "120.50", "98.00", "131.25", "99.10", "87.40", "102.75", "639.00"], ["**Everything**", "**1,120.50**", "**998.00**", "**1,131.25**", "**999.10**", "**987.40**", "**1,102.75**", "**6,339.00**"]], sides: [.leading] + Array(repeating: .trailing, count: 7)),

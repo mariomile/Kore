@@ -224,6 +224,19 @@ final class TableCellsTests: XCTestCase {
     private static let long = "| Plant | What it needs | Seen |\n|---|---|---|\n"
         + (0..<600).map { "| plant \($0) | \(words) \($0) | [[Page \($0)\\|bed]] |\n" }.joined() + "\nThe end\n"
 
+    /// Days, web links and tags read as pills, wider or narrower than what is
+    /// written: the next column stands in line past them all.
+    func testAPillKeepsTheNextColumnInLine() throws {
+        let h = opened("Words\n\n| Seen | Bed |\n|---|---|\n| 2019-05-14 | one |\n| [[2019-05-15]] | two |\n| [Seeds](https://example.com/seeds) | three |\n| #garden | four |\n| soon | five |\n\nEnd")
+        defer { h.tearDown() }
+        let words = try ["one", "two", "three", "four", "five"].map { try XCTUnwrap(rects(h, $0).first, $0).minX }
+        XCTAssertLessThan(try XCTUnwrap(words.max()) - (try XCTUnwrap(words.min())), 1, "\(words)")
+        let page = h.coordinator.styler.tablePage(in: h.view.textStorage), first = try XCTUnwrap(rects(h, "soon").first).minX
+        for pill in ["2019-05-14", "[[2019-05-15]]", "[Seeds](https://example.com/seeds)", "#garden"] {
+            XCTAssertLessThan(first + page.measure(pill, false), words[0], pill)
+        }
+    }
+
     /// A key in a cell draws its own row again, not the table.
     func testAKeyRestylesOneRow() throws {
         let h = opened()
@@ -253,7 +266,7 @@ final class TableCellsTests: XCTestCase {
         let h = opened()
         defer { h.tearDown() }
         let page = h.coordinator.styler.tablePage(in: h.view.textStorage)
-        for words in ["a sentence of plain words, number 12", "Perché no? “Così” — già", "2026-12-23 at 14:30"] {
+        for words in ["a sentence of plain words, number 12", "Perché no? “Così” — già", "12,023 at 14:30"] {
             for heavy in [false, true] {
                 let set = page.measure(words, heavy), added = try XCTUnwrap(page.added(Array(words.utf16)[...], heavy), words)
                 XCTAssertGreaterThanOrEqual(added, set - 1, words)

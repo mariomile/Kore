@@ -79,6 +79,21 @@ final class TableCellsTests: XCTestCase {
         }
     }
 
+    /// Days, web links and tags read as pills, wider or narrower than what is
+    /// written: the next column stands in line past them all, and a link's icon
+    /// is inside its own column.
+    func testAPillKeepsTheNextColumnInLine() throws {
+        let (view, _, _) = try opened("Words\n\n| Seen | Bed |\n|---|---|\n| 2019-05-14 | one |\n| [[2019-05-15]] | two |\n| [Seeds](https://example.com/seeds) | three |\n| #garden | four |\n| soon | five |\n\nEnd")
+        let left = { (words: String) in try XCTUnwrap(view.glyphRect(for: (view.string as NSString).range(of: words)), words).minX }
+        let beds = try ["one", "two", "three", "four", "five"].map(left)
+        XCTAssertLessThan((beds.max() ?? 999) - (beds.min() ?? 0), 1, "\(beds)")
+        XCTAssertGreaterThanOrEqual(try left("Seeds") - (try left("soon")), MacMention.lead - 1, "the icon's room")
+        for pill in ["2019-05-14", "2019-05-15", "Seeds", "#garden"] {
+            let words = try XCTUnwrap(view.glyphRect(for: (view.string as NSString).range(of: pill)), pill)
+            XCTAssertLessThan(words.maxX, beds[0], pill)
+        }
+    }
+
     func testAPointOnACellsWordsAnswersWithThem() throws {
         let (view, _, text) = try opened()
         for words in ["rake", "tomatoes", "hoe"] {

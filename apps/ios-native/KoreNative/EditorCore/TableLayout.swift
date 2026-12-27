@@ -328,7 +328,7 @@ extension EditorSyntax {
                 let (word, isAlone) = EditorSyntax.longestWord(words)
                 if isItsOwn, word.count < length { return false }
                 if isItsOwn || word.count > length {
-                    let shown = String(decoding: word, as: UTF16.self)
+                    let shown = EditorSyntax.asWritten(String(decoding: word, as: UTF16.self), in: cell)
                     longest[column] = (shown, isAlone ? String(decoding: cell, as: UTF16.self) : shown, index)
                 }
             }
@@ -468,15 +468,28 @@ extension EditorSyntax {
         return letters
     }
 
-    /// Whether a cell may show more than its words: a pill (`#`, a web link),
-    /// less (a comment, a footnote's number), or some of them in bold.
+    /// Whether a cell may show more than its words: a pill (`#`, `@`, a day,
+    /// a web link), a picture, less (a comment, a footnote's number), or some of
+    /// them in another face (bold, code).
     fileprivate static func hasExtras(_ cell: ArraySlice<unichar>) -> Bool {
         var before: unichar = 0
         for letter in cell {
-            if letter == 35 || letter == 37 || letter == 94 || (letter == 40 && before == 93) || (letter == before && (letter == 42 || letter == 95)) { return true }
+            switch letter {
+            case 35, 37, 42, 64, 94, 96: return true
+            case 40 where before == 93, 45 where (48...57).contains(before), 91 where before == 33, 61 where before == 61, 95 where before == 95: return true
+            default: break
+            }
             before = letter
         }
         return false
+    }
+
+    /// `word` with its marks when it is code in `cell`, whose letters are wider.
+    fileprivate static func asWritten(_ word: String, in cell: ArraySlice<unichar>) -> String {
+        guard cell.contains(96) else { return word }
+        let raw = String(decoding: cell, as: UTF16.self)
+        let isCode = code.matches(in: raw, range: NSRange(location: 0, length: cell.count)).contains { (raw as NSString).substring(with: $0.range).contains(word) }
+        return isCode ? "`\(word)`" : word
     }
 
     /// The longest run of letters, and whether it is the only one.
@@ -567,15 +580,6 @@ extension EditorSyntax {
             }
             shown += letters[at..<NSMaxRange(cell)]
             return String(decoding: shown, as: UTF16.self).replacingOccurrences(of: "\\|", with: "|").trimmingCharacters(in: .whitespaces)
-        }
-    }
-
-    /// The words of `cell` a reader sees in bold, but not the marks around them.
-    static func boldWords(ofCell cell: String) -> [String] {
-        guard cell.contains("**") || cell.contains("__") else { return [] }
-        let whole = NSRange(location: 0, length: (cell as NSString).length)
-        return bold.matches(in: cell, range: whole).map {
-            String(decoding: cellWords(Array((cell as NSString).substring(with: $0.range).utf16)[...]), as: UTF16.self)
         }
     }
 

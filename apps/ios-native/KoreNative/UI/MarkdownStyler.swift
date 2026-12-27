@@ -229,7 +229,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         LetterWidths(regular: Tokens.prose(Tokens.bodySize), heavy: Tokens.prose(Tokens.bodySize, .semibold), tracking: Tokens.trackingSnug * Tokens.bodySize)
     }
     func tablePage(in storage: NSTextStorage) -> EditorSyntax.TablePage {
-        EditorSyntax.TablePage(width: contentWidth, pad: Tokens.space3, margin: Tokens.space2, measure: Self.cellWidth, added: letters.width, caret: caret) { [drawnRows] row in
+        EditorSyntax.TablePage(width: contentWidth, pad: Tokens.space3, margin: Tokens.space2, measure: { [unowned self] in cellWidth($0, header: $1) }, added: letters.width, caret: caret) { [drawnRows] row in
             drawnRows.tables[row] ?? Self.tableRow(at: row, in: storage).map { .init(scroll: $0.scroll) }
         }
     }
@@ -1176,19 +1176,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes(hidden, range: at(NSRange(lead, in: lineText)))
         }
         for pipe in pipes { s.addAttributes(hidden, range: at(NSRange(location: pipe, length: 1))) }
-        let ns = lineText as NSString
-        let widths = cells.map { Self.cellWidth(ns.substring(with: $0), header: table.row == 0) }
+        let widths = cells.map { cell in
+            let whole = at(cell), words = EditorSyntax.words(ofCell: whole, in: text)
+            // The cell's own spaces take no room; the padding does it.
+            s.addAttributes(hidden, range: NSRange(whole.location..<words.location))
+            s.addAttributes(hidden, range: NSRange(NSMaxRange(words)..<NSMaxRange(whole)))
+            return s.wordsWidth(words)
+        }
         p.firstLineHeadIndent += table.lead(of: widths.first ?? 0, in: 0)
         // The columns take the whole line, to the point.
         p.tailIndent = 0
         s.addAttribute(.paragraphStyle, value: p, range: line)
         for (column, cell) in cells.enumerated() {
-            let raw = ns.substring(with: cell)
-            // The cell's own spaces take no room; the padding does it.
-            let leading = raw.prefix { $0 == " " || $0 == "\t" }.utf16.count
-            let trailing = String(raw.reversed()).prefix { $0 == " " || $0 == "\t" }.utf16.count
-            if leading > 0 { s.addAttributes(hidden, range: at(NSRange(location: cell.location, length: min(leading, cell.length)))) }
-            if trailing > 0, leading < cell.length { s.addAttributes(hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
             // The last cell needs no padding: nothing lines up after it.
             guard column < cells.count - 1, column < table.widths.count else { continue }
             let room = table.widths[column] - widths[column] - table.lead(of: widths[column], in: column)
@@ -1250,34 +1249,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// What a mention's pill adds to its words: the site's icon and the ends.
     private static let mentionRoom = 2 * DateChip.tagPad + DateChip.faviconSize + DateChip.iconGap + 2
 
-    /// A cell's width as it reads: its Markdown syntax left out.
-    private static func cellWidth(_ raw: String, header: Bool) -> CGFloat {
-        var shown = raw.trimmingCharacters(in: .whitespaces)
-        // A web link's icon and a tag's pill stand beside the words.
-        var numbers = CGFloat(shown.components(separatedBy: "](http").count - 1) * mentionRoom
-            + (shown.contains("#") ? CGFloat(tag.numberOfMatches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length))) * 2 * DateChip.tagPad : 0)
-        // A comment is out of sight, a footnote its small number; not in code.
-        if shown.contains("%%") || shown.contains("[^") {
-            for r in comments(shown).reversed() { shown = (shown as NSString).replacingCharacters(in: r, with: "") }
-            let inCode = EditorSyntax.code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range)
-            for m in NoteMarks.footnote.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).reversed()
-            where !inCode.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
-                numbers += ((shown as NSString).substring(with: m.range(at: 1)) as NSString)
-                    .size(withAttributes: [.font: footnoteFont, .kern: Tokens.trackingSnug * Tokens.bodySize]).width
-                shown = (shown as NSString).replacingCharacters(in: m.range, with: "")
-            }
-        }
-        let size = Tokens.bodySize
-        if !header {
-            for words in EditorSyntax.boldWords(ofCell: shown) {
-                let width = { (weight: Tokens.Weight) in (words as NSString).size(withAttributes: [.font: Tokens.prose(size, weight)]).width }
-                numbers += width(.semibold) - width(.regular)
-            }
-        }
-        shown = EditorSyntax.cellWords(shown)
-        return ceil(numbers + (shown as NSString).size(withAttributes: [
-            .font: Tokens.prose(size, header ? .semibold : .regular), .kern: Tokens.trackingSnug * size,
-        ]).width)
+    /// A cell's width as it reads, away from the caret: styled in a row of its own.
+    private func cellWidth(_ raw: String, header: Bool) -> CGFloat {
+        let words = raw.trimmingCharacters(in: .whitespaces), row = "| \(words) |"
+        var face = baseAttributes
+        if header { face[.font] = Tokens.prose(Tokens.bodySize, .semibold) }
+        let s = NSTextStorage(string: row, attributes: face)
+        styleInline(s, row, NSRange(location: 0, length: s.length), active: false)
+        return ceil(s.wordsWidth(NSRange(location: 2, length: (words as NSString).length)))
     }
 
     private func isActive(_ line: NSRange) -> Bool {

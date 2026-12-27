@@ -140,7 +140,6 @@ final class TableShapesTests: XCTestCase {
     func testABreakInACellPutsTheRestUnderIt() {
         XCTAssertEqual(EditorSyntax.cellWords("mint<br>sage<BR />`<br>`"), "mint\nsage\n<br>")
         XCTAssertEqual(EditorSyntax.cellWords("[a](u<br>v) c<br>d"), "a c\nd")
-        XCTAssertEqual(EditorSyntax.boldWords(ofCell: "a **[[Roses|red]]** b"), ["red"])
         let table = layout("| a | b |\n|---|---|\n| mint<br>sage | 2 |")
         XCTAssertTrue(table.wraps, "its words take two lines, though the table fits the page")
         XCTAssertEqual(table.edges.last, 400)

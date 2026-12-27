@@ -338,6 +338,21 @@ extension NSAttributedString {
     }
 }
 
+extension NSAttributedString {
+    /// How wide the words at `range` read as they are styled, each `<br>` a
+    /// new line: their marks, faces and pills need no arithmetic of their own.
+    func wordsWidth(_ range: NSRange) -> CGFloat {
+        let words = NSMutableAttributedString(attributedString: attributedSubstring(from: range))
+        words.removeAttribute(.paragraphStyle, range: NSRange(location: 0, length: words.length))
+        var start = 0, widest: CGFloat = 0
+        for end in EditorSyntax.breaks(in: Array(words.string.utf16)[...]) + [words.length..<words.length] {
+            widest = max(widest, words.attributedSubstring(from: NSRange(start..<end.lowerBound)).size().width)
+            start = end.upperBound
+        }
+        return widest
+    }
+}
+
 /// How wide words read on one line, added up from their letters: each letter
 /// is measured once, so a long table costs little more than reading it.
 final class LetterWidths {

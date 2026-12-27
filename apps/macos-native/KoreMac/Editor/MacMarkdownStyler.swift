@@ -85,9 +85,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The table rows being styled, as they were before.
     private var drawnRows = DrawnRows()
     private func tablePage(in storage: NSTextStorage) -> EditorSyntax.TablePage {
-        EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [body, marks] in
-            Self.cellWidth($0, header: $1, body: body, commentsShow: marks == .show)
-        }, added: letters.width, caret: caret) { [drawnRows] row in
+        EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [unowned self] in cellWidth($0, header: $1) }, added: letters.width, caret: caret) { [drawnRows] row in
             drawnRows.tables[row] ?? Self.tableRow(at: row, in: storage).map { .init(scroll: $0.scroll) }
         }
     }
@@ -966,14 +964,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // hair each: after an empty last column they would wrap to a row of
         // their own, too low to see, and the caret at the row's end with them.
         p.tailIndent = 0
-        // The caret's row shows its comments, in the room the column has.
-        let ns = lineText as NSString
-        let widths = cells.map { cell in
-            let raw = ns.substring(with: cell)
-            return Self.cellWidth(raw, header: table.row == 0, body: body, commentsShow: marks == .show || editingLine && raw.contains("%%"))
-        }
-        p.firstLineHeadIndent += table.lead(of: widths.first ?? 0, in: 0)
-        s.addAttribute(.paragraphStyle, value: p, range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
         }
@@ -983,13 +973,18 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let mark = at(NSRange(location: pipe, length: 1))
             if pipe == pipes.first, pipe < cells.first?.location ?? .max { collapse(s, mark, in: face) } else { s.addAttributes(Self.hidden, range: mark) }
         }
-        for (column, cell) in cells.enumerated() {
-            let raw = ns.substring(with: cell)
+        // As the row reads now, its own comments with the caret in it.
+        let widths = cells.map { cell in
+            let whole = at(cell), words = EditorSyntax.words(ofCell: whole, in: text)
             // The cell's own spaces take no room; the padding does it.
-            let leading = raw.prefix { $0 == " " || $0 == "\t" }.utf16.count
-            let trailing = String(raw.reversed()).prefix { $0 == " " || $0 == "\t" }.utf16.count
-            if leading > 0 { s.addAttributes(Self.hidden, range: at(NSRange(location: cell.location, length: min(leading, cell.length)))) }
-            if trailing > 0, leading < cell.length { s.addAttributes(Self.hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
+            s.addAttributes(Self.hidden, range: NSRange(whole.location..<words.location))
+            s.addAttributes(Self.hidden, range: NSRange(NSMaxRange(words)..<NSMaxRange(whole)))
+            Self.openMention(s, at: words)
+            return s.wordsWidth(words)
+        }
+        p.firstLineHeadIndent += table.lead(of: widths.first ?? 0, in: 0)
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        for (column, cell) in cells.enumerated() {
             // The last cell needs no padding: nothing lines up after it.
             guard column < cells.count - 1, column < table.widths.count else { continue }
             let room = table.widths[column] - widths[column] - table.lead(of: widths[column], in: column)
@@ -1026,10 +1021,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let whole = NSRange(location: 0, length: shown.length)
             shown.removeAttribute(.macTable, range: whole)
             shown.addAttribute(.paragraphStyle, value: p, range: whole)
-            // The icon of a web link that opens the cell has its room on the character before it.
-            if shown.length > 1, shown.attribute(.macMention, at: 1, effectiveRange: nil) != nil, shown.attribute(.macMention, at: 0, effectiveRange: nil) == nil {
-                shown.addAttribute(.kern, value: MacMention.lead, range: NSRange(location: 0, length: 1))
-            }
+            Self.openMention(shown, at: whole)
         }
         for key in [NSAttributedString.Key.macChip, .backgroundColor, .strikethroughStyle, .underlineStyle] { s.removeAttribute(key, range: line) }
         s.addAttributes(Self.hidden, range: line)
@@ -1042,28 +1034,26 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                                                      room: TableRowRoom(height: row.height, column: columnWidth, textSize: Self.bodySize), scroll: table.scroll), range: line)
     }
 
-    /// A cell's width as it reads: its Markdown syntax left out.
-    private static func cellWidth(_ raw: String, header: Bool, body: NSFont, commentsShow: Bool) -> CGFloat {
-        let tracking = MacTokens.trackingSnug * bodySize
-        var shown = raw.trimmingCharacters(in: .whitespaces)
-        // A web link's pill stands around its words.
-        var numbers = CGFloat(shown.components(separatedBy: "](http").count - 1) * MacMention.room
-        // A comment is out of sight, a footnote its small number.
-        if !commentsShow {
-            shown = NoteMarks.reading(line: shown) { id in
-                numbers += (id as NSString).size(withAttributes: [.font: footnoteFont(bodySize), .kern: tracking]).width
-                return ""
-            }
-        }
-        let heavy = MacAppearance.noteFont(bodySize, .semibold)
-        if !header {
-            for words in EditorSyntax.boldWords(ofCell: shown) {
-                numbers += (words as NSString).size(withAttributes: [.font: heavy]).width - (words as NSString).size(withAttributes: [.font: body]).width
-            }
-        }
-        shown = EditorSyntax.cellWords(shown)
-        let font = header ? heavy : body
-        return ceil(numbers + (shown as NSString).size(withAttributes: [.font: font, .kern: tracking]).width)
+    /// The icon of a web link that opens a cell has its room on the character
+    /// before it, which is out of the cell: its own `[` keeps it.
+    private static func openMention(_ s: NSMutableAttributedString, at words: NSRange) {
+        guard words.length > 1, s.attribute(.macMention, at: words.location + 1, effectiveRange: nil) != nil,
+              s.attribute(.macMention, at: words.location, effectiveRange: nil) == nil else { return }
+        s.addAttribute(.kern, value: MacMention.lead, range: NSRange(location: words.location, length: 1))
+    }
+
+    /// A cell's width as it reads, away from the caret: styled in a row of its own.
+    private func cellWidth(_ raw: String, header: Bool) -> CGFloat {
+        let words = raw.trimmingCharacters(in: .whitespaces), row = "| \(words) |" as NSString
+        let face = header ? MacAppearance.noteFont(Self.bodySize, .semibold) : body
+        let s = NSTextStorage(string: row as String, attributes: baseAttributes.merging([.font: face]) { $1 })
+        let wasEditing = editingLine
+        editingLine = false
+        defer { editingLine = wasEditing }
+        styleInline(s, row, NSRange(location: 0, length: row.length), active: false, base: face)
+        let place = NSRange(location: 2, length: (words as NSString).length)
+        Self.openMention(s, at: place)
+        return ceil(s.wordsWidth(place))
     }
 
     /// One line of a code block's card: `padding: 0.75em 1em`, monospaced

@@ -63,6 +63,26 @@ import XCTest
         }
     }
 
+    /// The bar a person sees, after a third Return at the end of a note: the
+    /// first letter leaves it on its row, at every text size.
+    func testTheBarStaysOnItsRowAfterThreeReturns() async throws {
+        let kept = MacAppearance.textScale
+        defer { MacAppearance.textScale = kept }
+        for size in NoteTextSize.allCases {
+            MacAppearance.textScale = size.scale
+            for above in ["Tide", "- a", "- a\n  - b", "1. a", "> a", "> [!note] T\n> b", "[site](https://example.com)"] {
+                let name = "\(size), \(above.debugDescription)", view = try await editor(above + "\n\n\n^")
+                let empty = try caret(in: view, name), bar = try XCTUnwrap(view.smoothCaret)
+                XCTAssertFalse(bar.isHidden, "\(name): the bar shows")
+                XCTAssertEqual(bar.frame.midY, empty.midY, accuracy: 1, "\(name): the bar on the empty line")
+                view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+                try await LiveWindow.live(0.3)
+                XCTAssertEqual(try caret(in: view, name + ", a letter").midY, empty.midY, accuracy: 1, "\(name): the caret's row")
+                XCTAssertEqual(bar.frame.midY, empty.midY, accuracy: 1, "\(name): the bar's row")
+            }
+        }
+    }
+
     /// On an item or a quote with no words yet, where the first letter goes.
     func testTheFirstLetterStandsWhereTheCaretWas() async throws {
         for marked in ["Tide\n\n- ^\n\nEnd", "Tide\n\n- ^", "Tide\n\n- [ ] ^", "- a\n  - ^\n- b", "Tide\n\n1. ^", "Tide\n\n> ^"] {

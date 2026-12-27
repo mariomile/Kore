@@ -8,61 +8,66 @@ struct VaultChooser: View {
     @State private var recent: [URL] = []
 
     var body: some View {
-        VStack(spacing: MacTokens.space6) {
-            Image("KoreLogo")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 72, height: 72)
-            VStack(spacing: MacTokens.space2) {
-                Text(session.lostVault.map { "“\($0)” isn’t where it was" } ?? "Welcome to Kore")
-                    .font(MacTokens.font(MacTokens.textXl, .semibold))
-                    .foregroundStyle(MacTokens.text)
-                Text(session.lostVault == nil
-                     ? "A vault is a folder of plain text notes that you own. Pick one you have, Obsidian vaults included, or make a new folder."
-                     : "Its folder was moved, renamed or deleted. If you still have it, open it from its new place.")
-                    .font(MacTokens.font(MacTokens.textSm))
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.center)
-            Button { session.chooseVault() } label: {
-                HStack(spacing: MacTokens.space2) {
-                    KoreIcon(name: "FolderOpen")
-                    Text(session.lostVault == nil ? "Open a folder…" : "Find the folder…").font(MacTokens.font(MacTokens.textSm, .medium))
-                }
-                .foregroundStyle(MacTokens.textOnAccent)
-                .padding(.horizontal, MacTokens.space5)
-                .frame(height: 36)
-                .background(Capsule().fill(MacTokens.accentFill))
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.korePlain)
-            .keyboardShortcut(session.opensFromGitHub ? nil : .defaultAction)
-            .accessibilityIdentifier("vault.open")
-            if session.opensFromGitHub {
-                OpenFromGitHubForm { session.opensFromGitHub = false }
-            } else {
-                SettingsButton(title: "Open from GitHub…", icon: "GithubMark", kind: .quiet) { session.opensFromGitHub = true }
-                    .accessibilityIdentifier("vault.fromGitHub")
-            }
-            if !recent.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(session.lostVault == nil ? "Recent" : "Other vaults")
-                        .font(MacTokens.meta)
+        // The form from GitHub and the vaults below it are taller than a low window.
+        PageScroll {
+            VStack(spacing: MacTokens.space6) {
+                Image("KoreLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 72, height: 72)
+                VStack(spacing: MacTokens.space2) {
+                    Text(session.lostVault.map { "“\($0)” isn’t where it was" } ?? "Welcome to Kore")
+                        .font(MacTokens.font(MacTokens.textXl, .semibold))
+                        .foregroundStyle(MacTokens.text)
+                    Text(session.lostVault == nil
+                         ? "A vault is a folder of plain text notes that you own. Pick one you have, Obsidian vaults included, or make a new folder."
+                         : "Its folder was moved, renamed or deleted. If you still have it, open it from its new place.")
+                        .font(MacTokens.font(MacTokens.textSm))
                         .foregroundStyle(MacTokens.textSecondary)
-                        .padding(.leading, MacTokens.space3)
-                        .padding(.bottom, MacTokens.space1)
-                    ForEach(recent.prefix(5), id: \.self) { root in
-                        RecentVaultRow(root: root) { session.open(root) }
-                    }
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.top, MacTokens.space2)
+                .multilineTextAlignment(.center)
+                Button { session.chooseVault() } label: {
+                    HStack(spacing: MacTokens.space2) {
+                        KoreIcon(name: "FolderOpen")
+                        Text(session.lostVault == nil ? "Open a folder…" : "Find the folder…").font(MacTokens.font(MacTokens.textSm, .medium))
+                    }
+                    .foregroundStyle(MacTokens.textOnAccent)
+                    .padding(.horizontal, MacTokens.space5)
+                    .frame(height: 36)
+                    .background(Capsule().fill(MacTokens.accentFill))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.korePlain)
+                .keyboardShortcut(session.opensFromGitHub ? nil : .defaultAction)
+                .accessibilityIdentifier("vault.open")
+                if session.opensFromGitHub {
+                    OpenFromGitHubForm { session.opensFromGitHub = false }
+                } else {
+                    SettingsButton(title: "Open from GitHub…", icon: "GithubMark", kind: .quiet) { session.opensFromGitHub = true }
+                        .accessibilityIdentifier("vault.fromGitHub")
+                }
+                if !recent.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(session.lostVault == nil ? "Recent" : "Other vaults")
+                            .font(MacTokens.meta)
+                            .foregroundStyle(MacTokens.textSecondary)
+                            .padding(.leading, MacTokens.space3)
+                            .padding(.bottom, MacTokens.space1)
+                        ForEach(recent.prefix(5), id: \.self) { root in
+                            RecentVaultRow(root: root) { session.open(root) }
+                        }
+                    }
+                    .padding(.top, MacTokens.space2)
+                }
             }
+            .panelWidth(upTo: 400)
+            .padding(MacTokens.space6)
+            .frame(maxWidth: .infinity)
         }
-        .panelWidth(upTo: 400)
-        .padding(MacTokens.space6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .defaultScrollAnchor(.center, for: .alignment)
+        .scrollBounceBehavior(.basedOnSize)
         .background(MacTokens.surfaceApp)
         .onAppear { recent = RecentVaults.all }
     }

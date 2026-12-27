@@ -207,7 +207,7 @@ final class NoteTextView: HistoryTextView {
         // The text itself, not a button or a view laid over it.
         let onText = hit.map { found in found.isDescendant(of: self) && !overText.contains { found.isDescendant(of: $0) } } ?? false
         holdsCaret = false
-        leftCaret.letGo()
+        leftCaret.letGo(touched: true)
         landing = nil
         touch = onText ? (point, CACurrentMediaTime()) : nil
         return hit
@@ -1147,7 +1147,7 @@ final class NoteTextView: HistoryTextView {
     /// So do a hardware keyboard's.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         holdsCaret = false
-        leftCaret.letGo()
+        leftCaret.letGo(touched: false)
         touch = nil
         super.pressesBegan(presses, with: event)
     }
@@ -1246,6 +1246,13 @@ final class NoteTextView: HistoryTextView {
         }
         _ = goNear(at)
         bring(caretRect(for: end).insetBy(dx: 0, dy: -Tokens.space2), animated: false)
+    }
+
+    /// A key wrote: the first one since the app was left and opened again
+    /// takes the page to it, however far it had been scrolled away.
+    func keyWrote() {
+        guard leftCaret.isFirstKey() else { return }
+        DispatchQueue.main.async { [weak self] in self?.revealCaret() }
     }
 
     /// The first paragraph on screen, and where its top sits in the page.

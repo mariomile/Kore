@@ -9,6 +9,8 @@ import UIKit
 final class LeftCaret: NSObject {
     private weak var view: UITextView?
     private var place: NSRange?
+    /// Nobody has written or touched the note since the app was left.
+    private var isUnanswered = false
 
     init(view: UITextView) {
         self.view = view
@@ -20,13 +22,26 @@ final class LeftCaret: NSObject {
     /// where it was left, and nobody has touched the note or pressed a key.
     /// Once it has moved (a letter typed), every ask counts again.
     func stands() -> Bool {
-        guard let place else { return false }
-        if place != view?.selectedRange { letGo() }
-        return self.place != nil
+        if place != nil, place != view?.selectedRange { place = nil }
+        return place != nil
     }
 
-    /// The person is back at the note.
-    func letGo() { place = nil }
+    /// The person is back at the note: a key, or a finger that chooses its own place.
+    func letGo(touched: Bool) {
+        place = nil
+        if touched { isUnanswered = false }
+    }
 
-    @objc private func left() { place = view?.isFirstResponder == true ? view?.selectedRange : nil }
+    /// Whether a key just wrote for the first time since the app was left.
+    /// UIKit's own ask to see the caret is lost when the page is styling
+    /// itself at that moment, as it does after coming back.
+    func isFirstKey() -> Bool {
+        defer { (place, isUnanswered) = (nil, false) }
+        return isUnanswered
+    }
+
+    @objc private func left() {
+        place = view?.isFirstResponder == true ? view?.selectedRange : nil
+        isUnanswered = place != nil
+    }
 }

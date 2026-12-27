@@ -431,7 +431,7 @@ final class PairingFlowTests: XCTestCase {
             let cloud = KoreCloudSync(store: store)
             first.failing = true
             try await cloud.connect(link: tauriLink(url: firstURL, code: first.startPairing()))
-            func failed(after runs: Int) -> Bool {
+            @MainActor func failed(after runs: Int) -> Bool {
                 if case .failed = cloud.status { cloud.runs.fulls > runs } else { false }
             }
             try await wait("failed as it connected") { failed(after: 0) }

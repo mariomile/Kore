@@ -84,17 +84,6 @@ enum EditorStillness {
     static func check(_ editor: some StillEditor) throws {
         var tried = 0
         var broken: [String: [String]] = [:]
-        /// The page after a key. The system may move its caret some turns later,
-        /// and tells the old place until then: one that is off gets a moment.
-        func rested(from before: Page) throws -> Page {
-            var after = try editor.page()
-            for _ in 0..<3 {
-                guard let old = before.caret, let new = after.caret, abs(old - new) > 4 else { break }
-                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-                after = try editor.page()
-            }
-            return after
-        }
         func hold(_ rule: String, _ place: String, _ before: Page, _ after: Page, caretToo: Bool = true) {
             if let moved = before.moved(to: after) { broken[rule, default: []].append("\(place) \(moved)") }
             guard caretToo else { return }
@@ -116,9 +105,9 @@ enum EditorStillness {
                 let place = "\(note.label): \((marked as String).debugDescription)"
                 let before = try editor.page()
                 editor.letter()
-                hold("a letter moves nothing", place, before, try rested(from: before))
+                hold("a letter moves nothing", place, before, try editor.page())
                 editor.backspace()
-                hold("a deleted letter gives the page back", place, before, try rested(from: before))
+                hold("a deleted letter gives the page back", place, before, try editor.page())
                 guard empty, !isBreak, let away = places.first(where: { !$0.empty })?.at else { continue }
                 if editor.text != note.text { try editor.open(note.text) }
                 editor.caret(at)

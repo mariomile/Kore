@@ -43,7 +43,7 @@ final class SelectionBar {
             return
         }
         let pill = NSHostingView(rootView: SelectionPill(
-            mark: { [weak self] in self?.view?.wrap($0) },
+            mark: { [weak self] in self?.view?.mark($0) },
             link: { [weak self] in self?.showLinkPicker() },
             ai: { [weak self] in
                 guard let self, let view = self.view else { return }
@@ -58,22 +58,21 @@ final class SelectionBar {
         host = pill
     }
 
-    /// ⌘K, or the pill's Link: a note picker under the selection. False with
-    /// nothing selected, so ⌘K keeps its usual meaning there.
+    /// ⌘K, or the pill's Link: a note picker under the selection, whose pick
+    /// each line and cell selected links to. False with nothing selected, so
+    /// ⌘K keeps its usual meaning there.
     @discardableResult func showLinkPicker() -> Bool {
         guard let view else { return false }
         let range = view.selectedRange()
         guard range.length > 0 else { return false }
-        let selected = (view.string as NSString).substring(with: range)
+        guard let words = WordsToLink(in: view.string as NSString, selection: range, zoom: view.styler?.zoom) else { NSSound.beep(); return true }
         let notes = MainActor.assumeIsolated { MacSession.current?.store?.notes ?? [] }
         let popover = NSPopover()
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: LinkPicker(selected: selected, notes: notes, creates: true) { [weak self, weak popover] link in
+        popover.contentViewController = NSHostingController(rootView: LinkPicker(selected: words.label ?? "", notes: notes, creates: true) { [weak self, weak popover] link in
             popover?.close()
             guard let self, let view = self.view, let link = link.flatMap({ t in MainActor.assumeIsolated { Self.made(t) } }) else { return }
-            let markdown = Self.markdown(link, text: selected)
-            view.insertText(markdown, replacementRange: range)
-            view.setSelectedRange(NSRange(location: range.location + (markdown as NSString).length, length: 0))
+            view.apply(words.edit(in: view.string as NSString) { Self.markdown(link, text: $0) })
         })
         let anchor = host?.frame ?? Self.rect(in: view, at: NSMaxRange(range))
         hide()
@@ -117,17 +116,17 @@ final class SelectionBar {
 
 /// The pill: marks, then Link, then Ask AI.
 struct SelectionPill: View {
-    let mark: (String) -> Void
+    let mark: (InlineFormat) -> Void
     let link: () -> Void
     let ai: () -> Void
 
     var body: some View {
         HStack(spacing: 2) {
-            button("Bold", "Bold  ⌘B") { mark("**") }
-            button("Italic", "Italic  ⌘I") { mark("*") }
-            button("Strikethrough", "Strikethrough  ⌘⇧X") { mark("~~") }
-            button("Highlight", "Highlight  ⌘⇧H") { mark("==") }
-            button("Code", "Code  ⌘E") { mark("`") }
+            button("Bold", "Bold  ⌘B") { mark(.bold) }
+            button("Italic", "Italic  ⌘I") { mark(.italic) }
+            button("Strikethrough", "Strikethrough  ⌘⇧X") { mark(.strike) }
+            button("Highlight", "Highlight  ⌘⇧H") { mark(.highlight) }
+            button("Code", "Code  ⌘E") { mark(.code) }
             Rectangle().fill(.clear).frame(width: MacTokens.space1)
             button("Link", "Link  ⌘K", action: link)
             button("Sparkles", "Ask AI  ⌘⇧J", tint: MacTokens.accent, action: ai)

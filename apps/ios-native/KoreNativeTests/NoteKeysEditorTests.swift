@@ -40,6 +40,21 @@ final class NoteKeysEditorTests: XCTestCase {
         }
     }
 
+    /// Each line and each cell takes its own marks, and one Undo takes them back.
+    func testAMarkOverSeveralLinesIsOneStep() throws {
+        let harness = EditorHarness("")
+        defer { harness.tearDown() }
+        for row in NoteKeyCase.marks {
+            let (text, selection) = NoteKeyCase.parse(row.start)
+            try harness.open(text)
+            harness.select(selection)
+            harness.command(.format(row.kind))
+            XCTAssertEqual(harness.text, row.gives, row.start.debugDescription)
+            harness.undo()
+            XCTAssertEqual(harness.text, text, "undone: \(row.start.debugDescription)")
+        }
+    }
+
     /// Numbers written in the words of a paste are counted, and one Undo gives
     /// the words back as they came.
     func testAPasteCountsTheNumbersInItsWords() throws {

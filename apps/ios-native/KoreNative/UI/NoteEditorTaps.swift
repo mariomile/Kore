@@ -90,8 +90,7 @@ extension NoteEditor.Coordinator {
         bar?.turn(to: isPost ? .caret : FormatBar.Target(selected, in: textView.textStorage.string as NSString))
         if selected.length > 0 {
             let text = textView.textStorage.string as NSString
-            let tools: [(InlineFormat, FormatBar.Action)] = [(.bold, .bold), (.italic, .italic), (.strike, .strike), (.code, .code), (.highlight, .highlight)]
-            bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
+            bar?.setActive(InlineFormat.applied(in: text, selection: selected, zoom: styler.zoom))
         }
         guard textView.isFirstResponder else { return }
         if keepOutOfProperties(textView) || keepOutOfPosts(textView) { return }

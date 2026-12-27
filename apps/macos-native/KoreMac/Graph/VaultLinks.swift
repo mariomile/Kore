@@ -52,7 +52,7 @@ extension Vault {
                 let title = $0.text(1), isDay = $0.text(2) == IndexedNote.Kind.daily.rawValue
                 return VaultLinks.Note(path: $0.text(0), title: isDay ? NoteSummary.dayTitle(title) : title, tag: $0.optional(4), isDay: isDay, isPrivate: $0.bool(3))
             }) else { return nil }
-        let places = Dictionary(uniqueKeysWithValues: notes.indices.map { (notes[$0].path, $0) })
+        let places = Dictionary(notes.indices.map { (notes[$0].path, $0) }, uniquingKeysWith: { first, _ in first })
         let links = index.rows("SELECT DISTINCT source_path, target_path FROM backlinks") { row -> VaultLinks.Link? in
             guard let source = places[row.text(0)], let target = places[row.text(1)] else { return nil }
             return VaultLinks.Link(source, target)

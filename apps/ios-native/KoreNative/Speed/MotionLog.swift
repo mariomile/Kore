@@ -73,8 +73,12 @@ struct MotionLog: Codable {
         if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
         guard let file = FileHandle(forWritingAtPath: path) else { return }
         defer { try? file.close() }
-        _ = try? file.seekToEnd()
-        try? file.write(contentsOf: line)
+        do {
+            try file.seekToEnd()
+            try file.write(contentsOf: line)
+        } catch {
+            print("[kore-native] motion log: \(error.localizedDescription)")
+        }
     }
 
     /// The logs of what began at `time` or later.

@@ -131,7 +131,7 @@ final class MainThreadSampler: @unchecked Sendable {
 
     /// Looking a name up walks the whole symbol table: once per address.
     private static func names(in stacks: [[UInt]]) -> [UInt: String] {
-        Dictionary(uniqueKeysWithValues: Set(stacks.joined()).map { ($0, name($0)) })
+        Dictionary(Set(stacks.joined()).map { ($0, name($0)) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The image and the function an address is in.

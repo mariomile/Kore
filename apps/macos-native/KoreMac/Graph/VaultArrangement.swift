@@ -148,7 +148,7 @@ struct Grouping {
 
     /// The groups numbered by size, the largest first.
     var bySize: [Int] {
-        let numbers = Dictionary(uniqueKeysWithValues: VaultMap.tally(groups) { $0 }.enumerated().map { ($1.key, $0) })
+        let numbers = Dictionary(VaultMap.tally(groups) { $0 }.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
         return groups.map { numbers[$0] ?? 0 }
     }
 }

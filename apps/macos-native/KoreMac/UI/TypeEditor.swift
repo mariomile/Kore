@@ -747,6 +747,7 @@ private struct PropertyRow: View {
                         KoreIcon(name: "Close", size: 10).foregroundStyle(MacTokens.optionInk(color))
                     }
                     .buttonStyle(.korePlain)
+                    .iconHelp("Remove \(option)")
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .frame(height: 22)

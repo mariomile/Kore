@@ -392,11 +392,10 @@ final class VaultIndex: @unchecked Sendable {
         return (notes, descriptions)
     }
 
-    /// The note at exactly `path`: a Mac's disk also answers to the name a
-    /// note had before its capitals changed.
+    /// The note the disk lists at exactly `path`, capitals included.
     private func file(at path: String) -> File? {
         let url = root.appendingPathComponent(path)
-        guard (try? url.resourceValues(forKeys: [.nameKey]))?.name?.precomposedStringWithCanonicalMapping == (path as NSString).lastPathComponent else { return nil }
+        guard url.nameOnDisk?.precomposedStringWithCanonicalMapping == (path as NSString).lastPathComponent else { return nil }
         return Self.file(url, path: path)
     }
 

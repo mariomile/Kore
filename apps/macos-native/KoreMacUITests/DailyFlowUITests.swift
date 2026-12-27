@@ -238,6 +238,15 @@ class KoreFlowTestCase: XCTestCase {
         sleep(1)
         field.typeText("\r")
     }
+
+    /// The seeded Project type, from the sidebar.
+    func openProjects(_ app: XCUIApplication) {
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.type.' AND identifier CONTAINS[c] 'project'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "the sidebar lists the Project type")
+        row.click()
+    }
+
 }
 
 final class DailyFlowUITests: KoreFlowTestCase {

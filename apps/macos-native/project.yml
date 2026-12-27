@@ -375,6 +375,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/Speed/MotionLog.swift
         group: Shared
+      # What a page owes a person: the same rules as the iPhone's sweep.
+      - path: ../ios-native/KoreNativeUITests/LayoutFaults.swift
+      - path: ../ios-native/KoreNativeUITests/LayoutWalk.swift
     dependencies:
       - target: KoreMac
     settings:

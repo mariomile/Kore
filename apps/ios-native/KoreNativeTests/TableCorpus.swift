@@ -154,10 +154,10 @@ struct TableSample {
 
     /// The words of `cell` that start on one line and end on another.
     private func broken(_ cell: NSRange, in text: NSString, _ lines: (NSRange) -> [CGRect]) -> [String] {
-        var found: [String] = []
+        var words: [(word: String, range: NSRange)] = []
         text.enumerateSubstrings(in: cell, options: .byWords) { word, range, _, _ in
-            if let word, word != "br", lines(range).count > 1 { found.append(word) }
+            if let word, word != "br" { words.append((word, range)) }
         }
-        return found
+        return words.filter { lines($0.range).count > 1 }.map(\.word)
     }
 }

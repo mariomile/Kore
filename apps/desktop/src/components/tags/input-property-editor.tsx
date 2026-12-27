@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import { parseRating } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -88,7 +89,7 @@ export function InputPropertyEditor({
     return true
   }
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !getIsComposing()) {
       event.preventDefault()
       commit()
     } else if (event.key === 'Escape') {

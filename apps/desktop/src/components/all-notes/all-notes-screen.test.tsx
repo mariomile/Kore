@@ -318,6 +318,15 @@ describe('AllNotesScreen', () => {
     await view.unmount()
   })
 
+  it('stands each title under its column’s name, and both under the page’s title', async () => {
+    const view = await renderScreen()
+    await expect.element(view.getByText('Health Stacked')).toBeVisible()
+    const left = (element: Element) => element.getBoundingClientRect().left
+    const page = left(view.getByRole('heading', { name: 'Notes', exact: true }).element())
+    expect(left(view.getByText('Subject', { exact: true }).element())).toBeCloseTo(page, 0)
+    expect(left(view.getByText('Health Stacked').element())).toBeCloseTo(page, 0)
+  })
+
   it('sorts notes by the selected order and persists the choice', async () => {
     // `isPinned` explicitly false: the shared fixture rows omit the column
     // (undefined), which `listNotes` treats as pinned (`row.isPinned !== 0`)

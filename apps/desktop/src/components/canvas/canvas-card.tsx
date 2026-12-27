@@ -1,6 +1,6 @@
 import { memo, type CSSProperties, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { isModEvent } from '@meowdown/core'
+import { getIsComposing, isModEvent } from '@meowdown/core'
 import {
   canvasDisplayName,
   isBasePath,
@@ -155,6 +155,7 @@ export const CanvasCard = memo(function CanvasCard({
               onCommitText(node.id, label === (node.label ?? '') ? null : label)
             }}
             onKeyDown={(event) => {
+              if (getIsComposing()) return
               if (event.key === 'Escape' || event.key === 'Enter') {
                 event.preventDefault()
                 event.currentTarget.blur()

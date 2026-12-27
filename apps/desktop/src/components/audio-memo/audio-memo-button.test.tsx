@@ -99,6 +99,13 @@ describe('AudioMemoButton', () => {
     expect(memo.toggle).toHaveBeenCalled()
   })
 
+  it('turns one spinner while it transcribes', async () => {
+    memo.phase = 'transcribing'
+    const view = await renderButton()
+    await expect.element(view.getByText('Transcribing…')).toBeInTheDocument()
+    expect(document.querySelectorAll('.animate-spin')).toHaveLength(1)
+  })
+
   it('a resumable failure offers Retry and Discard', async () => {
     memo.phase = 'error'
     memo.error = 'provider down'

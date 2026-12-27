@@ -310,13 +310,23 @@ mod tests {
 
     /// Serve one canned HTTP answer on a local port; returns its URL.
     fn serve_once(content_type: &'static str, body: Vec<u8>) -> String {
+        serve_and_hear(content_type, body).0
+    }
+
+    /// [`serve_once`], and the request it was asked with.
+    fn serve_and_hear(
+        content_type: &'static str,
+        body: Vec<u8>,
+    ) -> (String, std::sync::mpsc::Receiver<String>) {
         use std::io::{Read, Write};
+        let (heard, request_text) = std::sync::mpsc::channel();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut request = [0u8; 4096];
-            let _ = stream.read(&mut request);
+            let length = stream.read(&mut request).unwrap_or(0);
+            let _ = heard.send(String::from_utf8_lossy(&request[..length]).to_lowercase());
             let head = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
@@ -324,7 +334,7 @@ mod tests {
             let _ = stream.write_all(head.as_bytes());
             let _ = stream.write_all(&body);
         });
-        url
+        (url, request_text)
     }
 
     fn bounds(
@@ -374,6 +384,24 @@ mod tests {
             format!("{refused:?}").contains("did not answer the test type (image/png)"),
             "{refused:?}"
         );
+    }
+
+    #[test]
+    fn a_page_is_asked_for_as_a_browser_does_and_read_to_the_end_of_a_long_head() {
+        // The longest `<head>` measured, a video page's, is about 700 KB.
+        let mut html = vec![b' '; 700 * 1024];
+        html.extend_from_slice(b"<title>Last</title>");
+        let (url, request) = serve_and_hear("text/html", html);
+        let page = tauri::async_runtime::block_on(capture_meta_fetch(url)).unwrap();
+        assert!(page.ends_with("<title>Last</title>"));
+        let request = request.recv().unwrap();
+        for part in [
+            "user-agent: mozilla/5.0",
+            "accept-language:",
+            "sec-fetch-mode: navigate",
+        ] {
+            assert!(request.contains(part), "no {part} in {request}");
+        }
     }
 
     #[test]

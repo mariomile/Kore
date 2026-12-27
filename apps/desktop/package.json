@@ -15,6 +15,7 @@
     "test": "vitest run --config ../../vitest.config.ts --project browser --project node",
     "e2e": "node e2e/run-e2e.mjs",
     "perf": "node e2e/perf-gate.mjs",
+    "layout": "node --test e2e/layout-rules.test.mjs && node e2e/layout-sweep.mjs",
     "test:install": "playwright install chromium webkit",
     "tauri": "tauri",
     "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",

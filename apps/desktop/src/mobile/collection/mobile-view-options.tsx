@@ -1,5 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import type { CollectionEntry, CollectionSort, TagProperty, TagType } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 import {
   filterLabel,
   filterValueInventory,
@@ -506,7 +507,7 @@ function ConditionRow({
         placeholder={inputType === 'date' ? undefined : 'Value'}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') {
+          if (event.key === 'Enter' && !getIsComposing()) {
             event.preventDefault()
             submit()
           }

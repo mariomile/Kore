@@ -58,6 +58,22 @@ describe('MobileFormattingToolbar', () => {
     expect(view.container.firstChild).toBeNull()
   })
 
+  it('keeps Hide keyboard on screen however many buttons stand before it', async () => {
+    await render(
+      <div data-testid="phone" style={{ width: 320 }}>
+        <MobileFormattingToolbar />
+      </div>,
+    )
+    await act(() => publishFormattingToolbar(owner, makeToolbar()))
+    const phone = page.getByTestId('phone').element().getBoundingClientRect()
+    const hide = page
+      .getByRole('button', { name: 'Hide keyboard' })
+      .element()
+      .getBoundingClientRect()
+    expect(hide.left).toBeGreaterThanOrEqual(phone.left)
+    expect(hide.right).toBeLessThanOrEqual(phone.right)
+  })
+
   it('renders V1 item order plus the dismiss button, with canExec-driven enablement', async () => {
     const toolbar = makeToolbar({ canDedent: false, canMoveUp: false })
     await render(<MobileFormattingToolbar />)

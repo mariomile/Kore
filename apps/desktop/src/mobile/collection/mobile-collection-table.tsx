@@ -17,6 +17,7 @@ import {
   type TagPropertyType,
   type TagType,
 } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 import { tableGroupRows } from '@/components/all-notes/collection-board'
 import { CollectionCell } from '@/components/all-notes/collection-cell'
 import { columnAggregate } from '@/components/all-notes/collection-table'
@@ -657,7 +658,7 @@ function NewRow({
     }
   }
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !getIsComposing()) {
       event.preventDefault()
       void submit()
     } else if (event.key === 'Escape') {

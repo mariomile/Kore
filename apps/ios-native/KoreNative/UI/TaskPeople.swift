@@ -136,7 +136,7 @@ struct TaskFoldRow: View {
                     HStack(spacing: -4) {
                         ForEach(TaskPerson.agents(in: tasks).prefix(4), id: \.self) { agent in
                             TaskAvatar(agent: agent, size: 20)
-                                .overlay(Circle().strokeBorder(Color(token: Tokens.surfaceApp), lineWidth: 1.5))
+                                .decoration(Circle().strokeBorder(Color(token: Tokens.surfaceApp), lineWidth: 1.5))
                         }
                     }
                 }

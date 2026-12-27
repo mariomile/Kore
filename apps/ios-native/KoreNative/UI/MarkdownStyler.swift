@@ -2746,9 +2746,10 @@ final class MarkerFragment: NSTextLayoutFragment {
         }
         if let card {
             UIGraphicsPushContext(context)
-            if card.scroll != nil, let tables = (host as? NoteTextView)?.wideTables {
+            if card.scroll != nil {
                 // The words and lines of a table wider than the page are laid over the text.
-                if let cells = card.cells { tables.stage.redraw(card, lent: cells.lent(to: self)) }
+                let lent = card.cells?.lent(to: self) ?? []
+                MainActor.assumeIsolated { (host as? NoteTextView)?.wideTables?.stage.redraw(card, lent: lent) }
             } else {
                 drawCard(card, at: point)
                 if let cells = card.cells, let origin = cellsOrigin {
@@ -2969,8 +2970,7 @@ final class MarkerFragment: NSTextLayoutFragment {
             UIRectFill(CGRect(x: inner.minX, y: inner.maxY - w, width: inner.width, height: w))
             UIRectFill(CGRect(x: inner.minX, y: inner.minY, width: w, height: inner.height))
             UIRectFill(CGRect(x: inner.maxX - w, y: inner.minY, width: w, height: inner.height))
-            let scrolled = card.scroll?.offset ?? 0
-            for edge in card.columns.dropFirst().dropLast().map({ $0 - scrolled }) where edge > 0 && edge < inner.width {
+            for edge in card.columns.dropFirst().dropLast() {
                 UIRectFill(CGRect(x: inner.minX + edge - w / 2, y: inner.minY, width: w, height: inner.height))
             }
             return

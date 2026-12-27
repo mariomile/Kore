@@ -278,9 +278,10 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     private func drawBlock(at point: CGPoint, in context: CGContext) {
         guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0 else { return }
         if let row = string.attribute(.macTable, at: 0, effectiveRange: nil) as? MacTableRow {
-            if row.scroll != nil, let cells = row.cells, !isPicture, let tables = (host as? MacNoteTextView)?.wideTables {
+            if row.scroll != nil, let cells = row.cells, !isPicture {
                 // The words of a table wider than the page are laid over the text.
-                tables.stage.redraw(row, lent: cells.lent(to: self))
+                let lent = cells.lent(to: self)
+                MainActor.assumeIsolated { (host as? MacNoteTextView)?.wideTables?.stage.redraw(row, lent: lent) }
                 return
             }
             drawTable(row, at: point, in: context)

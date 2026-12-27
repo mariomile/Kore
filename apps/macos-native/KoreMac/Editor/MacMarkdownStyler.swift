@@ -88,10 +88,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [body, marks] in
             Self.cellWidth($0, header: $1, body: body, commentsShow: marks == .show)
         }, added: letters.width, caret: caret) { [drawnRows] row in
-            if let drawn = drawnRows.tables[row] { return drawn }
-            guard row < storage.length, let drawn = storage.attribute(.macTable, at: row, effectiveRange: nil) as? MacTableRow else { return nil }
-            return .init(scroll: drawn.scroll)
+            drawnRows.tables[row] ?? Self.tableRow(at: row, in: storage).map { .init(scroll: $0.scroll) }
         }
+    }
+
+    /// The row of a table drawn at `location`.
+    static func tableRow(at location: Int, in storage: NSAttributedString) -> MacTableRow? {
+        guard location < storage.length else { return nil }
+        return storage.attribute(.macTable, at: location, effectiveRange: nil) as? MacTableRow
     }
     private let letters = LetterWidths(regular: MacAppearance.noteFont(MacMarkdownStyler.bodySize), heavy: MacAppearance.noteFont(MacMarkdownStyler.bodySize, .semibold),
                                        tracking: MacTokens.trackingSnug * MacMarkdownStyler.bodySize)
@@ -556,7 +560,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         for fold in folds(turnedByCaretFrom: old, to: offset, in: text) { style(storage, in: fold.whole) }
         // The caret leaving a table lets it scroll sideways, or fit the page again.
-        if let was, was.location < text.length, storage.attribute(.macTable, at: was.location, effectiveRange: nil) != nil,
+        if let was, marks != .show, Self.tableRow(at: was.location, in: storage) != nil,
            let rows = tables.settle(text, was, on: tablePage(in: storage)), let shown = untilScreenEnd(rows, in: storage) {
             style(storage, in: shown)
         }
@@ -916,6 +920,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// With the Markdown of every row shown there is nothing to scroll.
+    private func scroll(of table: EditorSyntax.TableLayout) -> TableScroll? { marks == .show ? nil : table.scroll }
+
     /// A row of a GFM table (Tauri's table, the iPhone's styleTableLine):
     /// the columns lined up, each cell padded, the header on a surface tone
     /// and the rows apart by space alone (no grid lines, the Craft rule),
@@ -934,7 +941,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         p.paragraphSpacingBefore = table.above
         p.paragraphSpacing = table.below
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, scroll: table.scroll), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, scroll: scroll(of: table)), range: line)
         let lineText = text.substring(with: content)
         let at = { (r: NSRange) in NSRange(location: content.location + r.location, length: r.length) }
         let (cells, pipes) = EditorSyntax.tableCells(lineText)
@@ -1001,7 +1008,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         markdown.removeAttribute(.macTable, range: NSRange(location: 0, length: markdown.length))
         p.paragraphSpacing = table.below + TableCells.spare(in: room, under: markdown, style: p)
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, room: room, scroll: table.scroll), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, room: room, scroll: scroll(of: table)), range: line)
     }
 
     /// A row whose words wrap inside their columns: each cell taken as it is

@@ -93,6 +93,32 @@ final class TableScrollTests: XCTestCase {
         XCTAssertEqual(scroll.offset, 200, "it stays where it was scrolled to")
     }
 
+    /// The caret comes to a table that is not the one styled last: its rows
+    /// know its scroll before any is measured, and a key in the header keeps it.
+    func testTheCaretsRowKnowsTheScrollOfASecondTable() throws {
+        let first = note(14, cell: "first"), text = "\(first)\n\n\(note(14, cell: "second"))" as NSString
+        let scroll = try XCTUnwrap(layout(first, on: page()).scroll)
+        scroll.move(to: 200)
+        var table = EditorSyntax.TableLayout()
+        XCTAssertTrue(table.advance(text, line(text, "second"), active: false, on: page()))
+        let own = line(text, "first"), caret = page(caret: 4, drawn: .init(scroll: scroll))
+        XCTAssertTrue(table.advance(text, own, active: true, on: caret))
+        XCTAssertTrue(table.scroll === scroll)
+        XCTAssertTrue(table.advance(text, own, active: false, on: caret))
+        XCTAssertTrue(table.scroll === scroll)
+        XCTAssertEqual(scroll.offset, 200)
+    }
+
+    /// So many columns that not even broken words fit: no pipe shows for it.
+    func testColumnsWithNoRoomAtAllScrollAtOnce() {
+        let wasFitted = EditorSyntax.DrawnTable(scroll: nil)
+        var table = EditorSyntax.TableLayout()
+        let text = note(14) as NSString
+        XCTAssertTrue(table.advance(text, line(text, "watering"), active: false, on: page(caret: 4, drawn: wasFitted)))
+        XCTAssertNotNil(table.scroll)
+        XCTAssertFalse(table.edges.isEmpty)
+    }
+
     // MARK: The scroll itself
 
     private func scroll() -> TableScroll {

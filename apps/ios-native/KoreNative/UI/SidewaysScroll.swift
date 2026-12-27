@@ -61,7 +61,7 @@ private extension UIGestureRecognizer {
     }
 }
 
-private extension UIView {
+extension UIView {
     /// Whether what lies at `point` is inside something that scrolls sideways.
     func scrollsSideways(at point: CGPoint) -> Bool {
         var node = hitTest(point, with: nil)

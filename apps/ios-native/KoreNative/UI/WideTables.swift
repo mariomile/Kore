@@ -26,7 +26,7 @@ final class WideTables {
         let placed = rows.compactMap { row -> TableStage.Row? in
             guard let start = content.location(content.documentRange.location, offsetBy: row.location),
                   let fragment = layout.textLayoutFragment(for: start) as? MarkerFragment,
-                  let card = fragment.card, let scroll = card.scroll, let grid = fragment.gridFrame, grid.height > 1 else { return nil }
+                  let card = fragment.card, let scroll = card.scroll, let grid = fragment.gridFrame else { return nil }
             let corner = CGPoint(x: fragment.layoutFragmentFrame.minX + view.textContainerInset.left, y: fragment.layoutFragmentFrame.minY + view.textContainerInset.top)
             let top = snap(corner.y + grid.minY), foot = snap(corner.y + grid.maxY)
             return TableStage.Row(styled: card, scroll: scroll, cells: card.cells, isFirst: card.first, isLast: card.last,
@@ -65,8 +65,10 @@ private final class TableDrag: UIScrollView, UIScrollViewDelegate, UIGestureReco
     required init?(coder: NSCoder) { fatalError() }
 
     func stop() {
-        guard table != nil else { return }
+        guard let stopped = table else { return }
         table = nil
+        // Not where it was pulled past its end.
+        stopped.move(to: min(max(0, stopped.offset), stopped.farthest))
         setContentOffset(contentOffset, animated: false)
     }
 
@@ -93,10 +95,12 @@ private final class TableDrag: UIScrollView, UIScrollViewDelegate, UIGestureReco
         return table != nil && abs(speed.x) > abs(speed.y)
     }
 
-    /// The swipe back and the page of another day wait for it, as for a block's swipe.
+    /// What scrolls around the note, as the pages of the days, waits for it.
+    /// Not the swipe back: that one asks where the finger landed, and every
+    /// drag of the page already waits for it.
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        guard gesture === panGestureRecognizer, let note, other is UIPanGestureRecognizer, !(other is UIScreenEdgePanGestureRecognizer),
-              let host = other.view, host !== note else { return false }
+        guard gesture === panGestureRecognizer, let note, other is UIPanGestureRecognizer,
+              let host = other.view as? UIScrollView, host !== note else { return false }
         return note.isDescendant(of: host)
     }
 }

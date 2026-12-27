@@ -48,6 +48,8 @@ final class TableStage {
 
     private weak var host: TextHost?
     private let look: Look
+    /// Holds the rows, in one place among what else is laid over the page.
+    let room = StillView(frame: .zero)
     private var rows: [ObjectIdentifier: TableRowView] = [:]
     private var bars: [ObjectIdentifier: TableBar] = [:]
     /// Told when a table moved sideways.
@@ -55,18 +57,25 @@ final class TableStage {
 
     init(over host: TextHost, look: Look, onMove: @escaping () -> Void) {
         (self.host, self.look, self.onMove) = (host, look, onMove)
+        #if canImport(UIKit)
+        host.addSubview(room)
+        #else
+        // Under Focus mode's veil and the bars.
+        host.addSubview(room, positioned: .below, relativeTo: nil)
+        #endif
     }
 
     /// Lays the rows in sight where the text keeps their room, `shown` being
     /// what the screen shows of the page's height.
     func place(_ placed: [Row], shown: ClosedRange<CGFloat>) {
         guard let host, !placed.isEmpty || !rows.isEmpty else { return }
+        room.frame = CGRect(x: 0, y: 0, width: host.bounds.width, height: shown.upperBound)
         var left = rows
         for row in placed {
             let id = ObjectIdentifier(row.styled)
             let view = left.removeValue(forKey: id) ?? TableRowView(row, look: look, host: host)
             if view.superview == nil {
-                host.addSubview(view)
+                room.addSubview(view)
                 rows[id] = view
             }
             view.place(row)
@@ -141,6 +150,11 @@ class StillView: HostView {
 
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        drawAgain()
+    }
     #endif
 
     required init?(coder: NSCoder) { fatalError() }
@@ -289,13 +303,6 @@ private final class TableCellView: StillView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    #if !canImport(UIKit)
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        drawAgain()
-    }
-    #endif
 
     override func draw(_ dirty: CGRect) {
         #if canImport(UIKit)

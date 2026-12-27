@@ -255,6 +255,7 @@ extension EditorSyntax {
                 self.page = page
                 rows = found
                 row = own
+                scroll = page.drawn(found[0].location)?.scroll
             }
             // A caret-only restyle needs no grid. The first displayed row
             // measures even the active row, since it can be the widest.
@@ -305,9 +306,7 @@ extension EditorSyntax {
             broken = []
             sides = EditorSyntax.sides(EditorSyntax.letters(of: text, rows[1]))
             for index in rows.indices where index != 1 { _ = read(index, in: text, page) }
-            let drawn = page.drawn(rows[0].location)
-            scroll = drawn?.scroll ?? scroll
-            setColumns(in: text, on: page, wasDrawn: drawn != nil)
+            setColumns(in: text, on: page, wasDrawn: page.drawn(rows[0].location) != nil)
         }
 
         /// Measures one row's cells; false when a column lost its longest
@@ -351,10 +350,11 @@ extension EditorSyntax {
         /// the others sharing the rest, none narrower than its longest word
         /// while there is room for them all. When there is none the table is
         /// wider than the page and scrolls. It never starts or stops to while
-        /// the caret is in it: until then words may break, or the pipes show.
+        /// the caret is in it: until then words may break. Only when not even
+        /// that makes room does it start at once: the pipes would show.
         private mutating func setColumns(in text: NSString, on page: TablePage, wasDrawn: Bool = true) {
             let fits = fitColumns(on: page)
-            let scrolls = wasDrawn && holdsCaret(text, page) ? scroll != nil : !fits
+            let scrolls = wasDrawn && holdsCaret(text, page) ? scroll != nil || edges.isEmpty && !fits : !fits
             isHeld = scrolls == fits
             guard scrolls else { scroll = nil; return }
             spreadColumns(on: page)

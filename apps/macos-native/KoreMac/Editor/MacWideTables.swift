@@ -26,13 +26,12 @@ final class MacWideTables {
         guard let view, let layout = view.textLayoutManager, let content = layout.textContentManager else { return }
         let origin = view.textContainerOrigin
         let placed = rows.compactMap { row -> TableStage.Row? in
-            // The caret's row shows its Markdown, which the text draws itself.
-            guard let styled = view.tableRow(at: row.location), let scroll = styled.scroll, let cells = styled.cells,
+            guard let styled = view.tableRow(at: row.location), let scroll = styled.scroll,
                   let start = content.location(content.documentRange.location, offsetBy: row.location),
-                  let fragment = layout.textLayoutFragment(for: start) as? MacMarkerFragment, let corner = fragment.cellsOrigin else { return nil }
+                  let fragment = layout.textLayoutFragment(for: start) as? MacMarkerFragment else { return nil }
             let slice = fragment.tableSlice(styled).offsetBy(dx: origin.x, dy: origin.y)
-            return TableStage.Row(styled: styled, scroll: scroll, cells: cells, isFirst: styled.first, isLast: styled.last, frame: slice,
-                                  cellsTop: origin.y + fragment.layoutFragmentFrame.minY + corner.y - slice.minY) { cells.lent(to: fragment) }
+            return TableStage.Row(styled: styled, scroll: scroll, cells: styled.cells, isFirst: styled.first, isLast: styled.last, frame: slice,
+                                  cellsTop: origin.y + fragment.layoutFragmentFrame.minY + (fragment.cellsOrigin?.y ?? 0) - slice.minY) { styled.cells?.lent(to: fragment) ?? [] }
         }
         let shown = view.visibleRect
         stage.place(placed, shown: shown.minY...max(shown.minY, shown.maxY))
@@ -42,8 +41,7 @@ final class MacWideTables {
 extension MacNoteTextView {
     /// The table row at `location`, as it is styled: nothing is laid out to answer.
     func tableRow(at location: Int) -> MacTableRow? {
-        guard let storage = textStorage, location < storage.length else { return nil }
-        return storage.attribute(.macTable, at: location, effectiveRange: nil) as? MacTableRow
+        textStorage.flatMap { MacMarkdownStyler.tableRow(at: location, in: $0) }
     }
 
     /// Moves a table wider than the column so that the cell at `place` of the text shows.

@@ -109,6 +109,7 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteHeadings.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/UnderItem.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TypedNumbers.swift

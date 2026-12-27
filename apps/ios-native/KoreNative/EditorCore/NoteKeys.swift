@@ -596,7 +596,7 @@ private struct Draft {
         let fences = BlockModel.fences(in: text)
         var gains: [Int: String] = [:]
         for line in BlockModel.blocks(in: selectedLines, of: text, block: { $0 }) {
-            guard let item = NoteLine(line, in: text).item, item.kind == .number, !item.isQuoted, let width = BlockModel.width(ofLine: line, in: text) else { continue }
+            guard let item = NoteLine(line, in: text).listItem, item.kind == .number, let width = BlockModel.width(ofLine: line, in: text) else { continue }
             for edit in BlockOps.settled(under: line, inset: width + item.own.length, in: text, fences: fences) {
                 gains[edit.range.location, default: ""] += edit.replacement
             }
@@ -644,8 +644,8 @@ private struct Draft {
             // A selection that began in the indentation gone is shorter by it.
             let moved = BlockModel.line(at: line.range.location, in: text).length - line.range.length
             select(NSRange(location: caret, length: max(0, end + moved - caret)))
-        } else if isOneLine, line.item == nil || line.item?.kind == .quote || line.item?.isQuoted == true {
-            step(BlockOps.steps(of: [BlockOps.reach(line.range, shut: shut)], by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)).edits)
+        } else if isOneLine, line.listItem == nil {
+            step(BlockOps.steps(of: [line.range], by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text), shut: shut).edits)
         }
         return true
     }
@@ -692,8 +692,8 @@ private struct Draft {
     /// with them too, so that the other key puts all back. False when nothing
     /// in it has a level.
     private mutating func shiftLines(back: Bool) -> Bool {
-        let reached = BlockOps.reach(text.lineRange(for: selection), shut: shut)
-        guard let (lines, edits) = BlockOps.shifts(of: reached, by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)) else { return false }
+        guard let (lines, edits) = BlockOps.shifts(of: text.lineRange(for: selection), by: back ? -1 : 1, unit: indentUnit, in: text,
+                                                   fences: BlockModel.fences(in: text), shut: shut) else { return false }
         move(lines, by: edits)
         isShifted = true
         return true

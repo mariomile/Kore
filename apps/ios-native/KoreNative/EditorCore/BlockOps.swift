@@ -202,19 +202,16 @@ enum BlockOps {
 
     /// The list items `lines` reach, each with all that is under it, wherever
     /// `lines` end. Code at the margin holds none, whatever it says.
-    static func items(in lines: NSRange, of text: NSString, fences: [NSRange], where isWanted: (_ line: NSRange) -> Bool = { _ in true }) -> [NSRange] {
+    static func items(in lines: NSRange, of text: NSString, fences: [NSRange]) -> [NSRange] {
         let walks = LazyWalks()
         return BlockModel.blocks(in: lines, of: text) { line in
-            guard isItem(line, in: text), isWanted(line), !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
-            let block = BlockModel.block(at: line, in: text, fences: fences, walks: walks)
-            // A line of a saved post is its post's: that one moves, or nothing.
-            let head = block.location == line.location ? line : text.lineRange(for: NSRange(location: block.location, length: 0))
-            return isWanted(head) ? block : nil
+            guard isItem(line, in: text), !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
+            return BlockModel.block(at: line, in: text, fences: fences, walks: walks)
         }
     }
 
     /// Whether `line` is a list item; `- - -` is a divider.
-    private static func isItem(_ line: NSRange, in text: NSString) -> Bool {
+    static func isItem(_ line: NSRange, in text: NSString) -> Bool {
         let words = text.substring(with: line)
         return BlockModel.isItem(words) && !EditorSyntax.isRule(words.trimmingCharacters(in: .whitespacesAndNewlines))
     }
@@ -222,17 +219,17 @@ enum BlockOps {
     /// What moves all that `lines` reach one step deeper (`step` > 0) or
     /// shallower together, in text order: `steps`, for lines selected as words.
     /// Lines all inside a code block move as code. Nil when nothing in them has
-    /// a level. `lines` are then those and what came out with them.
-    static func shifts(of lines: NSRange, by step: Int, unit: String, in text: NSString, fences: [NSRange]) -> (lines: NSRange, edits: [Edit])? {
+    /// a level. `lines` are then all that moved with them, too.
+    static func shifts(of lines: NSRange, by step: Int, unit: String, in text: NSString, fences: [NSRange], shut: [NSRange] = []) -> (lines: NSRange, edits: [Edit])? {
         if isCode(lines, in: text, fences: fences) { return (lines, codeShifts(of: lines, by: step, in: text)) }
-        let (_, edits, end) = steps(of: [lines], by: step, unit: unit, in: text, fences: fences)
-        if edits.isEmpty, items(in: lines, of: text, fences: fences).isEmpty { return nil }
-        return (NSRange(location: lines.location, length: max(NSMaxRange(lines), end) - lines.location), edits)
+        let steps = steps(of: [lines], by: step, unit: unit, in: text, fences: fences, shut: shut), reached = reach(lines, shut: shut)
+        if steps.edits.isEmpty, items(in: reached, of: text, fences: fences).isEmpty { return nil }
+        return (NSRange(location: reached.location, length: max(NSMaxRange(reached), steps.end) - reached.location), steps.edits)
     }
 
     /// `lines` with the sections of the titles among them that are folded shut
     /// (`shut`, each from its title on): what is out of sight goes with its title.
-    static func reach(_ lines: NSRange, shut: [NSRange]) -> NSRange {
+    private static func reach(_ lines: NSRange, shut: [NSRange]) -> NSRange {
         shut.reduce(lines) { NSLocationInRange($1.location, $0) ? NSUnionRange($0, $1) : $0 }
     }
 
@@ -257,41 +254,68 @@ enum BlockOps {
         }
     }
 
+    /// What one step does to a selection.
+    struct Steps {
+        /// The blocks that move, in text order, with those that came out along with one.
+        var blocks: [NSRange] = []
+        /// In text order too.
+        var edits: [Edit] = []
+        /// Where the last that came out ends: it stays selected.
+        var end = 0
+    }
+
     /// One step in or out for all that `ranges` reach (blocks picked whole, or
-    /// lines), in text order: the blocks that move, and the edits. An item moves
-    /// by the note's `unit` with what is under it; any other block goes under
-    /// the item above it, or comes out from under its own (`UnderItem`). `lead`
-    /// is how much of a line's indent an open page hides: no level of its own.
-    /// What comes out takes along the blocks after it in its item: they are in
-    /// `blocks` too, up to `end`. A bullet folded shut opens for what goes in.
-    static func steps(of ranges: [NSRange], by step: Int, unit: String, in text: NSString, fences: [NSRange],
-                      lead: (_ line: NSRange) -> Int = { _ in 0 }) -> (blocks: [NSRange], edits: [Edit], end: Int) {
-        var blocks: [NSRange] = [], edits: [Edit] = [], end = 0
-        var opened: Set<Int> = []
-        eachStep(of: ranges, by: step, in: text, fences: fences, lead: lead) { block, home, own in
-            if let home, opened.insert(home.location).inserted, let marker = shutMarker(on: home, in: text) { edits.append((marker, "-")) }
-            if step < 0, own != nil {
-                end = NSMaxRange(block)
-                blocks += BlockModel.blocks(in: block, of: text) { BlockGaps.isBlank(text, $0) ? nil : BlockModel.block(at: $0, in: text, fences: fences) }
-            } else {
-                blocks.append(block)
+    /// lines) and what the titles in them hide (`shut`). An item moves by the
+    /// note's `unit` with what is under it; any other block goes under the item
+    /// above it, or comes out from under its own (`UnderItem`). `lead` is how
+    /// much of a line's indent an open page hides: no level of its own. A
+    /// bullet folded shut opens for what goes in.
+    static func steps(of ranges: [NSRange], by step: Int, unit: String, in text: NSString, fences: [NSRange], shut: [NSRange] = [],
+                      lead: (_ line: NSRange) -> Int = { _ in 0 }) -> Steps {
+        let under = UnderItem(text, fences: fences)
+        var steps = Steps(), opened: Set<Int> = []
+        let open = { (home: NSRange) in
+            guard opened.insert(home.location).inserted, let marker = shutMarker(on: home, in: text) else { return }
+            // (What went in deeper can stand between the bullet and the block.)
+            let at = steps.edits.firstIndex { $0.range.location > marker.location } ?? steps.edits.endIndex
+            steps.edits.insert((marker, "-"), at: at)
+        }
+        under.eachStep(of: ranges.map { reach($0, shut: shut) }, by: step, lead: lead) { moved in
+            switch moved {
+            case .item(let block, let home):
+                if let home { open(home) }
+                steps.blocks.append(block)
+                steps.edits += shifts(ofEachLineIn: block, by: step, unit: unit, in: text, lead: lead)
+            case .into(let block, let home):
+                open(home)
+                steps.blocks.append(block)
+                steps.edits += under.into(block, under: home)
+            case .out(let rest, let holder):
+                steps.end = NSMaxRange(rest)
+                steps.blocks += BlockModel.blocks(in: rest, of: text) { BlockGaps.isBlank(text, $0) ? nil : BlockModel.block(at: $0, in: text, fences: fences) }
+                steps.edits += under.out(rest, of: holder)
             }
-            edits += own ?? shifts(ofEachLineIn: block, by: step, unit: unit, in: text, lead: lead)
             return true
         }
-        // (What went in deeper can stand between the bullet and the block.)
-        return (blocks, opened.isEmpty ? edits : edits.enumerated().sorted { ($0.element.range.location, $0.offset) < ($1.element.range.location, $1.offset) }.map(\.element), end)
+        return steps
     }
 
     /// Whether `steps` moves something. Asked on every change of the selection:
     /// it stops at the first block.
     static func canStep(_ ranges: [NSRange], by step: Int, in text: NSString, fences: [NSRange]) -> Bool {
         var isFound = false
-        eachStep(of: ranges, by: step, in: text, fences: fences) { _, _, _ in
+        UnderItem(text, fences: fences).eachStep(of: ranges, by: step, lead: { _ in 0 }) { _ in
             isFound = true
             return false
         }
         return isFound
+    }
+
+    /// Whether the block that starts with `line` moves on its own: an item goes
+    /// in only under one above it, any other block as in `steps`.
+    static func canStep(blockAt line: NSRange, by step: Int, in text: NSString, fences: [NSRange]) -> Bool {
+        guard isItem(line, in: text) else { return canStep([line], by: step, in: text, fences: fences) }
+        return step > 0 ? BlockModel.canIndent(line, in: text) : isSetIn(line, in: text)
     }
 
     /// The `+` of a bullet folded shut on `line`; nil on any other line.
@@ -300,51 +324,8 @@ enum BlockOps {
         return NSRange(location: item.own.location, length: 1)
     }
 
-    /// Walks the blocks one step moves, until `visit` says false: `home` is the
-    /// item a block goes under, `edits` those of a block that is no item, nil for an item.
-    private static func eachStep(of ranges: [NSRange], by step: Int, in text: NSString, fences: [NSRange],
-                                 lead: (_ line: NSRange) -> Int = { _ in 0 }, _ visit: (_ block: NSRange, _ home: NSRange?, _ edits: [Edit]?) -> Bool) {
-        let walks = LazyWalks()
-        // In a block that stays (up to `held`) only the items move on their own.
-        var under = UnderItem(text, fences: fences, walks: walks), end = 0, held = 0
-        for range in ranges {
-            var at = max(range.location, end)
-            while at < min(NSMaxRange(range), text.length) {
-                let line = text.lineRange(for: NSRange(location: at, length: 0))
-                at = NSMaxRange(line)
-                guard let (block, isWhole) = under.block(at: line) else { continue }
-                // Any line of a table, a quote or a card is its first one's.
-                let head = block.location < line.location ? text.lineRange(for: NSRange(location: block.location, length: 0)) : line
-                let isNested = isSetIn(head, after: lead(head), in: text)
-                let home = step > 0 ? under.home(of: head) : nil
-                var moved: (block: NSRange, edits: [Edit]?)?
-                if isItem(head, in: text) {
-                    if step > 0 { under.place(head, under: home) }
-                    if step > 0 || isNested { moved = (block, nil) }
-                } else if head.location < held {
-                    continue
-                } else if let home {
-                    moved = (block, under.into(block, under: home))
-                    under.place(block, under: home)
-                } else if step < 0, isNested, let holder = under.holder(of: head) {
-                    let rest = under.rest(from: head, under: holder)
-                    moved = (rest, under.out(rest, of: holder))
-                }
-                if let moved {
-                    at = max(at, NSMaxRange(moved.block))
-                    if !visit(moved.block, home, moved.edits) { return }
-                } else if isWhole {
-                    at = max(at, NSMaxRange(block))
-                } else {
-                    held = max(held, NSMaxRange(block))
-                }
-            }
-            end = max(end, at)
-        }
-    }
-
     /// Whether `line` starts with an indent, past its first `lead` characters.
-    private static func isSetIn(_ line: NSRange, after lead: Int = 0, in text: NSString) -> Bool {
+    static func isSetIn(_ line: NSRange, after lead: Int = 0, in text: NSString) -> Bool {
         let start = line.location + lead
         return start < NSMaxRange(line) && [32, 9].contains(text.character(at: start))
     }
@@ -523,7 +504,7 @@ enum BlockOps {
     /// it holds something, or is a title already.
     private static func titled(_ line: NSRange, in text: NSString) -> NSRange? {
         let read = NoteLine(line, in: text)
-        guard let item = read.item, item.kind != .quote, !item.isQuoted else { return nil }
+        guard let item = read.listItem else { return nil }
         let holds = { NSMaxRange(BlockModel.block(at: line, in: text)) > NSMaxRange(line) }
         return read.heading != nil || holds() ? item.marker : nil
     }

@@ -41,6 +41,8 @@ enum BlockModel {
 
     static func isItem(_ line: String) -> Bool { line.range(of: listPattern, options: .regularExpression) != nil }
     static func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Whether `line` starts as a title. Set in under no item it is plain text
+    /// all the same: `NoteLine` tells.
     static func isHeading(_ line: String) -> Bool { line.range(of: #"^[ \t]*#{1,6} "#, options: .regularExpression) != nil }
 
     /// The line holding `caret`; an empty range at the end on the empty
@@ -397,7 +399,8 @@ enum BlockModel {
     static func branch(at line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange {
         let head = NoteLine(line, in: text), fences = fences ?? self.fences(in: text)
         guard head.isTitle else { return block(at: line, in: text, fences: fences) }
-        let end = sectionEnd(of: head, before: titles(in: text, from: NSMaxRange(line), fences: fences), in: text, fences: fences)
+        let below = NoteHeadings.from(NSMaxRange(line), in: text, fences: fences).lazy.filter(\.isTitle)
+        let end = sectionEnd(of: head, before: below, in: text, fences: fences)
         return NSRange(location: line.location, length: end - line.location)
     }
 
@@ -411,21 +414,6 @@ enum BlockModel {
         let next = titles.lazy.prefix { $0.range.location < end }
             .first { $0.level ?? 7 <= head.level ?? 7 && width(ofLine: $0.range, in: text) == inset }
         return next?.range.location ?? end
-    }
-
-    /// The titles from `start` on, in no code and no item's own words.
-    private static func titles(in text: NSString, from start: Int, fences: [NSRange]) -> some Sequence<NoteLine> {
-        sequence(state: start) { cursor -> NoteLine? in
-            while cursor < text.length {
-                let line = text.lineRange(for: NSRange(location: cursor, length: 0))
-                cursor = NSMaxRange(line)
-                // A `#` line inside a code fence is code, not a heading.
-                if let fence = fences.first(where: { $0.location == line.location }) { cursor = max(cursor, NSMaxRange(fence)); continue }
-                guard isHeading(text.substring(with: line)), case let title = NoteLine(line, in: text), title.isTitle else { continue }
-                return title
-            }
-            return nil
-        }
     }
 
     /// The lines a zoom into the block at `location` shows: a heading's

@@ -50,6 +50,8 @@ struct NoteLine {
     /// no item, it is plain text.
     let heading: NSRange?
     let item: Item?
+    /// Its item when it is one of a list: no quote, nor in one.
+    var listItem: Item? { item.flatMap { $0.kind == .quote || $0.isQuoted ? nil : $0 } }
     private let text: NSString
 
     private static let pattern = try! NSRegularExpression(

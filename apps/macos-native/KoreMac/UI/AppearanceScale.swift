@@ -17,7 +17,7 @@ enum ChatTextSize: String, CaseIterable, Identifiable {
     case small, medium, large
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
-    var size: CGFloat { switch self { case .small: MacTokens.textXs; case .medium: MacTokens.textSm; case .large: MacTokens.textBase } }
+    var size: CGFloat { switch self { case .small: MacTokens.textSm; case .medium: MacTokens.textBase; case .large: MacTokens.textLg } }
     nonisolated static let key = "kore.mac.chatTextSize"
 }
 

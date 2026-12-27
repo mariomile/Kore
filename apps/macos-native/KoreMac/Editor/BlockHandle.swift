@@ -556,8 +556,7 @@ extension EditorSession {
         let zoomed = styler.zoomedItem(in: text)
         let unit = zoomed?.hang.hasSuffix("\t") == true ? "\t" : BlockModel.indentUnit(text)
         // A step starts after what an open page hides, and never moves its title.
-        let shut = styler.shut(in: text), blocks = blocks.map { BlockOps.reach($0, shut: shut) }
-        let moving = BlockOps.steps(of: blocks, by: step, unit: unit, in: text, fences: styler.fences) { zoomed?.lead(of: $0, in: text) ?? 0 }
+        let moving = BlockOps.steps(of: blocks, by: step, unit: unit, in: text, fences: styler.fences, shut: styler.shut(in: text)) { zoomed?.lead(of: $0, in: text) ?? 0 }
         let moves = moving.edits.filter { edit in zoomed.map { !NSLocationInRange(edit.range.location, $0.root) } ?? true }
         guard let whole = BlockOps.merged(moves, in: text), replace(whole.range, with: whole.replacement) else { return nil }
         let starts = BlockOps.moved(moving.blocks.map(\.location), by: moves)

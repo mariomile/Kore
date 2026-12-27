@@ -369,7 +369,7 @@ extension NoteEditor.Coordinator {
         guard line.length > 0 else { bar.update(.init(outdent: false, indent: false, moveUp: false, moveDown: false)); return }
         let lineText = text.substring(with: line)
         let lead = lineText.prefix { $0 == " " || $0 == "\t" }
-        bar.update(.init(outdent: !lead.isEmpty, indent: BlockModel.canIndent(line, in: text) || NoteLine(line, in: text).item == nil && BlockOps.canStep([line], by: 1, in: text, fences: fences),
+        bar.update(.init(outdent: !lead.isEmpty, indent: BlockOps.canStep(blockAt: line, by: 1, in: text, fences: fences),
                          moveUp: BlockModel.sibling(of: line, up: true, in: text, fences: styler.fences(in: text)) != nil,
                          moveDown: BlockModel.sibling(of: line, up: false, in: text, fences: styler.fences(in: text)) != nil))
     }

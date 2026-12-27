@@ -565,8 +565,8 @@ struct NoteTitleField: View {
     var body: some View {
         TextField("Untitled", text: $draft, axis: .vertical)
             .textFieldStyle(.plain)
-            .font(MacTokens.font(MacTokens.textSubject, .semibold))
-            .kerning(-0.02 * MacTokens.textSubject)
+            .font(MacTokens.title)
+            .kerning(-0.02 * MacTokens.titleSize)
             .foregroundStyle(MacTokens.text)
             .lineLimit(1...4)
             .focused($focused)

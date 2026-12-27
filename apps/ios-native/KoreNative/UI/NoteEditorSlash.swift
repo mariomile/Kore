@@ -130,7 +130,7 @@ extension NoteEditor.Coordinator {
     /// whatever block marker it had, keeping its indent and its text. A page
     /// keeps its kind here, as on the Mac: Turn into changes it.
     func setBlockPrefix(_ prefix: String, in view: UITextView) {
-        let line = currentLine(in: view), text = view.textStorage.string as NSString
+        let text = view.textStorage.string as NSString, line = caretLine(text, view.selectedRange.location)
         if PageBlocks.isTitle(line, in: text) { return }
         if let edit = PageBlocks.unpaged(line, into: prefix, in: text) {
             view.edit(edit.range, edit.replacement)
@@ -143,7 +143,7 @@ extension NoteEditor.Coordinator {
     /// Gives the item on the caret's line the mark `item`, its title kept. A
     /// page always has one.
     func setItemMark(_ item: String, in view: UITextView) {
-        let line = currentLine(in: view), text = view.textStorage.string as NSString
+        let text = view.textStorage.string as NSString, line = caretLine(text, view.selectedRange.location)
         if item.isEmpty, PageBlocks.isTitle(line, in: text) { return }
         writeMarker(BlockOps.remarked(line, item: item, in: text), in: view)
     }
@@ -154,8 +154,6 @@ extension NoteEditor.Coordinator {
         view.edit(edit.range, edit.text)
         view.selectedRange = NSRange(location: max(edit.caret, caret + (edit.text as NSString).length - edit.range.length), length: 0)
     }
-
-    private func currentLine(in view: UITextView) -> NSRange { caretLine(view.textStorage.string as NSString, view.selectedRange.location) }
 
     /// The line holding `caret`; an empty range at the end on the empty
     /// last line after a final newline (lineRange would give the line above).

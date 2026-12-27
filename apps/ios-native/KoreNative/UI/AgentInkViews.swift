@@ -259,11 +259,10 @@ struct InkChanges: View {
 
     private static func detail(_ run: AgentRun, _ path: String) -> String {
         switch run.kind(of: path) {
-        case .added: return "Added"
-        case .deleted: return "Deleted"
+        case .added: "Added"
+        case .deleted: "Deleted"
         case .edited:
-            let added = run.addedLines(path).count
-            return added == 0 ? "Edited" : "Edited · \(added) new line\(added == 1 ? "" : "s")"
+            run.addedLines(path).count == 0 ? "Edited" : "Edited · \(run.addedLines(path).count) new line\(run.addedLines(path).count == 1 ? "" : "s")"
         }
     }
 }

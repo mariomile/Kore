@@ -806,7 +806,8 @@ struct PaneLauncher: View {
     @State private var query = ""
     @State private var results: [NoteSummary] = []
     @State private var highlight = LitRow()
-    @FocusState private var focused: Bool
+    /// The split is drawn: its two panes in place, this one still empty.
+    @State private var opened = false
 
     /// Also the kinds the tab strip's + offers (NewTabPicker).
     static let picks: [(label: String, icon: String, route: MacRoute)] = [
@@ -818,6 +819,16 @@ struct PaneLauncher: View {
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
+        // The turn that opens a split also wraps the page beside it anew: the
+        // pane shows first, what it offers the turn after.
+        if opened {
+            launcher
+        } else {
+            Color.clear.onAppear { ActionSignpost.nextTurn { opened = true } }
+        }
+    }
+
+    private var launcher: some View {
         // The picks sit high in a tall pane; in a short one the gap above gives way first.
         GeometryReader { proxy in
         PageScroll {
@@ -834,21 +845,17 @@ struct PaneLauncher: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         }
-        .onAppear { focused = true }
         .task(id: trimmed) { await refresh() }
     }
 
     private var field: some View {
         HStack(spacing: MacTokens.space2) {
             KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
-            TextField("Open a note, a page or a chat…", text: $query)
-                .textFieldStyle(.plain)
-                .font(MacTokens.row)
-                .focused($focused)
-                .onSubmit { if let note = results.indices.contains(highlight.index) ? results[highlight.index] : results.first { open(note) } }
-                .onKeyPress(.downArrow) { step(1) }
-                .onKeyPress(.upArrow) { step(-1) }
-                .accessibilityLabel("Open in this pane")
+            // It comes in a turn after its pane, where `@FocusState` is dropped.
+            KeyField(text: $query, placeholder: "Open a note, a page or a chat…", size: MacTokens.textXs, weight: .regular,
+                     accessibilityLabel: "Open in this pane",
+                     submit: { if let note = results.indices.contains(highlight.index) ? results[highlight.index] : results.first { open(note) } },
+                     keys: { step($0 == .down ? 1 : -1) })
         }
         .padding(.horizontal, MacTokens.space3)
         .frame(height: 40)
@@ -877,10 +884,9 @@ struct PaneLauncher: View {
         }
     }
 
-    private func step(_ by: Int) -> KeyPress.Result {
-        guard !results.isEmpty else { return .ignored }
+    private func step(_ by: Int) {
+        guard !results.isEmpty else { return }
         highlight.light(max(0, min(results.count - 1, highlight.index + by)))
-        return .handled
     }
 
     private func refresh() async {

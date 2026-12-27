@@ -67,6 +67,12 @@ struct Bench {
         print("[kore-bench] \(metric) \(String(format: "%.1f", ms))")
     }
 
+    private mutating func record(_ action: String, _ motion: Motion) {
+        record("action." + action, motion.ms)
+        record("turn." + action, motion.turn)
+        record("lost." + action, motion.lost)
+    }
+
     // MARK: Scenarios (perf-gate.mjs, in its order)
 
     private var collectionKey: String? {
@@ -79,15 +85,14 @@ struct Bench {
         // `-KoreBenchFocus store`: only the saves, the searches and a sync.
         // `-KoreBenchFocus hub`: only the note 150 others link to (with
         // `-KoreBenchProfile YES`, where its time goes too).
-        // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
         switch UserDefaults.standard.string(forKey: "KoreBenchFocus") {
         case "store": return await storeWork(profiled: true)
-        case "ink": return await ink()
         case "hub": return await hub(profiled: UserDefaults.standard.bool(forKey: "KoreBenchProfile"))
         default: break
         }
         if UserDefaults.standard.bool(forKey: "KoreBenchFocus") {
             await actions()
+            await folds()
             await media()
             await hub()
             return
@@ -95,6 +100,7 @@ struct Bench {
         // `-KoreBenchProfile YES`: only where the slow actions spend their time.
         if UserDefaults.standard.bool(forKey: "KoreBenchProfile") {
             await profileActions()
+            await folds()
             return
         }
         let files = Self.markdown(in: store.vault.root)
@@ -148,6 +154,7 @@ struct Bench {
         }
         await settingsScroll()
         await actions()
+        await folds()
         await media()
         await hub()
         await storeWork()
@@ -368,31 +375,6 @@ struct Bench {
         }
     }
 
-    /// Agent ink after an agent wrote 130 times in a note of 420 KB, 110 MB of
-    /// texts: read again as at launch, one write more, and what a backup brings.
-    private mutating func ink() async {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "kore-bench-ink-\(UUID().uuidString)")
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        var note = (0..<6000).map { "- Line \($0) of a list an agent keeps adding to, about 70 bytes long" }.joined(separator: "\n")
-        func write(_ index: Int) -> AgentWrite {
-            let before = note
-            note += "\n- Added \(index)"
-            return AgentWrite(path: "Long.md", agent: "claude-code", why: nil, atMs: nowMs - Int64(200 - index) * 60_000, seq: index, before: before, after: note)
-        }
-        let week = (0..<130).map(write), more = (130..<135).map(write)
-        let ink = AgentInk.shared
-        ink.open(folder)
-        ink.record(week)
-        for _ in 0..<3 {
-            ink.open(folder.appending(path: "other"))
-            await settle()
-            record("inkOpenBlock", await longestBlock(for: 10) { ink.open(folder) })
-        }
-        for write in more { record("inkWriteBlock", await longestBlock(for: 4) { ink.record([write]) }) }
-        record("inkHistoryBlock", await longestBlock(for: 20) { ink.setHistory(week, ownerMs: 0) })
-        ink.open(store.vault.root)
-    }
-
     /// ⌘K opened on a word: its own `search_results`, to the frame that has them.
     private mutating func quickSearch(_ metric: String) async {
         func last() -> Double? { Perf.shared.samples.last { $0.name == "search_results" }?.ms }
@@ -519,14 +501,18 @@ struct Bench {
                 guard !name.isEmpty else { step(); await settle(); continue }
                 let missed = FrameMeter.shared.dropped
                 let panel = name.hasPrefix("sidebar")
-                let (ms, turn, settled) = await measured(step, panel: panel)
-                if let settled { record("settled." + name, settled) }
+                let motion = await measured(step, panel: panel)
+                if let settled = motion.settled { record("settled." + name, settled) }
                 if name == "collection", Perf.shared.elapsed("collectionMetadata") == nil,
                    let read = Perf.shared.samples.last(where: { $0.name == "collectionMetadata" }) {
                     record("collectionMetadata", read.ms)
                 }
-                record("action." + name, ms)
-                record("turn." + name, turn)
+                // Until the page itself is on screen, whichever turn it came in.
+                if name.hasPrefix("page") || name == "collection",
+                   let shown = Perf.shared.samples.last(where: { $0.name.hasPrefix("action.open.") }) {
+                    record("shown." + name, shown.ms)
+                }
+                record(name, motion)
                 // Frames the display link saw missed (a VM's display, so a guide only).
                 record("drop." + name, Double(FrameMeter.shared.dropped - missed))
             }
@@ -572,16 +558,32 @@ struct Bench {
         return best
     }
 
+    /// What one action cost: `ms` to its drawn frame, its longest `turn` of
+    /// the main thread, and the frames of a 120 Hz screen `lost` to every turn
+    /// longer than one, its whole motion long. The last needs no display, so
+    /// a runner without one counts it too.
+    private struct Motion {
+        let ms, turn, lost: Double
+        let settled: Double?
+    }
+
     /// `action` to its drawn frame, then the longest run-loop turn of the
     /// main thread over the next 700 ms (a spring settles in 400).
-    private func measured(_ action: () -> Void, panel: Bool) async -> (Double, Double, Double?) {
-        final class Turns { var start = 0.0; var worst = 0.0 }
+    private func measured(_ action: () -> Void, panel: Bool = false) async -> Motion {
+        final class Turns {
+            var start = 0.0, worst = 0.0, lost = 0
+            func end() {
+                let took = CACurrentMediaTime() - start
+                worst = max(worst, took)
+                lost += Int(took * 120)
+            }
+        }
         let turns = Turns()
         // Last of the before-waiting observers, so Core Animation's commit
         // (layout and drawing of the turn) counts in the turn.
         let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in turns.start = CACurrentMediaTime() }
         let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
-            if turns.start > 0 { turns.worst = max(turns.worst, CACurrentMediaTime() - turns.start) }
+            if turns.start > 0 { turns.end() }
         }
         let t0 = CACurrentMediaTime()
         turns.start = t0
@@ -604,7 +606,7 @@ struct Bench {
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), wake, .commonModes)
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), sleep, .commonModes)
         try? await Task.sleep(for: .milliseconds(300))
-        return (ms, turns.worst * 1000, settled)
+        return Motion(ms: ms, turn: turns.worst * 1000, lost: Double(turns.lost), settled: settled)
     }
 
     private mutating func scrollPasses(_ scroll: NSScrollView, metric: String, step: CGFloat, turn: Bool) async {
@@ -623,6 +625,44 @@ struct Bench {
             }
             record(metric, Self.percentile(frames, 0.95))
             try? await Task.sleep(for: .milliseconds(1500))
+        }
+    }
+
+    /// The sections of a project's page, folded and opened: its properties,
+    /// then its backlinks, days that name it eight times each (ci/seed-media.py).
+    private mutating func folds() async {
+        let page = "Media/Project.md"
+        guard FileManager.default.fileExists(atPath: store.vault.url(for: page).path) else { return }
+        let session = session, prefs = PropertyPanelPrefs.shared
+        if prefs.isFolded(page) { prefs.toggleFold(page) }
+        session.backlinksOpen = false
+        session.go(.note(page))
+        await settle()
+        let steps: [(String, () -> Void)] = [
+            ("propertiesClose", { PageFold.perform { prefs.toggleFold(page) } }),
+            ("propertiesOpen", { PageFold.perform { prefs.toggleFold(page) } }),
+            ("backlinksOpen", { PageFold.perform(.foot) { session.backlinksOpen = true } }),
+            ("backlinksClose", { PageFold.perform(.foot) { session.backlinksOpen = false } }),
+        ]
+        for _ in 0..<5 {
+            for (name, step) in steps {
+                let motion = await measured(step)
+                record(name, motion)
+            }
+        }
+        await profileFolds(steps)
+    }
+
+    /// Where those folds spend the main thread, under `sample`.
+    private func profileFolds(_ folds: [(String, () -> Void)]) async {
+        guard UserDefaults.standard.bool(forKey: "KoreBenchProfile") else { return }
+        for pair in stride(from: 0, to: folds.count, by: 2) {
+            let sampler = Self.startSample(seconds: 5)
+            try? await Task.sleep(for: .milliseconds(800))
+            for _ in 0..<4 {
+                for (_, step) in folds[pair..<(pair + 2)] { step(); try? await Task.sleep(for: .milliseconds(500)) }
+            }
+            Self.printMain(await Self.finish(sampler), label: "fold " + folds[pair].0, minimum: 4)
         }
     }
 
@@ -780,8 +820,7 @@ struct Bench {
 
     /// The longest run-loop turn of the main thread in the next `seconds`:
     /// work between waking and sleeping again, the twin of a long task.
-    /// `action` runs in them, in a turn of its own.
-    private func longestBlock(for seconds: Double, during action: (@MainActor () -> Void)? = nil) async -> Double {
+    private func longestBlock(for seconds: Double) async -> Double {
         final class Turns { var start = 0.0; var worst = 0.0 }
         let turns = Turns()
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { _, activity in
@@ -789,7 +828,6 @@ struct Bench {
             if activity == .afterWaiting { turns.start = now } else if turns.start > 0 { turns.worst = max(turns.worst, now - turns.start) }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-        if let action { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { MainActor.assumeIsolated(action) } }
         try? await Task.sleep(for: .seconds(seconds))
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
         return turns.worst * 1000

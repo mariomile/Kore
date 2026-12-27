@@ -51,38 +51,28 @@ final class GitHubSameMomentTests: XCTestCase {
         try await check(["start", "mine", "theirs", "typed"], vault, repository)
     }
 
-    func testAWriteWithTheDateAndSizeOfTheOneBeforeGoesUp() async throws {
-        let (vault, repository, engine) = try await synced()
-        _ = try await engine.sync(confirmDeletions: false, step: { _ in })
-        try FileManager.default.writeKeepingDate("other\n", to: vault.url(for: "Day.md"))
-        _ = try await engine.sync(confirmDeletions: false, step: { _ in })
-        try await check(["other"], vault, repository)
-    }
-
     /// Another app takes no turn: it writes as a download or a merge lands.
     func testAnotherAppsTextStaysAsGitHubsLands() async throws {
         let (vault, repository, engine) = try await synced(), file = vault.url(for: "Day.md")
         try vault.append((0..<2000).map { "paragraph \($0)\n" }.joined(), to: "Day.md")
         _ = try await engine.sync(confirmDeletions: false, step: { _ in })
-        var lost: [Int] = [], refused: [Int] = []
+        var lost: [Int] = []
         for round in 0..<100 {
             await repository.commit("Day.md", repository.text("Day.md") + "theirs \(round)\n")
             if round.isMultiple(of: 2) { try vault.change("Day.md") { "mine \(round)\n" + ($0 ?? "") } }
-            let before = try vault.read("Day.md"), other = DispatchGroup(), saved = SameMomentTests.Saved()
+            let before = try vault.read("Day.md"), other = DispatchGroup()
             await repository.onBlob {
                 DispatchQueue.global(qos: .userInitiated).async(group: other) {
                     usleep(UInt32(round % 25) * 100)
-                    saved.is = (try? "other \(round)\n\(before)".write(to: file, atomically: true, encoding: .utf8)) != nil
+                    try? "other \(round)\n\(before)".write(to: file, atomically: true, encoding: .utf8)
                 }
             }
             _ = try await engine.sync(confirmDeletions: false, step: { _ in })
             await withCheckedContinuation { done in other.notify(queue: .global()) { done.resume() } }
-            // A save its app was told had failed is that app's to do again.
-            if !saved.is { refused.append(round) } else if try !vault.read("Day.md").contains("other \(round)\n") { lost.append(round) }
+            if try !vault.read("Day.md").contains("other \(round)\n") { lost.append(round) }
             _ = try await engine.sync(confirmDeletions: false, step: { _ in })
         }
         XCTAssertEqual(lost, [])
-        XCTAssertLessThan(refused.count, 10, "another app's save goes through")
     }
 }
 

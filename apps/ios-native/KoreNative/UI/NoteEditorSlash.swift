@@ -153,6 +153,12 @@ extension NoteEditor.Coordinator {
         return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0))
     }
 
+    /// The number an item on the caret's line takes.
+    func nextNumber(in view: UITextView) -> Int {
+        let text = view.textStorage.string as NSString
+        return BlockGaps.nextNumber(on: caretLine(text, view.selectedRange.location), in: text)
+    }
+
     /// `/page`: a new note linked from here, named by the words before
     /// the slash on this line (else "Untitled"), made where Tauri makes
     /// linked notes. The words become the link.

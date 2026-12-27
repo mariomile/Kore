@@ -68,6 +68,8 @@ struct OpenInk {
     let block: AgentBlock
     let keep: () -> Void
     let undo: () -> Void
+    /// Told the bar's top on screen each time it moves.
+    let barTopMoved: (CGFloat) -> Void
 }
 
 /// What the page's header and footer show, kept current by the editor as the

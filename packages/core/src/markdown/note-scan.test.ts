@@ -45,6 +45,10 @@ const NOTES = {
   'a fence that shows a fence': '# A\n\n```\n```js\n# no\n```\n\n## B #yes\n',
   'a fence that ends with its list': '# A\n\n- ```js\n  code\n  ``` done\n\n## B\n\ntext #tag\n',
   'a fence in a nested list, left open': '# A\n\n- one\n  - ```\n    # no\n\n  two #yes\n\n## B\n',
+  'a fence as deep as a wide item':
+    '# A\n\n1.  One\n   ```sh\nnpm i\n   ```\n\n## B\n\n-\tTwo\n\t```\n\t# no\n\t```\n\n## C #yes\n',
+  'a fence its item ends before':
+    '# A\n\n- one\n    ```\ncode\n    ```\ntext\n\n## B\n\ntext #tag\n',
   'a raw block in capitals': '# A\n\n<PRE>x</PRE>\n\n## B\n',
   footnotes:
     '# A\n\nOne[^1].\n\n[^1]: Zanzibar report\n[^2]: [[notes/n0]], page 4\n[^3]: #urgent then\n',

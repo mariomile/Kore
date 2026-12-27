@@ -311,6 +311,16 @@ describe('apply_note_operations', () => {
       expect(await apply(batch)).toMatchObject([{ outcome: 'applied' }, { replayed: true }])
     })
 
+    it('forgets those of operations its key no longer has', async () => {
+      await apply([{ ...MOVE_AND_ADD[0], id: 'move' }])
+      const note = 'archive/n0.md'
+      const expected_revision = (await store.get(note))?.version
+      const set = { status: 'done' }
+      expect(await apply([{ op: 'set_properties', note, set, expected_revision }])).toMatchObject([
+        { outcome: 'applied' },
+      ])
+    })
+
     it('still does when it is sent again', async () => {
       answersLeft = 0
       expect((await apply(MOVE_AND_ADD))[1]).toMatchObject({ outcome: 'skipped' })

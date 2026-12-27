@@ -241,10 +241,15 @@ export function batchTool(tools: readonly WriteTool[]): Tool {
           idempotency_key: batchKey(key, operation.id),
         },
       }))
-      // Sent again, it already wrote some: an operation before one of those has its writes to know of.
+      // Sent again, some are in already: an operation before one of those has its writes to know of.
+      const written = await store.receipts(receiptOwner(caller)).ofBatch(key)
+      const receipts = new Map(written.map(({ id, receipt }) => [id, receipt]))
       const ownWrites = new OwnWrites()
-      for (const { receipt } of await store.receipts(receiptOwner(caller)).ofBatch(key)) {
-        ownWrites.add(receipt)
+      for (const { id } of operations) {
+        const receipt = receipts.get(id)
+        if (receipt !== undefined) {
+          ownWrites.add(receipt)
+        }
       }
       return { results: await runInOrder(store, operations, caller, ownWrites) }
     },

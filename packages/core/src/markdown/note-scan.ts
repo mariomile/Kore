@@ -1,4 +1,11 @@
-import { ATX_HEADING_RE, hiddenBlockIdTail, indentOf, LIST_MARK, scanLines } from './block-ids'
+import {
+  ATX_HEADING_RE,
+  hiddenBlockIdTail,
+  indentOf,
+  itemColumn,
+  LIST_MARK,
+  scanLines,
+} from './block-ids'
 import { embedSnapshotText } from './embed-snapshot'
 import {
   authoredTitleOfSource,
@@ -91,7 +98,7 @@ function linesOf(body: string): BodyLine[] {
     const isCode: boolean = fenced || (isIndented && mayIndent && listText === null)
     lines.push({ line, from, isCode, isFence, isNested })
     if (!isBlank && !isIndented && !isNested) {
-      listText = LIST_MARK.exec(line)?.[0].length ?? null
+      listText = itemColumn(line)
     }
     if (raw?.closes(afterOpening) === true) {
       raw = null

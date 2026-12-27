@@ -136,8 +136,23 @@ export interface ScannedLine {
   readonly isFence: boolean
 }
 
-/** What opens a list item: the text under it starts where this ends. */
+/** What opens a list item. */
 export const LIST_MARK = /^(?!(?:[ \t]*\*){3,}[ \t]*$)[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
+
+/** The column where the text of the list item `line` opens starts; null when it opens none. */
+export function itemColumn(line: string): number | null {
+  const mark = LIST_MARK.exec(line)?.[0].trimEnd()
+  if (mark === undefined) {
+    return null
+  }
+  const markEnd = indentOf(mark) + mark.trimStart().length
+  let column = markEnd
+  for (const space of /^[ \t]*/.exec(line.slice(mark.length))?.[0] ?? '') {
+    column += space === '\t' ? 4 - (column % 4) : 1
+  }
+  // Past four spaces the item opens with indented code, one space in; an empty one is as wide.
+  return line.length === mark.length || column > markEnd + 4 ? markEnd + 1 : column
+}
 
 /** Each line of a note, told apart by whether it is inside fenced code. */
 export function* scanLines(lines: readonly string[]): Generator<ScannedLine> {
@@ -151,17 +166,20 @@ export function* scanLines(lines: readonly string[]): Generator<ScannedLine> {
       // Code in a list item ends with the item, closed or not.
       fence = null
     }
+    // Marks four spaces in are indented code, or text.
+    const mayBeFence = indent < (items.at(-1) ?? 0) + 4
     if (fence === null) {
-      const mark = LIST_MARK.exec(line)?.[0]
-      if (mark !== undefined) {
-        items.push(mark.length)
+      const column = itemColumn(line)
+      if (column !== null) {
+        items.push(column)
       }
-      fence = FENCE_RE.exec(line)?.[1] ?? null
+      fence = mayBeFence ? (FENCE_RE.exec(line)?.[1] ?? null) : null
       yield { line, fenced: fence !== null, isFence: fence !== null }
     } else {
       // The line that closes it has no word after its marks: ```` ```js ```` inside code is code.
       const marks = line.trim()
-      const isFence: boolean = marks.startsWith(fence) && !marks.replaceAll(fence.charAt(0), '')
+      const isFence: boolean =
+        mayBeFence && marks.startsWith(fence) && !marks.replaceAll(fence.charAt(0), '')
       fence = isFence ? null : fence
       yield { line, fenced: true, isFence }
     }

@@ -1,6 +1,6 @@
 import { isMap, isScalar, isSeq, parseDocument, type Document } from 'yaml'
 import { appendBodyTag, bodyHasTag, removeBodyTag } from './body-tag'
-import { frontmatterTagNames } from './extract'
+import { frontmatterTagNames, membershipLineTags } from './extract'
 import { parseFrontmatter, splitFrontmatter, upsertFrontmatter } from './frontmatter'
 import { foldTag } from './keys'
 
@@ -14,6 +14,17 @@ import { foldTag } from './keys'
  * Same null-or-write contract as `body-tag.ts`: `null` means the note is
  * already where the caller wants it. Pure; the caller owns the file.
  */
+
+/**
+ * The tags the note is a member of, as `parseNote` tells them from mentions
+ * in the text (its `memberTags`), without parsing the whole note.
+ */
+export function memberTagsOf(source: string): string[] {
+  const { raw, body } = splitFrontmatter(source)
+  const declared = frontmatterTagNames(parseFrontmatter(raw).data)
+  const known = new Set(declared.map(foldTag))
+  return [...declared, ...membershipLineTags(body).filter((key) => !known.has(key))]
+}
 
 /** Whether the note carries `tag` in its body or in frontmatter `tags:`. */
 export function noteHasTag(source: string, tag: string): boolean {

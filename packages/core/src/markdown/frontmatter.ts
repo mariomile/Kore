@@ -1,5 +1,6 @@
-import { Document, isMap, isNode, parse as parseYaml, parseDocument } from 'yaml'
+import { Document, isNode, parse as parseYaml, parseDocument } from 'yaml'
 import { frontmatterSchema, type Frontmatter } from './model'
+import { withChanges, yamlLines } from './yaml-lines'
 
 /**
  * YAML frontmatter handling (Plan 03). Markdown is the source of truth and files
@@ -113,24 +114,25 @@ export class InvalidFrontmatterError extends Error {
   }
 }
 
+/** A byte-order mark in front of a fence: the block after it is read by no Kore app. */
+const MARKED_FENCE = /^\u{FEFF}---[ \t]*\r?\n/u
+
 /**
- * Apply `patch` to a note's frontmatter, returning the new source. Minimal-diff:
- * the body is preserved byte-for-byte and only the frontmatter region is
- * rewritten via the YAML `Document` API, which keeps key order, comments, and
- * unknown keys. A `undefined` value deletes the key. Creates a block if none
- * exists (and the patch sets something), and removes the block entirely when
- * deleting its last key — a note whose only metadata was a toggled flag returns
- * to having no frontmatter at all, not an empty `---` husk.
+ * Apply `patch` to a note's frontmatter, returning the new source. Only the
+ * lines of the keys that change are written: the body and every other key keep
+ * their bytes, so a phone number `0551234` never comes back as `551234`. A
+ * `undefined` value deletes the key. Creates a block if none exists (and the
+ * patch sets something), and removes the block entirely when deleting its last
+ * key: a note whose only metadata was a toggled flag returns to having no
+ * frontmatter at all, not an empty `---` husk.
  */
 export function upsertFrontmatter(source: string, patch: Record<string, unknown>): string {
-  // An empty patch is a no-op — never re-serialize (which could disturb comments,
-  // spacing, or key order in an existing block).
+  // Nothing to change is no reason to judge the block that is there.
   if (Object.keys(patch).length === 0) {
     return source
   }
-
   const { raw, body } = splitFrontmatter(source)
-
+  const lineEnd = /\r?\n/.exec(source)?.[0] ?? '\n'
   if (raw === null) {
     // Deletions of keys that were never there can't create a block.
     const defined = Object.fromEntries(
@@ -139,49 +141,42 @@ export function upsertFrontmatter(source: string, patch: Record<string, unknown>
     if (Object.keys(defined).length === 0) {
       return source
     }
-    const doc = new Document(defined)
-    return `---\n${ensureTrailingNewline(String(doc))}---\n${source}`
+    if (MARKED_FENCE.test(source)) {
+      // A second block on top would turn the one below into text.
+      throw new InvalidFrontmatterError('a byte-order mark comes before it')
+    }
+    return `---${lineEnd}${yamlLines(new Document(defined), lineEnd)}---${lineEnd}${source}`
   }
 
   const doc = parseDocument(raw)
   // Reading tolerates malformed YAML (it degrades to a warning), but *writing*
-  // must not: re-serializing a partial parse would drop the bytes the parser
-  // couldn't model. Refuse rather than silently corrupt the note's frontmatter.
+  // must not: what the parser couldn't model has no lines to leave alone.
+  // Refuse rather than silently corrupt the note's frontmatter.
   if (doc.errors.length > 0) {
     throw new InvalidFrontmatterError(doc.errors[0]!.message)
   }
-  // A key whose stored value already equals the patch is left as written, so
-  // a save that changes nothing keeps every byte (flow maps, quoting, spacing
-  // another app chose), and a patch that changes nothing returns the source.
-  let changed = false
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === undefined) {
-      if (doc.has(key)) {
-        doc.delete(key)
-        changed = true
-      }
-    } else if (!doc.has(key) || !sameYamlValue(toPlain(doc.get(key, true)), value)) {
-      doc.set(key, value)
-      changed = true
-    }
-  }
-  if (!changed) {
+  // A key whose stored value already equals the patch is left as written.
+  const changed = Object.entries(patch).filter(([key, value]) =>
+    value === undefined
+      ? doc.has(key)
+      : !doc.has(key) || !sameYamlValue(toPlain(doc.get(key, true)), value),
+  )
+  if (changed.length === 0) {
     return source
   }
-  if (isEmptyDocument(doc)) {
+  const opening = OPEN_FENCE.exec(source)?.[0] ?? ''
+  const closing = source.slice(opening.length + raw.length).replace(/^\r?\n/, '')
+  const block = withChanges(doc, raw, changed, lineEnd)
+  if (block.trim() === '') {
     return body
   }
-  return `---\n${ensureTrailingNewline(String(doc))}---\n${body}`
-}
-
-/**
- * True when the patched document holds nothing worth a block: no keys and no
- * document-level comments (a commented block is kept — dropping it would lose
- * bytes the user wrote).
- */
-function isEmptyDocument(doc: Document): boolean {
-  const noKeys = doc.contents === null || (isMap(doc.contents) && doc.contents.items.length === 0)
-  return noKeys && doc.commentBefore == null && doc.comment == null
+  try {
+    parseYaml(block)
+  } catch (error) {
+    // An alias, say, whose anchor went with a key.
+    throw new InvalidFrontmatterError(errorMessage(error))
+  }
+  return `${opening}${block}${closing}`
 }
 
 /** A parsed YAML node (or scalar) as plain JS, for comparing with a patch value. */
@@ -221,9 +216,4 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return (
     value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
   )
-}
-
-/** Guard against a YAML serializer that omits the trailing newline before `---`. */
-function ensureTrailingNewline(text: string): string {
-  return text.endsWith('\n') ? text : `${text}\n`
 }

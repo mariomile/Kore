@@ -6,12 +6,17 @@ import { writeAnswer } from './write-call'
 /** What every write tool takes; see `receipts.ts`. */
 const idempotencyKeySchema = {
   type: 'string',
-  description:
-    'A key you make up for this one change, such as a UUID. After an error or a lost answer, repeat the same call with the same key: it is written once, and you get the first answer',
+  description: 'Your own key for this change: the same call with the same key is written once',
 }
 
-/** A write tool as it is offered: repeatable under a key of the client's. */
-export function repeatable(tool: Tool): Tool {
+/** What every write tool takes to show what it would do; see `dry-run.ts`. */
+const dryRunSchema = {
+  type: 'boolean',
+  description: 'true: answer with what this would write, writing nothing',
+}
+
+/** A write tool as it is offered: repeatable under a key of the client's, and open to a dry run. */
+export function asWriteTool(tool: Tool): Tool {
   if (tool.annotations.readOnlyHint) {
     return tool
   }
@@ -20,7 +25,7 @@ export function repeatable(tool: Tool): Tool {
     inputSchema: {
       ...tool.inputSchema,
       properties: Object.assign(
-        { idempotency_key: idempotencyKeySchema },
+        { idempotency_key: idempotencyKeySchema, dry_run: dryRunSchema },
         tool.inputSchema.properties,
       ),
     },

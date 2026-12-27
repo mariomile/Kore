@@ -1,20 +1,16 @@
-import { collisionStem, noteFileStemForTitle, notePath } from '@kore/core/graph/paths'
 import type { Caller } from './caller'
 import { noteWriteEntry, type NoteWrite } from './cyber-brain-runs'
 import { isNotePath } from './note'
 import { guardSource } from './note-guard'
 import { sameTitle } from './note-links'
 import { commitCall } from './operations'
-import type { NoteStore, StoredNote } from './store'
+import type { NoteStore, StoredNote, WritePrecondition } from './store'
 import { ToolError } from './tool-error'
 
 /** How an agent's tool call finds a note and writes to it, shared by every tool. */
 
 /** How many times a structural write rereads and reapplies after losing a race. */
 const WRITE_ATTEMPTS = 3
-
-/** Collision-suffix attempts before `create_note` gives up on a title. */
-const CREATE_ATTEMPTS = 20
 
 /** The live note a date or a path (with or without `.md`) names, or null. */
 async function noteAt(store: NoteStore, ref: string): Promise<StoredNote | null> {
@@ -78,6 +74,8 @@ export interface NoteEdit<Result> {
   /** For the run record. */
   readonly change: NoteChange
   readonly result: Result
+  /** Other notes the edit was worked out from: a change in one makes it start over. */
+  readonly basedOn?: readonly WritePrecondition[]
 }
 
 /** Which note to rewrite, and the revision the caller read it at, if it said. */
@@ -106,15 +104,15 @@ export function requireRevision(note: StoredNote, expected: number | undefined):
 export async function rewrite<Result extends object>(
   store: NoteStore,
   target: NoteTarget,
-  edit: (note: StoredNote) => NoteEdit<Result>,
+  edit: (note: StoredNote) => NoteEdit<Result> | Promise<NoteEdit<Result>>,
   caller: Caller,
 ): Promise<Result> {
   let note = await resolveNoteToWrite(store, target.note)
   for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt += 1) {
     requireRevision(note, target.expectedRevision)
     const { path, title, version } = note
-    const { source, change, result } = edit(note)
-    const write = { path, source, baseVersion: version }
+    const { source, change, result, basedOn } = await edit(note)
+    const write = { path, source, baseVersion: version, basedOn }
     if (await commitNote(store, write, caller, { ...change, path, title }, result)) {
       return result
     }
@@ -132,44 +130,29 @@ export async function rewrite<Result extends object>(
 
 /**
  * Write one note with its run record and the call's receipt, whose answer is
- * `result`. False, with nothing written, when the note is no longer at the
- * version the write is based on.
+ * `result`. False, with nothing written, when the note, or one the write is
+ * `basedOn`, is no longer at the version it was read at.
  */
 export async function commitNote(
   store: NoteStore,
-  write: { readonly path: string; readonly source: string; readonly baseVersion: number },
+  write: {
+    readonly path: string
+    readonly source: string
+    readonly baseVersion: number
+    readonly basedOn?: readonly WritePrecondition[] | undefined
+  },
   caller: Caller,
   record: NoteWrite,
   result: object,
 ): Promise<boolean> {
-  const { path, source, baseVersion } = write
+  const { path, source, baseVersion, basedOn = [] } = write
   guardSource(source)
   const entry = await noteWriteEntry(store, record, caller)
   const commit = {
-    preconditions: [{ path, version: baseVersion }],
-    writes: [{ ...write, author: caller.agent, why: caller.why }],
+    preconditions: [{ path, version: baseVersion }, ...basedOn],
+    writes: [{ path, source, baseVersion, author: caller.agent, why: caller.why }],
     logs: entry === null ? [] : [entry],
   }
   const receipt = { path, previousRevision: baseVersion, result }
-  return (await commitCall(store, caller, commit, receipt)) !== null
-}
-
-/** Write a new note with a free file name for `title`, in `folder` or the vault's new-note folder. */
-export async function createNote(
-  store: NoteStore,
-  note: { readonly title: string; readonly source: string; readonly folder?: string },
-  caller: Caller,
-): Promise<{ path: string; title: string }> {
-  const { title, source, folder } = note
-  const stem = noteFileStemForTitle(title)
-  for (let ordinal = 1; ordinal <= CREATE_ATTEMPTS; ordinal += 1) {
-    const name = collisionStem(stem, ordinal)
-    const path = folder === undefined ? notePath(name) : `${folder}/${name}.md`
-    const created = { path, title }
-    const record = { kind: 'create', ...created } as const
-    if (await commitNote(store, { path, source, baseVersion: 0 }, caller, record, created)) {
-      return created
-    }
-  }
-  throw new ToolError(`No free file name for "${title}".`, 'ALREADY_EXISTS')
+  return await commitCall(store, caller, commit, receipt)
 }

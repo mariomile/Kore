@@ -19,6 +19,9 @@ class FakeStatement {
   }
 
   bind(...params: unknown[]): FakeStatement {
+    if (params.length > 100) {
+      throw new Error('D1_ERROR: too many SQL variables')
+    }
     return new FakeStatement(this.#db, this.#sql, params)
   }
 

@@ -131,7 +131,7 @@ export async function writeCyberBrainEpisode(
     }
     const receipt = { path, previousRevision: 0, result: episode }
     const done = await commitCall(store, caller, commit, receipt)
-    if (done !== null) {
+    if (done) {
       return episode
     }
     // Another episode took the name in the same minute, or the transit file changed.

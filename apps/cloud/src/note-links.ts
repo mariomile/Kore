@@ -6,11 +6,18 @@ import {
   notesToFollow,
   relationKey,
 } from '@kore/core/graph/follow-notes'
-import { noteBasenameKey, wikiNoteReference } from '@kore/core/graph/note-reference'
-import { parseNote } from '@kore/core/markdown/extract'
+import { noteBasenameKey } from '@kore/core/graph/note-reference'
+import { frontmatterTagNames, parseNote } from '@kore/core/markdown/extract'
 import { foldKey } from '@kore/core/markdown/keys'
+import { type TypeDefinitions, typesAmong } from '@kore/core/tags/type-contract'
 import type { LinkedNote } from './linked-notes'
-import { type LinkTarget, parseProperties, resolveTargets } from './note-names'
+import {
+  type LinkTarget,
+  linkTarget,
+  MAX_TARGETS,
+  parseProperties,
+  resolveTargets,
+} from './note-names'
 import type { NoteStore, StoredNote } from './store'
 
 /*
@@ -21,8 +28,6 @@ import type { NoteStore, StoredNote } from './store'
  * inside a code block counts too.
  */
 
-/** Links of the note itself that are looked up, its properties first. */
-const MAX_TARGETS = 40
 /** Notes linking to it that are looked at, newest first. */
 const MAX_LINKING = 100
 /** Text past this is not searched for links: a long import would cost the request its CPU time. */
@@ -49,17 +54,8 @@ interface WrittenLink extends LinkTarget {
 
 function linksOf({ wikiLinks }: ParsedNote): WrittenLink[] {
   return wikiLinks.flatMap(({ target, relation = null }) => {
-    const reference = wikiNoteReference(target)
-    if (reference === null || reference.kind === 'self') {
-      return []
-    }
-    return [
-      {
-        path: reference.kind === 'key' ? null : reference.path,
-        key: reference.kind === 'path' ? null : reference.key,
-        relation,
-      },
-    ]
+    const link = linkTarget(target)
+    return link === null ? [] : [{ ...link, relation }]
   })
 }
 
@@ -148,10 +144,11 @@ async function linkEnds(
   }
 }
 
-/** `meeting` for a note tagged `type/meeting`, else null. */
-function typeOf({ tags }: LinkedNote): string | null {
-  const tag = tags.split(' ').find((name) => /^type\/./i.test(name))
-  return tag === undefined ? null : tag.slice('type/'.length)
+/** The type a note says it has: one of the vault's own, else what follows an old `type/`, else null. */
+function typeOf(types: TypeDefinitions, note: LinkedNote): string | null {
+  const [type] = typesAmong(types, frontmatterTagNames(parseProperties(note).frontmatter))
+  const old = note.tags.split(' ').find((name) => /^type\/./i.test(name))
+  return type?.name ?? old?.slice('type/'.length) ?? null
 }
 
 /** Whether a note says itself that another took its place. */
@@ -214,12 +211,12 @@ export interface FollowEntry {
 
 /** The notes to follow from `note`, best first; empty when nothing is linked. */
 export async function followFrom(store: NoteStore, note: StoredNote): Promise<FollowEntry[]> {
-  const { ends } = await linkEnds(store, note)
+  const [{ ends }, types] = await Promise.all([linkEnds(store, note), store.tags.types()])
   const linked = new Map(ends.map((end) => [end.note.path, end.note]))
   const replaced = await replacedPaths(store, [...linked.values()])
   const notes: FollowNote[] = [...linked.values()].map((other) => ({
     path: other.path,
-    type: typeOf(other),
+    type: typeOf(types, other),
     updated: Date.parse(other.updatedAt),
     daily: other.daily !== null,
     replaced: replaced.has(other.path),
@@ -253,13 +250,16 @@ export async function neighborhood(
   note: StoredNote,
   only: string | null,
 ): Promise<{ notes: NeighborEntry[]; isCut: boolean }> {
-  const { ends, isCut } = await linkEnds(store, note, only)
+  const [{ ends, isCut }, types] = await Promise.all([
+    linkEnds(store, note, only),
+    store.tags.types(),
+  ])
   const entries = new Map<string, NeighborEntry>()
   for (const { note: other, relation, isOut } of ends) {
     const entry = entries.get(other.path) ?? {
       path: other.path,
       title: other.title,
-      type: typeOf(other),
+      type: typeOf(types, other),
       updatedAt: other.updatedAt,
       links: [],
     }

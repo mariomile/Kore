@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   displayNoteTitle,
+  openingHeading,
   stripLeadingHeading,
   stripLeadingTagLine,
   stripTrailingTagLine,
@@ -89,6 +90,17 @@ describe('stripLeadingHeading', () => {
     expect(stripLeadingHeading('#NoSpace is a tag-like line\n')).toBe(
       '#NoSpace is a tag-like line\n',
     )
+  })
+})
+
+describe('openingHeading', () => {
+  it('reads the H1 that stripLeadingHeading drops, and nothing else', () => {
+    expect(openingHeading('\n#\tTabbed title ##\nBody\n')).toBe('Tabbed title')
+    expect(openingHeading('# C#\r\nBody')).toBe('C#')
+    for (const body of ['## Section', 'Intro\n# Later', '#tag', '    # code\n']) {
+      expect(openingHeading(body)).toBeNull()
+      expect(stripLeadingHeading(body)).toBe(body)
+    }
   })
 })
 

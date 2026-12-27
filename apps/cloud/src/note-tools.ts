@@ -1,10 +1,11 @@
-import { isTagName, newNoteSource, patchProperties, replacePassage, appendBlock } from './edits'
+import { appendBlock, patchProperties, replacePassage } from './edits'
 import { InvalidFrontmatterError } from '@kore/core/markdown/frontmatter'
 import { refuseApproval } from '@kore/core/tasks/task-vault'
 import { linkingNotes, moveNote } from './move-note'
 import { followFrom, neighborhood, sameTitle } from './note-links'
 import { isNoteFolder } from './note'
-import { createNote, resolveNote, rewrite } from './note-writes'
+import { createNote } from './new-note'
+import { resolveNote, rewrite } from './note-writes'
 import {
   type Args,
   type Tool,
@@ -23,6 +24,7 @@ import {
   whySchema,
 } from './tool'
 import { ToolError } from './tool-error'
+import { checkPatch } from './type-check'
 import { vaultContract } from './vault-contract'
 
 /** `create_note`'s `folder`, trimmed of a trailing `/`, or undefined for the vault's new-note folder. */
@@ -224,19 +226,37 @@ export const NOTE_TOOLS: readonly Tool[] = [
   {
     name: 'create_note',
     description:
-      'Create a new note with a title, optional Markdown body, tags and properties. It goes in the folder the vault creates notes in, or in `folder` when you pass one (created as needed). Fails if a note with that title already exists.',
+      'Create a note: `type` (from list_types), `properties` as get_type_schema describes them, other `tags`, and the Markdown under the title. It is checked first: an unknown type, a value a field cannot hold, or a link that is ambiguous or leads to a note of the wrong type is refused field by field, writing nothing. It goes in the folder of its type, or the one the vault creates notes in, unless you pass `folder`. Fails if a note with that title already exists.',
     inputSchema: {
       type: 'object',
       properties: {
         title: { type: 'string' },
-        body: { type: 'string', description: 'Markdown placed under the title' },
-        tags: { type: 'array', items: { type: 'string' } },
-        properties: { type: 'object', description: 'Frontmatter values by key; lists as arrays' },
+        type: { type: 'string', description: 'What the note is: a type name from list_types' },
+        schema_revision: {
+          type: 'string',
+          description:
+            'What get_type_schema gave you: refused with SCHEMA_CHANGED, and the new schema, when the type changed since',
+        },
+        properties: {
+          type: 'object',
+          description:
+            'Values by field key; lists as arrays, links as "[[Note]]". A key the type does not have is kept, with a warning',
+        },
+        body: {
+          type: 'string',
+          description:
+            'Markdown under the title, without the title itself. Left out, the note starts from the template of its type',
+        },
+        tags: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Tags beside the type. They go in the frontmatter',
+        },
         why: whySchema,
         folder: {
           type: 'string',
           description:
-            "Vault-relative folder for the note instead of the vault's new-note folder, such as `projects/acme`. No `..`, leading `/`, backslash, or hidden (dot) segment",
+            'Vault-relative folder for the note instead of the one of its type, such as `projects/acme`. No `..`, leading `/`, backslash, or hidden (dot) segment',
         },
       },
       required: ['title'],
@@ -244,13 +264,6 @@ export const NOTE_TOOLS: readonly Tool[] = [
     annotations: WRITES,
     run: async (store, args, caller) => {
       const title = requiredArg(args, 'title').trim()
-      const tags = stringsArg(args, 'tags').map((tag) => tag.trim().replace(/^#/, ''))
-      const bad = tags.find((tag) => !isTagName(tag))
-      if (bad !== undefined) {
-        throw new ToolError(
-          `"${bad}" is not a tag name (a letter, then letters, digits, /, _ or -)`,
-        )
-      }
       const folder = noteFolder(args)
       const taken = await store.byTitle(title)
       if (taken !== null) {
@@ -260,15 +273,17 @@ export const NOTE_TOOLS: readonly Tool[] = [
           { path: taken.path, revision: taken.version },
         )
       }
-      const source = newNoteSource(
-        title,
-        stringArg(args, 'body') ?? '',
-        tags,
-        recordArg(args, 'properties'),
-      )
       return await createNote(
         store,
-        { title, source, ...(folder === undefined ? {} : { folder }) },
+        {
+          title,
+          folder,
+          body: stringArg(args, 'body') ?? '',
+          type: stringArg(args, 'type'),
+          schemaRevision: stringArg(args, 'schema_revision'),
+          tags: stringsArg(args, 'tags'),
+          properties: recordArg(args, 'properties'),
+        },
         caller,
       )
     },
@@ -276,7 +291,7 @@ export const NOTE_TOOLS: readonly Tool[] = [
   {
     name: 'set_properties',
     description:
-      'Set or remove frontmatter properties on a note. Values are written as given (lists as arrays); the rest of the note is kept byte for byte.',
+      'Set or remove frontmatter properties on a note; the rest of the note is kept byte for byte. Values are held against the types the note has (get_type_schema) as create_note does: one that does not fit is refused, writing nothing. To give a note its type, set `tags` to all its tags, the type among them: the starting values of the type come with it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -290,19 +305,23 @@ export const NOTE_TOOLS: readonly Tool[] = [
     },
     annotations: WRITES,
     run: async (store, args, caller) => {
-      const set = recordArg(args, 'set')
+      const given = recordArg(args, 'set')
       const unset = stringsArg(args, 'unset')
-      if (Object.keys(set).length === 0 && unset.length === 0) {
+      if (Object.keys(given).length === 0 && unset.length === 0) {
         throw new ToolError('Pass `set`, `unset`, or both.')
       }
       return await rewrite(
         store,
         noteTarget(args),
-        ({ path, source }) => ({
-          source: patchedProperties(source, set, unset),
-          change: { kind: 'properties', keys: [...Object.keys(set), ...unset] },
-          result: { path, updated: true },
-        }),
+        async ({ path, source }) => {
+          const { set, warnings, basedOn } = await checkPatch(store, source, given, unset)
+          return {
+            source: patchedProperties(source, set, unset),
+            change: { kind: 'properties', keys: [...Object.keys(set), ...unset] },
+            result: { path, updated: true, ...(warnings.length === 0 ? {} : { warnings }) },
+            basedOn,
+          }
+        },
         caller,
       )
     },

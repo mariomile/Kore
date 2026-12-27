@@ -168,7 +168,7 @@ export async function moveNote(
       logs: run === null ? [] : [run],
     }
     const receipt = { path: to, previousRevision: note.version, result: moved }
-    if ((await commitCall(store, caller, commit, receipt)) !== null) {
+    if (await commitCall(store, caller, commit, receipt)) {
       return moved
     }
     const versions = await store.versions(rewritten)

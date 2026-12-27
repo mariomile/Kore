@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendBlock, isTagName, newNoteSource, patchProperties, replacePassage } from './edits'
+import { appendBlock, newNoteSource, patchProperties, replacePassage } from './edits'
 
 describe('appendBlock', () => {
   it('appends after one blank line, like the CLI', () => {
@@ -24,13 +24,14 @@ describe('replacePassage', () => {
 })
 
 describe('newNoteSource', () => {
-  it('writes the H1, the body, a tag line and frontmatter', () => {
-    const source = newNoteSource('Pricing', 'Seats.', ['strategy'], { status: 'draft' })
-    expect(source).toBe('---\nstatus: draft\n---\n# Pricing\n\nSeats.\n\n#strategy\n')
+  it('writes the frontmatter, the H1 and the body', () => {
+    const source = newNoteSource('Pricing', 'Seats.', { tags: ['strategy'], status: 'draft' })
+    expect(source).toBe('---\ntags:\n  - strategy\nstatus: draft\n---\n# Pricing\n\nSeats.\n')
   })
 
-  it('keeps a body that brings its own H1', () => {
-    expect(newNoteSource('X', '# Own title\n\nbody', [], {})).toBe('# Own title\n\nbody\n')
+  it('writes the title once when the body opens with it', () => {
+    expect(newNoteSource('Pricing', '\n# pricing\n\nSeats.\n', {})).toBe('# Pricing\n\nSeats.\n')
+    expect(newNoteSource('Pricing', '# Pricing', {})).toBe('# Pricing\n')
   })
 })
 
@@ -39,13 +40,5 @@ describe('patchProperties', () => {
     expect(patchProperties('---\na: 1\nb: 2\n---\n# T\n', { c: 3 }, ['a'])).toBe(
       '---\nb: 2\nc: 3\n---\n# T\n',
     )
-  })
-})
-
-describe('isTagName', () => {
-  it('matches the CLI rule', () => {
-    expect(isTagName('type/person')).toBe(true)
-    expect(isTagName('2026')).toBe(false)
-    expect(isTagName('a b')).toBe(false)
   })
 })

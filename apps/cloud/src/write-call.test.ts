@@ -40,15 +40,17 @@ function receipts(): number {
 
 /** The database, with {@link fault} played out on the batch that leaves a receipt. */
 function faulty(binding: D1Database): D1Database {
+  let leavesReceipt = false
   return {
     prepare: (sql: string) => {
+      leavesReceipt ||= sql.includes('INTO operations')
       if (isDown) {
         throw new Error('D1_ERROR: Network connection lost.')
       }
       return binding.prepare(sql)
     },
     batch: async (statements: D1PreparedStatement[]) => {
-      if (fault === 'still-on-its-way') {
+      if (fault === 'still-on-its-way' && leavesReceipt) {
         land = async () => await binding.batch(statements)
         fault = 'none'
         throw new Error('D1_ERROR: Network connection lost.')
@@ -82,6 +84,11 @@ beforeEach(async () => {
   store = new NoteStore(faulty(database.binding))
 })
 
+/** The answer of a call that wrote, and did not just repeat an earlier answer. */
+const WRITTEN_NOW = expect.toSatisfy(
+  (answer: Record<string, unknown>) => answer.outcome === 'applied' && !('replayed' in answer),
+)
+
 async function call(tool: string, args: Record<string, unknown>, caller = grok) {
   const { content, isError } = await callTool(store, tool, args, caller)
   const text = content[0]?.text ?? ''
@@ -103,16 +110,26 @@ describe('a write over Kore Cloud', () => {
     )
     for (const { inputSchema } of tools) {
       expect(inputSchema.properties).toHaveProperty('idempotency_key')
+      expect(inputSchema.properties).toHaveProperty('dry_run')
     }
   })
 
   describe.each(WRITES)('%s', (tool, args) => {
     const keyed = { ...args, idempotency_key: 'one' }
 
+    it('shows on a dry run what it would write, and writes nothing', async () => {
+      const before = vault()
+      const preview = await call(tool, { ...keyed, dry_run: true })
+      expect(preview).toMatchObject({ outcome: 'preview' })
+      expect(preview.writes).not.toEqual([])
+      expect(vault()).toEqual(before)
+      expect(await call(tool, keyed)).toEqual(WRITTEN_NOW)
+    })
+
     it('gives the first answer again when it is repeated with its key', async () => {
       const first = await call(tool, keyed)
       const written = vault()
-      expect(first).toMatchObject({ outcome: 'applied', index_state: 'current', replayed: false })
+      expect(first).toMatchObject({ outcome: 'applied' })
       const { version } = (await store.get(first.path as string))!
       expect(first.revision).toBe(version)
 
@@ -134,7 +151,7 @@ describe('a write over Kore Cloud', () => {
       })
 
       database.sqlite.exec('DROP TRIGGER broken')
-      expect(await call(tool, keyed)).toMatchObject({ outcome: 'applied', replayed: false })
+      expect(await call(tool, keyed)).toEqual(WRITTEN_NOW)
       expect(receipts()).toBe(1)
     })
 
@@ -142,7 +159,7 @@ describe('a write over Kore Cloud', () => {
       fault = 'answer-lost'
       // No key: the call knows its own receipt.
       const answer = await call(tool, args)
-      expect(answer).toMatchObject({ outcome: 'applied', replayed: false })
+      expect(answer).toEqual(WRITTEN_NOW)
       expect(await call('get_operation_status', { operation_id: answer.operation_id })).toEqual({
         ...answer,
         replayed: true,
@@ -185,7 +202,7 @@ describe('a write over Kore Cloud', () => {
       const answers = await Promise.all([call(tool, keyed), call(tool, keyed)])
       expect(answers.map(({ outcome }) => outcome)).toEqual(['applied', 'applied'])
       expect(answers[0]!.operation_id).toBe(answers[1]!.operation_id)
-      expect(answers.map(({ replayed }) => replayed).toSorted()).toEqual([false, true])
+      expect(answers.filter(({ replayed }) => replayed === true)).toHaveLength(1)
       expect(receipts()).toBe(1)
     })
 
@@ -206,7 +223,7 @@ describe('a write over Kore Cloud', () => {
     const args = { note: 'Atlas', markdown: 'Signed.', idempotency_key: 'one' }
     const first = await call('append_to_note', args)
     const claude = { agent: 'Claude', canWrite: true }
-    expect(await call('append_to_note', args, claude)).toMatchObject({ replayed: false })
+    expect(await call('append_to_note', args, claude)).toEqual(WRITTEN_NOW)
     expect(
       await call('get_operation_status', { operation_id: first.operation_id }, claude),
     ).toEqual({ outcome: 'not_found' })
@@ -219,7 +236,7 @@ describe('a write over Kore Cloud', () => {
     await call('append_to_note', args, { ...grok, connection: 'first' })
     const second = { ...grok, connection: 'second' }
     expect(await call('get_operation_status', {}, second)).toEqual({ writes: [] })
-    expect(await call('append_to_note', args, second)).toMatchObject({ replayed: false })
+    expect(await call('append_to_note', args, second)).toEqual(WRITTEN_NOW)
   })
 
   it('makes the Tasks note with its first task, in one write', async () => {

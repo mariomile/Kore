@@ -1,8 +1,9 @@
 import type { Caller } from './caller'
+import { type PlannedWrite, planCommit } from './dry-run'
 import { hex } from './hex'
 import { type Receipt, operationIdPrefix } from './receipts'
 import { digest } from './secrets'
-import type { CommitResult, NoteStore, VaultCommit } from './store'
+import type { NoteStore, VaultCommit } from './store'
 import { ToolError } from './tool-error'
 
 /** One write call of an agent, from its arguments to the receipt it leaves (`receipts.ts`). */
@@ -17,10 +18,20 @@ export interface Operation {
   readonly tool: string
   /** A hash of the arguments, which tells a repeated call from a different one. */
   readonly request: string
+  /** Whether the client only asked what the call would write. */
+  readonly isDryRun: boolean
   /** Whether a write was handed to the database, which may do it even if its answer never comes. */
   isSent: boolean
   /** The receipt of what this call wrote, once it has. */
   receipt: Receipt | null
+  /** What a dry run would have written, once it knows. */
+  preview: Preview | null
+}
+
+/** What a dry run answers: the tool's result, and the notes behind it. */
+export interface Preview {
+  readonly result: object
+  readonly writes: readonly PlannedWrite[]
 }
 
 function operationId(): string {
@@ -41,17 +52,23 @@ export async function newOperation(
   tool: string,
   args: Readonly<Record<string, unknown>>,
 ): Promise<Operation> {
-  const { idempotency_key: key = null, why: _why, ...rest } = args
+  const { idempotency_key: key = null, dry_run: isDryRun = false, why: _why, ...rest } = args
   if (key !== null && (typeof key !== 'string' || key.trim() === '' || key.length > MAX_KEY)) {
     throw new ToolError(`\`idempotency_key\` must be a string of 1 to ${MAX_KEY} characters`)
   }
+  if (typeof isDryRun !== 'boolean') {
+    throw new ToolError('`dry_run` must be true or false')
+  }
   return {
     id: operationId(),
-    key,
+    // A dry run leaves no receipt, so its key stays free for the real call.
+    key: isDryRun ? null : key,
     tool,
     request: hex(await digest(`${tool} ${canonical(rest)}`)),
+    isDryRun,
     isSent: false,
     receipt: null,
+    preview: null,
   }
 }
 
@@ -63,17 +80,23 @@ export function receiptOwner(caller: Caller): string {
 /**
  * Commit what a tool call writes together with its receipt: the write of
  * `path`, the tool's whole `result`. Without an operation (a connector's own
- * writes) it is a plain commit.
+ * writes) it is a plain commit; on a dry run nothing is written, and the
+ * operation gets the {@link Preview} instead.
  */
 export async function commitCall(
   store: NoteStore,
   caller: Caller,
   commit: VaultCommit,
   receipt: Pick<Receipt, 'path' | 'previousRevision'> & { readonly result: object },
-): Promise<CommitResult | null> {
+): Promise<boolean> {
   const { operation } = caller
   if (operation === undefined) {
-    return await store.commit(commit)
+    return (await store.commit(commit)) !== null
+  }
+  if (operation.isDryRun) {
+    const writes = await planCommit(store, commit)
+    operation.preview = writes === null ? null : { result: receipt.result, writes }
+    return writes !== null
   }
   const { id, key, tool, request } = operation
   operation.isSent = true
@@ -84,5 +107,5 @@ export async function commitCall(
   if (done !== null) {
     operation.receipt = done.receipt
   }
-  return done
+  return done !== null
 }

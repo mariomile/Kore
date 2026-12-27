@@ -122,18 +122,14 @@ import XCTest
 
     /// Takes `ways` one after the other, each a step, then goes back and forth.
     private func check(_ ways: [Way], on note: String, caret: Int) {
-        check(ways.map { way in { self.take(way) } }, "\(ways.map(\.rawValue))", on: note, caret: caret)
-    }
-
-    private func check(_ steps: [() -> Void], _ name: String, on note: String, caret: Int) {
         open(note, caret: caret)
         let manager = session.history.manager, original = view.string
-        let story = "\(name) at \(caret) of \(note.debugDescription)"
+        let story = "\(ways.map(\.rawValue)) at \(caret) of \(note.debugDescription)"
         // An exception ends the run with no message of ours: this line says where.
         print("[empty line undo] \(story)")
-        for step in steps {
+        for way in ways {
             manager.beginUndoGrouping()
-            step()
+            take(way)
             manager.endUndoGrouping()
         }
         let written = view.string
@@ -172,18 +168,6 @@ import XCTest
         }
     }
 
-    /// A typing rule writes over the letters just typed (`1. ` makes a number
-    /// of a bullet, `-> ` an arrow): Undo goes on back past them.
-    func testWhatATypingRuleWritesOverIsUndoneToo() {
-        for typed in ["1. a", "[] a", "-> a", "+ a", "a -> b"] {
-            for keys in [[], [#selector(NSResponder.insertNewline(_:))], [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:))]] {
-                let steps: [() -> Void] = keys.map { key in { self.view.doCommand(by: key) } }
-                    + typed.map { letter in { self.view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) } }
-                check(steps, "\(typed) after \(keys)", on: "- Tide\n\nEnd", caret: 6)
-            }
-        }
-    }
-
     /// The input system's correction and the text view's own always take; the
     /// checker's is the system's to refuse, so its count is only printed.
     func testACorrectionIsUndoneAndRedone() {
@@ -201,6 +185,36 @@ import XCTest
                 }
                 print("[empty line undo] \(way.rawValue), \(isApart ? "a step for each key" : "one step"): \(corrections) corrections of \(tried)")
                 if way != .checker { XCTAssertEqual(corrections, tried, way.rawValue) }
+            }
+        }
+    }
+
+    /// A typing rule writes over the letters just typed (`1. ` makes a number
+    /// of a bullet, `1/2 ` a ½): Undo goes on back past them. Real key events:
+    /// AppKit lost those letters only when they came as keys, after a Tab.
+    func testWhatATypingRuleWritesOverIsUndoneToo() async throws {
+        let manager = session.history.manager, note = "- Tide\n\nEnd"
+        // A window never shown has no number for a key event to name.
+        editors.window.makeKeyAndOrderFront(nil)
+        for isApart in [true, false] {
+            eachKeyIsAStep = isApart
+            for (typed, line) in [("1. 1", "1. 1"), ("[] 1", "- [ ] 1"), ("1/2 1", "- ½ 1")] {
+                for (keys, indent) in [("\r", ""), ("\r\t", "  ")] {
+                    open(note, caret: 6)
+                    manager.beginUndoGrouping()
+                    for key in keys + typed {
+                        try LiveWindow.type(String(key), in: editors.window)
+                        try await LiveWindow.live(0.05)
+                        if eachKeyIsAStep { nextStep() }
+                    }
+                    manager.endUndoGrouping()
+                    let written = "- Tide\n\(indent)\(line)\n\nEnd", story = "\((keys + typed).debugDescription), \(isApart ? "a step for each key" : "one step")"
+                    XCTAssertEqual(view.string, written, story)
+                    while manager.canUndo { manager.undo() }
+                    XCTAssertEqual(view.string, note, "undone: \(story)")
+                    while manager.canRedo { manager.redo() }
+                    XCTAssertEqual(view.string, written, "redone: \(story)")
+                }
             }
         }
     }

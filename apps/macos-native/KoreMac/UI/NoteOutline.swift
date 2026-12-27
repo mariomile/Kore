@@ -54,7 +54,7 @@ struct NoteOutline: View {
     private var dashList: some View {
         VStack(alignment: .trailing, spacing: 7) {
             // As many dashes as fit the rail's height; the card lists them all.
-            ForEach(Array(headings.prefix(Self.dashesThatFit).enumerated()), id: \.element.offset) { index, heading in
+            ForEach(Array(headings.prefix(Self.dashesThatFit).enumerated()), id: \.element.location) { index, heading in
                 Capsule()
                     .fill(index == current ? MacTokens.textMuted : MacTokens.borderStrong)
                     .frame(width: 20 - CGFloat(depth(heading)) * 4, height: 2)
@@ -77,7 +77,7 @@ struct NoteOutline: View {
         ScrollViewReader { proxy in
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(headings.enumerated()), id: \.element.offset) { index, heading in
+                    ForEach(Array(headings.enumerated()), id: \.element.location) { index, heading in
                         OutlineRow(heading: heading, depth: depth(heading), current: index == current) {
                             NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["offset": heading.location])
                             withAnimation(MacTokens.snappy) { open = false }

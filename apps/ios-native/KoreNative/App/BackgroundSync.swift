@@ -37,15 +37,10 @@ enum BackgroundSync {
         return request
     }
 
-    /// Whether Kore Cloud is on, going by the paired vault and not by its key:
-    /// the Keychain can refuse the key while the iPhone is locked, which ends
-    /// no pairing.
-    @MainActor static var cloudOn: Bool { KoreCloudSync.pairedVaultID != nil }
-
     /// Asks for the next wake, or takes the asked one back once Kore Cloud is off.
     @MainActor static func schedule() {
         listenForPushes()
-        guard let request = request(cloudOn: cloudOn) else {
+        guard let request = request(cloudOn: KoreCloudSync.isOn) else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
             return
         }
@@ -56,7 +51,7 @@ enum BackgroundSync {
     /// needs no permission from the user: it shows nothing. iOS answers in
     /// AppDelegate, with the same token most launches (sent only once).
     @MainActor static func listenForPushes() {
-        guard cloudOn else { return }
+        guard KoreCloudSync.isOn else { return }
         UIApplication.shared.registerForRemoteNotifications()
     }
 

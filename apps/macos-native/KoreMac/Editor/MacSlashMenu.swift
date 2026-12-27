@@ -31,14 +31,13 @@ final class MacSlashController {
 
     // MARK: Following the caret
 
-    /// Only what is `typed` opens it, never a caret that comes by a `/word`.
-    func update(typed: Bool = true) {
+    func update() {
         guard !running, let view = textView else { return }
         let range = view.selectedRange()
         let found = range.length == 0 && view.window?.firstResponder === view
             ? SlashCommand.query(in: view.string as NSString, caret: range.location) : nil
         if let closedAt, found?.range.location != closedAt { self.closedAt = nil }
-        guard let found, found.range.location != closedAt, typed || current?.range.location == found.range.location else { hide(); return }
+        guard let found, found.range.location != closedAt else { hide(); return }
         if !found.query.isEmpty, templates == nil { templates = NoteTemplates.list(in: vault) }
         let all = (SlashCommand.allCases + (templates ?? []).map { .template($0.path, $0.title) } + types).filter { keepsPictures || $0 != .image }
         let commands = SlashCommand.found(all, by: found.query, at: range.location, in: view.string as NSString)

@@ -37,9 +37,7 @@ import XCTest
     private func wait(_ seconds: TimeInterval = 0.3) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
     /// A note with a title, its properties under it and a section at its end.
-    /// The title is a heading in the text or, for a note named by its file, in
-    /// the `header` over it.
-    private func page(lines: Int, header named: AnyView? = nil, footer content: AnyView? = nil) -> Page {
+    private func page(lines: Int, footer content: AnyView? = nil) -> Page {
         let styler = MacMarkdownStyler()
         let text = MacNoteTextView(usingTextLayoutManager: true)
         text.isVerticallyResizable = true
@@ -50,7 +48,7 @@ import XCTest
         scroll.documentView = text
         text.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
         text.textStorage?.delegate = styler
-        text.string = (named == nil ? "# Title\n" : "") + (1...lines).map { "Line \($0)." }.joined(separator: "\n\n") + "\n"
+        text.string = "# Title\n" + (1...lines).map { "Line \($0)." }.joined(separator: "\n\n") + "\n"
         let window = NSWindow(contentRect: scroll.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = scroll
@@ -67,17 +65,10 @@ import XCTest
             host.landsFold = { [weak text] in text?.landFold() ?? false }
             return host
         }
-        let footer = host(content ?? AnyView(Rows(section: foot)))
-        if let named {
-            let header = host(named)
-            header.onResize = { [weak text] in text?.layoutColumn() }
-            text.header = header
-        } else {
-            let accessory = host(AnyView(Rows(section: properties)))
-            accessory.onResize = { [weak text] in text?.placeEmbedsSoon() }
-            text.titleAccessory = accessory
-        }
+        let accessory = host(AnyView(Rows(section: properties))), footer = host(content ?? AnyView(Rows(section: foot)))
+        accessory.onResize = { [weak text] in text?.placeEmbedsSoon() }
         footer.onResize = { [weak text] in text?.layoutColumn() }
+        text.titleAccessory = accessory
         text.footer = footer
         window.orderFrontRegardless()
         wait(0.6)
@@ -118,49 +109,6 @@ import XCTest
         XCTAssertNil(accessory.layer?.mask, "at rest nothing is masked")
         XCTAssertEqual(moving(text.layer), 0, "at rest nothing moves")
         XCTAssertEqual(text.frame.height, height, accuracy: 2, "the page is as long as it was")
-    }
-
-    /// The title over the properties is the one thing a fold leaves alone:
-    /// drawn again and again on the way, it never changes. The note's own
-    /// head, since what moved the title was how its lines share their room.
-    func testTheTitleStaysStillInEveryFrame() throws {
-        let path = "Fold \(UUID().uuidString).md", prefs = PropertyPanelPrefs.shared, note = PageText()
-        note.read("---\nowner: Lina\nlanguage: it\nrelated:\n---\nBody.\n")
-        let head = NoteHeader(path: path, title: "Harbour plan", note: note, handle: EditorHandle())
-        let page = page(lines: 60, header: AnyView(head.environment(MacSession.current ?? MacSession()).environment(emptyStore()))), text = page.text
-        defer {
-            page.window.close()
-            if prefs.isFolded(path) { prefs.toggleFold(path) }
-        }
-        let header = try XCTUnwrap(text.header), open = header.frame.height
-        func title() throws -> [UInt8] {
-            let place = NSRect(x: header.frame.minX, y: header.frame.minY, width: 200, height: 76)
-            let map = try XCTUnwrap(text.bitmapImageRepForCachingDisplay(in: place))
-            text.cacheDisplay(in: place, to: map)
-            return Array(UnsafeBufferPointer(start: try XCTUnwrap(map.bitmapData), count: map.bytesPerRow * map.pixelsHigh))
-        }
-        let rest = try title()
-        XCTAssertGreaterThan(Set(rest).count, 8, "the title is drawn")
-
-        for (step, clicks) in [("close", 1), ("open", 1), ("quick", 3)] {
-            for click in 1...clicks {
-                PageFold.perform { prefs.toggleFold(path) }
-                if prefs.isFolded(path) {
-                    XCTAssertLessThan(header.frame.height, open - 60, "\(step): the page has its new height at once")
-                } else {
-                    XCTAssertEqual(header.frame.height, open, accuracy: 0.5, "\(step): the page has its new height at once")
-                }
-                let end = Date().addingTimeInterval(click == clicks ? 0.8 : 0.1)
-                var frame = 0
-                while Date() < end {
-                    // Some pixels are drawn one level off from time to time; a point's move changes them whole.
-                    let moved = zip(try title(), rest).count { abs(Int($0) - Int($1)) > 40 }
-                    XCTAssertEqual(moved, 0, "\(step), frame \(frame): the title is as it was")
-                    wait(0.008)
-                    frame += 1
-                }
-            }
-        }
     }
 
     /// Hidden from the foot of a long panel scrolled past its top, the line

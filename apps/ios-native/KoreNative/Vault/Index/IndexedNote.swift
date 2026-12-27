@@ -8,7 +8,7 @@ import Foundation
 /// and a table's `[[Note\|words]]` is a link to `Note`.
 struct IndexedNote {
     /// Raise when the same file would be read differently: the index rebuilds.
-    static let projection = 3
+    static let projection = 4
 
     enum Kind: String, Sendable { case daily, note, template, tag }
 
@@ -19,6 +19,8 @@ struct IndexedNote {
         var pathKey: String?
         var from: Int
         var to: Int
+        /// The property it is a value of, as written; nil for one in the text.
+        var relation: String?
     }
 
     struct Tag {
@@ -93,7 +95,7 @@ struct IndexedNote {
         hasher.combine(attachments)
         for tag in tags { hasher.combine(tag.key); hasher.combine(tag.isMember) }
         for task in tasks { hasher.combine(task.raw); }
-        for link in links { hasher.combine(link.target); }
+        for link in links { hasher.combine(link.target); hasher.combine(link.relation) }
         for property in properties { hasher.combine(property.key); hasher.combine(property.value) }
         return hasher.finalize()
     }
@@ -237,12 +239,41 @@ struct IndexedNote {
     private static func frontmatterLinks(_ units: [UInt16], upTo end: Int) -> [Link] {
         guard end > 0, units[..<end].contains(91) else { return [] }
         let header = NSString(units: units[..<end])
+        let relations = FrontmatterRelations(header)
         return frontmatterLink.all(header).compactMap { match in
             let target = TextRules.trim(header.substring(with: match.range(at: 1)))
             guard !target.isEmpty else { return nil }
-            return Link(isWiki: true, target: target, key: "", from: match.range.location, to: match.range.upperBound)
+            return Link(isWiki: true, target: target, key: "", from: match.range.location, to: match.range.upperBound,
+                        relation: relations.key(at: match.range.location))
         }
     }
+}
+
+/// Which property each line of a note's frontmatter belongs to
+/// (core's `frontmatterKeyAt`): its own, or the one over it for a list's
+/// items and indented lines.
+private struct FrontmatterRelations {
+    private var lines: [(from: Int, key: String?)] = []
+    private static let key = UnitPattern("^(?:\"([^\"\\r\\n]+)\"|'([^'\\r\\n]+)'|([^\\s#'\"\\-:][^:\\r\\n]*?))\\s*:(?:\\s|$)")
+
+    init(_ header: NSString) {
+        var from = 0
+        var current: String?
+        for line in header.components(separatedBy: "\n") {
+            let words = line.hasSuffix("\r") ? String(line.dropLast()) : line
+            if let match = Self.key.first(words as NSString) {
+                let name = (1...3).map(match.range(at:)).first { $0.location != NSNotFound && $0.length > 0 }
+                let key = name.map { TextRules.trim((words as NSString).substring(with: $0)) }
+                current = key?.isEmpty == false ? key : nil
+            } else if words == "---" || words.first.map({ !" \t-".contains($0) }) == true {
+                current = nil
+            }
+            lines.append((from, current))
+            from += line.utf16.count + 1
+        }
+    }
+
+    func key(at index: Int) -> String? { lines.last { $0.from <= index }?.key }
 }
 
 extension MarkdownNode {

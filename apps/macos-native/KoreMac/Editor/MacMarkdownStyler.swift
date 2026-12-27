@@ -40,7 +40,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The cards of the note's blocks, by `MacEmbedBlock.key` and which of
     /// the blocks with the same text it is.
     private var embeds: [String: MacEmbedBlock] = [:]
-    var hasEmbedCards: Bool { !embeds.isEmpty }
     /// Headings folded shut (heading-fold-plugin), by their line as typed.
     var foldedHeadings: Set<String> = []
     /// The headings and bullets folded now (MacFolds). Moves with edits.
@@ -83,8 +82,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The columns of the table styled last, kept from one pass to the next:
     /// a long table styles over many, and each would measure all of it.
     private var tables = EditorSyntax.TableLayout()
-    /// The room of the wrapped table rows being styled, as they were before.
-    private var rowRooms: [Int: TableRowRoom] = [:]
     private var tablePage: EditorSyntax.TablePage {
         EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [body, marks] in
             Self.cellWidth($0, header: $1, body: body, commentsShow: marks == .show)
@@ -188,9 +185,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// A marker that takes no room but keeps the height of a line in `font`
     /// (the body's), so the caret of a line with no words yet is text height.
-    /// Each character gives back its own width, the most it can. TextKit stands
-    /// a caret halfway through what follows a character, so with words after the
-    /// mark its last one is `hidden` instead: the caret stood on their first letter.
     private func collapse(_ s: NSTextStorage, _ range: NSRange, in font: NSFont? = nil) {
         let font = font ?? body
         let text = s.string as NSString
@@ -204,9 +198,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             }()
             s.addAttributes([.font: font, .foregroundColor: NSColor.clear, .kern: -width], range: one)
         }
-        let end = NSMaxRange(range)
-        guard range.length > 1, end < text.length, text.character(at: end) != 10 else { return }
-        s.addAttributes(Self.hidden, range: NSRange(location: end - 1, length: 1))
     }
 
     /// The mark that opens a line of `content`: shown muted on the caret's
@@ -271,8 +262,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var range = lines
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         // An edit that ends in a newline leaves the rest of its line on the next one.
-        // Not a key in a table's row, which TextKit can report as the whole row.
-        if tableChange != .words { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(editedRange), length: 0))) }
+        range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(editedRange), length: 0)))
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
         if let refolded = refoldedLines(in: range, of: text) {
             range = NSUnionRange(range, refolded)
@@ -823,7 +813,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = s.string as NSString
         guard text.length > 0 else { return }
         let whole = text.paragraphRange(for: NSRange(location: min(range.location, text.length), length: min(range.length, text.length - min(range.location, text.length))))
-        rowRooms = TableRowRoom.kept(in: whole, of: s, text, key: .macTable, column: columnWidth, textSize: Self.bodySize) { ($0 as? MacTableRow)?.room }
         s.setAttributes(baseAttributes, range: whole)
         s.removeAttribute(.macMarker, range: whole)
         xWalks = LazyWalks()
@@ -903,8 +892,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: at(NSRange(location: $0, length: 1))) } }
         // Wrapped cells are drawn over a folded line, where the caret would have
         // no height: its row lies as text, whatever the syntax setting.
-        if active || editingLine && (table.wraps || table.edges.isEmpty) { muted(); keepRoom(s, content, line, table, style: p); return }
-        guard !table.edges.isEmpty else { muted(); return }
+        guard !active, !table.edges.isEmpty, !(table.wraps && editingLine) else { muted(); return }
         if table.wraps { wrapCells(s, text, content, line, table, cells); return }
         // The columns fit the line to the point, and hidden marks still take a
         // hair each: after an empty last column they would wrap to a row of
@@ -939,17 +927,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
-    /// The caret's row in a table that wraps is no lower than its cells were:
-    /// the rows under it stay where they are.
-    private func keepRoom(_ s: NSTextStorage, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, style p: NSMutableParagraphStyle) {
-        guard let room = rowRooms[line.location], table.wraps || table.edges.isEmpty else { return }
-        let markdown = NSMutableAttributedString(attributedString: s.attributedSubstring(from: content))
-        markdown.removeAttribute(.macTable, range: NSRange(location: 0, length: markdown.length))
-        p.paragraphSpacing = table.below + TableCells.spare(in: room, under: markdown, style: p)
-        s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, room: room), range: line)
-    }
-
     /// A row whose words wrap inside their columns: each cell taken as it is
     /// styled, the line itself folded away under the room they need
     /// (`TableCells`, the iPhone's too).
@@ -961,7 +938,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         let p = NSMutableParagraphStyle()
         p.lineHeightMultiple = 1.15
-        let row = TableCells(cells, of: content, in: s, text, table: table, least: ((body.ascender - body.descender + body.leading) * 1.15).rounded(.up)) { shown, _ in
+        let row = TableCells(cells, of: content, in: s, table: table, least: ((body.ascender - body.descender + body.leading) * 1.15).rounded(.up)) { shown, _ in
             let whole = NSRange(location: 0, length: shown.length)
             shown.removeAttribute(.macTable, range: whole)
             shown.addAttribute(.paragraphStyle, value: p, range: whole)
@@ -977,8 +954,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         folded.paragraphSpacingBefore = table.above + row.height
         folded.paragraphSpacing = table.below
         s.addAttribute(.paragraphStyle, value: folded, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, cells: row,
-                                                     room: TableRowRoom(height: row.height, column: columnWidth, textSize: Self.bodySize)), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, cells: row), range: line)
     }
 
     /// A cell's width as it reads: its Markdown syntax left out.
@@ -1080,8 +1056,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         attributes.merge(Self.hidden) { _, hidden in hidden }
         attributes[.macChip] = nil
         attributes[.macTask] = nil
-        attributes[.macHiddenMark] = nil
-        attributes[.macMarkPair] = nil
         s.setAttributes(attributes, range: NSRange(location: line.location, length: lead))
     }
 
@@ -1509,7 +1483,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         (try! NSRegularExpression(pattern: #"`[^`\n]+`"#), .code),
         (NoteMarks.footnote, .footnote),
         (try! NSRegularExpression(pattern: #"!?\[\[([^\]\n]+)\]\]"#), .wiki),
-        (InlineLinks.rule, .link),
+        (try! NSRegularExpression(pattern: #"(?<!!)\[([^\]\n]+)\]\((https?://[^)\s]+|[^)\s]+)\)"#), .link),
         (try! NSRegularExpression(pattern: #"~~(?=\S)(.+?)(?<=\S)~~"#), .strike),
         (try! NSRegularExpression(pattern: #"==(?=\S)(.+?)(?<=\S)=="#), .highlight),
         // Before the stars and underscores, tags and dates an address may hold.
@@ -1530,23 +1504,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private func styleInline(_ s: NSTextStorage, _ text: NSString, _ range: NSRange, active: Bool, base: NSFont) {
         guard range.length > 0 else { return }
-        // Matching a Swift bridge of the entire storage for every inline
-        // rule can copy the whole note per line. Keep offsets in UTF-16.
-        let string = text.substring(with: range)
-        let local = NSRange(location: 0, length: range.length)
+        let string = text as String
         var taken: [NSRange] = []
         func free(_ r: NSRange) -> Bool { !taken.contains { NSIntersectionRange($0, r).length > 0 } }
-        /// Hides the marks around the words in `r`: its first `open` characters and its last `close`.
-        func hide(_ r: NSRange, open: Int, close: Int) {
-            for (mark, closes) in [(NSRange(location: r.location, length: open), false), (NSRange(location: NSMaxRange(r) - close, length: close), true)] {
-                if active {
-                    s.addAttributes(muted, range: mark)
-                    continue
-                }
-                s.addAttributes(Self.hidden, range: mark)
-                s.addAttribute(.macHiddenMark, value: true, range: mark)
-                s.addAttribute(.macMarkPair, value: MarkPair(length: mark.length, whole: r.length, closes: closes), range: NSRange(location: mark.location, length: 1))
-            }
+        func hide(_ r: NSRange) {
+            guard r.length > 0 else { return }
+            if active { s.addAttributes(muted, range: r) } else { s.addAttributes(Self.hidden, range: r) }
         }
         // A chip's side padding: kern on the character before it and on its
         // last character, so the drawn pill never touches its neighbours.
@@ -1570,10 +1533,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // The marks around bold, struck or highlighted words. `paint` gets
         // each run of `r` that shows, with its font.
         func wrap(_ r: NSRange, mark: Int, _ paint: (NSRange, NSFont) -> Void) {
+            let ends = [NSRange(location: r.location, length: mark), NSRange(location: NSMaxRange(r) - mark, length: mark)]
             s.enumerateAttribute(.font, in: r) { value, run, _ in
                 if let font = value as? NSFont, font.pointSize > 1 { paint(run, font) }
             }
-            hide(r, open: mark, close: mark)
+            ends.forEach(hide)
         }
         // Comments are out of sight, as Obsidian keeps them; the caret's line shows them muted.
         if marks != .show {
@@ -1586,32 +1550,31 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // comment) is one blank, so words around it are still theirs and a
         // `**` inside it never is.
         lazy var blanked: String = {
-            let line = NSMutableString(string: string)
+            let line = NSMutableString(string: text.substring(with: range))
             for r in taken {
                 line.replaceCharacters(in: NSRange(location: r.location - range.location, length: r.length), with: String(repeating: "\u{FFFC}", count: r.length))
             }
             return line as String
         }()
         for (regex, kind) in Self.rules {
-            // A standalone wiki link or code span already owns the whole
-            // line. No remaining rule can match outside it or wrap it.
-            if taken.first == range { break }
-            let source = kind.wraps && !taken.isEmpty ? blanked : string
-            for match in regex.matches(in: source, range: local) {
-                let m = match.adjustingRanges(offset: range.location)
+            let matches = kind.wraps && !taken.isEmpty
+                ? regex.matches(in: blanked, range: NSRange(location: 0, length: range.length)).map { $0.adjustingRanges(offset: range.location) }
+                : regex.matches(in: string, range: range)
+            for m in matches {
                 let r = m.range
                 switch kind {
                 case .code:
                     guard free(r) else { continue }
                     taken.append(r)
                     s.addAttributes([.font: MacTokens.mono(base.pointSize * 0.875), .backgroundColor: MacTokens.chipNS, .foregroundColor: MacTokens.ns(.text)], range: r)
-                    hide(r, open: 1, close: 1)
+                    hide(NSRange(location: r.location, length: 1)); hide(NSRange(location: NSMaxRange(r) - 1, length: 1))
                 case .footnote:
                     // `[^1]`: a small raised number; its words show on hover (`MacNoteTextView.Hover`).
                     guard free(r), marks != .show else { continue }
                     taken.append(r)
                     let id = m.range(at: 1)
-                    hide(r, open: id.location - r.location, close: NSMaxRange(r) - NSMaxRange(id))
+                    hide(NSRange(location: r.location, length: id.location - r.location))
+                    hide(NSRange(location: NSMaxRange(id), length: NSMaxRange(r) - NSMaxRange(id)))
                     if !active { footnoteNumber(s, id, base: base) }
                     s.addAttribute(.macFootnote, value: text.substring(with: id), range: r)
                 case .wiki:
@@ -1623,14 +1586,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     // In a table's cell the pipe before the alias is escaped: `[[target\|alias]]`.
                     if pipe.location != NSNotFound, target.hasSuffix("\\") { target.removeLast() }
                     let shown = pipe.location == NSNotFound ? inner : NSRange(location: inner.location + pipe.location + 1, length: inner.length - pipe.location - 1)
-                    // A link that shows no name would be out of sight and yet in the file.
-                    guard shown.length > 0 else { continue }
-                    hide(r, open: shown.location - r.location, close: NSMaxRange(r) - NSMaxRange(shown))
-                    // An embed is one block, with its own steps (`ImageAtoms`).
-                    if text.character(at: r.location) == 33 {
-                        s.removeAttribute(.macHiddenMark, range: r)
-                        s.removeAttribute(.macMarkPair, range: r)
-                    }
+                    hide(NSRange(location: r.location, length: shown.location - r.location))
+                    hide(NSRange(location: NSMaxRange(shown), length: NSMaxRange(r) - NSMaxRange(shown)))
                     if !active, pipe.location == NSNotFound, let day = Self.isoDay(target) {
                         // A linked day reads as Tauri's date chip, `Sun, Dec 13`.
                         dayChip(s, shown, label: Self.chipLabel(day), target: target, base: base)
@@ -1641,23 +1598,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .macLink: target, .cursor: NSCursor.pointingHand], range: shown)
                     underline(s, shown)
                 case .link:
-                    // A picture, or an embedded file, is no link: its address reads as typed.
-                    guard free(r), m.range(at: 1).length == 0 else { continue }
-                    let label = m.range(at: 2), dest = m.range(at: 3)
-                    let href = text.substring(with: dest)
-                    let pdf = InlineLinks.pdf(href)
-                    guard label.length > 0 else { continue }
+                    guard free(r) else { continue }
                     taken.append(r)
+                    let label = m.range(at: 1), dest = m.range(at: 2)
+                    let href = text.substring(with: dest)
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .cursor: NSCursor.pointingHand], range: label)
                     underline(s, label)
-                    if let pdf {
-                        s.addAttribute(.macLink, value: pdf, range: label)
-                    } else if href.hasPrefix("http") {
-                        s.addAttribute(.macURL, value: href, range: label)
-                    } else {
-                        s.addAttribute(.macLink, value: href.removingPercentEncoding ?? href, range: label)
-                    }
-                    hide(r, open: 1, close: NSMaxRange(r) - NSMaxRange(label))
+                    if href.hasPrefix("http") { s.addAttribute(.macURL, value: href, range: label) } else { s.addAttribute(.macLink, value: href.removingPercentEncoding ?? href, range: label) }
+                    hide(NSRange(location: r.location, length: 1))
+                    hide(NSRange(location: NSMaxRange(label), length: NSMaxRange(r) - NSMaxRange(label)))
                     mention(s, text, link: r, label: label, href: href, active: active, base: base)
                 case .bold, .italic:
                     let bold = MacAppearance.noteFont(base.pointSize, .semibold)
@@ -2010,10 +1959,6 @@ extension NSAttributedString.Key {
     static let macTask = NSAttributedString.Key("app.kore.mac.task")
     /// A footnote reference's id: its words show on hover.
     static let macFootnote = NSAttributedString.Key("app.kore.mac.footnote")
-    /// Marks out of sight among a line's words (`**`, `[[`, a link's address): the caret has one place around a run of them (`HiddenMarks`).
-    static let macHiddenMark = NSAttributedString.Key("app.kore.mac.hiddenMark")
-    /// On the first character of each hidden mark: the mark it goes with (`MarkPair`).
-    static let macMarkPair = NSAttributedString.Key("app.kore.mac.markPair")
 }
 
 /// The pill drawn behind a tag or a date (Tauri's tag and date chips).
@@ -2032,11 +1977,7 @@ final class MacTableRow: NSObject {
     let last: Bool
     /// The row's words, when they wrap inside their columns.
     let cells: TableCells?
-    /// The room those words take, or took before the caret came to the row.
-    let room: TableRowRoom?
-    init(first: Bool, last: Bool, cells: TableCells? = nil, room: TableRowRoom? = nil) {
-        self.first = first; self.last = last; self.cells = cells; self.room = room
-    }
+    init(first: Bool, last: Bool, cells: TableCells? = nil) { self.first = first; self.last = last; self.cells = cells }
 }
 
 final class MacBlock: NSObject {

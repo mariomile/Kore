@@ -10,6 +10,8 @@ enum MacRoute: Hashable, Codable {
     case allNotes
     case tasks
     case graph
+    /// A part of the whole vault's map: a group, two of them, the notes with no links.
+    case graphPart(GraphPart)
     /// One note's neighbourhood on the map (••• > Local graph).
     case localGraph(String)
     /// The notes closest in meaning to one note (••• > Similar notes, ⌥⌘S).
@@ -46,7 +48,7 @@ enum MacRoute: Hashable, Codable {
         case .today, .day: "open.daily"
         case .allNotes: "open.allNotes"
         case .tasks: "open.tasks"
-        case .graph: "open.graph"
+        case .graph, .graphPart: "open.graph"
         case .localGraph: "open.localGraph"
         case .similar: "open.similar"
         case .chat: "open.chat"
@@ -290,20 +292,9 @@ final class MacSession {
         return KeptTabs(tabs: tabs, active: min(max(0, kept.active), tabs.count - 1))
     }
 
-    // A single navigation can change both the pane tree and active tab.
-    // Persist only the final state, once the new page has drawn.
-    @ObservationIgnored private var tabsDirty = false
-
     private func saveTabs() {
-        guard !tabsDirty, tabsKey != nil, Self.keepsTabs else { return }
-        tabsDirty = true
-        ActionSignpost.afterCommit { [weak self] in self?.flushTabs() }
-    }
-
-    func flushTabs() {
-        guard tabsDirty, let key = tabsKey else { return }
-        tabsDirty = false
-        guard let data = try? JSONEncoder().encode(KeptTabs(tabs: tabs, active: active)) else { return }
+        guard Self.keepsTabs, let key = tabsKey,
+              let data = try? JSONEncoder().encode(KeptTabs(tabs: tabs, active: active)) else { return }
         UserDefaults.standard.set(data, forKey: key)
     }
 
@@ -318,7 +309,6 @@ final class MacSession {
     @ObservationIgnored private var watcher: VaultWatcher?
 
     func open(_ root: URL, remember: Bool = true) {
-        flushTabs()
         let vaultID = root.standardizedFileURL.path
         let store = VaultStore(vault: Vault(root: root), id: vaultID)
         self.store = store
@@ -363,7 +353,6 @@ final class MacSession {
             if !store.loaded { await checked.value }
             resumeCloud()
             await checked.value
-            if self.store === store { linkLookup.prepare(store) }
             watcher.start()
             await watcher.reconcile()
             // Granola, the shared runner (Readwise runs on Kore Cloud); the
@@ -484,6 +473,9 @@ final class MacSession {
 
     // MARK: Navigation
 
+    @ObservationIgnored let graphWalk = GraphWalk()
+    @ObservationIgnored let vaultMaps = VaultMaps()
+
     func go(_ next: MacRoute) {
         guard next != route else { return }
         ActionSignpost.begin(next.signpost)
@@ -583,8 +575,22 @@ final class MacSession {
     }
 
     /// `next` in one pane of the tab in front, which takes the focus.
-    func go(_ next: MacRoute, in pane: MacPane.ID) {
-        focusPane(pane)
+    /// Goes to `next` in the pane that asked for it while it showed `page`:
+    /// nothing when the person has moved on meanwhile.
+    func go(_ next: MacRoute, in pane: MacPane.ID?, from page: MacRoute) {
+        guard let pane else { return route == page ? go(next) : () }
+        guard tabs[active].panes.contains(where: { $0.id == pane && $0.route == page }) else { return }
+        go(next, in: pane)
+    }
+
+    /// The page `pane` shows now; without one, the page in use.
+    func route(in pane: MacPane.ID?) -> MacRoute {
+        guard let pane else { return route }
+        return tabs.lazy.compactMap { $0.pane(pane) }.first?.route ?? route
+    }
+
+    func go(_ next: MacRoute, in pane: MacPane.ID?) {
+        if let pane { focusPane(pane) }
         go(next)
     }
 
@@ -880,6 +886,7 @@ final class MacSession {
         case .allNotes: "All notes"
         case .tasks: "Tasks"
         case .graph: "Graph"
+        case .graphPart(let part): "Graph · " + vaultMaps.title(of: part, in: store)
         case .localGraph(let path): "Graph · " + (store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
         case .similar(let path): "Similar · " + (store?.note(at: path)?.displayTitle
@@ -928,15 +935,6 @@ final class MacSession {
             if let fragment = BlockIds.fragment(of: name) { land(on: .fragment(fragment), in: match.path) }
             return
         }
-        if (bare as NSString).pathExtension.lowercased() == "pdf" {
-            // A vault's file names are read in the background: until they are, a miss means nothing.
-            let from = route
-            AttachmentNames.shared.whenRead(store.vault.root) { [weak self] in
-                guard let self, self.store === store, self.route == from, !self.openFile(bare) else { return }
-                self.notify("PDF not found", failed: true)
-            }
-            return
-        }
         if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
     }
 
@@ -961,12 +959,16 @@ final class MacSession {
         return pending.spot
     }
 
-    @ObservationIgnored private let linkLookup = NoteLinkLookup()
-
     /// The note a `[[link]]` names (title, path, file name or alias), if any.
     func linkedNote(_ target: String) -> NoteSummary? {
         guard let store else { return nil }
-        return linkLookup.note(Self.linkName(target).bare.lowercased(), in: store)
+        let folded = Self.linkName(target).bare.lowercased()
+        return store.notes.first { note in
+            note.path.lowercased() == folded || note.path.lowercased() == folded + ".md"
+                || note.title.lowercased() == folded
+                || ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() == folded
+                || note.aliases.contains { $0.lowercased() == folded }
+        }
     }
 
     /// A link to a file that is not a note: a canvas opens as a board, a PDF,

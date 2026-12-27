@@ -840,7 +840,7 @@ final class MacNoteTextView: NSTextView {
             if card.isHidden { card.isHidden = false }
         }
         let shown = Set(places.map(\.place))
-        lazy var inNote = embedsInNote()
+        lazy var inNote = styler?.blocksInNote(storage) ?? []
         for (place, view) in embedViews where !shown.contains(place) {
             // A kept card scrolled away holds on to what it has, out of sight.
             if (view as? MacKeptCard)?.isKept == true, inNote.contains(place.block) {
@@ -865,15 +865,6 @@ final class MacNoteTextView: NSTextView {
         addSubview(made)
         embedViews[place] = made
         return made
-    }
-
-    private func embedsInNote() -> Set<MacEmbedBlock> {
-        guard let storage = textStorage else { return [] }
-        var found = Set<MacEmbedBlock>()
-        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
-            if let block = value as? MacEmbedBlock { found.insert(block) }
-        }
-        return found
     }
 
     /// Where the lines of the first card that `matches` start, anywhere in the note.

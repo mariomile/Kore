@@ -279,8 +279,8 @@ extension MacNoteTextView {
 
     /// Under a zoomed item with nothing in it: how to start (block-zoom's leaf hint).
     func placeLeafHint() {
-        let text = string as NSString
-        guard let item = styler?.zoomedItem(in: text), NSMaxRange(item.root) >= NSMaxRange(item.zoom),
+        guard let styler, styler.zoom != nil, let text = textStorage?.mutableString,
+              let item = styler.zoomedItem(in: text), NSMaxRange(item.root) >= NSMaxRange(item.zoom),
               let rect = firstRectForLine(item.root) else {
             leafHint?.removeFromSuperview()
             return

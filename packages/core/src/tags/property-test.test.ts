@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { lastName, meets, type PropertyTest, type Scalar } from './property-test'
+import type { Scalar } from './properties'
+import { lastName, meets, type PropertyTest } from './property-test'
 
 function any(...values: Scalar[]): PropertyTest {
   return { kind: 'any', values }
@@ -32,6 +33,12 @@ describe('what a property must hold', () => {
     ['soon', range(1), false],
     ['2026-12-20T10:00', range('2026-12-11', '2026-12-20'), true],
     ['2026-12-10', range('2026-12-11'), false],
+    ['120 eur', range('50'), true],
+    // What is no date is neither before nor after one.
+    ['TBD', range('2026-01-01'), false],
+    ['TBD', range(null, '2026-12-31'), false],
+    ['[[2026-06-01]]', range('2026-01-01', '2026-12-31'), true],
+    ['[[daily/2025-06-01|then]]', range('2026-01-01'), false],
     // Without ends, any value will do.
     ['x', range(null), true],
     [null, range(null), false],

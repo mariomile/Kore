@@ -28,7 +28,7 @@ export interface SearchRequest {
   readonly updated: DayRange
 }
 
-/** What puts notes in order: the words they match, their paths, or their last change. */
+/** What puts notes in order: the words they match, a list of paths, or their last change. */
 export type NoteOrder =
   | { readonly by: 'match'; readonly query: string }
   | { readonly by: 'path'; readonly paths: readonly string[] }
@@ -71,11 +71,6 @@ class Values {
     this.all.push(value)
     return `?${this.all.length}`
   }
-
-  /** A list of any length as one value. */
-  addList(list: readonly string[]): string {
-    return `(SELECT value FROM json_each(${this.add(JSON.stringify(list))}))`
-  }
 }
 
 /** SQL for a note at any of `places`, folders or paths of notes. */
@@ -108,8 +103,8 @@ function isMatched(index: string, query: string, values: Values): string {
 
 /**
  * What `request` asks but for its query, as SQL conditions on `n`. Of tags,
- * types and properties the indexes know the words alone: `isAsked`
- * (`note-filter.ts`) tells whether a note has them.
+ * types and properties the indexes know the words alone: `keepAsked`
+ * (`note-filter.ts`) tells which notes have them.
  */
 function conditions(request: SearchRequest, types: TypeDefinitions, values: Values): string[] {
   const { daily, properties, updated } = request
@@ -146,7 +141,7 @@ function conditions(request: SearchRequest, types: TypeDefinitions, values: Valu
 function isNarrow({ in: places, tags, types, properties, daily }: SearchRequest): boolean {
   return (
     typeof daily === 'object' ||
-    [places, tags.flat(), types, properties].some((asked) => asked.length > 0)
+    [places, tags.flat(), types, properties].some((names) => names.length > 0)
   )
 }
 
@@ -190,10 +185,11 @@ export class NoteFinder {
           WHERE ${all.join(' AND ')} ORDER BY notes_fts.rank`
       }
       if (order.by === 'path') {
-        const all = [`n.path IN ${values.addList(order.paths)}`, '+n.deleted = 0', ...where]
         return `SELECT ${linkedColumns('n')}, substr(n.text, 1, 100) AS passage,
             0 AS isInTitle, 0 AS isInTags
-          FROM notes n WHERE ${all.join(' AND ')} ORDER BY n.path`
+          FROM json_each(${values.add(JSON.stringify(order.paths))}) listed
+          CROSS JOIN notes n ON n.path = listed.value
+          WHERE ${['+n.deleted = 0', ...where].join(' AND ')} ORDER BY listed.key`
       }
       // `+` keeps the planner off the index of dates when there is a narrower
       // one: it would walk every live note for the few asked for.

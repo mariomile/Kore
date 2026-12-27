@@ -136,13 +136,16 @@ export function isOfType(types: TypeDefinitions, tag: string, target: string): b
   return false
 }
 
-/** The tags a note of the type `target` may carry, folded: a tag under one of them says the same. */
+/**
+ * What the tag of a note of the type `target` holds, folded: one of these, or
+ * its last part when it is an old name (`type/work/job` for `job`).
+ */
 export function tagsOfType(types: TypeDefinitions, target: string): string[] {
   const keys = [...new Set([typeKey(target), ...types.keys()])].filter((key) =>
     isOfType(types, key, target),
   )
   const oldNames = keys.flatMap((key) => types.get(key)?.aliases ?? [])
-  return [...keys, ...oldNames.map((name) => typeKey(`type/${name}`))]
+  return [...new Set([...keys, ...oldNames.map(typeKey)])]
 }
 
 /** Those of `noteTypes` that none of the others builds on: more than one, and the note is two things. */

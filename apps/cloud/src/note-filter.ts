@@ -1,3 +1,4 @@
+import { tagCovers } from '@kore/core/markdown/keys'
 import { meets } from '@kore/core/tags/property-test'
 import { isOfType, type TypeDefinitions, typeKey } from '@kore/core/tags/type-contract'
 import { withMembership } from './field-links'
@@ -9,7 +10,7 @@ import type { NoteStore } from './store'
 
 /** Whether `request` asks for something only the notes themselves tell. */
 export function asksOfNotes({ types, tags, properties }: SearchRequest): boolean {
-  return [types, tags.flat(), properties].some((asked) => asked.length > 0)
+  return [types, tags.flat(), properties].some((names) => names.length > 0)
 }
 
 /** Whether one of `tags`, separated by spaces, is one of `wanted` or under it. */
@@ -18,11 +19,11 @@ function hasTag(tags: string, wanted: readonly string[]): boolean {
   return tags
     .split(' ')
     .map(typeKey)
-    .some((tag) => keys.some((key) => tag === key || tag.startsWith(`${key}/`)))
+    .some((tag) => keys.some((key) => tagCovers(key, tag)))
 }
 
 /** Those of `notes` with the tags, the type and the properties `request` asks for. */
-export async function asked(
+export async function keepAsked(
   store: NoteStore,
   types: TypeDefinitions,
   notes: readonly FoundNote[],

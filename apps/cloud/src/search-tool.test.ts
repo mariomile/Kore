@@ -166,9 +166,37 @@ describe('words', () => {
     expect(paths(await search({ query: 'plan' }))).toEqual([
       'a/Plan.md',
       'b/PLAN.md',
+      'd/Other.md',
       'c/Plan plan plan.md',
     ])
     expect(paths(await search({ query: 'b/PLAN.md' }))[0]).toBe('b/PLAN.md')
+  })
+
+  it('finds a note by its alias though one left out has that title', async () => {
+    await write({
+      'Archive/Atlas.md': '# Atlas\n',
+      'Projects/App.md': '---\naliases: [Atlas]\n---\n# App\n',
+    })
+    for (const filter of [{ in: ['Projects'] }, { not_in: ['Archive'] }]) {
+      expect(paths(await search({ query: 'Atlas', ...filter }))).toEqual(['Projects/App.md'])
+    }
+    expect(paths(await search({ query: 'atlas' }))).toEqual(['Archive/Atlas.md', 'Projects/App.md'])
+  })
+
+  it('takes a name with marks of a link as a name', async () => {
+    await write({
+      'C.md': '# C\n\nnotes\n',
+      'C# notes.md': '# C# notes\n',
+      'Plan.md': '# Plan\n\nCalm.\n',
+    })
+    expect((await search({ query: 'C# notes' })).results[0]).toMatchObject({
+      path: 'C# notes.md',
+      matched: 'title',
+    })
+    expect((await search({ query: 'plan #urgent' })).results).toMatchObject([
+      { path: 'Plan.md', partial: true },
+    ])
+    expect((await search({ query: '[[Plan|it]]' })).results[0]).toMatchObject({ path: 'Plan.md' })
   })
 
   it('takes accents, capitals and word forms as one', async () => {
@@ -222,7 +250,19 @@ describe('words', () => {
 
   it('is never broken by what the words hold', async () => {
     await write({ 'a.md': 'AND of NEAR things: 100% "quoted" (text) [[link]] C++\n' })
-    for (const query of ['AND', 'NEAR(', '"', '100%', 'C++', '*', '🙂', '- -', 'a:b', "l'or'"]) {
+    for (const query of [
+      'AND',
+      'NEAR(',
+      '"',
+      '100%',
+      'C++',
+      '*',
+      '🙂',
+      '- -',
+      'a:b',
+      "l'or'",
+      '"a\0b"',
+    ]) {
       await search({ query })
     }
     expect(paths(await search({ query: 'AND NEAR' }))).toEqual(['a.md'])
@@ -279,6 +319,7 @@ describe('filters', () => {
     [{ properties: { cost: { from: 50 } } }, ['Work/Two.md']],
     [{ properties: { due: { from: '2026-12-11', to: '2026-12-20' } } }, ['Work/Two.md']],
     [{ properties: { due: {} } }, ['Work/One.md', 'Work/Two.md']],
+    [{ properties: { owner: { from: '2026-01-01' } } }, []],
     [{ daily: true }, ['daily/2026-12-10.md', 'daily/2026-12-11.md']],
     [{ daily: { from: '2026-12-11' } }, ['daily/2026-12-11.md']],
     [{ updated: { from: '2026-12-02' } }, []],
@@ -307,6 +348,11 @@ describe('filters', () => {
     expect(paths(await search({ query: 'brush', in: [folder] }))).toHaveLength(1)
     expect(paths(await search({ query: 'brush', not_in: [folder] }))).toHaveLength(3)
     expect(paths(await search({ query: 'brush', tags: ['Città'] }))).toEqual(['b.md'])
+  })
+
+  it('knows a type by an old name inside a folder of names', async () => {
+    await write({ 'Old.md': '---\ntags: [type/work/job]\n---\nbrush\n' })
+    expect(paths(await search({ query: 'brush', types: ['task'] }))).toEqual(['Old.md'])
   })
 
   it('asks the database little, whatever has to be passed over', async () => {

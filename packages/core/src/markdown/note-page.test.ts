@@ -76,15 +76,21 @@ describe('note pages', () => {
   })
 
   it('names the section where the words come together, by its nearest heading', () => {
-    expect(sectionHolding(NOTE, '…One hour')).toBe('Bake')
-    expect(sectionHolding(NOTE, 'it. Try rye…')).toBe('Notes')
-    expect(sectionHolding(NOTE, 'Flour')).toBe('Bread')
-    expect(sectionHolding(NOTE, 'active nowhere')).toBeNull()
-    expect(sectionHolding(NOTE, '…')).toBeNull()
-    expect(sectionHolding('Words first.\n\n# Later\n', 'Words')).toBeNull()
+    expect(sectionHolding(NOTE, '…*One hour', '*')).toBe('Bake')
+    expect(sectionHolding(NOTE, 'it. Try *rye…', '*')).toBe('Notes')
+    expect(sectionHolding(NOTE, '*Flour', '*')).toBe('Bread')
+    expect(sectionHolding(NOTE, '*active nowhere', '*')).toBeNull()
+    expect(sectionHolding(NOTE, 'One hour', '*')).toBeNull()
+    expect(sectionHolding('Words first.\n\n# Later\n', '*Words', '*')).toBeNull()
     // `start` holds `art`, and is another word.
     const source = '# A\n\n## Intro\n\nWe start here\n\n## Painting\n\nModern art\n'
-    expect(sectionHolding(source, 'art')).toBe('Painting')
+    expect(sectionHolding(source, '*art', '*')).toBe('Painting')
+  })
+
+  it('goes by the word looked for, not by those around it', () => {
+    const source = '# A\n\n## Intro\n\nthe cat and the dog\n\n## Animals\n\n- zebra\n- the cat\n'
+    expect(sectionHolding(source, 'the dog *zebra the cat and', '*')).toBe('Animals')
+    expect(sectionHolding(source, 'the cat and the *okapi', '*')).toBeNull()
   })
 
   it('lists thousands of headings as fast as it reads them', () => {

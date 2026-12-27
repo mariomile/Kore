@@ -24,7 +24,11 @@ export interface IndexedProperty {
   valueNumber: number | null
 }
 
-function isScalar(value: unknown): value is string | number | boolean {
+/** A value of its own, no list or map. */
+export type Scalar = string | number | boolean
+
+/** Whether YAML's `value` is one the index keeps. */
+export function isScalar(value: unknown): value is Scalar {
   return (
     typeof value === 'string' ||
     (typeof value === 'number' && Number.isFinite(value)) ||

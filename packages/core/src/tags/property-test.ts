@@ -1,9 +1,8 @@
 import { foldKey } from '../markdown/keys'
+import { isScalar, type Scalar } from './properties'
 import { relationTarget } from './tag-type'
 
 /** What a search asks of the values in a note's frontmatter. */
-
-export type Scalar = string | number | boolean
 
 /** What a property must hold: one of some values, or one between two. */
 export type PropertyTest =
@@ -44,33 +43,31 @@ function isSame(held: string, wanted: string): boolean {
   return foldKey(left) === foldKey(right)
 }
 
-/** The number `text` is, whole; null when it says something else too. */
-function wholeNumber(text: string): number | null {
-  return text.trim() === '' || Number.isNaN(Number(text)) ? null : Number(text)
-}
+/** The day or month a date starts with. */
+const DATE_RE = /^\d{4}-\d{2}/
 
 /** Whether `value` is past `bound` (1), short of it (-1), or as far as `bound` goes (0); null when they don't compare. */
 function compare(value: Scalar, bound: Scalar): number | null {
-  if (typeof bound === 'number') {
-    const difference = Number.parseFloat(String(value)) - bound
+  const text = String(value)
+  // A day may be a link to its daily note.
+  const held = relationTarget(text) === null ? text : lastName(text)
+  const end = String(bound).trim()
+  if (end !== '' && !Number.isNaN(Number(end))) {
+    const difference = Number.parseFloat(held) - Number(end)
     return Number.isNaN(difference) ? null : Math.sign(difference)
   }
-  const end = String(bound)
-  const [number, limit] = [String(value), end].map(wholeNumber)
-  if (typeof number === 'number' && typeof limit === 'number') {
-    return Math.sign(number - limit)
+  if (DATE_RE.test(end) && !DATE_RE.test(held)) {
+    return null
   }
   // A day stands for all of its hours.
-  const start = String(value).slice(0, end.length)
+  const start = held.slice(0, end.length)
   return start === end ? 0 : start < end ? -1 : 1
 }
 
-function isScalar(value: unknown): value is Scalar {
-  return ['string', 'number', 'boolean'].includes(typeof value) && value !== ''
-}
-
 function passes(held: unknown, test: PropertyTest): boolean {
-  const values = (Array.isArray(held) ? held : [held]).filter(isScalar)
+  const values = (Array.isArray(held) ? held : [held])
+    .filter(isScalar)
+    .filter((value) => value !== '')
   if (test.kind === 'any') {
     return values.some((value) =>
       test.values.some((wanted) => isSame(String(value), String(wanted))),

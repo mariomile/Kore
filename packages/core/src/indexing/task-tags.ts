@@ -1,5 +1,5 @@
 import { inlineTagNames, isTagName } from '../markdown/extract'
-import { foldTag } from '../markdown/keys'
+import { foldTag, tagCovers } from '../markdown/keys'
 
 /**
  * Filtering tasks by `#tag` (Todoist's labels): a `#name` token in the Tasks
@@ -49,10 +49,6 @@ export function parseTaskQuery(query: string): TaskQuery {
 /** The folded tags a task's own line carries. */
 export function taskTagKeys(task: { readonly raw: string }): string[] {
   return inlineTagNames(task.raw).map(foldTag)
-}
-
-function tagCovers(filter: string, tag: string): boolean {
-  return tag === filter || tag.startsWith(`${filter}/`)
 }
 
 /** Does the task carry every tag in `tags` (or a child of it)? */

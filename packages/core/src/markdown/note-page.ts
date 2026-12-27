@@ -103,12 +103,19 @@ export function propertiesOf(source: string): string {
 
 /**
  * The name of the section of `source` that `passage`, a few of its words in a
- * row, is from: the one with the line that has most of them. Null when that is
- * over the first heading or they are nowhere.
+ * row, is from: of the lines with a word that has `mark` before it, the one
+ * with most of the others. Null when that is over the first heading, or no
+ * line has one.
  */
-export function sectionHolding(source: string, passage: string): string | null {
+export function sectionHolding(source: string, passage: string, mark: string): string | null {
   const words = [...new Set(passage.match(/[\p{L}\p{N}_]+/gu) ?? [])]
-  if (words.length === 0) {
+  const marked = new Set(
+    passage
+      .split(mark)
+      .slice(1)
+      .flatMap((rest) => /^[\p{L}\p{N}_]+/u.exec(rest)?.[0] ?? []),
+  )
+  if (marked.size === 0) {
     return null
   }
   const { bodyOffset } = splitFrontmatter(source)
@@ -120,9 +127,9 @@ export function sectionHolding(source: string, passage: string): string | null {
   const lines = source.split('\n')
   let best = { count: 0, line: 0 }
   for (const [index, line] of lines.entries()) {
-    const count = index < first ? 0 : new Set(line.match(pattern)).size
-    if (count > best.count) {
-      best = { count, line: index + 1 }
+    const held = new Set(index < first ? [] : line.match(pattern))
+    if (held.size > best.count && [...held].some((word) => marked.has(word))) {
+      best = { count: held.size, line: index + 1 }
     }
   }
   // An underline makes a heading of the line before it.

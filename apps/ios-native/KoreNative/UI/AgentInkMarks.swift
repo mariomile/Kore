@@ -26,6 +26,8 @@ final class AgentInkMarks {
     /// of those are past the top of the screen.
     private var corners: [CGFloat] = []
     private var cornersAbove = 0
+    /// How far TextKit had the lines on screen from their own heights then.
+    private var drift: CGFloat = 0
     private var shade: AgentInkShade?
     private var pending: DispatchWorkItem?
     private var observer: NSObjectProtocol?
@@ -104,9 +106,11 @@ final class AgentInkMarks {
 
     // MARK: The marks
 
-    /// A frame of scrolling: other lines may be near the screen now.
+    /// A frame of scrolling: other lines may be near the screen now, or TextKit
+    /// moved the ones on it.
     private func follow() {
-        guard !blocks.isEmpty, let view, view.textOnScreen(around: MarkdownStyler.slice) != near || above(corners, in: view) != cornersAbove else { return }
+        guard !blocks.isEmpty, let view, view.textOnScreen(around: MarkdownStyler.slice) != near
+            || above(corners, in: view) != cornersAbove || abs(view.drift - drift) > 0.5 else { return }
         lay()
     }
 
@@ -154,6 +158,7 @@ final class AgentInkMarks {
             worn[line.location] = (block, first.corner != nil)
         }
         cornersAbove = above(corners, in: view)
+        drift = view.drift
         let placed = worn.keys.sorted().compactMap { start -> (block: AgentBlock, at: CGPoint)? in
             guard let (block, boxed) = worn[start], let words = view.words(of: text.lineRange(for: NSRange(location: start, length: 0))) else { return nil }
             // In the page's margin where the words fill the line, and always

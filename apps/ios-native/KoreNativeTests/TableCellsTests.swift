@@ -75,7 +75,7 @@ final class TableCellsTests: XCTestCase {
         chrome.lineWriters = LineWriters(h.text) { _, line in
             line.hasPrefix("| bed 40 ") ? LineWriter(agent: "Claude", atMs: 1_790_000_000_000, source: .history) : nil
         }
-        let ink = AgentInkMarks(view: h.view, path: h.path, vault: h.vault, styler: h.coordinator.styler, chrome: chrome, flush: {})
+        let ink = try XCTUnwrap(h.coordinator.inkMarks)
         func marks() -> [CGPoint] { h.view.subviews.compactMap { ($0 as? AgentInkMark)?.center } }
         func midY(_ words: String) throws -> CGFloat {
             try XCTUnwrap(h.view.words(of: (h.text as NSString).lineRange(for: (h.text as NSString).range(of: words)))).firstMidY
@@ -95,7 +95,6 @@ final class TableCellsTests: XCTestCase {
         h.view.layoutIfNeeded()
         EditorHarness.spin(0.1)
         XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| Bed "), accuracy: 1, "back on the header")
-        withExtendedLifetime(ink) {}
     }
 
     // MARK: Drawing

@@ -136,7 +136,7 @@ final class AgentInkTests: XCTestCase {
         XCTAssertTrue(app.buttons["Note actions"].firstMatch.waitForExistence(timeout: 10), "the note opened")
         p(1)
         let screen = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 160)
-        var seen: XCUIElement? { app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.first { screen.contains($0.frame) } }
+        var seen: XCUIElement? { app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.first { screen.contains($0.frame) && $0.isHittable } }
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
         func scroll() {
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)

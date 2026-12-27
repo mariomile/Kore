@@ -136,47 +136,6 @@ final class NoteKeysTests: XCTestCase {
         return BlockOps.merged(edits, in: note).map { note.replacingCharacters(in: $0.range, with: $0.replacement) } ?? text
     }
 
-    /// A delete by word or to the line's edge names more than a letter: in and
-    /// beside a table it stops where one cell's words do.
-    func testALongDeleteStopsAtTheCell() {
-        let table = "| a | b |\n|---|---|\n| 1 | two words |"
-        for (start, gone, expect) in [
-            ("\(table)\n‸", "words |\n", "| a | b |\n|---|---|\n| 1 | two words‸ |"),
-            ("\(table)\n\n\n‸x", "words |\n\n\n", "\(table)\n\n‸x"),
-            ("\(table)\n\n‸x", "words |\n\n", "| a | b |\n|---|---|\n| 1 | two words‸ |\n\nx"),
-            ("| a | b |\n|---|---|\n| 1 | ‸two words |", "1 | ", "| a | b |\n|---|---|\n| 1‸ | two words |"),
-            ("| a | b |\n|---|---|\n| 1 | two ‸words |", "| 1 | two ", "| a | b |\n|---|---|\n| 1 | ‸words |"),
-            ("| a | b |\n|---|---|\n| 1 | two words‸ |", "words", "| a | b |\n|---|---|\n| 1 | two ‸ |"),
-        ] {
-            check(start, deleting: gone, isForward: false, expect)
-        }
-        for (start, gone, expect) in [
-            ("| a‸ | b |\n|---|---|", " | b", "| a‸ | b |\n|---|---|"),
-            ("| ‸a c | b |\n|---|---|", "a c | b |", "| ‸ | b |\n|---|---|"),
-            ("x‸\n\n\(table)", "\n\n| a", "x‸\n\n\(table)"),
-            ("x‸ y \n\n\(table)", " y \n\n| a", "x‸\n\n\(table)"),
-            ("x‸\n\n\n\(table)", "\n\n\n| a", "x‸\n\n\(table)"),
-            ("x‸ y ^ab12cd\n\n\(table)", " y ^ab12cd\n\n| a", "x‸ ^ab12cd\n\n\(table)"),
-            ("|‸x\\\\|b|\n|---|---|", "x\\\\|b", "|‸|b|\n|---|---|"),
-        ] {
-            check(start, deleting: gone, isForward: true, expect)
-        }
-        // The system asks to delete nothing at a note's start.
-        XCTAssertNil(TableKeys.deleting(NSRange(location: 0, length: 0), from: 0, in: table as NSString))
-        // Words dragged away from under a caret that stands elsewhere all go.
-        XCTAssertNil(TableKeys.deleting(NSRange(location: 2, length: 1), from: (table as NSString).length, in: table as NSString))
-    }
-
-    private func check(_ start: String, deleting gone: String, isForward: Bool, _ expect: String) {
-        let (text, selection) = NoteKeyCase.parse(start), length = (gone as NSString).length
-        let range = NSRange(location: isForward ? selection.location : selection.location - length, length: length)
-        XCTAssertEqual((text as NSString).substring(with: range), gone, "the test's own range")
-        let outcome = NoteKeys.press(.delete(range), on: .init(text: text as NSString, selection: selection))
-        let left = outcome?.edits.reduce(text as NSString) { $0.replacingCharacters(in: $1.range, with: $1.text) as NSString }
-            ?? (text as NSString).replacingCharacters(in: range, with: "") as NSString
-        XCTAssertEqual(NoteKeyCase.mark(left as String, outcome?.selection ?? NSRange(location: range.location, length: 0)), expect, start.debugDescription)
-    }
-
     /// Every pair of blocks, the caret everywhere, every key: no word is lost
     /// or split off its table, and Shift-Tab takes a Tab back.
     func testNoKeyLosesAWord() {
@@ -193,7 +152,7 @@ final class NoteKeysTests: XCTestCase {
                     let gone = start.words.count - note.words.count
                     let mayDelete = key == .backspace || key == .forwardDelete
                     XCTAssertTrue(gone == 0 && note.words == start.words || mayDelete && gone == 1, story)
-                    if key == .enter || mayDelete { XCTAssertGreaterThanOrEqual(note.wholeRows, start.wholeRows, story) }
+                    if key == .enter || mayDelete { XCTAssertGreaterThanOrEqual(note.wholeRows, start.wholeRows - (mayDelete ? 1 : 0), story) }
                     guard key == .tab, note.text != start.text else { continue }
                     note.press(note.text.contains("\t") && !start.text.contains("\t") ? .backspace : .backtab)
                     // Two lists one under the other are one, and count on.

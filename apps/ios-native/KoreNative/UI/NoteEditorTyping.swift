@@ -126,6 +126,7 @@ extension NoteEditor.Coordinator {
         if FocusMode.shared.active { focusCount(textView) }
         if let start = keyTyped, styler.editStarted >= start {
             keyTyped = nil
+            (textView as? NoteTextView)?.keyWrote()
             // Main-thread work for this key alone (edit + styling), which a
             // burst of keys cannot inflate the way the next-turn timer can.
             Perf.shared.record("keystroke_work", ms: Double(DispatchTime.now().uptimeNanoseconds - styler.editStarted) / 1_000_000)

@@ -132,6 +132,17 @@ final class LastGapsFlowUITests: KoreBlockFlowTestCase {
 
     private var vault: String { ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "" }
 
+    private func editor(_ app: XCUIApplication, holding words: String) -> XCUIElement {
+        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", words)).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 20), "the note with \(words) opens")
+        return editor
+    }
+
+    /// Inside the first word of the line holding `words`: just right of its handle.
+    private func start(of words: String, _ app: XCUIApplication, in editor: XCUIElement) -> XCUICoordinate {
+        grip(app, on: words, in: editor).coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 24, dy: 0))
+    }
+
     /// Picks `title` in the menu open now, pictured first. Where macOS 27
     /// keeps the menu out of the app's elements, `typed` selects it.
     private func choose(_ app: XCUIApplication, _ title: String, typed: String, shot name: String) {

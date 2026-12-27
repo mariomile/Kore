@@ -119,7 +119,8 @@ struct TaskTextEditor: UIViewRepresentable {
             bar?.turn(to: FormatBar.Target(selected, in: textView.textStorage.string as NSString))
             if selected.length > 0 {
                 let text = textView.textStorage.string as NSString
-                bar?.setActive(InlineFormat.applied(in: text, selection: selected))
+                let tools: [(InlineFormat, FormatBar.Action)] = [(.bold, .bold), (.italic, .italic), (.strike, .strike), (.code, .code), (.highlight, .highlight)]
+                bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
             }
             if textView.isFirstResponder { updateSuggestions(in: textView) }
         }
@@ -155,8 +156,7 @@ struct TaskTextEditor: UIViewRepresentable {
         }
 
         private func format(_ kind: InlineFormat, in view: UITextView) {
-            guard let edit = kind.toggle(in: view.textStorage.string as NSString, selection: view.selectedRange) else { return Haptics.notify(.warning) }
-            commit(edit, in: view)
+            commit(kind.toggle(in: view.textStorage.string as NSString, selection: view.selectedRange), in: view)
         }
 
         private func commit(_ edit: InlineFormat.Edit, in view: UITextView) {

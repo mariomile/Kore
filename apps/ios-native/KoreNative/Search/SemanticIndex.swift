@@ -203,3 +203,27 @@ actor SemanticIndex {
         file.deletingPathExtension().appendingPathExtension("plist")
     }
 }
+
+extension SemanticIndex {
+    /// The notes closest in meaning to `note` as the vault has it now, never
+    /// a private one. Nil while no vector is ready.
+    static func neighbours(of note: NoteSummary, in vault: Vault, limit: Int) async -> [String]? {
+        let read = await Task.detached(priority: .utility) { () -> (body: String, hidden: Set<String>)? in
+            guard let hidden = vault.privatePaths(), let text = try? vault.read(note.path) else { return nil }
+            return (String(NoteText.splitFrontmatter(text).1), hidden)
+        }.value
+        guard let read, !Task.isCancelled else { return nil }
+        return await shared.neighbours(of: note, body: read.body, hiding: read.hidden, limit: limit)
+    }
+}
+
+extension VaultStore {
+    /// Reads for search by meaning the notes that changed since it last did,
+    /// but for those in the folders it keeps out (`SemanticExclusions`).
+    func readForMeaning() async {
+        guard SemanticPrefs.enabled else { return }
+        let notes = notes, root = vault.root
+        let indexed = await Task.detached(priority: .utility) { SemanticExclusions.indexed(notes, root: root) }.value
+        await SemanticIndex.shared.update(indexed, root: root)
+    }
+}

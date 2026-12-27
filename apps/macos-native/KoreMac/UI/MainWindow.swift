@@ -287,6 +287,20 @@ struct KeptPage: Hashable {
     let tab: MacTab.ID
     let pane: MacPane.ID
     let route: MacRoute
+
+    /// Every part of the vault's map is one page, which goes from one to the
+    /// next by itself (`GraphPage`).
+    init(tab: MacTab.ID, pane: MacPane.ID, route: MacRoute) {
+        self.tab = tab
+        self.pane = pane
+        self.route = if case .graphPart = route { .graph } else { route }
+    }
+
+    /// Where its pane is: the page, or the part of the map the page has open.
+    @MainActor func place(in session: MacSession) -> MacRoute {
+        guard route == .graph, case .graphPart(let part) = session.route(in: pane) else { return route }
+        return .graphPart(part)
+    }
 }
 
 /// Whether a kept page is the one on screen. Pages read it to hold work
@@ -405,8 +419,9 @@ private struct KeptPages: NSViewRepresentable {
             guard let hosts else { return nil }
             let tab = session.tabs[session.active]
             guard let pane = tab.pane(tab.focus), let peer = back ? pane.back.last : pane.forward.last,
-                  let current = hosts.front.first(where: { $0.pane == pane.id }).flatMap({ hosts.hosts[$0] }) else { return nil }
+                  let shown = hosts.front.first(where: { $0.pane == pane.id }), let current = hosts.hosts[shown] else { return nil }
             let key = KeptPage(tab: tab.id, pane: pane.id, route: peer)
+            guard key != shown else { return nil }
             // A page no pane kept is built now and joins the recent ones, so it outlives the swipe.
             if hosts.hosts[key] == nil { hosts.recent.insert(key, at: 0) }
             guard let next = hosts.host(key) else { return nil }
@@ -525,8 +540,8 @@ struct PageView: View {
         case .day(let day): DailyView(day: day)
         case .allNotes: NotesPage(scope: .all)
         case .tasks: TasksPage()
-        case .graph: GraphPage()
-        case .localGraph(let path): LocalGraphPage(path: path).id(path)
+        case .graph, .graphPart: GraphPage()
+        case .localGraph(let path): NearGraphPage(path: path).id(path)
         case .similar(let path): SimilarNotesPage(path: path).id(path)
         case .chat: ChatPage()
         case .note(let path): NotePage(path: path).id(path)

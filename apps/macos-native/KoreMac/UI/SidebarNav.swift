@@ -38,7 +38,7 @@ import SwiftUI
     func holds(_ front: MacRoute) -> Bool {
         switch (self, front) {
         case (.daily, _): front.isDaily
-        case (.allNotes, .note), (.canvases, .canvas), (.bases, .base): true
+        case (.allNotes, .note), (.canvases, .canvas), (.bases, .base), (.graph, .graphPart): true
         default: front == route
         }
     }

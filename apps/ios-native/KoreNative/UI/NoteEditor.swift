@@ -168,6 +168,7 @@ struct NoteEditorScreen: View {
                             Button { showAbout = true } label: { MenuLabel("About this note", icon: "Info") }
                         }
                         Button { showBacklinks = true } label: { MenuLabel(linkedFrom, icon: "WikiLink") }
+                        Button { openNote.route(.graph(note.path)) } label: { MenuLabel("Graph", icon: "Graph") }
                         if versioned {
                             Button { showVersions = true } label: { MenuLabel("Version history", icon: "History") }
                         }

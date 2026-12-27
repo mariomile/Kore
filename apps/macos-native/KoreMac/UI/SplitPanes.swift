@@ -613,6 +613,7 @@ final class PaneBox: NSView {
 /// single-pane split menu, so no page has to guess a trailing inset.
 struct PaneRoot: View {
     let page: KeptPage
+    @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
     /// The page's own words for its title, when it is about one note.
     @State private var about: AboutNote?
@@ -622,7 +623,7 @@ struct PaneRoot: View {
             // A file outside the vault has a line of its own, with the corner in it.
             if visibility.split, !page.route.isOutside {
                 HStack(spacing: MacTokens.space2) {
-                    PaneTitle(route: page.route, about: about)
+                    PaneTitle(route: page.place(in: session), about: about)
                     SplitPaneCorner(pane: page.pane, route: page.route)
                 }
                 .padding(.horizontal, MacTokens.space3)
@@ -741,7 +742,7 @@ struct PaneCorner: View {
     /// a page with a title and tools there is taller than a note's.
     static func bar(of route: MacRoute) -> CGFloat {
         switch route {
-        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .outside, .graph, .memory, .canvases, .canvas, .trash, .base("", _): MacTokens.pageBar
+        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .outside, .graph, .graphPart, .localGraph, .memory, .canvases, .canvas, .trash, .base("", _): MacTokens.pageBar
         default: MacTokens.titleBar
         }
     }

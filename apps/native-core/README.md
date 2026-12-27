@@ -26,6 +26,8 @@ apps still compile the same files as part of their own target.
 
 - A new file in `Vault`, `Search`, `Sync`, `EditorCore`, `Chat`, `Memory` or
   `Connectors` joins by itself.
+- `Graph` is the map of the Mac app (`apps/macos-native/KoreMac/Graph`), linked
+  as a folder: its drawing stays in that app.
 - A file from `UI` or `Speed` joins with its own link in
   `Sources/KoreCore/UI` or `Speed`, once it draws nothing and knows no screen.
 - A test joins with a link in `Tests`, once every type it names is in the core.

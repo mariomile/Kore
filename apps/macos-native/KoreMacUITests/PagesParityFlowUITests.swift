@@ -296,6 +296,70 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         try chip("All").click()
     }
 
+    /// The Priority and Due filters, each a menu inside the filters' own.
+    func testTasksByPriorityAndDate() {
+        let app = launch()
+        menu(app, "Tasks")
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All'")).allElementsBoundByIndex
+        let line = app.buttons["Done"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 15), "the views are chips")
+        all.first { abs($0.frame.midY - line.frame.midY) < 3 }?.click()
+        app.buttons["Search tasks"].firstMatch.click()
+        let search = field(app, "Search or #tag…")
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "the search field opens")
+        search.click()
+        search.typeText("#sailflow")
+        let jib = holding(app, "sailflowjib"), boom = holding(app, "sailflowboom"), keel = holding(app, "sailflowkeel")
+        XCTAssertTrue(jib.waitForExistence(timeout: 20) && boom.exists && keel.exists, "every task of the tag shows")
+
+        func filter(_ menu: String, _ choice: String) {
+            element(app, "tasks.filters").click()
+            sleep(1)
+            app.typeText(menu)
+            app.typeKey(.rightArrow, modifierFlags: [])
+            sleep(1)
+            shot(app, "tasks-filter-\(menu)")
+            app.typeText(choice)
+            app.typeKey(.return, modifierFlags: [])
+            sleep(1)
+        }
+        filter("priority", "high")
+        XCTAssertTrue(boom.waitForNonExistence(timeout: 10) && keel.waitForNonExistence(timeout: 5) && jib.exists, "High keeps the one marked !!")
+        filter("priority", "medium")
+        XCTAssertTrue(boom.waitForExistence(timeout: 10) && jib.exists, "Medium or higher takes the one marked ! too")
+        XCTAssertFalse(keel.exists, "and still not a plain one")
+        pick(app, "Clear filters", from: element(app, "tasks.filters"))
+        XCTAssertTrue(keel.waitForExistence(timeout: 10), "Clear filters brings them all back")
+        filter("due", "no")
+        XCTAssertTrue(jib.waitForNonExistence(timeout: 10) && boom.exists && keel.exists, "No date leaves the dated one out")
+        pick(app, "Clear filters", from: element(app, "tasks.filters"))
+        XCTAssertTrue(jib.waitForExistence(timeout: 10), "and back")
+    }
+
+    func testTrackpadFeedbackTurnsOffAndStaysOff() {
+        var app = launch()
+        func knob() -> XCUIElement {
+            openSettings(app, page: "Appearance")
+            let box = app.checkBoxes["Trackpad feedback"].firstMatch
+            let knob = box.waitForExistence(timeout: 5) ? box : app.switches["Trackpad feedback"].firstMatch
+            XCTAssertTrue(knob.waitForExistence(timeout: 5), "Appearance has Trackpad feedback")
+            reveal(app, knob)
+            return knob
+        }
+        func isOn(_ knob: XCUIElement) -> Bool { "\(knob.value ?? "")" == "1" }
+        let first = knob()
+        XCTAssertTrue(isOn(first), "it is on to start with")
+        first.click()
+        XCTAssertTrue(comesTrue(within: 5) { !isOn(first) }, "a click turns it off")
+        shot(app, "trackpad-feedback-off")
+        app.terminate()
+        app = launch()
+        let second = knob()
+        XCTAssertFalse(isOn(second), "it is still off after a relaunch")
+        second.click()
+        XCTAssertTrue(comesTrue(within: 5) { isOn(second) }, "and comes back on")
+    }
+
     func testDatesAreWrittenAsPicked() {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")

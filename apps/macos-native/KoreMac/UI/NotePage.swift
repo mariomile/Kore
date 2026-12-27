@@ -91,10 +91,11 @@ struct NotePage: View {
             .task(id: "\(path)#\(store.revision)") {
                 await links.load(summary, from: store, session: session)
             }
-            // The editor's first text lands while the view is being made, when
-            // SwiftUI drops state changes: read the head once here as well.
+            // SwiftUI can drop state changes during creation. Reuse the
+            // editor's copy, including unsaved edits when a kept page returns.
             .onAppear {
-                guard let text = try? store.vault.read(path) else { return }
+                let loaded = handle.session?.path == path ? handle.text : nil
+                guard let text = loaded ?? (try? store.vault.read(path)) else { return }
                 appearance = NoteAppearance(text)
                 opensWithTitle = MacMarkdownStyler.titleLine(text as NSString) != nil
             }

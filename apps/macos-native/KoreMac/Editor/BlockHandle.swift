@@ -143,8 +143,8 @@ extension MacNoteTextView {
         let card = textStorage?.attribute(.macBlock, at: line.location, effectiveRange: nil) as? MacBlock
         var indent = card?.inset ?? (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
         textStorage?.enumerateAttribute(.macMarker, in: line) { value, _, stop in
-            guard let marker = value as? MacListMarker, let step = onGripStep?() else { return }
-            indent = marker.center - step / 2
+            guard let marker = value as? MacListMarker else { return }
+            indent = marker.start
             stop.pointee = true
         }
         let left = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0) + indent
@@ -369,7 +369,7 @@ extension EditorSession {
         guard let block = styler.gripBlock(at: line, in: text) else { return nil }
         let isPage = styler.pages.contains { $0.line == line }
         // Under an open page the depth counts from the page.
-        let lead = styler.hiddenLead(of: line, in: text)
+        let lead = styler.zoomedItem(in: text)?.lead(of: line, in: text) ?? 0
         let item = ListItem.parse(text.substring(with: NSRange(location: line.location + lead, length: line.length - lead)))
         // A code block, table or X card is one block: no Turn into, no Date, no link.
         // A callout has no line of its own for a Date.

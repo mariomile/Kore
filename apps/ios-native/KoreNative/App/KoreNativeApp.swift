@@ -231,6 +231,7 @@ struct KoreNativeApp: App {
                         launchedGeneration = session.generation
                         store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
                         store.onFileMove = { PendingSourceNotes.shared?.moved($0, to: $1) }
+                        store.onTakenAway = { [weak store] left in Task { await store?.follow(left) } }
                         cloud.resume()
                         session.icloud?.start()
                         startAgentFeed()
@@ -509,7 +510,9 @@ struct KoreNativeApp: App {
 
     /// Search by meaning: embeds new and changed notes in the background.
     private func indexMeanings() {
-        Task(priority: .utility) { await store.readForMeaning() }
+        let notes = store.notes, root = store.vault.root
+        // Tauri's semantic.excludeFolders stays out, as on the Mac.
+        Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
     }
 
     private func fillSourceNotes() {

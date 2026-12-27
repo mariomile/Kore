@@ -320,7 +320,7 @@ enum EditorSyntax {
 /// paragraph's walk up reached (nil: none). Long runs of continuation lines
 /// then cost one walk, not one per line of up to 30 paragraphs each.
 final class LazyWalks {
-    struct Item { let depth: Int; let steps: Int }
+    struct Item { let location: Int; let steps: Int }
     var found: [Int: Item?] = [:]
     /// The X post last met, and the indented lines last found to be in none:
     /// each of a post's lines asks which post it is in, and a post can be

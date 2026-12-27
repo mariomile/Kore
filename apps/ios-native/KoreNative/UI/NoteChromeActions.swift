@@ -10,7 +10,7 @@ struct NoteChromeSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { model.present = { sheet = $0 } }
-            .modifier(NoticeToast(notice: Binding { model.clash ? nil : model.notice } set: { model.notice = $0 }, covered: sheet != nil))
+            .modifier(PropertyNoticeToast(model: model, covered: sheet != nil))
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case let .properties(focus): PropertiesSheet(model: model, focus: focus)
@@ -194,12 +194,7 @@ extension NoteChromeModel {
         let name = exportName, folder = (path as NSString).deletingLastPathComponent
         let palette = Palette.palette(UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
         return try await Task.detached(priority: .userInitiated) {
-            let images = EditorImages(vault: vault, folder: folder)
-            let page = RichText.page(body, title: name, palette: palette) { source in
-                // A picture on the web stays a link to it, as on any page.
-                if ImageEmbed.isWeb(source) { return source }
-                return images.fileURL(source).flatMap(EditorImages.dataURI)
-            }
+            let page = RichText.page(body, title: name, palette: palette, vault: vault, folder: folder)
             // Earlier pages, perhaps of a locked note, go: all but the last
             // hour's, which a share sheet may still be copying.
             let files = FileManager.default

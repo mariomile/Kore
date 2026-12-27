@@ -447,7 +447,7 @@ private struct RelationEditorPage: View {
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a note")
         .task(id: field.target) {
             guard let tag = field.target else { targets = nil; return }
-            targets = Set(await store.notes(tagged: tag).map(\.path))
+            targets = Set(store.notes(ofType: NoteType.fold(tag)).map(\.path))
         }
     }
 
@@ -615,7 +615,7 @@ struct PropertyValue: View {
 
     /// `2026-12-12` as "12 Dec 2026"; anything else as written.
     static func date(_ raw: String) -> String {
-        guard let day = try? Date(raw, strategy: .iso8601.year().month().day()) else { return raw }
+        guard let day = CivilDay(stored: raw)?.start() else { return raw }
         return day.formatted(.dateTime.day().month(.abbreviated).year())
     }
 }

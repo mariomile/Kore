@@ -257,7 +257,7 @@ actor CloudSyncEngine {
 
     private static func modifiedMs(_ url: URL) -> Int64? {
         guard let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
-        return Int64((date.timeIntervalSince1970 * 1000).rounded())
+        return FileDate.kept(date)
     }
 
     // MARK: Push
@@ -645,6 +645,8 @@ actor CloudSyncEngine {
         let untouched = if let localSource, let shared, known != nil { NoteMerge.same(localSource, shared) } else { false }
 
         guard let theirs = change.source else {
+            // Also of a note never here: a move may have passed through it.
+            movedAway[change.path] = change.movedTo
             if localSource != nil, state.synced(change.path) == nil, !vault.lists(change.path) {
                 // Never here: the disk found another note, whose name has other capitals.
                 state.forget(change.path)
@@ -657,8 +659,6 @@ actor CloudSyncEngine {
                 pending.insert(change.path)
                 return
             }
-            // Also of a note never here: a move may have passed through it.
-            movedAway[change.path] = change.movedTo
             // Deleted in Kore Cloud. A note born here since this device
             // joined was never the one deleted there: it stays.
             if localSource == nil || untouched || (known == nil && state.joining) {
@@ -926,8 +926,7 @@ actor CloudSyncEngine {
         var onDisk = Set<String>()
         for file in vault.markdownPaths() where Self.isNotePath(file.path) {
             onDisk.insert(file.path)
-            let mtime = Int64((file.modified.timeIntervalSince1970 * 1000).rounded())
-            if state.entry(file.path)?.modifiedMs != mtime { pending.insert(file.path) }
+            if !FileDate.isKept(state.entry(file.path)?.modifiedMs, file.modified) { pending.insert(file.path) }
         }
         // A note iOS evicted to iCloud is a hidden placeholder the listing
         // skips: it is still there, so it is asked back, never deleted.

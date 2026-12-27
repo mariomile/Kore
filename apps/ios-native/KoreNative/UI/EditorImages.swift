@@ -66,12 +66,7 @@ final class EditorImages {
 
     /// The file an embed points at (nil for the web or a missing file).
     func fileURL(_ source: String) -> URL? {
-        let decoded = source.removingPercentEncoding ?? source
-        if !folder.isEmpty, !decoded.hasPrefix("/"), !decoded.contains(".."), !ImageEmbed.isWeb(source) {
-            let beside = vault.url(for: folder + "/" + decoded)
-            if FileManager.default.fileExists(atPath: beside.path) { return beside }
-        }
-        return vault.attachmentURL(source)
+        vault.attachmentURL(source, beside: folder)
     }
 
     /// The image's size in pixels; nil while unknown (a web image loading)
@@ -239,29 +234,12 @@ final class EditorImages {
         }.resume()
     }
 
-    /// A picture to carry inside a page: upright, at most 2048 px a side, a
-    /// JPEG, or a PNG when it has transparency. Drawings (SVG) go as they
-    /// are. Nil when the file is no picture.
-    static func dataURI(_ url: URL) -> String? {
-        autoreleasepool {
-            if UTType(filenameExtension: url.pathExtension) == .svg {
-                return (try? Data(contentsOf: url)).map { "data:image/svg+xml;base64," + $0.base64EncodedString() }
-            }
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 2048,
-            ]
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-            let kind: UTType = properties?[kCGImagePropertyHasAlpha] as? Bool == true ? .png : .jpeg
-            let out = NSMutableData()
-            guard let destination = CGImageDestinationCreateWithData(out, kind.identifier as CFString, 1, nil) else { return nil }
-            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-            guard CGImageDestinationFinalize(destination) else { return nil }
-            return "data:\(kind == .png ? "image/png" : "image/jpeg");base64," + (out as Data).base64EncodedString()
-        }
+    /// The picture in a file, upright, with the pixels to fit in `room`, or
+    /// all its own when it has fewer.
+    static func decode(_ url: URL, fitting room: CGSize) -> UIImage? {
+        guard let size = headerSize(url) else { return nil }
+        let fit = min(1, room.width / size.width, room.height / size.height)
+        return decode(url, maxPixels: (max(size.width, size.height) * fit).rounded(.up))
     }
 
     private static func decode(_ url: URL, maxPixels: CGFloat) -> UIImage? {

@@ -54,7 +54,8 @@ final class NestedNumbersFlowTests: XCTestCase {
 
     private func expect(_ wanted: String, _ message: String, line: UInt = #line) {
         for _ in 0..<30 where file.trimmingCharacters(in: .newlines) != wanted.trimmingCharacters(in: .newlines) { p(0.3) }
-        XCTAssertEqual(file.trimmingCharacters(in: .newlines), wanted.trimmingCharacters(in: .newlines), message, line: line)
+        // On one line, so that a run's log holds all of it.
+        XCTAssertEqual(file.trimmingCharacters(in: .newlines).debugDescription, wanted.trimmingCharacters(in: .newlines).debugDescription, message, line: line)
     }
 
     private func shot(_ tag: String) {
@@ -132,6 +133,7 @@ final class NestedNumbersFlowTests: XCTestCase {
         expect(wanted, "the number in the words is the item's own")
         shot("button")
         app.undoByShaking()
+        shot("button-undone")
         expect(Self.pasted, "one Undo gives the words back")
     }
 }

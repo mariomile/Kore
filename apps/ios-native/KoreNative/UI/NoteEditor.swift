@@ -87,8 +87,8 @@ struct NoteEditorScreen: View {
     }
 
     private var editor: some View {
-        NoteEditor(path: note.path, vault: store.vault, placeholder: IsoWeek(path: note.path)?.prompt(), folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
-            store.didSave(path: note.path, text: text)
+        NoteEditor(path: note.path, vault: store.vault, placeholder: IsoWeek(path: note.path)?.prompt(), folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { path, text in
+            store.didSave(path: path, text: text)
         }, onTitleSettled: { title, old in
             // The page was left with a new title line: the file takes it.
             let vault = store.vault, note = note
@@ -168,7 +168,6 @@ struct NoteEditorScreen: View {
                             Button { showAbout = true } label: { MenuLabel("About this note", icon: "Info") }
                         }
                         Button { showBacklinks = true } label: { MenuLabel(linkedFrom, icon: "WikiLink") }
-                        Button { openNote.route(.graph(note.path)) } label: { MenuLabel("Graph", icon: "Graph") }
                         if versioned {
                             Button { showVersions = true } label: { MenuLabel("Version history", icon: "History") }
                         }
@@ -339,7 +338,8 @@ struct NoteEditor: UIViewRepresentable {
     /// What a note with no file yet starts from (a periodic note's template);
     /// shown, never written until the note is edited.
     var seed: (() -> String?)? = nil
-    let onSaved: (String, Vault.SaveOutcome) -> Void
+    /// A save landed: the path it went to, and the note's text.
+    let onSaved: (_ path: String, _ text: String) -> Void
     /// The note page was left with a changed title line (the words).
     var onTitleSettled: ((_ title: String, _ old: String?) -> Void)? = nil
 
@@ -370,41 +370,17 @@ struct NoteEditor: UIViewRepresentable {
             // the note is on screen, not before its first frame.
             c.addFooter = { [weak c, weak view] in
                 guard let c, let view else { return }
-                // Pinned to the top of its frame, and measured again whenever its
-                // height changes (a section folding, "On this day" arriving):
-                // otherwise SwiftUI centres shorter content in the old frame, and
-                // the sections drift down into empty room.
-                let footer = UIHostingController(rootView: VStack(spacing: Tokens.space4) {
+                view.footer = c.pagePiece(VStack(spacing: Tokens.space4) {
                     BacklinksFooter(model: c.chrome)
                     OnThisDayFooter(model: c.chrome)
-                }
-                // Its own height, whatever room the frame gives it: that is what is measured.
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak c] _ in c?.chrome.relayout() }
-                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-                .repaintsWithAppearance().ignoresSafeArea(.keyboard))
-                footer.view.backgroundColor = .clear
-                // Laid in the text, not the screen: the keyboard must not push it up.
-                footer.safeAreaRegions = []
-                c.hosts.append(footer)
-                view.footer = footer.view
+                }) { [weak c] in c?.chrome.relayout() }
             }
             // Tauri's note screen and day slide: `min-h-[30dvh]` on the editor.
             view.bodyMinHeight = UIScreen.main.bounds.height * 0.3
             if folder == nil, let pageHeader {
-                // Measured again when its height changes, as the footer.
-                let header = UIHostingController(rootView: pageHeader
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak view] _, _ in
-                        DispatchQueue.main.async { view?.chromeChanged() }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-                    .repaintsWithAppearance().ignoresSafeArea(.keyboard))
-                header.view.backgroundColor = .clear
-                // Laid in the text, not the screen: the keyboard must not push it up.
-                header.safeAreaRegions = []
-                c.hosts.append(header)
-                view.header = header.view
+                view.header = c.pagePiece(pageHeader) { [weak view] in
+                    DispatchQueue.main.async { view?.chromeChanged() }
+                }
                 view.headerFoot = pageHeaderFoot
             }
             if let folder {
@@ -416,18 +392,11 @@ struct NoteEditor: UIViewRepresentable {
                     c.styler.setTitleFold(c.chrome.titleFold, in: view.textStorage)
                     view.setNeedsLayout()
                 }
-                let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome).repaintsWithAppearance())
-                header.view.backgroundColor = .clear
-                // Laid in the text, not the screen: the keyboard must not push it up.
-                header.safeAreaRegions = []
-                c.hosts.append(header)
-                view.header = header.view
-                let fields = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome, part: .fields).repaintsWithAppearance())
-                fields.view.backgroundColor = .clear
-                // Laid in the text, not the screen: the keyboard must not push it up.
-                fields.safeAreaRegions = []
-                c.hosts.append(fields)
-                view.belowTitle = fields.view
+                // The text sits under these two: when their height changes (a
+                // fold opens, a field arrives) it moves in the same frame,
+                // never drawn over or left behind.
+                view.header = c.pagePiece(NoteHeader(folder: folder, model: c.chrome)) { [weak c] in c?.chrome.relayout() }
+                view.belowTitle = c.pagePiece(NoteHeader(folder: folder, model: c.chrome, part: .fields)) { [weak c] in c?.chrome.relayout() }
                 // The room under the title is its spacing after, set by the styler.
                 view.onTitleRoom = { [weak c, weak view] height in
                     guard let c, let view else { return }
@@ -623,8 +592,10 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
         view.willInsert = { [weak c, weak view] in
-            guard let c, let view, let post = c.selectedPost(in: view) else { return }
-            c.writeUnder(post, in: view)
+            guard let c, let view else { return }
+            if let post = c.selectedPost(in: view) { return c.writeUnder(post, in: view) }
+            // Over whole blocks a composed word goes where a typed one does.
+            if view.selectedRange.length > 0, view.markedTextRange == nil { c.press(.type(""), in: view) }
         }
         c.blockDrag?.skip = { [weak c, weak view] point in
             guard let c, let view else { return false }
@@ -669,7 +640,7 @@ struct NoteEditor: UIViewRepresentable {
 
         c.textView = view
         PerfBench.lap("view_built")
-        c.load()
+        c.open()
         c.observeDiskChanges()
         return view
     }
@@ -711,7 +682,8 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
 
-        let path: String
+        /// Another device may move the note while it is open (`noteMoved`).
+        var path: String
         /// What reads and saves the note's own file.
         let vault: Vault
         /// The open vault, for all a note takes from the others: links,
@@ -719,7 +691,7 @@ struct NoteEditor: UIViewRepresentable {
         let tools: Vault
         let outside: OutsideFile?
         var leave: OutsideGrant?
-        let onSaved: (String, Vault.SaveOutcome) -> Void
+        let onSaved: (_ path: String, _ text: String) -> Void
         let onOpenLink: (String) -> Void
         let suggest: (String) -> [NoteSummary]
         let suggestTags: (String) -> [String]
@@ -811,7 +783,7 @@ struct NoteEditor: UIViewRepresentable {
         let seedProvider: (() -> String?)?
         var seedText: String?
 
-        init(path: String, vault: Vault, outside: OutsideFile? = nil, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], typeOf: @escaping (String) -> NoteType?, onTag: (() -> Void)?, resolve: @escaping (String) -> NoteSummary?, seed: (() -> String?)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+        init(path: String, vault: Vault, outside: OutsideFile? = nil, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], typeOf: @escaping (String) -> NoteType?, onTag: (() -> Void)?, resolve: @escaping (String) -> NoteSummary?, seed: (() -> String?)?, onSaved: @escaping (_ path: String, _ text: String) -> Void) {
             self.resolve = resolve
             self.seedProvider = seed
             self.path = path

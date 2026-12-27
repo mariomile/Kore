@@ -129,6 +129,31 @@ final class SelectionDisplay {
         view?.setNeedsLayout()
     }
 
+    /// The note has the keys back: UIKit may draw its selection with another
+    /// interaction than before, so it is looked for again. What is selected
+    /// is then brought to its place, or masked again under a ring.
+    func cameBack() {
+        interaction = nil
+        guard let view, view.selectedRange.length > 0 else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.interaction = nil
+            self?.selectionChanged()
+        }
+    }
+
+    /// Every selection display under the note and what it draws, for a test
+    /// that fails to say which one was left out.
+    var state: String {
+        guard let view else { return "no view" }
+        func all(_ node: UIView) -> [UITextSelectionDisplayInteraction] {
+            node.interactions.compactMap { $0 as? UITextSelectionDisplayInteraction } + node.subviews.flatMap(all)
+        }
+        let shown = all(view).map { one in
+            "\(one === interaction ? "ours" : "other") on \(one.view.map { "\(type(of: $0))" } ?? "none") active \(one.isActivated) masked \(([one.highlightView as UIView] + one.handleViews.map { $0 as UIView }).map { $0.layer.mask != nil })"
+        }
+        return "cached on \(interaction?.view.map { "\(type(of: $0))" } ?? "none"), masked \(selectionMasked), focused \(view.isFirstResponder), ring \(view.wearsPostRing); \(shown.joined(separator: "; "))"
+    }
+
     private func redraw() {
         guard let display else { return }
         display.setNeedsSelectionUpdate()
@@ -157,8 +182,10 @@ final class SelectionDisplay {
     /// `drawn` is the top-left of the tint UIKit shows, `words` the top-left
     /// of the selected words' first line, `caret` where the caret stands at
     /// the selection's start, all in the text view's coordinates, `length`
-    /// how many characters it holds, `lit` the top and foot of the whole tint on
-    /// the screen; the probe's frame is the words' first line on screen.
+    /// how many characters it holds. Down the screen: `lit` the top and foot of
+    /// the whole tint, `ends` the middle of the lines the selection starts and
+    /// ends on, `handles` the middle of the handles' bars that show. The
+    /// probe's frame is the words' first line on screen.
     private func report(_ range: UITextRange) {
         guard let view else { return }
         let words = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1 }.first ?? view.caretRect(for: range.start)
@@ -175,7 +202,13 @@ final class SelectionDisplay {
         probe.frame = words
         let caret = view.caretRect(for: range.start)
         let length = view.offset(from: range.start, to: range.end)
+        let ends = [caret, view.caretRect(for: range.end)].map { view.convert($0, to: nil).midY }
+        let handles = (display?.handleViews ?? []).filter { !$0.isHidden && $0.alpha > 0 }.compactMap { handle in
+            handle.subviews.map { $0.convert($0.bounds, to: nil) }.first { $0.width <= 3 && $0.height > 10 }?.midY
+        }
+        func list(_ heights: [CGFloat]) -> String { heights.map { String(format: "%.1f", $0) }.joined(separator: ",") }
         probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f caret=%.1f,%.1f length=%d lit=%.1f,%.1f", words.minX, words.minY, caret.minX, caret.minY, length, lit.minY, lit.maxY)
+            + " ends=\(list(ends)) handles=\(list(handles))"
     }
 }
 

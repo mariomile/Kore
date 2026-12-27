@@ -118,34 +118,28 @@ extension FileActions {
     /// False when nothing was written: no change, or the write failed.
     @discardableResult
     static func edit(_ path: String, store: VaultStore, session: MacSession, _ change: @escaping (String) -> String) -> Bool {
-        do {
-            return try write(path, store: store, session: session, change)
-        } catch {
-            fail(error, doing: "change the note")
-            return false
-        }
-    }
-
-    /// `edit`, for a caller that says itself what went wrong.
-    @discardableResult
-    static func write(_ path: String, store: VaultStore, session: MacSession, _ change: @escaping (String) -> String) throws -> Bool {
         if let handle = session.liveEditor(of: path) {
             handle.rewrite(change)
             return true
         }
         let vault = store.vault
-        // A day not written yet starts empty (its first action makes it).
-        let missing = !FileManager.default.fileExists(atPath: vault.url(for: path).path)
-        // Any other missing note was trashed meanwhile, and stays there.
-        guard !missing || store.daily.date(of: path) != nil else { return false }
-        let text = missing ? "" : try vault.read(path)
-        let next = change(text)
-        guard next != text else { return false }
-        _ = try vault.save(next, to: path, base: text)
-        store.noteChangedOnDisk(path)
-        // An editor of the note in another pane shows it too.
-        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-        return true
+        do {
+            // A day not written yet starts empty (its first action makes it).
+            let missing = !FileManager.default.fileExists(atPath: vault.url(for: path).path)
+            // Any other missing note was trashed meanwhile, and stays there.
+            guard !missing || store.daily.date(of: path) != nil else { return false }
+            let text = missing ? "" : try vault.read(path)
+            let next = change(text)
+            guard next != text else { return false }
+            _ = try vault.save(next, to: path, base: text)
+            store.noteChangedOnDisk(path)
+            // An editor of the note in another pane shows it too.
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            return true
+        } catch {
+            fail(error, doing: "change the note")
+            return false
+        }
     }
 
     /// A pinned note dropped on another's place: every pinned note takes its
@@ -216,20 +210,24 @@ extension FileActions {
         copy(parts.url?.absoluteString ?? "")
     }
 
-    /// The note as a standalone HTML page, saved where the person picks.
+    /// The note as one HTML page that stands alone, in the app's theme, with
+    /// its button that prints or saves a PDF; saved where the person picks.
     static func exportHTML(_ note: NoteSummary, store: VaultStore) {
         guard let text = try? store.vault.read(note.path) else { return }
-        let body = String(NoteText.splitFrontmatter(text).1)
+        let title = note.displayTitle
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = note.displayTitle + ".html"
+        panel.nameFieldStringValue = RichText.pageFileName(title)
         panel.allowedContentTypes = [.html]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full)
-        let rendered = (try? NSAttributedString(markdown: body, options: options)) ?? NSAttributedString(string: body)
-        do {
-            let data = try rendered.data(from: NSRange(location: 0, length: rendered.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.html, .title: note.displayTitle])
-            try data.write(to: url)
-        } catch { fail(error, doing: "export the note") }
+        let body = String(NoteText.splitFrontmatter(text).1), palette = MacAppearance.palette
+        let vault = store.vault, folder = note.folder
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try Data(RichText.page(body, title: title, palette: palette, vault: vault, folder: folder).utf8).write(to: url, options: .atomic)
+                }.value
+            } catch { fail(error, doing: "export the note") }
+        }
     }
 
     /// A note picked at random, opened (note-action-commands' random note).

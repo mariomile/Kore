@@ -232,37 +232,62 @@ struct TabClicks: ViewModifier {
     func body(content: Content) -> some View {
         content
             .simultaneousGesture(TapGesture(count: 2).onEnded { withAnimation(MacTokens.snappy) { session.togglePin(tab) } })
-            .overlay(MiddleClick { session.close(tab) })
+            .background(MiddleClick(covered: { session.keysAreCovered }) { session.close(tab) })
     }
 }
 
-/// Hears the middle button alone; every other event passes through it.
-private struct MiddleClick: NSViewRepresentable {
+/// Hears the middle button over the tab it stands behind. It listens to the
+/// window's events and lies over nothing: a view over the tab, even one that
+/// lets every click through, takes the tab's place for VoiceOver.
+struct MiddleClick: NSViewRepresentable {
+    /// Whether a dialog or a card stands over the window.
+    let covered: () -> Bool
     let action: () -> Void
 
-    func makeNSView(context: Context) -> Catcher { Catcher() }
-    func updateNSView(_ view: Catcher, context: Context) { view.action = action }
+    func makeNSView(context: Context) -> Listener { Listener() }
+    func updateNSView(_ view: Listener, context: Context) {
+        view.covered = covered
+        view.action = action
+    }
 
-    final class Catcher: NSView {
+    final class Listener: NSView {
+        var covered: () -> Bool = { false }
         var action: () -> Void = {}
+        private var pressed = false
+        private var monitor: Any?
 
-        override func hitTest(_ point: NSPoint) -> NSView? {
-            switch NSApp.currentEvent?.type {
-            case .otherMouseDown, .otherMouseUp, .otherMouseDragged: super.hitTest(point)
-            default: nil
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            pressed = false
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] event in
+                guard let self, event.buttonNumber == 2 else { return event }
+                let lands = event.window === self.window && self.holds(self.convert(event.locationInWindow, from: nil))
+                return self.takes(down: event.type == .otherMouseDown, here: lands) ? nil : event
             }
         }
 
-        /// Nor does it stand between VoiceOver and the tab under it.
-        override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
-
-        override func otherMouseDown(with event: NSEvent) {
-            if event.buttonNumber != 2 { super.otherMouseDown(with: event) }
+        /// Inside its own edges, and scrolled into sight.
+        private func holds(_ point: NSPoint) -> Bool {
+            !isHiddenOrHasHiddenAncestor && bounds.contains(point) && visibleRect.contains(point)
         }
 
-        override func otherMouseUp(with event: NSEvent) {
-            guard event.buttonNumber == 2 else { return super.otherMouseUp(with: event) }
-            if bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+        /// One click is a press and a release on the same tab. Answers whether it is this one's.
+        func takes(down: Bool, here: Bool) -> Bool {
+            let mine = here && !covered()
+            if down {
+                pressed = mine
+                return mine
+            }
+            defer { pressed = false }
+            guard mine, pressed else { return false }
+            action()
+            return true
         }
     }
 }

@@ -74,6 +74,8 @@ import XCTest
                 let name = "\(size), \(above.debugDescription)", view = try await editor(above + "\n\n\n^")
                 let empty = try caret(in: view, name), bar = try XCTUnwrap(view.smoothCaret)
                 XCTAssertFalse(bar.isHidden, "\(name): the bar shows")
+                // It glides there in 0.11 s: on a busy Mac it may have just set off.
+                for _ in 0..<20 where abs(bar.frame.midY - empty.midY) > 1 { try await LiveWindow.live(0.05) }
                 XCTAssertEqual(bar.frame.midY, empty.midY, accuracy: 1, "\(name): the bar on the empty line")
                 view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
                 try await LiveWindow.live(0.3)

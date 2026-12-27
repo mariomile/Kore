@@ -144,6 +144,9 @@ for theme in ("light", "dark"):
 (root / "Numbers flow.md").write_text("# Numbers flow\n\n- Numbersflow plan")
 answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tickets**", "Two for the train.", "**3. Keys**", "Under the pot."])
 (root / "Answer flow.md").write_text(f"# Answer flow\n\n- Answerflow plan\n  - **1. Pack**\n\n{answer}\n- After it\n")
+# Titles, words and quotes to take under the bullet above them (NestedTitlesFlowUITests).
+parts = ["- Titlesflow plan", "## Before you leave", "Two bags and a map.", "### 1. Boots", "> Waxed the night before.", "### 2. Tickets", "> Two for the train."]
+(root / "Titles flow.md").write_text("# Titles flow\n\n" + "\n\n".join(parts) + "\n")
 # Callouts with a fold sign (BlockFlowUITests): one starts shut, one open with a title of two lines.
 (root / "Callout fold flow.md").write_text("# Callout fold flow\n\n> [!note]- Foldflow packing\n> - Tickets\n> - Charger\n\n> [!tip]+ Foldflow plan for the three days in the mountains, with the huts, the trains and the two evenings in town\n> Leave before eight.\n\nAfter them.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note

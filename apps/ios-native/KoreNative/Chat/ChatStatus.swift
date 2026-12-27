@@ -72,8 +72,18 @@ struct ChatProgress: Equatable, Sendable {
     private(set) var begun = 0
     /// Calls the line knows from `calling`, still to begin.
     private var called: [String] = []
+    /// The words the chat shows while the reply is on its way: only whole
+    /// ones, those the model said before going back to work.
+    private(set) var whole: String
 
-    mutating func take(_ event: ChatEvent) {
+    init(whole: String = "") { self.whole = whole }
+
+    /// `written` is all the reply holds when `event` comes.
+    mutating func take(_ event: ChatEvent, written: String = "") {
+        switch event {
+        case .calling, .began, .again: whole = written
+        default: break
+        }
         switch event {
         case .reasoning, .ended: now = .thinking
         // An empty piece opens a block; its words are still to come.

@@ -66,11 +66,7 @@ final class ChatFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(status.waitForExistence(timeout: 10), "one line says what the AI does now")
         shot(app, "chat-status")
         XCTAssertTrue(element(app, "chat.table").waitForExistence(timeout: 20), "the table")
-        shot(app, "chat-table-arriving")
-        // Watched while it arrives: the pipes never show as words.
-        let end = said("That's all of them."), raw = said("| Type"), limit = Date().addingTimeInterval(30)
-        while !end.exists, Date() < limit { XCTAssertFalse(raw.exists, "no raw table while it arrives") }
-        XCTAssertTrue(end.exists, "the answer ends")
+        XCTAssertTrue(said("That's all of them.").exists, "the answer comes whole, its last words with its table")
         XCTAssertFalse(said("|---").exists, "no raw table")
         XCTAssertFalse(said("first.Here").exists, "a paragraph after the step")
         shot(app, "chat-table")

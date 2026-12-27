@@ -276,7 +276,7 @@ final class ChatController {
         current.messages.append(reply)
         let index = current.messages.count - 1
         streaming = true
-        progress = ChatProgress()
+        progress = ChatProgress(whole: reply.text)
         saveUnfinished()
         let time = BackgroundTime("Answering your question", saying: progress.now.outside)
         replyTask = Task {
@@ -294,8 +294,10 @@ final class ChatController {
                         continue
                     }
                     guard !Task.isCancelled else { continue }
+                    // The connection dropped: the words of this round come again.
+                    if case .again = event, let kept { current.messages[index].unsay(since: kept.reply) }
                     var next = progress
-                    next.take(event)
+                    next.take(event, written: current.messages[index].text)
                     if next != progress {
                         progress = next
                         time.say(next.now.outside)
@@ -311,9 +313,7 @@ final class ChatController {
                     case .checkpoint(let checkpoint):
                         kept?.checkpoint = checkpoint
                         kept?.reply = current.messages[index]
-                    case .again:
-                        if let kept { current.messages[index].unsay(since: kept.reply) }
-                        stepped = true
+                    case .again: stepped = true
                     // An empty piece opens a block; its words are still to come.
                     case .text(""): break
                     case .text(let delta):

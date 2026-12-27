@@ -56,6 +56,29 @@ final class ChatStatusTests: XCTestCase {
                        ["Thinking", "Reading your notes", "Reading Note Plan.md", "Thinking"])
     }
 
+    /// The answer is shown once it is whole. What the model says before going
+    /// back to work is whole too: it shows as its next step starts.
+    func testShowsOnlyWholeWords() {
+        var progress = ChatProgress()
+        progress.take(.text("I'll look"), written: "I'll look")
+        XCTAssertEqual(progress.whole, "")
+        progress.take(.began("search_notes", notes: []), written: "I'll look")
+        progress.take(.ended, written: "I'll look")
+        progress.take(.text("The pl"), written: "I'll look\n\nThe pl")
+        XCTAssertEqual(progress.whole, "I'll look")
+    }
+
+    /// A round asked again takes back the words it had begun; a reply taken
+    /// up from an earlier step keeps what that step had said.
+    func testAskingAgainTakesWordsBack() {
+        var progress = ChatProgress(whole: "First.")
+        XCTAssertEqual(progress.whole, "First.")
+        progress.take(.calling("search_notes"), written: "First.\n\nSecond.")
+        XCTAssertEqual(progress.whole, "First.\n\nSecond.")
+        progress.take(.again, written: "First.")
+        XCTAssertEqual(progress.whole, "First.")
+    }
+
     /// A helper's step doesn't cover the words the model is writing.
     func testAHelpersStepLeavesTheLine() {
         var step = ToolActivity(tool: "edit_note", summary: "Edited Plan", failed: true)

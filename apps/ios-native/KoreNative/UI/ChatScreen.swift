@@ -780,8 +780,9 @@ private struct MessageView: View {
                 ChatStatusLine(message: message, progress: progress, style: status) { line in
                     if line.failed { FailedToolRow(line: line) } else { step(line) }
                 }
-                if !message.text.isEmpty {
-                    MarkdownText(markdown: message.text, streaming: streaming)
+                let words = progress?.whole ?? message.text
+                if !words.isEmpty {
+                    MarkdownText(markdown: words)
                 }
                 AnswerNoteCards(answer: message, streaming: streaming, open: openNote)
                 if !streaming, !message.text.isEmpty {
@@ -896,17 +897,14 @@ struct FailedToolRow: View {
 /// links that open the note.
 struct MarkdownText: View {
     let markdown: String
-    /// The reply is still arriving: new words fade in.
-    var streaming = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(VaultStore.self) private var store
     @State private var titles = ReplyTitles()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            let blocks = Self.blocks(markdown, streaming: streaming)
+            let blocks = Self.blocks(markdown)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block, arriving: streaming && index == blocks.count - 1)
+                view(block)
                     // A paragraph after a list reads as a new thought: give it air.
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? Tokens.space2 : 0)
             }
@@ -924,17 +922,17 @@ struct MarkdownText: View {
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
 
-    @ViewBuilder private func view(_ block: Block, arriving: Bool) -> some View {
+    @ViewBuilder private func view(_ block: Block) -> some View {
         switch block {
         case .heading(let text, let level):
-            StreamingText(text: inline(text), animate: animates)
+            Text(inline(text))
                 .font(.kore(.headline))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.top, Tokens.space1)
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                 Text(marker).font(.kore(.row)).foregroundStyle(Color(token: Tokens.textMuted)).frame(minWidth: 14, alignment: .leading)
-                words(text, arriving: arriving, lineSpacing: 3)
+                words(text, lineSpacing: 3)
             }
             .padding(.leading, CGFloat(depth) * Tokens.space4)
         case .quote(let text):
@@ -953,7 +951,7 @@ struct MarkdownText: View {
             .scrollIndicators(.hidden)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
         case .paragraph(let text):
-            words(text, arriving: arriving, lineSpacing: 4)
+            words(text, lineSpacing: 4)
         case .rule:
             // A pause in the answer, drawn as space and a short tone mark, never a full-width line.
             Capsule().fill(Color(token: Tokens.surfaceHover)).frame(width: 32, height: 4)
@@ -972,18 +970,15 @@ struct MarkdownText: View {
         }
     }
 
-    private var animates: Bool { streaming && !reduceMotion }
-
     /// A paragraph's or a point's words, the notes named after them in a list
-    /// below. While it is still `arriving` they wait: the next word may make
-    /// them part of a sentence.
-    private func words(_ text: String, arriving: Bool, lineSpacing: CGFloat) -> some View {
+    /// below.
+    private func words(_ text: String, lineSpacing: CGFloat) -> some View {
         let sources = ReplySources(ReplyEmbed.words(text), isDay: { EditorSyntax.dateChipLabel($0) != nil }, path: { titles.path($0, in: store) })
         return VStack(alignment: .leading, spacing: 0) {
             if !sources.text.isEmpty {
-                StreamingText(text: inline(sources.text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(lineSpacing)
+                Text(inline(sources.text)).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(lineSpacing)
             }
-            if !sources.notes.isEmpty, !arriving {
+            if !sources.notes.isEmpty {
                 ReplySourcesList(sources: sources) { ReplyLinks.name($0, title: title) }
                     // The next point stays further off than its own notes.
                     .padding(.bottom, Tokens.space3)
@@ -995,7 +990,7 @@ struct MarkdownText: View {
 
     private func inline(_ text: String) -> AttributedString { Self.inline(text, title: title) }
 
-    private static func blocks(_ source: String, streaming: Bool) -> [Block] {
+    private static func blocks(_ source: String) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
@@ -1004,10 +999,9 @@ struct MarkdownText: View {
         var index = 0
         while index < lines.count {
             let raw = lines[index]
-            var line = raw.trimmingCharacters(in: .whitespaces)
-            if code == nil, let reading = ReplyTable.read(lines, at: &index, streaming: streaming) {
-                flush()
-                if case .table(let table) = reading { blocks.append(.table(table)) }
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if code == nil, let table = ReplyTable.read(lines, at: &index) {
+                flush(); blocks.append(.table(table))
                 continue
             }
             index += 1
@@ -1016,7 +1010,6 @@ struct MarkdownText: View {
                 continue
             }
             if code != nil { code?.append(raw); continue }
-            if streaming, index == lines.count { line = ReplyEmbed.settled(line) }
             if line.isEmpty { flush(); continue }
             if let embed = ReplyEmbed.read(line) { flush(); blocks.append(.embed(embed)); continue }
             if line.wholeMatch(of: /(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/) != nil {

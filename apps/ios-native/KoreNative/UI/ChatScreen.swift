@@ -737,7 +737,10 @@ private struct MessageView: View {
     private var streaming: Bool { progress != nil }
 
     var body: some View {
-        content.onChange(of: streaming, initial: true) { if streaming { live = true } }
+        content.onChange(of: progress?.before, initial: true) { before, now in
+            // The words of the try before, back after one that said less, stay put.
+            live = now != nil || (live && before != message.text)
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -898,6 +901,8 @@ struct MarkdownText: View {
     let markdown: String
     /// The answer has just come: its blocks fade in from the top.
     var live = false
+    /// The blocks that were there before the last ones came.
+    @State private var shown = 0
     @Environment(VaultStore.self) private var store
     @State private var titles = ReplyTitles()
 
@@ -906,11 +911,12 @@ struct MarkdownText: View {
             let blocks = Self.blocks(markdown)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 view(block)
-                    .arrives(live, order: index)
+                    .arrives(live, order: index - shown)
                     // A paragraph after a list reads as a new thought: give it air.
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? Tokens.space2 : 0)
             }
         }
+        .onChange(of: markdown, initial: true) { if live { shown = Self.blocks(markdown).count } }
         .textSelection(.enabled)
         .tint(Color(token: Tokens.accent))
     }

@@ -127,13 +127,20 @@ extension View {
 private struct WorkingLight: View {
     /// One pass and the pause after it, in seconds.
     private static let period = 2.0, pass = 1.6
+    private static let around: CGFloat = 16
 
     var body: some View {
         TimelineView(.animation) { context in
             let time = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period)
             let middle = -0.3 + 1.6 * min(1, time / Self.pass)
-            LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .black, location: 0.5), .init(color: .black.opacity(0.6), location: 1)],
-                           startPoint: UnitPoint(x: middle - 0.2, y: 0.4), endPoint: UnitPoint(x: middle + 0.2, y: 0.6))
+            ZStack {
+                // Past the edges too: words on their way out can be longer than
+                // the ones that take their place.
+                Rectangle().opacity(0.6).padding(.vertical, -Self.around).padding(.trailing, -1000)
+                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5), .init(color: .clear, location: 1)],
+                               startPoint: UnitPoint(x: middle - 0.2, y: 0.4), endPoint: UnitPoint(x: middle + 0.2, y: 0.6))
+                    .padding(.vertical, -Self.around)
+            }
         }
     }
 }

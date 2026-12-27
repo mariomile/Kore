@@ -16,23 +16,20 @@ struct ChatTranscript<Message: View>: View {
                 LazyVStack(alignment: .leading, spacing: Tokens.space5) {
                     ForEach(messages) { one in
                         message(one, chat.streaming && one.id == messages.last?.id ? chat.progress : nil)
-                            .chatRoom($room, one.id, in: place)
+                            .chatRoom(room, one.id, in: place)
                             .id(one.id)
                     }
                     // The page's bottom margin itself: a jump that stopped
                     // above it would leave the page short of its end, and the
                     // scroll anchor below holds only a page that is there.
-                    Color.clear.frame(height: Tokens.space4).id("end")
+                    Color.clear.frame(height: Tokens.space4).id(ChatFollow<EmptyView>.end)
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, Tokens.space4)
-                .padding(.top, Tokens.space4)
+                .padding(.top, room.top)
             }
             .modifier(LowersKeyboard(composing: composing))
-            .modifier(ChatJumps(place: place, answering: chat.streaming, room: $room, proxy: proxy, end: "end"))
-            .defaultScrollAnchor(.bottom)
-            // A chat only opened keeps to its end while its rows find their height.
-            .defaultScrollAnchor(room.question == nil ? .bottom : .top, for: .sizeChanges)
+            .modifier(ChatJumps(place: place, answering: chat.streaming, room: room, proxy: proxy))
         }
     }
 }

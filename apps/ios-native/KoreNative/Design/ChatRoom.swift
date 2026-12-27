@@ -1,33 +1,69 @@
-import SwiftUI
+import Foundation
+import Observation
 
 /// The place of a chat's last question and answer on the page, on both apps: a
 /// question just sent goes to the top, and there is room under it for it to
 /// stay there while the answer is on its way and once it is whole.
-struct ChatRoom: Equatable {
+@Observable
+final class ChatRoom {
+    /// A chat's scroll view as it stands.
+    struct Sight: Equatable {
+        /// The scroll view, bars and keyboard included.
+        var container = CGSize.zero
+        /// What is in sight of it, the height of all the messages, and how
+        /// much of them is still below.
+        var page: CGFloat = 0, content: CGFloat = 0, below: CGFloat = 0
+    }
+
     /// The bare space over a question at the top, between it and its answer,
     /// and from the answer to the end of the page.
     let top, gap, tail: CGFloat
     /// The question sent here; nil in a chat only opened, which shows its end.
-    var question: UUID?
-    /// The heights of the page in sight, the last question and its answer.
-    var page: CGFloat = 0, asked: CGFloat = 0, answer: CGFloat = 0
+    var question: UUID? { didSet { settle() } }
+    /// The heights of the last question and its answer.
+    @ObservationIgnored var questionHeight: CGFloat = 0 { didSet { settle() } }
+    @ObservationIgnored var answerHeight: CGFloat = 0 { didSet { settle() } }
+    @ObservationIgnored private(set) var sight = Sight()
+    /// The messages on screen.
+    @ObservationIgnored var visible: [UUID] = []
+    /// The page with no keyboard over it.
+    @ObservationIgnored private var page: CGFloat = 0
+
+    /// The least height of the answer that keeps its question at the top.
+    private(set) var least: CGFloat = 0
+    /// Some of the last answer is still below.
+    private(set) var covered = false
 
     init(top: CGFloat, gap: CGFloat, tail: CGFloat) { (self.top, self.gap, self.tail) = (top, gap, tail) }
 
-    /// The least height of the answer that keeps its question at the top.
-    var least: CGFloat { question == nil ? 0 : max(0, page - top - asked - gap - tail) }
+    /// The scroll view changed. The keyboard takes from the page only for a
+    /// moment; a turned or resized one is another page.
+    func see(_ now: Sight) {
+        page = now.container == sight.container ? max(page, now.page) : now.page
+        sight = now
+        settle()
+    }
 
-    /// How much of the answer is hidden below, when `below` of the whole page
-    /// is: the bare room under it is nothing to read.
-    func hidden(below: CGFloat) -> CGFloat { below - tail - max(0, least - answer) }
+    /// How much of the answer is hidden below: the bare room under it is
+    /// nothing to read.
+    var hidden: CGFloat { sight.below - tail - max(0, least - answerHeight) }
 
     /// Where on the page, from 0 to 1, a question's own point goes for its top
     /// to stand under the bare space.
-    var anchor: UnitPoint { UnitPoint(x: 0.5, y: page - asked > top ? top / (page - asked) : 0) }
+    var questionAnchor: CGFloat { sight.page - questionHeight > top ? top / (sight.page - questionHeight) : 0 }
 
-    /// Down goes first to the start of an answer not reached yet, then to the end.
-    func start(of answer: UUID?, visible: [UUID]) -> UUID? {
-        answer.map(visible.contains) == false ? question : nil
+    /// Where ↓ goes first: the start of an answer not reached yet, with its
+    /// question over it unless that would fill the page.
+    func start(of answer: UUID?) -> UUID? {
+        guard let question, let answer, !visible.contains(answer) else { return nil }
+        return questionHeight < sight.page / 2 ? question : answer
+    }
+
+    private func settle() {
+        let least = question == nil ? 0 : max(0, page - top - questionHeight - gap - tail)
+        if least != self.least { self.least = least }
+        let covered = hidden > 0
+        if covered != self.covered { self.covered = covered }
     }
 }
 
@@ -48,38 +84,7 @@ struct ChatPlace: Equatable {
     }
 
     /// The question sent since `earlier`, in the same chat.
-    func asked(since earlier: ChatPlace) -> UUID? {
+    func newQuestion(since earlier: ChatPlace) -> UUID? {
         chat == earlier.chat && messages.count > earlier.messages.count ? question : nil
-    }
-}
-
-extension View {
-    /// Tells `room` how tall the last question and answer are, and leaves the
-    /// answer the room it needs.
-    func chatRoom(_ room: Binding<ChatRoom>, _ id: UUID, in place: ChatPlace) -> some View {
-        modifier(ChatRoomPart(room: room, part: id == place.question ? .question : id == place.answer ? .answer : nil))
-    }
-}
-
-private struct ChatRoomPart: ViewModifier {
-    enum Part { case question, answer }
-    private struct Height: Equatable {
-        let part: Part?
-        let height: CGFloat
-    }
-
-    @Binding var room: ChatRoom
-    let part: Part?
-
-    func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: Height.self) { [part] in Height(part: part, height: part == nil ? 0 : $0.size.height) } action: { now in
-                switch now.part {
-                case .question: room.asked = now.height
-                case .answer: room.answer = now.height
-                case nil: break
-                }
-            }
-            .frame(minHeight: part == .answer ? room.least : nil, alignment: .top)
     }
 }

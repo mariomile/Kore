@@ -139,20 +139,19 @@ struct ChatMessages: View {
                                 for path in Set(note.lines.flatMap { ($0.changes ?? []).map(\.path) }) { store.noteChangedOnDisk(path) }
                             }
                         )
-                        .chatRoom($room, message.id, in: place)
+                        .chatRoom(room, message.id, in: place)
                         .id(message.id)
                     }
-                    Color.clear.frame(height: 1)
+                    Color.clear.frame(height: 1).id(ChatFollow<EmptyView>.end)
                 }
                 .scrollTargetLayout()
                 .frame(maxWidth: MacTokens.readingWidth)
                 .padding(.horizontal, inset)
-                .padding(.top, MacTokens.space4)
+                .padding(.top, room.top)
                 .padding(.bottom, MacTokens.space6)
                 .frame(maxWidth: .infinity)
-                .id(MacChatJumps.page)
             }
-            .modifier(MacChatJumps(place: place, answering: chat.streaming, room: $room, proxy: reader))
+            .modifier(MacChatJumps(place: place, answering: chat.streaming, room: room, proxy: reader))
         }
         .environment(\.openURL, OpenURLAction { url in
             session.openReadLink(url)
@@ -327,7 +326,10 @@ private struct ChatMessageView: View {
     private var streaming: Bool { progress != nil }
 
     var body: some View {
-        content.onChange(of: streaming, initial: true) { if streaming { live = true } }
+        content.onChange(of: progress?.before, initial: true) { before, now in
+            // The words of the try before, back after one that said less, stay put.
+            live = now != nil || (live && before != message.text)
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -469,6 +471,8 @@ struct MacMarkdownText: View {
     var sources = false
     /// The answer has just come: its blocks fade in from the top.
     var live = false
+    /// The blocks that were there before the last ones came.
+    @State private var shown = 0
     @State private var titles = ReplyTitles()
     /// Words to mark in it: what a search looked for.
     var marks: [String] = []
@@ -496,10 +500,11 @@ struct MacMarkdownText: View {
             let blocks = marks.isEmpty ? Self.blocks(markdown, embeds: embeds) : read.blocks(markdown) { Self.blocks(markdown, embeds: embeds) }
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 view(block)
-                    .arrives(live, order: index)
+                    .arrives(live, order: index - shown)
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
             }
         }
+        .onChange(of: markdown, initial: true) { if live { shown = Self.blocks(markdown, embeds: embeds).count } }
         .tint(MacTokens.accent)
     }
 

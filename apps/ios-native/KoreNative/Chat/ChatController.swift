@@ -233,11 +233,11 @@ final class ChatController {
         history.save(current)
     }
 
-    /// A try that was cut short before it wrote anything leaves the words of
-    /// the one before it.
+    /// A try that got to no answer leaves the words of the one before it, when
+    /// that one had said more.
     private func keepWords(in reply: inout ChatMessage) {
-        guard reply.error != nil || reply.stopped == true, !progress.before.isEmpty, reply.text == progress.whole else { return }
-        reply.text = progress.before
+        let answered = reply.error == nil && reply.stopped != true && reply.text != progress.whole
+        if !answered, progress.before.count > reply.text.count { reply.text = progress.before }
     }
 
     /// Saves the chat as it stands, should iOS close the app before the reply
@@ -279,6 +279,7 @@ final class ChatController {
         } else {
             var reply = reply
             reply.error = ChatError.noKey.localizedDescription
+            if !before.isEmpty { reply.text = before }
             current.messages.append(reply)
             return
         }

@@ -88,7 +88,7 @@ final class ChatFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(status.waitForExistence(timeout: 10), "one line says what the AI does now")
         shot(app, "chat-status")
         XCTAssertTrue(element(app, "chat.table").waitForExistence(timeout: 20), "the table")
-        XCTAssertTrue(said("That's all of them.").exists, "the answer comes whole, its last words with its table")
+        XCTAssertTrue(said("That's all of them.").waitForExistence(timeout: 1), "the answer comes whole, its last words with its table")
         XCTAssertFalse(said("|---").exists, "no raw table")
         XCTAssertFalse(said("first.Here").exists, "a paragraph after the step")
         shot(app, "chat-table")
@@ -100,6 +100,38 @@ final class ChatFlowUITests: KoreFlowTestCase {
         menu(app, "Split Right")
         sleep(1)
         shot(app, "chat-table-narrow")
+    }
+
+    /// A question goes to the top and stays there; ↓ shows over an answer
+    /// longer than the page, goes to its end, and leaves.
+    func testAQuestionGoesToTheTopAndTheArrowToTheEnd() {
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        menu(app, "Chat")
+        let field = element(app, "chat.composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
+        func said(_ words: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", words, words)).firstMatch
+        }
+        let latest = element(app, "chat-scroll-to-end"), window = app.windows.firstMatch.frame
+        for question in ["Show a table of my types", "Summarize my week", "Plan my day, slowly"] {
+            field.click()
+            field.typeText(question + "\r")
+            XCTAssertTrue(said(question).waitForExistence(timeout: 5), question)
+            sleep(1)
+            let asked = said(question).frame.minY
+            XCTAssertLessThan(asked, window.minY + 180, "\(question): at the top")
+            shot(app, "chat-asked")
+            XCTAssertTrue(named(app, "Stop").waitForNonExistence(timeout: 40), "the answer ends")
+            sleep(1)
+            XCTAssertEqual(said(question).frame.minY, asked, accuracy: 2, "\(question): the page stayed where it was")
+        }
+        shot(app, "chat-answered")
+        // Back up at the first question, the last answer is far below.
+        app.scrollViews.containing(.any, identifier: "chat.status").firstMatch.scroll(byDeltaX: 0, deltaY: 1500)
+        XCTAssertTrue(latest.waitForExistence(timeout: 5), "↓ over text still to read")
+        shot(app, "chat-arrow")
+        for _ in 0..<2 where latest.exists { latest.click(); sleep(1) }
+        XCTAssertFalse(latest.exists, "at the end ↓ leaves")
     }
 
     /// A note and a picture an answer points at are a card and a picture,

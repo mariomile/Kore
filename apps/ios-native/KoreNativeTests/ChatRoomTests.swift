@@ -3,12 +3,18 @@ import XCTest
 
 /// Where a question just sent stands, and what ↓ is for.
 final class ChatRoomTests: XCTestCase {
-    /// A page of 600 with a question of 40 at its top.
-    private func room(answer: CGFloat, asked: Bool = true) -> ChatRoom {
-        var room = ChatRoom(top: 30, gap: 20, tail: 10)
+    /// A page of 600 with a question of 40 at its top, and `below` out of sight.
+    private func room(answer: CGFloat, question: CGFloat = 40, asked: Bool = true, below: CGFloat = 0) -> ChatRoom {
+        let room = ChatRoom(top: 30, gap: 20, tail: 10)
         room.question = asked ? UUID() : nil
-        (room.page, room.asked, room.answer) = (600, 40, answer)
+        room.questionHeight = question
+        room.answerHeight = answer
+        room.see(sight(page: 600, below: below))
         return room
+    }
+
+    private func sight(_ container: CGSize = CGSize(width: 400, height: 800), page: CGFloat, below: CGFloat = 0) -> ChatRoom.Sight {
+        ChatRoom.Sight(container: container, page: page, content: 5000, below: below)
     }
 
     func testAShortAnswerLeavesItsQuestionAtTheTop() {
@@ -17,25 +23,39 @@ final class ChatRoomTests: XCTestCase {
         XCTAssertEqual(room(answer: 100, asked: false).least, 0, "a chat only opened ends where it ends")
     }
 
+    func testTheKeyboardTakesNoRoomATurnedPageIsAnother() {
+        let room = room(answer: 100)
+        room.see(sight(page: 300))
+        XCTAssertEqual(room.least, 500, "the keyboard is up")
+        room.see(sight(CGSize(width: 800, height: 400), page: 250))
+        XCTAssertEqual(room.least, 150, "turned on its side")
+    }
+
     func testOnlyTextStillToReadCallsForTheArrow() {
-        XCTAssertLessThanOrEqual(room(answer: 100).hidden(below: 300), 0, "bare room under a short answer")
-        XCTAssertLessThanOrEqual(room(answer: 500).hidden(below: 10), 0, "the end's margin")
-        XCTAssertEqual(room(answer: 900).hidden(below: 410), 400)
-        XCTAssertEqual(room(answer: 900, asked: false).hidden(below: 410), 400)
+        XCTAssertFalse(room(answer: 100, below: 300).covered, "bare room under a short answer")
+        XCTAssertFalse(room(answer: 500, below: 10).covered, "the end's margin")
+        XCTAssertTrue(room(answer: 900, below: 410).covered)
+        XCTAssertTrue(room(answer: 900, asked: false, below: 410).covered)
+        let waiting = room(answer: 44)
+        XCTAssertFalse(waiting.covered)
+        waiting.answerHeight = 900
+        waiting.see(sight(page: 600, below: 400))
+        XCTAssertTrue(waiting.covered, "a long answer came")
     }
 
     func testTheQuestionStandsUnderTheBareSpace() {
         // The same point of the question and of the page: 30 = y * (600 - 40).
-        XCTAssertEqual(room(answer: 0).anchor.y * (600 - 40), 30, accuracy: 0.001)
-        var long = room(answer: 0)
-        long.asked = 900
-        XCTAssertEqual(long.anchor.y, 0, "a question taller than the page starts at its top")
+        XCTAssertEqual(room(answer: 0).questionAnchor * (600 - 40), 30, accuracy: 0.001)
+        XCTAssertEqual(room(answer: 0, question: 900).questionAnchor, 0, "one taller than the page starts at its top")
     }
 
     func testDownGoesToTheStartOfAnAnswerNotSeenYet() {
-        let room = room(answer: 900), answer = UUID()
-        XCTAssertEqual(room.start(of: answer, visible: []), room.question)
-        XCTAssertNil(room.start(of: answer, visible: [answer]))
+        let short = room(answer: 900), long = room(answer: 900, question: 700), answer = UUID()
+        XCTAssertEqual(short.start(of: answer), short.question)
+        XCTAssertEqual(long.start(of: answer), answer, "its question fills the page")
+        short.visible = [answer]
+        XCTAssertNil(short.start(of: answer))
+        XCTAssertNil(room(answer: 900, asked: false).start(of: answer), "a chat only opened goes to its end")
     }
 
     func testAQuestionIsAskedOnlyInItsOwnChat() {
@@ -43,8 +63,8 @@ final class ChatRoomTests: XCTestCase {
         let empty = ChatPlace(chat)
         chat.messages = [ChatMessage(role: .user, text: "What is open?"), ChatMessage(role: .assistant, text: "")]
         let asked = ChatPlace(chat)
-        XCTAssertEqual(asked.asked(since: empty), chat.messages[0].id)
-        XCTAssertNil(asked.asked(since: asked), "Retry moves nothing")
-        XCTAssertNil(ChatPlace(Conversation(title: "", messages: chat.messages)).asked(since: empty), "another chat")
+        XCTAssertEqual(asked.newQuestion(since: empty), chat.messages[0].id)
+        XCTAssertNil(asked.newQuestion(since: asked), "Retry moves nothing")
+        XCTAssertNil(ChatPlace(Conversation(title: "", messages: chat.messages)).newQuestion(since: empty), "another chat")
     }
 }

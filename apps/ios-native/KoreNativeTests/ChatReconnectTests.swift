@@ -155,23 +155,28 @@ final class ChatReconnectTests: XCTestCase {
         XCTAssertEqual(plan.components(separatedBy: "Ship it").count, 2)
     }
 
-    /// A retry that fails or is stopped before it says a word leaves what was
-    /// written; one that writes replaces it.
-    func testARetryThatSaysNothingLosesNothing() async throws {
-        let provider = ScriptedProvider(Array(repeating: .drops([Self.says("Half an ans")]), count: 4))
-        try await ask(provider)
-        XCTAssertEqual(reply.text, "Half an ans")
-        provider.then([.refuses(401)])
+    /// A retry that gets to no answer leaves the longer of the two tries.
+    func testARetryWithoutAnAnswerLosesNothing() async throws {
+        let half = "Half an answer about the plan", cut = ScriptedProvider(Array(repeating: .drops([Self.says("Half an answer about the plan")]), count: 4))
+        try await ask(cut)
+        XCTAssertEqual(reply.text, half)
+        cut.then([.refuses(401)])
         try await retry()
         XCTAssertNotNil(reply.error)
-        XCTAssertEqual(reply.text, "Half an ans")
-        chat.retry(vault: vault) { _ in }
-        XCTAssertEqual(chat.progress.before, "Half an ans")
-        chat.stop()
-        XCTAssertEqual(reply.text, "Half an ans")
-        provider.then([.lines([Self.says("A whole answer."), Self.done])])
+        XCTAssertEqual(reply.text, half, "refused")
+        cut.then([.lines([Self.done])])
         try await retry()
-        XCTAssertEqual(reply.text, "A whole answer.")
+        XCTAssertEqual(reply.text, half, "an empty answer")
+        cut.then([.lines([Self.says("Let me check.")] + Self.writes), .refuses(400)])
+        try await retry()
+        XCTAssertEqual(reply.text, half, "it said less, then failed")
+        chat.retry(vault: vault) { _ in }
+        XCTAssertEqual(chat.progress.before, half)
+        chat.stop()
+        XCTAssertEqual(reply.text, half, "stopped")
+        cut.then([.lines([Self.says("Done."), Self.done])])
+        try await retry()
+        XCTAssertEqual(reply.text, "Done.", "a whole answer takes its place, however short")
     }
 
     func testRetryWithoutTheStepsTellsWhatIsSaved() async throws {

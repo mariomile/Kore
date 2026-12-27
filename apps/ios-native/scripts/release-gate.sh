@@ -13,7 +13,8 @@
 #    the dots under the days are whole, swipes land on the day beside, a tap
 #    places the caret once, long property values stay on the page. Every way to
 #    zoom into a block opens it on a long day, and a swipe returns. Then the
-#    editor's own flows, once: selecting, the caret, holds, swipes and drags.
+#    editor's own flows, once: selecting, the caret, holds, swipes and drags,
+#    and the flows that each hold a fault someone once met (gate-flows.sh).
 # 3. Perf: no median over its budget in bench/perf-budgets.json
 #    (scripts/perf-gate.sh, bench/instant.md).
 # A pass writes a stamp of the code it checked; any change after it voids it.
@@ -58,7 +59,7 @@ for half in testRandomEditSequences testRandomEditSequencesSecondHalf; do
 done
 
 for scheme in light dark; do
-  run_flows screens "$scheme" -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
+  run_flows screens "$scheme" ci/make-vault.py -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
     -only-testing:KoreNativeUITests/KeptNotesTests -only-testing:KoreNativeUITests/BlockZoomFlowTests \
     -only-testing:KoreNativeUITests/LongSelectionFlowTests -only-testing:KoreNativeUITests/LeavingAppFlowTests -only-testing:KoreNativeUITests/NestedNumbersFlowTests \
     -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnADaySelectsWithTheKeyboardDown \
@@ -68,7 +69,13 @@ for scheme in light dark; do
     -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage
 done
 # shellcheck disable=SC2086
-run_flows editor light $editor_flows
+run_flows editor light ci/make-vault.py $editor_flows
+# shellcheck disable=SC2086
+run_flows faults light ci/make-vault.py $fault_flows
+# shellcheck disable=SC2086
+run_flows long-note light bench/make-scroll-vault.py $long_note_flows
+# shellcheck disable=SC2086
+run_flows full-day light bench/make-daily-vault.py $full_day_flows
 # 3. Perf: the "Tutto istantaneo" budgets (bench/instant.md): a Release
 #    build (build-perf, incremental) on the synthetic 5k vault.
 echo "gate: perf budgets (bench/perf-budgets.json)"

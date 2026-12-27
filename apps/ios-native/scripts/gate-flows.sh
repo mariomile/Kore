@@ -6,6 +6,17 @@
 editor_flows="-only-testing:KoreNativeUITests/SelectionTests -only-testing:KoreNativeUITests/GesturesTests \
   -only-testing:KoreNativeUITests/BlockTests -only-testing:KoreNativeUITests/EditorGestureATests"
 
+# Flows that each hold a fault someone once met in the app, by the vault they
+# are written for.
+fault_flows="-only-testing:KoreNativeUITests/DailyHeaderTests -only-testing:KoreNativeUITests/CaretTests \
+  -only-testing:KoreNativeUITests/ChatKeyboardUITests/testTypingKeepsThePageInPlaceAndTheKeyboardGoes \
+  -only-testing:KoreNativeUITests/ChatTests/testTheKeyboardLeavesTheHeaderAndTheComposerInSight \
+  -only-testing:KoreNativeUITests/KeylineTests -only-testing:KoreNativeUITests/KeyboardCornersTests \
+  -only-testing:KoreNativeUITests/FormatTests/testSuggestionsFloatAboveTheKeyboard \
+  -only-testing:KoreNativeUITests/TaskEmbedFlowTests"
+long_note_flows="-only-testing:KoreNativeUITests/EditorParityTests -only-testing:KoreNativeUITests/EditorScrollTests"
+full_day_flows="-only-testing:KoreNativeUITests/DailyParityTests"
+
 # How many tests the flows hold, from their sources: a class or Class/testName.
 flow_count() {
   total=0
@@ -19,11 +30,11 @@ flow_count() {
   echo "$total"
 }
 
-# run_flows <name> <light|dark> <-only-testing:...>...: the flows on the Release
-# app, the one that goes to TestFlight, over a fresh vault. Red when one fails,
-# is skipped or did not run. The log is $work/<name>-<look>.log.
+# run_flows <name> <light|dark> <vault maker> <-only-testing:...>...: the flows
+# on the Release app, the one that goes to TestFlight, over a fresh vault. Red
+# when one fails, is skipped or did not run. The log is $work/<name>-<look>.log.
 run_flows() {
-  name="$1" look="$2"; shift 2
+  name="$1" look="$2" maker="$3"; shift 3
   log="$work/$name-$look.log" count="$(flow_count "$@")"
   echo "gate: $name ($look, $count tests)"
   # A fresh app too: a demo or a test run can leave a made-up Kore Cloud
@@ -32,7 +43,7 @@ run_flows() {
   xcrun simctl uninstall "$udid" app.kore.native.proto
   xcrun simctl keychain "$udid" reset
   rm -rf "$work/vault"
-  python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
+  python3 "$here/$maker" "$work/vault" > /dev/null
   TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$look" \
     "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
     -derivedDataPath build-ui -configuration Release "$@" > "$log" 2>&1 \

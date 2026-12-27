@@ -75,7 +75,7 @@ struct NoteKeyCase {
 
     private static let table = "| a | b |\n|---|---|\n| 1 | 2 |"
 
-    static let all = [enter, leaving, backspace, itemText, numbers, tab, typing, over, quotes, ids, code, windows, picks].flatMap { $0 }
+    static let all = [enter, leaving, backspace, besideTables, itemText, numbers, tab, typing, over, quotes, ids, code, windows, picks].flatMap { $0 }
 
     static let enter = [
         NoteKeyCase("RET-01", "abc‸", .enter, gives: "abc\n‸"),
@@ -182,12 +182,61 @@ struct NoteKeyCase {
         NoteKeyCase("BSP-14 under it", "```\nx\n```\n‸y", .backspace, gives: "```\nx\n```\n‸y"),
         NoteKeyCase("BSP-15", "```\n‸\n```", .backspace, gives: "‸"),
         NoteKeyCase("BSP-18", "‸a", .backspace, gives: "‸a"),
-        NoteKeyCase("BSP-19", "| a |‸ b |\n|---|---|\n| 1 | 2 |", .backspace, gives: "| a ‸| b |\n|---|---|\n| 1 | 2 |"),
         NoteKeyCase("BSP-22", "a😀‸", .backspace, gives: "a‸"),
         NoteKeyCase("BSP-25", "a‸\n- b", .forwardDelete, gives: "a‸b"),
         NoteKeyCase("BSP-25 a number", "1. a‸\n2. b\n3. c", .forwardDelete, gives: "1. a‸b\n2. c"),
         NoteKeyCase("LST-01", "1. a\n⟦2. b\n⟧3. c", .backspace, gives: "1. a\n‸2. c"),
     ]
+
+    /// A table's rows and cells stay whole under every delete, and a letter
+    /// typed after one is where the caret shows: in a cell, or out of the table.
+    static let besideTables = [
+        NoteKeyCase("BSP-29 the note's empty last line", "\(table)\n‸", .backspace, gives: inLastCell),
+        NoteKeyCase("BSP-29 then a letter", "\(table)\n‸", .backspace, .type("x"), gives: "| a | b |\n|---|---|\n| 1 | 2x‸ |"),
+        NoteKeyCase("BSP-29 past the break", "\(table)\n\n‸", .backspace, gives: inLastCell),
+        NoteKeyCase("BSP-29 over words", "\(table)\n\n‸\nx", .backspace, gives: "\(inLastCell)\n\nx"),
+        NoteKeyCase("BSP-29 on the break", "\(table)\n‸\nx", .backspace, gives: "\(inLastCell)\n\nx"),
+        NoteKeyCase("BSP-29 takes Return back", "| a‸ | b |\n|---|---|\n| 1 | 2 |\n\nx", .enter, .backspace, gives: "\(inLastCell)\n\nx"),
+        NoteKeyCase("BSP-29 an empty last cell", "| a | b |\n|---|---|\n|  |  |\n‸", .backspace, gives: "| a | b |\n|---|---|\n|  | ‸ |"),
+        NoteKeyCase("BSP-29 a table with only its header", "| a | b |\n|---|---|\n‸", .backspace, gives: "| a | b‸ |\n|---|---|"),
+        NoteKeyCase("BSP-29 in an item", "- x\n\n  | a |\n  |---|\n  | 1 |\n  ‸", .backspace, gives: "- x\n\n  | a |\n  |---|\n  | 1‸ |"),
+        NoteKeyCase("BSP-29 no closing pipe", "| a | b\n|---|---\n| 1 | 2\n‸", .backspace, gives: "| a | b\n|---|---\n| 1 | 2‸"),
+        NoteKeyCase("BSP-29 a row with an id", "\(table) ^ab12cd\n\n‸\nx", .backspace, .type("y"), gives: "| a | b |\n|---|---|\n| 1 | 2y‸ | ^ab12cd\n\nx"),
+        NoteKeyCase("BSP-30 words under a table", "\(table)\n\n‸x", .backspace, gives: "\(inLastCell)\n\nx"),
+        NoteKeyCase("BSP-30 right under it", "\(table)\n‸x", .backspace, gives: "\(inLastCell)\nx"),
+        NoteKeyCase("BSP-30 an empty line goes first", "\(table)\n\n\n‸x", .backspace, gives: "\(table)\n\n‸x"),
+        NoteKeyCase("BSP-30 an item under a table", "\(table)\n\n- ‸x", .backspace, .backspace, gives: "\(inLastCell)\n\nx"),
+        NoteKeyCase("BSP-30 two tables", "\(table)\n\n| ‸c |\n|---|", .backspace, gives: "\(table)\n\n| ‸c |\n|---|"),
+        NoteKeyCase("BSP-31 a table in code is code", "```\n\(table)\n‸\n```", .backspace, gives: "```\n\(table)‸\n```"),
+        NoteKeyCase("BSP-19", "| a |‸ b |\n|---|---|\n| 1 | 2 |", .backspace, gives: "| a‸ | b |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("BSP-19 at the words", "| a | ‸b |\n|---|---|\n| 1 | 2 |", .backspace, .type("x"), gives: "| ax‸ | b |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("BSP-19 a row's first cell", "| a | b |\n|---|---|\n| ‸1 | 2 |", .backspace, gives: "| a | b‸ |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("BSP-19 the table's first cell", "x\n\n| ‸a | b |\n|---|---|\n| 1 | 2 |", .backspace, .backspace, gives: "x\n\n| ‸a | b |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("BSP-19 an empty line over the table", "x\n\n\n| ‸a |\n|---|", .backspace, gives: "x\n\n| ‸a |\n|---|"),
+        NoteKeyCase("BSP-19 at words set to the right", "| a | b |\n|---|--:|\n| 1 |    ‸2 |", .backspace, gives: "| a | b |\n|---|--:|\n| 1‸ |    2 |"),
+        NoteKeyCase("BSP-19 a space in an empty cell", "| ‸ |\n|---|", .type(" "), .backspace, gives: "| ‸ |\n|---|"),
+        NoteKeyCase("BSP-19 a pipe after a backslash that is a letter", "|a\\\\‸|b|\n|---|---|", .backspace, gives: "|a‸|b|\n|---|---|"),
+        NoteKeyCase("BSP-19 the words after a backslash", "|a\\x‸|b|\n|---|---|", .backspace, gives: "|a‸|b|\n|---|---|"),
+        NoteKeyCase("BSP-19 under a row of one pipe", "| a |\n|---|\n|\n| ‸1 |", .backspace, .backspace, gives: "| a |\n|---|\n|\n| ‸1 |"),
+        NoteKeyCase("BSP-19 the last dash", "| a |\n|-‸|", .backspace, gives: "| a |\n|‸-|"),
+        NoteKeyCase("BSP-19 a pipe that is a letter", "| a\\|‸ | b |\n|---|---|", .backspace, gives: "| a‸ | b |\n|---|---|"),
+        NoteKeyCase("BSP-19 a row begun by hand", "\(table)\n|‸", .backspace, gives: "\(table)\n‸"),
+        NoteKeyCase("BSP-32 Delete at a cell's end", "| a‸ | b |\n|---|---|\n| 1 | 2 |", .forwardDelete, .forwardDelete, .forwardDelete, gives: "| a‸ | b |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("BSP-32 at a row's end", "| a | b‸ |\n|---|---|\n| 1 | 2 |", .forwardDelete, .forwardDelete, .forwardDelete, gives: "| a | b‸ |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("BSP-32 after the last pipe", "\(table)‸\n\nx", .forwardDelete, gives: "\(table)‸\n\nx"),
+        NoteKeyCase("BSP-32 in a cell's words", "| ‸ab | b |\n|---|---|", .forwardDelete, gives: "| ‸b | b |\n|---|---|"),
+        NoteKeyCase("BSP-32 before the first pipe", "‸| ab | b |\n|---|---|", .forwardDelete, gives: "| ‸b | b |\n|---|---|"),
+        NoteKeyCase("BSP-32 a pipe that is a letter", "| a‸\\| | b |\n|---|---|", .forwardDelete, gives: "| a‸ | b |\n|---|---|"),
+        NoteKeyCase("BSP-33 Delete over a table", "x‸\n\n\(table)", .forwardDelete, .forwardDelete, gives: "x‸\n\n\(table)"),
+        NoteKeyCase("BSP-33 right over it", "x‸\n\(table)", .forwardDelete, gives: "x‸\n\(table)"),
+        NoteKeyCase("BSP-33 an empty line goes first", "x‸\n\n\n\(table)", .forwardDelete, .forwardDelete, gives: "x‸\n\n\(table)"),
+        NoteKeyCase("BSP-33 on an empty line", "x\n\n‸\n\(table)", .forwardDelete, gives: "x\n\n| ‸a | b |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("BSP-33 the note's empty first line", "‸\n\(table)", .forwardDelete, gives: "| ‸a | b |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("BSP-33 an empty line in an item", "- x\n\n  y\n\n\n  ‸\n  | a |\n  |---|", .forwardDelete, gives: "- x\n\n  y\n\n\n  | ‸a |\n  |---|"),
+        NoteKeyCase("BSP-33 over a table, words with an id", "x‸ ^ab12cd\n\n| a |\n|---|", .forwardDelete, .forwardDelete, gives: "x‸ ^ab12cd\n\n| a |\n|---|"),
+    ]
+
+    private static let inLastCell = "| a | b |\n|---|---|\n| 1 | 2‸ |"
 
     /// An item's own text, set in under its first line, is in the item for every key.
     static let itemText = [

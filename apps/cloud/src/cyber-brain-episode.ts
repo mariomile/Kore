@@ -141,6 +141,6 @@ export async function writeCyberBrainEpisode(
   }
   throw new ToolError(
     'Other writes kept getting in the way of this episode. Nothing was written: try again.',
-    'TEMPORARY',
+    'CONTENDED',
   )
 }

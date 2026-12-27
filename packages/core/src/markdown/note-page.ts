@@ -5,18 +5,16 @@ import { scanHeadings } from './note-scan'
 
 /**
  * Parts of a note for a reader who pays per token: a page of lines, the
- * properties, the headings, or one section. The pages match the `kore` CLI's
- * (`apps/cli/src/budget.rs`), so an agent reads on the same way in both.
+ * properties, the headings, or one section. The pages break where the `kore`
+ * CLI's do (`apps/cli/src/budget.rs`), so an agent reads on the same way in both.
  */
 
 /** Characters counted as one token, the usual rule of thumb for Markdown. */
 const CHARACTERS_PER_TOKEN = 4
 
-/** Some of a note's lines. */
-export interface NotePage {
-  readonly text: string
-  /** The 1-based line of the note that the next page starts at, when there is more. */
-  readonly nextLine: number | null
+/** How many tokens `text` takes, more or less. */
+export function tokensOf(text: string): number {
+  return Math.ceil(text.length / CHARACTERS_PER_TOKEN)
 }
 
 /** Consecutive lines of a note, and where the first one is in it. */
@@ -26,47 +24,75 @@ export interface NoteLines {
   readonly line: number
 }
 
-/** The lines of `lines` from line `fromLine` of the note that fit in `maxTokens`; at least one. */
-export function pageOf(lines: NoteLines, fromLine: number, maxTokens: number): NotePage {
-  const all = lines.text.split(/(?<=\n)/)
-  const first = Math.max(fromLine, lines.line) - lines.line
-  const budget = maxTokens * CHARACTERS_PER_TOKEN
-  let length = 0
-  let end = first
-  for (const line of all.slice(first)) {
-    length += line.length
-    if (end > first && length > budget) {
-      break
-    }
-    end += 1
-  }
-  return {
-    text: all.slice(first, end).join(''),
-    nextLine: end < all.length ? lines.line + end : null,
-  }
+/** Some of a note's lines. */
+export interface NotePage {
+  readonly text: string
+  /** The 1-based line of the note that the next page starts at, when there is more. */
+  readonly nextLine: number | null
+  /** Characters left out of a line too long for a page of its own; 0 when none. */
+  readonly omitted: number
 }
 
-function lineAt(source: string, offset: number): number {
-  return source.slice(0, offset).split('\n').length
+/**
+ * The lines of `lines` from line `fromLine` of the note that fit in
+ * `maxTokens`. A first line longer than that is cut, so that a page never is
+ * too long, and the next page starts at the line after it.
+ */
+export function pageOf(lines: NoteLines, fromLine: number, maxTokens: number): NotePage {
+  const start = Math.max(fromLine, lines.line)
+  const rest = lines.text.split(/(?<=\n)/).slice(start - lines.line)
+  const budget = maxTokens * CHARACTERS_PER_TOKEN
+  let length = 0
+  let fitting = 0
+  for (const line of rest) {
+    if (length + line.length > budget) {
+      break
+    }
+    length += line.length
+    fitting += 1
+  }
+  const [first] = rest
+  const isCut = fitting === 0 && first !== undefined && budget > 0
+  const read = isCut ? 1 : fitting
+  return {
+    text: isCut ? first.slice(0, budget) : rest.slice(0, fitting).join(''),
+    nextLine: read < rest.length ? start + read : null,
+    omitted: isCut ? first.length - budget : 0,
+  }
 }
 
 /** The note's headings, one per line as `12 ## Name`, `12` the line it is on. */
 export function outlineOf(source: string): string {
   return scanHeadings(source)
-    .map(({ from, level, text }) => `${lineAt(source, from)} ${'#'.repeat(level)} ${text}`)
+    .map(({ line, level, text }) => `${line} ${'#'.repeat(level)} ${text}`)
     .join('\n')
 }
 
+/** A section of a note. */
+export interface NoteSection extends NoteLines {
+  /** The lines of the other headings with its name. */
+  readonly alsoAt: readonly number[]
+}
+
+/** The whole note as one section. */
+export function wholeNote(source: string): NoteSection {
+  return { text: source, line: 1, alsoAt: [] }
+}
+
 /** The section under the first heading called `name`, heading and subsections included; null without one. */
-export function sectionOf(source: string, name: string): NoteLines | null {
+export function sectionOf(source: string, name: string): NoteSection | null {
   const headings = scanHeadings(source)
-  const wanted = foldKey(name.replace(/^#+\s*/, ''))
-  const heading = headings.find(({ text }) => foldKey(text) === wanted)
-  return heading === undefined
+  const called = (wanted: string) =>
+    headings.filter(({ text }) => foldKey(text) === foldKey(wanted))
+  // `#1 priority` is a name; `## Steps` is one with the marks of its heading.
+  const exact = called(name)
+  const [first, ...others] = exact.length > 0 ? exact : called(name.replace(/^#+\s*/, ''))
+  return first === undefined
     ? null
     : {
-        text: source.slice(heading.from, sectionEnd(headings, heading, source.length)),
-        line: lineAt(source, heading.from),
+        text: source.slice(first.from, sectionEnd(headings, first, source.length)),
+        line: first.line,
+        alsoAt: others.map(({ line }) => line),
       }
 }
 

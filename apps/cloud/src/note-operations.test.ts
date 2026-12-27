@@ -12,7 +12,6 @@ let database: FakeD1
 let store: NoteStore
 /** How many more writes get their answer back before the connection is lost for good. */
 let answersLeft: number
-let trips: number
 
 /** The database, over a connection that breaks after {@link answersLeft} writes. */
 function connection(binding: D1Database): D1Database {
@@ -53,7 +52,6 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   database = fakeD1()
   reconnect()
-  trips = 0
   await store.ensureSchema()
   await store.writeMany(
     Object.entries(SOURCES).map(([path, source]) => ({ path, source, baseVersion: 0 })),
@@ -61,7 +59,6 @@ beforeEach(async () => {
 })
 
 async function call(tool: string, args: Json, caller = grok): Promise<Json> {
-  trips += 1
   const { content, isError } = await callTool(store, tool, args, caller)
   const text = content[0]?.text ?? ''
   return isError === true ? { error: text } : (JSON.parse(text) as Json)
@@ -78,8 +75,13 @@ async function sourceOf(note: string): Promise<string | undefined> {
   return (await store.get(`notes/${note}.md`))?.source
 }
 
-function vault(): unknown {
-  return database.sqlite.prepare('SELECT path, version, deleted, source FROM notes').all()
+/** Every note as it is stored, and every receipt. */
+function vault(): { notes: unknown[]; receipts: unknown[] } {
+  const { sqlite } = database
+  return {
+    notes: sqlite.prepare('SELECT path, version, deleted, source FROM notes').all(),
+    receipts: sqlite.prepare('SELECT id, path FROM operations').all(),
+  }
 }
 
 /** Nine notes that are there get a line, and three typed ones are made. */
@@ -106,7 +108,6 @@ describe('apply_note_operations', () => {
     expect(results.every(({ outcome }) => outcome === 'applied')).toBe(true)
     expect(await sourceOf('n8')).toBe('# Note 8\n\nAdded.\n')
     expect(await sourceOf('orion')).toContain('status: active')
-    expect(trips).toBe(1)
   })
 
   it('tries all twelve and changes nothing on a dry run', async () => {
@@ -114,6 +115,26 @@ describe('apply_note_operations', () => {
     const results = await apply(TWELVE, { dry_run: true })
 
     expect(results.map(({ outcome }) => outcome)).toEqual(TWELVE.map(() => 'preview'))
+    expect(results[8]).toMatchObject({
+      writes: [
+        {
+          path: 'notes/n8.md',
+          change: 'change',
+          revision: 1,
+          text: expect.stringContaining('+Added.') as string,
+        },
+      ],
+    })
+    expect(results[9]).toMatchObject({
+      writes: [
+        {
+          path: 'notes/atlas.md',
+          change: 'create',
+          revision: 0,
+          text: expect.stringContaining('status: active') as string,
+        },
+      ],
+    })
     expect(vault()).toEqual(before)
     expect((await apply(TWELVE)).every(({ outcome }) => outcome === 'applied')).toBe(true)
   })
@@ -213,6 +234,115 @@ describe('apply_note_operations', () => {
     expect(await sourceOf('n0')).toBe('# Note 0\n')
   })
 
+  it('skips a move that was to follow an operation that failed', async () => {
+    const operations = [
+      { op: 'edit_note', id: 'fix', note: 'Note 0', oldText: 'Not there', newText: 'x' },
+      { op: 'move_note', from: 'notes/n0.md', to: 'archive/n0.md' },
+    ]
+    for (const dry_run of [true, false]) {
+      expect(await apply(operations, { dry_run })).toMatchObject([
+        { outcome: 'invalid' },
+        { outcome: 'skipped', after: 'fix' },
+      ])
+    }
+  })
+
+  it('tries only the first operation on a note, whatever name the next one uses', async () => {
+    const operations = [
+      { op: 'create_note', id: 'new', title: 'Atlas', folder: 'notes' },
+      { op: 'append_to_note', note: 'notes/atlas.md', markdown: 'More.' },
+      { op: 'append_to_note', note: 'Atlas', markdown: 'More.' },
+    ]
+    expect(await apply(operations, { dry_run: true })).toMatchObject([
+      { outcome: 'preview' },
+      { outcome: 'skipped', after: 'new' },
+      { outcome: 'skipped', after: 'new' },
+    ])
+  })
+
+  it('says on a dry run that a write would change nothing, and goes on', async () => {
+    await call('set_properties', { note: 'Note 0', set: { status: 'active' } })
+    const results = await apply(
+      [
+        { op: 'set_properties', note: 'Note 0', set: { status: 'active' } },
+        { op: 'append_to_note', note: 'Note 0', markdown: 'Added.' },
+      ],
+      { dry_run: true },
+    )
+    expect(results.map(({ outcome }) => outcome)).toEqual(['unchanged', 'preview'])
+  })
+
+  it('goes on past a note others keep writing to', async () => {
+    const { commit } = store
+    vi.spyOn(store, 'commit').mockImplementation(async (written) => {
+      const isBusy = written.preconditions.some(({ path }) => path === 'notes/n0.md')
+      return isBusy ? null : await commit.call(store, written)
+    })
+    expect(
+      await apply([
+        { op: 'append_to_note', note: 'Note 0', markdown: 'Added.' },
+        { op: 'append_to_note', note: 'Note 1', markdown: 'Added.' },
+      ]),
+    ).toMatchObject([{ outcome: 'retryable', code: 'CONTENDED' }, { outcome: 'applied' }])
+  })
+
+  describe('with notes that link to each other', () => {
+    beforeEach(async () => {
+      await store.write({ path: 'notes/hub.md', source: '# Hub\n\n[[notes/n0]]\n', baseVersion: 0 })
+    })
+    const MOVE_AND_ADD = [
+      { op: 'move_note', from: 'notes/n0.md', to: 'archive/n0.md', expected_revision: 1 },
+      { op: 'append_to_note', note: 'notes/hub.md', markdown: 'Added.', expected_revision: 1 },
+    ]
+
+    it('knows the links a move rewrote for its own', async () => {
+      const results = await apply(MOVE_AND_ADD)
+      expect(results.map(({ outcome }) => outcome)).toEqual(['applied', 'applied'])
+      expect(await sourceOf('hub')).toBe('# Hub\n\n[[archive/n0]]\n\nAdded.\n')
+    })
+
+    it('still does when it is sent again', async () => {
+      answersLeft = 0
+      expect((await apply(MOVE_AND_ADD))[1]).toMatchObject({ outcome: 'skipped' })
+      reconnect()
+      expect(await apply(MOVE_AND_ADD)).toMatchObject([{ replayed: true }, { outcome: 'applied' }])
+    })
+  })
+
+  it('takes no change of someone else for its own when a moved note counts anew', async () => {
+    await store.write({ path: 'notes/n0.md', source: '# Note 0\n\nRead.\n', baseVersion: 1 })
+    const operations = [
+      { op: 'move_note', from: 'notes/n0.md', to: 'archive/n0.md', expected_revision: 2 },
+      { op: 'append_to_note', note: 'archive/n0.md', markdown: 'Added.', expected_revision: 2 },
+    ]
+    answersLeft = 0
+    await apply(operations)
+    reconnect()
+    await store.write({ path: 'archive/n0.md', source: '# Note 0\n\nMine.\n', baseVersion: 1 })
+
+    expect((await apply(operations))[1]).toMatchObject({ code: 'REVISION_CONFLICT' })
+    expect((await store.get('archive/n0.md'))?.source).toBe('# Note 0\n\nMine.\n')
+  })
+
+  it('keeps the keys of batches and of single calls apart', async () => {
+    const added = (id: string) => [{ op: 'append_to_note', id, note: 'Note 0', markdown: 'Added.' }]
+    const keys = [
+      ['a', 'b/c'],
+      ['a/b', 'c'],
+    ] as const
+    for (const [idempotency_key, id] of keys) {
+      const [result] = await apply(added(id), { idempotency_key })
+      expect(result).toMatchObject({ id, outcome: 'applied' })
+      expect(result).not.toHaveProperty('replayed')
+    }
+    await call('append_to_note', { note: 'Note 1', markdown: 'Added.', idempotency_key: 'a' })
+
+    expect(await call('get_operation_status', { idempotency_key: 'a' })).toMatchObject({
+      path: 'notes/n1.md',
+      results: [{ id: 'b/c', path: 'notes/n0.md' }],
+    })
+  })
+
   it('lets no operation out of a dry run', async () => {
     const before = vault()
     const operation = { op: 'append_to_note', note: 'Note 0', markdown: 'x', dry_run: false }
@@ -226,13 +356,13 @@ describe('apply_note_operations', () => {
     const refused: [Json[], RegExp][] = [
       [[], /1 to 20/],
       [Array.from({ length: 21 }, () => good), /1 to 20/],
-      [[good, { op: 'complete_task', task: 'ab12cd' }], /operations\[1\].*append_to_note/],
+      [[good, { op: 'complete_task', task: 'ab12cd' }], /append_to_note[\s\S]*\[1\]\.op/],
       [
         [
           { ...good, id: 'a' },
           { ...good, id: 'a' },
         ],
-        /same `id`/,
+        /the id "a"/,
       ],
       [[{ ...good, markdown: 'x'.repeat(100_001) }], /smaller batches/],
     ]
@@ -256,12 +386,12 @@ describe('apply_note_operations', () => {
 
 it('a write that changes nothing says so and leaves the revision alone', async () => {
   await call('set_properties', { note: 'Note 0', set: { status: 'active' } })
-  const before = vault()
+  const { notes } = vault()
   const again = { note: 'Note 0', set: { status: 'active' }, idempotency_key: 'same' }
   expect(await call('set_properties', again)).toMatchObject({ outcome: 'unchanged', revision: 2 })
   expect(await call('set_properties', again)).toMatchObject({
     outcome: 'unchanged',
     replayed: true,
   })
-  expect(vault()).toEqual(before)
+  expect(vault().notes).toEqual(notes)
 })

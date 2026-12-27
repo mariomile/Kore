@@ -3,12 +3,13 @@ import { type PlannedWrite, planCommit } from './dry-run'
 import { hex } from './hex'
 import { type Receipt, operationIdPrefix } from './receipts'
 import { digest } from './secrets'
-import type { NoteStore, VaultCommit } from './store'
+import type { NoteStore, VaultCommit, WriteRequest } from './store'
 import { ToolError } from './tool-error'
 
 /** One write call of an agent, from its arguments to the receipt it leaves (`receipts.ts`). */
 
-const MAX_KEY = 200
+/** Longest key: one of a batch holds the batch's and the operation's own (`batchKey`). */
+const MAX_KEY = 400
 
 /** One write call: who made it is on the {@link Caller}, what it did in its {@link Receipt}. */
 export interface Operation {
@@ -77,6 +78,22 @@ export function receiptOwner(caller: Caller): string {
   return caller.connection ?? caller.agent ?? ''
 }
 
+/** What a receipt keeps of `writes` for the note at `path`: whether it changed, where it was, and the others. */
+function whatChanged(
+  writes: readonly WriteRequest[],
+  path: string,
+): Pick<Receipt, 'outcome' | 'movedFrom' | 'alsoWrote'> {
+  const movedFrom = writes.find(({ movedTo }) => movedTo === path)?.path
+  return {
+    outcome: writes.length === 0 ? 'unchanged' : 'applied',
+    ...(movedFrom === undefined ? {} : { movedFrom }),
+    alsoWrote: writes
+      .filter((write) => write.path !== path && write.source !== null && write.baseVersion > 0)
+      // Each goes in only on top of the version it was made from, and makes the next one.
+      .map((write) => ({ path: write.path, revision: write.baseVersion + 1 })),
+  }
+}
+
 /**
  * Commit what a tool call writes together with its receipt: the write of
  * `path`, the tool's whole `result`. Without an operation (a connector's own
@@ -102,7 +119,15 @@ export async function commitCall(
   operation.isSent = true
   const done = await store.commit({
     ...commit,
-    receipt: { ...receipt, id, key, tool, request, owner: receiptOwner(caller) },
+    receipt: {
+      ...receipt,
+      ...whatChanged(commit.writes, receipt.path),
+      id,
+      key,
+      tool,
+      request,
+      owner: receiptOwner(caller),
+    },
   })
   if (done !== null) {
     operation.receipt = done.receipt

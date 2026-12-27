@@ -1,4 +1,12 @@
-import { READ_MANY_TOKENS, READ_TOKENS, readPart, readingArgs, readingSchema } from './note-reading'
+import {
+  MAX_READ_TOKENS,
+  READ_MANY_TOKENS,
+  READ_TOKENS,
+  maxTokensArg,
+  partArg,
+  readPart,
+  readingSchema,
+} from './note-reading'
 import { followFrom, neighborhood, sameTitle } from './note-links'
 import { resolveNote } from './note-writes'
 import type { StoredNote } from './store'
@@ -8,6 +16,7 @@ import {
   limitArg,
   limitSchema,
   noteSchema,
+  positiveArg,
   requiredArg,
   stringArg,
   stringsArg,
@@ -21,11 +30,6 @@ const MAX_NOTES = 20
 /** What every reading of a note says first. */
 function noteHeader({ path, title, daily, updatedAt, version }: StoredNote): object {
   return { path, title, ...(daily === null ? {} : { daily }), updatedAt, revision: version }
-}
-
-/** Whether `name` named the note by its title, which others may have too. */
-function isTitleOf({ path, daily }: StoredNote, name: string): boolean {
-  return ![path, path.replace(/\.md$/, ''), daily].includes(name.trim())
 }
 
 /** The tools that find and read notes. */
@@ -62,7 +66,7 @@ export const READING_TOOLS: readonly Tool[] = [
   {
     name: 'read_note',
     description:
-      "Read one note's Markdown, with its path, title and revision, and `follow`: up to five linked notes worth reading next, best first, each with why. Follow the ones your task needs; note_neighborhood has the rest. A long note comes a page at a time: with `nextLine`, call again with it as `from_line`, or read its `outline` first and then one `section`. `sameTitle` lists the paths of other notes with this title: check you got the one you meant.",
+      "Read one note's Markdown, with its path, title and revision, and `follow`: up to five linked notes worth reading next, best first, each with why. Follow the ones your task needs; note_neighborhood has the rest. A long note comes a page at a time: with `nextLine`, call again with it as `from_line`, or read its `outline` first and then one `section`. `sameTitle` lists the paths of other notes with this title, and `alsoAt` the lines of other sections with this heading: check you got the one you meant.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -75,19 +79,21 @@ export const READING_TOOLS: readonly Tool[] = [
     annotations: READS,
     run: async (store, args) => {
       const note = await resolveNote(store, requiredArg(args, 'note'))
-      const reading = readingArgs(args, READ_TOKENS)
-      const isWhole = reading.only === undefined && reading.section === undefined
+      const part = partArg(args)
+      const fromLine = positiveArg(args, 'from_line') ?? 1
+      const { fields } = readPart(note, part, fromLine, maxTokensArg(args, READ_TOKENS))
+      const isStart = part.kind === 'text' && fromLine === 1
       return {
         ...noteHeader(note),
-        ...readPart(note, reading),
-        ...(isWhole && reading.fromLine === 1 ? { follow: await followFrom(store, note) } : {}),
+        ...fields,
+        ...(isStart ? { follow: await followFrom(store, note) } : {}),
         ...(await sameTitle(store, note)),
       }
     },
   },
   {
     name: 'read_notes',
-    description: `Read several notes in one call, up to ${MAX_NOTES}, in the order you name them. One that is not there says so; the rest are still read. Read a cut one on with read_note.`,
+    description: `Read several notes in one call, up to ${MAX_NOTES}, in the order you name them. One that is not there says so; the rest are still read. The answer holds at most ${MAX_READ_TOKENS} tokens of text: a note cut short, or left out for that, has \`nextLine\`; read it on with read_note.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -107,23 +113,32 @@ export const READING_TOOLS: readonly Tool[] = [
       if (names.length === 0 || names.length > MAX_NOTES) {
         throw new ToolError(`\`notes\` must name 1 to ${MAX_NOTES} notes`)
       }
-      const reading = readingArgs(args, READ_MANY_TOKENS)
-      return {
-        notes: await Promise.all(
-          names.map(async (name) => {
-            try {
-              const note = await resolveNote(store, name)
-              const others = isTitleOf(note, name) ? await sameTitle(store, note) : {}
-              return { ...noteHeader(note), ...readPart(note, reading), ...others }
-            } catch (cause) {
-              if (cause instanceof ToolError) {
-                return { note: name, error: cause.code, message: cause.message }
-              }
-              throw cause
-            }
-          }),
-        ),
-      }
+      const part = partArg(args)
+      const perNote = maxTokensArg(args, READ_MANY_TOKENS)
+      const found = await Promise.allSettled(
+        names.map(async (name) => {
+          const note = await resolveNote(store, name)
+          return { note, others: await sameTitle(store, note) }
+        }),
+      )
+      let left = MAX_READ_TOKENS
+      const notes = found.map((result, index) => {
+        try {
+          if (result.status === 'rejected') {
+            throw result.reason
+          }
+          const { note, others } = result.value
+          const { fields, tokens } = readPart(note, part, 1, Math.min(perNote, left))
+          left -= tokens
+          return { ...noteHeader(note), ...fields, ...others }
+        } catch (cause) {
+          if (cause instanceof ToolError) {
+            return { note: names[index], error: cause.code, message: cause.message }
+          }
+          throw cause
+        }
+      })
+      return { notes }
     },
   },
   {

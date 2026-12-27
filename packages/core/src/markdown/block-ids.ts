@@ -127,24 +127,27 @@ export function blockIdSpans(body: string): { from: number; to: number }[] {
   return spans
 }
 
+/** A line of a note, and what fenced code makes of it. */
+export interface ScannedLine {
+  readonly line: string
+  /** Inside fenced code, the lines that open and close it included. */
+  readonly fenced: boolean
+  /** It opens or closes the code. */
+  readonly isFence: boolean
+}
+
 /** Each line of a note, told apart by whether it is inside fenced code. */
-export function* scanLines(lines: readonly string[]): Generator<{ line: string; fenced: boolean }> {
+export function* scanLines(lines: readonly string[]): Generator<ScannedLine> {
   let fence: string | null = null
   for (const line of lines) {
-    const open = FENCE_RE.exec(line)?.[1]
-    if (fence === null && open !== undefined) {
-      fence = open
-      yield { line, fenced: true }
-      continue
+    if (fence === null) {
+      fence = FENCE_RE.exec(line)?.[1] ?? null
+      yield { line, fenced: fence !== null, isFence: fence !== null }
+    } else {
+      const isFence = line.trim().startsWith(fence)
+      fence = isFence ? null : fence
+      yield { line, fenced: true, isFence }
     }
-    if (fence !== null) {
-      if (line.trim().startsWith(fence[0]!.repeat(fence.length))) {
-        fence = null
-      }
-      yield { line, fenced: true }
-      continue
-    }
-    yield { line, fenced: false }
   }
 }
 
@@ -157,17 +160,18 @@ function isBlank(line: string): boolean {
   return line.trim() === ''
 }
 
-const HEADING_RE = /^ {0,3}#{1,6}(?:[ \t]|$)/
+/** A heading written with `#`s: its indent, then its marks. */
+export const ATX_HEADING_RE = /^( {0,3})(#{1,6})(?:[ \t]|$)/
 
 /** A line that ends a paragraph run: blank, or a heading (its own block). */
 function isBoundary(line: string): boolean {
-  return isBlank(line) || HEADING_RE.test(line)
+  return isBlank(line) || ATX_HEADING_RE.test(line)
 }
 
 /** The paragraph-like run of non-blank lines around `index`. */
 function runAround(lines: readonly string[], index: number): [number, number] {
   let from = index
-  if (HEADING_RE.test(lines[index]!)) {
+  if (ATX_HEADING_RE.test(lines[index]!)) {
     return [index, index + 1]
   }
   while (from > 0 && !isBoundary(lines[from - 1]!)) {
@@ -242,7 +246,7 @@ export function extractBlockSection(source: string, id: string): string | null {
     if (scanned[above]?.fenced === true) {
       // `above` closes the fence; its opener is the nearest fence line up.
       from = above - 1
-      while (from > 0 && FENCE_RE.exec(lines[from]!) === null) {
+      while (from > 0 && scanned[from]?.isFence !== true) {
         from -= 1
       }
     }

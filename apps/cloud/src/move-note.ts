@@ -177,7 +177,7 @@ export async function moveNote(
     if (changed.length === 0) {
       throw new ToolError(
         `"${from}" changed, or a note appeared at "${to}", while moving it. Nothing was moved; read it again and retry.`,
-        'TEMPORARY',
+        'CONTENDED',
       )
     }
     for (const { path } of changed) {

@@ -9,7 +9,7 @@ import { asWriteTool, STATUS_TOOL } from './receipt-tools'
 import type { NoteStore } from './store'
 import { taskVault } from './task-vault'
 import { type Args, type Tool, WRITES, READS } from './tool'
-import { type ToolErrorCode, toToolError } from './tool-error'
+import { type ToolErrorCode, reportFailure } from './tool-error'
 import { TYPE_TOOLS } from './type-tools'
 
 /** A tool's answer: text for the agent, flagged when it is a refusal. */
@@ -113,7 +113,7 @@ export async function callTool(
     const value = await tool.run(store, args, caller)
     return { content: [{ type: 'text', text: JSON.stringify(value) }] }
   } catch (cause) {
-    const { message, code, details } = toToolError(name, cause)
+    const { message, code, details } = reportFailure(name, cause)
     return refusal(message, code, details)
   }
 }

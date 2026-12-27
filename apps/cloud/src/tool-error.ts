@@ -28,7 +28,9 @@ export type ToolErrorCode =
   | 'LIMIT'
   /** Cloudflare's free daily allowance is spent: nothing was written, and the same call works tomorrow. */
   | 'ALLOWANCE'
-  /** Nothing was written, and the same call may work now. */
+  /** Others kept writing to the same note: nothing was written, and the same call may work now. */
+  | 'CONTENDED'
+  /** The database did not answer: nothing was written, and the same call may work now. */
   | 'TEMPORARY'
   /** Kore Cloud itself broke: nothing was written, and trying again won't help. */
   | 'INTERNAL'
@@ -49,17 +51,17 @@ export class ToolError extends TaskToolError {
 
 /**
  * What to tell the agent when a call of `tool` threw `cause`: a refusal as it
- * is, anything else logged and put in words. The shared task tools only tell a
+ * is, anything else put in words and logged. The shared task tools only tell a
  * missing task from the rest.
  */
-export function toToolError(tool: string, cause: unknown): ToolError {
+export function reportFailure(tool: string, cause: unknown): ToolError {
   if (cause instanceof ToolError) {
     return cause
   }
   if (cause instanceof TaskToolError) {
     return new ToolError(cause.message, cause.kind === 'notFound' ? 'NOT_FOUND' : 'VALIDATION')
   }
-  console.error('mcp: read failed', { tool, cause: describeFailure(cause) })
+  console.error('mcp: call failed', { tool, cause: describeFailure(cause) })
   if (isAllowanceSpent(cause)) {
     return new ToolError(ALLOWANCE_SPENT, 'ALLOWANCE')
   }

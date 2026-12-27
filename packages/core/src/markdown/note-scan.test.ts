@@ -27,16 +27,32 @@ const NOTES = {
   'wiki links': '# A\n\n[[Projects/Atlas|the plan]] and ![[photo.png]] and [[Grace Hopper]]\n',
   html: '# A\n\n<b>bold</b> <!-- a remark --> &amp; more\n',
   'an underlined title': 'Bread\n===\n\nHow to\nbake\n\nSteps\n---\n\nMix.\n',
+  'a quoted title': '> # Quoted\n\n# Bread\n',
+  'a title in a list': '- # Item\n- two\n',
+  'a title in the text of a list': '- one\n\n  # Item\n',
+  'a title in a remark': '<!--\n# Hidden\n-->\n\n# Bread\n',
+  'titles in a script': '```sh\n# one\n# two\n# three\n# four\n```\n\nText\n',
+  'a fence in a fence': '# A\n\n~~~\n```js\nlet a\n```\n~~~\n\nafter #yes\n',
+  'a rule at the top': '---\n\n# Bread\n',
   'an empty first title': '#\n# Bread #\n\nText\n',
   'a title in the frontmatter': '---\ntitle: Front\n---\n# Body\n',
   'no title': 'Just text\n',
-  'windows line endings': '---\r\ntags: x\r\n---\r\n# A\r\n\r\nText #y\r\n\r\n## Two\r\n',
+  'a rule under a paragraph': '# A\n\n## Two\n\nKeep it.\n\n---\n\nAnd this.\n',
+  'titles in raw blocks': '<pre>\n# one\n</pre>\n\n$$\n# two\n$$\n\n# Bread\n',
   empty: '',
 }
 
-describe.each(Object.entries(NOTES))('a scan of %s', (_, source) => {
+/** The same notes as Windows ends their lines. */
+const WINDOWS_NOTES = Object.entries(NOTES).map(([name, source]): [string, string] => [
+  `${name}, from Windows`,
+  source.replaceAll('\n', '\r\n'),
+])
+
+describe.each([...Object.entries(NOTES), ...WINDOWS_NOTES])('a scan of %s', (_, source) => {
+  // The grammar takes a `\r` for text here and there; the lines are what matters.
+  const parsed = parseNote({ path: 'notes/plan.md', source: source.replaceAll('\r', '') })
+
   it('reads the title, tags and words the grammar reads', () => {
-    const parsed = parseNote({ path: 'notes/plan.md', source })
     const scanned = scanNote('notes/plan.md', source)
 
     expect(scanned.title).toBe(parsed.title)
@@ -44,12 +60,18 @@ describe.each(Object.entries(NOTES))('a scan of %s', (_, source) => {
     expect(words(scanned.text)).toEqual(words(parsed.text))
   })
 
-  it('finds the headings the grammar finds', () => {
-    const headings = parseNote({ path: '', source }).headings.filter(({ topLevel }) => topLevel)
+  it('finds the headings the grammar finds, where they are', () => {
+    const scanned = scanHeadings(source)
 
-    expect(scanHeadings(source)).toEqual(
-      headings.map(({ from, level, text }) => ({ from, level, text })),
+    expect(scanned.map(({ level, text }) => ({ level, text }))).toEqual(
+      parsed.headings
+        .filter(({ topLevel }) => topLevel)
+        .map(({ level, text }) => ({ level, text })),
     )
+    for (const { from, line, text } of scanned) {
+      expect(source.slice(0, from).split('\n')).toHaveLength(line)
+      expect(source.slice(from).split('\n')[0]).toContain(text)
+    }
   })
 })
 
@@ -63,11 +85,11 @@ it('scans a post saved in a note as the post, not as its data', () => {
   expect(tags).toEqual(parseNote({ path: 'a.md', source }).tags)
 })
 
-it.each(['[', '[[', '<!--', '`a ``b ', '[a](', '*a ', '|-'])(
+it.each(['[', '[[', '<!--', '`a ``b ', '[a](', '*a ', '|-', '- ', ' '])(
   'takes no longer over a long run of %s than over text',
   (piece) => {
     const start = performance.now()
-    scanNote('a.md', piece.repeat(100_000 / piece.length))
+    scanNote('a.md', `- ${piece.repeat(100_000 / piece.length)}x`)
     // Each start read to the end of the note would take seconds.
     expect(performance.now() - start).toBeLessThan(500)
   },

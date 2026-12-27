@@ -74,12 +74,18 @@ export const STATUS_TOOL: Tool = {
       }
     }
     const receipt = await receipts.find(name)
-    if (receipt !== null) {
-      return { ...writeAnswer(receipt, true), tool: receipt.tool, at: receipt.at }
-    }
+    // A key may name a call, a batch, or both.
     const batch = key === undefined ? [] : await receipts.ofBatch(key)
-    return batch.length === 0
-      ? { outcome: 'not_found' }
-      : { results: batch.map(({ id, receipt: part }) => ({ id, ...writeAnswer(part, true) })) }
+    if (receipt === null && batch.length === 0) {
+      return { outcome: 'not_found' }
+    }
+    return {
+      ...(receipt === null
+        ? {}
+        : { ...writeAnswer(receipt, true), tool: receipt.tool, at: receipt.at }),
+      ...(batch.length === 0
+        ? {}
+        : { results: batch.map(({ id, receipt: part }) => ({ id, ...writeAnswer(part, false) })) }),
+    }
   },
 }

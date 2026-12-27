@@ -4,6 +4,7 @@ import { isNotePath } from './note'
 import { guardSource } from './note-guard'
 import { sameTitle } from './note-links'
 import { commitCall } from './operations'
+import { isAsRead } from './own-writes'
 import type { NoteStore, StoredNote, WritePrecondition } from './store'
 import { ToolError } from './tool-error'
 
@@ -90,9 +91,7 @@ export function requireRevision(
   expected: number | undefined,
   { ownWrites }: Caller,
 ): void {
-  const own = ownWrites?.get(note.path)
-  const isOwn = own !== undefined && own.from === expected && own.to === note.version
-  if (expected !== undefined && note.version !== expected && !isOwn) {
+  if (expected !== undefined && !isAsRead(ownWrites, note.path, expected, note.version)) {
     throw new ToolError(
       `${note.path} is at revision ${note.version}, not ${expected}: it changed since you read it. Nothing was written: read it again.`,
       'REVISION_CONFLICT',
@@ -134,7 +133,7 @@ export async function rewrite<Result extends object>(
   }
   throw new ToolError(
     `${note.path} kept changing while you wrote to it. Nothing was written: read it and try again.`,
-    'TEMPORARY',
+    'CONTENDED',
   )
 }
 
@@ -157,7 +156,7 @@ async function commitUnchanged(
     store,
     caller,
     { preconditions: [{ path, version: baseVersion }, ...basedOn], writes: [], logs: [] },
-    { path, previousRevision: baseVersion, result: { ...result, outcome: 'unchanged' } },
+    { path, previousRevision: baseVersion, result },
   )
 }
 

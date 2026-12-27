@@ -362,6 +362,22 @@ export function membershipLineTags(body: string): string[] {
   return [...keys]
 }
 
+/**
+ * The tags the frontmatter declares, by their folded names, to add the `#tags`
+ * of the text to: the declared ones are the note's types, and their spelling
+ * wins over a later mention of the same tag.
+ */
+export function declaredTags(frontmatter: Frontmatter): Map<string, string> {
+  const tags = new Map<string, string>()
+  for (const tag of frontmatterTagNames(frontmatter)) {
+    const key = foldTag(tag)
+    if (!tags.has(key)) {
+      tags.set(key, tag)
+    }
+  }
+  return tags
+}
+
 /** Add the `#tags` of `body` outside `excluded` to `into`, by their folded names; the first spelling stays. */
 export function collectTags(body: string, excluded: Span[], into: Map<string, string>): void {
   for (const match of body.matchAll(TAG_RE)) {
@@ -716,15 +732,7 @@ export function parseNote(input: { path: string; source: string; bodyTree?: Tree
     wikiLinks.unshift(...headerLinks)
   }
 
-  // Frontmatter first: a note's declared `tags:` are its types, and their
-  // spelling wins over a later inline mention of the same tag.
-  const tags = new Map<string, string>()
-  for (const tag of frontmatterTagNames(frontmatter)) {
-    const key = foldTag(tag)
-    if (!tags.has(key)) {
-      tags.set(key, tag)
-    }
-  }
+  const tags = declaredTags(frontmatter)
   const memberTags = new Set(tags.keys())
   for (const key of membershipLineTags(body)) {
     memberTags.add(key)

@@ -74,6 +74,25 @@ describe('read_note', () => {
     expect(section).not.toHaveProperty('follow')
   })
 
+  it('gives as much of a long outline, or of one long line, as it is let', async () => {
+    const source = Array.from({ length: 50 }, (_, index) => `## Part ${index}\n`).join('\n')
+    await store.write({ path: 'notes/parts.md', source, baseVersion: 0 })
+    await store.write({ path: 'notes/line.md', source: `${'x'.repeat(5000)}\nend`, baseVersion: 0 })
+
+    const outline = await call('read_note', { note: 'Parts', only: 'outline', max_tokens: 10 })
+    expect(outline).toMatchObject({
+      outline: '1 ## Part 0\n3 ## Part 1\n5 ## Part 2\n',
+      omitted: expect.any(Number) as number,
+    })
+    const cut = await call('read_note', { note: 'notes/line.md', max_tokens: 10 })
+    expect(cut).toMatchObject({ content: 'x'.repeat(40), nextLine: 2, omitted: 4961 })
+  })
+
+  it('takes one part at a time', async () => {
+    const args = { note: 'Atlas', only: 'outline', section: 'Plan' }
+    expect(await call('read_note', args)).toContain('not both')
+  })
+
   it('says where the headings are when it has no such section', async () => {
     expect(await call('read_note', { note: 'Atlas', section: 'Budget' })).toContain('outline')
   })
@@ -107,6 +126,20 @@ describe('read_notes', () => {
     })) as { notes: object[] }
     expect(notes[0]).toHaveProperty('nextLine')
     expect(notes[1]).not.toHaveProperty('nextLine')
+  })
+
+  it('hands over no more than one answer can hold, and says what is left', async () => {
+    const line = `${'x'.repeat(99)}\n`
+    const names = Array.from({ length: 12 }, (_, index) => `notes/big${index}.md`)
+    await store.writeMany(names.map((path) => ({ path, source: line.repeat(500), baseVersion: 0 })))
+    const { notes } = (await call('read_notes', { notes: names, max_tokens: 1_000_000 })) as {
+      notes: { content: string; nextLine?: number }[]
+    }
+    const read = notes.map(({ content }) => content.length)
+    expect(read.reduce((sum, length) => sum + length)).toBe(80_000)
+    expect(notes[0]).not.toHaveProperty('nextLine')
+    expect(notes[1]).toMatchObject({ nextLine: 301 })
+    expect(notes[11]).toMatchObject({ path: names[11], content: '', nextLine: 1 })
   })
 
   it('refuses no notes and too many', async () => {

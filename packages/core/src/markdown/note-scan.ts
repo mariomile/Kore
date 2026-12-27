@@ -1,27 +1,49 @@
-import { hiddenBlockIdTail, indentOf, scanLines } from './block-ids'
+import { ATX_HEADING_RE, hiddenBlockIdTail, indentOf, scanLines } from './block-ids'
 import { embedSnapshotText } from './embed-snapshot'
-import { cleanHeadingText, collectTags, frontmatterTagNames, titleGiven } from './extract'
+import {
+  authoredTitleOfSource,
+  cleanHeadingText,
+  collectTags,
+  declaredTags,
+  titleGiven,
+} from './extract'
 import { parseFrontmatter, splitFrontmatter } from './frontmatter'
-import { foldTag } from './keys'
 import type { Heading } from './model'
 import { unescapeMarkdownText } from './plain-text'
 
 /**
  * A note read line by line instead of through the grammar (`parseNote`), for
- * the one place that can't afford it: Kore Cloud, where Cloudflare ends a
- * request after 10 ms of work and a parse takes about 0.3 ms per 1,000
- * characters. It reads ordinary Markdown as the grammar does, some twenty
- * times faster; what it may miss is a heading or a `#tag` in an odd corner.
+ * what Kore Cloud searches: Cloudflare ends a request after 10 ms of work, and
+ * a parse takes about 0.3 ms per 1,000 characters. The apps send Kore Cloud
+ * what this same scan reads (`noteWrite`), so a note is found by the same
+ * words whoever wrote it.
+ *
+ * The title is always the grammar's. The rest is as the grammar has it in
+ * ordinary Markdown, some ten times faster; inside HTML a heading or a `#tag`
+ * may be read that the grammar leaves out.
  */
 
-/** A heading as a scan sees it. */
-export type ScannedHeading = Pick<Heading, 'from' | 'level' | 'text'>
+/** A heading that opens a section, as a scan sees it. */
+export interface ScannedHeading extends Pick<Heading, 'from' | 'level' | 'text'> {
+  /** The 1-based line it starts on. */
+  readonly line: number
+}
 
 /** What opens a list item: the text under it starts where this ends. */
 const LIST_MARK = /^(?!(?:[ \t]*\*){3,}[ \t]*$)[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
 
-/** A rule, a heading's underline, or the row of dashes under a table's first. */
-const RULE = /^[ \t]*(?:\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?|[*_=-]{3,})[ \t]*\r?$/
+/** What opens a quote. */
+const QUOTE_MARK = /^[ \t]*>/
+
+/** A rule, a heading's underline, or the row of dashes under a table's first, on a trimmed line. */
+const RULE = /^(?:\|?[ \t]*:?-+:?(?:[ \t]*\|[ \t]*:?-+:?)*[ \t]*\|?|[*_=-]{3,})$/
+
+/** Blocks over several lines whose text is no Markdown: a remark, raw HTML, a formula. */
+const RAW_BLOCKS = [
+  { start: /^<!--/, end: '-->' },
+  { start: /^<(?:pre|script|style|textarea)\b/i, end: '</' },
+  { start: /^\$\$/, end: '$$' },
+] as const
 
 /** A line of a note's body, and what the lines before it make of it. */
 interface BodyLine {
@@ -30,8 +52,28 @@ interface BodyLine {
   readonly from: number
   /** Fenced, or indented as code. */
   readonly isCode: boolean
-  /** Indented under a list item, whose block it is part of. */
+  /** It opens or closes fenced code. */
+  readonly isFence: boolean
+  /** Part of a list item it is indented under, or of one of the {@link RAW_BLOCKS}. */
   readonly isNested: boolean
+}
+
+/** A raw block a line opens. */
+interface RawBlock {
+  readonly end: string
+  /** It ends on that line too. */
+  readonly endsHere: boolean
+}
+
+/** The raw block a trimmed line opens, if any. */
+function rawBlockAt(text: string): RawBlock | undefined {
+  for (const { start, end } of RAW_BLOCKS) {
+    const opening = start.exec(text)?.[0]
+    if (opening !== undefined) {
+      return { end, endsHere: text.includes(end, opening.length) }
+    }
+  }
+  return undefined
 }
 
 function linesOf(body: string): BodyLine[] {
@@ -41,25 +83,34 @@ function linesOf(body: string): BodyLine[] {
   let listText: number | null = null
   // Four spaces make code of a line, unless it goes on with a list or a paragraph.
   let mayIndent = true
-  for (const { line, fenced } of scanLines(body.split('\n'))) {
-    const isBlank = line.trim() === ''
+  /** What ends the raw block the lines are in, if any. */
+  let rawEnd: string | null = null
+  for (const { line: ended, fenced, isFence } of scanLines(body.split('\n'))) {
+    const line = ended.replace(/\r$/, '')
+    const text = line.trim()
+    const isBlank = text === ''
     const isIndented = !isBlank && indentOf(line) >= 4
-    const isNested: boolean = listText !== null && indentOf(line) >= listText
+    const raw: RawBlock | undefined =
+      fenced || isIndented || rawEnd !== null ? undefined : rawBlockAt(text)
+    const isNested: boolean =
+      rawEnd !== null || raw !== undefined || (listText !== null && indentOf(line) >= listText)
     const isCode: boolean = fenced || (isIndented && mayIndent && listText === null)
-    lines.push({ line, from, isCode, isNested })
+    lines.push({ line, from, isCode, isFence, isNested })
     if (!isBlank && !isIndented && !isNested) {
       listText = LIST_MARK.exec(line)?.[0].length ?? null
     }
-    mayIndent = isBlank || isCode || ATX_HEADING.test(line) || RULE.test(line)
-    from += line.length + 1
+    if (rawEnd !== null ? text.includes(rawEnd) : raw?.endsHere === true) {
+      rawEnd = null
+    } else {
+      rawEnd ??= raw?.end ?? null
+    }
+    mayIndent = isBlank || isCode || ATX_HEADING_RE.test(line) || RULE.test(text)
+    from += ended.length + 1
   }
   return lines
 }
 
-const ATX_HEADING = /^( {0,3})(#{1,6})(?:[ \t]|$)/
-const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*\r?$/
-/** What opens a list item or a quote. */
-const CONTAINER = /^(?!(?:[ \t]*\*){3,}[ \t]*$)[ \t]*(?:[-*+>]|\d{1,9}[.)])(?:[ \t]|$)/
+const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/
 /** A line that starts or goes on with no paragraph. */
 const NOT_A_PARAGRAPH =
   /^(?:[ \t]*$|[ \t]*(?:[-*+>|]|\d+[.)])(?:[ \t]|$)| {4}|\t| {0,3}#{1,6}(?:[ \t]|$))/
@@ -67,40 +118,37 @@ const NOT_A_PARAGRAPH =
 /** The headings of `source` that open a section, in order. */
 export function scanHeadings(source: string): ScannedHeading[] {
   const { body, bodyOffset } = splitFrontmatter(source)
-  return headingsAmong(linesOf(body)).map((heading) => ({
-    ...heading,
-    from: bodyOffset + heading.from,
-  }))
-}
-
-function headingsAmong(lines: readonly BodyLine[]): ScannedHeading[] {
+  const linesAbove = source.slice(0, bodyOffset).split('\n').length
   const headings: ScannedHeading[] = []
   /** Where the paragraph an underline would make a heading of starts. */
-  let paragraph: BodyLine | undefined
+  let paragraph: { from: number; line: number; text: string } | undefined
   // Text right under a list item or a quote goes on with it.
   let isTaken = false
-  for (const current of lines) {
-    const { line, from, isCode, isNested } = current
-    const [, indent = '', marks] = ATX_HEADING.exec(line) ?? []
-    const underline = UNDERLINE.exec(line)?.[1]
+  for (const [index, { line: text, from, isCode, isNested }] of linesOf(body).entries()) {
+    const line = linesAbove + index
+    const [, indent = '', marks] = ATX_HEADING_RE.exec(text) ?? []
+    const underline = UNDERLINE.exec(text)?.[1]
     const isOutside = !isCode && !isNested
     if (isOutside && marks !== undefined) {
       headings.push({
-        from: from + indent.length,
+        from: bodyOffset + from + indent.length,
+        line,
         level: marks.length,
-        text: cleanHeadingText(line.slice(indent.length)),
+        text: cleanHeadingText(text.slice(indent.length)),
       })
     } else if (isOutside && underline !== undefined && paragraph !== undefined) {
       headings.push({
-        from: paragraph.from,
+        from: bodyOffset + paragraph.from,
+        line: paragraph.line,
         level: underline.startsWith('=') ? 1 : 2,
-        text: cleanHeadingText(paragraph.line),
+        text: cleanHeadingText(paragraph.text),
       })
-    } else if (isOutside && !isTaken && !NOT_A_PARAGRAPH.test(line)) {
-      paragraph ??= current
+    } else if (isOutside && !isTaken && !NOT_A_PARAGRAPH.test(text)) {
+      paragraph ??= { from, line, text }
       continue
     }
-    isTaken = isNested || CONTAINER.test(line) || (isTaken && line.trim() !== '')
+    const isContainer = LIST_MARK.test(text) || QUOTE_MARK.test(text)
+    isTaken = isNested || isContainer || (isTaken && text.trim() !== '')
     paragraph = undefined
   }
   return headings
@@ -135,7 +183,7 @@ interface InlineParts {
 
 /** A line of Markdown without the marks that say what block it is, or its hidden id. */
 function lineText(line: string): string {
-  if (RULE.test(line)) {
+  if (RULE.test(line.trim())) {
     return ''
   }
   const tail = line.includes('^') ? hiddenBlockIdTail(line) : null
@@ -173,20 +221,21 @@ interface LineRun {
   readonly isCode: boolean
 }
 
+/** The runs of `lines`, without the ones that only fence code. */
 function runsOf(lines: readonly BodyLine[]): LineRun[] {
   const runs: LineRun[] = []
-  for (const { line, isCode } of lines) {
-    const run = runs.at(-1)
-    if (run?.isCode === isCode) {
+  for (const { line, isCode, isFence } of lines) {
+    let run = runs.at(-1)
+    if (run?.isCode !== isCode) {
+      run = { lines: [], isCode }
+      runs.push(run)
+    }
+    if (!isFence) {
       run.lines.push(line)
-    } else {
-      runs.push({ lines: [line], isCode })
     }
   }
   return runs
 }
-
-const FENCE_LINE = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(?:`{3}|~{3})/
 
 /** What {@link scanNote} reads: the parts of a note that search and lookups work on. */
 export interface ScannedNote {
@@ -200,18 +249,16 @@ export function scanNote(path: string, source: string): ScannedNote {
   const { raw, body } = splitFrontmatter(source)
   const { data: frontmatter } = parseFrontmatter(raw)
   const lines = linesOf(body)
-  const heading = headingsAmong(lines).find(({ level, text }) => level === 1 && text !== '')
-  const tags = new Map<string, string>()
-  for (const tag of frontmatterTagNames(frontmatter)) {
-    if (!tags.has(foldTag(tag))) {
-      tags.set(foldTag(tag), tag)
-    }
-  }
-  const texts = runsOf(lines).map(({ lines: run, isCode }) => {
-    return isCode ? run.filter((line) => !FENCE_LINE.test(line)).join('\n') : readProse(run, tags)
-  })
+  // A comment in a script looks like a title, and each one costs the grammar a look.
+  const uncoded = lines.map(({ line, isCode }) => (isCode ? '' : line))
+  // The empty line first keeps a rule at the top from being read as frontmatter.
+  const heading = authoredTitleOfSource(['', ...uncoded].join('\n'))
+  const tags = declaredTags(frontmatter)
+  const texts = runsOf(lines).map(({ lines: run, isCode }) =>
+    isCode ? run.join('\n') : readProse(run, tags),
+  )
   return {
-    title: titleGiven(frontmatter, heading?.text ?? null, path),
+    title: titleGiven(frontmatter, heading, path),
     tags: [...tags.values()],
     text: texts.join(' ').replaceAll(/\s+/g, ' ').trim(),
   }

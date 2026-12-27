@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Closes Settings, for a row that opens something in the app behind it. Nil
-/// on a page that is not in Settings.
+/// Closes the Settings sheet, for a row that opens something in the app behind
+/// it. Nil on a page that is not in it, the ones Settings pushes on a tab's
+/// stack included: `OpenNoteAction.onTab` tells those.
 extension EnvironmentValues {
     @Entry var closeSettings: (() -> Void)? = nil
 }
@@ -111,13 +112,13 @@ private struct FileButton<Label: View>: View {
 
     var body: some View {
         Button {
-            // Over Memory when it is a page of the Notes tab, so Back returns to it.
-            guard let closeSettings else {
+            // Over Memory when it is a page of a tab, so Back returns to it.
+            guard !openNote.onTab else {
                 if let note = store.note(at: path) ?? store.vault.summary(of: path) { openNote(note) }
                 return
             }
             IntentInbox.shared.openPath = path
-            closeSettings()
+            closeSettings?()
         } label: { label().padding(.horizontal, inCard ? Tokens.rowPadding : 0).contentShape(Rectangle()) }
             .buttonStyle(KorePressStyle())
             .accessibilityHint("Opens the note")
@@ -246,7 +247,6 @@ private struct NoteName: View {
 
 private struct SessionList: View {
     let episodes: [MemoryEpisodeEntry]
-    @Environment(\.closeSettings) private var closeSettings
     @Environment(\.openNote) private var openNote
 
     /// Grouped by day, newest first, each with its agent's logo.
@@ -268,7 +268,7 @@ private struct SessionList: View {
                         title: entry.title, subtitle: MemoryWords.row(entry.episode), accessory: .chevron
                     )
                     // A tab's stack holds routes, so a file opened from the session goes over it.
-                    if closeSettings == nil {
+                    if openNote.onTab {
                         KoreButtonRow(row: row) { openNote.route(.memorySession(entry)) }
                     } else {
                         KoreLinkRow(row: row) { SessionDetail(entry: entry) }

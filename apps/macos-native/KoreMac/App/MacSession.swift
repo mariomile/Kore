@@ -860,8 +860,14 @@ final class MacSession {
 
     /// `seconds`: how long it stays; by default 8 with something to press, 5 for a failure, 2.5 for a result.
     @discardableResult
-    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil, again: (@MainActor () -> Void)? = nil) -> Notice.ID {
-        let offer = undo.map(Notice.Offer.undo) ?? again.map(Notice.Offer.again)
+    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) -> Notice.ID {
+        notify(text, failed: failed, seconds: seconds, offer: undo.map(Notice.Offer.undo))
+    }
+
+    /// The same with a choice of its own. Apart from the one above: with two
+    /// closures there, a trailing one would mean the last, not Undo.
+    @discardableResult
+    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, offer: Notice.Offer?) -> Notice.ID {
         if failed { print("[kore-mac] notice \(text)") }
         let notice = Notice(text: text, failed: failed, offer: offer)
         self.notice = notice

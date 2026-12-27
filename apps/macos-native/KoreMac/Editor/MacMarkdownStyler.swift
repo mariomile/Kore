@@ -1566,7 +1566,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// Between a heading's lines, and under the last one.
-    private static let headingGap: CGFloat = 4
+    private static let headingGap = MacTokens.space1
 
     /// A heading's hashes, which `content` starts with, and its words.
     private func styleHeadingWords(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ level: Int, _ font: NSFont, active: Bool) {

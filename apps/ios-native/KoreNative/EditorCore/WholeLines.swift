@@ -45,7 +45,7 @@ struct WholeLines {
 
     /// The lines of `string` after its first, under the first line's words.
     private func hung(_ string: String) -> String {
-        if let item = first.item, item.kind == .quote || item.isQuoted { return Self.set(string, under: item.hang) }
+        if let item = first.item, first.listItem == nil { return Self.set(string, under: item.hang) }
         let marker = text.substring(with: NSRange(location: first.range.location, length: wordsStart - first.range.location))
         return TypingRules.pasteInItem(string, line: marker, caret: (marker as NSString).length)?.text ?? string
     }

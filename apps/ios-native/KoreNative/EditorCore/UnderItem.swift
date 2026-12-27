@@ -22,12 +22,70 @@ struct UnderItem {
         (self.text, self.fences, self.walks) = (text, fences, walks)
     }
 
+    // MARK: Steps
+
+    /// What one step does to a block.
+    enum Step {
+        /// A list item moves by the note's indent, with what is under it; one
+        /// step in it is under `home`, when there is one.
+        case item(NSRange, under: NSRange?)
+        case into(NSRange, under: NSRange)
+        /// With all that follows it in the item it leaves.
+        case out(NSRange, of: NSRange)
+    }
+
+    /// Walks the blocks of `ranges` that one step moves, in text order, until
+    /// `visit` says false. `lead` is how much of a line's indent is no level.
+    func eachStep(of ranges: [NSRange], by step: Int, lead: (_ line: NSRange) -> Int, _ visit: (Step) -> Bool) {
+        // In a block that stays (up to `held`) only the items move on their own.
+        var under = self, end = 0, held = 0
+        for range in ranges {
+            var at = max(range.location, end)
+            while at < min(NSMaxRange(range), text.length) {
+                let line = text.lineRange(for: NSRange(location: at, length: 0))
+                at = NSMaxRange(line)
+                guard let (block, isWhole) = under.block(at: line) else { continue }
+                // Any line of a table, a quote or a card is its first one's.
+                let head = block.location < line.location ? text.lineRange(for: NSRange(location: block.location, length: 0)) : line
+                let isItem = BlockOps.isItem(head, in: text)
+                if !isItem, head.location < held { continue }
+                guard let (done, moved) = under.step(of: block, from: head, by: step, isItem: isItem, isNested: BlockOps.isSetIn(head, after: lead(head), in: text)) else {
+                    if isWhole { at = max(at, NSMaxRange(block)) } else { held = max(held, NSMaxRange(block)) }
+                    continue
+                }
+                at = max(at, NSMaxRange(moved))
+                if !visit(done) { return }
+            }
+            end = max(end, at)
+        }
+    }
+
+    /// What `block`, that starts with `head`, does, and all that moves with it;
+    /// nil when it stays.
+    private mutating func step(of block: NSRange, from head: NSRange, by step: Int, isItem: Bool, isNested: Bool) -> (Step, moved: NSRange)? {
+        if step > 0 {
+            let home = home(of: head)
+            if isItem {
+                place(head, under: home)
+                return (.item(block, under: home), block)
+            }
+            guard let home else { return nil }
+            place(block, under: home)
+            return (.into(block, under: home), block)
+        }
+        guard isNested else { return nil }
+        if isItem { return (.item(block, under: nil), block) }
+        guard let holder = holder(of: head) else { return nil }
+        let rest = rest(from: head, under: holder)
+        return (.out(rest, of: holder), rest)
+    }
+
     // MARK: Blocks
 
     /// All that steps with `line`: a quote or a paragraph has several lines,
     /// each a block of its own for the caret. Nil on a line that is none: blank,
     /// or one of the properties. `isWhole` when no item in it moves on its own.
-    func block(at line: NSRange) -> (range: NSRange, isWhole: Bool)? {
+    private func block(at line: NSRange) -> (range: NSRange, isWhole: Bool)? {
         guard !BlockGaps.isBlank(text, line), BlockModel.frontmatter(text).map({ NSLocationInRange(line.location, $0) }) != true else { return nil }
         if let whole = BlockModel.whole(at: line, in: text, fences: fences, walks: walks) ?? EditorSyntax.quote(text, line) { return (whole, true) }
         var block = BlockModel.withDeeper(line, in: text, fences: fences)
@@ -55,7 +113,7 @@ struct UnderItem {
     /// The item the block that starts with `line` goes under: the first line
     /// above it no deeper, an item level with it. Over blocks that step in too
     /// it is theirs.
-    mutating func home(of line: NSRange) -> NSRange? {
+    private mutating func home(of line: NSRange) -> NSRange? {
         guard let width = BlockModel.width(ofLine: line, in: text), !isRunOn(line) else { return nil }
         var cursor = line.location
         while cursor > 0 {
@@ -65,14 +123,14 @@ struct UnderItem {
             guard let inset = BlockModel.width(ofLine: above, in: text), inset <= width else { continue }
             guard inset == width else { return nil }
             if let known = homes[above.location] { return known }
-            return NoteLine(above, in: text).item.flatMap { $0.kind == .quote || $0.isQuoted ? nil : above }
+            return NoteLine(above, in: text).listItem.map { _ in above }
         }
         return nil
     }
 
     /// `block` steps in with its lines, under `home`; an item goes its own way,
     /// and what follows it goes where it does.
-    mutating func place(_ block: NSRange, under home: NSRange?) {
+    private mutating func place(_ block: NSRange, under home: NSRange?) {
         let width = BlockModel.width(ofLine: text.lineRange(for: NSRange(location: block.location, length: 0)), in: text)
         for line in BlockModel.blocks(in: block, of: text, block: { $0 }) where BlockModel.width(ofLine: line, in: text) == width {
             homes[line.location] = .some(home)
@@ -94,8 +152,8 @@ struct UnderItem {
     // MARK: Out
 
     /// The item the block that starts with `line` stands under.
-    func holder(of line: NSRange) -> NSRange? {
-        NoteLine(line, in: text).item.map { $0.kind == .quote || $0.isQuoted } == false ? nil : BlockModel.item(over: line, in: text, walks: walks)
+    private func holder(of line: NSRange) -> NSRange? {
+        NoteLine(line, in: text).listItem == nil ? BlockModel.item(over: line, in: text, walks: walks) : nil
     }
 
     /// The block that starts with `line` and all that follows it under

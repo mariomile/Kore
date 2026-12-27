@@ -19,27 +19,18 @@ enum HeadingFolds {
     /// away under its own name helps nobody.
     static func sections(_ text: NSString, title: NSRange? = nil, scan: NoteScan? = nil,
                          protected: (frontmatter: NSRange?, fences: [NSRange])? = nil) -> [Section] {
-        let scan = scan ?? NoteScan(text)
-        var heads: [(line: NoteLine, key: String)] = []
-        var seen: [String: Int] = [:]
-        var fenced = false
-        for line in scan.lines {
-            let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
-            if raw.hasPrefix("```") { fenced.toggle(); continue }
-            guard !fenced, BlockModel.isHeading(raw), case let head = NoteLine(line, in: text), head.isTitle, let level = head.level else { continue }
-            if level == 1, line.location == 0 || line.location == title?.location { continue }
-            let words = raw.drop { " \t#".contains($0) }.trimmingCharacters(in: .whitespaces)
-            let base = "\(level):\(words)"
-            let n = seen[base, default: 0]
-            seen[base] = n + 1
-            heads.append((head, "\(base):\(n)"))
+        let scan = scan ?? NoteScan(text), protected = protected ?? BlockModel.protectedRanges(text)
+        let heads = NoteHeadings.all(in: text, skipping: protected).filter { head in
+            head.isTitle && !(head.level == 1 && (head.range.location == 0 || head.range.location == title?.location))
         }
-        guard !heads.isEmpty else { return callouts(text, scan: scan) + items(text, scan: scan, protected: protected) }
-        let fences = protected?.fences ?? BlockModel.fences(in: text)
-        let headings = heads.enumerated().map { i, head in
-            let start = NSMaxRange(head.line.range)
-            let end = BlockModel.sectionEnd(of: head.line, before: heads[(i + 1)...].map(\.line), in: text, fences: fences)
-            return Section(line: head.line.range, body: NSRange(location: start, length: max(0, end - start)), key: head.key)
+        var seen: [String: Int] = [:]
+        let headings = heads.enumerated().map { index, head in
+            let words = text.substring(with: NSRange(location: head.words, length: head.end - head.words)).trimmingCharacters(in: .whitespaces)
+            let base = "\(head.level ?? 0):\(words)", count = seen[base, default: 0]
+            seen[base] = count + 1
+            let start = NSMaxRange(head.range)
+            let end = BlockModel.sectionEnd(of: head, before: heads[(index + 1)...], in: text, fences: protected.fences)
+            return Section(line: head.range, body: NSRange(location: start, length: max(0, end - start)), key: "\(base):\(count)")
         }
         return headings + callouts(text, scan: scan) + items(text, scan: scan, protected: protected)
     }

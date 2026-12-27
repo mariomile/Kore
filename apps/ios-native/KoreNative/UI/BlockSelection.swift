@@ -367,15 +367,17 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             return String(line[m].dropFirst(2).dropLast(2))
         }
         let post = starts.count == 1 ? PostBlock.at(starts[0], in: text) : nil
-        let width = { (line: String) in line.prefix { $0 == " " || $0 == "\t" }.count }
         // One item nests under the one above, words go into it; several blocks,
         // or words that hold items, move what has a level, whatever is among them.
         let item = starts.count == 1 && BlockModel.isItem(lines[0]) ? text.lineRange(for: NSRange(location: starts[0], length: 0)) : nil
-        let canStep = { BlockOps.canStep(self.covered, by: $0, in: text, fences: editor.fences) }
+        let canStep = { step in
+            item.map { BlockOps.canStep(blockAt: $0, by: step, in: text, fences: editor.fences) }
+                ?? BlockOps.canStep(self.covered, by: step, in: text, fences: editor.fences)
+        }
         return .init(count: starts.count,
                      kind: kind,
-                     canIndent: item.map { BlockModel.canIndent($0, in: text) } ?? canStep(1),
-                     canOutdent: item.map { _ in width(lines[0]) > 0 } ?? canStep(-1),
+                     canIndent: canStep(1),
+                     canOutdent: canStep(-1),
                      canMoveUp: starts.first.map { editor.canMoveBlock(at: $0, up: true) } ?? false,
                      canMoveDown: starts.last.map { editor.canMoveBlock(at: $0, up: false) } ?? false,
                      isPage: starts.count == 1 && lines.first.map { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil } == true,
@@ -752,15 +754,15 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let text = view.textStorage.string as NSString, unit = BlockModel.indentUnit(text)
         // What a title folded shut hides goes with it, and is picked no more than before.
         let shut = editor.shut
-        let (moving, edits, _) = BlockOps.steps(of: covered.map { BlockOps.reach($0, shut: shut) }, by: step, unit: unit, in: text, fences: editor.fences)
-        let picked = moving.map(\.location).filter { start in !shut.contains { $0.location < start && start < NSMaxRange($0) } }
-        guard let whole = BlockOps.merged(edits, in: text) else { return }
+        let steps = BlockOps.steps(of: covered, by: step, unit: unit, in: text, fences: editor.fences, shut: shut)
+        let picked = steps.blocks.map(\.location).filter { start in !shut.contains { $0.location < start && start < NSMaxRange($0) } }
+        guard let whole = BlockOps.merged(steps.edits, in: text) else { return }
         view.keepingPlace {
             view.edit(whole.range, whole.replacement)
             // Items that nested under selected words are in their block: they
             // are picked again, for when they come out of it. So is all that
             // came out with a block: a step in puts everything back.
-            starts = BlockOps.moved(Set(starts + picked).sorted(), by: edits)
+            starts = BlockOps.moved(Set(starts + picked).sorted(), by: steps.edits)
             renumber(in: view, after: .shifted)
             editor.blocksEdited()
         }

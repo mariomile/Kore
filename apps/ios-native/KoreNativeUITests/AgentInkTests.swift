@@ -136,13 +136,15 @@ final class AgentInkTests: XCTestCase {
         XCTAssertTrue(app.buttons["Note actions"].firstMatch.waitForExistence(timeout: 10), "the note opened")
         p(1)
         let screen = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 160)
-        var seen: XCUIElement? { app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.first { screen.contains($0.frame) && $0.isHittable } }
+        // Its middle: at the page's edge, the mark's room goes a point past it. The day behind has a mark too.
+        var seen: XCUIElement? { app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.first { screen.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) && $0.isHittable } }
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
         func scroll() {
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
             p(0.4)
         }
-        XCTAssertNotNil(seen, "the table's corner wears the agent's mark")
+        let frames = app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.map { "\($0.frame) hittable \($0.isHittable)" }
+        XCTAssertNotNil(seen, "the table's corner wears the agent's mark: \(frames) in \(screen)")
         shot("agent-ink-tall-table-top")
         for _ in 0..<2 { scroll() }
         for _ in 0..<20 where seen == nil { scroll() }

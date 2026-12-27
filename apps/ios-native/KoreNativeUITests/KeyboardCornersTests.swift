@@ -81,7 +81,9 @@ final class KeyboardCornersTests: XCTestCase {
         checkCorners("property")
     }
 
-    func testAskAI() {
+    func testAskAI() throws {
+        // As ci/make-vault.py writes it: AIFlowTests puts an answer in this note.
+        try write("# Writing well\n\nShort sentences. One idea per paragraph.\n", to: "Knowledge/Writing well.md")
         launch(at: "open?path=Knowledge/Writing%20well.md")
         tap(app.askAIInMenu())
         tap(element("ask-ai-query"))

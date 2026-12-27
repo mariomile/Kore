@@ -59,8 +59,10 @@ final class FileCardTests: XCTestCase {
         // Its header, #26443c (ci/card_files.py).
         XCTAssertGreaterThan(page.screenshot().share(of: (0x26, 0x44, 0x3C)), 0.05, "the web page is drawn on its card")
         let report = card("Harbor report")
-        for _ in 0..<6 where !report.isHittable { app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(report.isHittable, "the PDF has its card")
+        // Clear of the tab bar too: a card half under it can already be pressed.
+        let bar = app.buttons["Daily"].firstMatch.frame.minY
+        for _ in 0..<6 where !(report.isHittable && report.frame.maxY < bar) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(report.isHittable && report.frame.maxY < bar, "the PDF has its card")
         // The block of colour on its first page.
         let harbor = (red: 33, green: 107, blue: 158)
         XCTAssertGreaterThan(report.screenshot().share(of: harbor, within: 20), 0.03, "the first page is drawn on its card")

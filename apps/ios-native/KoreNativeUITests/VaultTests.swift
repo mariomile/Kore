@@ -94,6 +94,18 @@ final class VaultTests: XCTestCase {
         field.typeText(words)
     }
 
+    /// iOS offers to keep what was typed in a secure field, over the page. It
+    /// shows the question from the app or from the system, by its version.
+    private func declineSavedPassword() {
+        for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            let later = owner.buttons["Not Now"].firstMatch
+            guard later.waitForExistence(timeout: 3) else { continue }
+            later.tap()
+            p(1)
+            return
+        }
+    }
+
     // MARK: First run on iCloud, switching, remembered across launches
 
     func testICloudFirstRun() throws {
@@ -241,6 +253,7 @@ final class VaultTests: XCTestCase {
         XCTAssertTrue(repo.waitForNonExistence(timeout: 30), "the sheet closes once the vault is downloaded")
         wait(daily, "the app on the downloaded vault")
         p(2)
+        declineSavedPassword()
         openSettings()
         wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'atlas' AND label CONTAINS 'on this iPhone'")).firstMatch, "the card: atlas, on this iPhone")
         shot("github-opened")

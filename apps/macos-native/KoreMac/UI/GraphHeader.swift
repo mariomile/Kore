@@ -35,11 +35,13 @@ struct GraphHeader<Options: View>: View {
             }
             Spacer(minLength: MacTokens.space2)
             GraphSearchButton(title: visibility.split ? "Find" : search.prompt) { isFinding = true }
+                .frame(width: 300)
                 .popover(isPresented: $isFinding, arrowEdge: .bottom) {
                     ChoicePicker(prompt: search.prompt, empty: search.empty, rows: search.rows, close: { isFinding = false })
                 }
             GraphOptionsButton(options: options)
         }
+        .fixedSize()
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, visibility.split ? MacTokens.space4 : PaneCorner.room)
         .frame(height: visibility.split ? MacTokens.titleBar : MacTokens.pageBar)

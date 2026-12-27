@@ -114,7 +114,7 @@ struct SettingsSheet: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
                     .accessibilityIdentifier("settings.title")
-                    .modifier(PageColumn())
+                    .padding(.leading, 20).frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: 52)
                     .overlay(alignment: .trailing) {
                         StripButton(icon: "Close", help: "Close  esc") { close() }.padding(.trailing, MacTokens.space3)

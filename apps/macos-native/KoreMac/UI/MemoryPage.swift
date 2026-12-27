@@ -127,7 +127,7 @@ struct MemoryPage: View {
                     GeometryReader { geo in
                         // Narrow (a split pane or a small window): the list, and
                         // a picked session in its place with a way back.
-                        let narrow = geo.size.width < 700
+                        let narrow = false
                         HStack(alignment: .top, spacing: MacTokens.space6) {
                             if !narrow || selected == nil {
                                 PageScroll {

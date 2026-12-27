@@ -261,7 +261,7 @@ struct MonthZoom: View {
                         HStack(spacing: MacTokens.space2) {
                             ForEach(week, id: \.self) { day in
                                 tile(day, roomy: grid.tile.width >= DayTile.roomyWidth, previewLines: weeks.count > 5 ? 1 : 2)
-                                    .frame(width: grid.tile.width, height: grid.tile.height)
+                                    .frame(width: grid.tile.width, height: max(88, grid.tile.height))
                             }
                         }
                     }

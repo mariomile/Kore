@@ -93,10 +93,8 @@ for scheme in $schemes; do
     xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
     xcrun simctl keychain "$DEVICE" reset
     xcrun simctl install "$DEVICE" "$app"
-    # Contacts asks on a screen of its own, which no flow can press. On a
-    # GitHub Mac the calendar's question may not come for a minute: a run
-    # without this grant, on a Mac of ours, is what checks it.
-    for data in microphone contacts calendar; do xcrun simctl privacy "$DEVICE" grant "$data" app.kore.native.proto; done
+    # Contacts asks on a screen of its own, which no flow can press.
+    for data in microphone contacts; do xcrun simctl privacy "$DEVICE" grant "$data" app.kore.native.proto; done
     xcrun simctl ui "$DEVICE" appearance "$scheme"
     TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" TEST_RUNNER_KORE_FLOW_CLOUD="http://127.0.0.1:$cloud" \
     TEST_RUNNER_KORE_GITHUB="http://127.0.0.1:$github" \

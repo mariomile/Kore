@@ -31,19 +31,11 @@ final class PhoneDataFlowTests: KoreFlowTestCase {
         launch(theme: scheme)
         try openSettings("Connected apps")
         let label = "Show today's meetings"
-        // iOS may take long to ask, or miss a press while the page slides in:
-        // still off and nothing asked, it is pressed again.
-        var pressed = Date.distantPast
-        wait("the switch is on once iOS said yes", 45) {
+        if toggle(label).value as? String == "0" {
             let row = toggle(label), inner = row.switches.firstMatch
-            if row.value as? String == "1" { return true }
-            if Date.now.timeIntervalSince(pressed) > 15 {
-                (inner.exists ? inner : row).tap()
-                pressed = .now
-                shot("calendar-asked")
-            }
+            (inner.exists ? inner : row).tap()
             allow()
-            return toggle(label).value as? String == "1"
+            wait("the switch is on once iOS said yes", 5) { toggle(label).value as? String == "1" }
         }
         app.terminate()
         launch(["-KoreSeedEvent", "Design review"], theme: scheme)

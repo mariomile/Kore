@@ -152,7 +152,7 @@ import XCTest
         XCTAssertEqual(storage.attribute(.foregroundColor, at: at(storage, "[^1] because") , effectiveRange: nil) as? NSColor, .clear, "the brackets hide")
         // The definition stays readable at the foot, a size down.
         let words = try XCTUnwrap(storage.attribute(.font, at: at(storage, "Decided"), effectiveRange: nil) as? NSFont)
-        XCTAssertEqual(words.pointSize, MacMarkdownStyler.smallSize)
+        XCTAssertEqual(words.pointSize, MacAppearance.noteFont(MacTokens.textSm).pointSize)
     }
 
     func testDefinitionsAreReadByIdFirstOneWins() {

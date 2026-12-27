@@ -9,15 +9,8 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     private static let pages = ["Pencil", "Note", "Checklist", "Chat", "Graph", "Layers"]
     private static let settings = ["sync", "ai", "agents", "integrations", "appearance", "writing", "vault", "about"]
 
-    /// Faults there were when this flow was written, waiting for their fix:
-    /// a note and its versions side by side need more than a small page has.
-    private static let known: Set<String> = [
-        "Versions, small | cut at the side | Agents",
-        "Versions, small | cut at the side | Now, The note as it is now",
-        "Versions, small | cut at the side | #, Claude, “Added the follow-up from today’s call”",
-        "Versions, small | cut at the side | #, Kore, Kore sync, from the backup",
-        "Versions, small | cut at the side | #, iPhone, Created",
-    ]
+    /// Faults there were when this flow was written, waiting for their fix.
+    private static let known: Set<String> = []
 
     override func setUp() {
         super.setUp()
@@ -50,7 +43,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
                 let tab = element(app, "type.view.\(view)")
                 guard tab.waitForExistence(timeout: 20) else { XCTFail("the type has \(view)"); continue }
                 tab.click()
-                look(app, "Type \(view), \(name)", board: true)
+                look(app, "Type \(view), \(name)")
             }
             element(app, "type.view.all").click()
             pick(app, "Edit the type", from: named(app, "More"))
@@ -83,7 +76,6 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
             let app = launch(Self.sizes[0].1, ["-kore.mac.settingsPage", page])
             menu(app, "Settings…")
             look(app, "Settings \(page), small")
-            shot(app, "settings-\(page)-small")
             expectTitleOverItsColumn(app, page)
             app.terminate()
         }
@@ -101,9 +93,9 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(before, [], "\(page): words start before the title")
     }
 
-    @MainActor private func look(_ app: XCUIApplication, _ page: String, board: Bool = false) {
+    @MainActor private func look(_ app: XCUIApplication, _ page: String) {
         sleep(2)
-        expectWholeLayout(of: app.windows.firstMatch, page: page, board: board, known: Self.known)
+        expectWholeLayout(of: app.windows.firstMatch, page: page, known: Self.known)
     }
 
     /// The app in a window of `size`.

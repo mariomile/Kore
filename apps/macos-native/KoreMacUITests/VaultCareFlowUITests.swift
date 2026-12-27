@@ -160,7 +160,7 @@ final class VaultCareFlowUITests: KoreFlowTestCase {
         try follow(app, "tasks")
         XCTAssertTrue(element(app, "tasks.new").waitForExistence(timeout: 20), "tasks opens Tasks")
         try follow(app, "graph")
-        XCTAssertTrue(element(app, "graph.legend").waitForExistence(timeout: 20), "graph opens the Graph")
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "placeholderValue == 'Find in graph'")).firstMatch.waitForExistence(timeout: 20), "graph opens the Graph")
         shot(app, "link-graph")
     }
 

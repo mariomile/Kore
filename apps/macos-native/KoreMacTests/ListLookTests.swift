@@ -76,7 +76,7 @@ final class ListLookTests: XCTestCase {
 
     private func look(_ view: MacNoteTextView) -> ListLook {
         let padding = view.textContainer?.lineFragmentPadding ?? 0
-        return ListLook(step: 31, codeInset: MacBlock.padding) { at in
+        return ListLook(step: 27, codeInset: MacBlock.padding) { at in
             try XCTUnwrap(view.glyphRect(for: NSRange(location: at, length: 1))).minX - view.textContainerOrigin.x - padding
         } mark: { line in
             guard let layout = view.textLayoutManager, let start = layout.location(layout.documentRange.location, offsetBy: line.location) else { return nil }

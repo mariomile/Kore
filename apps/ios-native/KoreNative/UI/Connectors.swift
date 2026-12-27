@@ -85,10 +85,9 @@ struct CalendarGroup: View {
     private func askForCalendar() {
         guard access == .notDetermined else { return }
         Task {
-            do { try await DayCalendar.shared.requestAccess() } catch {
-                Operations.shared.fail("Asking for the calendar", error.localizedDescription)
-            }
+            _ = try? await EKEventStore().requestFullAccessToEvents()
             access = EKEventStore.authorizationStatus(for: .event)
+            DayCalendar.shared.accessChanged()
         }
     }
 }

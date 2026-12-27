@@ -4,7 +4,7 @@ import SwiftUI
 /// Settings > Appearance (Tauri's appearance-section.tsx): the theme, the
 /// accent, Kore's grey or one of sixteen hues (design-system/tokens/colors.css, the
 /// `data-accent` blocks, light and dark), and the note text size
-/// (`editorTextSize`: small 16, medium 18, large 20, a step above the Tauri app).
+/// (`editorTextSize`: small 14, medium 16, large 18).
 enum KoreTheme: String, CaseIterable, Identifiable {
     // Ordered as Tauri lists them: the OS default, then light to dark.
     case system, light, ash, paper, dark, graphite, ink, space, midnight, codex

@@ -24,14 +24,14 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(search.waitForNonExistence(timeout: 5), "Close closes it")
     }
 
-    func testTheGraphCountsNotesAndDays() throws {
+    func testTheGraphCountsNotesAndDays() {
         let app = launch()
         menu(app, "Graph")
         let count = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@ OR value MATCHES %@", Self.graphCount, Self.graphCount)).firstMatch
         XCTAssertTrue(count.waitForExistence(timeout: 30), "the map says how many notes and links it holds")
         func words() -> String { count.exists ? count.label + ((count.value as? String) ?? "") : "" }
         let before = words()
-        let daily = try option(app, "Daily notes")
+        let daily = option(app, "Daily notes")
         daily.click()
         XCTAssertTrue(comesTrue { !words().isEmpty && words() != before }, "Daily notes changes what is on the map: \(before)")
         shot(app, "graph-days")
@@ -41,21 +41,19 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
     }
 
     /// A switch of the Graph's View options, opened.
-    private func option(_ app: XCUIApplication, _ name: String) throws -> XCUIElement {
+    private func option(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         element(app, "graph.options").click()
-        let words = app.popovers.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@ OR value == %@", name, name, name)).firstMatch
-        XCTAssertTrue(words.waitForExistence(timeout: 10), "View options has \(name)")
-        // The words don't turn it, the switch in their row does.
-        let row = words.frame.midY
-        let knob = app.popovers.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@",
-            [XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.checkBox.rawValue])).allElementsBoundByIndex.first { abs($0.frame.midY - row) < 8 }
-        return try XCTUnwrap(knob, "\(name) has its switch")
+        // Its words don't turn it, the switch does.
+        let option = app.popovers.descendants(matching: .any).matching(NSPredicate(format: "(label == %@ OR title == %@) AND elementType IN %@", name, name,
+            [XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.checkBox.rawValue])).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 10), "View options has \(name)")
+        return option
     }
 
     private static let graphCount = "[0-9.,]+ notes, [0-9.,]+ links?"
 
     /// Chainflow one links to two, which links to three.
-    func testTheLocalGraphReachesTwoSteps() throws {
+    func testTheLocalGraphReachesTwoSteps() {
         let app = launch()
         quickOpen(app, "Chainflow one")
         _ = editor(app, holding: "[[Chainflow two]]")
@@ -66,14 +64,12 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         }
         XCTAssertTrue(dot("Chainflow two").waitForExistence(timeout: 15), "the note it links to is on the map beside it")
         XCTAssertFalse(dot("Chainflow three").exists, "and the one after it is not")
-        let two = try option(app, "Two steps")
+        let two = option(app, "Two steps")
         two.click()
-        // The notes a step further are small dots with no name: the header counts them.
-        let further = holding(app, "1 more at two steps")
-        XCTAssertTrue(further.waitForExistence(timeout: 10), "two steps reach the note after it")
+        XCTAssertTrue(dot("Chainflow three").waitForExistence(timeout: 10), "two steps reach the note after it")
         shot(app, "local-graph")
         two.click()
-        XCTAssertTrue(further.waitForNonExistence(timeout: 10), "and one step leaves it out again")
+        XCTAssertTrue(dot("Chainflow three").waitForNonExistence(timeout: 10), "and one step leaves it out again")
         app.typeKey(.escape, modifierFlags: [])
         element(app, "graph.whole").click()
         XCTAssertTrue(element(app, "graph.legend").waitForExistence(timeout: 15), "Whole vault opens the map")

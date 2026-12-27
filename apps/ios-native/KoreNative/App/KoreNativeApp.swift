@@ -173,7 +173,7 @@ struct KoreNativeApp: App {
                     .sheet(isPresented: $showsWhatsNew) { WhatsNewView() }
                     .fullScreenCover(isPresented: $showSearch, onDismiss: {
                         // Cancelled, or taken down by another sheet: the field goes back.
-                        PullSearch.shared.putBack(.koreSnappy.reduced(ReduceMotion.isOn))
+                        PullSearch.shared.putBack(.koreSnappy)
                         if let page = pageAfterSearch { pageAfterSearch = nil; open(page) }
                     }) {
                         GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, openPage: pick, closed: { coverSearch(false) })

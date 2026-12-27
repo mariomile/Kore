@@ -195,6 +195,14 @@ enum BlockGaps {
         return false
     }
 
+    /// Whether the block `below`, set right under `above`, would be read as
+    /// more of it. What starts with an indent is there to be.
+    static func runsOn(_ below: String, under above: String) -> Bool {
+        let head = below.prefix { !$0.isNewline }, above = above as NSString
+        guard let first = head.first, first != " ", first != "\t", BlockModel.fenceMark(below) == nil, !EditorSyntax.isRule(String(head)) else { return false }
+        return isTakenIn(below, under: NSRange(location: above.length, length: 0), in: above)
+    }
+
     /// Whether words right above the line at `next` would run on into it:
     /// Markdown keeps apart only what starts a block of its own there. Of a
     /// row of dashes it makes a heading, of a number but 1 more words.

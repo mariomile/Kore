@@ -22,9 +22,12 @@ enum TableKeys {
         return NSMaxRange(range) > line.wordsEnd ? delete(over: line, from: caret, taking: range, in: text) : nil
     }
 
-    /// Where Tab stops: the words of each cell, the dashes passed over.
-    static func stops(in rows: [NSRange], of text: NSString) -> [Int] {
-        rows.indices.filter { $0 != Row.dashes }.flatMap { Row($0, of: rows, in: text)?.cells.map(\.words.location) ?? [] }
+    /// The words of each cell, the dashes passed over: where Tab stops. With
+    /// `selection`, only of the rows it touches.
+    static func words(in rows: [NSRange], of text: NSString, touching selection: NSRange? = nil) -> [NSRange] {
+        rows.indices.filter { row in
+            row != Row.dashes && selection.map { NSIntersectionRange($0, rows[row]).length > 0 } != false
+        }.flatMap { Row($0, of: rows, in: text)?.cells.map(\.words) ?? [] }
     }
 
     // MARK: Beside a table

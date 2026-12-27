@@ -61,6 +61,20 @@ final class NoteKeysEditorTests: XCTestCase {
         }
     }
 
+    /// Each line and each cell takes its own marks, and one Undo takes them back.
+    func testAMarkOverSeveralLinesIsOneStep() throws {
+        for row in NoteKeyCase.marks {
+            let (text, selection) = NoteKeyCase.parse(row.start)
+            let view = try open(text, page: nil)
+            view.setSelectedRange(selection)
+            view.mark(row.kind)
+            RunLoop.main.run(until: Date())
+            XCTAssertEqual(view.string, row.gives, row.start.debugDescription)
+            view.undoManager?.undo()
+            XCTAssertEqual(view.string, text, "undone: \(row.start.debugDescription)")
+        }
+    }
+
     /// Numbers written in the words of a paste are counted, and one Undo gives
     /// the words back as they came.
     func testAPasteCountsTheNumbersInItsWords() throws {

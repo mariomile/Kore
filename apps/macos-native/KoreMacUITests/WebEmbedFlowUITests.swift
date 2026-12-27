@@ -83,10 +83,10 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         let row = shows.firstMatch, page = app.textViews.firstMatch, window = app.windows.firstMatch.frame
         func isAbove() -> Bool { !card.exists || card.frame.maxY <= window.minY }
         var down = CGFloat(-1)
-        let start = row.frame.minY
+        let start = card.frame.minY
         page.scroll(byDeltaX: 0, deltaY: down * 60)
         sleep(1)
-        if row.frame.minY >= start { down = 1 }
+        if card.exists, card.frame.minY >= start { down = 1 }
         for _ in 0..<8 where !isAbove() { page.scroll(byDeltaX: 0, deltaY: down * 100); usleep(300_000) }
         sleep(1)
         XCTAssertTrue(isAbove(), "the card is out of sight")

@@ -9,13 +9,12 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.58 (2026-12-28)
+## 0.2.58 (2026-12-27)
 
 > Lists hold lists, and Kore no longer stops for a moment while an agent writes
 
 ### New
-- A numbered list fits inside a bullet: every level starts right under the words of the one above, and counts by itself.
-- An item can hold its own text and code, set in under it.
+- **[List] Numbered lists inside bullets:** every level starts right under the words of the one above and counts by itself, and an item keeps its own text and code under it.
 - Numbers typed in the text of an item become a real list, with the lines between them as the text of each.
 
 ### Faster

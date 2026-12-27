@@ -102,6 +102,15 @@ extension EditorSyntax {
         /// up letter by letter: many times quicker, and as good for telling
         /// which cell is the widest. Nil when they have to be measured.
         var added: (_ words: ArraySlice<unichar>, _ heavy: Bool) -> CGFloat? = { _, _ in nil }
+        /// Where the caret is: a table never starts or stops scrolling under it.
+        var caret: Int?
+        /// How the row that starts at a place is drawn: nil when as no table's.
+        var drawn: (_ row: Int) -> DrawnTable? = { _ in nil }
+    }
+
+    /// A table as its header was last drawn: with a scroll, it is wider than the page.
+    struct DrawnTable {
+        let scroll: TableScroll?
     }
 
     /// The rows and column widths of the table styled last, measured once for
@@ -133,6 +142,10 @@ extension EditorSyntax {
         private(set) var sides: [ColumnSide] = []
         /// The table is wider than the page, or a cell breaks its line: the words wrap inside their columns.
         private(set) var wraps = false
+        /// How far the table is scrolled, when its words need more than the page.
+        private(set) var scroll: TableScroll?
+        /// It would scroll, or stop to, were the caret not in it.
+        private var isHeld = false
         var last: Bool { row == rows.count - 1 }
         /// The room over and under the row's words.
         var above: CGFloat { (page?.pad ?? 0) + (row == 0 ? page?.margin ?? 0 : 0) }
@@ -154,6 +167,8 @@ extension EditorSyntax {
         /// Columns of a table that wraps move by this much at a time, so that
         /// a typed letter seldom moves them.
         private static let step: CGFloat = 16
+        /// Where a cell wraps in a table that scrolls, its longest word permitting.
+        private static let widestSpread: CGFloat = 160
         /// What a word may draw beyond its letters: a tag's pill, a slanted end.
         private static let slack: CGFloat = 4
         /// Less than any run of words takes for each letter.
@@ -179,6 +194,9 @@ extension EditorSyntax {
             row = changed
             rows[changed].length = lines.length
             for index in rows.indices.dropFirst(changed + 1) { rows[index].location += delta }
+            var page = page
+            // The caret is still where it was before the edit.
+            if let caret = page.caret, caret >= lines.location { page.caret = max(lines.location, caret + delta) }
             let old = (edges, wraps)
             if read(changed, in: text, page) { setColumns(on: page) } else { measureAll(text, on: page) }
             return old == (edges, wraps) ? .words : .columns
@@ -244,6 +262,23 @@ extension EditorSyntax {
             return true
         }
 
+        /// The caret left the line `line`: the rows of its table to style
+        /// again, when the table was only waiting for that to scroll sideways,
+        /// or to stop.
+        mutating func settle(_ text: NSString, _ line: NSRange, on page: TablePage) -> NSRange? {
+            guard text.length > 0, advance(text, line, active: true, on: page), let first = rows.first, let last = rows.last else { return nil }
+            let block = NSUnionRange(first, last)
+            guard !holdsCaret(page) else { return nil }
+            if measurements.isEmpty { measureAll(text, on: page) } else if isHeld { setColumns(on: page) }
+            guard let drawn = page.drawn(first.location), (drawn.scroll == nil) != (scroll == nil) else { return nil }
+            return block
+        }
+
+        private func holdsCaret(_ page: TablePage) -> Bool {
+            guard let caret = page.caret, let first = rows.first, let last = rows.last else { return false }
+            return caret >= first.location && caret <= NSMaxRange(last)
+        }
+
         /// Starts over on the next row asked for; the cells it measured stay known.
         private mutating func forget() {
             let known = known.count > Self.mostKnown ? [:] : known
@@ -269,7 +304,9 @@ extension EditorSyntax {
             broken = []
             sides = EditorSyntax.sides(EditorSyntax.letters(of: text, rows[1]))
             for index in rows.indices where index != 1 { _ = read(index, in: text, page) }
-            setColumns(on: page)
+            let drawn = page.drawn(rows[0].location)
+            scroll = drawn?.scroll ?? scroll
+            setColumns(on: page, wasDrawn: drawn != nil)
         }
 
         /// Measures one row's cells; false when a column lost its longest
@@ -311,35 +348,46 @@ extension EditorSyntax {
         /// The columns fill the page: each cell on one line when they all fit,
         /// else wrapped, a column with little to say as wide as its words and
         /// the others sharing the rest, none narrower than its longest word
-        /// while there is room for them all.
-        private mutating func setColumns(on page: TablePage) {
+        /// while there is room for them all. When there is none the table is
+        /// wider than the page and scrolls. It never starts or stops to while
+        /// the caret is in it: until then words may break, or the pipes show.
+        private mutating func setColumns(on page: TablePage, wasDrawn: Bool = true) {
+            let fits = fitColumns(on: page)
+            let scrolls = wasDrawn && holdsCaret(page) ? scroll != nil : !fits
+            isHeld = scrolls == fits
+            guard scrolls else { scroll = nil; return }
+            spreadColumns(on: page)
+            let shared = scroll ?? TableScroll()
+            shared.setColumns(edges, width: page.width)
+            scroll = shared
+        }
+
+        /// The columns inside the page; false when their words don't fit it whole.
+        private mutating func fitColumns(on page: TablePage) -> Bool {
             let (width, pad) = (page.width, page.pad)
-            var natural = longest.map { _ in CGFloat(0) }
-            for sizes in measurements { for (column, size) in sizes.enumerated() { natural[column] = max(natural[column], size) } }
+            let natural = naturalWidths
             self.pad = pad
             widths = natural
             edges = []
             wraps = false
             let count = CGFloat(natural.count), total = natural.reduce(0, +)
             var room = width - 2 * pad * count
-            guard total > 0 else { return }
+            guard total > 0 else { return true }
             if total <= room {
                 widths = natural.map { $0 + (room - total) * $0 / total }
                 edges = widths.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1 + 2 * pad) }
                 wraps = !broken.isEmpty
-                return
+                return true
             }
-            let stepped = { (size: CGFloat) in (size / Self.step).rounded(.up) * Self.step }
-            // In the header's weight: any word may be bold.
-            let words = longest.map { $0.word.isEmpty ? 0 : stepped(self.width(of: $0.raw, heavy: true, page) + Self.slack) }
-            let most = zip(natural, words).map { max(stepped($0), $1) }
+            let words = wordWidths(on: page)
+            let most = zip(natural, words).map { max(Self.stepped($0), $1) }
             // One endless word does not push the other columns off the page.
             var least = words.map { min($0, room / 2) }
             if least.reduce(0, +) > room {
                 self.pad = pad * 2 / 3
                 room = width - 2 * self.pad * count
             }
-            guard room >= Self.narrowest * count else { return }
+            guard room >= Self.narrowest * count else { return false }
             let isTight = least.reduce(0, +) > room
             if isTight { least = least.map { min($0, Self.narrowest) } }
             wraps = true
@@ -350,7 +398,54 @@ extension EditorSyntax {
             stops.append(width)
             edges = stops
             widths = zip(edges, edges.dropFirst()).map { $1 - $0 - 2 * self.pad }
+            return !isTight
         }
+
+        /// The columns of a table wider than the page: every word whole, but
+        /// for one that would fill half of it, and a long cell wrapped. All of
+        /// them a little wider when that leaves a header cut at the page's
+        /// edge, which says there is more.
+        private mutating func spreadColumns(on page: TablePage) {
+            pad = page.pad
+            wraps = true
+            let between = 2 * pad, natural = naturalWidths
+            let least = zip(natural, wordWidths(on: page)).map { size, word in
+                max(min(word, page.width / 2 - between), min(Self.stepped(size), Self.widestSpread))
+            }
+            let titles = measurements.first ?? []
+            let isCut = { (more: CGFloat) -> Bool in
+                var left: CGFloat = 0
+                for (column, width) in least.enumerated() {
+                    let room = width + more, right = left + room + between
+                    guard right > page.width else { left = right; continue }
+                    guard column < titles.count, titles[column] > 0 else { return false }
+                    let free = max(0, room - titles[column]), side = column < sides.count ? sides[column] : .leading
+                    let start = left + pad + (side == .leading ? 0 : side == .center ? free / 2 : free)
+                    return page.width > start + 14 && page.width < start + min(titles[column], room) - 6
+                }
+                return false
+            }
+            var more = stride(from: CGFloat(0), to: 40, by: 2).first(where: isCut) ?? 0
+            // Words taken out while the caret is in it can leave it narrower than the page.
+            let count = CGFloat(least.count)
+            more = max(more, (page.width - least.reduce(0, +)) / count - between)
+            widths = least.map { $0 + more }
+            edges = widths.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1 + between) }
+        }
+
+        /// Each column's widest cell on one line.
+        private var naturalWidths: [CGFloat] {
+            var natural = longest.map { _ in CGFloat(0) }
+            for sizes in measurements { for (column, size) in sizes.enumerated() { natural[column] = max(natural[column], size) } }
+            return natural
+        }
+
+        /// Each column's longest word, in the header's weight: any word may be bold.
+        private mutating func wordWidths(on page: TablePage) -> [CGFloat] {
+            longest.map { $0.word.isEmpty ? 0 : Self.stepped(width(of: $0.raw, heavy: true, page) + Self.slack) }
+        }
+
+        private static func stepped(_ size: CGFloat) -> CGFloat { (size / step).rounded(.up) * step }
 
         /// `room` in equal parts, but none under its `least` nor over its `most`.
         private static func shares(of room: CGFloat, least: [CGFloat], most: [CGFloat]) -> [CGFloat] {

@@ -366,12 +366,6 @@ final class TableColumnsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(table.widths[0], 100)
     }
 
-    func testTooManyColumnsKeepTheirPipes() {
-        let table = layout("|" + String(repeating: "word word|", count: 12) + "\n|" + String(repeating: "---|", count: 12))
-        XCTAssertTrue(table.edges.isEmpty)
-        XCTAssertFalse(table.wraps)
-    }
-
     /// Typing measures its own row, and moves the others only when a column moved.
     func testAnEditMeasuresItsRowAlone() {
         var text = "| Name | Use |\n|---|---|\n| tea | \(sentence) |\n| cup | none |\n" as NSString

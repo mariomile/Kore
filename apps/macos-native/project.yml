@@ -93,6 +93,13 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
         group: Shared
       # What a key does to a note, and to an open page: one set of rules.
+      - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
+        group: Shared
+      # The words a mark or a link goes around, line by line and cell by cell.
+      - path: ../ios-native/KoreNative/EditorCore/SelectedWords.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/InlinePairs.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
@@ -386,6 +393,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/BlockGapsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockGapStepsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/InlineMarksTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/TextChangeTests.swift
         group: Shared

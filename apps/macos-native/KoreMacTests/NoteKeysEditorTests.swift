@@ -61,6 +61,20 @@ final class NoteKeysEditorTests: XCTestCase {
         }
     }
 
+    /// Each line and each cell takes its own marks, and one Undo takes them back.
+    func testAMarkOverSeveralLinesIsOneStep() throws {
+        for row in NoteKeyCase.marks {
+            let (text, selection) = NoteKeyCase.parse(row.start)
+            let view = try open(text, page: nil)
+            view.setSelectedRange(selection)
+            view.mark(row.kind)
+            RunLoop.main.run(until: Date())
+            XCTAssertEqual(view.string, row.gives, row.start.debugDescription)
+            view.undoManager?.undo()
+            XCTAssertEqual(view.string, text, "undone: \(row.start.debugDescription)")
+        }
+    }
+
     /// Numbers written in the words of a paste are counted, and one Undo gives
     /// the words back as they came.
     func testAPasteCountsTheNumbersInItsWords() throws {
@@ -98,6 +112,37 @@ final class NoteKeysEditorTests: XCTestCase {
             XCTAssertEqual(NoteKeyCase.mark(view.string, view.selectedRange()), row.expect, row.id)
         }
         XCTAssertGreaterThan(pressed, 3)
+    }
+
+    /// By word or to the line's edge a delete stops where the cell's words do,
+    /// bold ones in the cell beyond too, also in a note with a page in it.
+    func testALongDeleteStaysInItsCell() throws {
+        let word = #selector(NSResponder.deleteWordBackward(_:)), line = #selector(NSResponder.deleteToBeginningOfLine(_:)), wordAhead = #selector(NSResponder.deleteWordForward(_:))
+        let under = "| Berth | Boat |\n| --- | --- |\n| **one** | Oar |\n"
+        let cases: [(start: String, key: Selector, expect: String)] = [
+            (under + "‸", word, "| Berth | Boat |\n| --- | --- |\n| **one** | Oarx‸ |"),
+            (under + "‸", line, "| Berth | Boat |\n| --- | --- |\n| **one** | Oarx‸ |"),
+            (under + "\n‸Tide", word, "| Berth | Boat |\n| --- | --- |\n| **one** | Oarx‸ |\n\nTide"),
+            ("| Berth | Boat |\n| --- | --- |\n| **one** | Oar‸ |", word, "| Berth | Boat |\n| --- | --- |\n| **one** | x‸ |"),
+            ("| Berth | Boat |\n| --- | --- |\n| two | Oar‸ |", line, "| Berth | Boat |\n| --- | --- |\n| two | x‸ |"),
+            ("| Berth | Boat |\n| --- | --- |\n| two | **!**‸ |", word, "| Berth | Boat |\n| --- | --- |\n| two | x‸ |"),
+            ("| Berth | Boat‸ |\n| --- | --- |\n| **one** | Oar |", wordAhead, "| Berth | Boatx‸ |\n| --- | --- |\n| **one** | Oar |"),
+            ("Tide‸\n\n| Berth | Boat |\n| --- | --- |", wordAhead, "Tidex‸\n\n| Berth | Boat |\n| --- | --- |"),
+        ]
+        for page in ["", "\n\n- Plan ^page-f0und1"] {
+            for (start, key, expect) in cases {
+                let (text, selection) = NoteKeyCase.parse(start + page), view = try open(text, page: nil)
+                view.setSelectedRange(selection)
+                view.doCommand(by: key)
+                press(.type("x"), in: view)
+                XCTAssertEqual(NoteKeyCase.mark(view.string, view.selectedRange()), expect + page, "\(key) in \((start + page).debugDescription)")
+            }
+        }
+        // Words before a bold cell's: its marks stay with it.
+        let (text, selection) = NoteKeyCase.parse("| Berth | Boat |\n| --- | --- |\n| **one** | ‸Oar |"), view = try open(text, page: nil)
+        view.setSelectedRange(selection)
+        view.doCommand(by: word)
+        XCTAssertEqual(view.string, text)
     }
 
     private func run(_ rows: [(page: String?, row: NoteKeyCase)]) throws {

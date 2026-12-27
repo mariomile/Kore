@@ -735,17 +735,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return parts
     }
 
-    /// The line that wears an agent's mark for `line`: its own, or the first of
-    /// the card, the callout, the table or the fence it is in, which reads as
-    /// one piece (`boxed`). Nil for a line the page does not show.
-    func markedLine(for line: NSRange, in text: NSString, unseen: [NSRange]) -> (line: NSRange, boxed: Bool)? {
+    /// The line that wears an agent's mark for `line`: its own, and the first
+    /// of the callout, the table or the fence it is in, which reads as one piece
+    /// (`corner`). A card has only its first. Nil for a line the page does not show.
+    func markedLine(for line: NSRange, in text: NSString, unseen: [NSRange]) -> (line: NSRange, corner: NSRange?)? {
         guard !unseen.holds(line.location), !NoteMarks.isCommentLine(text.substring(with: line).trimmingCharacters(in: .newlines)) else { return nil }
         // A page zoomed into shows its lines, not its card.
         let widget = blocks.widgets.map(\.range).first { widget in
             NSLocationInRange(line.location, widget) && !(zoom.map { NSLocationInRange($0.location, widget) } ?? false)
         }
-        guard let box = widget ?? BlockModel.whole(at: line, in: text, fences: fences(in: text)) else { return (line, false) }
-        return (text.lineRange(for: NSRange(location: box.location, length: 0)), true)
+        guard let box = widget ?? BlockModel.whole(at: line, in: text, fences: fences(in: text)) else { return (line, nil) }
+        let corner = text.lineRange(for: NSRange(location: box.location, length: 0))
+        return (widget == nil ? line : corner, corner)
     }
 
     /// Words still being composed keep their marks: `finishComposing` styles

@@ -121,6 +121,36 @@ final class AgentInkTests: XCTestCase {
         XCTAssertEqual(marks.count, 1, "one mark, after the line it wrote")
     }
 
+    /// A row an agent wrote far down a table taller than the screen: the
+    /// table's corner is out of sight, so the mark stands beside the row.
+    func testARowFarDownATallTableWearsItsMark() throws {
+        continueAfterFailure = false
+        let path = "Projects/Garden beds.md", row = "| Bed 50 | 300 | South wall |"
+        let rows = (1...80).map { $0 == 50 ? row : "| Bed \($0) | \($0 * 6) | North wall |" }
+        let file = URL(fileURLWithPath: "\(vault)/\(path)")
+        try ("# Garden beds\n\n| Bed | Seedlings | Place |\n|---|---|---|\n" + rows.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        launch([["path": path, "agent": "ChatGPT", "why": "Moved a bed to the south wall", "minutesAgo": 20, "added": row]])
+        XCTAssertTrue(mark.waitForExistence(timeout: 10))
+        app.open(URL(string: "korenative://open?path=Projects/Garden%20beds.md")!)
+        XCTAssertTrue(app.buttons["Note actions"].firstMatch.waitForExistence(timeout: 10), "the note opened")
+        p(1)
+        let screen = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 160)
+        var seen: XCUIElement? { app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.first { screen.contains($0.frame) } }
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        for _ in 0..<20 where seen == nil {
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+            p(0.4)
+        }
+        let found = try XCTUnwrap(seen, "the row wears the agent's mark on the screen")
+        shot("agent-ink-tall-table")
+        found.tap()
+        XCTAssertTrue(bar("keep").waitForExistence(timeout: 3), "a tap on it opens its bar")
+        XCTAssertTrue(app.staticTexts["agent-ink-who"].firstMatch.label.hasPrefix("ChatGPT"), "the bar says who")
+        p(0.6)
+        shot("agent-ink-tall-table-open")
+    }
+
     func testUndoOnTheMarkTakesTheLineOut() {
         continueAfterFailure = false
         launch()

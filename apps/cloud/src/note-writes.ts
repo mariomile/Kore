@@ -1,10 +1,10 @@
 import type { Caller } from './caller'
+import { OwnWrites } from './own-writes'
 import { noteWriteEntry, type NoteWrite } from './cyber-brain-runs'
 import { isNotePath } from './note'
 import { guardSource } from './note-guard'
 import { sameTitle } from './note-links'
 import { commitCall } from './operations'
-import { isAsRead } from './own-writes'
 import type { NoteStore, StoredNote, WritePrecondition } from './store'
 import { ToolError } from './tool-error'
 
@@ -89,9 +89,9 @@ export interface NoteTarget {
 export function requireRevision(
   note: StoredNote,
   expected: number | undefined,
-  { ownWrites }: Caller,
+  { ownWrites = new OwnWrites() }: Caller,
 ): void {
-  if (expected !== undefined && !isAsRead(ownWrites, note.path, expected, note.version)) {
+  if (expected !== undefined && !ownWrites.isAsRead(note.path, expected, note.version)) {
     throw new ToolError(
       `${note.path} is at revision ${note.version}, not ${expected}: it changed since you read it. Nothing was written: read it again.`,
       'REVISION_CONFLICT',

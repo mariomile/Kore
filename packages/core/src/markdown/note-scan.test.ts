@@ -43,6 +43,9 @@ const NOTES = {
   'a price that opens a line': '# A\n\n$$ · Italian\n\n## Menu\n\n$$ · French\n\n## Two\n',
   'a formula left open': '# A\n\n$$\nx\n\n## no\n\nfoo $$ bar\n',
   'a fence that shows a fence': '# A\n\n```\n```js\n# no\n```\n\n## B #yes\n',
+  'a fence that ends with its list': '# A\n\n- ```js\n  code\n  ``` done\n\n## B\n\ntext #tag\n',
+  'a fence in a nested list, left open': '# A\n\n- one\n  - ```\n    # no\n\n  two #yes\n\n## B\n',
+  'a raw block in capitals': '# A\n\n<PRE>x</PRE>\n\n## B\n',
   footnotes:
     '# A\n\nOne[^1].\n\n[^1]: Zanzibar report\n[^2]: [[notes/n0]], page 4\n[^3]: #urgent then\n',
   'links by reference':

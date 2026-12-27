@@ -136,15 +136,30 @@ export interface ScannedLine {
   readonly isFence: boolean
 }
 
+/** What opens a list item: the text under it starts where this ends. */
+export const LIST_MARK = /^(?!(?:[ \t]*\*){3,}[ \t]*$)[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
+
 /** Each line of a note, told apart by whether it is inside fenced code. */
 export function* scanLines(lines: readonly string[]): Generator<ScannedLine> {
   let fence: string | null = null
+  /** The columns where the text of the list items the lines are in starts, outermost first. */
+  const items: number[] = []
   for (const line of lines) {
+    const indent = line.trim() === '' ? Infinity : indentOf(line)
+    while (indent < (items.at(-1) ?? 0)) {
+      items.pop()
+      // Code in a list item ends with the item, closed or not.
+      fence = null
+    }
     if (fence === null) {
+      const mark = LIST_MARK.exec(line)?.[0]
+      if (mark !== undefined) {
+        items.push(mark.length)
+      }
       fence = FENCE_RE.exec(line)?.[1] ?? null
       yield { line, fenced: fence !== null, isFence: fence !== null }
     } else {
-      // The one that closes has no word after it: ```` ```js ```` inside code is code.
+      // The line that closes it has no word after its marks: ```` ```js ```` inside code is code.
       const marks = line.trim()
       const isFence: boolean = marks.startsWith(fence) && !marks.replaceAll(fence.charAt(0), '')
       fence = isFence ? null : fence

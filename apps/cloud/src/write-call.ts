@@ -8,7 +8,6 @@ import {
   isUndone,
 } from './d1-errors'
 import { type Operation, type Preview, newOperation, receiptOwner } from './operations'
-import { addOwnWrites } from './own-writes'
 import type { Receipt, ReceiptName, Receipts } from './receipts'
 import type { NoteStore } from './store'
 import type { Args } from './tool'
@@ -170,8 +169,6 @@ export async function runWrite(
     }
   }
   const answer = answerTo(operation, receipt)
-  if (caller.ownWrites !== undefined) {
-    addOwnWrites(caller.ownWrites, receipt)
-  }
+  caller.ownWrites?.add(receipt)
   return answer
 }

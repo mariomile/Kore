@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { foldKey } from '@kore/core/markdown/keys'
 import type { Caller } from './caller'
 import { resolveNoteToWrite } from './note-writes'
-import type { OwnWrites } from './own-writes'
+import { receiptOwner } from './operations'
+import { OwnWrites } from './own-writes'
 import type { WriteTool } from './receipt-tools'
 import { batchKey } from './receipts'
 import type { NoteStore } from './store'
@@ -130,6 +131,11 @@ async function allNamesOf(store: NoteStore, args: Args): Promise<string[]> {
   }
 }
 
+/** The paths of the notes a refusal was about: the one in the way, or those of one title. */
+function pathsIn({ path, paths }: ToolError['details']): string[] {
+  return [path, ...(Array.isArray(paths) ? paths : [])].filter((name) => typeof name === 'string')
+}
+
 /** One name for all the ways to write it. */
 function nameKey(name: string): string {
   return foldKey(name.trim().replace(/\.md$/i, ''))
@@ -139,8 +145,8 @@ async function runInOrder(
   store: NoteStore,
   operations: readonly NoteOperation[],
   caller: Caller,
+  ownWrites: OwnWrites,
 ): Promise<object[]> {
-  const ownWrites: OwnWrites = new Map()
   const results: object[] = []
   /** The notes no operation may write to any more, by each of their names, and what stopped them. */
   const stoppedBy = new Map<string, string>()
@@ -149,7 +155,7 @@ async function runInOrder(
       stoppedBy.set(nameKey(name), id)
     }
   }
-  /** Failed operations whose notes are still to be stopped, once another one follows. */
+  /** Failed operations whose notes are still to be stopped by their paths, once another one follows. */
   const failed: NoteOperation[] = []
   /** The operation that shows the rest can't be done either. */
   let brokenBy: string | undefined
@@ -184,6 +190,7 @@ async function runInOrder(
       if (stopsBatch === true) {
         brokenBy = id
       } else {
+        stop(pathsIn(details), id)
         failed.push(operation)
       }
     }
@@ -234,7 +241,12 @@ export function batchTool(tools: readonly WriteTool[]): Tool {
           idempotency_key: batchKey(key, operation.id),
         },
       }))
-      return { results: await runInOrder(store, operations, caller) }
+      // Sent again, it already wrote some: an operation before one of those has its writes to know of.
+      const ownWrites = new OwnWrites()
+      for (const { receipt } of await store.receipts(receiptOwner(caller)).ofBatch(key)) {
+        ownWrites.add(receipt)
+      }
+      return { results: await runInOrder(store, operations, caller, ownWrites) }
     },
   }
 }

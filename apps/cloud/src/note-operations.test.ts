@@ -301,6 +301,16 @@ describe('apply_note_operations', () => {
       expect(await sourceOf('hub')).toBe('# Hub\n\n[[archive/n0]]\n\nAdded.\n')
     })
 
+    it('knows them for an operation before the move, when it is sent again', async () => {
+      const [move, add] = MOVE_AND_ADD
+      const batch = [
+        { ...add, id: 'add' },
+        { ...move, id: 'move' },
+      ]
+      await apply([{ ...move, id: 'move' }])
+      expect(await apply(batch)).toMatchObject([{ outcome: 'applied' }, { replayed: true }])
+    })
+
     it('still does when it is sent again', async () => {
       answersLeft = 0
       expect((await apply(MOVE_AND_ADD))[1]).toMatchObject({ outcome: 'skipped' })
@@ -337,6 +347,56 @@ describe('apply_note_operations', () => {
     ])
     expect(results).toMatchObject([{ outcome: 'applied' }, { code: 'REVISION_CONFLICT' }])
     expect((await store.get('archive/n0.md'))?.source).toBe('# Note 0\n\nMine.\n')
+  })
+
+  it.each([
+    [
+      'an addition',
+      'archive/n0.md',
+      { op: 'append_to_note', note: 'archive/n0.md', markdown: 'Added.' },
+    ],
+    [
+      'a second move',
+      'archive/n0b.md',
+      { op: 'move_note', from: 'archive/n0.md', to: 'archive/n0b.md' },
+    ],
+  ])(
+    'nor one made after the move and before %s, when it is sent again',
+    async (_, path, second) => {
+      await store.write({ path: 'notes/n0.md', source: '# Note 0\n\nRead.\n', baseVersion: 1 })
+      const operations = [
+        { op: 'move_note', from: 'notes/n0.md', to: 'archive/n0.md', expected_revision: 2 },
+        second,
+        { op: 'set_properties', note: path, set: { status: 'done' }, expected_revision: 2 },
+      ]
+      answersLeft = 0
+      await apply(operations)
+      reconnect()
+      await store.write({ path: 'archive/n0.md', source: '# Note 0\n\nTheirs.\n', baseVersion: 1 })
+
+      expect(await apply(operations)).toMatchObject([
+        { replayed: true },
+        { outcome: 'applied' },
+        { code: 'REVISION_CONFLICT' },
+      ])
+    },
+  )
+
+  it('writes to no note that was in the way of an operation that failed', async () => {
+    await store.write({ path: 'a/readme.md', source: '# Readme\n', baseVersion: 0 })
+    await store.write({ path: 'b/readme.md', source: '# Readme\n', baseVersion: 0 })
+    const results = await apply([
+      { op: 'create_note', title: 'Note 3', body: 'New.' },
+      { op: 'append_to_note', note: 'notes/n3.md', markdown: 'Added.' },
+      { op: 'append_to_note', note: 'Readme', markdown: 'Added.' },
+      { op: 'append_to_note', note: 'a/readme.md', markdown: 'Added.' },
+    ])
+    expect(results).toMatchObject([
+      { code: 'ALREADY_EXISTS' },
+      { outcome: 'skipped', after: '1' },
+      { code: 'AMBIGUOUS_TITLE' },
+      { outcome: 'skipped', after: '3' },
+    ])
   })
 
   it('goes on with another note of the same title as one that failed', async () => {

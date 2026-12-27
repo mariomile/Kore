@@ -1,4 +1,4 @@
-import { ATX_HEADING_RE, hiddenBlockIdTail, indentOf, scanLines } from './block-ids'
+import { ATX_HEADING_RE, hiddenBlockIdTail, indentOf, LIST_MARK, scanLines } from './block-ids'
 import { embedSnapshotText } from './embed-snapshot'
 import {
   authoredTitleOfSource,
@@ -29,9 +29,6 @@ export interface ScannedHeading extends Pick<Heading, 'from' | 'level' | 'text'>
   readonly line: number
 }
 
-/** What opens a list item: the text under it starts where this ends. */
-const LIST_MARK = /^(?!(?:[ \t]*\*){3,}[ \t]*$)[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
-
 /** What opens a quote. */
 const QUOTE_MARK = /^[ \t]*>/
 
@@ -53,7 +50,7 @@ const RAW_BLOCKS: readonly RawBlock[] = [
     const opening = new RegExp(String.raw`^<${tag}\b`, 'i')
     return {
       opens: (text: string) => opening.test(text),
-      closes: (text: string) => text.includes(`</${tag}>`),
+      closes: (text: string) => text.toLowerCase().includes(`</${tag}>`),
     }
   }),
 ]

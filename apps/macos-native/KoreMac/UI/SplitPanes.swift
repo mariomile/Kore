@@ -613,6 +613,7 @@ final class PaneBox: NSView {
 /// single-pane split menu, so no page has to guess a trailing inset.
 struct PaneRoot: View {
     let page: KeptPage
+    @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
     /// The page's own words for its title, when it is about one note.
     @State private var about: AboutNote?

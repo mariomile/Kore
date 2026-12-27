@@ -147,7 +147,6 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             UIApplication.shared.open(url)
         case .show(let key):
             Haptics.selection()
-            WebEmbeds.forget(key)
             shown.insert(key)
             restyleEmbeds()
         }

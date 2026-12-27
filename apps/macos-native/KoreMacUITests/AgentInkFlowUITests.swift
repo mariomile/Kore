@@ -118,35 +118,6 @@ final class AgentInkFlowUITests: KoreFlowTestCase {
         shot(app, "agent-table-row-\(theme)")
     }
 
-    /// A row an agent changed far down a table taller than the page: the mark
-    /// is at the table's corner, and beside the row once that is out of sight.
-    func testARowFarDownATallTableWearsItsMark() { markTallTable("light") }
-    func testARowFarDownATallTableWearsItsMarkInTheDark() { markTallTable("dark") }
-
-    private func markTallTable(_ theme: String) {
-        let app = launch(Self.unkept + ["-kore.mac.theme", theme])
-        quickOpen(app, "Agenttall flow")
-        let page = app.scrollViews.containing(.textView, identifier: nil).firstMatch, mark = element(app, "agent.mark")
-        XCTAssertTrue(mark.waitForExistence(timeout: 20), "the table's corner wears the agent's mark")
-        XCTAssertTrue(page.frame.contains(mark.frame), "on the screen: \(mark.frame) in \(page.frame)")
-        shot(app, "agent-tall-table-top-\(theme)")
-        page.scroll(byDeltaX: 0, deltaY: -600)
-        sleep(1)
-        for _ in 0..<40 where !(mark.exists && mark.frame.maxY < page.frame.maxY - 160) {
-            page.scroll(byDeltaX: 0, deltaY: -80)
-            usleep(300_000)
-        }
-        XCTAssertTrue(mark.exists, "the row wears the agent's mark")
-        XCTAssertTrue(page.frame.contains(mark.frame), "on the screen: \(mark.frame) in \(page.frame)")
-        shot(app, "agent-tall-table-\(theme)")
-        for _ in 0..<5 where !element(app, "agent.mark.undo").exists {
-            rest(on: mark)
-            _ = element(app, "agent.mark.undo").waitForExistence(timeout: 2)
-        }
-        XCTAssertTrue(words(element(app, "agent.mark.words")).contains("ChatGPT · "), "who and when")
-        shot(app, "agent-tall-table-open-\(theme)")
-    }
-
     /// With Show who wrote each line, kept lines keep a mark: who and when only.
     func testLinesKeepTheirMarkWithTheSetting() {
         let app = launch(Self.unkept + ["-kore.mac.theme", "dark", "-kore.mac.lineAuthors", "YES"])

@@ -380,14 +380,6 @@ extension EditorSyntax {
     /// its cell), from the start of the row; the pipes' offsets too.
     static func tableCells(_ row: String) -> (cells: [NSRange], pipes: [Int]) { cells(Array(row.utf16)) }
 
-    /// Where the words of `cell` stand in `text`, the spaces around them left
-    /// out; an empty cell's place is after its first space.
-    static func words(ofCell cell: NSRange, in text: NSString) -> NSRange {
-        let letters = CharacterSet(charactersIn: " \t").inverted, first = text.rangeOfCharacter(from: letters, range: cell).location
-        guard first != NSNotFound else { return NSRange(location: cell.location + min(1, cell.length), length: 0) }
-        return NSRange(location: first, length: NSMaxRange(text.rangeOfCharacter(from: letters, options: .backwards, range: cell)) - first)
-    }
-
     private static func cells(_ row: [unichar]) -> (cells: [NSRange], pipes: [Int]) {
         var pipes: [Int] = []
         var at = 0

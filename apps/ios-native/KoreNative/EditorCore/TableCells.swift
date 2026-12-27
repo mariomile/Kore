@@ -98,9 +98,8 @@ final class TableCells: NSObject {
     init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, table: EditorSyntax.TableLayout, least: CGFloat,
          prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
         self.cells = zip(cells, zip(table.edges, table.widths)).map { cell, column in
-            let placed = EditorSyntax.words(ofCell: NSRange(location: content.location + cell.location, length: cell.length), in: text)
-            let range = NSRange(location: placed.location - content.location, length: placed.length)
-            let words = NSMutableAttributedString(attributedString: styled.attributedSubstring(from: placed))
+            let range = Self.words(of: cell, in: text, from: content.location)
+            let words = NSMutableAttributedString(attributedString: styled.attributedSubstring(from: NSRange(location: content.location + range.location, length: range.length)))
             prepare(words, range)
             return Cell(text: words, range: range, left: column.0 + table.pad, width: column.1)
         }
@@ -119,6 +118,17 @@ final class TableCells: NSObject {
         let row = NSMutableAttributedString(attributedString: markdown)
         row.addAttribute(.paragraphStyle, value: alone, range: NSRange(location: 0, length: row.length))
         return max(0, room.height - (page.paragraphs(of: row, width: room.column).map(\.fragment.layoutFragmentFrame.maxY).max() ?? 0))
+    }
+
+    /// Where the words of `cell` stand in its row, the spaces around them
+    /// left out; an empty cell's place is after its first space. `row` is
+    /// where the row starts in `text`.
+    private static func words(of cell: NSRange, in text: NSString, from row: Int) -> NSRange {
+        let blank = CharacterSet(charactersIn: " \t"), own = NSRange(location: row + cell.location, length: cell.length)
+        let first = text.rangeOfCharacter(from: blank.inverted, range: own)
+        guard first.location != NSNotFound else { return NSRange(location: cell.location + min(1, cell.length), length: 0) }
+        let last = text.rangeOfCharacter(from: blank.inverted, options: .backwards, range: own)
+        return NSRange(location: first.location - row, length: NSMaxRange(last) - first.location)
     }
 
     /// How far a tag's pill reaches out of its words.

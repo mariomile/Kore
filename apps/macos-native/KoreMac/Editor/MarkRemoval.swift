@@ -55,9 +55,7 @@ extension MacNoteTextView {
         guard forward || byWord || ["deleteBackward:", "deleteBackwardByDecomposingPreviousCharacter:"].contains(command) else { return false }
         let from = forward ? afterMarks(selected.location) : beforeMarks(selected.location)
         if let end = place(forward: forward, from: from, by: byWord ? .word : .letter) {
-            let asked = NSRange(location: min(from, end), length: abs(end - from))
-            // The marks past a table cell's edge are another cell's.
-            let deleted = TableKeys.deleting(asked, from: from, in: string as NSString)?.range ?? asked
+            let deleted = NSRange(location: min(from, end), length: abs(end - from))
             if let removal = markRemoval(of: deleted), removal.range != deleted || holdsMarks(deleted) { return take(removal) }
         }
         if from != selected.location { setSelectedRange(NSRange(location: from, length: 0)) }

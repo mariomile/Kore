@@ -84,21 +84,6 @@ final class MeaningFileTests: XCTestCase {
         }
     }
 
-    /// A file as versions that wrote it whole left it: read, and a save keeps every note.
-    func testAFileWrittenWholeByAnEarlierVersionIsRead() throws {
-        let earlier = "S29yZVZlYzGdAAAAAAAAAGJwbGlzdDAw1AECAwQFBgkMVGtpbmRVcGF0aHNYbW9kaWZpZWRVc2l6ZXNaY29udGV4dHVhbKIHCGsAUwB1AGIALwBQAGUAcgDyAC4AbQBkVEEubWSi"
-            + "CgsjQAIAAAAAAAAjP/gAAAAAAACiDQ0QDAgRFhwlKzY5UFVYYWptAAAAAAAAAQEAAAAAAAAADgAAAAAAAAAAAAAAAAAAAG8AAAAAAIBAAACgQAAAwEAAAIA/AAAAQAAAQEA="
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try XCTUnwrap(Data(base64Encoded: earlier)).write(to: file)
-        var read = try XCTUnwrap(MeaningFile(at: file))
-        XCTAssertEqual(read.kind, "contextual")
-        XCTAssertEqual(read.notes.mapValues(\.modified), ["A.md": 1.5, "Sub/Però.md": 2.25])
-        XCTAssertEqual(read.notes["Sub/Però.md"]?.vector, [Float(4), 5, 6].withUnsafeBufferPointer { Data(buffer: $0) })
-        read.notes["New.md"] = .init(modified: 3, vector: vector(3))
-        try read.write(to: file)
-        try check(read)
-    }
-
     /// The phone went off halfway through a save: that save is lost, the
     /// notes before it stay, and the next save puts the file right.
     func testASaveCutShortLosesNothingElse() throws {

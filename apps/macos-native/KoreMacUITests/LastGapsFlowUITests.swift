@@ -24,7 +24,7 @@ final class LastGapsFlowUITests: KoreBlockFlowTestCase {
         let note = editor(app, holding: "Before the tag")
         start(of: "#tagclick", app, in: note).click()
         XCTAssertTrue(note.waitForNonExistence(timeout: 10), "off a day the click leaves the note at once")
-        XCTAssertTrue(named(app, "Tag click flow").waitForExistence(timeout: 10), "for the tag's page, which lists it")
+        XCTAssertTrue(comesTrue { self.onPage(app, "Tag click flow") != nil }, "for the tag's page, which lists it")
         shot(app, "tag-page")
     }
 

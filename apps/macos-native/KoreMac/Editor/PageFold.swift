@@ -129,10 +129,6 @@ extension MacNoteTextView {
         }
         foldStart = nil
         placeEmbedsNow()
-        // The lines' views go to their new places in the view's layout pass:
-        // until it has run there is nothing there to set moving.
-        needsLayout = true
-        layoutSubtreeIfNeeded()
 
         if abs(moved) > 0.5 {
             if start.isInSight { travel(moved) }

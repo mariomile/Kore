@@ -107,7 +107,7 @@ extension NoteTextView {
         foldTail?.removeFromSuperview()
         let tail = still ? nil : leavingLines(moved, in: picture)
         foldTail = tail
-        foldMotion.run(moved, on: self, below: pane.frame.maxY, section: pane, fixed: [header, belowTitle, zoomBar], leaving: tail, still: still) { [weak self] in
+        foldMotion.run(moved, on: self, below: pane.frame.maxY, section: pane, fixed: [header, belowTitle, zoomBar], still: still) { [weak self] in
             tail?.removeFromSuperview()
             if self?.foldTail === tail { self?.foldTail = nil }
         }

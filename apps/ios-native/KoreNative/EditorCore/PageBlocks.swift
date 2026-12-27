@@ -45,6 +45,17 @@ enum PageBlocks {
         return line
     }
 
+    /// Whether `line` is a page's own line.
+    static func isTitle(_ line: NSRange, in text: NSString) -> Bool {
+        EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil
+    }
+
+    /// Page on `blocks`, the ones selected: one page of them all, or with
+    /// fewer than two the block around `location` turned (`toggled`).
+    static func turned(_ blocks: [NSRange], at location: Int, in text: NSString) -> Toggle {
+        gathered(blocks, in: text).map { .edit(range: $0.range, replacement: $0.replacement) } ?? toggled(at: location, in: text)
+    }
+
     /// The edit that makes the block around `location` a page, the lines under
     /// it left where they are, or a page an ordinary block again: words, with
     /// what it held under them, or an item when it is one of a list.
@@ -94,8 +105,8 @@ enum PageBlocks {
     /// right over or under another, that is no page.
     private static func isInList(_ line: NSRange, in text: NSString) -> Bool {
         let isPlainItem = { (at: Int) -> Bool in
-            let words = text.substring(with: ImageAtoms.content(of: text.lineRange(for: NSRange(location: at, length: 0)), in: text))
-            return BlockModel.isItem(words) && EmbedSyntax.pageId(words) == nil
+            let line = text.lineRange(for: NSRange(location: at, length: 0))
+            return BlockModel.isItem(text.substring(with: line)) && !isTitle(line, in: text)
         }
         if let item = BlockModel.item(over: line, in: text) { return isPlainItem(item.location) }
         let end = NSMaxRange(BlockModel.block(at: line, in: text))
@@ -188,6 +199,22 @@ enum PageBlocks {
         return edit.range.location
     }
 
+    /// `edit`, one of those above, with a line after it to go on writing on
+    /// when it ends the note in a card.
+    static func withLineUnder(_ edit: BlockOps.Edit, zoom: NSRange?, in text: NSString) -> BlockOps.Edit {
+        guard NSMaxRange(edit.range) == text.length, !edit.replacement.hasSuffix("\n"),
+              case let after = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString,
+              card(at: caret(after: edit), among: closed(all(in: after), zoom: zoom), in: after) != nil else { return edit }
+        return (edit.range, edit.replacement + "\n")
+    }
+
+    /// Whether `edits` reach the title of the page being read (`zoom`), which
+    /// has to close first: it may be no page after them.
+    static func touchesOpen(_ zoom: NSRange?, _ edits: [BlockOps.Edit], in text: NSString) -> Bool {
+        guard let zoom, case let title = BlockModel.line(at: zoom.location, in: text), isTitle(title, in: text) else { return false }
+        return edits.contains { $0.range.location < NSMaxRange(title) }
+    }
+
     /// What a block selected with others can call their page.
     private struct Name {
         let block: NSRange, words: String, isHeading: Bool
@@ -253,7 +280,7 @@ enum PageBlocks {
             guard mark.location != NSNotFound else { break }
             let line = text.lineRange(for: mark)
             at = NSMaxRange(line)
-            guard EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil,
+            guard isTitle(line, in: text),
                   !verbatim.contains(where: { NSLocationInRange(line.location, $0) }) else { continue }
             pages.append(Page(line: line, block: BlockModel.block(at: line, in: text, fences: protected.fences)))
         }

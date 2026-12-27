@@ -671,8 +671,7 @@ enum BlockOps {
         }
         let fences = BlockModel.fences(in: text)
         return zip(blocks, heads).flatMap { block, line -> [Edit] in
-            let isPage = EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil
-            guard isPage || text.range(of: #"^[ \t]*\d+\. "#, options: .regularExpression, range: line).location == NSNotFound,
+            guard PageBlocks.isTitle(line, in: text) || text.range(of: #"^[ \t]*\d+\. "#, options: .regularExpression, range: line).location == NSNotFound,
                   BlockModel.atom(at: line, in: text, fences: fences) == nil else { return [] }
             let number = "\(places[block.location] ?? 1). ", words = text.substring(with: line)
             let head = turned(block, into: number, keepIndent: true, in: text)

@@ -155,60 +155,42 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     // MARK: Sub pages
 
     /// `/page` and ⌥⌘P: the caret's block becomes a page, or a page the block
-    /// it was, one undo step (`PageBlocks`, the Mac's rule too).
-    func togglePage(in view: UITextView) {
-        switch PageBlocks.toggled(at: view.selectedRange.location, in: view.textStorage.string as NSString) {
-        case .refused(let why): refusePage(why)
-        case .edit(let range, let replacement): writePage((range, replacement), in: view)
-        }
-    }
+    /// it was (`PageBlocks`, the Mac's rule too).
+    func togglePage(in view: UITextView) { turnPage([], at: view.selectedRange.location, in: view) }
 
     /// Turn into: Page, for the selected blocks: one becomes a page (and a
     /// page stays one), several go into a page together.
     func makePage(of blocks: [NSRange]) {
         guard let view = textView, let first = blocks.first else { return }
         let text = view.textStorage.string as NSString
-        if let edit = PageBlocks.gathered(blocks, in: text) {
-            writePage(edit, in: view)
-        } else {
-            switch PageBlocks.toggled(at: first.location, in: text) {
-            case .refused(let why): return refusePage(why)
-            case .edit where EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: BlockModel.line(at: first.location, in: text), in: text))) != nil: return
-            case .edit(let range, let replacement): writePage((range, replacement), in: view)
-            }
-        }
+        guard blocks.count > 1 || !PageBlocks.isTitle(BlockModel.line(at: first.location, in: text), in: text) else { return }
+        turnPage(blocks, at: first.location, in: view)
         blocksEdited()
     }
 
-    private func refusePage(_ why: String) {
-        IntentInbox.shared.notice = why
-        Haptics.notify(.error)
+    /// One undo step; says why when it can't.
+    private func turnPage(_ blocks: [NSRange], at location: Int, in view: UITextView) {
+        switch PageBlocks.turned(blocks, at: location, in: view.textStorage.string as NSString) {
+        case .refused(let why):
+            IntentInbox.shared.notice = why
+            Haptics.notify(.error)
+        case .edit(let range, let replacement):
+            leavePage(changedBy: [(range, replacement)])
+            let edit = PageBlocks.withLineUnder((range, replacement), zoom: styler.zoom, in: view.textStorage.string as NSString)
+            styler.needsFullRestyle = true
+            view.edit(edit.range, edit.replacement)
+            // A card is no place for the caret, which goes on under it.
+            let text = view.textStorage.string as NSString, shown = styler.zoom ?? NSRange(location: 0, length: text.length)
+            let caret = PageBlocks.stepped(PageBlocks.caret(after: edit), from: 0, over: PageBlocks.closed(PageBlocks.all(in: text), zoom: styler.zoom), within: shown, in: text)
+            view.selectedRange = NSRange(location: caret, length: 0)
+            Haptics.notify(.success)
+        }
     }
 
-    private func writePage(_ edit: BlockOps.Edit, in view: UITextView) {
-        leavePage(changedBy: [edit])
-        styler.needsFullRestyle = true
-        let text = view.textStorage.string as NSString
-        var replacement = edit.replacement
-        let caret = PageBlocks.caret(after: edit), isLast = NSMaxRange(edit.range) == text.length
-        let after = text.replacingCharacters(in: edit.range, with: replacement) as NSString
-        let cards = PageBlocks.closed(PageBlocks.all(in: after), zoom: styler.zoom)
-        // A page that ends the note leaves a line to go on writing on.
-        if isLast, !replacement.hasSuffix("\n"), PageBlocks.card(at: caret, among: cards, in: after) != nil { replacement += "\n" }
-        view.edit(edit.range, replacement)
-        // Its card is no place for the caret, which goes on under it.
-        let now = view.textStorage.string as NSString, shown = styler.zoom ?? NSRange(location: 0, length: now.length)
-        let place = PageBlocks.stepped(caret, from: 0, over: PageBlocks.closed(PageBlocks.all(in: now), zoom: styler.zoom), within: shown, in: now)
-        view.selectedRange = NSRange(location: place, length: 0)
-        Haptics.notify(.success)
-    }
-
-    /// The open page is a page no more once `edits` are in: the note shows
+    /// `edits` are about to change the open page's own line: the note shows
     /// what holds it first.
     func leavePage(changedBy edits: [BlockOps.Edit]) {
-        guard let view = textView, let zoom = styler.zoom else { return }
-        let text = view.textStorage.string as NSString, title = ImageAtoms.content(of: BlockModel.line(at: zoom.location, in: text), in: text)
-        guard EmbedSyntax.pageId(text.substring(with: title)) != nil, edits.contains(where: { $0.range.location <= NSMaxRange(title) }) else { return }
+        guard let view = textView, PageBlocks.touchesOpen(styler.zoom, edits, in: view.textStorage.string as NSString) else { return }
         zoomUp()
     }
 

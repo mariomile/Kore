@@ -195,6 +195,25 @@ final class PageTurnTests: XCTestCase {
 
     // MARK: The mark and the caret
 
+    /// A page made at the note's end has a line under its card to write on;
+    /// one inside, or the one being read, needs none.
+    func testAPageThatEndsTheNoteHasALineUnderIt() {
+        for (note, zoom, isAdded) in [("Trip", nil, true), ("Trip\nAfter", nil, false), ("Trip\n", nil, false), ("Trip", NSRange(location: 0, length: 4), false)] as [(NSString, NSRange?, Bool)] {
+            guard case .edit(let range, let replacement) = PageBlocks.turned([], at: 0, in: note) else { return XCTFail("refused") }
+            XCTAssertEqual(PageBlocks.withLineUnder((range, replacement), zoom: zoom, in: note).replacement, replacement + (isAdded ? "\n" : ""), "\(note)")
+        }
+    }
+
+    /// The open page closes for a change to its own line, not for one in it.
+    func testOnlyAChangeToItsOwnLineClosesTheOpenPage() {
+        let note = "- Trip ^page-ab12cd\n  - Hotel\n- Next" as NSString, page = NSRange(location: 0, length: 30)
+        let edit = { (words: String) -> [BlockOps.Edit] in [(note.range(of: words), "x")] }
+        XCTAssertTrue(PageBlocks.touchesOpen(page, edit("Trip"), in: note))
+        XCTAssertFalse(PageBlocks.touchesOpen(page, edit("  - Hotel"), in: note))
+        XCTAssertFalse(PageBlocks.touchesOpen(nil, edit("Trip"), in: note))
+        XCTAssertFalse(PageBlocks.touchesOpen(NSRange(location: 30, length: 6), edit("- Next"), in: note), "zoomed into an item that is no page")
+    }
+
     /// The mark is out of sight after words, on any kind of line, and stays
     /// all there is to see on a page with no name yet.
     func testTheMarkHidesAfterTheWordsOnly() {

@@ -65,7 +65,6 @@ struct GlobalSearchSheet: View {
     /// binding: the cover is built before the App's state settles.
     @Binding var seed: String
     let open: (NoteSummary) -> Void
-    let openFile: (FileRoute) -> Void
     /// Takes the cover down, once nothing of it shows.
     let closed: () -> Void
     @Environment(VaultStore.self) private var store
@@ -75,19 +74,15 @@ struct GlobalSearchSheet: View {
     @State private var fieldShown = PullSearch.shared.handsOver
     @State private var closing = false
     @State private var query = ""
-    @State private var results: Found?
+    /// The last answer; nil until the first one, and while the field is empty.
+    @State private var results: FoundNotes?
+    /// The recent notes, pinned on top, worked out once for a list of notes.
+    @State private var recentOnce = Once<Int, [NoteSummary]>()
+    @State private var place = ScrollPosition(edge: .top)
     /// The progress line shows under a miss only while the keyboard hides the pill.
     @State private var keyboard = KeyboardWatch()
     @FocusState private var focused: Bool
     @Namespace private var zoom
-
-    /// The notes found and the words that found them, set together: the rows
-    /// mark the words their results came from, so a keystroke redraws the
-    /// list once, when its results arrive.
-    private struct Found {
-        var words: String
-        var notes: [NoteSummary]
-    }
 
     private struct Asked: Equatable {
         let words: String
@@ -96,8 +91,9 @@ struct GlobalSearchSheet: View {
 
     var body: some View {
         let typed = searchText.trimmingCharacters(in: .whitespaces)
-        let notes = typed.isEmpty ? store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } : (results?.notes ?? [])
-        let pages = store.pages.named(typed)
+        let found = typed.isEmpty ? nil : results
+        // The first letter leaves the recent notes there until its answer lands.
+        let notes = found?.notes ?? recentOnce(store.notesVersion) { store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } }
         VStack(spacing: 0) {
             HStack(spacing: Tokens.space2) {
                 SearchPill(placeholder: SearchPill.anything, text: $query, focused: $focused, lit: true)
@@ -116,21 +112,18 @@ struct GlobalSearchSheet: View {
             .padding(.bottom, Tokens.space3)
 
             ScrollView {
-                LivePageRows(pages: pages) { page in leave { openFile(.page(page)) } }
-                    .opacity(arrived ? 1 : 0)
-                    .animation(.koreFade, value: arrived)
-                GlobalSearchRows(notes: notes, words: typed.isEmpty ? "" : results?.words ?? "", zoom: zoom, arrived: arrived, typeOf: { [store] in store.types(of: $0).first }, open: { note in leave { open(note) } })
+                GlobalSearchRows(notes: notes, words: found?.words ?? "", zoom: zoom, arrived: arrived, typeOf: { [store] in store.types(of: $0).first }, open: leave(for:))
                     .equatable()
             }
+            .scrollPosition($place)
             .scrollDismissesKeyboard(.immediately)
-            .overlay { emptyState(typed: typed, found: !notes.isEmpty || !pages.isEmpty).opacity(arrived ? 1 : 0) }
+            .overlay { emptyState(typed: typed, answered: found != nil, found: !notes.isEmpty).opacity(arrived ? 1 : 0) }
         }
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea().opacity(arrived ? 1 : 0).animation(.koreFade, value: arrived))
         .presentationBackground(.clear)
         .onAppear {
             arrive()
             if !seed.isEmpty { query = seed; seed = "" }
-            store.pages.list()
             let index = store.vault.index
             Task.detached(priority: .userInitiated) { index?.warm() }
         }
@@ -151,21 +144,23 @@ struct GlobalSearchSheet: View {
             // this task and interrupts its query inside SQLite.
             await store.lookup(typed) { found in
                 PerfBench.lap("looked_up", of: "search_results")
-                results = Found(words: typed, notes: found)
+                // A list scrolled down goes back up to the best match.
+                if results?.words != typed, place.isPositionedByUser { place.scrollTo(edge: .top) }
+                results = FoundNotes(words: typed, notes: found)
                 PerfBench.afterNextFrame { Perf.shared.end("search_results") }
             }
         }
     }
 
     /// What stands in for the rows when there are none.
-    @ViewBuilder private func emptyState(typed: String, found: Bool) -> some View {
-        if store.loaded || store.firstReadShown != nil, !found, !typed.isEmpty, results != nil {
+    @ViewBuilder private func emptyState(typed: String, answered: Bool, found: Bool) -> some View {
+        if store.loaded || store.firstReadShown != nil, !found, answered {
             // While a first read runs a miss only means "not read yet" (Tauri #975).
             let reading = store.firstReadShown
             EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                        message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                            + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))
-        } else if store.loaded, !found, typed.isEmpty {
+        } else if store.loaded, !found, !answered {
             EmptyState(title: "No notes yet", icon: "Notes", message: "Tap + to write your first one.")
         }
     }
@@ -181,11 +176,11 @@ struct GlobalSearchSheet: View {
     /// its row once the cover is down.
     private func cancel() { close(keepingField: PullSearch.shared.distance > 0) }
 
-    /// The note or page opens underneath while search fades off it.
-    private func leave(_ open: () -> Void) {
+    /// The note opens underneath while search fades off it.
+    private func leave(for note: NoteSummary) {
         guard !closing else { return }
         PullSearch.shared.putBack(nil)
-        open()
+        open(note)
         close(keepingField: false)
     }
 

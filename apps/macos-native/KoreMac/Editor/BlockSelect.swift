@@ -20,10 +20,11 @@ extension EditorSession {
         guard let view = textView, new.length > 0 else { blockMode = false; return new }
         let text = view.string as NSString
         guard let first = block(at: new.location, in: text), let last = block(at: NSMaxRange(new) - 1, in: text) else {
-            // An arrow resting on an empty line on its way to the next block
-            // keeps the blocks picked so far in their cards.
-            blockMode = blockMode && holdsWholeBlocks(new, in: text)
-            return new
+            // An end resting on an empty line: more than one block goes whole
+            // all the same, and one picked before keeps its card.
+            guard let held = blocksBetweenEmptyLines(new, in: text), let top = held.first, let bottom = held.last,
+                  held.count > 1 || (blockMode && NSUnionRange(top, new) == new) else { blockMode = false; return new }
+            return pick(NSUnionRange(new, NSUnionRange(top, bottom)), from: new)
         }
         if first == last || NSLocationInRange(NSMaxRange(new) - 1, first) {
             // Still the one block: text, unless it is the whole block Esc
@@ -31,18 +32,28 @@ extension EditorSession {
             blockMode = (blockMode && new == first) || styler.pages.contains { $0.block == new }
             return new
         }
-        blockMode = true
-        return NSUnionRange(first, last)
+        return pick(NSUnionRange(first, last), from: new)
     }
 
-    /// Whether `range` is whole blocks and empty lines, nothing else at its
-    /// ends: no part of a block, no title, no frontmatter.
-    private func holdsWholeBlocks(_ range: NSRange, in text: NSString) -> Bool {
+    /// The blocks that a selection reaching `range` takes whole. When a key or
+    /// the pointer extends it, the end already selected is the one that stays,
+    /// which ⇧↑↓ reach out from.
+    private func pick(_ blocks: NSRange, from range: NSRange) -> NSRange {
+        blockMode = true
+        guard let view = textView, view.arrow?.extends == true || view.isPressing else { return blocks }
+        let before = view.selectedRange(), kept = before.location...NSMaxRange(before)
+        let staysAtTop = kept.contains(range.location), staysAtBottom = kept.contains(NSMaxRange(range))
+        if staysAtTop != staysAtBottom { blockAnchor = staysAtTop ? .top : .bottom }
+        return blocks
+    }
+
+    /// The blocks `range` touches when each of its ends is in one or on an
+    /// empty line; nil when one is in the title or the frontmatter.
+    private func blocksBetweenEmptyLines(_ range: NSRange, in text: NSString) -> [NSRange]? {
         let endsClean = [range.location, NSMaxRange(range) - 1].allSatisfy { end in
             block(at: end, in: text) != nil || BlockModel.isBlank(text.substring(with: text.lineRange(for: NSRange(location: end, length: 0))))
         }
-        let covered = blocks(in: range, of: text)
-        return endsClean && !covered.isEmpty && covered.allSatisfy { NSIntersectionRange($0, range) == $0 }
+        return endsClean ? blocks(in: range, of: text) : nil
     }
 
     private func blocks(in range: NSRange, of text: NSString) -> [NSRange] {
@@ -78,7 +89,6 @@ extension EditorSession {
             // A zoom steps out first; a text selection collapses as usual.
             guard sel.length == 0, styler.zoom == nil, let block = block(at: sel.location, in: text) else { return false }
             blockMode = true
-            blockAnchor = block
             view.setSelectedRange(block)
             return true
         case #selector(NSResponder.moveUpAndModifySelection(_:)), #selector(NSResponder.moveDownAndModifySelection(_:)):
@@ -96,19 +106,18 @@ extension EditorSession {
     }
 
     /// Tab and ⇧Tab, ⌘] and ⌘[ on selected blocks: every item among them moves
-    /// a step with what is under it, words stay, as on the iPhone. One undo
-    /// step, and they stay selected; a beep when nothing can move.
+    /// a step with what is under it, and words alone go into the item above or
+    /// come out, as on the iPhone. One undo step, and they stay selected; a
+    /// beep when nothing can move.
     func nestSelectedBlocks(by step: Int) {
         guard let view = textView, view.isEditable else { return }
         let text = view.string as NSString, blocks = selectedBlocks()
-        let zoomed = styler.zoomedItem(in: text)
-        var moving = BlockOps.movable(blocks, by: step, in: text, fences: styler.fences) { zoomed?.lead(of: $0, in: text) ?? 0 }
         // One item alone nests only under one above it.
-        if step > 0, blocks.count == 1, moving == blocks,
-           !BlockModel.canIndent(text.lineRange(for: NSRange(location: blocks[0].location, length: 0)), in: text) { moving = [] }
+        let line = text.lineRange(for: NSRange(location: blocks.first?.location ?? 0, length: 0))
+        guard step < 0 || blocks.count != 1 || !BlockModel.isItem(text.substring(with: line)) || BlockModel.canIndent(line, in: text) else { NSSound.beep(); return }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
-        guard let kept = nest(moving, by: step, keeping: view.selectedRange()) else { NSSound.beep(); return }
+        guard let kept = nest(blocks, by: step, keeping: view.selectedRange()) else { NSSound.beep(); return }
         blockMode = true
         view.setSelectedRange(kept)
     }
@@ -191,18 +200,19 @@ extension EditorSession {
     }
 }
 
-/// ⇧↑↓ over whole blocks: the selection grows away from its anchor block and
+/// ⇧↑↓ over whole blocks: the selection grows away from its anchor and
 /// shrinks back to it. Empty lines between blocks are passed, never a stop.
 enum BlockReach {
-    /// The selection after one press, and the block it reaches out from; nil
-    /// when there is nothing more that way. An `anchor` that is no longer at
-    /// one end of `selection` is dropped: the selection then grows, away from
-    /// the block at its other end.
-    static func step(from selection: NSRange, anchor: NSRange?, up: Bool, in text: NSString,
-                     block: (_ line: NSRange) -> NSRange?) -> (range: NSRange, anchor: NSRange)? {
+    /// The end of the selected blocks that stays while the other one moves.
+    enum Anchor { case top, bottom }
+
+    /// The selection after one press, and the end it reaches out from; nil
+    /// when there is nothing more that way. With no `anchor` it grows.
+    static func step(from selection: NSRange, anchor: Anchor?, up: Bool, in text: NSString,
+                     block: (_ line: NSRange) -> NSRange?) -> (range: NSRange, anchor: Anchor)? {
         let held = BlockModel.blocks(in: selection, of: text, block: block)
         guard let top = held.first, let bottom = held.last else { return nil }
-        let nearEnd = up ? top : bottom, farEnd = up ? bottom : top
+        let nearEnd: Anchor = up ? .top : .bottom, farEnd: Anchor = up ? .bottom : .top
         // The anchor is at the end the press moves toward: give a block back.
         if held.count > 1, anchor == nearEnd {
             let kept = up ? NSUnionRange(top, held[held.count - 2]) : NSUnionRange(held[1], bottom)

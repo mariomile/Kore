@@ -9,16 +9,66 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.56 (2026-12-26)
+## 0.2.59 (2026-12-29)
 
-> Wide tables keep their columns
+> Scrolling is smoother, and the text moves with the properties
+
+### New
+- A web page pasted as an iframe is a card with its title, and Show loads the page in it.
+- An HTML embed is as tall as what it holds, up to two thirds of the window.
 
 ### Faster
+- Scrolling a note is smoother, and cards and link previews do less work.
+
+### Fixed
+- Showing or hiding the properties moves the text under them smoothly, also in a note whose title is its first line.
+- Shift-Down then Shift-Up gives back the block it just took, not another one.
+- Deleting next to a table, or in one, never breaks its cells.
+- A list item dragged before a paragraph no longer takes it in.
+- Bold, italic, highlight and links over several lines go around the words of each line and cell, so the marks never show and a table or list keeps its shape.
+- Typing the first letter in a new pane's search no longer empties the list before the results come.
+- What an agent changed far down a tall table, callout or code block shows its mark beside it.
+- Links to PDFs with spaces, parentheses or # in their name open, and a PDF that isn't in the vault says so instead of making an empty note.
+- The month keeps your place when you visit another tab, and Esc closes it there too.
+
+## 0.2.58 (2026-12-27)
+
+> Lists hold lists, and Kore no longer stops for a moment while an agent writes
+
+### New
+- **[List] Numbered lists inside bullets:** every level starts right under the words of the one above and counts by itself, and an item keeps its own text and code under it.
+- Numbers typed in the text of an item become a real list, with the lines between them as the text of each.
+
+### Faster
+- A long note that an agent writes in all day no longer makes Kore stop at launch, at each of its writes or after a backup.
+- Search by meaning saves only the notes you changed, not all of them.
+
+### Fixed
+- What another app writes in the same instant Kore saves or syncs a note stays.
+
+## 0.2.57 (2026-12-27)
+
+> The caret stands between two letters, and the arrows move it
+
+### Faster
+- A note that many others link to types and scrolls about twice as fast.
 - Typing in a long table restyles the row you are on, not the whole table.
 
 ### Fixed
 - **[TableView] Wide tables keep their columns:** a table wider than the page wraps its words inside the columns instead of showing the raw pipes. Click, select, find and follow links in them as anywhere else.
+- The arrows go from letter to letter on every line, also where it starts with bold words or a link, and from one table cell to the next.
+- Typing or deleting beside bold, italic, code or a link never breaks it, and ⌘B at the end of bold words goes on plain.
+- The caret stands before a letter, no longer over its edge.
+- Shift with the arrows selects from a line's first word on, never the hidden marker before it.
+- Typing or pasting over a selected block replaces that block alone: the next one stays on its own line.
+- In a note with pages, deleting a word from a line's edge joins the lines, and the line keeps its words.
+- The rows of a table stay where they are while you edit one of them.
+- The menu of notes and tags opens only as you type, never when the caret passes over a link.
 - Rename and the other small windows that ask for words always have the keyboard as they open.
+- Leaving a zoomed block in a long note goes back to the line you were reading.
+- Showing or hiding a note's properties leaves its title still.
+- The graph has its tags' colours when it is the page Kore opens on.
+- Kore's icon fills its place in the Dock, with no light frame around it.
 
 ## 0.2.55 (2026-12-25)
 

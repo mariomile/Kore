@@ -128,8 +128,6 @@ struct EmptyState: View {
     var message: String? = nil
     /// A button under the message: the one thing to do about an empty screen.
     var action: (label: String, run: () -> Void)? = nil
-    /// A quieter one under it: the other way out.
-    var second: (label: String, run: () -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
@@ -153,17 +151,6 @@ struct EmptyState: View {
         } actions: {
             if let action {
                 KorePill(title: action.label, kind: .soft, action: action.run)
-            }
-            if let second {
-                Button(action: second.run) {
-                    Text(second.label)
-                        .font(.inter(15, .medium))
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
-                        .padding(.horizontal, Tokens.space5)
-                        .frame(height: 44)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(PressScaleStyle())
             }
         }
         // Settles in rather than popping onto the screen.

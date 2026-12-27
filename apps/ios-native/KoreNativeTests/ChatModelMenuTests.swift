@@ -209,7 +209,7 @@ final class ChatModelMenuTests: XCTestCase {
     }
 
     @MainActor
-    func testSplitNotesRideTheContext() throws {
+    func testOpenNotesRideTheContext() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("split-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -225,15 +225,62 @@ final class ChatModelMenuTests: XCTestCase {
         chat.newChat()
         chat.attached = [note("a.md")]
         // A private note never joins: its title would reach a cloud model.
-        chat.showSplit([note("a.md"), note("b.md"), note("p.md"), note("c.md"), note("gone.md")], vault: vault)
-        XCTAssertEqual(chat.splitNotes.map(\.path), ["a.md", "b.md", "c.md"])
-        XCTAssertEqual(chat.splitContext.map(\.path), ["b.md", "c.md"])
-        chat.hiddenSplit.insert("c.md")
+        chat.showOpen([note("a.md"), note("b.md"), note("p.md"), note("c.md"), note("gone.md")], vault: vault)
+        XCTAssertEqual(chat.openNotes.map(\.path), ["a.md", "b.md", "c.md"])
+        XCTAssertEqual(chat.openContext.map(\.path), ["b.md", "c.md"])
+        chat.leftOut.insert("c.md")
         XCTAssertEqual(chat.context.map(\.path), ["a.md", "b.md"])
-        // A new chat brings back every note of the split.
+        chat.focus(on: [note("a.md")])
+        XCTAssertEqual(chat.attached.map(\.path), ["a.md"], "a note asked about stays attached")
+        XCTAssertEqual(chat.context.map(\.path), ["a.md"])
+        // The picker's answer is the whole context: what it lacks stays out.
+        chat.focus(on: [note("c.md"), note("d.md")])
+        XCTAssertEqual(chat.context.map(\.path), ["d.md", "c.md"])
+        chat.focus(on: [])
+        XCTAssertTrue(chat.context.isEmpty, "All notes")
+        // An open note by itself asks nothing.
         chat.newChat()
-        XCTAssertTrue(chat.hiddenSplit.isEmpty)
-        XCTAssertEqual(chat.context.map(\.path), ["a.md", "b.md", "c.md"])
+        chat.send("", vault: vault) { _ in }
+        XCTAssertTrue(chat.isEmpty)
+        // Made private with the chat open, it goes before the next message.
+        try "---\nprivate: true\n---\n# b\n".write(to: root.appendingPathComponent("b.md"), atomically: true, encoding: .utf8)
+        UserDefaults.standard.set(true, forKey: "KoreDemoChat")
+        defer { UserDefaults.standard.removeObject(forKey: "KoreDemoChat") }
+        chat.attached = [note("d.md")]
+        chat.send("What is this?", vault: vault) { _ in }
+        let sent = chat.current.id
+        defer { chat.delete(sent) }
+        let question = try XCTUnwrap(chat.current.messages.first?.text)
+        XCTAssertTrue(question.contains("a.md") && question.contains("c.md"), question)
+        XCTAssertFalse(question.contains("b.md"), question)
+        // Only what the user attached counts as used before the answer reads.
+        XCTAssertEqual(chat.current.messages.last?.sources, ["d.md"])
+        // A new chat brings back every open note.
+        chat.newChat()
+        XCTAssertTrue(chat.leftOut.isEmpty)
+        XCTAssertEqual(chat.context.map(\.path), ["a.md", "c.md"])
+    }
+
+    /// The page on top is the tab's note, also when a swipe back is let go.
+    @MainActor
+    func testTheTabKnowsTheNoteOnScreen() {
+        let tab = TabFront(), day = UUID(), note = UUID()
+        XCTAssertNil(tab.note)
+        tab.show("daily/2026-12-27.md", on: day)
+        tab.show("a.md", on: note)
+        tab.leave(day)
+        XCTAssertEqual(tab.note, "a.md")
+        // A swipe back: the day appears under it, then goes again.
+        tab.show("daily/2026-12-27.md", on: day)
+        tab.leave(day)
+        XCTAssertEqual(tab.note, "a.md", "the swipe was let go")
+        tab.show("daily/2026-12-27.md", on: day)
+        tab.leave(note)
+        XCTAssertEqual(tab.note, "daily/2026-12-27.md")
+        tab.show("daily/2026-12-28.md", on: day)
+        XCTAssertEqual(tab.note, "daily/2026-12-28.md", "another day on the same page")
+        tab.leave(day)
+        XCTAssertNil(tab.note)
     }
 }
 

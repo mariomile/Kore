@@ -50,6 +50,28 @@ final class ChatFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// Chat opened on a note is about it, with no split.
+    func testAChatOpenedOnANoteIsAboutIt() {
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        quickOpen(app, "Project Atlas")
+        sleep(1)
+        menu(app, "Chat")
+        let pill = element(app, "chat.context.note")
+        XCTAssertTrue(pill.waitForExistence(timeout: 15), "the note rides the chat")
+        let named = (pill.value as? String).map { $0 + pill.label } ?? pill.label
+        XCTAssertTrue(named.contains("Project Atlas"), "the pill names the note: \(named)")
+        shot(app, "chat-on-note")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Leave Project Atlas out'")).firstMatch.click()
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "✕ takes it off")
+        // From a page that is no note, the chat is about the whole vault.
+        menu(app, "New Chat")
+        menu(app, "All Notes")
+        sleep(1)
+        menu(app, "Chat")
+        XCTAssertTrue(element(app, "chat.composer").waitForExistence(timeout: 10), "the chat is back")
+        XCTAssertFalse(pill.exists, "no note from All notes")
+    }
+
     /// A table in an answer is a table, on a wide page and in a narrow split,
     /// and what follows a step is a paragraph of its own.
     func testAnAnswersTableIsATable() {

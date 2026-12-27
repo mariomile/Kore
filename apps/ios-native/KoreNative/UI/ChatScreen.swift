@@ -1,6 +1,18 @@
 import PhotosUI
 import SwiftUI
 
+/// What Chat opens on: a new chat, unless one of its own is picked.
+struct ChatOpening {
+    /// The note on screen when Chat was opened: it rides the chat.
+    var note: String?
+    /// A chat picked from the tab bar's quick list.
+    var conversation: UUID?
+    /// A note to ask about: a new chat opens with it attached (About this note).
+    var askAbout: String?
+    /// A request to draft in a new chat's composer, unsent (a type's "Suggest with AI").
+    var draft: String?
+}
+
 /// Kore's chat, full screen: a quiet greeting on an empty page, the
 /// composer at the foot, a + menu on Liquid Glass, a model
 /// picker, and the chats on a layer under this one. The reference is
@@ -8,17 +20,9 @@ import SwiftUI
 struct ChatScreen: View {
     /// Opens a note from a [[link]] or an activity row (the chat closes).
     let openNote: (String) -> Void
-    /// A chat to open on arrival (the tab bar's quick list), else a new one.
-    /// A binding, read when Chat opens: the cover's content is built with
-    /// the value from before the tap set it.
-    var conversation: Binding<UUID?> = .constant(nil)
-    /// A note to ask about: a new chat opens with it attached (About this note).
-    /// Read when Chat opens (a binding: the value set just before the cover
-    /// presents, not the one its content was built with).
-    var askAbout: Binding<String?> = .constant(nil)
-    /// A request to draft in a new chat's composer, unsent (a type's
-    /// "Suggest with AI"). Read when Chat opens, like `askAbout`.
-    var draftRequest: Binding<String?> = .constant(nil)
+    /// What was asked for. A binding, read when Chat opens: the cover's
+    /// content is built with the value from before the tap set it.
+    var opening: Binding<ChatOpening> = .constant(ChatOpening())
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -128,13 +132,16 @@ struct ChatScreen: View {
             }
         }
         .task {
-            if let id = conversation.wrappedValue { chat.open(id) }
-            if let path = askAbout.wrappedValue, let note = store.vault.summary(of: path) {
+            let opening = opening.wrappedValue
+            // A day with nothing written yet has no note to bring.
+            if let note = opening.note.flatMap(store.vault.summary(of:)) { chat.showOpen([note], vault: store.vault) }
+            if let id = opening.conversation { chat.open(id) }
+            if let path = opening.askAbout, let note = store.vault.summary(of: path) {
                 chat.newChat()
                 chat.attached = [note]
                 composing = true
             }
-            if let request = draftRequest.wrappedValue {
+            if let request = opening.draft {
                 // No keyboard: the request is there to read and send, and focus
                 // taken while the cover zooms in leaves the composer under it.
                 chat.newChat()
@@ -142,7 +149,7 @@ struct ChatScreen: View {
             }
         }
         .sheet(isPresented: $pickingNote) {
-            ChatFocusSheet(initial: chat.attached) { chat.attached = $0 }
+            ChatFocusSheet(initial: chat.context) { chat.focus(on: $0) }
         }
         .onChange(of: dictation.text) { _, words in
             if dictation.listening { draft = words }
@@ -423,12 +430,12 @@ struct ChatScreen: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            if (chat.isEmpty || !chat.attached.isEmpty) && !steering {
+            if (chat.isEmpty || !chat.context.isEmpty) && !steering {
                 // What the question runs over: all notes, or the picked ones.
-                let scope = ChatScope(titles: chat.attached.map(\.displayTitle), vault: store.vault.root.lastPathComponent)
+                let scope = ChatScope(titles: chat.context.map(\.displayTitle), vault: store.vault.root.lastPathComponent)
                 Button { composing = false; pickingNote = true } label: {
                     HStack(spacing: Tokens.space2) {
-                        KoreIcon(name: chat.attached.isEmpty ? "Notebook" : "Note", size: 16)
+                        KoreIcon(name: chat.context.isEmpty ? "Notebook" : "Note", size: 16)
                         Text(scope.title).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
                         Text(scope.detail).font(.kore(.secondary)).layoutPriority(-1)
                         KoreIcon(name: "ChevronDown", size: 14)
@@ -545,7 +552,7 @@ struct ChatScreen: View {
         .wrappedInGlassContainer(spacing: Tokens.space3)
         .padding(.horizontal, KoreLayout.margin)
         .padding(.bottom, Tokens.space2)
-        .animation(.koreSnappy, value: chat.attached)
+        .animation(.koreSnappy, value: chat.context)
         .animation(.koreSnappy, value: chat.attachedImages)
         .animation(.koreSnappy, value: chat.attachedFiles)
     }

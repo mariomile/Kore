@@ -39,23 +39,12 @@ struct ChatPage: View {
                 Spacer(minLength: 0)
             }
         }
-        // The notes beside the chat in its split ride every message
-        // (Mario 2026-12-20); the pills over the field show them.
-        .onChange(of: SplitKey(paths: session.splitNotePaths, version: store.notesVersion), initial: true) { _, key in
-            chat.showSplit(key.paths.compactMap { store.note(at: $0) }, vault: store.vault)
-        }
-        .onDisappear { chat.showSplit([], vault: store.vault) }
     }
 
     private func column(@ViewBuilder _ content: () -> some View) -> some View {
         content()
             .panelWidth(upTo: MacTokens.readingWidth + 32)
             .padding(.horizontal, MacTokens.space6)
-    }
-
-    private struct SplitKey: Equatable {
-        let paths: [String]
-        let version: Int
     }
 
     // MARK: Header (☰ title … sliders)
@@ -287,7 +276,7 @@ struct ChatComposer: View {
     }
 
     private var sendButton: some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.context.isEmpty && !hasAttachments
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attached.isEmpty && !hasAttachments
         let idle = empty && !chat.streaming
         return Button {
             if chat.streaming { chat.stop() } else { send() }
@@ -306,7 +295,7 @@ struct ChatComposer: View {
     private func send() {
         guard !chat.streaming else { return }
         let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty || !chat.context.isEmpty || hasAttachments else { return }
+        guard !words.isEmpty || !chat.attached.isEmpty || hasAttachments else { return }
         draft = ""
         OwnMcp.watchedChat { chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } }
     }

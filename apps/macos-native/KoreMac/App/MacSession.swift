@@ -318,6 +318,7 @@ final class MacSession {
         tabs = kept?.tabs ?? [MacTab(route: .today)]
         // Another vault's tabs never come back here.
         closedTabs = []
+        chatNote = nil
         justClosed = nil
         active = kept?.active ?? 0
         tabsKey = Self.tabsKey(vaultID)
@@ -472,7 +473,15 @@ final class MacSession {
 
     func go(_ next: MacRoute) {
         guard next != route else { return }
+        if next == .chat { openChat(on: route) }
+        visit(next)
+    }
+
+    private func visit(_ next: MacRoute) {
+        guard next != route else { return }
         ActionSignpost.begin(next.signpost)
+        // The day the caret was in belongs to the daily page being left.
+        if next.isDaily { streamPath = nil }
         tabs[active].visit(next)
         if case .note(let path) = next { store?.recordOpen(path) }
     }
@@ -504,12 +513,31 @@ final class MacSession {
     }
 
     /// The notes on screen beside the chat in the active split tab, in the
-    /// order the tab tiles them: the chat reads them as context (Mario
-    /// 2026-12-20). Empty when the chat is not in a split.
+    /// order the tab tiles them. Empty when the chat is not in a split.
     var splitNotePaths: [String] {
         guard tabs.indices.contains(active) else { return [] }
         var seen = Set<String>()
         return tabs[active].besideChat.compactMap(notePath(of:)).filter { seen.insert($0).inserted }
+    }
+
+    /// The note Chat was opened on, nil from a page that is no note. It stays
+    /// the chat's until Chat is opened again; a chat put in another pane, over
+    /// or beside a page, was not opened on what that pane showed.
+    private(set) var chatNote: String?
+
+    /// Chat opens on `page`: its note rides along, also one taken off before.
+    private func openChat(on page: MacRoute?) {
+        chatNote = page.flatMap(writtenPath(on:))
+        if let chatNote { chat.leftOut.remove(chatNote) }
+    }
+
+    /// The notes open around the chat on screen, which reads them as context:
+    /// the one it was opened on, then those in its split.
+    var chatNotePaths: [String] {
+        guard tabs.indices.contains(active), tabs[active].pane(showing: .chat) != nil else { return [] }
+        let split = splitNotePaths
+        guard let chatNote, !split.contains(chatNote) else { return split }
+        return [chatNote] + split
     }
 
     /// The note a page is: the note itself, or the day's note (written or not).
@@ -571,7 +599,8 @@ final class MacSession {
     /// `next` in one pane of the tab in front, which takes the focus.
     func go(_ next: MacRoute, in pane: MacPane.ID) {
         focusPane(pane)
-        go(next)
+        if next == .chat, next != route { openChat(on: nil) }
+        visit(next)
     }
 
     /// ⌥⌘\ and ⌥⌘⇧\, and the pane menu: a new pane beside the focused one,
@@ -584,6 +613,7 @@ final class MacSession {
             return
         }
         ActionSignpost.begin("paneSplit")
+        if route == .chat { openChat(on: nil) }
         tabs[active].split(target, side: side, route: route)
         if case .note(let path) = route { store?.recordOpen(path) }
     }
@@ -663,6 +693,7 @@ final class MacSession {
     /// ⌥⌘T: a new tab on Today, after the one in front.
     func newTab(_ route: MacRoute = .today) {
         ActionSignpost.begin("tabNew")
+        if route == .chat, self.route != .chat { openChat(on: self.route) }
         tabs.insert(MacTab(route: route), at: active + 1)
         active += 1
     }
@@ -716,6 +747,7 @@ final class MacSession {
         closedTabs = closedTabs.compactMap(closed)
         justClosed = justClosed.flatMap(closed)
         historyPath = historyPath.flatMap { next(.note($0))?.path }
+        chatNote = chatNote.flatMap { next(.note($0))?.path }
         if next(.note(livePath)) == nil {
             livePath = ""
             liveText = ""

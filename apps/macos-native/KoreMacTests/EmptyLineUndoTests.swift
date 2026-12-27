@@ -122,14 +122,18 @@ import XCTest
 
     /// Takes `ways` one after the other, each a step, then goes back and forth.
     private func check(_ ways: [Way], on note: String, caret: Int) {
+        check(ways.map { way in { self.take(way) } }, "\(ways.map(\.rawValue))", on: note, caret: caret)
+    }
+
+    private func check(_ steps: [() -> Void], _ name: String, on note: String, caret: Int) {
         open(note, caret: caret)
         let manager = session.history.manager, original = view.string
-        let story = "\(ways.map(\.rawValue)) at \(caret) of \(note.debugDescription)"
+        let story = "\(name) at \(caret) of \(note.debugDescription)"
         // An exception ends the run with no message of ours: this line says where.
         print("[empty line undo] \(story)")
-        for way in ways {
+        for step in steps {
             manager.beginUndoGrouping()
-            take(way)
+            step()
             manager.endUndoGrouping()
         }
         let written = view.string
@@ -164,6 +168,18 @@ import XCTest
                 XCTAssertTrue(session.run(.bullets))
                 XCTAssertEqual(view.string, wanted)
                 XCTAssertEqual(view.selectedRange(), NSRange(location: caret, length: 0))
+            }
+        }
+    }
+
+    /// A typing rule writes over the letters just typed (`1. ` makes a number
+    /// of a bullet, `-> ` an arrow): Undo goes on back past them.
+    func testWhatATypingRuleWritesOverIsUndoneToo() {
+        for typed in ["1. a", "[] a", "-> a", "+ a", "a -> b"] {
+            for keys in [[], [#selector(NSResponder.insertNewline(_:))], [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:))]] {
+                let steps: [() -> Void] = keys.map { key in { self.view.doCommand(by: key) } }
+                    + typed.map { letter in { self.view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) } }
+                check(steps, "\(typed) after \(keys)", on: "- Tide\n\nEnd", caret: 6)
             }
         }
     }

@@ -1,6 +1,7 @@
 # Tauri strings the Native Mac has no counterpart for yet (parity-scan.py).
 # Delete a line when its piece lands on the Mac. Never add one to get green.
 Add event | context-sidebar/add-meeting-dialog.tsx = the meeting's own name titles the dialog, "Add to daily note" its button
+Blank board | canvas/canvas-index.tsx = the caption of Tauri's New canvas card; the Mac makes one from the page's + button, whose dialog says New canvas
 Filter by author | activity/activity-screen.tsx
 Loading activity | activity/activity-screen.tsx
 These changes are already undone. | activity/undo-sitting-dialog.tsx
@@ -10,9 +11,7 @@ It needs a Claude Code or Codex provider configured in Settings → AI in Kore. 
 The app quit while it ran. It will retry shortly. | agent-routines-runner.tsx
 The note index is still building. It will run on the next occurrence. | agent-routines-runner.tsx
 Assign to this vault | agents/agent-routines-section.tsx
-Chat’s current model | agents/new-agent-dialog.tsx
 Name — e.g. Riley, Research, Coach… | agents/new-agent-dialog.tsx
-Personality model | agents/new-agent-dialog.tsx
 Personality name | agents/new-agent-dialog.tsx
 Automation gate script | agents/new-routine-dialog.tsx
 Automation name | agents/new-routine-dialog.tsx
@@ -62,8 +61,6 @@ Loading canvases | canvas/canvas-index.tsx
 Make one on your Mac, or ask an agent to draw one. | canvas/canvas-index.tsx
 Loading canvas | canvas/canvas-screen.tsx
 This canvas is empty | canvas/canvas-screen.tsx
-Canvas name | canvas/new-canvas-dialog.tsx
-Folder to save in | canvas/new-canvas-dialog.tsx
 Agent steps | chat/chat-agent-steps.tsx
 History — review the change, restore any version | chat/chat-changes-card.tsx
 Add context | chat/chat-context-menu.tsx
@@ -117,30 +114,13 @@ Couldn’t load insights. | insights/insights-screen.tsx
 Loading insights | insights/insights-screen.tsx
 Couldn’t read the memory files. | memory/memory-screen.tsx
 Loading memory | memory/memory-screen.tsx
-No issues. | memory/memory-screen.tsx
 Opening note | note-pane.tsx
-Close all | note-tabs-context-menu.tsx
 Close others | note-tabs-context-menu.tsx
-Close to the right | note-tabs-context-menu.tsx
 List open tabs | note-tabs-list-menu.tsx
 Workspace tabs | note-tabs-strip.tsx
-Choose note | notes/collection-definition-dialog.tsx
-Creation defaults | notes/collection-definition-dialog.tsx
-Default type | notes/collection-definition-dialog.tsx
-Include individual notes even when they do not match the sources. | notes/collection-definition-dialog.tsx
-Manual notes | notes/collection-definition-dialog.tsx
-Match a note of any selected type. | notes/collection-definition-dialog.tsx
-No default type | notes/collection-definition-dialog.tsx
-No relation | notes/collection-definition-dialog.tsx
-Optionally require a relation to one note. | notes/collection-definition-dialog.tsx
-Relation property | notes/collection-definition-dialog.tsx
-Relation target | notes/collection-definition-dialog.tsx
-Source types | notes/collection-definition-dialog.tsx
-Use these values when creating a note here. | notes/collection-definition-dialog.tsx
 Loading view… | notes/embedded-base.tsx
 Board view needs a compatible editable property for grouping. | notes/embedded-collection.tsx
 Calendar view needs a compatible date property. | notes/embedded-collection.tsx
-Configure view | notes/embedded-collection.tsx
 Link appearance | notes/embedded-link-card.tsx
 Add icon | notes/note-appearance.tsx
 Change icon | notes/note-appearance.tsx
@@ -151,20 +131,11 @@ Show note outline | notes/note-outline-rail.tsx
 Search or create tag | notes/note-type-picker.tsx
 Search or create tag… | notes/note-type-picker.tsx
 This field isn’t part of a type, so its type is read from the value. | notes/property-field-label.tsx
-Add notes | notes/reusable-collection-actions.tsx
-No notes to add. | notes/reusable-collection-actions.tsx
-Remove from collection | notes/reusable-collection-actions.tsx
 Search notes to add | notes/reusable-collection-actions.tsx
 Select rows to edit note properties. | notes/reusable-collection-actions.tsx
-Use a non-reserved property key. | notes/reusable-collection-actions.tsx
 Writes a note-owned property to the selected original notes. | notes/reusable-collection-actions.tsx
-Choose where to save the vault | open-from-github-card.tsx
-Fine-grained, with Contents read and write. | open-from-github-fields.tsx
-Get a token | open-from-github-fields.tsx
-Use another | open-from-github-fields.tsx
 Reload pane | pane-error-card.tsx
 The rest of Kore keeps working. The file on disk is untouched. | pane-error-card.tsx
-Open anyway | public-repo-notice.tsx
 Save as a task, reading dates, times and priority (⌘T) | quick-capture-root.tsx
 Add AI provider | settings/add-ai-provider-dialog.tsx
 Endpoint base URL | settings/add-ai-provider-dialog.tsx
@@ -176,8 +147,6 @@ Anything that takes an MCP server | settings/agent-list.tsx
 Claude, ChatGPT and Grok connect to it from the Agents page. | settings/agents-kore-cloud-field.tsx
 Notes uploaded | settings/agents-kore-cloud-field.tsx
 Set up Kore Cloud from Kore on your Mac. | settings/agents-kore-link.tsx
-Allow this script | settings/agents-memory-kit-field.tsx
-Allowed to run | settings/agents-memory-kit-field.tsx
 Inserted below the selection | settings/ai-prompt-dialog.tsx
 Translate to French | settings/ai-prompt-dialog.tsx
 Make default | settings/ai-provider-row.tsx = one Default model menu picks it (ModelSettings.swift)
@@ -255,19 +224,16 @@ Save & migrate values | tags/tag-config-save-bar.tsx
 Save without migrating | tags/tag-config-save-bar.tsx
 Or start from a template | tags/tag-config-sheet.tsx
 Delete field | tags/tag-field-page.tsx
-Field type | tags/tag-field-page.tsx
 More types (formula, rollup, created…) | tags/tag-field-page.tsx
 Tap a name to rename it, the dot for its color. Drag to reorder. | tags/tag-field-page.tsx
 Folder for new notes | tags/tag-folder-field.tsx
 Type icon | tags/tag-icon-picker.tsx
-Edit frontmatter key | tags/tag-property-settings.tsx
 Formula expression | tags/tag-property-settings.tsx
 Reverse relation key | tags/tag-property-settings.tsx
 Reverse type | tags/tag-property-settings.tsx
 Rollup aggregation | tags/tag-property-settings.tsx
 Rollup property key | tags/tag-property-settings.tsx
 Rollup relation key | tags/tag-property-settings.tsx
-The frontmatter key notes store this property under | tags/tag-property-settings.tsx
 New tag name | tags/tag-rename-dialog.tsx
 Chat proposes properties from its notes | tags/tag-suggest-row.tsx
 New-row template | tags/tag-template-field.tsx

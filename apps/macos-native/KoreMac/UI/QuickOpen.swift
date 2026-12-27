@@ -683,7 +683,7 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         if let settingsPage { return session.openSettings(settingsPage) }
         switch self {
         case .newNote: session.newNote()
-        case .newCanvas: if let path = CanvasesPage.create(in: store) { session.go(.canvas(path)) }
+        case .newCanvas: session.namesCanvas = true
         case .newType: session.editingType = .new
         case .randomNote: FileActions.openRandom(store: store, session: session)
         case .newTab: session.newTab()

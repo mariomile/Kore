@@ -1184,7 +1184,7 @@ struct NoteListScreen: View {
             let below = answer != nil || (!folder.isEmpty && includeSubfolders.wrappedValue)
             notes = notes.filter { below ? folder.isEmpty || $0.folder == folder || $0.folder.hasPrefix(folder + "/") : $0.folder == folder }
         }
-        if let ofType { notes = notes.filter { ofType.isEmpty ? store.types(of: $0.path).isEmpty : store.isMember($0.path, of: ofType) } }
+        if let ofType { notes = ofType.isEmpty ? notes.filter { store.types(of: $0.path).isEmpty } : store.notes(notes, ofType: ofType) }
         if let tagged { notes = notes.filter { tagged.contains($0.path) } }
         if let withProperty { notes = notes.filter { withProperty.contains($0.path) } }
         if let linked { notes = notes.filter { linked.contains($0.path) } }

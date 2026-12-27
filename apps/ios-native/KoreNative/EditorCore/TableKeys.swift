@@ -42,7 +42,8 @@ enum TableKeys {
             return Edit(range: NSRange(location: beside.end, length: line.end - beside.end), text: "", caret: end)
         }
         // One empty line stays, to keep the table apart from what follows.
-        return above.range == beside.range ? stay(end) : Edit(range: line.range, text: "", caret: end)
+        let isOnly = above.range == beside.range && !BlockGaps.isBlank(text, BlockModel.line(at: NSMaxRange(line.range), in: text))
+        return isOnly ? stay(end) : Edit(range: line.range, text: "", caret: end)
     }
 
     /// At the end of `line`'s words: a table right under it stays there, and the caret

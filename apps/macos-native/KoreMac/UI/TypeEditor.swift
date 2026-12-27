@@ -564,7 +564,7 @@ struct TypeIconGlyph: View {
     var size: CGFloat = 20
 
     var body: some View {
-        if let symbol = icon.flatMap(NoteType.symbol) {
+        if let symbol = icon.flatMap(NoteType.asset(ofIcon:)) {
             KoreIcon(name: symbol, size: size).foregroundStyle(MacTokens.textSecondary)
         } else if let icon {
             Text(icon).font(.system(size: size + 2))

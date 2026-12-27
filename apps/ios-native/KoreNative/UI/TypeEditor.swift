@@ -254,7 +254,7 @@ struct TypeEditorSheet: View {
     /// The icon now: a symbol, a logo, an emoji, or the `#` while there is none.
     @ViewBuilder private var iconGlyph: some View {
         let icon = draft.icon ?? NoteType.logo(forKey: key)
-        if let symbol = icon.flatMap(NoteType.symbol) {
+        if let symbol = icon.flatMap(NoteType.asset(ofIcon:)) {
             KoreIcon(name: symbol, size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
         } else if let icon {
             Text(icon).font(.kore(.headline))
@@ -1052,7 +1052,7 @@ struct TypeChoiceLabel: View {
 
     var body: some View {
         HStack(spacing: Tokens.space2) {
-            if let symbol = choice.icon.flatMap(NoteType.symbol) {
+            if let symbol = choice.icon.flatMap(NoteType.asset(ofIcon:)) {
                 KoreIcon(name: symbol, size: 18)
             } else if let icon = choice.icon, !icon.isEmpty {
                 Text(icon).font(.kore(.row))

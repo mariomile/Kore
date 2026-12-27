@@ -80,11 +80,11 @@ struct NoteType: Identifiable, Hashable, Sendable {
 
     /// The Kore glyph asset for a symbol icon (`icon:users-group` → `Sym-users-group`).
     var symbol: String? {
-        shownIcon.flatMap(Self.symbol)
+        shownIcon.flatMap(Self.asset(ofIcon:))
     }
 
     /// The asset a stored icon names, nil for an emoji.
-    static func symbol(_ icon: String) -> String? {
+    static func asset(ofIcon icon: String) -> String? {
         icon.hasPrefix("icon:") ? "Sym-" + icon.dropFirst(5) : nil
     }
 

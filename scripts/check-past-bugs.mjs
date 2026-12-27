@@ -42,7 +42,7 @@ export function skipsWithout(text, name) {
 }
 
 function swiftSkipsWithout(text, name) {
-  const bodies = [...text.matchAll(/^( *)(?:.*\s)?func (\w+)\([^]*?^\1\}/gm)]
+  const bodies = [...text.matchAll(/^( *)(?:.*\s)?func (\w+)\((?:.|\n)+?^\1\}/gm)]
   return bodies
     .filter(([, , title]) => title === name || title.startsWith('setUp'))
     .flatMap(([body]) => body.split('\n').filter((line) => line.includes('XCTSkip')))

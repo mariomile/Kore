@@ -126,5 +126,6 @@
   "plugins/tauri-plugin-recording/README.md": 1,
   "README.md": 4,
   "scripts/check-legacy-names.mjs": 11,
+  "scripts/past-bugs/kore-t.tsv": 1,
   "scripts/tauri-retirement/map.json": 2
 }

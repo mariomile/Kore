@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render } from 'vitest-browser-react'
-import { userEvent, type Locator } from 'vitest/browser'
+import { page, userEvent, type Locator } from 'vitest/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenTask } from '@kore/core'
 import { useEffect, useState, type MutableRefObject, type ReactNode } from 'react'
@@ -410,6 +410,27 @@ describe('TasksScreen', () => {
     await view.findByText('open task')
     expect(view.queryByRole('alert')).toBeNull()
     await view.unmount()
+  })
+
+  it('stands groups and rows on the page title’s edge, however narrow the window', async () => {
+    const { innerWidth, innerHeight } = window
+    await page.viewport(760, 620)
+    try {
+      getOpenTasks.mockResolvedValue([
+        task({ notePath: 'notes/d.md', dueDate: '2026-06-10', text: 'overdue task' }),
+      ])
+      const view = await renderScreen()
+      await view.findByText('overdue task')
+      const left = (element: Element) => element.getBoundingClientRect().left
+      const title = left(view.getByRole('heading', { name: 'Tasks' }).element())
+      const box = view.getByRole('button', { name: 'Complete: overdue task' }).element()
+      expect(left(box)).toBeCloseTo(title, 0)
+      const words = left(view.getByText('overdue task').element())
+      expect(left(view.getByText('Overdue').element())).toBeCloseTo(words, 0)
+      await view.unmount()
+    } finally {
+      await page.viewport(innerWidth, innerHeight)
+    }
   })
 
   it('groups tasks by date bucket then note, in display order', async () => {

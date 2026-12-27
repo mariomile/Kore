@@ -1,0 +1,4 @@
+disallowed-methods = [
+  { path = "trash::delete", reason = "it drives Finder, which fails on cloud and network folders: use os_trash_delete" },
+  { path = "trash::delete_all", reason = "it drives Finder, which fails on cloud and network folders: use os_trash_delete" },
+]

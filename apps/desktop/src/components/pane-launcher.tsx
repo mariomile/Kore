@@ -1,6 +1,7 @@
 import { useDeferredValue, useState, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { displayNoteTitle, suggestWikiTargets, type WikiSuggestion } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 import {
   Calendar,
   Chat,
@@ -88,7 +89,7 @@ export function PaneLauncher(): ReactElement {
               event.preventDefault()
               const step = event.key === 'ArrowDown' ? 1 : -1
               setHighlight((current) => Math.max(0, Math.min(rows.length - 1, current + step)))
-            } else if (event.key === 'Enter') {
+            } else if (event.key === 'Enter' && !getIsComposing()) {
               const row = rows[highlight] ?? rows[0]
               if (row !== undefined) {
                 event.preventDefault()

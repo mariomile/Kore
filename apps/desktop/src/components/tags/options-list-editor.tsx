@@ -8,6 +8,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { OptionColor } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 import { Check, GripVertical, Plus, Trash, Undo } from '@/components/icons'
 import {
   Select,
@@ -104,7 +105,7 @@ export function OptionsListEditor({
   }
 
   const onAddKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !getIsComposing()) {
       event.preventDefault()
       add()
     }

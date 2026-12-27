@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { listPrivateNotePaths, searchNotes, type SearchHit } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 
 /**
  * The composer's @-mention autocomplete: typing `@query` after a word
@@ -135,7 +136,7 @@ export function useNoteMentionAutocomplete(
         setActiveIndex((index) => (index + step + suggestions.length) % suggestions.length)
         return true
       }
-      if (event.key === 'Enter' || event.key === 'Tab') {
+      if ((event.key === 'Enter' && !getIsComposing()) || event.key === 'Tab') {
         event.preventDefault()
         const active = suggestions[activeIndex]
         if (active !== undefined) {

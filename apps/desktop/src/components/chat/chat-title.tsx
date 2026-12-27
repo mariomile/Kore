@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react'
+import { getIsComposing } from '@meowdown/core'
 import { cn } from '@/lib/utils'
 import { useChatSession } from '@/providers/chat-provider'
 import { useActiveConversationTitle } from './use-chat-conversations'
@@ -56,7 +57,7 @@ function ChatTitleField({
       onChange={(event) => setValue(event.currentTarget.value)}
       onBlur={commit}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' && !getIsComposing()) {
           event.preventDefault()
           event.currentTarget.blur()
         } else if (event.key === 'Escape') {

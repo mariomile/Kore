@@ -1,4 +1,5 @@
 import { useState, type ComponentProps, type ReactElement } from 'react'
+import { getIsComposing } from '@meowdown/core'
 import { Input } from '@/components/ui/input'
 
 interface CommitInputProps extends Omit<
@@ -50,7 +51,7 @@ export function CommitInput({
       }}
       onBlur={commit}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' && !getIsComposing()) {
           commit()
         }
       }}

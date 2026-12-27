@@ -173,6 +173,10 @@ describe('installNativeMenu', () => {
     expect(firstCall(invoke)).toBeGreaterThan(firstCall(setAsAppMenu))
     expect(firstCall(invoke)).toBeGreaterThan(firstCall(setAsWindowsMenuForNSApp))
     expect(firstCall(invoke)).toBeGreaterThan(firstCall(setAsHelpMenuForNSApp))
+    // A role given before the menu is installed is lost: macOS never adds its
+    // window list and tiling shortcuts.
+    expect(firstCall(setAsWindowsMenuForNSApp)).toBeGreaterThan(firstCall(setAsAppMenu))
+    expect(firstCall(setAsHelpMenuForNSApp)).toBeGreaterThan(firstCall(setAsAppMenu))
     expect(isNativeMenuInstalled()).toBe(true)
   })
 

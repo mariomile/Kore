@@ -9,6 +9,7 @@ import {
   type TagProperty,
   type TagType,
 } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 import { Close, Filter, Plus } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import {
@@ -411,7 +412,7 @@ export function CollectionFilterMenu({
                     className="h-7 flex-1 text-sm"
                     onChange={(event) => setBuilderText(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
+                      if (event.key === 'Enter' && !getIsComposing()) {
                         event.preventDefault()
                         addCondition()
                       }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { captureInboxSpool, createNoteWithTitle, errorMessage } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 import { ArrowRight, CheckCircle, Microphone, NoteEdit, NotePlus } from '@/components/icons'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import {
@@ -144,7 +145,7 @@ export function MobileCaptureDrawer({
             maxLength={TEXT_CAPTURE_MAX_LENGTH}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (event.key === 'Enter' && !getIsComposing() && !event.shiftKey) {
                 event.preventDefault()
                 void send()
               }

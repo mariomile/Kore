@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent, type ReactElement } from 'react'
+import { getIsComposing } from '@meowdown/core'
 import { Plus } from '@/components/icons'
 import { cn } from '@/lib/utils'
 
@@ -41,7 +42,7 @@ export function BaseNewRow({ onCreate, label, className }: BaseNewRowProps): Rea
     }
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !getIsComposing()) {
       event.preventDefault()
       void commit()
     } else if (event.key === 'Escape') {

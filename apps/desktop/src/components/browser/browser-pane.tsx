@@ -17,6 +17,7 @@ import {
   type BrowserEmbedRect,
   type BrowserSearchEngine,
 } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 import { ArrowLeft, ArrowRight, Bookmark, ExternalLink, Refresh } from '@/components/icons'
 import { toast } from '@/components/ui/toast'
 import { buildBrowserClipEnvelope, BROWSER_CLIP_MAX_CHARS } from '@/lib/browser-clip'
@@ -288,7 +289,7 @@ export function BrowserPane({ className }: BrowserPaneProps): ReactElement {
             setAddress(event.target.value)
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
+            if (event.key === 'Enter' && !getIsComposing()) {
               event.preventDefault()
               navigate()
               inputRef.current?.blur()

@@ -20,6 +20,7 @@ import {
   type TagPropertyType,
   type TagType,
 } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 import { ArrowDown, ArrowUp, History, Note, Plus } from '@/components/icons'
 import { PropertyValueEditor } from '@/components/tags/property-editors'
 import { PROPERTY_TYPE_ICONS } from '@/components/tags/property-type-icons'
@@ -208,7 +209,7 @@ export function CollectionTable({
     }
   }
   const onDraftKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !getIsComposing()) {
       event.preventDefault()
       void commitDraft()
     } else if (event.key === 'Escape') {

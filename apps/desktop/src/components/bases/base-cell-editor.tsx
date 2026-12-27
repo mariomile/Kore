@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { baseCellEditText, parseBaseCellInput, type BaseCellEdit } from '@kore/core'
+import { getIsComposing } from '@meowdown/core'
 
 interface BaseCellEditorProps {
   edit: BaseCellEdit
@@ -89,7 +90,7 @@ export function BaseCellEditor({
       }}
       onBlur={save}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' && !getIsComposing()) {
           event.preventDefault()
           save()
         } else if (event.key === 'Escape') {

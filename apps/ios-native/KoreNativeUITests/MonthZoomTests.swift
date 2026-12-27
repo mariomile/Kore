@@ -59,16 +59,13 @@ final class MonthZoomTests: XCTestCase {
         shot("month-zoom-opened")
     }
 
-    func testPinchOpenOnATileReadsItAndCloseGoesBack() throws {
+    func testPinchOpenOnATileReadsItAndCloseGoesBack() {
         pinchIn()
         XCTAssertTrue(tile(-2).label.contains("1 due"), "an open task due that day counts: \(tile(-2).label)")
         app.buttons["month-zoom-close"].firstMatch.tap()
         XCTAssertTrue(zoom.waitForNonExistence(timeout: 3), "Close goes back")
         pinchIn()
-        // Not a day in the first or last column: there a finger would start at the screen's edge.
-        let width = app.windows.firstMatch.frame.width
-        let day = try XCTUnwrap([0, -1, 1].map(tile).first { $0.exists && $0.frame.minX > width / 10 && $0.frame.maxX < width * 0.9 }, "a tile away from the edges")
-        day.pinch(withScale: 2.5, velocity: 2)
+        tile(0).pinch(withScale: 2.5, velocity: 2)
         XCTAssertTrue(zoom.waitForNonExistence(timeout: 3), "a pinch open on a tile reads that day")
     }
 }

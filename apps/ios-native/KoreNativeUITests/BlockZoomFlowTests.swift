@@ -10,8 +10,8 @@ final class BlockZoomFlowTests: XCTestCase {
     private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
     private var scheme: String { env["KORE_SCHEME"] ?? "light" }
     /// Where the dots of a bullet and of one nested in it are drawn, text at
-    /// size 17: right under the first letter of what holds them.
-    private let dots: [CGFloat] = [21.5, 47.5]
+    /// size 17: the middle of the marker's column.
+    private let dots: [CGFloat] = [29, 55]
     /// Under the day's title: a letter of "Saturday" passes for a dot.
     private let textTop: CGFloat = 240
 
@@ -59,7 +59,7 @@ final class BlockZoomFlowTests: XCTestCase {
             let y = try XCTUnwrap(before.dot(x: dot, from: 260, to: 560), "a bullet at depth \(depth) is on screen")
             pt(dot, y).tap()
             p(1)
-            try expectZoomed("tap-\(depth)", crumb: depth == 0 ? nil : "Back to Topic", tapped: y)
+            try expectZoomed("tap-\(depth)", crumb: depth == 0 ? nil : "Back to Topic")
             try swipeOut("tap-\(depth)", depth: depth, backTo: y)
         }
     }
@@ -72,7 +72,7 @@ final class BlockZoomFlowTests: XCTestCase {
         let y = try XCTUnwrap(page("writing-before").dot(x: dots[1], from: 180, to: 420), "a nested bullet above the keyboard")
         pt(dots[1], y).tap()
         p(1.2)
-        try expectZoomed("writing", crumb: "Back to Topic", tapped: y)
+        try expectZoomed("writing", crumb: "Back to Topic")
         try swipeOut("writing", depth: 1, backTo: y)
     }
 
@@ -109,7 +109,7 @@ final class BlockZoomFlowTests: XCTestCase {
     }
 
     func testAFoldedBulletOpensWithItsLines() throws {
-        try launch("+ A folded point\n  - The line under it\n- Later point\n")
+        try launch("+ A folded point\n  - The line under it\n- Another point\n")
         let before = page("folded-before")
         let y = try XCTUnwrap(before.dot(x: dots[0], from: textTop, to: 600), "the folded point's dot")
         XCTAssertNil(before.dot(x: dots[1], from: y, to: y + 80), "its line is folded away")
@@ -127,15 +127,13 @@ final class BlockZoomFlowTests: XCTestCase {
 
     /// The crumb is up, the block's words are under it, the rest of the day is
     /// away and so is the keyboard.
-    private func expectZoomed(_ name: String, crumb label: String?, tapped y: CGFloat? = nil) throws {
-        let opened = crumb.waitForExistence(timeout: 3)
-        // Taken first: what a tap that opened nothing did instead.
-        let shot = page(name)
-        XCTAssertTrue(opened, "\(name): the path shows, the block is its own page\(y.map { ", tapped at y \($0)" } ?? "")")
+    private func expectZoomed(_ name: String, crumb label: String?) throws {
+        XCTAssertTrue(crumb.waitForExistence(timeout: 3), "\(name): the path shows, the block is its own page")
         if let label {
             let above = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
             XCTAssertTrue(above.exists, "\(name): the topic is on the path")
         }
+        let shot = page(name)
         XCTAssertNotNil(shot.ink(x: 42...200, from: crumb.frame.maxY + 4, to: 420), "\(name): its words show, not a blank page")
         XCTAssertNil(shot.dot(x: dots[0], from: 480, to: 640), "\(name): the other topics are away")
         XCTAssertFalse(app.keyboards.firstMatch.exists && app.keyboards.firstMatch.frame.minY < app.frame.maxY, "\(name): the keyboard is down")
@@ -212,17 +210,17 @@ private struct ScreenInk {
     }
 
     /// The middle of the first bullet's dot down the column at `x`: 3 to 8 pt
-    /// of ink with clear page 4 to 8 pt to either side, all the way down. A
-    /// stroke of a "w" has that beside its middle alone.
+    /// of ink with none 6 pt to either side.
     func dot(x: CGFloat, from: CGFloat, to: CGFloat) -> CGFloat? {
-        let column = Int(x * scale), aside = Int(4 * scale)...Int(8 * scale)
+        let column = Int(x * scale), aside = Int(6 * scale)
         var run = 0
         for row in rows(from, to) {
             if isInk(column, row) { run += 1; continue }
             defer { run = 0 }
-            guard (3...8).contains(CGFloat(run) / scale) else { continue }
-            let isAlone = !(row - run..<row).contains { beside in aside.contains { isInk(column - $0, beside) || isInk(column + $0, beside) } }
-            if isAlone { return CGFloat(row - run / 2) / scale }
+            let middle = row - run / 2
+            if (3...8).contains(CGFloat(run) / scale), !isInk(column - aside, middle), !isInk(column + aside, middle) {
+                return CGFloat(middle) / scale
+            }
         }
         return nil
     }

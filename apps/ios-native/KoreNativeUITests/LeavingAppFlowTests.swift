@@ -109,12 +109,11 @@ final class LeavingAppFlowTests: XCTestCase {
     private func assertTypingShowsTheCaret() {
         let hidden = caret()
         XCTAssertFalse((60...low + 100).contains(hidden), "the caret is off the page (\(hidden))")
-        let logged = lines().count
         app.typeText("x")
         p(1)
         shot("typed after")
         let shown = caret()
-        XCTAssertTrue((60...low + 100).contains(shown), "a key brings the caret back on the page (\(shown))\n" + lines().dropFirst(logged).joined(separator: "\n"))
+        XCTAssertTrue((60...low + 100).contains(shown), "a key brings the caret back on the page (\(shown))")
     }
 
     private func lines() -> [String] {

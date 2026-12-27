@@ -72,6 +72,18 @@ final class AnimationUITests: KoreFlowTestCase {
         XCTAssertFalse(field.exists, "Quick Open is gone")
     }
 
+    /// Trial, to be reverted: the same motions in a window that cannot be moved.
+    func testFixedWindow() {
+        let app = start(["-KoreFixedWindow", "YES"])
+        assertSmooth("Fixed: Quick Open rises", back: { app.typeKey(.escape, modifierFlags: []) }) { menu(app, "Quick Open…") }
+        assertSmooth("Fixed: Quick Open leaves") { app.typeKey(.escape, modifierFlags: []) }
+        assertSmooth("Fixed: Sidebar closes", back: { self.menu(app, "Toggle Sidebar") }) { menu(app, "Toggle Sidebar") }
+        assertSmooth("Fixed: Sidebar opens") { menu(app, "Toggle Sidebar") }
+        quickOpen(app, "Project Atlas")
+        sleep(2)
+        assertSmooth("Fixed: Tab opens", back: { self.menu(app, "Close Tab") }) { menu(app, "New Tab") }
+    }
+
     func testDialogsAndSettings() {
         let app = start()
         assertSmooth("Dialog opens", back: { app.typeKey(.escape, modifierFlags: []) }) { menu(app, "Keyboard Shortcuts") }

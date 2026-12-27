@@ -160,6 +160,14 @@ extension MotionProbe {
     /// Every window's events pass here before they are sent. What a menu does
     /// has no event of its own, so its rows are heard where they act.
     private static func listen() {
+        // Trial, to be reverted: does AppKit still work out where a window can
+        // be dragged from, on each frame, once it cannot be?
+        if UserDefaults.standard.bool(forKey: "KoreFixedWindow") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                for window in NSApp.windows { window.isMovable = false }
+                print("[motion] fixed windows: \(NSApp.windows.map(\.isMovable))")
+            }
+        }
         let watched: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved, .scrollWheel, .keyDown]
         _ = NSEvent.addLocalMonitorForEvents(matching: watched) { event in
             MainActor.assumeIsolated { saw(event) }

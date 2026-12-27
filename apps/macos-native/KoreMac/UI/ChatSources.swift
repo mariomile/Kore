@@ -63,8 +63,8 @@ struct ChatContextNoteRow: View {
 }
 
 /// The header's "Notes in this chat" popover (chat-context-overview.tsx):
-/// every note the conversation carried, once each, where each reply's pill
-/// only covers that reply.
+/// every note the conversation carried, once each, where the cards under an
+/// answer are that answer's.
 struct ChatNotesOverview: View {
     let paths: [String]
 

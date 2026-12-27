@@ -11,23 +11,25 @@ struct AnswerNote: Hashable, Identifiable, Sendable {
     private static let readers: Set<String> = ["read_notes", "list_daily_notes"]
 
     /// The notes these steps opened, once each, in the order they were read.
-    static func read(in steps: [ToolActivity]) -> [String] {
+    static func opened(in steps: [ToolActivity]) -> [String] {
         var seen = Set<String>()
-        return steps.filter { readers.contains($0.tool) && !$0.failed }.flatMap(\.paths).filter { seen.insert($0).inserted }
+        return steps.filter { readers.contains($0.tool) && !$0.failed }.flatMap(\.paths)
+            // Claude Code reads pictures and other files with the same tool.
+            .filter { VaultPath.isNote($0) && seen.insert($0).inserted }
     }
 
     /// Every note of an answer once: the ones attached to the question, then
     /// the ones the AI went and read.
     static func all(in answer: ChatMessage) -> [AnswerNote] {
-        let read = read(in: answer.activity)
+        let opened = opened(in: answer.activity)
         var seen = Set<String>()
-        return ((answer.sources ?? []) + read).filter { seen.insert($0).inserted }
-            .map { AnswerNote(path: $0, read: read.contains($0)) }
+        return ((answer.sources ?? []) + opened).filter { seen.insert($0).inserted }
+            .map { AnswerNote(path: $0, read: opened.contains($0)) }
     }
 
     /// The AI never saw this private note: a cloud model is not given one,
     /// also when it is attached.
-    func isWithheld(from answer: ChatMessage, isPrivate: Bool) -> Bool {
-        isPrivate && !read && answer.onDevice != true
+    func isWithheld(onDevice: Bool, isPrivate: Bool) -> Bool {
+        isPrivate && !read && !onDevice
     }
 }

@@ -41,6 +41,8 @@ struct CardRowControls: ViewModifier {
     /// One screenful back (-1) or on (1).
     let turn: (Int) -> Void
     @State private var hovering = false
+    /// The keyboard is on one of the buttons.
+    @FocusState private var here: Bool
 
     func body(content: Content) -> some View {
         content
@@ -50,20 +52,31 @@ struct CardRowControls: ViewModifier {
             .toneFade(active)
     }
 
-    private var active: Bool { hovering || focused }
+    private var active: Bool { hovering || focused || here }
 
     private func button(_ way: Int, _ icon: String, _ help: String) -> some View {
-        Button { turn(way) } label: {
+        CardRowButton(icon: icon, help: help) { turn(way) }.focused($here).transition(.opacity)
+    }
+}
+
+private struct CardRowButton: View {
+    let icon: String
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
             KoreIcon(name: icon, size: 16)
-                .foregroundStyle(MacTokens.textSecondary)
+                .foregroundStyle(hovering ? MacTokens.text : MacTokens.textSecondary)
                 .frame(width: 32, height: 32)
                 .background(Circle().fill(MacTokens.surface).shadow(color: .black.opacity(0.12), radius: 6, y: 3))
                 .overlay(Circle().strokeBorder(MacTokens.borderStrong).allowsHitTesting(false))
                 .contentShape(Circle())
         }
         .buttonStyle(KorePress())
+        .onPointer { hovering = $0 }
         .iconHelp(help)
-        .transition(.opacity)
     }
 }
 

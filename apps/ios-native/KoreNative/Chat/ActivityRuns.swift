@@ -62,7 +62,7 @@ enum ActivityRuns {
     /// The folded line's title: how many notes it read ("Read 3 notes", their
     /// cards are under the answer), else "Worked · 3 steps".
     static func title(_ steps: [ToolActivity]) -> String {
-        let read = AnswerNote.read(in: steps).count
+        let read = AnswerNote.opened(in: steps).count
         guard read == 0 else { return "Read \(ContextSources.count(read))" }
         return "Worked \u{00B7} \(steps.count) \(steps.count == 1 ? "step" : "steps")"
     }

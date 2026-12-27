@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The notes an answer used, as one sideways row of cards under its words, on
 /// both apps: a card shows the note as All notes does, always at one size, and
-/// opens it. None while the answer is on its way.
+/// opens it. None while the answer is on its way; one that was stopped keeps
+/// the notes read so far.
 struct AnswerNoteCards: View {
     let answer: ChatMessage
     let streaming: Bool
@@ -24,7 +25,7 @@ struct AnswerNoteCards: View {
     }
 
     var body: some View {
-        let notes = streaming || answer.text.isEmpty ? [] : AnswerNote.all(in: answer)
+        let notes = streaming ? [] : AnswerNote.all(in: answer)
         if !notes.isEmpty { row(notes) }
     }
 
@@ -33,7 +34,7 @@ struct AnswerNoteCards: View {
         return ScrollView(.horizontal) {
             LazyHStack(spacing: Self.gap) {
                 ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
-                    AnswerNoteCard(note: note, answer: answer, wait: arriving ? Double(min(index, 4)) * 0.11 : nil) { open(note.path) }
+                    AnswerNoteCard(note: note, onDevice: answer.onDevice == true, wait: arriving ? Double(min(index, 4)) * 0.11 : nil) { open(note.path) }
                         .focused($focused, equals: note.id)
                 }
             }
@@ -63,6 +64,11 @@ struct AnswerNoteCards: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Notes used")
         .accessibilityIdentifier("chat.notes")
+        // Once they are in, a card scrolled to later is simply there.
+        .task {
+            guard arriving, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            arriving = false
+        }
     }
 
     private func show(_ notes: [AnswerNote], at index: Int) {
@@ -96,7 +102,8 @@ struct CardRowPlace: Equatable {
 
 private struct AnswerNoteCard: View {
     let note: AnswerNote
-    let answer: ChatMessage
+    /// The answer came from this device, where private notes stay.
+    let onDevice: Bool
     /// Seconds before it comes in; nil where it was there all along.
     let wait: Double?
     let open: () -> Void
@@ -125,6 +132,9 @@ private struct AnswerNoteCard: View {
             }
     }
 
+    /// What it is called while there is no note to ask: a day by its date.
+    private var name: String { store.dailyDate(of: note.path).map(DatePrefs.dayLabel) ?? ActivityRuns.name(note.path, in: store) }
+
     private var shown: Bool { here || wait == nil }
 
     private func arrive() {
@@ -136,7 +146,7 @@ private struct AnswerNoteCard: View {
     @ViewBuilder private func content(_ summary: NoteSummary?) -> some View {
         if let summary {
             NoteLookReader(note: summary) { look in
-                if note.isWithheld(from: answer, isPrivate: look?.preview.isPrivate == true) {
+                if note.isWithheld(onDevice: onDevice, isPrivate: look?.preview.isPrivate == true) {
                     quiet("Private, not read", icon: "Lock")
                 } else {
                     card(title: store.pinnedRow(summary).title, look: look)
@@ -145,7 +155,7 @@ private struct AnswerNoteCard: View {
         } else if gone {
             quiet("No longer in your vault", icon: "Trash")
         } else {
-            card(title: ActivityRuns.name(note.path, in: store), look: nil)
+            card(title: name, look: nil)
         }
     }
 
@@ -185,7 +195,7 @@ private struct AnswerNoteCard: View {
     /// A note there is nothing to show of: its name and why, not a button.
     private func quiet(_ why: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            title(ActivityRuns.name(note.path, in: store), ink: CardStyle.textSecondary)
+            title(name, ink: CardStyle.textSecondary)
             Text(why).font(CardStyle.answerWords).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             KoreIcon(name: icon, size: 13)
@@ -195,6 +205,9 @@ private struct AnswerNoteCard: View {
         .padding(.vertical, 12)
         .frame(width: CardStyle.answerCard.width, height: CardStyle.answerCard.height, alignment: .topLeading)
         .modifier(AnswerCardSurface(quiet: true))
+        // The arrow keys pass through it to the cards after.
+        .focusable()
+        .answerCardButton()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("chat.note-quiet")
     }

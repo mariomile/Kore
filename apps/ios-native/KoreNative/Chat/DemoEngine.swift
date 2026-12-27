@@ -67,8 +67,8 @@ struct DemoEngine: ChatEngine {
     That's the week.
     """
 
-    /// What the answer to a question that asks for the notes used has read; the
-    /// last one is not in the vault.
+    /// What the answer to a question that asks for the notes used reads, before
+    /// one that is no longer in the vault.
     private static let used = ["Projects/Project Atlas.md", "People/Ada Lovelace.md", "Inbox/Ideas for the weekend.md", "Knowledge/Writing well.md"]
 
     private static let wrote = ["Projects/Project Atlas.md", "Projects/Garden.md", "Knowledge/Writing well.md", "Inbox/Recipes.md", "Inbox/Ideas for the weekend.md", "People/Ada Lovelace.md"]

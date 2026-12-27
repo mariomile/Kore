@@ -10,7 +10,7 @@ final class AnswerNoteTests: XCTestCase {
         let notes = AnswerNote.all(in: answer(attached: ["Plan.md", "Shops.md"], [
             ToolActivity(tool: "search_notes", summary: "", paths: ["Only found.md"]),
             ToolActivity(tool: "list_daily_notes", summary: "", paths: ["daily/2026-12-27.md"]),
-            ToolActivity(tool: "read_notes", summary: "", paths: ["Map.md", "Plan.md"]),
+            ToolActivity(tool: "read_notes", summary: "", paths: ["Map.md", "Plan.md", "assets/map.png"]),
             ToolActivity(tool: "read_notes", summary: "", paths: ["Map.md"]),
             ToolActivity(tool: "read_notes", summary: "", paths: ["Broken.md"], failed: true),
             ToolActivity(tool: "edit_note", summary: "", paths: ["Changed.md"]),
@@ -21,14 +21,12 @@ final class AnswerNoteTests: XCTestCase {
     }
 
     func testAPrivateNoteIsWithheldOnlyFromACloudModelThatDidNotReadIt() {
-        var answer = self.answer(attached: ["Journal.md"], [])
-        let note = AnswerNote.all(in: answer)[0]
-        XCTAssertTrue(note.isWithheld(from: answer, isPrivate: true))
-        XCTAssertFalse(note.isWithheld(from: answer, isPrivate: false))
-        answer.onDevice = true
-        XCTAssertFalse(note.isWithheld(from: answer, isPrivate: true))
+        let attached = AnswerNote.all(in: answer(attached: ["Journal.md"], []))[0]
+        XCTAssertTrue(attached.isWithheld(onDevice: false, isPrivate: true))
+        XCTAssertFalse(attached.isWithheld(onDevice: false, isPrivate: false))
+        XCTAssertFalse(attached.isWithheld(onDevice: true, isPrivate: true))
         // Read first, made private since.
-        XCTAssertFalse(AnswerNote(path: "Journal.md", read: true).isWithheld(from: self.answer([]), isPrivate: true))
+        XCTAssertFalse(AnswerNote(path: "Journal.md", read: true).isWithheld(onDevice: false, isPrivate: true))
     }
 
     func testARowKnowsItsFirstCardAndWhereItGoesOn() {

@@ -64,7 +64,7 @@ final class BlockSelectTests: XCTestCase {
         let (session, view) = try editor(trip, selecting: "Rome first\n\n## Trip\n\n- Hotel\n  - Two nights\n")
         session.togglePage()
         let made = view.string.replacingOccurrences(of: #"\^page-[a-z0-9]{6}"#, with: "^page-ID", options: .regularExpression)
-        XCTAssertEqual(made.debugDescription, "# Title\n\nBefore\n\n- Trip ^page-ID\n\n  Rome first\n  - Hotel\n    - Two nights\n\nAfter\n".debugDescription)
+        XCTAssertEqual(made.debugDescription, "# Title\n\nBefore\n\n- Trip ^page-ID\n\n  Rome first\n\n  - Hotel\n    - Two nights\n\nAfter\n".debugDescription)
         XCTAssertEqual(session.styler.pages.count, 1, "a closed page")
         XCTAssertFalse(session.blockMode)
         XCTAssertEqual(view.selectedRange(), NSRange(location: (view.string as NSString).range(of: "After").location, length: 0))

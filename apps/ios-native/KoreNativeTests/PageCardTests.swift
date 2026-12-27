@@ -94,7 +94,7 @@ final class PageCardTests: XCTestCase {
         defer { h.tearDown() }
         XCTAssertEqual(BlockSelectionModel.shared.state.count, 3)
         selector.makePage()
-        let made = "Before\n\n- Trip ^page-ID\n\n  Rome first\n  - Hotel\n    - Two nights\n\nAfter"
+        let made = "Before\n\n- Trip ^page-ID\n\n  Rome first\n\n  - Hotel\n    - Two nights\n\nAfter"
         XCTAssertEqual(plain(h).debugDescription, made.debugDescription)
         XCTAssertFalse(BlockSelectionModel.shared.active, "the page is made, nothing stays selected")
         let title = range(h, "- Trip")

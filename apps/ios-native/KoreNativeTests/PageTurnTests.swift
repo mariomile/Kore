@@ -98,6 +98,8 @@ final class PageTurnTests: XCTestCase {
     func testBlocksOverTheHeadingGoInFirst() {
         XCTAssertEqual(gathered("Intro", "### Plan", "Then", in: "Intro\n\n### Plan\nThen"), "- Plan ^page-ID\n\n  Intro\n\n  Then")
         XCTAssertEqual(gathered("- bag", "## Plan", "- map", in: "- bag\n\n## Plan\n- map\n"), "- Plan ^page-ID\n  - bag\n\n  - map\n")
+        XCTAssertEqual(gathered("Rome first", "## Trip", "- Hotel", in: "Rome first\n\n## Trip\n\n- Hotel\n  - Two nights\n\nAfter\n"),
+                       "- Trip ^page-ID\n\n  Rome first\n\n  - Hotel\n    - Two nights\n\nAfter\n", "the blank line round the heading stays")
     }
 
     func testWithNoHeadingTheFirstWordsNameThePage() {

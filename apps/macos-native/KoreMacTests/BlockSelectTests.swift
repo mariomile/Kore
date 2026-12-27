@@ -81,6 +81,49 @@ final class BlockSelectTests: XCTestCase {
         }
     }
 
+    /// The handle's menu on one of the selected blocks acts on them all, which
+    /// stay selected, in one undo step.
+    func testTheHandlesMenuActsOnEverySelectedBlock() throws {
+        let day = CivilDay(.now).stored
+        let picks: [(menu: [String], after: String, selected: String?)] = [
+            (["Turn into", "To-do"], "One\n\n- [ ] Two\n\n- [ ] Three\n\nFour\n", "- [ ] Two\n\n- [ ] Three\n"),
+            (["Turn into", "Heading 2"], "One\n\n## Two\n\n## Three\n\nFour\n", "## Two\n\n## Three\n"),
+            (["Turn into", "Quote"], "One\n\n> Two\n\n> Three\n\nFour\n", "> Two\n\n> Three\n"),
+            (["Turn into", "Code"], "One\n\n```\nTwo\n\nThree\n```\n\nFour\n", "```\nTwo\n\nThree\n```\n"),
+            (["Date", "Today"], "One\n\n- [ ] Two [[\(day)]]\n\n- [ ] Three [[\(day)]]\n\nFour\n", "- [ ] Two [[\(day)]]\n\n- [ ] Three [[\(day)]]\n"),
+            (["Move up"], "Two\n\nThree\n\nOne\n\nFour\n", "Two\n\nThree\n"),
+            (["Move down"], "One\n\nFour\n\nTwo\n\nThree\n", "Two\n\nThree\n"),
+            (["Delete"], "One\n\nFour\n", nil),
+        ]
+        for (path, after, selected) in picks {
+            let (session, view) = try editor(selecting: "Two\n\nThree\n")
+            try pick(path, at: "Three", session, view)
+            assertText(of: view, "# Title\n\n" + after, path.joined(separator: " > "))
+            if let selected {
+                XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()).debugDescription, selected.debugDescription, path.joined(separator: " > "))
+                XCTAssertTrue(session.blockMode, path.joined(separator: " > "))
+            }
+            view.undoManager?.undo()
+            assertText(of: view, note, path.joined(separator: " > ") + ", one undo step")
+            editors?.close()
+        }
+    }
+
+    /// What is for one block alone isn't offered for several.
+    func testTheMenuOfSeveralBlocksLeavesOutWhatIsForOne() throws {
+        let (session, view) = try editor(selecting: "Two\n\nThree\n")
+        func titles(_ words: String) throws -> [String] { try XCTUnwrap(session.blockMenu(at: (view.string as NSString).range(of: words).location)?.menu.items.map(\.title)) }
+        XCTAssertFalse(try titles("Two").contains { ["Copy link", "Zoom in"].contains($0) })
+        XCTAssertTrue(try titles("Four").contains("Copy link"))
+    }
+
+    /// Picks the item at `path` in the menu of the block of `words`.
+    private func pick(_ path: [String], at words: String, _ session: EditorSession, _ view: MacNoteTextView) throws {
+        var menu = try XCTUnwrap(session.blockMenu(at: (view.string as NSString).range(of: words).location)?.menu)
+        for name in path.dropLast() { menu = try XCTUnwrap(menu.items.first { $0.title == name }?.submenu, name) }
+        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { $0.title == path.last }, path.last ?? ""))
+    }
+
     /// Text on a page, open or closed: its mark goes, its lines come out, and
     /// the note shows them all.
     func testAPageTurnedIntoTextLeavesNothingOfThePage() throws {
@@ -89,8 +132,7 @@ final class BlockSelectTests: XCTestCase {
             let (session, view) = try editor(trip, selecting: "After\n")
             session.blockMode = false
             if isOpen { session.openPage(at: at) }
-            let kinds = try XCTUnwrap(session.blockMenu(at: at)?.menu.items.first { $0.title == "Turn into" }?.submenu)
-            kinds.performActionForItem(at: try XCTUnwrap(kinds.items.firstIndex { $0.title == "Text" }))
+            try pick(["Turn into", "Text"], at: "- Trip", session, view)
             assertText(of: view, "# Title\n\nTrip\n- Hotel\n\nAfter\n", "open: \(isOpen)")
             XCTAssertNil(session.styler.zoom, "open: \(isOpen)")
             view.undoManager?.undo()

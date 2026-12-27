@@ -4,7 +4,7 @@ import XCTest
 /// Pages inside a note on the real app, as Tauri keeps them: a card in the
 /// note that opens in place, made with ⌥⌘P or `/page`, its lines kept in the
 /// note's own file. Shots in light and dark for the look.
-final class PageFlowUITests: KoreFlowTestCase {
+final class PageFlowUITests: KoreBlockFlowTestCase {
     // CI seeds "Page flow" (a page and a list), "Page key flow" (empty) and
     // "Page move target" (macos-native-proto.yml).
     private func open(_ note: String, _ extra: [String] = []) -> (XCUIApplication, XCUIElement) {
@@ -85,6 +85,56 @@ final class PageFlowUITests: KoreFlowTestCase {
         app.typeKey("p", modifierFlags: [.command, .option])
         holds(editor, #"\nKeyflow idea\n- Keyflow detail\n"#, "⌥⌘P took the page back")
         XCTAssertFalse(element(app, "zoom.crumb").exists, "the note shows again")
+    }
+
+    /// The arrow after a page's title opens it where it is and closes it, as
+    /// ⌥⌘] and ⌥⌘[ do; a click on the rest still opens it full size.
+    func testAPageOpensWhereItIs() { openInPlace([], "light") }
+
+    func testAPageOpensWhereItIsInTheDarkTheme() { openInPlace(["-kore.mac.theme", "midnight"], "dark") }
+
+    private func openInPlace(_ extra: [String], _ theme: String) {
+        let (app, editor) = open("Page place flow", extra)
+        let page = card(app, "Place plan"), before = text(editor)
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
+        let expand = app.buttons.matching(NSPredicate(format: "label == 'Expand page'")).firstMatch
+        let collapse = app.buttons.matching(NSPredicate(format: "label == 'Collapse page'")).firstMatch
+        XCTAssertTrue(expand.waitForExistence(timeout: 5), "a page starts closed, with its arrow")
+        shot(app, "page-place-shut-\(theme)")
+        expand.click()
+        XCTAssertTrue(collapse.waitForExistence(timeout: 5), "it is open")
+        XCTAssertFalse(element(app, "zoom.crumb").exists, "where it was, the note around it")
+        shot(app, "page-place-open-\(theme)")
+
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey("[", modifierFlags: [.command, .option])
+        XCTAssertTrue(expand.waitForExistence(timeout: 5), "⌥⌘[ from inside closes it")
+        XCTAssertEqual(text(editor), before, "never an edit")
+        expand.click()
+        XCTAssertTrue(collapse.waitForExistence(timeout: 5))
+        page.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
+        XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 5), "the rest of the row opens it full size")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(collapse.waitForExistence(timeout: 5), "back in the note it is still open")
+        collapse.click()
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+    }
+
+    /// The handle's menu on one of several selected blocks acts on them all.
+    func testTheHandlesMenuActsOnTheSelectedBlocks() {
+        let (app, editor) = open("Page handle flow")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.upArrow, modifierFlags: .shift)
+        turn(app, "Handle second", in: editor, into: "To-do", shot: "page-handle-menu")
+        holds(editor, #"Handle first\n\n- \[ \] Handle second\n\n- \[ \] Handle third$"#, "both are to-dos")
+        shot(app, "page-handle-tasks")
+        app.typeKey("z", modifierFlags: .command)
+        holds(editor, #"Handle first\n\nHandle second\n\nHandle third$"#, "one Undo")
     }
 
     /// Several blocks selected, ⌥⌘P: one page with the heading's name, the

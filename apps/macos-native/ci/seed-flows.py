@@ -223,6 +223,8 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 (root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\n" + "".join(f"Paragraph {n} is about lemons, which are not what the flow looks for.\n\n" for n in range(1, 101)) + "A tangerine in sight.\n\n- Second page ^page-f0und2\n  - Another tangerine\n\nAfter.\n")
 (root / "Page key flow.md").write_text("# Page key flow\n\nStart here.\n")
 (root / "Page gather flow.md").write_text("# Page gather flow\n\nStart here.\n\n## Gather plan\n\n- Gather hotel\n  - Two nights\n\nGather last")
+(root / "Page place flow.md").write_text("# Page place flow\n\nStart here.\n\n- Place bullet\n- Place plan ^page-pl4ce1\n  - Book the flights\n  - [ ] Renew the insurance\n  - Lisbon first, then Porto\n\nAfter the page.")
+(root / "Page handle flow.md").write_text("# Page handle flow\n\nHandle first\n\nHandle second\n\nHandle third")
 (root / "Page move target.md").write_text("# Page move target\n\nLanding here.\n")
 # The caret on a line with a mark and no words (CaretFlowUITests).
 for theme in ("light", "dark"):

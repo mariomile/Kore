@@ -64,6 +64,37 @@ final class BlockZoomFlowTests: XCTestCase {
         }
     }
 
+    /// Ten rounds of the test above, to count the taps that open nothing and
+    /// see what came instead.
+    func testLostTapRounds() throws {
+        continueAfterFailure = true
+        var lost: [String] = []
+        for round in 1...10 {
+            app.terminate()
+            try launch(Self.day)
+            scrollDown()
+            for (depth, dot) in dots.enumerated() {
+                let name = "round-\(round)-\(depth)"
+                let y = try XCTUnwrap(page("\(name)-before").dot(x: dot, from: 260, to: 560), name)
+                pt(dot, y).tap()
+                p(1)
+                if !crumb.waitForExistence(timeout: 3) {
+                    _ = page("\(name)-lost")
+                    pt(dot, y).tap()
+                    let second = crumb.waitForExistence(timeout: 3)
+                    _ = page("\(name)-second-tap")
+                    lost.append("\(name) y \(y) keyboard \(app.keyboards.firstMatch.exists), a second tap opens: \(second)")
+                    print("LOST-TAP \(lost.last ?? "")")
+                    if !second { break }
+                }
+                for _ in 0...depth { swipeBack() }
+                if !crumb.waitForNonExistence(timeout: 3) { print("LOST-SWIPE \(name)"); _ = page("\(name)-stuck"); break }
+            }
+            print("ROUND \(round) done, lost so far \(lost.count)")
+        }
+        XCTAssertEqual(lost, [])
+    }
+
     func testATapOnABulletOpensItWhileWriting() throws {
         try launch(Self.day)
         scrollDown()

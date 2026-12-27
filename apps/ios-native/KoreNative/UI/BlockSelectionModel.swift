@@ -24,8 +24,10 @@ import UIKit
     func notes(matching query: String) -> [NoteSummary]
     /// Zooms the page into the block at `location` (a page opens).
     func zoomBlock(at location: Int)
-    /// Turns the block at `location` into a page (a bullet ending in `^page-…`).
-    func makePage(at location: Int)
+    /// Makes one page of `blocks`, in text order (a bullet ending in `^page-…`).
+    func makePage(of blocks: [NSRange])
+    /// `edits` are about to change the open page's own line: it closes first.
+    func leavePage(changedBy edits: [BlockOps.Edit])
     /// Asks the AI about the text of the blocks starting at `starts`.
     func askAI(blocks starts: [Int])
     /// No line is the caret's while blocks are selected: its Markdown hides.

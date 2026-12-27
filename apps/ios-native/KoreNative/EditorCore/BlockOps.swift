@@ -91,6 +91,15 @@ enum BlockOps {
         return Move(range: whole, replacement: b + between + a, caret: newStart + max(0, caret - mine.location), firstNumber: number)
     }
 
+    /// `blocks` in text order; an item picked with one that holds it goes
+    /// along in that one.
+    static func outermost(_ blocks: [NSRange]) -> [NSRange] {
+        blocks.sorted { ($0.location, -$0.length) < ($1.location, -$1.length) }.reduce(into: []) { blocks, block in
+            if let last = blocks.last, block.location < NSMaxRange(last) { return }
+            blocks.append(block)
+        }
+    }
+
     // MARK: Drag
 
     /// Blocks set down somewhere else in their note: the edit, and where each
@@ -113,11 +122,8 @@ enum BlockOps {
         // one gets it back off at the end.
         let open = text.length > 0 && !text.hasSuffix("\n")
         let whole = open ? text.appending("\n") as NSString : text
-        // An item picked with one it holds goes along in it.
-        let blocks = blocks.sorted { ($0.location, -$0.length) < ($1.location, -$1.length) }.reduce(into: [NSRange]()) { blocks, block in
-            if let last = blocks.last, block.location < NSMaxRange(last) { return }
-            let isLast = open && NSMaxRange(block) == text.length
-            blocks.append(NSRange(location: block.location, length: block.length + (isLast ? 1 : 0)))
+        let blocks = outermost(blocks).map { block in
+            NSRange(location: block.location, length: block.length + (open && NSMaxRange(block) == text.length ? 1 : 0))
         }
         let target = listEnd(before: open && target == text.length ? whole.length : target, for: blocks, in: whole)
         guard let first = blocks.first, !blocks.contains(where: { target > $0.location && target < NSMaxRange($0) }) else { return nil }
@@ -711,10 +717,11 @@ enum BlockOps {
         }
         let fences = BlockModel.fences(in: text)
         return zip(blocks, heads).flatMap { block, line -> [Edit] in
-            guard text.range(of: #"^[ \t]*\d+\. "#, options: .regularExpression, range: line).location == NSNotFound,
+            guard PageBlocks.isTitle(line, in: text) || text.range(of: #"^[ \t]*\d+\. "#, options: .regularExpression, range: line).location == NSNotFound,
                   BlockModel.atom(at: line, in: text, fences: fences) == nil else { return [] }
-            let head = turned(block, into: "\(places[block.location] ?? 1). ", keepIndent: true, in: text)
-            return [head] + (BlockModel.isItem(text.substring(with: line)) ? settled(under: line, inset: head.replacement.count, in: text, fences: fences) : [])
+            let number = "\(places[block.location] ?? 1). ", words = text.substring(with: line)
+            let head = turned(block, into: number, keepIndent: true, in: text)
+            return [head] + (BlockModel.isItem(words) ? settled(under: line, inset: BlockModel.width(of: words) + number.count, in: text, fences: fences) : [])
         }
     }
 }

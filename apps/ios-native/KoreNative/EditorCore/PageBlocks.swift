@@ -15,73 +15,12 @@ enum PageBlocks {
         let block: NSRange
     }
 
-    // MARK: Turning a block into a page and back
-
-    enum Toggle: Equatable {
-        case edit(range: NSRange, replacement: String)
-        /// Why the block stays as it is, in words for the person.
-        case refused(String)
-    }
-
-    /// A line that only draws a rule.
-    private static let rule = #"^\s*([-*_])( *\1){2,}\s*$"#
-    static let notAPage = "This block cannot be a page."
-    static let linkedLine = "Other notes link to this line, so it stays a block."
-
-    /// The line that names the block around `location`: the list item an
-    /// indented paragraph belongs to, else the line itself.
-    static func ownLine(at location: Int, in text: NSString) -> NSRange {
-        let line = BlockModel.line(at: location, in: text)
-        let raw = text.substring(with: line)
-        let width = BlockModel.width(of: raw)
-        guard width > 0, !BlockModel.isItem(raw), !BlockModel.isBlank(raw) else { return line }
-        var above = line
-        while above.location > 0 {
-            above = text.lineRange(for: NSRange(location: above.location - 1, length: 0))
-            let words = text.substring(with: above)
-            if BlockModel.isBlank(words) || BlockModel.width(of: words) >= width { continue }
-            return BlockModel.isItem(words) ? above : line
-        }
-        return line
-    }
-
-    /// The edit that makes the block around `location` a page, or a page an
-    /// ordinary block again. The lines under it stay where they are.
-    static func toggled(at location: Int, in text: NSString) -> Toggle {
-        let line = ownLine(at: location, in: text)
-        let content = ImageAtoms.content(of: line, in: text)
-        let raw = text.substring(with: content)
-        if let tail = marker(in: raw) {
-            return .edit(range: NSRange(location: content.location + tail.location, length: tail.length), replacement: "")
-        }
-        let protected = BlockModel.protectedRanges(text)
-        guard protected.frontmatter.map({ NSLocationInRange(line.location, $0) }) != true,
-              BlockModel.atom(at: line, in: text, fences: protected.fences) == nil else { return .refused(notAPage) }
-        guard BlockIds.id(of: raw) == nil else { return .refused(linkedLine) }
-        guard raw.range(of: rule, options: .regularExpression) == nil else { return .refused(notAPage) }
-        let indent = String(raw.prefix { $0 == " " || $0 == "\t" })
-        let rest = String(raw.dropFirst(indent.count))
-        let mark = rest.range(of: BlockOps.markerPattern, options: .regularExpression)
-        let words = mark.map { String(rest[$0.upperBound...]) } ?? rest
-        let bullet = rest.hasPrefix("+ ") || rest.hasPrefix("* ") ? String(rest.prefix(2)) : "- "
-        let gap = words.isEmpty || words.hasSuffix(" ") || words.hasSuffix("\t") ? "" : " "
-        return .edit(range: content, replacement: indent + bullet + words + gap + "^" + freshId(in: text))
-    }
-
-    /// The space and `^page-…` that make a line a page's; nil on any other line.
-    private static func marker(in raw: String) -> NSRange? {
-        EmbedSyntax.pageId(raw) == nil ? nil : BlockIds.tail(of: raw)
-    }
-
-    /// A page id `text` does not use yet.
-    static func freshId(in text: NSString) -> String {
-        while true {
-            let id = EmbedSyntax.newPageId()
-            if text.range(of: "^" + id, options: .literal).location == NSNotFound { return id }
-        }
-    }
-
     // MARK: Pages in a note
+
+    /// Whether `line` is a page's own line.
+    static func isTitle(_ line: NSRange, in text: NSString) -> Bool {
+        EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil
+    }
 
     /// Every page of `text`, outer and nested, top to bottom.
     static func all(in text: NSString, skipping protected: (frontmatter: NSRange?, fences: [NSRange])? = nil) -> [Page] {
@@ -89,6 +28,7 @@ enum PageBlocks {
         guard text.range(of: "^page-", options: .literal).location != NSNotFound else { return [] }
         let protected = protected ?? BlockModel.protectedRanges(text)
         let verbatim = protected.fences + [protected.frontmatter].compactMap { $0 }
+        let walks = LazyWalks()
         var pages: [Page] = []
         var at = 0
         while at < text.length {
@@ -96,9 +36,9 @@ enum PageBlocks {
             guard mark.location != NSNotFound else { break }
             let line = text.lineRange(for: mark)
             at = NSMaxRange(line)
-            guard EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil,
+            guard isTitle(line, in: text),
                   !verbatim.contains(where: { NSLocationInRange(line.location, $0) }) else { continue }
-            pages.append(Page(line: line, block: BlockModel.block(at: line, in: text, fences: protected.fences)))
+            pages.append(Page(line: line, block: BlockModel.block(at: line, in: text, fences: protected.fences, walks: walks)))
         }
         return pages
     }
@@ -261,7 +201,7 @@ enum PageBlocks {
             kind = .quote
         }
         // A rule, or an empty quote line, has nothing to say.
-        guard !words.isEmpty, words.range(of: rule, options: .regularExpression) == nil else { return nil }
+        guard !words.isEmpty, !EditorSyntax.isRule(words) else { return nil }
         if EmbedSyntax.pageId(words) != nil {
             kind = .page
         } else if words.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil {

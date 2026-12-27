@@ -8,28 +8,39 @@ import AppKit
 extension EditorSession {
     // MARK: Making and opening
 
-    /// Turns the block at `location` (the caret's) into a page, or a page
-    /// back into a block, one undo step. Says why when it can't.
+    /// Makes one page of the selected blocks when there are several (and the
+    /// one at `location`, when given, is among them). Else turns the block at
+    /// `location` (the caret's) into a page, or a page back into words.
+    /// One undo step; says why when it can't.
     func togglePage(at location: Int? = nil) {
         guard let view = textView, let storage = view.textStorage, view.isEditable else { return }
         let text = storage.string as NSString
-        let at = location ?? view.selectedRange().location
-        switch PageBlocks.toggled(at: at, in: text) {
+        switch PageBlocks.turned(blocksForPage(at: location), at: location ?? view.selectedRange().location, in: text) {
         case .refused(let why):
             MainActor.assumeIsolated { MacSession.current?.notify(why, failed: true) }
         case .edit(let range, let replacement):
-            guard editStaysInZoom(range) else { NSSound.beep(); return }
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
-            guard replace(range, with: replacement) else { return }
-            renumber(around: range.location)
-            let line = BlockModel.line(at: range.location, in: storage.string as NSString)
-            if let card = styler.pages.first(where: { $0.line == line }), NSMaxRange(card.block) == storage.length, !storage.string.hasSuffix("\n") {
-                // A page that ends the note leaves a line to go on writing on.
-                replace(NSRange(location: storage.length, length: 0), with: "\n")
-            }
-            placeCaret(NSMaxRange(MacMarkdownStyler.trimmingNewline(line, storage.string as NSString)))
+            leavePage(changedBy: [(range, replacement)])
+            let (edit, caret) = PageBlocks.landing((range, replacement), zoom: styler.zoom, in: text)
+            guard editStaysInZoom(edit.range) else { NSSound.beep(); return }
+            blockMode = false
+            guard replace(edit.range, with: edit.replacement) else { return }
+            placeCaret(caret)
         }
+    }
+
+    /// The selected blocks, when a page of the block at `location` takes them all.
+    func blocksForPage(at location: Int?) -> [NSRange] {
+        let blocks = selectedBlocks()
+        return location.map { at in blocks.contains { NSLocationInRange(at, $0) } } == false ? [] : blocks
+    }
+
+    /// `edits` are about to change the open page's own line: the note shows
+    /// what holds it first.
+    func leavePage(changedBy edits: [BlockOps.Edit]) {
+        guard let view = textView, PageBlocks.touchesOpen(styler.zoom, edits, in: view.string as NSString) else { return }
+        zoom(in: false)
     }
 
     /// Shows the closed page at `location` alone, its title ready to type at.
@@ -52,18 +63,9 @@ extension EditorSession {
         zoom(into: page, focus: focus)
     }
 
-    /// The page on `line` made an ordinary bullet, for a change of kind that
-    /// a page cannot carry. The line as it is after.
-    func unmarkPage(_ line: NSRange) -> NSRange {
-        guard let text = textView?.string as NSString?, EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil,
-              case .edit(let range, let replacement) = PageBlocks.toggled(at: line.location, in: text), replace(range, with: replacement) else { return line }
-        return BlockModel.line(at: line.location, in: (textView?.string ?? "") as NSString)
-    }
-
     /// Whether `line` is the title of the page being read: it stays one.
     func isOpenPageTitle(_ line: NSRange, in text: NSString) -> Bool {
-        styler.isZoomedTitle(line, in: text)
-            && EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil
+        styler.isZoomedTitle(line, in: text) && PageBlocks.isTitle(line, in: text)
     }
 
     // MARK: The caret

@@ -85,6 +85,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/PageBlocks.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/PageTurn.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
         group: Shared
       # A table's columns, and a wide one's cells, their words wrapped inside them.

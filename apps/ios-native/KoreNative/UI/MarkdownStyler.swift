@@ -568,6 +568,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// of sight, and never a place for the caret.
     func hiddenLead(of line: NSRange, in text: NSString) -> Int { columns.lead(of: line, in: text) }
 
+    /// The mark of a page at the end of the line around `offset`, never a
+    /// place for the caret either: it stays at the end of the words.
+    func hiddenPageMark(around offset: Int, in text: NSString) -> NSRange? {
+        guard text.length > 0 else { return nil }
+        let line = text.lineRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
+        guard let mark = PageBlocks.hiddenMark(in: text.substring(with: Self.trimmedLine(text, line))),
+              !(blocks.fences + [blocks.frontmatter].compactMap { $0 }).contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
+        return NSRange(location: line.location + mark.location, length: mark.length)
+    }
+
     private func listColumns(_ text: NSString) -> ListColumns {
         guard scan(text).hasListItem else { return ListColumns(step: listStep) }
         return ListColumns(text, skipping: (blocks.frontmatter, blocks.fences), sizes: columnSizes)
@@ -630,7 +640,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let all = NSRange(location: 0, length: text.length)
         scanned = nil
         sectioned = nil
-        blocks = Self.blockRanges(text, scan: scan(text))
+        blocks = Self.blockRanges(text)
         columns = listColumns(text)
         pending = []
         guard let shown, all.length > 0 else { style(storage, in: all); return }
@@ -2180,14 +2190,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return true
     }
 
-    /// A line's block id (`^abc123`, a page's `^page-xxxxxx`) stays out of
-    /// sight, as every block id in Kore; on the caret's line it reads muted.
+    /// A line's block id (`^abc123`) stays out of sight, as every block id in
+    /// Kore; on the caret's line it reads muted. A page's never shows.
     private func hideBlockId(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, active: Bool) {
         guard content.length > 0 else { return }
         let lineText = text.substring(with: content)
         guard lineText.contains("^"), let tail = BlockIds.hiddenTail(lineText) else { return }
         let range = NSRange(location: content.location + tail.start, length: content.length - tail.start)
-        if active {
+        if active, PageBlocks.hiddenMark(in: lineText) == nil {
             s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: range)
         } else {
             s.addAttributes(hidden, range: range)
@@ -2240,14 +2250,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
-    private static func blockRanges(_ text: NSString, scan: NoteScan) -> Blocks {
+    private static func blockRanges(_ text: NSString) -> Blocks {
         let (frontmatter, fences) = BlockModel.protectedRanges(text)
         var blocks = Blocks(frontmatter: frontmatter, fences: fences, widgets: fences.compactMap { fenceWidget(text, $0) })
-        for line in scan.lines where line.location >= frontmatter.map(NSMaxRange) ?? 0 {
-            guard let id = EmbedSyntax.pageId(text.substring(with: trimmedLine(text, line))), !id.isEmpty,
-                  !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { continue }
-            blocks.widgets.append(Widget(range: pageRange(text, from: line), kind: .page))
-        }
+        blocks.widgets += PageBlocks.all(in: text, skipping: (frontmatter, fences)).map { Widget(range: $0.block, kind: .page) }
         return blocks
     }
 
@@ -2269,26 +2275,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             return Widget(range: fence, kind: .embed(embed))
         }
         return nil
-    }
-
-    /// A page item and the deeper lines under it.
-    private static func pageRange(_ text: NSString, from item: NSRange) -> NSRange {
-        func indent(_ line: NSRange) -> Int {
-            depthWidth(text.substring(with: line))
-        }
-        let base = indent(item)
-        var end = NSMaxRange(item)
-        while end < text.length {
-            let next = text.lineRange(for: NSRange(location: end, length: 0))
-            let content = text.substring(with: trimmedLine(text, next))
-            guard !content.trimmingCharacters(in: .whitespaces).isEmpty, indent(next) > base else { break }
-            end = NSMaxRange(next)
-        }
-        return NSRange(location: item.location, length: end - item.location)
-    }
-
-    private static func depthWidth(_ line: String) -> Int {
-        line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) }
     }
 
     private static func trimmedLine(_ text: NSString, _ line: NSRange) -> NSRange {

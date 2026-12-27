@@ -129,22 +129,28 @@ extension NoteEditor.Coordinator {
     /// Makes the caret's line a heading, list item or quote, in place of
     /// whatever block marker it had, keeping its indent and its text.
     func setBlockPrefix(_ prefix: String, in view: UITextView) {
-        writeMarker(BlockOps.retyped(currentLine(in: view), prefix: prefix, in: view.textStorage.string as NSString), in: view)
+        writeMarker(prefix, in: view) { BlockOps.retyped($0, prefix: prefix, in: $1) }
     }
 
     /// Gives the item on the caret's line the mark `item`, its title kept.
     func setItemMark(_ item: String, in view: UITextView) {
-        writeMarker(BlockOps.remarked(currentLine(in: view), item: item, in: view.textStorage.string as NSString), in: view)
+        writeMarker(item, in: view) { BlockOps.remarked($0, item: item, in: $1) }
     }
 
-    private func writeMarker(_ marker: BlockOps.Edit, in view: UITextView) {
-        let caret = view.selectedRange.location
-        let edit = BlockGaps.marking(marker.range, with: marker.replacement, in: view.textStorage.string as NSString)
-        view.edit(edit.range, edit.text)
-        view.selectedRange = NSRange(location: max(edit.caret, caret + (edit.text as NSString).length - edit.range.length), length: 0)
+    /// Writes the marker `edit` gives the caret's line. A page keeps its kind
+    /// here, as on the Mac: Turn into changes it.
+    private func writeMarker(_ marker: String, in view: UITextView, _ edit: (_ line: NSRange, _ text: NSString) -> BlockOps.Edit) {
+        let text = view.textStorage.string as NSString, caret = view.selectedRange.location, line = caretLine(text, caret)
+        if PageBlocks.isTitle(line, in: text) { return }
+        if let edit = PageBlocks.unpaged(line, into: marker, in: text) {
+            view.edit(edit.range, edit.replacement)
+            view.selectedRange = NSRange(location: PageBlocks.caret(after: edit), length: 0)
+            return
+        }
+        let written = edit(line, text), marked = BlockGaps.marking(written.range, with: written.replacement, in: text)
+        view.edit(marked.range, marked.text)
+        view.selectedRange = NSRange(location: max(marked.caret, caret + (marked.text as NSString).length - marked.range.length), length: 0)
     }
-
-    private func currentLine(in view: UITextView) -> NSRange { caretLine(view.textStorage.string as NSString, view.selectedRange.location) }
 
     /// The line holding `caret`; an empty range at the end on the empty
     /// last line after a final newline (lineRange would give the line above).

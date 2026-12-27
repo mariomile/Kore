@@ -40,8 +40,8 @@ final class PageBlocksTests: XCTestCase {
     }
 
     func testAPageTurnsBackIntoItsBlock() {
-        XCTAssertEqual(toggled("- Tr|ip ^page-abc123\n  - Hotel\n"), "- Trip\n  - Hotel\n")
-        XCTAssertEqual(toggled("- |^page-abc123"), "- ")
+        XCTAssertEqual(toggled("- Tr|ip ^page-abc123\n  - Hotel\n"), "Trip\n- Hotel\n", "its lines come out with it")
+        XCTAssertEqual(toggled("- |^page-abc123"), "")
     }
 
     func testTheItemAroundAnIndentedParagraphIsThePage() {

@@ -576,4 +576,14 @@ extension BlockIds {
         let start = max(hidden.start, marker)
         return NSRange(location: start, length: (line as NSString).length - start)
     }
+
+    /// Where a caret that lands at `caret` in or after `tail`, a hidden `^id`
+    /// of the note, stands: at the end of the words, or for a step right from
+    /// there on the line below, when that is within `shown`.
+    static func step(over tail: NSRange, from old: NSRange?, to caret: Int, within shown: NSRange, in text: NSString) -> Int {
+        guard caret > tail.location, caret <= NSMaxRange(tail) else { return caret }
+        let below = NSMaxRange(text.lineRange(for: tail)), isRight = old == NSRange(location: tail.location, length: 0) && caret == tail.location + 1
+        // The empty last line of a note is a line too.
+        return isRight && below > NSMaxRange(tail) && (below < NSMaxRange(shown) || below == text.length && NSMaxRange(shown) == below) ? below : tail.location
+    }
 }

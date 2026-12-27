@@ -33,7 +33,7 @@ final class PageCardTests: XCTestCase {
     func testAPageThatOpensTheDayOpensWithATap() throws {
         let h = EditorHarness("- Read this article and ask me about it\n- |", path: "daily/2026-01-05.md")
         defer { h.tearDown() }
-        h.coordinator.makePage(at: 0)
+        h.coordinator.makePage(of: [h.coordinator.blockRange(at: 0)])
         XCTAssertTrue(h.text.hasPrefix("- Read this article and ask me about it ^page-"), "the words stay in the note")
         let next = (h.text as NSString).range(of: "\n").location + 1
         h.caret(next + 2)
@@ -67,10 +67,117 @@ final class PageCardTests: XCTestCase {
     func testTurnIntoPageIsSaved() {
         let h = EditorHarness("- One\n- Two|")
         defer { h.tearDown() }
-        h.coordinator.makePage(at: 0)
+        h.coordinator.makePage(of: [h.coordinator.blockRange(at: 0)])
         let deadline = Date().addingTimeInterval(5)
         while !h.file.contains("- One ^page-"), Date() < deadline { EditorHarness.spin(0.05) }
         XCTAssertTrue(h.file.contains("- One ^page-"), h.file)
+    }
+
+    private func range(_ h: EditorHarness, _ words: String) -> NSRange { (h.text as NSString).range(of: words) }
+
+    /// The note with `words` selected as blocks, the page's id as `^page-ID`.
+    private func selected(_ note: String, _ words: [String]) throws -> (EditorHarness, BlockSelector) {
+        let h = EditorHarness(note, page: true), selector = try XCTUnwrap(h.coordinator.blockSelector)
+        for word in words { selector.select(range(h, word).location) }
+        return (h, selector)
+    }
+
+    private func plain(_ h: EditorHarness) -> String {
+        h.text.replacingOccurrences(of: #"\^page-[a-z0-9]{6}"#, with: "^page-ID", options: .regularExpression)
+    }
+
+    /// Turn into: Page on several blocks: one page with the first heading's
+    /// name and the others in it, on disk too; one Undo brings them back.
+    func testSelectedBlocksGoIntoOnePageNamedAfterTheHeading() throws {
+        let note = "Before\n\nRome first\n\n## Trip\n\n- Hotel\n  - Two nights\n\nAfter"
+        let (h, selector) = try selected(note, ["Rome", "## Trip", "- Hotel"])
+        defer { h.tearDown() }
+        XCTAssertEqual(BlockSelectionModel.shared.state.count, 3)
+        selector.makePage()
+        let made = "Before\n\n- Trip ^page-ID\n\n  Rome first\n  - Hotel\n    - Two nights\n\nAfter"
+        XCTAssertEqual(plain(h).debugDescription, made.debugDescription)
+        XCTAssertFalse(BlockSelectionModel.shared.active, "the page is made, nothing stays selected")
+        let title = range(h, "- Trip")
+        XCTAssertGreaterThan(try card(h, at: title.location).height, 0, "it shows as a card")
+        for hidden in ["Rome first", "Two nights"] {
+            XCTAssertLessThan((h.view.textStorage.attribute(.font, at: range(h, hidden).location, effectiveRange: nil) as? UIFont)?.pointSize ?? 99, 1, "\(hidden) is in the card")
+        }
+        h.coordinator.flush()
+        XCTAssertEqual(h.file, h.text)
+        h.undo()
+        XCTAssertEqual(h.text.debugDescription, note.debugDescription, "one Undo")
+    }
+
+    /// A page turned into words leaves nothing of the page: no mark after its
+    /// title, no lines set in under it.
+    func testAPageTurnedIntoTextLeavesNothingOfThePage() throws {
+        for (kind, words) in [(BlockKind.text, "Trip\n- Hotel\n\nAfter"), (.heading(2), "## Trip\n- Hotel\n\nAfter"), (.task, "- [ ] Trip\n  - Hotel\n\nAfter")] {
+            let note = "- Trip ^page-ab12cd\n  - Hotel\n\nAfter"
+            let (h, selector) = try selected(note, ["- Trip"])
+            defer { h.tearDown() }
+            selector.setKind(kind)
+            XCTAssertEqual(h.text.debugDescription, words.debugDescription, "\(kind)")
+            selector.clear()
+            h.undo()
+            XCTAssertEqual(h.text, note, "\(kind): one Undo")
+        }
+    }
+
+    /// The open page turned into words: the note shows again, nothing hidden.
+    func testAnOpenPageTurnedIntoTextShowsTheNote() throws {
+        let h = EditorHarness("- Trip| ^page-ab12cd\n  - Hotel\n\nAfter", page: true)
+        defer { h.tearDown() }
+        h.coordinator.zoomBlock(at: 0)
+        XCTAssertNotNil(h.view.zoomBar)
+        h.caret(6)
+        h.command(.makePage)
+        XCTAssertEqual(h.text.debugDescription, "Trip\n- Hotel\n\nAfter".debugDescription)
+        XCTAssertNil(h.view.zoomBar)
+        XCTAssertNil(h.coordinator.styler.zoom)
+    }
+
+    /// The open page's title takes keys as a title (`OpenPage`): Backspace
+    /// before its first letter left the mark on words, and Return at its end a
+    /// bullet beside the page.
+    func testTheOpenPagesTitleStaysATitleUnderTheKeys() {
+        let note = "- Trip ^page-ab12cd\n  - Hotel\n\nAfter"
+        let h = EditorHarness(note, page: true)
+        defer { h.tearDown() }
+        h.coordinator.zoomBlock(at: 0)
+        h.caret(2)
+        h.backspace()
+        XCTAssertEqual(h.text.debugDescription, note.debugDescription)
+        h.caret(6)
+        h.ret()
+        h.type("Rome")
+        XCTAssertEqual(h.text.debugDescription, "- Trip ^page-ab12cd\n  - Rome\n  - Hotel\n\nAfter".debugDescription)
+    }
+
+    /// The note's own title, selected with the rest, stays the note's.
+    func testANotesTitleGoesIntoNoPage() throws {
+        let (h, selector) = try selected("# Italy\n\nPlans\n\n## Trip\n\nRome", ["# Italy", "Plans", "## Trip", "Rome"])
+        defer { h.tearDown() }
+        selector.makePage()
+        XCTAssertEqual(plain(h).debugDescription, "# Italy\n\n- Trip ^page-ID\n\n  Plans\n\n  Rome\n".debugDescription)
+    }
+
+    /// The mark of a page never shows, on the caret's line either, and the
+    /// caret has no place in it: a letter typed there broke it.
+    func testAPagesMarkIsOutOfSightAndTheCaretStaysBeforeIt() {
+        for lead in ["", "- "] {
+            let h = EditorHarness("\(lead)Trip| ^page-ab12cd\nAfter")
+            defer { h.tearDown() }
+            let end = range(h, " ^page").location
+            XCTAssertLessThan((h.view.textStorage.attribute(.font, at: end + 3, effectiveRange: nil) as? UIFont)?.pointSize ?? 99, 1, lead)
+            h.caret(range(h, "\nAfter").location)
+            XCTAssertEqual(h.view.selectedRange.location, end, "\(lead) the end of the line")
+            h.right()
+            XCTAssertEqual(h.view.selectedRange.location, range(h, "After").location, "\(lead) right goes on under it")
+            h.left()
+            XCTAssertEqual(h.view.selectedRange.location, end, "\(lead) left comes back to the words")
+            h.type("s")
+            XCTAssertEqual(h.text, "\(lead)Trips ^page-ab12cd\nAfter")
+        }
     }
 
     /// Each takes the same room on the first line as further down.

@@ -79,11 +79,31 @@ final class PageFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(card(app, "Slashflow").waitForExistence(timeout: 10))
         shot(app, "page-made")
 
-        // Open, ⌥⌘P again makes it an ordinary bullet.
+        // Open, ⌥⌘P again makes it words, its line out beside it and nothing left of the page.
         click(page)
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 10))
         app.typeKey("p", modifierFlags: [.command, .option])
-        holds(editor, #"- Keyflow idea\n(\t|  )- Keyflow detail"#, "⌥⌘P took the page back")
+        holds(editor, #"\nKeyflow idea\n- Keyflow detail\n"#, "⌥⌘P took the page back")
+        XCTAssertFalse(element(app, "zoom.crumb").exists, "the note shows again")
+    }
+
+    /// Several blocks selected, ⌥⌘P: one page with the heading's name, the
+    /// others in it, and ⌘Z puts them back.
+    func testSelectedBlocksBecomeOnePage() {
+        let (app, editor) = open("Page gather flow")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey(.escape, modifierFlags: [])
+        // The nested line, the item it is in, the heading.
+        for _ in 0..<3 { app.typeKey(.upArrow, modifierFlags: .shift) }
+        shot(app, "page-gather-selected")
+        app.typeKey("p", modifierFlags: [.command, .option])
+        holds(editor, #"Start here\.\n\n- Gather plan \^page-[a-z0-9]{6}\n  - Gather hotel\n    - Two nights\n\n  Gather last"#, "one page")
+        let page = card(app, "Gather plan")
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "it shows as a card")
+        shot(app, "page-gather-made")
+        app.typeKey("z", modifierFlags: .command)
+        holds(editor, #"## Gather plan\n\n- Gather hotel\n  - Two nights\n\nGather last"#, "one Undo")
     }
 
     /// Nothing typed or deleted around a page reaches the lines it hides.

@@ -100,3 +100,22 @@ export function sectionOf(source: string, name: string): NoteSection | null {
 export function propertiesOf(source: string): string {
   return splitFrontmatter(source).raw?.trim() ?? ''
 }
+
+/**
+ * The name of the section of `source` where most of `words`, spelled as the
+ * note has them, come in one line; null when that is over the first heading or
+ * they are nowhere.
+ */
+export function sectionHolding(source: string, words: readonly string[]): string | null {
+  const above = source.length - splitFrontmatter(source).body.length
+  const first = source.slice(0, above).split('\n').length
+  const best = source
+    .slice(above)
+    .split('\n')
+    .map((line) => words.filter((word) => line.includes(word)).length)
+    .reduce((top, count, index) => (count > top.count ? { count, line: first + index } : top), {
+      count: 0,
+      line: 0,
+    })
+  return scanHeadings(source).findLast(({ line }) => line <= best.line)?.text ?? null
+}

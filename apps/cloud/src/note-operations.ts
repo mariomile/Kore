@@ -41,6 +41,7 @@ const FAILURES: Record<ToolErrorCode, Failure> = {
   UNKNOWN_TYPE: { outcome: 'invalid' },
   PERMISSION: { outcome: 'invalid' },
   LIMIT: { outcome: 'invalid' },
+  STALE_CURSOR: { outcome: 'invalid' },
   ALREADY_EXISTS: { outcome: 'conflict' },
   SCHEMA_CHANGED: { outcome: 'conflict' },
   REVISION_CONFLICT: { outcome: 'conflict' },

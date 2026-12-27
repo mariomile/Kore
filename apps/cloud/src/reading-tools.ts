@@ -9,6 +9,7 @@ import {
 } from './note-reading'
 import { followFrom, neighborhood, sameTitle } from './note-links'
 import { resolveNote } from './note-writes'
+import { SEARCH_TOOL } from './search-tool'
 import type { StoredNote } from './store'
 import {
   type Tool,
@@ -48,21 +49,7 @@ export const READING_TOOLS: readonly Tool[] = [
       }
     },
   },
-  {
-    name: 'search',
-    description:
-      'Full-text search over every note: titles weigh most, then tags, then body text. Words match regardless of accents and the last word matches as a prefix. Returns paths, titles and the matching passage.',
-    inputSchema: {
-      type: 'object',
-      properties: { query: { type: 'string' }, limit: limitSchema(20) },
-      required: ['query'],
-    },
-    annotations: READS,
-    run: async (store, args) => {
-      const results = await store.search(requiredArg(args, 'query'), limitArg(args, 20, 50))
-      return { results }
-    },
-  },
+  SEARCH_TOOL,
   {
     name: 'read_note',
     description:

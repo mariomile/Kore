@@ -20,6 +20,8 @@ export type ToolErrorCode =
   | 'SCHEMA_CHANGED'
   /** The note is not at the revision the caller expected. */
   | 'REVISION_CONFLICT'
+  /** The vault changed since the page a cursor comes from. */
+  | 'STALE_CURSOR'
   /** The idempotency key was already used for a different call. */
   | 'IDEMPOTENCY_CONFLICT'
   /** The vault's rules refuse it to this caller. */

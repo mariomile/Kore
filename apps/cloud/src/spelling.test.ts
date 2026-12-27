@@ -7,6 +7,7 @@ import { resolveNote } from './note-writes'
 import { retireCopies } from './spelling'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
+import { pathsFound } from './search-stub'
 
 /** One file on a Mac: the note as Kore Cloud keeps it, and its second spelling. */
 const NOTE = 'Books/Longevit\u{E0}.md'
@@ -139,7 +140,7 @@ describe('the copies made before', () => {
     await retireCopies(db)
     expect(await store.get(COPY)).toBeNull()
     expect((await store.get(NOTE))?.source).toBe('# Longevity\n\nzebra\n')
-    expect((await store.search('zebra', 10)).map(({ path }) => path)).toEqual([NOTE])
+    expect(await pathsFound(store, 'zebra')).toEqual([NOTE])
     // Nothing new for a device in sync, and nothing about the copy for one that joins.
     expect((await store.changes(cursor, 10)).changes).toEqual([])
     expect((await store.changes(0, 10)).changes.map(({ path }) => path)).toEqual([NOTE])

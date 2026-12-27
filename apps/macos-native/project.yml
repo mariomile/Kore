@@ -141,6 +141,8 @@ targets:
       # The pages of diagram and formula cards (Pele, KaTeX), both apps' own.
       - path: ../ios-native/KoreNative/UI/WebEmbedPage.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/HTMLCardFit.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/BlockZoomPath.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/InlineFormat.swift

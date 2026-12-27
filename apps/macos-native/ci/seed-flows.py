@@ -63,8 +63,13 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Arrivalflow return.md").write_text("# Arrivalflow return\n\nLeft here.")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
+# An HTML fence 60 tall that a click opens to 1,560 (WebEmbedFlowUITests).
+(root / "HTML height flow.md").write_text("# HTML height flow\n\n```embed\n<style>*{margin:0}summary{height:60px;line-height:60px}li{height:50px}ul{padding:0 16px}</style><details><summary>Next days</summary><ul>" + "".join(f"<li>Day {day}</li>" for day in range(1, 31)) + "</ul></details>\n```\n\n" + "".join(f"Line {line} under the widget.\n\n" for line in range(1, 41)))
+# An HTML fence that gets shorter by itself, above another one (WebEmbedFlowUITests).
+(root / "HTML place flow.md").write_text("# HTML place flow\n\n```embed\n<div id=\"box\" style=\"height:300px\">Shorter soon</div><script>setTimeout(() => box.style.height = '100px', 20000)</script>\n```\n\n" + "".join(f"Line {line} between the widgets.\n\n" for line in range(1, 13)) + "```embed\n<p>Another widget</p>\n```\n\n" + "".join(f"Line {line} under both.\n\n" for line in range(1, 41)))
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
 (root / "Web embed flow.md").write_text("# Web embed flow\n\nA link:\n\n```embed\nhttps://example.com\n```\n\nSome markup:\n\n```embed\n<div style=\"padding:16px\"><h3>Hello widget</h3><p>Raw HTML in a frame.</p></div>\n```\n\nThe end.\n")
+(root / "Iframe flow.md").write_text("# Iframe flow\n\nThe harbour, from its site:\n\n<iframe src=\"https://example.com/\" title=\"Harbour map\" width=\"600\" height=\"320\"></iframe>\n\nNot over https, so it stays as typed:\n\n<iframe src=\"http://example.com/\"></iframe>\n\nThe end.\n")
 (root / "Private embed flow.md").write_text("---\nprivate: true\n---\n# Private embed flow\n\n```embed\n<div>secret widget</div>\n```\n\nThe end.\n")
 # A type whose notes hold fields it does not declare (FieldsOutsideTypeFlowUITests):
 # an open note per theme, and three more that give `status` its few values.

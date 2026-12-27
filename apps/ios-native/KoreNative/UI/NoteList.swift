@@ -505,7 +505,7 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space1)
         .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
+        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, memory: { go(FileRoute.memory) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
             .equatable()
     }
 

@@ -20,7 +20,7 @@ extension MacSession {
         window?.setFrame(NSRect(x: visible.minX, y: visible.minY, width: min(1280, visible.width), height: min(820, visible.height)), display: true)
         print("[kore-mac] snapshot_window \(window?.windowNumber ?? 0) screen \(visible) frame \(window?.frame ?? .zero)")
         // The Library shelf, hidden until asked for, open on Claude Code's folder.
-        SidebarArrangement.shared.change { $0.show(.section(.library)) }
+        SidebarArrangement.shared.change { $0.show(.library) }
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills/release-notes")

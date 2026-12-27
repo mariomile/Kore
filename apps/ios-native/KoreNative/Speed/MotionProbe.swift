@@ -101,8 +101,8 @@ enum MotionProbe {
         // Off the main thread: another motion may be starting. One at a time: they share a file.
         writer.async { [log] in
             var log = log
-            // A turn this long is many things in a row: a few names say only the way in.
-            for (index, stacks) in held { log.stretches[index].ran = stacks.count > 100 ? MainThreadSampler.tree(stacks) : MainThreadSampler.summary(stacks) }
+            // Past a few looks the busiest names say only the way in.
+            for (index, stacks) in held { log.stretches[index].ran = stacks.count > 12 ? MainThreadSampler.tree(stacks) : MainThreadSampler.summary(stacks) }
             MotionLog.append(log, to: path)
         }
     }

@@ -56,10 +56,8 @@ const TASKS_HEADING_RE = /^(?:tasks?|to-?dos?|to do)$/i
 const agentField = z
   .string()
   .optional()
-  .describe(
-    'Your own name, as the user calls you ("Ada"). Pass it when several agents share this connection; otherwise the connection’s name is used.',
-  )
-const taskField = z.string().describe('The task’s id from list_tasks, or its exact words')
+  .describe('Your own name, when several agents share this connection')
+const taskField = z.string().describe('Its id from list_tasks, or its exact words')
 const dateField = z.iso.date().describe('YYYY-MM-DD')
 const timeField = z
   .string()
@@ -68,7 +66,7 @@ const timeField = z
 const whyField = z
   .string()
   .optional()
-  .describe('One short sentence on why, in the user’s language. Kore shows it next to the change.')
+  .describe('Why, in one short sentence in the user’s language; Kore shows it')
 const lineField = z.string().trim().min(1)
 
 function defineTool<Schema extends z.ZodType>(tool: {
@@ -78,7 +76,16 @@ function defineTool<Schema extends z.ZodType>(tool: {
   readonly writes: boolean
   readonly run: (vault: TaskVault, args: z.output<Schema>, caller: TaskCaller) => Promise<unknown>
 }): TaskTool {
-  const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(tool.input, { io: 'input' })
+  const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(tool.input, {
+    io: 'input',
+    // The format and the description tell an agent enough; zod checks the rest.
+    override: ({ jsonSchema }) => {
+      delete jsonSchema.pattern
+      if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) {
+        delete jsonSchema.maximum
+      }
+    },
+  })
   return {
     name: tool.name,
     description: tool.description,
@@ -149,21 +156,21 @@ export const TASK_TOOLS: readonly TaskTool[] = [
   defineTool({
     name: 'list_tasks',
     description:
-      'The open tasks of the user and their agents, most urgent first, each with who has it, its state (todo, doing, to_approve = waits for the user’s ok, deferred), due date, priority and note. Look at `assignee: "me"` when you start a session, and here before you create a task someone may already have.',
+      'The open tasks of the user and their agents, most urgent first (to_approve: waits for the user’s ok). Look at `assignee: "me"` when you start, and here before you create a task someone may already have.',
     input: z.object({
       assignee: z
         .string()
         .optional()
-        .describe('"me", "user" (the person whose vault this is) or an agent’s name; default all'),
+        .describe('"me", "user" (whose vault this is) or an agent’s name; default all'),
       state: z.enum(['todo', 'doing', 'to_approve', 'deferred']).optional(),
-      due_by: dateField.optional().describe('YYYY-MM-DD: only tasks due on or before it'),
-      note: z.string().optional().describe('Only tasks in this note: a date, path or title'),
-      query: z.string().optional().describe('Only tasks whose text has all these words'),
+      due_by: dateField.optional().describe('YYYY-MM-DD: due by then'),
+      note: z.string().optional().describe('Only in this note: a date, path or title'),
+      query: z.string().optional().describe('Only with all these words'),
       include_checklists: z
         .boolean()
         .optional()
-        .describe('Also plain checkboxes in notes, with no person, date or priority'),
-      limit: z.int().min(1).optional().describe(`Maximum results (default ${DEFAULT_LIMIT})`),
+        .describe('Also plain checkboxes, with no person, date or priority'),
+      limit: z.int().min(1).optional().describe(`Default ${DEFAULT_LIMIT}`),
       agent: agentField,
     }),
     writes: false,
@@ -206,20 +213,21 @@ export const TASK_TOOLS: readonly TaskTool[] = [
   defineTool({
     name: 'create_task',
     description:
-      'Record something to do, for yourself, another agent or the user. It becomes a checkbox in the note of its project, or in the Tasks note when you name none. Check list_tasks first so the same task is not there twice.',
+      'Record something to do, for yourself, another agent or the user, in the note of its project or in the Tasks note. Check list_tasks first, so it is not there twice.',
     input: z.object({
       text: lineField.describe('What to do, in one line, in the user’s language'),
-      assignee: z
-        .string()
-        .describe('"me", "user" (the person whose vault this is) or another agent’s name'),
+      assignee: z.string().describe('"me", "user" (whose vault this is) or another agent’s name'),
       due: dateField.optional(),
       time: timeField.optional(),
       priority: z.enum(['high', 'medium']).optional(),
-      note: z.string().optional().describe('The project’s note: a date, path or title'),
+      note: z
+        .string()
+        .optional()
+        .describe('The project’s note: a date, path or title; left out, the Tasks note'),
       details: z
         .array(lineField)
         .optional()
-        .describe('What whoever takes it needs to know, one line each; link long text as [[Note]]'),
+        .describe('What whoever takes it needs to know, one line each'),
       approve: z
         .boolean()
         .optional()
@@ -317,7 +325,7 @@ export const TASK_TOOLS: readonly TaskTool[] = [
         .optional()
         .describe('Close a task with complete_task instead'),
       text: lineField.optional().describe('New words for the task'),
-      due: dateField.nullable().optional().describe('YYYY-MM-DD, or null to clear it'),
+      due: dateField.nullable().optional().describe('null clears it'),
       time: timeField.nullable().optional(),
       priority: z.enum(['high', 'medium']).nullable().optional(),
       agent: agentField,

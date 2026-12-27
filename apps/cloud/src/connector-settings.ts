@@ -22,6 +22,13 @@ import type { NoteStore } from './store'
  * disconnect keeps them. A change shapes the notes written from then on.
  */
 
+/** Who the vault's history names for the writes of each source's sync. */
+export const CONNECTOR_AUTHORS = {
+  granola: 'Granola',
+  readwise: 'Readwise',
+  x: 'X bookmarks',
+} as const
+
 /** What one source offers to configure, and what it writes when nothing is chosen. */
 export interface CloudConnectorSpec {
   /** Names the stored row (`<id>:settings`). */
@@ -43,7 +50,7 @@ export interface CloudConnectorSpec {
   /** The type's page `tags/<type>.md`, written when the vault has none, columns as `shape` says. */
   typePage(type: string, folder: string, shape: NoteShape): string
   /** Who the vault's history names for the sync's writes. */
-  readonly author: string
+  readonly author: (typeof CONNECTOR_AUTHORS)[keyof typeof CONNECTOR_AUTHORS]
   /** The D1 table (`id`, `path`, `at`) naming each note the sync wrote, by the source's id. */
   readonly table: string
   /** The run lease the source's sync holds, which "Apply" takes too: one writer at a time. */

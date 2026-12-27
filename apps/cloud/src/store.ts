@@ -21,6 +21,7 @@ import {
   phraseOf,
   spellsLink,
 } from './link-names'
+import { CallStats } from './call-stats'
 import { LinkedNotes } from './linked-notes'
 import { type LogEntry, type LogTail, logEntryStatement, readLogTail } from './log-entries'
 import { describeNote } from './note'
@@ -774,6 +775,11 @@ export class NoteStore {
   /** The receipts `agent`'s calls left; see {@link Receipts}. */
   receipts(agent: string): Receipts {
     return new Receipts(this.#db, agent)
+  }
+
+  /** How the tools are doing; see {@link CallStats}. */
+  callStats(): CallStats {
+    return new CallStats(this.#db)
   }
 
   /** The last `characters` of a log file, read without the rest of it. */

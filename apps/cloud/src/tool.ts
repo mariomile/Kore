@@ -1,5 +1,5 @@
 import type { ToolInputSchema } from '@kore/core/tasks/task-tools'
-import type { Caller } from './caller'
+import type { ToolCaller } from './caller'
 import type { NoteTarget } from './note-writes'
 import type { NoteStore } from './store'
 import { ToolError } from './tool-error'
@@ -14,31 +14,30 @@ export interface Tool {
   /** Its arguments, as JSON Schema. */
   inputSchema: ToolInputSchema
   annotations: { readOnlyHint: boolean; destructiveHint: false; idempotentHint: boolean }
-  run: (store: NoteStore, args: Args, caller: Caller) => Promise<unknown>
+  run: (store: NoteStore, args: Args, caller: ToolCaller) => Promise<unknown>
 }
 
 export const noteSchema = {
   type: 'string',
-  description: 'A YYYY-MM-DD date, vault-relative path, or note title',
+  description: 'A date (YYYY-MM-DD), path or title',
 }
-/** Every note-write tool takes it; see {@link Caller.why}. */
+/** Every note-write tool takes it; see {@link ToolCaller.why}. */
 export const whySchema = {
   type: 'string',
-  description:
-    "Why you make this change, in one short sentence in the user's language; Kore shows it",
+  description: "Why, in one short sentence in the user's language; Kore shows it",
 }
 /** What the note tools that change an existing note take; see {@link requireRevision}. */
 export const expectedRevisionSchema = {
   type: 'integer',
   minimum: 1,
-  description: 'The `revision` you read: refused when the note changed since',
+  description: 'The `revision` you read: refused if changed since',
 }
 
 export function limitSchema(fallback: number) {
   return {
     type: 'integer',
     minimum: 1,
-    description: `Maximum results (default ${fallback})`,
+    description: `Default ${fallback}`,
   }
 }
 

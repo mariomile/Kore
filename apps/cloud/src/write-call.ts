@@ -1,5 +1,5 @@
 import { TaskToolError } from '@kore/core/tasks/task-vault'
-import { type Caller, cleanWhy } from './caller'
+import { type ToolCaller, cleanWhy } from './caller'
 import {
   ALLOWANCE_SPENT,
   describeFailure,
@@ -97,8 +97,9 @@ function outcomeUnknown({ id, key }: Operation): ToolError {
       )
 }
 
-function logFailure({ id, tool }: Operation, cause: unknown): void {
-  console.error('mcp: write failed', { operation: id, tool, cause: describeFailure(cause) })
+function logFailure({ id, tool, isSent }: Operation, cause: unknown): void {
+  const stage = isSent ? 'commit' : 'before the commit'
+  console.error('mcp: write failed', { id, tool, stage, cause: describeFailure(cause) })
 }
 
 /** The receipt of a call that threw `cause` when its write did go in; throws why when none did. */
@@ -139,10 +140,10 @@ export async function runWrite(
   store: NoteStore,
   tool: string,
   args: Args,
-  caller: Caller,
-  run: (args: Args, writer: Caller) => Promise<unknown>,
+  caller: ToolCaller,
+  run: (args: Args, writer: ToolCaller) => Promise<unknown>,
 ): Promise<WriteAnswer> {
-  const operation = await newOperation(tool, args)
+  const operation = await newOperation(tool, args, caller.trace.id)
   const { id, key } = operation
   const name = key === null ? { id } : { key }
   const receipts = store.receipts(receiptOwner(caller))

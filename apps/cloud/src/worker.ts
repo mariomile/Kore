@@ -5,6 +5,7 @@ import {
   WORKER_VERSION,
 } from './limits'
 import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-provider'
+import { deliveries } from './deliveries'
 import { handleApprovals } from './approvals'
 import { accessKeyMatches, bearer, handleAuthorize, handleAuthorizeStatus } from './consent'
 import { handleLayout, installStoredLayout } from './layout'
@@ -174,6 +175,7 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
           await handleMcp(
             request,
             async () => await storeFor(env, notifyLive(env, ctx)),
+            (work) => ctx.waitUntil(work),
             callerFromProps(ctx.props, connectionOf(request)),
           ),
       },
@@ -409,7 +411,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (device === null) {
       return Response.json({ error: 'unauthorized' }, { status: 401 })
     }
-    return await handleSync(request, await storeFor(env, notifyLive(env, ctx, device)), device)
+    const store = await storeFor(env, notifyLive(env, ctx, device))
+    return await handleSync(request, store, device, (changes) =>
+      ctx.waitUntil(store.callStats().add(deliveries(changes))),
+    )
   }
   if (url.pathname === '/devices' || url.pathname.startsWith('/devices/')) {
     await storeFor(env)
@@ -475,7 +480,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     key !== null &&
     (await accessKeyMatches(key, env.KORE_OWNER_KEY))
   ) {
-    return await handleMcp(request, async () => await storeFor(env, notifyLive(env, ctx)))
+    return await handleMcp(
+      request,
+      async () => await storeFor(env, notifyLive(env, ctx)),
+      (work) => ctx.waitUntil(work),
+    )
   }
   return await providerFor(url.origin, env).fetch(request, env, ctx)
 }

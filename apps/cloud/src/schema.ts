@@ -179,6 +179,18 @@ export const SCHEMA: readonly string[] = [
     at TEXT NOT NULL
   ) WITHOUT ROWID`,
   `CREATE UNIQUE INDEX IF NOT EXISTS operations_key ON operations(owner, key) WHERE key IS NOT NULL`,
+  // How many calls each tool had a day, how they ended and how long they took (see `call-stats.ts`).
+  `CREATE TABLE IF NOT EXISTS call_stats (
+    day TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    step INTEGER NOT NULL,
+    calls INTEGER NOT NULL,
+    asked INTEGER NOT NULL,
+    answered INTEGER NOT NULL,
+    PRIMARY KEY (day, kind, tool, outcome, step)
+  ) WITHOUT ROWID`,
   // The devices that sync this vault (see `devices.ts`); keys are stored hashed.
   `CREATE TABLE IF NOT EXISTS devices (
     id TEXT PRIMARY KEY,

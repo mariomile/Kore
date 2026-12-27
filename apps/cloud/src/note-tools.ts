@@ -84,20 +84,16 @@ export const NOTE_TOOLS: readonly Tool[] = [
   {
     name: 'edit_note',
     description:
-      "Replace one exact passage of a note's body with new text (or append, when oldText is empty). read_note first and copy oldText verbatim, whitespace included, with enough surrounding words to occur exactly once. Nothing is written when oldText is missing or repeated, so an edit never overwrites a change made since you read the note: re-read and retry. Frontmatter is out of reach (use set_properties).",
+      "Replace one passage of a note's body. Read the note first and copy oldText exactly, whitespace included, with enough words around it to occur once: when it is missing or repeated nothing is written, so read again and retry. For frontmatter use set_properties.",
     inputSchema: {
       type: 'object',
       properties: {
         note: noteSchema,
         oldText: {
           type: 'string',
-          description:
-            "The exact current text to replace, unique in the note's body. Empty string: append newText at the end.",
+          description: 'The text to replace, as it is now. Empty: newText goes at the end.',
         },
-        newText: {
-          type: 'string',
-          description: 'The replacement Markdown (or the text to append).',
-        },
+        newText: { type: 'string' },
         expected_revision: expectedRevisionSchema,
         why: whySchema,
       },
@@ -136,37 +132,38 @@ export const NOTE_TOOLS: readonly Tool[] = [
   {
     name: 'create_note',
     description:
-      'Create a note: `type` (from list_types), `properties` as get_type_schema describes them, other `tags`, and the Markdown under the title. It is checked first: an unknown type, a value a field cannot hold, or a link that is ambiguous or leads to a note of the wrong type is refused field by field, writing nothing. It goes in the folder of its type, or the one the vault creates notes in, unless you pass `folder`. Fails if a note with that title already exists.',
+      'Create a note of a type from list_types, with the properties get_type_schema describes. It is checked first: an unknown type, a value a field cannot hold, or a link that is ambiguous or leads to the wrong type of note is refused field by field, writing nothing. Fails if a note with that title exists.',
     inputSchema: {
       type: 'object',
       properties: {
         title: { type: 'string' },
-        type: { type: 'string', description: 'What the note is: a type name from list_types' },
+        type: {
+          type: 'string',
+          description: 'A type name from list_types; left out when none fits',
+        },
         schema_revision: {
           type: 'string',
           description:
-            'What get_type_schema gave you: refused with SCHEMA_CHANGED, and the new schema, when the type changed since',
+            'From get_type_schema: refused, with the new schema, if the type changed since',
         },
         properties: {
           type: 'object',
-          description:
-            'Values by field key; lists as arrays, links as "[[Note]]". A key the type does not have is kept, with a warning',
+          description: 'Values by field key; lists as arrays, links as "[[Note]]"',
         },
         body: {
           type: 'string',
-          description:
-            'Markdown under the title, without the title itself. Left out, the note starts from the template of its type',
+          description: 'Markdown under the title, without it. Left out: the template of the type',
         },
         tags: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Tags beside the type. They go in the frontmatter',
+          description: 'Tags beside the type',
         },
         why: whySchema,
         folder: {
           type: 'string',
           description:
-            'Vault-relative folder for the note instead of the one of its type, such as `projects/acme`. No `..`, leading `/`, backslash, or hidden (dot) segment',
+            'A folder in the vault, such as `projects/acme`; left out, the one of its type',
         },
       },
       required: ['title'],
@@ -201,7 +198,7 @@ export const NOTE_TOOLS: readonly Tool[] = [
   {
     name: 'set_properties',
     description:
-      'Set or remove frontmatter properties on a note; the rest of the note is kept byte for byte. Values are held against the types the note has (get_type_schema) as create_note does: one that does not fit is refused, writing nothing. To give a note its type, set `tags` to all its tags, the type among them: the starting values of the type come with it.',
+      'Set or remove frontmatter properties of a note. Values are checked against its types, as in create_note: one that does not fit is refused, writing nothing. To give a note its type, set `tags` to all its tags, the type among them.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -238,15 +235,14 @@ export const NOTE_TOOLS: readonly Tool[] = [
   },
   {
     name: 'move_note',
-    description: `Move or rename a note to another vault-relative path, and retarget the links other notes hold to it, in one write: [[old/path]] always, [[Old name]] when the file name changes and no other note has that name. Pass exact paths with .md (from search or read_note). Fails, moving nothing, when \`from\` is not a note, \`to\` already exists, or the note changes while moving. Links by a title that differs from the file name are left as they are (they still resolve). A move rewrites the links of at most ${linkingNotes}: \`rewritten\` lists them, \`failed\` names any note that may still link to the old path or name, with the reason, for you to fix with edit_note.`,
+    description: `Move or rename a note, and the links to its old path or name in at most ${linkingNotes}: \`rewritten\` lists them, \`failed\` names any note that may still link to the old one, with the reason, for you to fix with edit_note. Fails, moving nothing, when \`from\` is not a note or \`to\` exists. A link by title still resolves.`,
     inputSchema: {
       type: 'object',
       properties: {
-        from: { type: 'string', description: 'Current path of the note, such as `inbox/plan.md`' },
+        from: { type: 'string', description: 'Its path now, such as `inbox/plan.md`' },
         to: {
           type: 'string',
-          description:
-            'New path, such as `projects/acme/plan.md`: relative, ending in .md, no `..`, leading `/`, backslash, drive letter, or hidden (dot) segment',
+          description: 'Its new path in the vault, ending in .md',
         },
         expected_revision: expectedRevisionSchema,
         why: whySchema,

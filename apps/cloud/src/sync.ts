@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
 import { onePerNote } from './spelling'
 import type { DeletionPressure } from './cache'
-import type { NoteStore, WriteRequest } from './store'
+import type { Change, NoteStore, WriteRequest } from './store'
 
 /**
  * The Kore app's two-way sync over plain HTTP, authenticated with the vault's
@@ -344,18 +344,24 @@ async function trash(url: URL, store: NoteStore): Promise<Response> {
 
 /**
  * Handle `/sync/*` (already authenticated with the owner key or a device
- * key). `device` names the device making the writes, for the history.
+ * key). `device` names the device making the writes, for the history;
+ * `onPulled` hears of the changes a device took.
  */
 export async function handleSync(
   request: Request,
   store: NoteStore,
   device: string | null = null,
+  onPulled: (changes: readonly Change[]) => void = () => {},
 ): Promise<Response> {
   const url = new URL(request.url)
   if (request.method === 'GET') {
     switch (url.pathname) {
       case '/sync/changes':
-        return await feedPage(url, (since, limit) => store.changes(since, limit, PAGE_BYTES))
+        return await feedPage(url, async (since, limit) => {
+          const read = await store.changes(since, limit, PAGE_BYTES)
+          onPulled(read.changes)
+          return read
+        })
       case '/sync/history':
         return await history(url, store)
       case '/sync/version':

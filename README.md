@@ -118,6 +118,7 @@ sends, and when.
 
 **Remote agents** connect to your Kore Cloud address, which ends in `/mcp`. The
 app shows it in **Settings → Connect Agents**, with the steps for each tool.
+[What its answers promise](docs/kore-cloud-mcp.md), and what to do after an error.
 
 **On your computer**, the `kore` command works on the vault without opening the
 app. It comes inside the Mac app:

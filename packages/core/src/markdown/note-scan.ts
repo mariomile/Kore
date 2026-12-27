@@ -41,9 +41,12 @@ const RULE = /^(?:\|?[ \t]*:?-+:?(?:[ \t]*\|[ \t]*:?-+:?)*[ \t]*\|?|[*_=-]{3,})$
 /** Blocks over several lines whose text is no Markdown: a remark, raw HTML, a formula. */
 const RAW_BLOCKS = [
   { start: /^<!--/, end: '-->' },
-  { start: /^<(?:pre|script|style|textarea)\b/i, end: '</' },
-  { start: /^\$\$/, end: '$$' },
-] as const
+  { start: /^\$\$(?!\$)/, end: '$$' },
+  ...['pre', 'script', 'style', 'textarea'].map((tag) => ({
+    start: new RegExp(String.raw`^<${tag}\b`, 'i'),
+    end: `</${tag}>`,
+  })),
+]
 
 /** A line of a note's body, and what the lines before it make of it. */
 interface BodyLine {
@@ -56,24 +59,6 @@ interface BodyLine {
   readonly isFence: boolean
   /** Part of a list item it is indented under, or of one of the {@link RAW_BLOCKS}. */
   readonly isNested: boolean
-}
-
-/** A raw block a line opens. */
-interface RawBlock {
-  readonly end: string
-  /** It ends on that line too. */
-  readonly endsHere: boolean
-}
-
-/** The raw block a trimmed line opens, if any. */
-function rawBlockAt(text: string): RawBlock | undefined {
-  for (const { start, end } of RAW_BLOCKS) {
-    const opening = start.exec(text)?.[0]
-    if (opening !== undefined) {
-      return { end, endsHere: text.includes(end, opening.length) }
-    }
-  }
-  return undefined
 }
 
 function linesOf(body: string): BodyLine[] {
@@ -90,19 +75,20 @@ function linesOf(body: string): BodyLine[] {
     const text = line.trim()
     const isBlank = text === ''
     const isIndented = !isBlank && indentOf(line) >= 4
-    const raw: RawBlock | undefined =
-      fenced || isIndented || rawEnd !== null ? undefined : rawBlockAt(text)
-    const isNested: boolean =
-      rawEnd !== null || raw !== undefined || (listText !== null && indentOf(line) >= listText)
+    const isInList: boolean = listText !== null && indentOf(line) >= listText
+    // `$$` opens and closes: the one that opens is not what ends it.
+    const afterOpening: string = rawEnd === null ? text.slice(2) : text
+    if (rawEnd === null && !fenced && !isIndented && !isInList) {
+      rawEnd = RAW_BLOCKS.find(({ start }) => start.test(text))?.end ?? null
+    }
+    const isNested: boolean = isInList || rawEnd !== null
     const isCode: boolean = fenced || (isIndented && mayIndent && listText === null)
     lines.push({ line, from, isCode, isFence, isNested })
     if (!isBlank && !isIndented && !isNested) {
       listText = LIST_MARK.exec(line)?.[0].length ?? null
     }
-    if (rawEnd !== null ? text.includes(rawEnd) : raw?.endsHere === true) {
+    if (rawEnd !== null && afterOpening.includes(rawEnd)) {
       rawEnd = null
-    } else {
-      rawEnd ??= raw?.end ?? null
     }
     mayIndent = isBlank || isCode || ATX_HEADING_RE.test(line) || RULE.test(text)
     from += ended.length + 1

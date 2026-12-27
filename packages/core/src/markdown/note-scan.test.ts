@@ -38,7 +38,9 @@ const NOTES = {
   'a title in the frontmatter': '---\ntitle: Front\n---\n# Body\n',
   'no title': 'Just text\n',
   'a rule under a paragraph': '# A\n\n## Two\n\nKeep it.\n\n---\n\nAnd this.\n',
-  'titles in raw blocks': '<pre>\n# one\n</pre>\n\n$$\n# two\n$$\n\n# Bread\n',
+  'a formula in a list': '# A\n\n- $$\n  # x\n  $$\n\n## B\n',
+  'prices that are no formula': '# A\n\n$$$ cheap\n\n## B\n',
+  'titles in raw blocks': '<pre>\n<b>x</b>\n# one\n</pre>\n\n$$\n# two\n$$\n\n# Bread\n',
   empty: '',
 }
 

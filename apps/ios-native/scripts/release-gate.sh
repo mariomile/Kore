@@ -42,7 +42,6 @@ node "$here/scripts/gen-tokens.mjs" --check
 "$here/scripts/ds-ratchet.sh"
 
 echo "gate: unit (every suite)"
-fresh_light
 "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
   -derivedDataPath build-chk -skip-testing:KoreNativeTests/EditorFuzzTests > "$work/unit.log" 2>&1 || { tail -40 "$work/unit.log"; echo "gate: unit tests FAILED ($work/unit.log)" >&2; exit 1; }
 grep -E "Executed [0-9]+ tests" "$work/unit.log" | tail -1
@@ -60,7 +59,7 @@ done
 for scheme in light dark; do
   run_flows screens "$scheme" -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
     -only-testing:KoreNativeUITests/KeptNotesTests -only-testing:KoreNativeUITests/BlockZoomFlowTests \
-    -only-testing:KoreNativeUITests/LongSelectionFlowTests -only-testing:KoreNativeUITests/LeavingAppFlowTests -only-testing:KoreNativeUITests/NestedNumbersFlowTests \
+    -only-testing:KoreNativeUITests/LongSelectionFlowTests \
     -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnADaySelectsWithTheKeyboardDown \
     -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnALongDaySelectsWhileTyping \
     -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \

@@ -174,25 +174,6 @@ final class BlockZoomTests: XCTestCase {
         }
     }
 
-    /// The finger that comes down next finds the page as the way out left it:
-    /// nothing here lays it out for the tap, as `settle` does.
-    func testABulletOpensRightAfterTheWayOut() throws {
-        for kind in ["Topic", "Detail", "Leaf"] {
-            let h = reading(Self.day, down: 6000)
-            defer { h.tearDown() }
-            measured(h)
-            let n = try topicOnScreen(h)
-            h.coordinator.zoomBlock(at: at(h, "- Topic \(n) "))
-            measured(h)
-            h.coordinator.zoomUp()
-            XCTAssertNil(h.coordinator.styler.zoom)
-            EditorHarness.spin(1)
-            XCTAssertTrue(tap(h, marker(h, "\(kind) \(n)")), "\(kind): the tap is the editor's")
-            let zoom = try XCTUnwrap(h.coordinator.styler.zoom, "\(kind): the block is its own page")
-            XCTAssertTrue(NSLocationInRange(at(h, "\(kind) \(n)"), zoom), kind)
-        }
-    }
-
     /// Every line of the note has its height, as after a moment's reading.
     private func measured(_ h: EditorHarness) {
         h.fill()

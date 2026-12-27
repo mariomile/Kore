@@ -96,18 +96,19 @@ extension EditorSession {
     }
 
     /// Tab and ⇧Tab, ⌘] and ⌘[ on selected blocks: every item among them moves
-    /// a step with what is under it, and words alone go into the item above or
-    /// come out, as on the iPhone. One undo step, and they stay selected; a
-    /// beep when nothing can move.
+    /// a step with what is under it, words stay, as on the iPhone. One undo
+    /// step, and they stay selected; a beep when nothing can move.
     func nestSelectedBlocks(by step: Int) {
         guard let view = textView, view.isEditable else { return }
         let text = view.string as NSString, blocks = selectedBlocks()
+        let zoomed = styler.zoomedItem(in: text)
+        var moving = BlockOps.movable(blocks, by: step, in: text, fences: styler.fences) { zoomed?.lead(of: $0, in: text) ?? 0 }
         // One item alone nests only under one above it.
-        let line = text.lineRange(for: NSRange(location: blocks.first?.location ?? 0, length: 0))
-        guard step < 0 || blocks.count != 1 || !BlockModel.isItem(text.substring(with: line)) || BlockModel.canIndent(line, in: text) else { NSSound.beep(); return }
+        if step > 0, blocks.count == 1, moving == blocks,
+           !BlockModel.canIndent(text.lineRange(for: NSRange(location: blocks[0].location, length: 0)), in: text) { moving = [] }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
-        guard let kept = nest(blocks, by: step, keeping: view.selectedRange()) else { NSSound.beep(); return }
+        guard let kept = nest(moving, by: step, keeping: view.selectedRange()) else { NSSound.beep(); return }
         blockMode = true
         view.setSelectedRange(kept)
     }

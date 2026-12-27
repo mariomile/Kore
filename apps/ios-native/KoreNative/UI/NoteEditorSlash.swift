@@ -35,8 +35,8 @@ extension NoteEditor.Coordinator {
         place(menu, in: view)
         guard appearing else { return }
         menu.alpha = 0
-        menu.transform = UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
-        UIView.animate(springDuration: 0.32, bounce: 0.18) {
+        menu.transform = ReduceMotion.isOn ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
+        UIView.koreAnimate(springDuration: 0.32, bounce: 0.18) {
             menu.alpha = 1
             menu.transform = .identity
         }
@@ -151,6 +151,12 @@ extension NoteEditor.Coordinator {
         // The last character read alone: `hasSuffix` copied a long note's text on every key.
         if caret >= text.length, text.length == 0 || text.character(at: text.length - 1) == 10 { return NSRange(location: text.length, length: 0) }
         return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0))
+    }
+
+    /// The number an item on the caret's line takes.
+    func nextNumber(in view: UITextView) -> Int {
+        let text = view.textStorage.string as NSString
+        return BlockGaps.nextNumber(on: caretLine(text, view.selectedRange.location), in: text)
     }
 
     /// `/page`: a new note linked from here, named by the words before

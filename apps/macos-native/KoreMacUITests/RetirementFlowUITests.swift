@@ -128,7 +128,8 @@ final class RetirementFlowUITests: RetirementFlowTestCase {
         XCTAssertTrue(wait { onDisk(incoming) }, "the note landed in the vault")
         app.typeKey(.escape, modifierFlags: [])
 
-        add(app, outgoing, to: "Nota \(stamp)")
+        // Search reads a note by its heading, not by its file's name.
+        add(app, outgoing, to: "Accent \(stamp)")
         XCTAssertTrue(wait { try cloud.live(note).contains { $0.source.contains(outgoing) } }, "the edit reached Kore Cloud")
         // Restarted, the app lists every file again, as macOS names it.
         app.terminate()
@@ -165,20 +166,23 @@ final class RetirementFlowUITests: RetirementFlowTestCase {
         return OwnerCloud(base: base, key: key)
     }
 
-    /// Pastes a pairing link in Settings > Sync. An app a flow before this
-    /// one connected offers no field and is left as it is.
-    private func connect(_ app: XCUIApplication, to cloud: OwnerCloud) throws {
+    private func openSync(_ app: XCUIApplication) {
         menu(app, "Settings…")
         let sync = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sync' OR value == 'Sync'")).firstMatch
         XCTAssertTrue(sync.waitForExistence(timeout: 10), "Settings opens")
         sync.click()
-        let already = app.buttons["Use a pairing link"].firstMatch
-        guard already.waitForExistence(timeout: 10) else {
-            return XCTAssertTrue(app.buttons["Disconnect"].firstMatch.exists, "Settings offers a pairing link, or is already connected")
-        }
+    }
+
+    /// Pastes a pairing link in Settings > Sync, and disconnects when the flow
+    /// ends: the key kept in the keychain would stop the next build of Kore on
+    /// this Mac at a password prompt.
+    private func connect(_ app: XCUIApplication, to cloud: OwnerCloud) throws {
+        openSync(app)
+        let pair = app.buttons["Use a pairing link"].firstMatch
+        XCTAssertTrue(pair.waitForExistence(timeout: 10), "Settings offers a pairing link")
         // Under the card's edge a click lands outside Settings and closes it.
-        reveal(app, already)
-        already.click()
+        reveal(app, pair)
+        pair.click()
         let field = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'kore://pair'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the field for the link opens")
         reveal(app, field)
@@ -188,6 +192,17 @@ final class RetirementFlowUITests: RetirementFlowTestCase {
         let connect = app.buttons.matching(NSPredicate(format: "label == 'Connect'")).firstMatch
         XCTAssertTrue(connect.waitForExistence(timeout: 5), "Settings is still open, with Connect beside the link")
         connect.click()
+        addTeardownBlock { @MainActor in
+            app.terminate()
+            app.launch()
+            self.openSync(app)
+            let leave = app.buttons["Disconnect"].firstMatch
+            XCTAssertTrue(leave.waitForExistence(timeout: 10), "Settings has Disconnect")
+            self.reveal(app, leave)
+            leave.click()
+            XCTAssertTrue(pair.waitForExistence(timeout: 10), "and offers a pairing link again")
+            app.terminate()
+        }
     }
 
     /// Opens the note Quick Open finds for `query` and types `words` at its end.

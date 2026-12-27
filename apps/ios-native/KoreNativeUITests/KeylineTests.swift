@@ -4,9 +4,6 @@ import XCTest
 /// bench/feedback/2026-12-09/native-029-pinned-spacing.png): every screen
 /// keeps one screen margin, the text in a card starts on one leading edge,
 /// and a section label lines up with the content of the card under it.
-/// `testWalk` shoots each main screen and writes the frames of its texts
-/// and buttons to `$KORE_SHOTS/<screen>-<scheme>.json`; the other tests
-/// assert the keylines.
 ///
 ///     KORE_VAULT=<synthetic vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/KeylineTests
@@ -16,9 +13,9 @@ final class KeylineTests: XCTestCase {
     private var env: [String: String] { ProcessInfo.processInfo.environment }
     private var scheme: String { env["KORE_SCHEME"] ?? "light" }
 
-    private func launch(folders: Bool = true) {
+    private func launch() {
         continueAfterFailure = false
-        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", folders ? "YES" : "NO",
+        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO",
                                "-editor.textSize", "17", "-appearance.theme", scheme]
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10))
@@ -47,119 +44,12 @@ final class KeylineTests: XCTestCase {
     private func shoot(_ screen: String) {
         guard let dir = env["KORE_SHOTS"] else { return }
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(screen)-\(scheme).png"))
-        // The frame dump takes a minute a screen: only when asked for.
-        guard env["KORE_DUMP"] != nil else { return }
-        var rows: [[String: Any]] = []
-        for (kind, query) in [("text", app.staticTexts), ("button", app.buttons), ("field", app.textFields)] {
-            for element in query.allElementsBoundByIndex where element.exists {
-                let f = element.frame
-                guard f.width > 0, f.minX > -1, f.maxX < app.frame.width + 1, f.minY > -1, f.maxY < app.frame.height + 1 else { continue }
-                rows.append(["kind": kind, "label": element.label, "x": f.minX, "y": f.minY, "w": f.width, "h": f.height])
-            }
-        }
-        if let data = try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: URL(fileURLWithPath: "\(dir)/\(screen)-\(scheme).json"))
-        }
     }
 
     private func assertSameX(_ elements: [XCUIElement], _ message: String, file: StaticString = #filePath, line: UInt = #line) {
         let xs = elements.map(\.frame.minX)
         guard let first = xs.first else { return }
         XCTAssertTrue(xs.allSatisfy { abs($0 - first) <= 0.5 }, "\(message): \(xs)", file: file, line: line)
-    }
-
-    private func back() {
-        let custom = app.buttons["Back"].firstMatch
-        if custom.exists, custom.isHittable { custom.tap() } else if app.navigationBars.buttons.firstMatch.exists { app.navigationBars.buttons.firstMatch.tap() }
-        p(0.8)
-    }
-
-    // MARK: The walk
-
-    func testWalk() {
-        launch()
-        app.buttons["Notes"].firstMatch.tap()
-        p(1.5)
-        shoot("folders")
-        let up = app.buttons["Back"].firstMatch
-        if up.exists, up.isHittable { up.tap(); p(1) }
-        shoot("notes-home")
-        let field = app.textFields["Search anything…"].firstMatch
-        if field.exists {
-            field.tap()
-            p(1.2)
-            app.typeText("atlas")
-            p(1.5)
-            shoot("search")
-            // Start again from a clean home, keyboard down.
-            launch()
-            notesHome()
-        }
-        if let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).allElementsBoundByIndex.first(where: \.isHittable) {
-            all.tap()
-            p(1.5)
-            shoot("all-notes")
-            layout("Cards")
-            shoot("all-notes-cards")
-            layout("List", sheet: "view-sheet")
-            back()
-        }
-        app.buttons["Tasks"].firstMatch.tap()
-        p(1.5)
-        shoot("tasks")
-        app.buttons["Daily"].firstMatch.tap()
-        p(1.5)
-        shoot("daily")
-        onScreen(app.buttons, "Settings")?.tap()
-        p(1.5)
-        shoot("settings")
-        app.swipeUp()
-        p(1)
-        shoot("settings-lower")
-        let about = app.buttons["About Kore"].firstMatch
-        if about.waitForExistence(timeout: 1) {
-            about.tap()
-            p(1.2)
-            shoot("about")
-            back()
-        }
-        app.swipeDown()
-        p(0.6)
-        let cloud = app.buttons["Sync"].firstMatch
-        if cloud.waitForExistence(timeout: 1) {
-            cloud.tap()
-            p(1.5)
-            shoot("sync")
-            back()
-        }
-        back()
-        app.buttons["Chat"].firstMatch.tap()
-        p(1.5)
-        shoot("chat")
-    }
-
-    func testWalkNote() {
-        launch()
-        app.open(URL(string: "korenative://open?path=Projects/Atlas%20Launch%20Plan.md")!)
-        p(2.5)
-        shoot("note")
-        // An X post saved with its avatar, and one whose avatar never arrived.
-        app.open(URL(string: "korenative://open?path=daily/\(Calendar.current.date(byAdding: .day, value: -1, to: .now)!.localDay).md")!)
-        p(2.5)
-        app.swipeUp()
-        p(1)
-        shoot("xcard")
-    }
-
-    /// List or cards, from All notes' View sheet.
-    private func layout(_ name: String, sheet: String? = nil) {
-        app.buttons["View and filters"].firstMatch.tap()
-        p(1.2)
-        app.buttons[name].firstMatch.tap()
-        p(0.6)
-        if let sheet { shoot(sheet) }
-        app.buttons["Done"].firstMatch.tap()
-        p(1.2)
     }
 
     // MARK: Keylines
@@ -199,7 +89,7 @@ final class KeylineTests: XCTestCase {
 
     /// The home with a pin, and Settings: every row's text on one edge.
     func testHomeAndSettingsKeylines() {
-        launch(folders: false)
+        launch()
         notesHome()
         XCTAssertEqual(text("Pinned").frame.minX, 32, accuracy: 0.5)
         XCTAssertEqual(text("All notes").frame.minX, 68, accuracy: 0.5)

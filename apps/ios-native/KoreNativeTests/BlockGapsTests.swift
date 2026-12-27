@@ -105,6 +105,9 @@ final class BlockGapsTests: XCTestCase {
         }
         XCTAssertEqual(left(["B"], in: "A\n\nB\n\nC\n"), "A\n\nC\n")
         XCTAssertEqual(left(["B", "C"], in: "A\n\nB\n\nC\n\nD\n"), "A\n\nD\n")
+        let post = "- [@ada](https://x.com/ada/status/1)\n\n  > Said.\n"
+        XCTAssertEqual(left(["- [@ada]"], in: "A\n\n\(post)\n  Mine.\n\nC\n"), "A\n\nMine.\n\nC\n")
+        XCTAssertEqual(left(["A", "- [@ada]", "C"], in: "A\n\n\(post)\n  Mine.\n\nC\n\nD\n"), "Mine.\n\nD\n", "between two that go")
     }
 
     func testItemsAndLinesThatTouchStayTogetherWhenDragged() {
@@ -114,6 +117,29 @@ final class BlockGapsTests: XCTestCase {
         XCTAssertEqual(dropping("- x", before: "- b", in: "- a\n- b\n\nP\n\n- x\n"), "- a\n- x\n- b\n\nP\n", "an item on its own joins the list")
         XCTAssertEqual(dropping("P", before: "- b", in: "- a\n- b\n\nP\n"), "- a\n\nP\n\n- b\n", "a paragraph never reads as the item above it")
         XCTAssertEqual(dropping("- a", before: nil, in: "- a\n\t- one\n- b\n"), "- b\n- a\n\t- one\n", "with its children")
+    }
+
+    /// Markdown runs an item, a quote and a table on through the words right
+    /// under them: an empty line keeps what lands there a block of its own.
+    func testWordsNeverLandRightUnderWhatWouldTakeThemIn() {
+        XCTAssertEqual(dropping("- a", before: "P", in: "- a\n- b\n\nP\n"), "- b\n- a\n\nP\n", "beside its list")
+        XCTAssertEqual(dropping("- a", before: "Q", in: "- a\n- b\n\nP\n\nQ\n"), "- b\n\nP\n\n- a\n\nQ\n", "an item from a list")
+        XCTAssertEqual(dropping("- b", before: "P", in: "- a\n- b\n\n# H\nP\n"), "- a\n\n# H\n- b\n\nP\n", "right under a heading")
+        XCTAssertEqual(dropping("- a", before: "P", in: "- a\n\t- one\n- b\n\n# H\nP"), "- b\n\n# H\n- a\n\t- one\n\nP", "with its children")
+        XCTAssertEqual(dropping("P", before: "- b", in: "# H\nP\n- a\n- b\n"), "# H\n- a\n\nP\n- b\n", "words among the items")
+        XCTAssertEqual(dropping("P", before: nil, in: "# H\nP\n> q\n"), "# H\n> q\n\nP\n", "words under a quote")
+        XCTAssertEqual(dropping("P", before: nil, in: "# H\nP\n| a |\n|---|\n"), "# H\n| a |\n|---|\n\nP\n", "words under a table")
+        XCTAssertEqual(dropping("- b", before: "## K", in: "- a\n- b\n\n# H\n## K\n"), "- a\n\n# H\n- b\n## K\n", "a heading stands on its own")
+        XCTAssertNil(dropping("- b", before: "P", in: "- a\n- b\n\nP\n"), "the end of its list")
+        XCTAssertNil(dropping("- b", before: "P", in: "- a\n- b\nP\n"), "right where it is nothing is written")
+    }
+
+    /// The same from the keys that move a block up and down.
+    func testWordsMovedPastATableStandApartFromIt() {
+        let text = "# H\nP\n| a |\n|---|\n" as NSString
+        let move = BlockOps.move(at: 4, up: false, in: text)
+        XCTAssertEqual(move.map { text.replacingCharacters(in: $0.range, with: $0.replacement) }, "# H\n| a |\n|---|\n\nP\n")
+        XCTAssertEqual(move?.caret, 17)
     }
 
     func testBlocksDraggedTogetherLandInOrder() {
@@ -279,7 +305,7 @@ final class BlockGapsTests: XCTestCase {
     /// The next item typed by hand goes on with the list, no blank line in it.
     func testAnItemTypedUnderAListJoinsIt() {
         for (before, marker, after) in [
-            ("- a\n|", "-", "- a\n- |"), ("1. a\n|", "2.", "1. a\n2. |"), ("- a\n\n|", "-", "- a\n- |"), ("- a\n|", "[]", "- a\n[] |"),
+            ("- a\n|", "-", "- a\n- |"), ("1. a\n|", "2.", "1. a\n2. |"), ("- a\n\n|", "-", "- a\n- |"), ("- a\n|", "[]", "- a\n- [ ] |"),
             ("a\n\n|", "-", "a\n\n- |"), ("- a\n\n\n|", "-", "- a\n\n\n- |"), ("- a\n|", "so", "- a\n\nso |"),
         ] {
             var page = GapPage(before)

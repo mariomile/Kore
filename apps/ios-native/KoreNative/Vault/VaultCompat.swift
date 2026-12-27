@@ -21,7 +21,6 @@ struct VaultCompatGroup: Identifiable, Sendable {
 
 struct VaultCompatReport: Sendable {
     let groups: [VaultCompatGroup]
-    let affectedNotes: Int
     let scanned: Int
     /// Notes not read: still in iCloud, or unreadable.
     let skipped: Int
@@ -66,7 +65,7 @@ extension Vault {
         let groups = Self.compatKinds.compactMap { kind in
             byKind[kind.id].map { VaultCompatGroup(kind: kind.id, label: kind.label, hint: kind.hint, notes: $0) }
         }
-        return VaultCompatReport(groups: groups, affectedNotes: Set(groups.flatMap { $0.notes.map(\.path) }).count, scanned: scanned, skipped: skipped)
+        return VaultCompatReport(groups: groups, scanned: scanned, skipped: skipped)
     }
 
     private struct Finding: Hashable {

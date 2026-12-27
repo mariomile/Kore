@@ -71,15 +71,15 @@ extension VaultStore {
     /// Worked out off the main thread: it reads up to fifty earlier dailies
     /// and their opening lines from disk, and goes through every note's
     /// created days, each time a daily's rail is built.
-    func onThisDay(_ date: Date, yearLimit: Int = 10) async -> OnThisDay {
+    func onThisDay(_ date: Date) async -> OnThisDay {
         let created = await CreatedDays.shared.days(in: self)
         let notes = self.notes, daily = self.daily, vault = self.vault
         return await Task.detached(priority: .userInitiated) {
-            Self.onThisDay(date, yearLimit: yearLimit, notes: notes, created: created, daily: daily, vault: vault)
+            Self.onThisDay(date, notes: notes, created: created, daily: daily, vault: vault)
         }.value
     }
 
-    nonisolated private static func onThisDay(_ date: Date, yearLimit: Int, notes: [NoteSummary], created: [String: [String]],
+    nonisolated private static func onThisDay(_ date: Date, notes: [NoteSummary], created: [String: [String]],
                                               daily: DailyLayout, vault: Vault) -> OnThisDay {
         let calendar = Calendar.current
         let c = calendar.dateComponents([.year, .month, .day], from: date)
@@ -112,7 +112,7 @@ extension VaultStore {
             }
         }
         result.made.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        result.years = years.keys.sorted(by: >).prefix(yearLimit).map { y in
+        result.years = years.keys.sorted(by: >).prefix(10).map { y in
             OnThisDay.Year(year: y, daily: years[y]?.daily, excerpt: years[y]?.daily.map { Self.excerpt(of: $0, in: vault) } ?? "", made: (years[y]?.made ?? []).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
         }
         return result

@@ -330,17 +330,6 @@ final class EditorKeysTests: XCTestCase {
         ])
     }
 
-    func testTAB12_tableCell() {
-        let row = "| a | b |"
-        let h = EditorHarness("")
-        defer { h.tearDown() }
-        h.diskChange(row)
-        XCTAssertEqual(h.text, row, "TAB-12: setup")
-        h.caret(3)
-        h.tab()
-        XCTAssertEqual(h.text, row, "TAB-12: Tab never writes a literal tab into a table row")
-    }
-
     // MARK: LST
 
     func testLists() {

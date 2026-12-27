@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""A local stand-in for the parts of GitHub's API the native sync uses
-(bench/sync, next to merge-check.swift). The app talks to it when launched
-with `-KoreGitHubAPI http://127.0.0.1:PORT` (Debug builds only).
+"""A local stand-in for the parts of GitHub's API the native sync and "Open
+from GitHub" use (bench/sync, next to merge-check.swift). The app talks to it
+when launched with `-KoreGitHubAPI http://127.0.0.1:PORT` (the sync only in
+Debug builds).
 
     python3 mock-remote.py 8765 [--seed]
 
 State is in memory: one user (`mario-test`), repositories created through
 POST /api/user/repos, and a Git Data store (blobs, flat trees, commits, refs).
 `--seed` starts with the repo `mario-test/notes` holding two notes, so the
-first sync downloads. GET /__state shows what the "remote" holds.
+first sync downloads, and with a private `kore/atlas` and a public `open/notes`
+to open as vaults. GET /__state shows what the "remote" holds.
 """
-import base64, hashlib, json, sys
+import base64, hashlib, io, json, sys, tarfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 USER = "mario-test"
@@ -23,9 +25,9 @@ def sha1(kind, data):
     return hashlib.sha1(f"{kind} {len(data)}\0".encode() + data).hexdigest()
 
 
-def new_repo(name, private=True):
+def new_repo(name, private=True, owner=USER):
     r = {"private": private, "branch": "main", "refs": {}, "blobs": {}, "trees": {}, "commits": {}}
-    repos[f"{USER}/{name}"] = r
+    repos[f"{owner}/{name}"] = r
     return r
 
 
@@ -48,13 +50,24 @@ def put_commit(r, tree, parents, message):
 
 
 def seed():
-    r = new_repo("notes")
-    files = {
-        "Welcome.md": put_blob(r, b"# Welcome\n\nFrom GitHub.\n"),
-        "Ideas/Sync.md": put_blob(r, b"# Sync ideas\n\n- one\n- two\n"),
-    }
-    c = put_commit(r, put_tree(r, {p: ("100644", s) for p, s in files.items()}), [], "Start")
-    r["refs"]["main"] = c
+    for r in [new_repo("notes"), new_repo("atlas", owner="kore"), new_repo("notes", private=False, owner="open")]:
+        files = {
+            "Welcome.md": put_blob(r, b"# Welcome\n\nFrom GitHub.\n"),
+            "Ideas/Sync.md": put_blob(r, b"# Sync ideas\n\n- one\n- two\n"),
+        }
+        c = put_commit(r, put_tree(r, {p: ("100644", s) for p, s in files.items()}), [], "Start")
+        r["refs"]["main"] = c
+
+
+def tarball(r, folder):
+    """The branch's files as GitHub sends them: a .tar.gz, inside one folder."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as tar:
+        for path, (_, s) in r["trees"][r["commits"][r["refs"]["main"]]["tree"]].items():
+            entry = tarfile.TarInfo(f"{folder}/{path}")
+            entry.size = len(r["blobs"][s])
+            tar.addfile(entry, io.BytesIO(r["blobs"][s]))
+    return out.getvalue()
 
 
 class H(BaseHTTPRequestHandler):
@@ -62,9 +75,11 @@ class H(BaseHTTPRequestHandler):
         sys.stderr.write("%s %s\n" % (self.command, self.path))
 
     def send(self, code, body):
-        data = json.dumps(body).encode()
+        self.send_bytes(code, json.dumps(body).encode(), "application/json")
+
+    def send_bytes(self, code, data, kind):
         self.send_response(code)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -92,6 +107,8 @@ class H(BaseHTTPRequestHandler):
 
     def route(self, method):
         path = self.path.split("?")[0]
+        if path.startswith("/repos/"):  # opening a vault asks without /api in front
+            path = "/api" + path
         if path == "/__state":
             return self.send(200, {k: {"refs": v["refs"], "files": {p: base64.b64encode(v["blobs"][s]).decode()
                                        for p, (m, s) in v["trees"][v["commits"][v["refs"]["main"]]["tree"]].items()} if v["refs"] else {},
@@ -133,6 +150,8 @@ class H(BaseHTTPRequestHandler):
         rest = parts[3:]
         if not rest:
             return self.send(200, self.repo_json(key))
+        if rest[0] == "tarball":
+            return self.send_bytes(200, tarball(r, key.replace("/", "-") + "-start"), "application/x-gzip")
         if rest[0] == "contents" and method == "PUT":
             b = self.body()
             blob = put_blob(r, base64.b64decode(b["content"]))

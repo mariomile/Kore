@@ -223,12 +223,13 @@ final class MacAgentMarks {
     private func marks(in text: NSString, _ view: MacNoteTextView, _ visible: NSRange) -> [Mark] {
         var marks = writing.filter { visible.touches($0.line) }.map { Mark(id: .writing($0.agent), agent: $0.agent, kind: .writing, line: $0.line) }
         var worn = Set(marks.map(\.line.location))
+        let reach = withTail(of: visible, in: text)
         let near = blocks.filter { one in
             // Its writing sign speaks for what an agent is writing.
-            visible.touches(one.block.range) && !writing.contains { $0.agent == one.block.agent && (one.block.isLive || one.block.range.touches($0.line)) }
+            reach.touches(one.block.range) && !writing.contains { $0.agent == one.block.agent && (one.block.isLive || one.block.range.touches($0.line)) }
         }
         for one in near.sorted(by: { $0.block.atMs > $1.block.atMs }) {
-            guard let (line, boxed) = markedLine(of: one.block, in: text, view), visible.touches(line), worn.insert(line.location).inserted else { continue }
+            guard let (line, boxed) = markedLine(of: one.block, in: text, view, visible), visible.touches(line), worn.insert(line.location).inserted else { continue }
             marks.append(Mark(id: .block(one.id), agent: one.block.agent, kind: .settled(settled(one.block)), line: line, boxed: boxed))
         }
         if let show, let last = passages.last {
@@ -237,10 +238,20 @@ final class MacAgentMarks {
         return marks
     }
 
+    /// `visible` and the rest of the table, callout or code it ends in: what an
+    /// agent wrote further down that piece has its mark up here, on its top.
+    private func withTail(of visible: NSRange, in text: NSString) -> NSRange {
+        let foot = NSMaxRange(visible)
+        guard foot <= text.length, blocks.contains(where: { $0.block.range.location > foot }),
+              let piece = BlockModel.whole(at: text.lineRange(for: NSRange(location: foot, length: 0)), in: text, fences: session.styler.fences),
+              visible.touches(piece) else { return visible }
+        return NSUnionRange(visible, piece)
+    }
+
     /// The first line of `block` that shows, or the first of the table, callout or code
-    /// that line is in, which reads as one piece; nil when all of it is folded
-    /// away.
-    private func markedLine(of block: AgentBlock, in text: NSString, _ view: MacNoteTextView) -> (line: NSRange, boxed: Bool)? {
+    /// that line is in, which reads as one piece, until that one scrolls off
+    /// the top; nil when all of it is folded away.
+    private func markedLine(of block: AgentBlock, in text: NSString, _ view: MacNoteTextView, _ visible: NSRange) -> (line: NSRange, boxed: Bool)? {
         for line in block.lines where NSMaxRange(line.range) <= text.length {
             // As it stands now: Return at its end leaves the mark on the words.
             let whole = text.lineRange(for: NSRange(location: line.range.location, length: 0))
@@ -251,7 +262,10 @@ final class MacAgentMarks {
             var location = box.location
             while location < NSMaxRange(box) {
                 let row = text.lineRange(for: NSRange(location: location, length: 0))
-                if view.shows(row) { return (row, true) }
+                if view.shows(row) {
+                    let scrolledOff = NSMaxRange(row) < visible.location || view.isAboveScreen(row)
+                    return (scrolledOff && view.shows(whole) ? whole : row, true)
+                }
                 location = max(NSMaxRange(row), location + 1)
             }
         }
@@ -491,6 +505,13 @@ extension MacNoteTextView {
     /// So does a table's row drawn in cells, whose words show in those.
     fileprivate func shows(_ line: NSRange) -> Bool {
         textStorage?.shownFont(in: words(of: line)) != nil || tableCells(at: line.location)?.hasWords == true
+    }
+
+    /// Whether the words of `line`, laid out, are past the top of the screen.
+    /// A day of the stream does not hear its scroll: its lines never are.
+    fileprivate func isAboveScreen(_ line: NSRange) -> Bool {
+        guard !embedded, let first = wordBoxes(for: line).first else { return false }
+        return first.midY < visibleRect.minY
     }
 
     /// `range` without the line breaks at its end.

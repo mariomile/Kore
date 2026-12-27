@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 
 /// Speed against Tauri: `-KoreBench <file.json>` runs the scenarios of
 /// Tauri's performance gate (apps/desktop/e2e/perf-gate.mjs) on the same
@@ -74,15 +75,21 @@ struct Bench {
     }
 
     private mutating func run() async {
+        if UserDefaults.standard.bool(forKey: "KoreBenchPages") { await pages(); return }
         // `-KoreBenchFocus YES`: only the key actions and the media note
         // (backlinks), for ci/ab-compare.mjs's runs of two builds side by side.
         // `-KoreBenchFocus store`: only the saves, the searches and a sync.
+        // `-KoreBenchFocus open`: only notes and tabs opening, typing and scrolling, on more notes.
         // `-KoreBenchFocus hub`: only the note 150 others link to (with
         // `-KoreBenchProfile YES`, where its time goes too).
+        // `-KoreBenchFocus map`: only the Graph: the whole vault moved, zoomed
+        // and brought back, then typing in a note beside it.
         // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
-        switch UserDefaults.standard.string(forKey: "KoreBenchFocus") {
+        let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
+        switch focus {
         case "store": return await storeWork(profiled: true)
         case "ink": return await ink()
+        case "map": return await map()
         case "hub": return await hub(profiled: UserDefaults.standard.bool(forKey: "KoreBenchProfile"))
         default: break
         }
@@ -98,7 +105,7 @@ struct Bench {
             return
         }
         let files = Self.markdown(in: store.vault.root)
-        let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
+        let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(focus == "open" ? 20 : 5)
         let bySize = files.sorted { $0.size > $1.size }
         guard bySize.count >= 2 else { return }
         let huge = bySize[0].path, long = bySize[1].path
@@ -134,6 +141,7 @@ struct Bench {
         await typing(huge, keystroke: "hugeNoteKeystroke", save: nil)
         await noteScroll(huge)
         await listScroll()
+        if focus == "open" { return }
         if let collectionKey {
             session.split(.right, route: .type(collectionKey))
             await settle()
@@ -159,6 +167,72 @@ struct Bench {
         await profileActions()
         await profileBack()
         await profileSettingsClose()
+    }
+
+    /// The same few actions in a vault with live pages and without
+    /// (`-KoreBenchPages YES`, ci/page-gate.mjs compares the two): a page
+    /// costs nothing until it is open. Then one open: how soon it shows, and
+    /// the keys of a note it reads, typed beside it.
+    private mutating func pages() async {
+        let files = Self.markdown(in: store.vault.root)
+        let plain = files.filter { $0.path.hasPrefix("Notes/") }.sorted { $0.size > $1.size }.prefix(5).map(\.path)
+        guard let long = plain.first, let away = plain.last, let day = files.map(\.path).filter({ $0.hasPrefix("daily/") }).max() else { return }
+        for _ in 0..<2 {
+            var tabs: [(MacTab.ID, String)] = []
+            for path in plain {
+                record("noteOpen", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })
+                tabs.append((session.tabs[session.active].id, path))
+                await settle()
+            }
+            for (id, path) in tabs.reversed() {
+                record("tabSwitch", await timeToShow(snippet(of: path)) { session.select(id) })
+                await settle()
+            }
+            for (id, _) in tabs { session.close(id) }
+        }
+        await typing(long, keystroke: "keystroke", save: "saveBlock")
+        await typing(day, keystroke: "dayKeystroke", save: "daySaveBlock")
+        // What a page is measured against: a note in its place.
+        session.newTab(.note(away)); await settle()
+        await besides("Note", day, plain)
+
+        let page = "Pages/People 1.html"
+        guard let html = try? String(contentsOf: store.vault.url(for: page), encoding: .utf8), case .live(let manifest) = LivePageFile(html: html) else { return }
+        LivePageMemory(page: page, vault: store.vaultID).allow(manifest.reads)
+        session.newTab(.note(away)); await settle()
+        for _ in 0..<4 {
+            session.go(.note(away)); await settle()
+            let t0 = CACurrentMediaTime()
+            let (_, turn, _) = await measured({ session.go(.file(page)) }, panel: false)
+            record("pageTurn", turn)
+            while await !showsPage(), CACurrentMediaTime() - t0 < 20 { try? await Task.sleep(for: .milliseconds(5)) }
+            print("[kore-bench] page drawn by \(Int((CACurrentMediaTime() - t0) * 1000)) ms")
+            await settle()
+        }
+        await besides("Page", day, plain)
+        let shows = await showsPage()
+        print("[kore-bench] page still beside: \(shows), window seen: \(window.occlusionState.contains(.visible))")
+    }
+
+    /// With `kind` in front: today beside it, typed in, then back and forth
+    /// over that split: a note opens in a new tab, the split comes back.
+    private mutating func besides(_ kind: String, _ day: String, _ notes: [String]) async {
+        session.split(.right, route: .note(day)); await settle()
+        await typing(day, keystroke: "keystrokeBeside\(kind)", save: "saveBlockBeside\(kind)")
+        let split = session.tabs[session.active].id
+        for path in notes {
+            record("noteOpenFrom\(kind)", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })
+            let opened = session.tabs[session.active].id
+            await settle()
+            record("tabSwitchTo\(kind)", await timeToShow(snippet(of: day)) { session.select(split) })
+            await settle()
+            session.close(opened)
+        }
+    }
+
+    private func showsPage() async -> Bool {
+        guard let view = Self.all(WKWebView.self, in: window.contentView).first(where: { Self.shown($0) }) else { return false }
+        return ((try? await view.evaluateJavaScript("document.querySelectorAll('.person').length")) as? Int ?? 0) > 0
     }
 
     /// Where the main thread's time goes in the slowest key actions, each
@@ -365,6 +439,70 @@ struct Bench {
             }
             await sync.value
             await settle()
+        }
+    }
+
+    /// The whole vault's map under the fingers: each step's time to the drawn
+    /// frame, the longest turn while it comes back to the whole vault, and a
+    /// note typed in beside it, whose every save asks for a new map.
+    private mutating func map() async {
+        session.newTab(.graph)
+        // The first map is worked out off the main thread, then kept.
+        record("mapFirst", await longestBlock(for: 12))
+        guard let wheel = Self.all(ScrollWheel.WheelView.self, in: window.contentView).first(where: Self.shown) else {
+            return print("[kore-bench] no map found")
+        }
+        let middle = CGPoint(x: wheel.bounds.midX, y: wheel.bounds.midY)
+        for _ in 0..<3 {
+            await mapSteps(wheel, "mapPan", (0..<40).map { (CGSize(width: $0 % 20 < 10 ? 16 : -16, height: 6), false) }, at: middle)
+            await mapSteps(wheel, "mapZoom", (0..<60).map { (CGSize(width: 0, height: $0 < 30 ? 14 : -14), true) }, at: middle)
+            // Far enough for nothing to be under the double click that brings it back.
+            wheel.action?(CGSize(width: 6_000, height: 0), middle, false)
+            await settle()
+            let missed = FrameMeter.shared.dropped
+            let (_, turn, _) = await measured({ doubleClick(wheel) }, panel: false)
+            record("mapReturn", turn)
+            print("[kore-bench] map return dropped \(FrameMeter.shared.dropped - missed)")
+            await settle()
+        }
+        let sampler = Self.startSample(seconds: 3)
+        await mapSteps(wheel, nil, (0..<90).map { (CGSize(width: $0 % 20 < 10 ? 16 : -16, height: 0), false) }, at: middle)
+        Self.printMain(await Self.finish(sampler), label: "map pan", minimum: 5)
+        session.closeActiveTab(); await settle()
+
+        guard let note = Self.markdown(in: store.vault.root).filter({ !$0.path.hasPrefix("Media/") }).sorted(by: { $0.size > $1.size }).dropFirst().first?.path else { return }
+        session.newTab(.note(note)); await settle()
+        await typing(note, keystroke: "aloneKeystroke", save: "aloneSaveBlock")
+        session.closeActiveTab(); await settle()
+        session.newTab(.graph); await settle()
+        session.split(.right, route: .note(note)); await settle()
+        await typing(note, keystroke: "besideMapKeystroke", save: "besideMapSaveBlock")
+        session.closeActiveTab(); await settle()
+    }
+
+    private mutating func mapSteps(_ wheel: ScrollWheel.WheelView, _ metric: String?, _ steps: [(delta: CGSize, zooms: Bool)], at point: CGPoint) async {
+        var frames: [Double] = []
+        for step in steps {
+            let start = CACurrentMediaTime()
+            wheel.action?(step.delta, point, step.zooms)
+            await nextFrame()
+            frames.append((CACurrentMediaTime() - start) * 1000)
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        guard let metric else { return }
+        record(metric + "Frame", Self.median(frames))
+        record(metric + "FrameP95", Self.percentile(frames, 0.95))
+    }
+
+    /// Through the app's queue, so the click is its current event.
+    private func doubleClick(_ view: NSView) {
+        let place = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        for count in 1...2 {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                     context: nil, eventNumber: 0, clickCount: count, pressure: 1) else { continue }
+                NSApp.postEvent(event, atStart: false)
+            }
         }
     }
 
@@ -650,7 +788,7 @@ struct Bench {
 
     /// A note 150 posts link to: its open, its backlinks folded then opened,
     /// the scroll over them and the keys above them. `profiled` also prints
-    /// where the scroll, the keys and the rest after them spend their time.
+    /// where opening them, the scroll, the keys and the rest after them spend their time.
     private mutating func hub(profiled: Bool = false) async {
         let hub = "Media/X posts.md"
         guard FileManager.default.fileExists(atPath: store.vault.url(for: hub).path) else { return }
@@ -674,10 +812,7 @@ struct Bench {
         }
         _ = await timeToShow(snippet(of: hub)) { session.go(.note(hub)) }
         await settle()
-        // The sampler attaches first: attaching holds the process for a moment,
-        // which an expand timed right after it would count.
-        let sampler = Self.startSample(seconds: 6)
-        try? await Task.sleep(for: .milliseconds(800))
+        let expanded = await start(11)
         for _ in 0..<3 {
             session.backlinksOpen = false
             await settle()
@@ -699,7 +834,7 @@ struct Bench {
             record("backlinksExpandBodies", Double(IncomingBacklinks.bodies - bodies))
             record("backlinksExpandSettle", await longestBlock(for: 1))
         }
-        Self.printMain(await Self.finish(sampler), label: "backlinks expand")
+        await finish(expanded, "backlinks expand")
         if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {
             let scrolled = await start(6)
             await scrollPasses(scroll, metric: "backlinkHubScrollFrame", step: 120, turn: true)

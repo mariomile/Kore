@@ -107,6 +107,9 @@ struct AsksWhichVersion: ViewModifier {
     /// The file's text while it carries conflict markers.
     @State private var conflicted: String?
     @State private var answered: ConflictAnswer?
+    /// Seconds the notice with Undo stays. A flow that types before it taps
+    /// Undo asks for more (`-KoreNoticeStay`): a slow Mac needs longer.
+    private static let noticeStay = UserDefaults.standard.object(forKey: "KoreNoticeStay") == nil ? 6 : UserDefaults.standard.double(forKey: "KoreNoticeStay")
 
     func body(content: Content) -> some View {
         let asks = store.conflicts.contains { $0.path == path }
@@ -138,7 +141,7 @@ struct AsksWhichVersion: ViewModifier {
                 GlassToast(text: ConflictMarkers.kept(answered.keep), icon: "CheckCircle", action: ("Undo", { undo(answered) }))
                     .id(answered.id)
                     .task(id: answered.id) {
-                        guard (try? await Task.sleep(for: .seconds(6))) != nil else { return }
+                        guard (try? await Task.sleep(for: .seconds(Self.noticeStay))) != nil else { return }
                         withAnimation(.koreSnappy) { if self.answered == answered { self.answered = nil } }
                     }
             }

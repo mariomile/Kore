@@ -200,6 +200,95 @@ import XCTest
         }
     }
 
+    private typealias Piece = (name: String, isUnder: Bool, offset: CGFloat)
+
+    /// What the text draws over and under the properties, and how far it is
+    /// from its place.
+    private func drawnPieces(of view: MacNoteTextView) -> [Piece] {
+        guard let root = view.layer else { return [] }
+        let others = [view.header, view.titleAccessory, view.footer].compactMap { $0?.layer }
+        func drawn(_ parent: CALayer, _ way: CGFloat) -> [Piece] {
+            (parent.sublayers ?? []).flatMap { layer -> [Piece] in
+                guard !layer.isHidden, !others.contains(where: { $0 === layer }) else { return [] }
+                let frame = view.convertFromLayer(layer.convert(layer.bounds, to: root)), offset = way + layer.settlingOffset
+                let name = "\(layer.delegate.map { "\(type(of: $0))" } ?? "layer") \(UInt(bitPattern: ObjectIdentifier(layer).hashValue) % 100_000) at \(frame.integral)"
+                let isUnder = frame.midY > (view.titleAccessory?.frame.maxY ?? 0)
+                return (layer.contents != nil ? [(name, isUnder, offset)] : []) + drawn(layer, offset)
+            }
+        }
+        return drawn(root, 0)
+    }
+
+    /// The title is in its place, and there are lines, all `away` from theirs.
+    private func travel(_ pieces: [Piece], with away: CGFloat) -> Bool {
+        pieces.contains(where: \.isUnder) && pieces.allSatisfy { abs($0.offset - ($0.isUnder ? away : 0)) <= 1 }
+    }
+
+    /// A spring gets its start time as it goes on screen: until then nothing
+    /// read from the page has been shown.
+    private func isOnScreen(_ layer: CALayer) -> Bool {
+        (layer.animationKeys() ?? []).allSatisfy { layer.animation(forKey: $0)?.beginTime != 0 }
+    }
+
+    /// On its way, everything under the properties is as far from its place as
+    /// the backlinks are, and the title stands still. With the title in the
+    /// text, the lines stood in their new place at once, over the properties
+    /// still closing. A tag alone has properties too, with no YAML over the title.
+    func testEveryLineUnderThePropertiesTravelsWithThem() throws {
+        UserDefaults.standard.set(true, forKey: "KoreFullMotion")
+        defer { UserDefaults.standard.removeObject(forKey: "KoreFullMotion") }
+        for text in [Self.fields + "# Harbour plan\n- ", Self.fields + "# Harbour plan\n- One\n- ", Self.fields + "# Harbour plan\nWords",
+                     Self.fields + "# Harbour plan\n\nWords.\n\n- One\n- Two\n", "# Harbour plan\n#idea", "# Harbour plan\n#idea\n- One\n- "] {
+            let page = try page(text, properties: 1, links: 3), view = page.text
+            view.setSelectedRange(NSRange(location: NSMaxRange((text as NSString).range(of: "# Harbour plan")), length: 0))
+            wait(0.3)
+            let footer = try XCTUnwrap(view.footer?.layer)
+            // Shown, hidden, then clicked again twice with the page still on its way.
+            for (rows, seconds) in [(8, 1.0), (1, 1.0), (8, 0.1), (1, 0.1), (8, 1.0)] {
+                let rest = drawnPieces(of: view)
+                XCTAssertTrue(rest.contains(where: \.isUnder) && rest.contains { !$0.isUnder }, "the title and the lines are drawn")
+                PageFold.perform { page.properties.count = rows }
+                let landed = drawnPieces(of: view), end = Date().addingTimeInterval(seconds)
+                var seen = 0
+                while Date() < end {
+                    wait(0.008)
+                    guard isOnScreen(footer) else { continue }
+                    let away = footer.settlingOffset, lines = drawnPieces(of: view)
+                    seen += abs(away) > 30 ? 1 : 0
+                    guard !travel(lines, with: away) else { continue }
+                    XCTFail("\(text.debugDescription) to \(rows) rows for \(seconds) s, frame \(seen), the backlinks \(away) away; now \(lines); landed \(landed); at rest \(rest)")
+                    break
+                }
+                XCTAssertGreaterThan(seen, 2, "the page was seen on its way")
+                wait(max(0, end.timeIntervalSinceNow))
+            }
+        }
+    }
+
+    /// The Mac stops for a while right after a click: the springs start once it
+    /// is over. A click made then turns the line under the title, drawn anew,
+    /// around with all the rest.
+    func testALineTravelsWithTheRestAfterTheMacStopped() throws {
+        UserDefaults.standard.set(true, forKey: "KoreFullMotion")
+        defer { UserDefaults.standard.removeObject(forKey: "KoreFullMotion") }
+        let page = try page(Self.fields + "# Harbour plan\nWords", properties: 1, links: 3), view = page.text
+        let footer = try XCTUnwrap(view.footer?.layer), fields = try XCTUnwrap(view.titleAccessory?.layer)
+        PageFold.perform { page.properties.count = 8 }
+        Thread.sleep(forTimeInterval: 1.5)
+        for _ in 0..<50 where !isOnScreen(footer) { wait(0.004) }
+        wait(0.03)
+        XCTAssertGreaterThan(abs(footer.settlingOffset), 30, "the page has just set off")
+        XCTAssertNotNil(fields.mask, "the rows show only down to the text")
+
+        PageFold.perform { page.properties.count = 1 }
+        for _ in 0..<50 where !isOnScreen(footer) { wait(0.004) }
+        let away = footer.settlingOffset, lines = drawnPieces(of: view)
+        XCTAssertTrue(travel(lines, with: away), "the backlinks \(away) away; now \(lines)")
+        wait(1.5)
+        XCTAssertNil(fields.mask, "at rest, the rows are whole")
+        XCTAssertFalse(footer.isSettling)
+    }
+
     /// Fields shown and hidden over one empty bullet, with Return, undo and
     /// the arrows between, then the backlinks opened: the page is in order in
     /// the turn of each click, and stays so.
@@ -1177,7 +1266,7 @@ import XCTest
         func fence(_ words: String) -> String { "```embed\n<div>\(words)</div>\n```\n" }
         let long = fence("a widget with a good many words"), short = fence("one")
         let page = try page("# Widgets\n\n" + long + "\nAfter it.\n"), view = page.text
-        func cards() -> [NSView] { view.subviews.filter { $0 is MacHTMLEmbedCard && !$0.isHidden } }
+        func cards() -> [NSView] { view.subviews.filter { $0 is MacFrameCard && !$0.isHidden } }
         func change(_ old: String, to new: String) {
             let range = (view.string as NSString).range(of: old)
             guard view.shouldChangeText(in: range, replacementString: new) else { return XCTFail("the edit is let through") }

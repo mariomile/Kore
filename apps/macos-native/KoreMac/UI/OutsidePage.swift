@@ -7,7 +7,6 @@ import SwiftUI
 struct OutsidePage: View {
     /// From the disk's top.
     let path: String
-    @Environment(\.pageVisibility) private var visibility
     @Environment(VaultStore.self) private var store
     @State private var watch: OutsideWatch?
     /// Its path in the vault, for a file that is in it already.

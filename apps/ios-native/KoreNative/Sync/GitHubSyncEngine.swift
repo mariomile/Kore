@@ -142,7 +142,6 @@ actor GitHubSyncEngine {
         return GitHubAPI(token: token)
     }
 
-    var trackedCount: Int { state.count }
     var lastSyncedAt: Date? { state.lastSyncedAt }
 
     func takeDiskChanges() -> (changed: [String], removed: [String]) {

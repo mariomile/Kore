@@ -243,7 +243,6 @@ struct ReplacePreview: Sendable {
     var notes: [ReplaceHits] = []
     var changeable: Int { notes.filter { $0.live > 0 }.count }
     var liveMatches: Int { notes.reduce(0) { $0 + $1.live } }
-    var skippedMatches: Int { notes.reduce(0) { $0 + $1.matches.count - $1.live } }
 }
 
 /// What an apply wrote, for Undo.

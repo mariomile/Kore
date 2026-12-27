@@ -113,7 +113,7 @@ struct Sidebar: View {
         }
         .coordinateSpace(.named(reorder.space))
         // The Library is offered back only on a Mac that has agent folders.
-        let hidden = layout.hidden.filter { $0 != .section(.library) || !libraryRoots.isEmpty }
+        let hidden = layout.hiddenSections.filter { $0 != .library || !libraryRoots.isEmpty }
         if !hidden.isEmpty { HiddenSidebarItems(items: hidden) }
     }
 
@@ -415,7 +415,6 @@ struct MacFolderTree: View {
     let children: [String: [String]]
     /// Folders shown open whatever their stored state: a filter's matches' parents.
     var expand: Set<String> = []
-    @Environment(MacSession.self) private var session
 
     var body: some View {
         ForEach(children[parent] ?? [], id: \.self) { folder in

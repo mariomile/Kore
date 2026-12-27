@@ -102,10 +102,10 @@ final class MacPostEmbed: NSObject {
     // MARK: Drawing
 
     /// Draws the card with its top-left at `origin` (a flipped context).
-    func draw(at origin: CGPoint, images: MacWebImages) {
+    func draw(at origin: CGPoint) {
         let box = CGRect(x: origin.x + indent, y: origin.y, width: size.width, height: size.height)
         switch content {
-        case let .video(video): drawVideo(video, in: box, images: images)
+        case let .video(video): drawVideo(video, in: box)
         case let .post(post):
             let path = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12)
             path.lineWidth = 1
@@ -265,7 +265,7 @@ final class MacPostEmbed: NSObject {
         t.fill()
     }
 
-    private func drawVideo(_ video: VideoSnapshot, in box: CGRect, images: MacWebImages) {
+    private func drawVideo(_ video: VideoSnapshot, in box: CGRect) {
         let radius: CGFloat = 16
         Self.picture(video.poster, in: box, radius: radius, images: images)
         NSGraphicsContext.saveGraphicsState()
@@ -328,7 +328,7 @@ final class MacPostFragment: NSTextLayoutFragment {
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }
-        embed.draw(at: point, images: embed.images)
+        embed.draw(at: point)
     }
 }
 

@@ -83,6 +83,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
             let app = launch(Self.sizes[0].1, ["-kore.mac.settingsPage", page])
             menu(app, "Settings…")
             look(app, "Settings \(page), small")
+            shot(app, "settings-\(page)-small")
             expectTitleOverItsColumn(app, page)
             app.terminate()
         }

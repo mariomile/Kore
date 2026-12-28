@@ -16,9 +16,9 @@ struct KoreMacApp: App {
         // today's keys first, so the Kore app's never take their place.
         MacAppearance.migrateDateKeys()
         MacLook.migrate()
-        let imported = TauriSettingsImport.runOnce()
+        // As on the Mac where it is slow.
+        if UserDefaults.standard.object(forKey: MacLook.key) == nil { UserDefaults.standard.set(MacLook.liquidGlass.rawValue, forKey: MacLook.key) }
         let session = MacSession()
-        if let imported, imported.total > 0 { session.notify(TauriSettingsImport.notice(imported), seconds: 10) }
         _session = State(initialValue: session)
     }
 
@@ -53,9 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         print("[kore-mac] start \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "?")) macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         Fonts.register()
         MacAppearance.applyTheme()
-        MacReminders.install()
         SpellingGuesses.hold()
-        _ = McpServers.shared
     }
 
     private let services = KoreServices()
@@ -80,18 +78,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         sizeWindowIfAsked()
-        _ = Updates.shared
-        NSApp.servicesProvider = services
-        NSUpdateDynamicServices()
-        statusItem = Self.makeStatusItem()
-        QuickEntry.shared.registerHotKey()
+        FullScreenCover.install()
+        FullScreenTrial.shared.start()
         SwipeNavigation.install()
         CloseKey.install()
         FrameMeter.shared.install()
         MainThreadWatch.shared.install()
         MotionProbe.start()
-        SystemReports.shared.start()
-        KoreLinks.claimOnce()
         Task.detached(priority: .utility) { SentFile.clear() }
     }
 
@@ -199,7 +192,7 @@ struct RootView: View {
         }
         .onChange(of: session.store?.loaded, initial: true) { _, loaded in if loaded == true { LaunchTimes.list() } }
         .task { await session.snapshotIfAsked() }
-        .task { await Bench.runIfAsked(session) }
+        .task { await FullScreenTrial.shared.runIfAsked() }
         .onReceive(NotificationCenter.default.publisher(for: .koreAppearanceChanged)) { _ in ActionSignpost.begin("lookChange"); look += 1 }
     }
 }

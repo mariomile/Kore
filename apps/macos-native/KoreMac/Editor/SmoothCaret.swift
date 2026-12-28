@@ -11,10 +11,18 @@ import AppKit
 final class MacSmoothCaret: NSView {
     nonisolated static let key = "kore.mac.smoothCaret"
     static let width: CGFloat = 2
+    /// PROBE ONLY, never merge. 0: as 0.2.59. 1: `move` looks at where the
+    /// bar goes. 2: 1, and the lines above the last one are laid out first.
+    static var variant = 1
+    /// PROBE ONLY, never merge: every place asked of the bar.
+    static var moves: [String] = []
 
     /// Settings > Writing > Smooth caret animation.
     var glides = true
-    private var placed = false
+    /// Where it stands or is gliding to. Not `frame`: until the glide's first
+    /// frame that is still the place it left, and a caret that came straight
+    /// back there was taken as standing, and landed on the line it had left.
+    private var target: NSRect?
     /// Called when it may stand in the wrong place: its window came to the
     /// front or went behind, or AppKit moved its own caret (a line wrapped
     /// again, a picture loaded, the header grew).
@@ -68,15 +76,23 @@ final class MacSmoothCaret: NSView {
     /// Moves the bar to `rect`, gliding unless that is off, it is the first
     /// placement or Reduce Motion is on, then blinks as the system caret does.
     func move(to rect: NSRect) {
-        guard rect != frame || isHidden else { return }
-        let first = !placed || isHidden
-        placed = true
+        Self.moves.append(String(format: "%.1f ms asked %.4f, frame %.4f", CACurrentMediaTime() * 1000, rect.minY, frame.minY))
+        guard rect != (Self.variant == 0 ? frame : target) || isHidden else { return }
+        let first = target == nil || isHidden, isGliding = target != nil && target != frame
+        target = rect
         isHidden = false
         needsDisplay = true
         layer?.cornerRadius = rect.width / 2
         layer?.removeAnimation(forKey: "blink")
         layer?.opacity = 1
         if first || !glides || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            // A glide on its way would go on to where it was sent.
+            if isGliding {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0
+                    animator().frame = rect
+                }
+            }
             frame = rect
             blink()
             return
@@ -260,6 +276,11 @@ extension MacNoteTextView {
     /// The bottom of the note's empty last line, in this view.
     private func emptyLastLineBottom(_ lineHeight: CGFloat) -> CGFloat? {
         guard let manager = textLayoutManager else { return nil }
+        let end = manager.documentRange.endLocation
+        if MacSmoothCaret.variant == 2, let seen = manager.textViewportLayoutController.viewportRange,
+           seen.endLocation.compare(end) == .orderedSame, let last = NSTextRange(location: seen.location, end: end) {
+            manager.ensureLayout(for: last)
+        }
         var bottom: CGFloat?
         manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse, .ensuresLayout]) { [origin = textContainerOrigin.y] fragment in
             bottom = fragment.emptyLastLine(height: lineHeight).map { origin + fragment.layoutFragmentFrame.minY + $0.maxY }

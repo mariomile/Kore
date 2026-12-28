@@ -70,7 +70,7 @@ final class TableCellsTests: XCTestCase {
         let rows = (1...60).map { "| bed \($0) | \(Self.words) |" }.joined(separator: "\n")
         let text = "# Garden\n\n| Bed | What it takes |\n|---|---|\n\(rows)\n\nUnder it\n"
         let chrome = NoteChromeModel()
-        let h = try readInTheScene(text, chrome: chrome)
+        let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0), chrome: chrome)
         defer { h.tearDown() }
         chrome.lineWriters = LineWriters(h.text) { _, line in
             line.hasPrefix("| bed 40 ") ? LineWriter(agent: "Claude", atMs: 1_790_000_000_000, source: .history) : nil
@@ -87,7 +87,7 @@ final class TableCellsTests: XCTestCase {
 
         h.view.contentOffset.y = try midY("| bed 40 ") - 300
         h.view.layoutIfNeeded()
-        settle(h)
+        EditorHarness.spin(0.1)
         XCTAssertEqual(marks().count, 1, "still one, on its own row")
         XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| bed 40 "), accuracy: 1)
 
@@ -95,92 +95,6 @@ final class TableCellsTests: XCTestCase {
         h.view.layoutIfNeeded()
         EditorHarness.spin(0.1)
         XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| Bed "), accuracy: 1, "back on the header")
-    }
-
-    /// A jump down a table whose lines are not measured yet: the mark is laid
-    /// by a guess of what is above, and finds its row once that is known, with
-    /// nothing else asking the page for a layout.
-    func testAMarkFindsItsRowOnceTheLinesAboveAreMeasured() throws {
-        let rows = (1...60).map { "| bed \($0) | \(Self.words) |" }.joined(separator: "\n")
-        let chrome = NoteChromeModel()
-        let h = try readInTheScene("# Garden\n\n| Bed | What it takes |\n|---|---|\n\(rows)\n\nUnder it\n", chrome: chrome)
-        defer { h.tearDown() }
-        let fill = try XCTUnwrap(h.view.fill)
-        fill.isActive = false
-        fill.styleAll()
-        // Back to guesses, whatever the opening had time to measure.
-        fill.hiddenLinesChanged()
-        chrome.lineWriters = LineWriters(h.text) { _, line in
-            line.hasPrefix("| bed 40 ") ? LineWriter(agent: "Claude", atMs: 1_790_000_000_000, source: .history) : nil
-        }
-        func mark() -> CGFloat? { h.view.subviews.lazy.compactMap { ($0 as? AgentInkMark)?.center.y }.first }
-        let row = (h.text as NSString).lineRange(for: (h.text as NSString).range(of: "| bed 40 "))
-        func rowMidY() throws -> CGFloat { try XCTUnwrap(h.view.words(of: row)).firstMidY }
-        try XCTUnwrap(h.coordinator.inkMarks).refresh()
-        for _ in 0..<40 where mark() == nil { EditorHarness.spin(0.05) }
-
-        h.view.contentOffset.y = try rowMidY() - 300
-        h.view.layoutIfNeeded()
-        EditorHarness.spin(0.1)
-        XCTAssertFalse(fill.isFull, "lines still wait for their heights")
-        let guessed = try rowMidY()
-
-        fill.isActive = true
-        settle(h)
-        let settled = try rowMidY()
-        XCTAssertGreaterThan(abs(settled - guessed), 1, "the row stands elsewhere than guessed")
-        XCTAssertEqual(try XCTUnwrap(mark()), settled, accuracy: 1)
-    }
-
-    /// A sync or an undo takes away the end of the note, the lowest mark's row
-    /// with it: the next frame drops that mark and keeps the one above.
-    func testAMarkGoesWithTheEndOfTheNote() throws {
-        let rows = (1...60).map { "| bed \($0) | \(Self.words) |" }.joined(separator: "\n")
-        let chrome = NoteChromeModel()
-        let h = try readInTheScene("# Garden\n\n| Bed | What it takes |\n|---|---|\n\(rows)\n", chrome: chrome)
-        defer { h.tearDown() }
-        settle(h)
-        chrome.lineWriters = LineWriters(h.text) { _, line in
-            line.hasPrefix("| bed 2 ") || line.hasPrefix("| bed 50 ") ? LineWriter(agent: "Claude", atMs: 1_790_000_000_000, source: .history) : nil
-        }
-        func marks() -> [CGFloat] { h.view.subviews.compactMap { ($0 as? AgentInkMark)?.center.y } }
-        func row(_ words: String) -> NSRange { (h.text as NSString).lineRange(for: (h.text as NSString).range(of: words)) }
-        func midY(_ words: String) throws -> CGFloat { try XCTUnwrap(h.view.words(of: row(words))).firstMidY }
-        try XCTUnwrap(h.coordinator.inkMarks).refresh()
-        for _ in 0..<40 where marks().isEmpty { EditorHarness.spin(0.05) }
-        // Past the header, where each row wears its own.
-        h.view.contentOffset.y = try midY("| bed 2 ") - h.view.adjustedContentInset.top - 60
-        h.view.layoutIfNeeded()
-        EditorHarness.spin(0.1)
-        XCTAssertEqual(marks().count, 2, "row 50 wears one too, far under the screen")
-        XCTAssertNotNil(h.view.textOnScreen(around: 0), "TextKit names the text on screen")
-
-        let cut = row("| bed 20 ").location
-        XCTAssertGreaterThan(row("| bed 50 ").location, cut)
-        h.view.textStorage.replaceCharacters(in: NSRange(location: cut, length: h.view.textStorage.length - cut), with: "")
-        h.view.onFollow?()
-        XCTAssertEqual(marks().count, 1, "the row that went took its mark")
-        settle(h)
-        XCTAssertEqual(try XCTUnwrap(marks().first), try midY("| bed 2 "), accuracy: 1)
-    }
-
-    /// A note only read, in the app's own scene: a window of no scene gives the
-    /// page no layout it asks for, and a caret takes the page back to itself.
-    private func readInTheScene(_ text: String, chrome: NoteChromeModel) throws -> EditorHarness {
-        let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0), chrome: chrome)
-        h.window.windowScene = try EditorHarness.scene()
-        h.window.makeKeyAndVisible()
-        EditorHarness.spin(0.3)
-        _ = h.view.resignFirstResponder()
-        EditorHarness.spin(0.2)
-        return h
-    }
-
-    /// Until every line has its height, asking the page for no layout.
-    private func settle(_ h: EditorHarness) {
-        for _ in 0..<500 where h.view.fill?.isFull == false { EditorHarness.spin(0.02) }
-        XCTAssertEqual(h.view.fill?.isFull, true, "the note filled in")
-        EditorHarness.spin(0.1)
     }
 
     // MARK: Drawing

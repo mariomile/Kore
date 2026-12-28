@@ -74,6 +74,8 @@ import XCTest
                 let name = "\(size), \(above.debugDescription)", view = try await editor(above + "\n\n\n^")
                 let empty = try caret(in: view, name), bar = try XCTUnwrap(view.smoothCaret)
                 XCTAssertFalse(bar.isHidden, "\(name): the bar shows")
+                // It glides there in 0.11 s: on a busy Mac it may have just set off.
+                for _ in 0..<20 where abs(bar.frame.midY - empty.midY) > 1 { try await LiveWindow.live(0.05) }
                 XCTAssertEqual(bar.frame.midY, empty.midY, accuracy: 1, "\(name): the bar on the empty line")
                 view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
                 try await LiveWindow.live(0.3)
@@ -81,6 +83,67 @@ import XCTest
                 XCTAssertEqual(bar.frame.midY, empty.midY, accuracy: 1, "\(name): the bar's row")
             }
         }
+    }
+
+    /// Sent off and called back before its first frame, on a busy Mac or by
+    /// two quick keys, the bar landed on the line it was called back from.
+    func testTheBarComesBackBeforeItsFirstFrame() async throws {
+        let view = try await editor("Tide^"), bar = MacSmoothCaret()
+        view.addSubview(bar)
+        let here = NSRect(x: 40, y: 180, width: 2, height: 20), there = here.offsetBy(dx: 0, dy: -72)
+        bar.move(to: here)
+        try await LiveWindow.live(0.2)
+        bar.move(to: there)
+        bar.move(to: here)
+        try await LiveWindow.live(0.4)
+        XCTAssertEqual(bar.frame, here, "called back while it glides")
+        bar.move(to: there)
+        bar.hide()
+        bar.move(to: here)
+        try await LiveWindow.live(0.4)
+        XCTAssertEqual(bar.frame, here, "hidden while it glides")
+    }
+
+    /// PROBE ONLY, never merge: the case that went red in two full passes, many
+    /// times, by turns without a cure, with the one in `move`, and with both.
+    func testProbeTheBarUnderACallout() async throws {
+        let kept = MacAppearance.textScale
+        defer {
+            MacAppearance.textScale = kept
+            MacSmoothCaret.variant = 1
+        }
+        var stuck = [0, 0, 0], cameBack = [0, 0, 0], corrected = [0, 0, 0], asked = [0, 0, 0]
+        for round in 0..<40 {
+            for size in NoteTextSize.allCases {
+                for variant in 0..<3 {
+                    MacAppearance.textScale = size.scale
+                    MacSmoothCaret.variant = variant
+                    MacSmoothCaret.moves = []
+                    let view = try await editor("> [!note] T\n> b\n\n\n^"), bar = try XCTUnwrap(view.smoothCaret), window = view.window
+                    asked[variant] += 1
+                    for _ in 0..<20 where abs(bar.frame.minY - (view.caretRect()?.minY ?? 0)) > 1 { try await LiveWindow.live(0.05) }
+                    let wants = try XCTUnwrap(view.caretRect()).minY, at = bar.frame.minY
+                    let story = MacSmoothCaret.moves.joined(separator: " | ")
+                    if abs(at - wants) > 1 {
+                        stuck[variant] += 1
+                        view.followCaretSoon()
+                        try await LiveWindow.live(0.4)
+                        let back = abs(bar.frame.minY - wants) <= 1
+                        if back { cameBack[variant] += 1 }
+                        print("Executed probe STUCK variant \(variant) round \(round) \(size): bar \(at), wants \(wants), asked again it came back \(back): \(story)")
+                    } else if MacSmoothCaret.moves.contains(where: { $0.contains("02, frame") }) {
+                        corrected[variant] += 1
+                        print("Executed probe corrected variant \(variant) round \(round) \(size): \(story)")
+                    }
+                    window?.orderOut(nil)
+                    window?.contentView = NSView()
+                }
+            }
+        }
+        for variant in 0..<3 {
+            print("Executed probe TOTAL variant \(variant): \(stuck[variant]) stuck of \(asked[variant]), \(cameBack[variant]) came back when asked again, \(corrected[variant]) had a wrong place on the way")
+        }
+        XCTAssertEqual(stuck[2], 0)
     }
 
     /// On an item or a quote with no words yet, where the first letter goes.

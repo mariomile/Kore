@@ -39,17 +39,6 @@ final class ChatReplyPartsTests: XCTestCase {
         XCTAssertEqual(ContextSources.count(3), "3 notes")
     }
 
-    func testNotesInThisChatHoldTheOnesItsAnswersRead() {
-        let chat = [
-            ChatMessage(role: .user, text: "What's still open?"),
-            // An open note is not attached: only the answer's steps name it.
-            ChatMessage(role: .assistant, text: "Two things.", activity: [ToolActivity(tool: "read_notes", summary: "", paths: ["Atlas.md"])]),
-            ChatMessage(role: .user, text: "And in these?"),
-            ChatMessage(role: .assistant, text: "Nothing.", activity: [ToolActivity(tool: "read_notes", summary: "", paths: ["Atlas.md", "Garden.md"])], sources: ["Shops.md"]),
-        ]
-        XCTAssertEqual(ContextSources.conversation(chat), ["Atlas.md", "Shops.md", "Garden.md"])
-    }
-
     func testScopeChipWording() {
         let all = ChatScope(titles: [], vault: "Vault")
         XCTAssertEqual(all.title, "All notes")

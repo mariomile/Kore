@@ -9,7 +9,7 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.61 (2026-12-29)
+## 0.2.61 (2026-12-28)
 
 > Tasks you share with your agents, and headings that indent under a bullet
 

@@ -57,10 +57,7 @@ enum LayoutFaults {
                 if !sideways, node.frame.minX < shown.minX - slack || node.frame.maxX > shown.maxX + slack {
                     found.insert("cut at the side | " + node.name)
                 } else {
-                    // The part its scroller hides is in nobody's way.
-                    var seen = node
-                    seen.frame = node.frame.intersection(shown)
-                    controls.append(seen)
+                    controls.append(node)
                 }
             case .words where isCut(node):
                 found.insert("words with no room | " + node.name)

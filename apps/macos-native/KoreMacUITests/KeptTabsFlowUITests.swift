@@ -7,7 +7,7 @@ final class KeptTabsFlowUITests: KoreFlowTestCase {
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
         let app = XCUIApplication()
         // Without -ApplePersistenceIgnoreState: this run keeps its tabs.
-        app.launchArguments = ["-KoreVaultPath", vault, "-kore.mac.sidebarTabs", "NO"] + Self.knownWindow
+        app.launchArguments = ["-KoreVaultPath", vault, "-kore.mac.sidebarTabs", "NO"]
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
         menu(app, "New Tab")
@@ -27,7 +27,7 @@ final class KeptTabsFlowUITests: KoreFlowTestCase {
     func testAPinnedTabStaysThroughCloseAllAndARelaunch() {
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
         let app = XCUIApplication()
-        app.launchArguments = ["-KoreVaultPath", vault, "-kore.mac.sidebarTabs", "NO"] + Self.knownWindow
+        app.launchArguments = ["-KoreVaultPath", vault, "-kore.mac.sidebarTabs", "NO"]
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
         for page in ["Tasks", "All Notes"] {

@@ -215,7 +215,6 @@ jobs:
         run: ci/generate.sh
       # Two schemes, one app: the second build only adds its test bundle.
       - name: Build the app and its tests
-        if: false
         run: |
           set -o pipefail
           for scheme in KoreNativeUnit KoreNative; do
@@ -231,9 +230,9 @@ jobs:
       - name: Boot one simulator
         run: ci/boot-simulator.sh
       - name: Unit suites
-        if: false
+        if: matrix.part == 'scoped, light' || matrix.part == 'full, unit'
         env:
-          SUITES: ${{ needs.plan.outputs.suites }}
+          SUITES: SyncSpeedTests/testAFewNotesFromKoreCloudChangeTheListOnce
         run: |
           if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
       - name: Flows on the real app
@@ -244,32 +243,8 @@ jobs:
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
           if [ "$FULL" = true ]; then ci/flows.sh "$SCHEME" all; else ci/flows.sh "$SCHEME" $FLOWS; fi
-      - name: AGT06 on the base and the candidate in turns
-        if: ${{ !cancelled() }}
-        run: |
-          [ -n "${DEVICE:-}" ] || { echo "no simulator"; exit 0; }
-          here=$PWD
-          add_print='import re,sys;p="KoreNativeTests/EditorUIRowsBTests.swift";s=open(p).read();a="        XCTAssertLessThan(p95, 8, ";assert s.count(a)==1;open(p,"w").write(s.replace(a,"        print(\"[agt06] \\(row) p95 \\(p95) median \\(times.isEmpty ? -1 : times[times.count / 2]) n \\(times.count)\")\n"+a))'
-          git -C "$here" fetch -q --depth=1 origin efcb48993c694edd906d727780e83f62a358e592
-          git -C "$here" worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
-          for dir in "$here" "$RUNNER_TEMP/base/apps/ios-native"; do
-            cd "$dir"
-            python3 -c "$add_print"
-            [ "$dir" = "$here" ] || ci/generate.sh
-            xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration Debug ENABLE_TESTABILITY=YES \
-              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
-              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
-          done
-          for side in base candidate candidate base base candidate; do
-              if [ $side = base ]; then cd "$RUNNER_TEMP/base/apps/ios-native"; else cd "$here"; fi
-              echo "[agt06] $side $(git -C . rev-parse --short HEAD)"
-              xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$DEVICE" -derivedDataPath build \
-                -only-testing:KoreNativeTests/EditorUIRowsBTests/testAGT06_keystrokeWorkP95IsUnder8ms \
-                -only-testing:KoreNativeTests/EditorUIRowsBTests/testAGT06_keystrokeWorkP95IsUnder8msWithAHeadingFolded 2>&1 \
-                | grep -E "\[agt06\]|Test Case .*(passed|failed)|Executed" || true
-          done
       - name: Screens, light and dark
-        if: false
+        if: matrix.part == 'full, unit' || (matrix.part == 'scoped, light' && inputs.shots)
         run: ci/shots.sh
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()

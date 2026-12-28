@@ -80,11 +80,11 @@ enum ContextSources {
         return out
     }
 
-    /// Every note the conversation's answers used, once each, first seen first:
-    /// the "Notes in this chat" tally is the cards under its answers.
+    /// Every note the conversation carried, once each, first seen first
+    /// (core transcript.ts conversationContextNotes): the "Notes in this chat" tally.
     static func conversation(_ messages: [ChatMessage]) -> [String] {
         var seen = Set<String>()
-        return messages.flatMap(AnswerNote.all).map(\.path).filter { seen.insert($0).inserted }
+        return messages.flatMap { $0.sources ?? [] }.filter { seen.insert($0).inserted }
     }
 
     /// "1 note" / "3 notes".

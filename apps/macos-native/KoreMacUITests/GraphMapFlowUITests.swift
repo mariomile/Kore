@@ -71,8 +71,7 @@ final class GraphMapFlowUITests: KoreFlowTestCase {
     /// The narrowest pane a split makes: every word there is whole, and none is under a button.
     func testANarrowPaneCutsNothing() {
         for theme in ["light", "dark"] {
-            // The smallest window, 760, has no room for two panes beside the sidebar.
-            let app = open(theme, ["-KoreWindowSize", "800x560", "-kore.mac.sidebarWidth", "260"])
+            let app = open(theme, ["-KoreWindowSize", "760x560"])
             menu(app, "Split Right")
             sleep(2)
             shot(app, "graph-map-narrow-\(theme)")

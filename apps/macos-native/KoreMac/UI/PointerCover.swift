@@ -11,9 +11,12 @@ extension NSView {
     func pointerLandsHere(_ event: NSEvent) -> Bool { pointerHit(event) != nil }
 
     /// The view the pointer lands on, when it is this one or one inside it.
-    func pointerHit(_ event: NSEvent) -> NSView? {
+    func pointerHit(_ event: NSEvent) -> NSView? { hit(at: event.locationInWindow) }
+
+    /// The same for a `place` in the window.
+    func hit(at place: NSPoint) -> NSView? {
         guard let content = window?.contentView else { return self }
-        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        let point = content.superview?.convert(place, from: nil) ?? place
         guard let hit = content.hitTest(point), hit === self || hit.isDescendant(of: self) else { return nil }
         return hit
     }
@@ -99,7 +102,7 @@ struct PointerSense: NSViewRepresentable {
                 addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect], owner: self))
             }
             // Scrolled away from under a pointer at rest, seen once the layout is done.
-            guard over else { return }
+            guard over, !LiveScroll.shared.holds(self) else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.over, let window = self.window else { return }
                 if !self.holds(self.convert(window.mouseLocationOutsideOfEventStream, from: nil)) { self.over = false }
@@ -109,6 +112,7 @@ struct PointerSense: NSViewRepresentable {
         override func mouseEntered(with event: NSEvent) { follow(event) }
         override func mouseMoved(with event: NSEvent) { follow(event) }
         override func mouseExited(with event: NSEvent) {
+            guard !LiveScroll.shared.holds(self) else { return }
             guard over, rests else { over = false; return }
             // Read once more when the layout behind this exit is done.
             DispatchQueue.main.async { [weak self] in
@@ -120,10 +124,8 @@ struct PointerSense: NSViewRepresentable {
         /// Still under the pointer: a layout can take the area away and send an
         /// exit while the pointer rests on it, which shut a row's × as it was reached.
         private var rests: Bool {
-            guard NSApp.isActive, let window,
-                  NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
-            else { return false }
-            return holds(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+            guard NSApp.isActive, let window, holds(convert(window.mouseLocationOutsideOfEventStream, from: nil)) else { return false }
+            return NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
         }
 
         /// Inside this view's own edges and on screen. AppKit counts a view as
@@ -137,16 +139,23 @@ struct PointerSense: NSViewRepresentable {
         }
 
         private func follow(_ event: NSEvent) {
+            guard !LiveScroll.shared.holds(self) else { return }
             let point = convert(event.locationInWindow, from: nil)
-            over = holds(point) && lands(event)
+            over = holds(point) && lands(at: event.locationInWindow)
             if over { move?(point) }
         }
 
+        /// The page under it came to rest.
+        func lookAgain() {
+            guard let window else { return }
+            over = rests && lands(at: window.mouseLocationOutsideOfEventStream)
+        }
+
         /// The pointer is on this page, not on a card laid over the window.
-        private func lands(_ event: NSEvent) -> Bool {
+        private func lands(at place: NSPoint) -> Bool {
             var page: NSView = self
             while !(page is PaneBox), let above = page.superview { page = above }
-            return page.pointerLandsHere(event)
+            return page.hit(at: place) != nil
         }
     }
 }

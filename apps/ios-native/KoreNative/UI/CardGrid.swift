@@ -14,6 +14,8 @@ struct CardColumns<Item: Identifiable, Card: View>: View {
     @Environment(VaultStore.self) private var store
     @State private var width: CGFloat = 0
     @State private var read: (first: [CardItem], items: [Item])?
+    /// PROBE, not to ship: "even" lays the columns with `EvenColumns`, at once when it changes.
+    @AppStorage("KoreProbeCards") private var probe = ""
 
     private struct Reading: Equatable { let first: [CardItem], count: Int }
 
@@ -22,18 +24,62 @@ struct CardColumns<Item: Identifiable, Card: View>: View {
         let ready = read?.first == first || CardItem.looksKnown(first, in: store.vault)
         let shown = ready ? items : read?.items ?? []
         let count = CardStyle.columns(in: width)
-        HStack(alignment: .top, spacing: CardStyle.columnGap) {
-            ForEach(0..<count, id: \.self) { column in
-                LazyVStack(spacing: CardStyle.columnGap) {
-                    ForEach(stride(from: column, to: shown.count, by: count).map { shown[$0] }) { card($0) }
-                }
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .top)
+        DealtColumns(items: shown, count: count, even: probe == "even", card: card)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .task(id: Reading(first: first, count: items.count)) {
+                await CardItem.read(items.map(content), in: store.vault) { read = (first, items) }
             }
+    }
+}
+
+/// `items` dealt left to right into `count` columns.
+struct DealtColumns<Item: Identifiable, Card: View>: View {
+    let items: [Item]
+    let count: Int
+    let even: Bool
+    let card: (Item) -> Card
+
+    var body: some View {
+        if even {
+            EvenColumns(spacing: CardStyle.columnGap) { columns }
+        } else {
+            HStack(alignment: .top, spacing: CardStyle.columnGap) { columns }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .task(id: Reading(first: first, count: items.count)) {
-            await CardItem.read(items.map(content), in: store.vault) { read = (first, items) }
+    }
+
+    private var columns: some View {
+        ForEach(0..<count, id: \.self) { column in
+            LazyVStack(spacing: CardStyle.columnGap) {
+                ForEach(stride(from: column, to: items.count, by: count).map { items[$0] }) { card($0) }
+            }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .top)
+        }
+    }
+}
+
+/// Columns of one width, side by side from the top. An `HStack` first asks
+/// each column how narrow and how wide it can be, and every card on screen
+/// wraps its words again for each answer; here each is asked at its own width.
+struct EvenColumns: Layout {
+    let spacing: CGFloat
+
+    private func column(of width: CGFloat, count: Int) -> ProposedViewSize {
+        ProposedViewSize(width: max(0, (width - spacing * CGFloat(count - 1)) / CGFloat(count)), height: nil)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        guard !subviews.isEmpty else { return CGSize(width: width, height: 0) }
+        let column = column(of: width, count: subviews.count)
+        return CGSize(width: width, height: subviews.map { $0.sizeThatFits(column).height }.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let column = column(of: bounds.width, count: subviews.count)
+        for (index, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: bounds.minX + CGFloat(index) * ((column.width ?? 0) + spacing), y: bounds.minY), proposal: column)
         }
     }
 }

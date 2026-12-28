@@ -502,8 +502,7 @@ if os.environ.get("CI") == "true":
     recent.parent.mkdir(parents=True, exist_ok=True)
     before = json.loads(recent.read_text()) if recent.exists() else []
     opened = [{"root": str(shelf / name), "name": name, "openedMs": int(time.time() * 1000)} for name in ("Harbor vault", "Quay vault", "Sunk vault")]
-    # First, as the ones opened last: the page lists five, and the unit tests leave vaults of their own.
-    recent.write_text(json.dumps(opened + before))
+    recent.write_text(json.dumps(before + opened))
     skill = pathlib.Path.home() / ".gemini/skills/tide-tables/SKILL.md"
     skill.parent.mkdir(parents=True, exist_ok=True)
     skill.write_text("---\nname: tide-tables\ndescription: When the harbour asks for the tides\n---\n\nHigh water comes first.\n")

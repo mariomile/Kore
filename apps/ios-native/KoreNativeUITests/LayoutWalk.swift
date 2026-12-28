@@ -21,9 +21,8 @@ extension LayoutNode {
 
 extension XCUIElementSnapshot {
     /// What lies over a page, the topmost first. The page behind one was
-    /// looked at on its own, and still tells where its controls are. By
-    /// identifier, or a group by its label.
-    private static var surfaces: [String] { ["kore.dialog", "settings.card", "month.page", "Version history"] }
+    /// looked at on its own, and still tells where its controls are.
+    private static var surfaces: [String] { ["kore.dialog", "settings.card", "month.page"] }
 
     /// The part of the window a person works in now: the open surface, else all of it.
     var front: XCUIElementSnapshot {
@@ -31,7 +30,7 @@ extension XCUIElementSnapshot {
     }
 
     private func first(_ identifier: String) -> XCUIElementSnapshot? {
-        if self.identifier == identifier || (elementType == .group && label == identifier) { return self }
+        if self.identifier == identifier { return self }
         return children.lazy.compactMap { $0.first(identifier) }.first
     }
 }

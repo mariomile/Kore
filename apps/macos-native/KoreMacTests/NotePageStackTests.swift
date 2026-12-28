@@ -671,6 +671,41 @@ import XCTest
         XCTAssertEqual(view.selectedRange().location, 5, "and back")
     }
 
+    /// Up from under a line that wraps goes to its last row, at the column the
+    /// caret had, and the caret is drawn there: that row's start is also the
+    /// end of the one above it.
+    func testUpGoesToTheLastRowOfALineThatWraps() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        let words = Array(repeating: "Lanterns drift over the quiet harbour", count: 8).joined(separator: " ")
+        for lead in ["", "- ", "- [ ] ", "> ", "> [!note] ", "> [!note] Harbour\n> "] {
+            for (under, down) in [("\n", 1), ("\n\n", 2), ("\n\n\nTide", 2), ("\n\nTide and reef", 2), ("\n\nTide and reef", 11)] {
+                let view = try page(lead + words + under).text, end = ((lead + words) as NSString).length
+                let step = "\(lead.debugDescription), \(under.debugDescription) from \(down)"
+                view.setSelectedRange(NSRange(location: end + down, length: 0))
+                wait(0.1)
+                let from = try XCTUnwrap(view.caretRect(), step)
+                // An empty line that is drawn is a stop of its own.
+                for _ in 0..<3 where view.selectedRange().location > end { view.doCommand(by: #selector(NSResponder.moveUp(_:))) }
+                wait(0.1)
+                let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
+                let line = (view.string as NSString).lineRange(for: NSRange(location: end, length: 0))
+                let fragment = try XCTUnwrap(manager.textLayoutFragment(for: XCTUnwrap(content.location(content.documentRange.location, offsetBy: line.location))), step)
+                let row = try XCTUnwrap(fragment.textLineFragments.last), start = line.location + row.characterRange.location
+                XCTAssertGreaterThan(fragment.textLineFragments.count, 1, "the line wraps, \(step)")
+                let caret = view.selectedRange().location, to = try XCTUnwrap(view.caretRect(), step)
+                let origin = CGPoint(x: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX, y: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
+                let drawn = row.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)
+                let facts = "\(step): caret \(caret - start) from the last row's start, affinity \(view.selectionAffinity.rawValue), at \(to), row \(drawn), came from \(from)"
+                print("up over a wrap, \(facts)")
+                XCTAssertGreaterThanOrEqual(caret, start, facts)
+                if caret == start { XCTAssertEqual(view.selectionAffinity, .downstream, facts) }
+                XCTAssertTrue((drawn.minY...drawn.maxY).contains(to.midY), facts)
+                XCTAssertEqual(to.minX, max(from.minX, drawn.minX), accuracy: 12, facts)
+            }
+        }
+    }
+
     /// A marker is drawn as a dot, a box or a title, never as text: no arrow
     /// leaves the caret before it, where a letter would break the block.
     func testNoArrowStopsBeforeAMarkerOutOfSight() throws {

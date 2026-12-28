@@ -237,7 +237,9 @@ final class VaultTests: XCTestCase {
         repo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10))
         repo.typeText("kore/atlas")
         app.buttons["Open"].firstMatch.tap()
-        wait(daily, "the app on the downloaded vault", 30)
+        // The app is there under the first run all along: the sheet leaving says the vault is open.
+        XCTAssertTrue(repo.waitForNonExistence(timeout: 30), "the sheet closes once the vault is downloaded")
+        wait(daily, "the app on the downloaded vault")
         p(2)
         openSettings()
         wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'atlas' AND label CONTAINS 'on this iPhone'")).firstMatch, "the card: atlas, on this iPhone")

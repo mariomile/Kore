@@ -92,13 +92,17 @@ struct AgentsGroup: View {
 struct MemoryGroup: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.closeSettings) private var close
+    @Environment(\.openNote) private var openNote
 
     var body: some View {
+        let memory = KoreRow(glyph: "Notebook", title: "Memory", subtitle: "Facts, open loops and sessions your AIs save on their own.", accessory: .chevron)
         KoreSection(label: "What they know about you", footer: "Kept as notes in your vault. Your AIs read them and keep them current.") {
             KoreButtonRow(row: KoreRow(glyph: "User", title: "About you", subtitle: "Who you are and how you work. Your AIs keep it current.", accessory: .chevron)) { openAboutYou() }
                 .accessibilityIdentifier("about-you")
-            KoreLinkRow(row: KoreRow(glyph: "Book", title: "Memory", subtitle: "Facts, open loops and sessions your AIs save on their own.", accessory: .chevron)) {
-                MemoryScreen()
+            if openNote.onTab {
+                KoreButtonRow(row: memory) { openNote.route(.memory) }
+            } else {
+                KoreLinkRow(row: memory) { MemoryScreen() }
             }
         }
     }
@@ -110,7 +114,7 @@ struct MemoryGroup: View {
             try? store.vault.append("# About you\n\nWhat your agents know about you — name, role, preferences, how you like to work. Agents keep this current; edit it any time.", to: path)
         }
         IntentInbox.shared.openPath = path
-        close()
+        close?()
     }
 }
 

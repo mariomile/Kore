@@ -57,6 +57,53 @@ final class BlockSelectTests: XCTestCase {
         XCTAssertEqual(view.string, "# Title\n\nOne\n\nTwo\n\nThree\n")
     }
 
+    /// Blocks taken with ⇧↑ or ⇧↓ from a caret go back with the other one, the
+    /// block the caret was in stays; also once they moved together.
+    func testShiftArrowsGiveBackTheBlockTheyTook() throws {
+        let up = #selector(NSResponder.moveUpAndModifySelection(_:)), down = #selector(NSResponder.moveDownAndModifySelection(_:))
+        for (takes, gives, taken) in [(up, down, "One\n\nTwo\n"), (down, up, "Two\n\nThree\n")] {
+            for moves in [false, true] {
+                let (session, view) = try editor(selecting: "Two\n")
+                func picked() -> String { (view.string as NSString).substring(with: view.selectedRange()) }
+                session.blockMode = false
+                view.setSelectedRange(NSRange(location: (note as NSString).range(of: "Two").location + 1, length: 0))
+                view.doCommand(by: takes)
+                XCTAssertEqual(picked(), taken, "one press, over the line out of sight: \(takes)")
+                if moves { XCTAssertTrue(session.moveSelectedBlocks(up: takes == down)) }
+                view.doCommand(by: gives)
+                XCTAssertEqual(picked(), "Two\n", "\(takes), then \(gives), moved: \(moves)")
+                XCTAssertTrue(session.blockMode, "the block stays picked")
+                editors?.close()
+            }
+        }
+    }
+
+    /// From a block's first letter ⇧↓ takes its words, then it and the next
+    /// one whole, though the end that moves rests before the third.
+    func testShiftDownFromTheFirstLetterTakesWholeBlocks() throws {
+        let (session, view) = try editor(selecting: "Two\n")
+        session.blockMode = false
+        view.setSelectedRange(NSRange(location: (note as NSString).range(of: "Two").location, length: 0))
+        let down = #selector(NSResponder.moveDownAndModifySelection(_:)), up = #selector(NSResponder.moveUpAndModifySelection(_:))
+        view.doCommand(by: down)
+        XCTAssertFalse(session.blockMode, "one block is still text")
+        view.doCommand(by: down)
+        XCTAssertEqual(session.selectedBlocks().map { (view.string as NSString).substring(with: $0) }, ["Two\n", "Three\n"])
+        view.doCommand(by: up)
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "Two\n")
+    }
+
+    /// The same when another key took the blocks, here all to the note's end.
+    func testShiftUpGivesBackWhatShiftCommandDownTook() throws {
+        let (session, view) = try editor(selecting: "Two\n")
+        session.blockMode = false
+        view.setSelectedRange(NSRange(location: (note as NSString).range(of: "Two").location + 1, length: 0))
+        view.doCommand(by: #selector(NSResponder.moveToEndOfDocumentAndModifySelection(_:)))
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "Two\n\nThree\n\nFour\n")
+        view.doCommand(by: #selector(NSResponder.moveUpAndModifySelection(_:)))
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "Two\n\nThree\n")
+    }
+
     private let list = "# Title\n\nWords\n\n- one\n  - under\n- two\n\n## Then\n\n1. three\n2. four\n"
     private let nested = "# Title\n\nWords\n\n  - one\n    - under\n  - two\n\n## Then\n\n  1. three\n  2. four\n"
 

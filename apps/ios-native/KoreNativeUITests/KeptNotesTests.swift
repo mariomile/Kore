@@ -64,7 +64,7 @@ final class KeptNotesTests: XCTestCase {
     }
 
     func testOneChoiceSettlesEveryPlaceAndUndoBringsThemBack() throws {
-        let second = try openMarked()
+        let second = try openMarked(["-KoreNoticeStay", "60"])
         Thread.sleep(forTimeInterval: 0.6)
         shot("conflict")
         second.tap()

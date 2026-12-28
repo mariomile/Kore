@@ -69,6 +69,8 @@ struct SettingsSheet: View {
                 let size = CGSize(width: min(1100, proxy.size.width - 64), height: min(740, proxy.size.height - 64))
                 card(width: size.width)
                     .panelWidth(size.width).frame(height: size.height)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("settings.card")
                     .opacity(shown ? 1 : 0)
             }
         }
@@ -111,6 +113,7 @@ struct SettingsSheet: View {
             // On the page's own surface: macOS's soft edge drew the rows through the title.
             .safeAreaInset(edge: .top, spacing: 0) {
                 Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
+                    .accessibilityIdentifier("settings.title")
                     .modifier(PageColumn())
                     .frame(height: 52)
                     .overlay(alignment: .trailing) {

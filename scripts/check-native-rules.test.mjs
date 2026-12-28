@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { brokenRules, compare, RULES } from './check-native-rules.mjs'
+
+/** For each rule, code that breaks it on its first line and code that keeps it. */
+const SAMPLES = {
+  'silent-write': {
+    broken: [
+      'try? text.write(to: url, atomically: true, encoding: .utf8)',
+      'try? files.moveItem(at: old, to: new)',
+    ],
+    kept: [
+      'try text.write(to: url, atomically: true, encoding: .utf8)',
+      'let text = try? vault.read(path)',
+    ],
+  },
+  'greenwich-day': {
+    broken: [
+      'let day = date.formatted(.iso8601.year().month().day())',
+      'let day = ISO8601DateFormatter().string(from: date).prefix(10)',
+      'reader.formatOptions = [.withFullDate]',
+    ],
+    kept: [
+      'decoder.dateDecodingStrategy = .iso8601',
+      'let weeks = Calendar(identifier: .iso8601)',
+      'let sent = date.formatted(.iso8601)',
+      '/* ISO8601DateFormatter().string(from: date).prefix(10) */',
+      'let day = CivilDay(date).stored',
+      '// ISO8601DateFormatter gives the wrong day',
+    ],
+  },
+  'textkit-1': {
+    broken: ['view.layoutManager?.ensureLayout(for: container)'],
+    kept: ['view.textLayoutManager?.ensureLayout(for: range)'],
+  },
+  'main-screen': {
+    broken: ['let scale = NSScreen.main?.backingScaleFactor', 'UIScreen.main.bounds'],
+    kept: ['view.window?.screen?.visibleFrame'],
+  },
+  'twin-keys': {
+    broken: ['Dictionary(uniqueKeysWithValues: notes.map { ($0.path, $0) })'],
+    kept: ['Dictionary(notes.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })'],
+  },
+  'late-answer': {
+    broken: [
+      '.task(id: path) {\n    rows = await store.rows(of: path)\n}',
+      '.task(id: path) {\n    let found = await store.rows(of: path)\n    rows = found\n}',
+      '.task(id: words) {\n    await store.lookup(words) { notes in\n        found = notes\n    }\n    isDone = true\n}',
+    ],
+    kept: [
+      '.task(id: path) {\n    let found = await store.rows(of: path)\n    guard !Task.isCancelled else { return }\n    rows = found\n}',
+      '.task(id: path) { rows = store.rows(of: path) }',
+      '.task(id: path) { await store.load(path) }',
+      '.task(id: isBusy) {\n    guard isBusy, (try? await Task.sleep(for: .milliseconds(120))) != nil else { return }\n    isLate = true\n}',
+      '.task(id: words) {\n    await store.lookup(words) { notes in\n        found = notes\n    }\n}',
+    ],
+  },
+  'task-tuple': {
+    broken: [
+      'group.addTask {\n    do { return (index, .success(try await push())) } catch { return (index, .failure(error)) }\n}',
+    ],
+    kept: ['group.addTask { (index, await Self.answer(push)) }'],
+  },
+  'skipped-default': {
+    broken: [
+      'final class NoteTextView: HistoryTextView {\n    var laidOver: [UIView] = []\n}',
+      'class HistoryTextView: UITextView {\n    private let motion = FoldMotion()\n}',
+      'final class NoteTextView: HistoryTextView {\n    private enum Key { case coming, written }\n    private var key: Key?\n}',
+    ],
+    kept: [
+      'final class NoteTextView: HistoryTextView {\n    var laidOver: [UIView]?\n    lazy var motion = FoldMotion()\n    var going = false\n    var top: CGFloat { 0 }\n    func draw() {\n        let rows = lines()\n    }\n}',
+      'final class Pane: UIView {\n    var rows: [UIView] = []\n}',
+      'final class NoteTextView: HistoryTextView {\n    private enum Key { case none, coming, written }\n    private var key = Key.none\n}',
+    ],
+  },
+  'storeless-preview': {
+    broken: ['row.contextMenu { menu } preview: { NotePreview(note: note) }'],
+    kept: ['row.contextMenu { menu } preview: { NotePreview(note: note).environment(store) }'],
+  },
+  'calls-itself': {
+    broken: ['static func selection() { Haptics.selection() }'],
+    kept: [
+      'static func selection() { UISelectionFeedbackGenerator().selectionChanged() }',
+      'func open() { super.open() }',
+    ],
+  },
+  'bare-list': {
+    broken: ['List {\n    Text("One")\n}\n.listStyle(.plain)'],
+    kept: ['List {\n    Text("One")\n}\n.listStyle(.plain)\n.koreList()'],
+  },
+  'lost-undo': {
+    broken: ['view.textStorage.replaceCharacters(in: mark, with: "x")'],
+    kept: [
+      'view.edit(mark, "x")',
+      'guard view.shouldChangeText(in: at, replacementString: piece) else { return }\nview.textStorage?.replaceCharacters(in: at, with: piece)',
+      'view.textStorage.replaceCharacters(in: change.range, with: change.string)\n// Undo starts over.\nview.undoManager?.removeAllActions()',
+    ],
+  },
+  'stale-text': {
+    broken: [
+      'func open() {\n    let text = view.textStorage.string\n    let words = definitions(in: text)\n    card.onEdit = { [weak view] in\n        view?.scroll(to: line(in: text))\n    }\n}',
+    ],
+    kept: [
+      'func open() {\n    let text = view.textStorage.string\n    let words = definitions(in: text)\n    card.onEdit = { [weak view] in\n        view?.scroll(to: line(in: view.textStorage.string))\n    }\n}',
+      'func open() {\n    let text = view.textStorage.string\n    find { [weak self] blocks in\n        guard self?.view.textStorage.string == text else { return }\n    }\n}',
+      'func first() {\n    let text = view.textStorage.string\n}\nfunc second(text: String) {\n    run { [weak self] in self?.show(text) }\n}',
+    ],
+  },
+  'narrow-rows': {
+    broken: [
+      'for row in rows(width: bounds.width, subviews: subviews) {',
+      'for row in Self.rows(subviews, width: bounds.width, spacing: spacing) {',
+    ],
+    kept: ['for row in rows(width: proposal.width ?? bounds.width, subviews: subviews) {'],
+  },
+  'bare-page': {
+    broken: [
+      '.navigationDestination(for: NoteSummary.self) { NoteDestination(note: $0).id($0.path) }',
+    ],
+    kept: [
+      '.navigationDestination(for: NoteSummary.self) { note in\n    NoteDestination(note: note)\n        .pageSurface()\n}',
+      '.navigationDestination(for: Page.self) { page in\n    SheetPage(page)\n}',
+    ],
+  },
+  'cut-lines': {
+    broken: [
+      'for try await line in bytes.lines {',
+      'for try await text in out.fileHandleForReading.bytes.lines {',
+    ],
+    kept: ['for try await line in bytes.wireLines {', 'for line in text.lines {'],
+  },
+  'nameless-icon': {
+    broken: ['} label: { KoreIcon(.more, size: 16) }'],
+    kept: [
+      '} label: { KoreIcon(.more, size: 16) }\n    .accessibilityLabel("More")',
+      '} label: { KoreIcon(.more, size: 16); Text("More") }',
+    ],
+  },
+}
+
+function rulesBrokenBy(source) {
+  return brokenRules('Page.swift', source).map(({ rule }) => rule)
+}
+
+test('every rule has its samples', () => {
+  assert.deepEqual(Object.keys(SAMPLES).sort(), Object.keys(RULES).sort())
+})
+
+for (const [rule, { broken, kept }] of Object.entries(SAMPLES)) {
+  test(`${rule}: finds what breaks it and nothing else`, () => {
+    for (const source of broken) assert.deepEqual(rulesBrokenBy(source), [rule], source)
+    for (const source of kept) assert.deepEqual(rulesBrokenBy(source), [], source)
+  })
+}
+
+test('the file that is home to a rule may use what it wraps', () => {
+  assert.deepEqual(brokenRules('Vault/CivilDay.swift', SAMPLES['greenwich-day'].broken[1]), [])
+})
+
+test('a file may keep what it had, never add to it, and a new file starts at none', () => {
+  const found = { 'twin-keys': { 'Old.swift': [3], 'Same.swift': [1, 9], 'New.swift': [5] } }
+  const { over, left, stale } = compare(found, {
+    'twin-keys': { 'Old.swift': 2, 'Same.swift': 1, 'Gone.swift': 4 },
+  })
+  assert.deepEqual(
+    over.map(({ file }) => file),
+    ['Same.swift', 'New.swift'],
+  )
+  assert.deepEqual(left, { 'twin-keys': { 'Old.swift': 1, 'Same.swift': 1 } })
+  assert.equal(stale, true)
+  assert.equal(
+    compare({ 'twin-keys': { 'Old.swift': [3] } }, { 'twin-keys': { 'Old.swift': 1 } }).stale,
+    false,
+  )
+})

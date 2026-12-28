@@ -72,13 +72,7 @@ struct SimilarNotesPage: View {
             if !Task.isCancelled { found = [] }
             return
         }
-        let vault = store.vault
-        let read = await Task.detached(priority: .utility) { () -> (body: String, hidden: Set<String>)? in
-            guard let hidden = vault.privatePaths(), let text = try? vault.read(note.path) else { return nil }
-            return (String(NoteText.splitFrontmatter(text).1), hidden)
-        }.value
-        guard let read, !Task.isCancelled else { return }
-        let paths = await SemanticIndex.shared.neighbours(of: note, body: read.body, hiding: read.hidden, limit: Self.limit)
+        let paths = await SemanticIndex.neighbours(of: note, in: store.vault, limit: Self.limit)
         guard !Task.isCancelled else { return }
         guard let paths else { reading = true; return }
         let next = paths.compactMap { store.note(at: $0) }

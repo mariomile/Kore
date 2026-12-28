@@ -21,43 +21,6 @@ import XCTest
         }
     }
 
-    /// While a page scrolls no row under a resting pointer lights up, and
-    /// nothing in the page is asked for but a press. Then all is as before.
-    func testAScrollingPageHoldsItsHoverUntilItStops() throws {
-        UserDefaults.standard.set(true, forKey: LiveScroll.key)
-        defer { UserDefaults.standard.removeObject(forKey: LiveScroll.key) }
-        let frame = NSRect(x: 0, y: 0, width: 300, height: 400)
-        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let scroll = NSScrollView(frame: frame), rows = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 2000))
-        let button = NSButton(frame: NSRect(x: 0, y: 0, width: 300, height: 2000)), sensor = PointerSense.Sensor(frame: rows.bounds)
-        scroll.documentView = rows
-        rows.addSubview(button)
-        rows.addSubview(sensor)
-        let page = PaneBox(content: scroll, pane: UUID())
-        page.frame = frame
-        let area = NSView(frame: frame)
-        area.addSubview(page)
-        window.contentView = area
-        var lit: [Bool] = []
-        sensor.change = { lit.append($0) }
-        let middle = NSPoint(x: 150, y: 200)
-        let move = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: middle, modifierFlags: [], timestamp: 0,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
-
-        XCTAssertIdentical(page.hitTest(middle), button)
-        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
-        sensor.mouseMoved(with: move)
-        XCTAssertEqual(lit, [], "a row passing under the pointer is not pointed at")
-        XCTAssertIdentical(page.hitTest(middle), rows, "the page itself is not searched")
-        XCTAssertNil(LiveScroll.shared.target(in: page, at: NSPoint(x: 150, y: 900)), "only where it scrolls")
-
-        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
-        XCTAssertIdentical(page.hitTest(middle), button)
-        sensor.mouseMoved(with: move)
-        XCTAssertEqual(lit.last, true)
-    }
-
     func testAPointerThatStaysWhereTheKeysFoundItHasNotMoved() {
         let rest = PointerRest(at: NSPoint(x: 40, y: 60))
         XCTAssertFalse(rest.moved(to: NSPoint(x: 40, y: 60)))

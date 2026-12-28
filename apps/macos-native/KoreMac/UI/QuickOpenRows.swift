@@ -198,21 +198,9 @@ struct QuickPreview: View {
     @Environment(\.colorScheme) private var scheme
     /// Where a new note goes, read once: it comes from a file.
     @State private var newNoteFolder = ""
-    /// What is read here: it follows once the typing rests, for a note drawn
-    /// at every letter held up the next one.
-    @State private var rested: Shown?
-    private static let rest: Duration = .milliseconds(200)
-
-    private struct Shown: Equatable { let row: QuickOpen.Row?, words: [String] }
-    private var asked: Shown { Shown(row: row, words: words) }
 
     var body: some View {
-        content(rested ?? asked)
-            .task(id: asked) {
-                // The arrows change the row alone: it is read at once.
-                if let rested, rested.words != words { try? await Task.sleep(for: Self.rest) }
-                if !Task.isCancelled { rested = asked }
-            }
+        content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // One step off the panel in either scheme.
             .background(scheme.sunken)
@@ -220,9 +208,9 @@ struct QuickPreview: View {
             .task { newNoteFolder = FolderTree.name(of: store.vault.newNoteFolder) }
     }
 
-    @ViewBuilder private func content(_ shown: Shown) -> some View {
-        switch shown.row {
-        case .note(let note): NotePreview(note: note, words: shown.words).id(note.path)
+    @ViewBuilder private var content: some View {
+        switch row {
+        case .note(let note): NotePreview(note: note, words: words).id(note.path)
         case .page(let page): plain("Live page", page.name)
         case .command(let command): plain(command.group.kind, command.title(on: front))
         case .saved(let search): plain("Saved search", search.query)

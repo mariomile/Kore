@@ -17,7 +17,7 @@ struct UnlinkedMentionsPanel: View {
                     isOpen: session.unlinkedOpen, id: "unlinked.header") {
             session.unlinkedOpen.toggle()
         } rows: {
-            BatchedRows(items: mentions, lines: { folded.contains($0.id) ? 0 : 1 }) { mention in
+            ForEach(mentions) { mention in
                 FootRow(item: FootItem(note: mention.note, look: store.look(of: mention.note), quotes: [mention.quote]),
                         isOpen: !folded.contains(mention.id), mark: .mention, link: link(mention), id: "unlinked.row") {
                     session.fold([mention.id], on: page, !folded.contains(mention.id))

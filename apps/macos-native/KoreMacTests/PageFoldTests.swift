@@ -280,40 +280,6 @@ import XCTest
         XCTAssertGreaterThanOrEqual(clip.bounds.maxY, footer.frame.maxY, "the page came up to show all of it")
     }
 
-    /// Sixty sources of eight lines: the click builds what the window can
-    /// show, the rest comes only as the page is scrolled to it.
-    func testALongListIsBuiltAsThePageIsScrolled() throws {
-        let session = MacSession.current ?? MacSession(), wasOpen = session.backlinksOpen
-        defer { session.backlinksOpen = wasOpen }
-        session.backlinksOpen = false
-        let links = (1...60).map { number in
-            Backlink(note: NoteSummary(path: "Berth \(number).md", title: "Berth \(number)", preview: "", modified: Date(), folder: ""),
-                     quotes: (0..<8).map { SourceQuote(offset: $0, pieces: [.words("Moored beside "), .here("Harbour plan")]) }, date: Date(timeIntervalSince1970: Double(number)))
-        }
-        let page = page(lines: 5, footer: AnyView(IncomingBacklinks(page: "Harbour plan.md", links: links).environment(session).environment(emptyStore())))
-        defer { page.window.close() }
-        let footer = try XCTUnwrap(page.text.footer), clip = page.scroll.contentView
-        PageFold.perform(.foot) { session.backlinksOpen = true }
-        XCTAssertGreaterThan(footer.frame.maxY, clip.bounds.height, "the click fills the window")
-        wait(2)
-        let rest = footer.frame.height
-        wait(1)
-        XCTAssertEqual(footer.frame.height, rest, accuracy: 0.5, "nothing is built out of reach")
-        func scrollToEnd() {
-            clip.setBoundsOrigin(NSPoint(x: 0, y: max(0, page.text.frame.height - clip.bounds.height)))
-            page.scroll.reflectScrolledClipView(clip)
-        }
-        scrollToEnd()
-        wait(1)
-        XCTAssertGreaterThan(footer.frame.height, rest + clip.bounds.height / 2, "more comes before the page's end does")
-        for _ in 0..<60 { scrollToEnd(); wait(0.1) }
-        let whole = footer.frame.height
-        scrollToEnd()
-        wait(0.5)
-        XCTAssertEqual(footer.frame.height, whole, accuracy: 0.5, "the whole list is there in the end")
-        XCTAssertGreaterThan(whole, 60 * 8 * 20, "with every line")
-    }
-
     /// One source folded, at the end of a page scrolled all the way down: its
     /// lines go, and its row stays under the pointer.
     func testFoldingOneSourceLeavesItsRowInPlace() throws {

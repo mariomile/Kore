@@ -85,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         statusItem = Self.makeStatusItem()
         QuickEntry.shared.registerHotKey()
+        FullScreenCover.install()
         SwipeNavigation.install()
         CloseKey.install()
         FrameMeter.shared.install()

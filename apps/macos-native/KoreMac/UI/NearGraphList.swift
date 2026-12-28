@@ -77,7 +77,7 @@ struct NearGraphList: View {
 
     @ViewBuilder private func rows(of group: RelationGroup) -> some View {
         let shown = model.shown(group)
-        BatchedRows(items: shown, upTo: shown.first { model.marked.contains(NearRowID(group: group.id, note: $0.id)) }?.id) { member in
+        BatchedRows(items: shown) { member in
             let row = NearRowID(group: group.id, note: member.id)
             let ink = colors.ink(member.linked.flatMap { store.noteTags[$0.id]?.first })
             GraphRow(title: member.title, face: member.linked == nil ? .ring(ink) : .dot(ink),

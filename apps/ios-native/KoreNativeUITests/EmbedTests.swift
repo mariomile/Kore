@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Embedded content on the note page (bench/screenshots/v21-embeds-*): embedded
@@ -91,20 +92,27 @@ final class EmbedTests: XCTestCase {
         return pixels.count { abs(Int($0) - ground) > 60 }
     }
 
+    /// Waits for `area` to show ink. A test does not always find the words of
+    /// a web card, drawn or not: what is painted counts.
+    private func isPainted(_ area: @autoclosure @escaping () -> CGRect) -> Bool {
+        let painted = expectation(for: NSPredicate { _, _ in self.inks(in: area()) > 50 }, evaluatedWith: nil)
+        return XCTWaiter().wait(for: [painted], timeout: 40) == .completed
+    }
+
     func testDiagramsAndFrames() {
         start(with: "Diagrams.md", "# Diagrams\n\n```mermaid\ngraph TD\n  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Build]\n  B -->|no| D[Drop]\n```\n\nAfter the diagram.\n\n```embed\n<div style=\"padding:16px;font-family:-apple-system\"><h3>Hello widget</h3><p>Raw HTML in a card.</p></div>\n```\n\n<iframe src=\"https://example.com\" title=\"Example\" height=\"240\"></iframe>\n\nThe end.\n")
-        XCTAssertTrue(app.webViews.staticTexts["Idea"].firstMatch.waitForExistence(timeout: 20), "the diagram is drawn")
+        // Its last box, Drop, far down the page: a card with an error or nothing in it is a line high.
+        let drawn = isPainted(CGRect(x: 145, y: 465, width: 90, height: 50))
         p(1.0)
         shot("diagrams")
+        XCTAssertTrue(drawn, "the diagram is drawn")
         // The framed page's first: the HTML card grows when shown.
         press("Show Example")
         app.swipeUp()
-        // A test finds no web view here, and not always the words of another site's
-        // frame: what is painted counts, in the card under the HTML embed's row.
+        // The card under the HTML embed's row.
         let row = app.buttons["Show HTML embed"].firstMatch
         var card: CGRect { CGRect(x: row.frame.minX, y: row.frame.maxY + 24, width: row.frame.width, height: 200) }
-        let painted = expectation(for: NSPredicate { _, _ in self.inks(in: card) > 50 }, evaluatedWith: nil)
-        let loaded = XCTWaiter().wait(for: [painted], timeout: 40) == .completed
+        let loaded = isPainted(card)
         shot("frame-shown")
         XCTAssertTrue(loaded, "Show loads the page in its frame")
         XCTAssertLessThan(card.maxY, app.frame.maxY - 100, "and none of it is under the bar")
@@ -133,8 +141,12 @@ final class EmbedTests: XCTestCase {
 
     func testVideoAndLinks() {
         start(with: "Videos.md", "# Videos\n\n![](https://www.youtube.com/watch?v=aircAruvnKk)<!-- {\"snapshot\":{\"kind\":\"youtube-video\",\"data\":{\"title\":\"A tour of the engine\",\"author_name\":\"Ada\"}}} -->\n\n```embed\nhttps://example.com\nlayout: compact\n```\n\n```math\n\\int_0^1 x^2 dx = \\frac{1}{3}\n```\n\nText below.\n")
-        XCTAssertTrue(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 20), "the formula is drawn")
+        // Drawn, the formula is a short sign in the middle of its card. Its
+        // source, which stands there when it cannot be read, starts further left.
+        let drawn = isPainted(CGRect(x: 150, y: 575, width: 115, height: 55))
         shot("video")
+        XCTAssertTrue(drawn, "the formula is drawn")
+        XCTAssertLessThan(inks(in: CGRect(x: 40, y: 575, width: 100, height: 55)), 10, "as a formula, not as its source")
         // The video's card is the first thing under the title.
         pt(200, 260).tap()
         let player = app.descendants(matching: .any).matching(identifier: "inline-player").firstMatch
@@ -163,6 +175,49 @@ final class EmbedTests: XCTestCase {
         back.tap()
         p(1.0)
         shot("pages-back")
+    }
+
+    /// The arrow after a page's title opens the page where it is, and the
+    /// rest of its row full size; the note's file stays as it was, and the
+    /// page is still open when the app comes back.
+    func testAPageOpensWhereItIs() {
+        let note = "# Pages\n\n- Plain idea\n- Launch plan ^page-abc123\n  - Write the copy\n  - Ship it\n    - On a Friday\n- Another idea\n\nAfter the list.\n"
+        start(with: "Pages.md", note)
+        let page = app.buttons.matching(identifier: "embed-card").matching(NSPredicate(format: "label == 'Launch plan'")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 5), "the page is a card")
+        XCTAssertTrue((page.value as? String ?? "").contains("Write the copy"), "it says what is in it")
+        let closed = page.frame
+        shot("page-shut")
+        /// Just after the title's last word.
+        func arrow() -> XCUICoordinate {
+            let title = ("Launch plan" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 16, weight: .semibold)]).width
+            return pt(page.frame.minX + 8 + 26 + title + 20, page.frame.minY + 22)
+        }
+        arrow().tap()
+        p(1)
+        shot("page-in-place")
+        XCTAssertEqual(page.value as? String ?? "", "", "open, its lines say it")
+        XCTAssertEqual(page.frame.minY, closed.minY, accuracy: 1, "its title stays where it was")
+        XCTAssertFalse(app.buttons["Back to Pages"].firstMatch.exists, "the note is still all there")
+
+        app.terminate()
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        open("Pages.md")
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        XCTAssertEqual(page.value as? String ?? "", "", "still open")
+
+        pt(page.frame.maxX - 30, page.frame.minY + 22).tap()
+        let back = app.buttons["Back to Pages"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 4), "the rest of the row opens it full size")
+        p(1)
+        shot("page-full")
+        back.tap()
+        p(1)
+        arrow().tap()
+        p(1)
+        XCTAssertTrue((page.value as? String ?? "").contains("Write the copy"), "the arrow closes it")
+        XCTAssertEqual(try? String(contentsOfFile: vault + "/Pages.md", encoding: .utf8), note, "never an edit")
     }
 
     func testSlashEmbeds() {

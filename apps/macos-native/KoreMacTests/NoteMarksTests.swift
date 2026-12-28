@@ -20,12 +20,12 @@ import XCTest
     // MARK: Tasks
 
     func testEachBoxMarkIsItsState() {
-        let cases: [(String, NoteMarks.TaskState)] = [("- [ ] a", .todo), ("- [x] a", .done), ("- [X] a", .done), ("- [/] a", .progress), ("- [-] a", .cancelled), ("- [>] a", .deferred), ("- [?] a", .waiting)]
+        let cases: [(String, NoteMarks.TaskState)] = [("- [ ] a", .todo), ("- [x] a", .done), ("- [X] a", .done), ("- [/] a", .progress), ("- [-] a", .cancelled), ("- [>] a", .deferred)]
         for (raw, state) in cases {
             XCTAssertEqual(ListItem.parse(raw)?.kind, .task(state), raw)
             XCTAssertEqual(ListItem.parse(raw)?.markerLength, 6, raw)
         }
-        XCTAssertEqual(ListItem.parse("- [!] a")?.kind, .bullet, "an unknown mark is a bullet's words")
+        XCTAssertEqual(ListItem.parse("- [?] a")?.kind, .bullet, "an unknown mark is a bullet's words")
     }
 
     func testAClickOnABoxClosesAnOpenTaskAndOpensAClosedOne() {
@@ -152,7 +152,7 @@ import XCTest
         XCTAssertEqual(storage.attribute(.foregroundColor, at: at(storage, "[^1] because") , effectiveRange: nil) as? NSColor, .clear, "the brackets hide")
         // The definition stays readable at the foot, a size down.
         let words = try XCTUnwrap(storage.attribute(.font, at: at(storage, "Decided"), effectiveRange: nil) as? NSFont)
-        XCTAssertEqual(words.pointSize, MacAppearance.noteFont(MacTokens.textSm).pointSize)
+        XCTAssertEqual(words.pointSize, MacMarkdownStyler.smallSize)
     }
 
     func testDefinitionsAreReadByIdFirstOneWins() {

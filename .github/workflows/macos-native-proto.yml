@@ -173,7 +173,7 @@ jobs:
         working-directory: apps/macos-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
-      FLOWS: SharedTaskFlowUITests MissingFlowsUITests DialogKeysFlowUITests TaskEmbedFlowUITests PagesParityFlowUITests/testTasksByViewLayoutAndFilter
+      FLOWS: NestedTitlesFlowUITests NestedNumbersFlowUITests BlockFlowUITests PageFlowUITests DailyFlowUITests TypingFlowUITests ChatFlowUITests CaretFlowUITests NoteTableFlowUITests NoteFieldsFlowUITests PropertyRowsFlowUITests NoteMarksFlowUITests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

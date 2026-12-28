@@ -513,12 +513,12 @@ enum RichText {
             let line = String(raw.dropFirst(indent.count))
             if let m = line.firstMatch(of: #/^(#{1,6}) (.*)$/#) {
                 out.append(Line(kind: .heading(m.1.count), depth: 0, text: String(m.2)))
-            } else if let m = line.firstMatch(of: #/^[-*+] \[([ xX\/?>-])\] (.*)$/#) {
-                out.append(Line(kind: .task(TaskMarks.isClosed(String(m.1))), depth: depth, text: String(m.2)))
+            } else if let m = line.firstMatch(of: #/^[-*+] \[([ xX\/>-])\] (.*)$/#) {
+                out.append(Line(kind: .task(TaskMarks.isClosed(String(m.1))), depth: depth, text: itemWords(m.2)))
             } else if let m = line.firstMatch(of: #/^[-*+] (.*)$/#) {
-                out.append(Line(kind: .bullet, depth: depth, text: String(m.1)))
+                out.append(Line(kind: .bullet, depth: depth, text: itemWords(m.1)))
             } else if let m = line.firstMatch(of: #/^(\d+)[.)] (.*)$/#) {
-                out.append(Line(kind: .number(Int(m.1) ?? 1), depth: depth, text: String(m.2)))
+                out.append(Line(kind: .number(Int(m.1) ?? 1), depth: depth, text: itemWords(m.2)))
             } else if let m = line.firstMatch(of: #/^> ?(.*)$/#) {
                 out.append(Line(kind: .quote, depth: 0, text: String(m.1)))
             } else if !(line.isEmpty && out.last.map({ if case .text = $0.kind { $0.text.isEmpty } else { false } }) == true) {
@@ -527,6 +527,12 @@ enum RichText {
         }
         while let last = out.last, case .text = last.kind, last.text.isEmpty { out.removeLast() }
         return out
+    }
+
+    /// An item's words; those of one that is a title (`- ## a`) in bold.
+    private static func itemWords(_ text: Substring) -> String {
+        guard let title = text.firstMatch(of: #/^#{1,6} (.*)$/#)?.1 else { return String(text) }
+        return title.isEmpty || title.contains("*") ? String(title) : "**\(title)**"
     }
 
     /// Inline marks as HTML tags, or dropped for clean text.

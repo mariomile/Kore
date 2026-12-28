@@ -16,7 +16,7 @@ private extension View {
 }
 
 /// A list row that opens a page: label, its value, a chevron.
-private struct PageRow: View {
+private struct ViewSettingRow: View {
     let label: String
     var detail: String = ""
     var disabled = false
@@ -268,7 +268,7 @@ struct TypeViewOptionsSheet: View {
         NavigationStack(path: $path) {
             List {
                 Section {
-                    PageRow(label: "Filter", detail: view.filters.isEmpty ? "None" : "\(view.filters.count)",
+                    ViewSettingRow(label: "Filter", detail: view.filters.isEmpty ? "None" : "\(view.filters.count)",
                             disabled: properties.isEmpty && view.filters.isEmpty) { path.append(.filter) }
                     let children = store.types.tagsBuilding(on: type.key)
                     if !embedded, !children.isEmpty {
@@ -283,9 +283,9 @@ struct TypeViewOptionsSheet: View {
                         .padding(.horizontal, Tokens.rowPadding)
                         .sheetRow()
                     }
-                    PageRow(label: "Sort", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
+                    ViewSettingRow(label: "Sort", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
                     if !groupChoices.isEmpty {
-                        PageRow(label: "Group", detail: groupName) { path.append(.group) }
+                        ViewSettingRow(label: "Group", detail: groupName) { path.append(.group) }
                     }
                 } footer: {
                     if embedded {
@@ -296,9 +296,9 @@ struct TypeViewOptionsSheet: View {
                 }
                 if layout != .board && !properties.isEmpty {
                     Section {
-                        PageRow(label: "Fields", detail: visible.count == properties.count ? "All" : "\(visible.count) of \(properties.count)") { path.append(.fields) }
+                        ViewSettingRow(label: "Fields", detail: visible.count == properties.count ? "All" : "\(visible.count) of \(properties.count)") { path.append(.fields) }
                         if layout == .table && !embedded {
-                            PageRow(label: "Freeze columns", detail: frozenName) { path.append(.freeze) }
+                            ViewSettingRow(label: "Freeze columns", detail: frozenName) { path.append(.freeze) }
                         }
                     } footer: { if !embedded { Footer("Column layout is kept on this iPhone.") } }
                 }
@@ -386,7 +386,7 @@ struct TypeViewOptionsSheet: View {
             Section {
                 ForEach(properties, id: \.key) { property in
                     let count = view.filters.filter { $0.key == property.key }.count
-                    PageRow(label: property.name, detail: count == 0 ? "" : "\(count)") { path.append(.field(property.key)) }
+                    ViewSettingRow(label: property.name, detail: count == 0 ? "" : "\(count)") { path.append(.field(property.key)) }
                 }
             } header: { SectionTitle(text: view.filters.isEmpty ? "Filter by" : "Add a filter") }
             if !view.filters.isEmpty {

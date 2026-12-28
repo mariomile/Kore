@@ -11,26 +11,40 @@ struct NoteHeading: Hashable, Sendable {
 
     var name: String { text.isEmpty ? "Untitled heading" : text }
 
-    /// Every heading of the note, its title included; the properties and the
-    /// code blocks have none.
+    init(_ line: NoteLine, in text: NSString) {
+        level = line.level ?? 1
+        self.text = EmbedSyntax.plain(text.substring(with: NSRange(location: line.words, length: max(0, line.wordsEnd - line.words))))
+        location = line.range.location
+    }
+
+    /// Every heading of the note, its title included, wherever it stands: at
+    /// the margin, in the text of an item, or an item's own words (`- ## Trips`).
     static func all(in note: String) -> [NoteHeading] {
         let text = note as NSString
-        let (frontmatter, fences) = BlockModel.protectedRanges(text)
-        var found: [NoteHeading] = []
-        var at = frontmatter.map(NSMaxRange) ?? 0
-        // From one `#` to the next: a long note's other lines are never read.
-        while at < text.length {
-            let sign = text.range(of: "#", options: .literal, range: NSRange(location: at, length: text.length - at))
-            guard sign.location != NSNotFound else { break }
-            let line = text.lineRange(for: NSRange(location: sign.location, length: 0))
-            at = NSMaxRange(line)
-            guard line.location == sign.location, !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { continue }
-            let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
-            guard let level = BlockModel.headingLevel(raw) else { continue }
-            let words = raw.dropFirst(level).replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
-            found.append(NoteHeading(level: level, text: EmbedSyntax.plain(words), location: line.location))
+        return lines(in: text).map { NoteHeading($0, in: text) }
+    }
+
+    /// The lines those headings are, top to bottom; the properties and the
+    /// code blocks have none.
+    static func lines(in text: NSString, skipping protected: (frontmatter: NSRange?, fences: [NSRange])? = nil) -> [NoteLine] {
+        let (frontmatter, fences) = protected ?? BlockModel.protectedRanges(text)
+        return Array(lines(from: frontmatter.map(NSMaxRange) ?? 0, in: text, fences: fences))
+    }
+
+    /// Those from `start` on, each read when it is asked for. It goes from one
+    /// `#` to the next: a long note's other lines are never read, on any key.
+    static func lines(from start: Int, in text: NSString, fences: [NSRange]) -> some Sequence<NoteLine> {
+        sequence(state: start) { at -> NoteLine? in
+            while at < text.length {
+                let sign = text.range(of: "#", options: .literal, range: NSRange(location: at, length: text.length - at))
+                guard sign.location != NSNotFound else { return nil }
+                let line = text.lineRange(for: NSRange(location: sign.location, length: 0))
+                at = NSMaxRange(line)
+                if let fence = fences.last(where: { NSLocationInRange(line.location, $0) }) { at = max(at, NSMaxRange(fence)); continue }
+                if let heading = NoteLine.headed(line, in: text) { return heading }
+            }
+            return nil
         }
-        return found
     }
 
     /// The note's sections: its headings less the title, which is a level 1
@@ -45,10 +59,13 @@ struct NoteHeading: Hashable, Sendable {
     }
 
     /// The heading a link's `#name` leads to: the first with those words,
-    /// whatever their capitals or marks.
+    /// whatever their capitals, accents or marks.
     static func named(_ name: String, in note: String) -> NoteHeading? {
-        let wanted = EmbedSyntax.plain(name)
-        return all(in: note).first { $0.text.caseInsensitiveCompare(wanted) == .orderedSame }
+        let fold = { (words: String) in
+            words.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        }
+        let wanted = fold(EmbedSyntax.plain(name))
+        return all(in: note).first { fold($0.text) == wanted }
     }
 
     /// Which of `headings` is being read at `offset`: the last one at or

@@ -164,6 +164,9 @@ for theme in ("light", "dark"):
 (root / "Numbers flow.md").write_text("# Numbers flow\n\n- Numbersflow plan")
 answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tickets**", "Two for the train.", "**3. Keys**", "Under the pot."])
 (root / "Answer flow.md").write_text(f"# Answer flow\n\n- Answerflow plan\n  - **1. Pack**\n\n{answer}\n- After it\n")
+# Titles, words and quotes to take under the bullet above them (NestedTitlesFlowUITests).
+parts = ["- Titlesflow plan", "## Before you leave", "Two bags and a map.", "### 1. Boots", "> Waxed the night before.", "### 2. Tickets", "> Two for the train."]
+(root / "Titles flow.md").write_text("# Titles flow\n\n" + "\n\n".join(parts) + "\n")
 # Callouts with a fold sign (BlockFlowUITests): one starts shut, one open with a title of two lines.
 (root / "Callout fold flow.md").write_text("# Callout fold flow\n\n> [!note]- Foldflow packing\n> - Tickets\n> - Charger\n\n> [!tip]+ Foldflow plan for the three days in the mountains, with the huts, the trains and the two evenings in town\n> Leave before eight.\n\nAfter them.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
@@ -178,11 +181,11 @@ links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Lighthouseflow.md").write_text("# Lighthouseflow\n\nThe lighthouse note.\n")
 (root / "Harbor flow.md").write_text("# Harbor flow\n\nWe passed the lighthouseflow at dawn.\n")
 (root / "Moveflow").mkdir(exist_ok=True)
-(root / "Moveflow" / "Moveflow.md").write_text("# Moveflow\n\n## Next\n\n- [ ] Already planned ^mv0001\n\n## Later\n\nSomeday.\n")
-(root / "Moveflow errands.md").write_text("# Moveflow errands\n\n- [ ] Pack the moveflowbox ^mv0002\n")
-(root / "Keyflow errands.md").write_text("# Keyflow errands\n\n- [ ] Fold the keyflowmap ^kf0001\n- [ ] Charge the keyflowlamp ^kf0002\n- [ ] Water the keyflowplant ^kf0003\n")
-(root / "Linkflow errands.md").write_text("# Linkflow errands\n\nTagged #linkflowtag.\n\n- [ ] Read the linkflowchart ^lf0001\n- [ ] File the linkflowmemo ^lf0002\n")
-(root / "Dialogflow errands.md").write_text("# Dialogflow errands\n\n- [ ] Pack the dialogflowbox ^df0001\n")
+(root / "Moveflow" / "Moveflow.md").write_text("# Moveflow\n\n## Next\n\n- [ ] Already planned\n\n## Later\n\nSomeday.\n")
+(root / "Moveflow errands.md").write_text("# Moveflow errands\n\n- [ ] Pack the moveflowbox\n")
+(root / "Keyflow errands.md").write_text("# Keyflow errands\n\n- [ ] Fold the keyflowmap\n- [ ] Charge the keyflowlamp\n- [ ] Water the keyflowplant\n")
+(root / "Linkflow errands.md").write_text("# Linkflow errands\n\nTagged #linkflowtag.\n\n- [ ] Read the linkflowchart\n- [ ] File the linkflowmemo\n")
+(root / "Dialogflow errands.md").write_text("# Dialogflow errands\n\n- [ ] Pack the dialogflowbox\n")
 # Tauri's commands (TauriCommandsFlowUITests): two notes side by side, and a private one.
 (root / "Pane flow left.md").write_text("# Pane flow left\n\nLeft body.\n")
 (root / "Pane flow right.md").write_text("# Pane flow right\n\nRight body.\n")
@@ -239,6 +242,11 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 (root / "Page guard flow.md").write_text("# Page guard flow\n\n- Guard page ^page-gu4rd1\n  - First thing\n  - Hidden marmalade\n\nAfter the card.\n")
 (root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\n" + "".join(f"Paragraph {n} is about lemons, which are not what the flow looks for.\n\n" for n in range(1, 101)) + "A tangerine in sight.\n\n- Second page ^page-f0und2\n  - Another tangerine\n\nAfter.\n")
 (root / "Page key flow.md").write_text("# Page key flow\n\nStart here.\n")
+(root / "Page make flow.md").write_text("# Page make flow\n\nStart here.\n")
+(root / "Page gather flow.md").write_text("# Page gather flow\n\nStart here.\n\n## Gather plan\n\n- Gather hotel\n  - Two nights\n\nGather last")
+for theme in ("light", "dark"):
+    (root / f"Page place flow {theme}.md").write_text(f"# Page place flow {theme}\n\nStart here.\n\n- Place bullet\n- Place plan ^page-pl4ce1\n  - Book the flights\n  - [ ] Renew the insurance\n  - Lisbon first, then Porto\n\nAfter the page.")
+(root / "Page handle flow.md").write_text("# Page handle flow\n\nHandle first\n\nHandle second\n\nHandle third")
 (root / "Page move target.md").write_text("# Page move target\n\nLanding here.\n")
 # The caret on a line with a mark and no words (CaretFlowUITests).
 for theme in ("light", "dark"):
@@ -257,7 +265,7 @@ video = '![](https://www.youtube.com/watch?v=aircAruvnKk)<!-- {"snapshot":{"kind
 # Tasks that hold a post, a video and a pasted picture (TaskEmbedFlowUITests).
 embedded = post.replace("Audit Author", "Ada Lovelace").replace("Auditflow words of the post.", "An embedflow bar that follows the note you are in, and says who is writing.")
 (root / "Embedflow home.md").write_text("# Embedflow home\n\nWhere the bar lives.\n")
-(root / "Embedflow tasks.md").write_text("# Embedflow tasks\n\n- [ ] Build an embedflow bar for [[Embedflow home]] like " + embedded + " ^em0001\n- [ ] Watch the embedflow talk " + video + " ^em0002\n- [ ] Drop the embedflow column ![[Pasted image 20260712181836.png]], then give the buttons room. ^em0003\n- [ ] " + embedded + " ^em0004\n")
+(root / "Embedflow tasks.md").write_text("# Embedflow tasks\n\n- [ ] Build an embedflow bar for [[Embedflow home]] like " + embedded + "\n- [ ] Watch the embedflow talk " + video + "\n- [ ] Drop the embedflow column ![[Pasted image 20260712181836.png]], then give the buttons room.\n- [ ] " + embedded + "\n")
 moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
 (root / "Video flow.md").write_text("# Video flow\n\n" + video + "\n\n" + moment % ("1:30", 90, "What a neuron is") + moment % ("5:12", 312, "Weights and biases") + "\n" + "\n\n".join(f"Notes on the talk, paragraph {n}." for n in range(1, 60)) + "\n")
 # One of every kind of file, and notes with something to show (FileCardFlowUITests).
@@ -300,25 +308,6 @@ for theme in ("light", "dark"):
 shutil.copy(root / "Card flow" / "Harbor report.pdf", root / "Projects" / "Files flow brief.pdf")
 # Agents live (AgentLiveFlowUITests): the notes ci/flow-agent.py writes and shows.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-agent.py", "seed", root], check=True)
-# Tasks shared with agents (SharedTaskFlowUITests): a vault of its own, so nothing else is in Today.
-shared, day = root.parent / "shared-tasks-vault", datetime.date.today().isoformat()
-(shared / "Projects").mkdir(parents=True, exist_ok=True)
-(shared / "Projects" / "Atlas.md").write_text(f"""# Atlas
-
-- [?] Send the proposal to Lume @ada [[{day}]] #approve ^t7k2m9
-    - Three plans, yearly price first. See [[Price list]]
-    - Then: send it from the shared inbox
-    - {day} 08:40Z, ada: The draft is ready, 12% off on the yearly plan
-- [/] Compare three suppliers @linus [[{day}]] ^q5n4d2
-    - {day} 07:30Z, linus: Two quotes in, waiting for the third
-- [ ] Check the invoices @ada [[{day}]] ^i1a1a1
-- [ ] Tag the interviews @ada [[{day}]] ^i2b2b2
-- [ ] Update the changelog @grace [[{day}]] ^i3c3c3
-- [ ] Call the bank [[{day}]]
-- [ ] A line of an old checklist
-""")
-(shared / "Price list.md").write_text("# Price list\n\nThree plans.\n")
-flow_env("KORE_UITEST_SHARED_TASKS_VAULT", shared)
 # Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.
 rank = root.parent / "rank-vault"
 subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
@@ -512,7 +501,7 @@ for name, words in (("one", "On to [[Chainflow two]]."), ("two", "On to [[Chainf
 (root / "Morning ferry.md").write_text('---\ntags: [ferry]\nharbour: "North, by the crane"\nseats: 120\n---\n# Morning ferry\n')
 (shelf / "night-ferries.csv").write_text("Title,Harbour,Seats\nNight ferry,Kestrel quay,40\nLate ferry,Gull quay,25\n")
 today, tomorrow = (datetime.date.today() + datetime.timedelta(days=days) for days in (0, 1))
-(root / "Dockflow tasks.md").write_text(f"# Dockflow tasks\n\n- [ ] Paint the dockflowhull #dockflow [[{today}]]\n- [ ] Rig the dockflowmast #dockflow [[{tomorrow}]]\n- [x] Order the dockflowrope #dockflow ^dk0001\n")
+(root / "Dockflow tasks.md").write_text(f"# Dockflow tasks\n\n- [ ] Paint the dockflowhull #dockflow [[{today}]]\n- [ ] Rig the dockflowmast #dockflow [[{tomorrow}]]\n- [x] Order the dockflowrope #dockflow\n")
 # What Kore Cloud keeps (CloudKeepsFlowUITests): a note with an earlier version, and a vault kept in Obsidian.
 (root / "Versionflow brief.md").write_text("# Versionflow brief\n\nWhat the team agreed.\n")
 obsidian = root.parent / "obsidian-vault"

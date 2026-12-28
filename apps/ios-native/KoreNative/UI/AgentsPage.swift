@@ -194,14 +194,24 @@ struct AgentGlyph: View {
     var ink = Tokens.text
     @Environment(\.colorScheme) private var scheme
 
+    private var mark: String? {
+        if agent.hasPrefix("claude") { return "MarkClaude" }
+        if agent == "codex" || agent.hasPrefix("chatgpt") || agent.hasPrefix("openai") { return "MarkOpenAI" }
+        if agent.hasPrefix("grok") { return "MarkGrok" }
+        if agent.hasPrefix("gemini") { return "MarkGemini" }
+        if agent.hasPrefix("cursor") { return "MarkCursor" }
+        return nil
+    }
+
     var body: some View {
         Group {
-            if let mark = AgentLook.mark(agent) {
-                // Kore's mark is light on dark: it inverts on a light page.
-                let side = size * (mark == "MarkKore" ? 0.84 : 1)
-                Image(mark).resizable().scaledToFit().frame(width: side, height: side)
+            if agent.hasPrefix("kore") {
+                // The mark is light on dark: it inverts on a light page.
+                Image("MarkKore").resizable().scaledToFit().frame(width: size * 0.84, height: size * 0.84)
+                    .inverted(if: scheme == .light)
+            } else if let mark {
+                Image(mark).resizable().scaledToFit().frame(width: size, height: size)
                     .foregroundStyle(Color(token: ink))
-                    .inverted(if: mark == "MarkKore" && scheme == .light)
             } else {
                 KoreIcon(name: "Bot", size: size).foregroundStyle(Color(token: Tokens.textSecondary))
             }
@@ -216,3 +226,4 @@ private extension View {
         if on { colorInvert() } else { self }
     }
 }
+

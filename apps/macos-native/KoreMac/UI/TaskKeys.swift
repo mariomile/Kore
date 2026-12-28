@@ -14,9 +14,6 @@ enum TaskKey: Equatable {
     case quickAdd
     /// Opens the page's filters.
     case filters
-    /// Space, or ⇧⌘D while its words are typed: the selected task opens on
-    /// its details and what was said, or closes.
-    case open
     /// `g`, then a view's letter (Todoist's "go to").
     case awaitView, show(TaskView)
 
@@ -28,20 +25,16 @@ enum TaskKey: Equatable {
         var emptied = false
         /// `g` was just typed.
         var awaitsView = false
-        /// The keys are on a button of the opened task, which Space and Return press.
-        var onControls = false
     }
 
     /// nil: the key is not ours and goes on.
     init?(keyCode: UInt16, letter: String, flags: NSEvent.ModifierFlags, context: Context) {
         let flags = flags.intersection([.command, .option, .control, .shift])
         let picked = context.selected > 0
-        if context.onControls, flags.isEmpty, [36, 49, 76].contains(keyCode) { return nil }
         switch (Int(keyCode), flags) {
         case (125, []), (126, []), (125, .shift), (126, .shift): self = .move(keyCode == 125 ? 1 : -1, extending: flags == .shift)
         case (53, []): self = .clear
         case (36, []), (76, []), (36, .shift), (76, .shift): self = .add
-        case (49, []) where !context.editing && context.selected == 1: self = .open
         case (36, .command), (76, .command): self = .complete
         case (51, .command) where picked: self = .remove
         case (51, []) where context.emptied: self = .removeEmpty
@@ -52,7 +45,6 @@ enum TaskKey: Equatable {
             case ("s", [.command, .shift]) where picked: self = .schedule
             case ("m", [.command, .shift]) where picked: self = .moveTo
             case ("e", [.command, .shift]): self = .filters
-            case ("d", [.command, .shift]) where context.selected == 1: self = .open
             case ("a", .command) where !context.editing: self = .selectAll
             case (let key, []) where !context.editing:
                 if context.awaitsView, let view = Self.views[key] { self = .show(view); return }

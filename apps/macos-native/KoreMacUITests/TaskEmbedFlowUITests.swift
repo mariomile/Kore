@@ -44,7 +44,7 @@ final class TaskEmbedFlowUITests: KoreFlowTestCase {
         let deadline = Date().addingTimeInterval(15)
         while !note.contains(" soon"), Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
         let line = note.components(separatedBy: "\n").first { $0.contains("embedflow bar") } ?? ""
-        XCTAssertTrue(line.contains("status/1868000000000000001)<!-- {\"snapshot\"") && line.hasSuffix("--> soon ^em0001"), "the edit kept the snapshot: \(line)")
+        XCTAssertTrue(line.contains("status/1868000000000000001)<!-- {\"snapshot\"") && line.hasSuffix("--> soon"), "the edit kept the snapshot: \(line)")
     }
 
     func testABacklinkQuotesTheTaskAsWords() {

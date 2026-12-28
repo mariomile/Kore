@@ -10,7 +10,9 @@ extension LayoutNode {
         case .scrollView, .table, .outline, .collectionView: .scroller
         default: .other
         }
-        name = String(words.split(whereSeparator: \.isNewline).first ?? "").replacingOccurrences(of: #"\d+"#, with: "#", options: .regularExpression)
+        // A count, or a moment ("Today, 9:14am"), reads the same in every run.
+        name = String(words.split(whereSeparator: \.isNewline).first ?? "")
+            .replacingOccurrences(of: #"\w+, \d+:\d+\s?[ap]m|\d+"#, with: "#", options: .regularExpression)
         frame = item.frame
         // A scroll bar's own parts lie over the rows by design.
         children = item.children.filter { $0.elementType != .scrollBar }.map(LayoutNode.init)
@@ -36,9 +38,9 @@ extension XCUIElementSnapshot {
 extension XCTestCase {
     /// Fails for each fault of `window` that `known` doesn't list, as
     /// `page | rule | name`. A list of known ones only gets shorter.
-    @MainActor func expectWholeLayout(of window: XCUIElement, page: String, known: Set<String> = []) {
+    @MainActor func expectWholeLayout(of window: XCUIElement, page: String, board: Bool = false, known: Set<String> = []) {
         guard let tree = try? window.snapshot() else { return XCTFail("\(page): the page could not be read") }
-        let found = LayoutFaults.find(in: LayoutNode(tree.front), window: tree.frame).map { "\(page) | \($0)" }
+        let found = LayoutFaults.find(in: LayoutNode(tree.front), window: tree.frame, board: board).map { "\(page) | \($0)" }
         for fault in found { print("[layout] \(fault)") }
         let new = found.filter { !known.contains($0) }
         guard !new.isEmpty else { return }

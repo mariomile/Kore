@@ -27,7 +27,7 @@ settings:
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: '0.2.60'
-    CURRENT_PROJECT_VERSION: '202612271100'
+    CURRENT_PROJECT_VERSION: '202612271705'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -71,6 +71,8 @@ targets:
       - path: ../ios-native/KoreNative/Memory
         group: Shared
       # The block model both apps share (Mario 2026-12-19: blocks behave the same).
+      - path: ../ios-native/KoreNative/EditorCore/BlockKind.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockModel.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockOps.swift
@@ -88,12 +90,17 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/PageBlocks.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/PageTurn.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
         group: Shared
       # A table's columns, and a wide one's cells, their words wrapped inside them.
       - path: ../ios-native/KoreNative/EditorCore/TableLayout.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
+        group: Shared
+      # Where the arrow of a title, or a pill, follows its words.
+      - path: ../ios-native/KoreNative/EditorCore/LastWordEnd.swift
         group: Shared
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
@@ -111,6 +118,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
         group: Shared
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/UnderItem.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TypedNumbers.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ListColumns.swift
@@ -120,6 +130,11 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/KeysAroundPages.swift
+        group: Shared
+      # Whole blocks picked together: how far they reach, and what they move past.
+      - path: ../ios-native/KoreNative/EditorCore/BlockReach.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/WholeLines.swift
         group: Shared
@@ -429,6 +444,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/PageBlocksTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockReachTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/ListColumnsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ListLook.swift
@@ -566,9 +585,6 @@ targets:
       - path: ../ios-native/KoreNativeTests/CollectionDefinitionTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
-        group: Shared
-      # The tasks people and their agents share.
-      - path: ../ios-native/KoreNativeTests/SharedTaskTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

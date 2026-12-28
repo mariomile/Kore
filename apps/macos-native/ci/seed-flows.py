@@ -300,10 +300,13 @@ for theme in ("light", "dark"):
 shutil.copy(root / "Card flow" / "Harbor report.pdf", root / "Projects" / "Files flow brief.pdf")
 # Agents live (AgentLiveFlowUITests): the notes ci/flow-agent.py writes and shows.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-agent.py", "seed", root], check=True)
-# Tasks shared with agents (SharedTaskFlowUITests): a vault of its own, so nothing else is in Today.
-shared, day = root.parent / "shared-tasks-vault", datetime.date.today().isoformat()
-(shared / "Projects").mkdir(parents=True, exist_ok=True)
-(shared / "Projects" / "Atlas.md").write_text(f"""# Atlas
+# Tasks shared with agents (SharedTaskFlowUITests): vaults of their own, so nothing else is in Today,
+# and one per flow, since one of them changes the tasks and the tests can't write a note back.
+day = datetime.date.today().isoformat()
+for name in ("shared-tasks", "shared-tasks-changed"):
+    shared = root.parent / f"{name}-vault"
+    (shared / "Projects").mkdir(parents=True, exist_ok=True)
+    (shared / "Projects" / "Atlas.md").write_text(f"""# Atlas
 
 - [?] Send the proposal to Lume @ada [[{day}]] #approve ^t7k2m9
     - Three plans, yearly price first. See [[Price list]]
@@ -317,8 +320,8 @@ shared, day = root.parent / "shared-tasks-vault", datetime.date.today().isoforma
 - [ ] Call the bank [[{day}]]
 - [ ] A line of an old checklist
 """)
-(shared / "Price list.md").write_text("# Price list\n\nThree plans.\n")
-flow_env("KORE_UITEST_SHARED_TASKS_VAULT", shared)
+    (shared / "Price list.md").write_text("# Price list\n\nThree plans.\n")
+    flow_env(f"KORE_UITEST_{name.replace('-', '_').upper()}_VAULT", shared)
 # Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.
 rank = root.parent / "rank-vault"
 subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)

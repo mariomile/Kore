@@ -27,4 +27,41 @@ final class VaultWatcherTests: XCTestCase {
         try await Task.sleep(for: .seconds(1))
         XCTAssertEqual(taken, 0)
     }
+
+    /// Every note written redrew the lists and read the open note's backlinks
+    /// again: an agent at work stopped the app about twice a second.
+    func testNotesWrittenInARowChangeTheListAFewTimes() async throws {
+        let root = try XCTUnwrap(self.root)
+        defer { VaultIndex.forget(root) }
+        let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
+        await store.load()
+        var sent: Set<String> = []
+        store.onLocalChange = { sent.formUnion($0 ?? []) }
+        let heard = Heard()
+        let listening = NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { note in
+            guard note.userInfo?[RoutineEvents.arrivedKey] as? Bool == true, let path = note.object as? String else { return }
+            MainActor.assumeIsolated { _ = heard.paths.insert(path) }
+        }
+        defer { NotificationCenter.default.removeObserver(listening) }
+        let watcher = VaultWatcher(store: store)
+        watcher.start()
+        defer { watcher.stop() }
+        try await Task.sleep(for: .milliseconds(500))
+
+        let revision = store.revision
+        // Another process: macOS marks what this one writes, and the watcher skips it.
+        let writer = Process()
+        writer.executableURL = URL(fileURLWithPath: "/bin/sh")
+        writer.arguments = ["-c", #"i=0; while [ $i -lt 40 ]; do i=$((i+1)); printf '# Note %s\n' $i > "$1/Note $i.md"; sleep 0.02; done"#, "sh", root.path]
+        try writer.run()
+        let written = Set((1...40).map { "Note \($0).md" }), end = Date().addingTimeInterval(15)
+        while !heard.paths.isSuperset(of: written), Date() < end { try await Task.sleep(for: .milliseconds(50)) }
+
+        XCTAssertEqual(Set(store.notes.map(\.path)), written)
+        XCTAssertEqual(heard.paths, written, "automations hear each of them")
+        XCTAssertEqual(sent, written, "Kore Cloud takes each of them up")
+        XCTAssertLessThanOrEqual(store.revision - revision, 5)
+    }
+
+    @MainActor private final class Heard { var paths: Set<String> = [] }
 }

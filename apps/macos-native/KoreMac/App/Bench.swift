@@ -97,6 +97,8 @@ struct Bench {
         // `-KoreBenchFocus quick`: of those, only quick open typed over a short
         // and a long note, no pointer moved (with `-KoreBenchProfile YES`,
         // where its time goes too).
+        // `-KoreBenchFocus outside`: only another app's writes while a hub note
+        // is open and Kore idle (ci/seed-hub-note.py makes the hub).
         // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
         let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
         switch focus {
@@ -105,6 +107,7 @@ struct Bench {
         case "map": return await map()
         case "reading": return await reading()
         case "quick": return await quickOpen()
+        case "outside": return await outsideWrites()
         case "hub": return await hub(profiled: UserDefaults.standard.bool(forKey: "KoreBenchProfile"))
         default: break
         }
@@ -589,6 +592,66 @@ struct Bench {
             for _ in 0..<(profiled ? 2 : 5) { await typeInQuickOpen(name) }
             if let sampler { Self.printMain(await Self.finish(sampler), label: "quick open typed over \(name)", minimum: 5) }
         }
+    }
+
+    /// Another app writes in the vault while a hub note is open and nobody
+    /// touches Kore: 200 new notes 50 ms apart, ten more 3 s apart, then a
+    /// change to the open note. `outsideIdle…` is the same page left alone.
+    private mutating func outsideWrites() async {
+        let hub = "Hub/Lantern.md"
+        let file = store.vault.url(for: hub), folder = store.vault.url(for: "Outside")
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return print("[kore-bench] outside: no \(hub), run ci/seed-hub-note.py") }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // The next run starts from the same vault: these two are this bench's own.
+        defer {
+            do {
+                try text.write(to: file, atomically: true, encoding: .utf8)
+                try FileManager.default.removeItem(at: folder)
+            } catch { print("[kore-bench] outside: the vault stays changed, \(error.localizedDescription)") }
+        }
+        _ = await timeToShow(snippet(of: hub)) { session.go(.note(hub)) }
+        await settle()
+        try? await Task.sleep(for: .seconds(3))
+        await outside("Idle") { try? await Task.sleep(for: .seconds(5)) }
+        let profiled = UserDefaults.standard.bool(forKey: "KoreBenchProfile")
+        let sampler = profiled ? Self.startSample(seconds: 12) : nil
+        if profiled { try? await Task.sleep(for: .milliseconds(800)) }
+        await outside("Burst") {
+            await Self.writeElsewhere(200, named: "Burst", in: folder, every: 0.05)
+            try? await Task.sleep(for: .seconds(3))
+        }
+        if let sampler { Self.printMain(await Self.finish(sampler), label: "notes written by another app", minimum: 5) }
+        await outside("Single") { await Self.writeElsewhere(10, named: "Single", in: folder, every: 3) }
+        let added = "Written elsewhere."
+        let t0 = CACurrentMediaTime()
+        await Self.shell(#"printf '\n%s\n' "$2" >> "$1""#, [file.path, added])
+        while !visibleTextViews().contains(where: { $0.string.contains(added) }), CACurrentMediaTime() - t0 < 10 { await nextFrame() }
+        record("outsideOpenNoteShows", (CACurrentMediaTime() - t0) * 1000)
+    }
+
+    private mutating func outside(_ label: String, _ writes: () async -> Void) async {
+        let watch = StallWatch(), revision = store.revision
+        await writes()
+        let spent = watch.stop()
+        record("outside\(label)Stalls", Double(watch.stalls))
+        record("outside\(label)Longest", watch.longest)
+        record("outside\(label)Main", spent.main)
+        record("outside\(label)Revisions", Double(store.revision - revision))
+    }
+
+    /// Notes that link to the hub, `seconds` apart.
+    private static func writeElsewhere(_ count: Int, named name: String, in folder: URL, every seconds: Double) async {
+        await shell(#"i=0; while [ $i -lt $3 ]; do i=$((i+1)); printf '# %s %s\n\nThe lantern was lit, see [[Lantern]].\n' "$2" $i > "$1/$2 $i.md"; sleep $4; done"#,
+                    [folder.path, name, String(count), String(seconds)])
+    }
+
+    /// Runs `script` in a process of its own: macOS marks what this app writes, and the watcher skips it.
+    private static func shell(_ script: String, _ arguments: [String]) async {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", script, "sh"] + arguments
+        guard (try? process.run()) != nil else { return print("[kore-bench] outside: /bin/sh did not start") }
+        await Task.detached { process.waitUntilExit() }.value
     }
 
     /// Where quick open's typing and a wheeled cards page spend the main

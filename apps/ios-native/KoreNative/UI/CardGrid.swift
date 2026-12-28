@@ -107,12 +107,7 @@ struct NoteLookReader<Content: View>: View {
         content(known ?? last)
             .task(id: Reading(note: note, tries: tries)) {
                 let vault = store.vault
-                if let known, known.isSettled {
-                    #if os(macOS)
-                    if RowProbe.off.contains("fresh") { return }
-                    #endif
-                    return fresh = known
-                }
+                if let known, known.isSettled { return fresh = known }
                 let read = await Task.detached(priority: .userInitiated) { [note] in CardPreviews.shared.read(note, in: vault) }.value
                 guard !Task.isCancelled else { return }
                 fresh = read

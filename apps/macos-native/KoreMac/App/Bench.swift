@@ -101,7 +101,7 @@ struct Bench {
         // is open and Kore idle (ci/seed-hub-note.py makes the hub).
         // `-KoreBenchFocus lists`: only All notes as cards and Tasks scrolled
         // at a hand's speed, over rows never shown and back (ci/seed-tasks.py
-        // makes the tasks), then with parts of a row left out (`RowProbe`).
+        // makes the tasks), and All notes as a list to compare with.
         // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
         let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
         switch focus {
@@ -743,19 +743,11 @@ struct Bench {
             for (name, route) in [("cards", MacRoute.allNotes), ("tasks", .tasks)] { await sweep(name, route, profiled: true) }
             return
         }
-        for off in [[], ["menu"], ["drag"], ["pointer"], ["words"], ["surface"], ["fresh"], ["menu", "drag", "pointer", "words", "surface", "fresh"]] {
-            RowProbe.off = Set(off)
-            await sweep("cards\(Self.label(off))", .allNotes)
-        }
-        for off in [[], ["menu", "dialog", "popover", "pointer"]] {
-            RowProbe.off = Set(off)
-            await sweep("tasks\(Self.label(off))", .tasks)
-        }
-        RowProbe.off = []
-    }
-
-    private static func label(_ off: [String]) -> String {
-        off.isEmpty ? "" : "No" + (off.count > 1 ? "Extras" : off[0].capitalized)
+        await sweep("cards", .allNotes)
+        // The rows AppKit draws, to compare with.
+        defaults.set("list", forKey: "kore.mac.notesLayout")
+        await sweep("notes", .allNotes)
+        await sweep("tasks", .tasks)
     }
 
     /// Three seconds down rows never shown, then the same way back up: 40 pt
@@ -771,7 +763,6 @@ struct Bench {
             let clip = scroll.contentView, from = clip.bounds.minY
             let sampler = profiled ? Self.startSample(seconds: 5) : nil
             if profiled { try? await Task.sleep(for: .milliseconds(800)) }
-            RowProbe.built = 0
             let watch = StallWatch()
             var steps = 0
             while watch.seconds < 3 {
@@ -790,7 +781,7 @@ struct Bench {
                 record("\(label)\(way)Stalls", Double(watch.stalls))
                 record("\(label)\(way)Longest", watch.longest)
             }
-            print("[kore-bench] \(label)\(way): moved \(Int(travelled)) pt, \(RowProbe.built) row bodies drawn")
+            print("[kore-bench] \(label)\(way): moved \(Int(travelled)) pt")
             if let sampler { Self.printMain(await Self.finish(sampler), label: "\(label) \(way)", minimum: 8) }
             await settle()
         }
@@ -1569,18 +1560,5 @@ struct Bench {
     static func percentile(_ values: [Double], _ fraction: Double) -> Double {
         let sorted = values.sorted()
         return sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * fraction))]
-    }
-}
-
-/// The parts of a card or a task row a round of the `lists` bench leaves out,
-/// and how many times rows were drawn: what each part costs.
-@MainActor enum RowProbe {
-    static var off: Set<String> = []
-    static var built = 0
-}
-
-extension View {
-    @ViewBuilder func probed<Added: View>(_ part: String, @ViewBuilder _ add: (Self) -> Added) -> some View {
-        if RowProbe.off.contains(part) { self } else { add(self) }
     }
 }

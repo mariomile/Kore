@@ -79,7 +79,7 @@ struct PointerSense: NSViewRepresentable {
         view.move = move
     }
 
-    final class Sensor: NSView {
+    class Sensor: NSView {
         var change: ((Bool) -> Void)?
         var move: ((CGPoint?) -> Void)?
         private var over = false {

@@ -171,7 +171,7 @@ answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tic
 (root / "Peek target.md").write_text("# Peek target\n\nThe peeked note.\n")
 links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Peek flow.md").write_text("# Peek flow\n\n" + links + "\n")
-# A line of links to one note, with room under it (LinkPeekFlowUITests).
+# One link as long as its row, with room under it (LinkPeekFlowUITests).
 (root / "Hover target.md").write_text("# Hover target\n\nThe hovered note.\n")
 (root / "Hover flow.md").write_text("# Hover flow\n\n[[Hover target|A link as long as the row it stands in, so that the pointer finds it at once, and then some]]\n\nHoverflow words.\n")
 (root / "Swipe flow alpha.md").write_text("# Swipe flow alpha\n\nSwipeflow alpha body.\n")

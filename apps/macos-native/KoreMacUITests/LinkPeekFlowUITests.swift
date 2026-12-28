@@ -1,7 +1,7 @@
 import XCTest
 
 /// Resting the pointer on a `[[link]]` floats the note it names beside it,
-/// each time (Mario 2026-12-28: "a volte esce, altre volte no").
+/// each time, not only the first.
 final class LinkPeekFlowUITests: KoreFlowTestCase {
     func testALinksCardShowsEachTimeThePointerRestsOnIt() {
         let app = launch()
@@ -14,12 +14,11 @@ final class LinkPeekFlowUITests: KoreFlowTestCase {
         let card = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'The hovered note.' OR value CONTAINS 'The hovered note.'")).firstMatch
         // A link is drawn text without an element of its own: sweep down the
         // start of the lines until its card shows.
-        let words = editor.frame
         var link: XCUICoordinate?
-        let left = editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
-        sweep: for y in stride(from: 60 as CGFloat, to: min(420, words.height), by: 9) {
+        let middle = editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+        sweep: for y in stride(from: 60 as CGFloat, to: min(420, editor.frame.height), by: 9) {
             for x in [-300, -200] as [CGFloat] {
-                let place = left.withOffset(CGVector(dx: x, dy: y))
+                let place = middle.withOffset(CGVector(dx: x, dy: y))
                 place.hover()
                 if card.waitForExistence(timeout: 0.8) { link = place; break sweep }
             }

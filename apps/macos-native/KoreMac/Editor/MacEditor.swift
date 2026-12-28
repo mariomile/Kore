@@ -602,6 +602,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         history.clear()
         view.placeEmbedsSoon()
         MainActor.assumeIsolated {
+            view.dropHoverCard()
             agentMarks.textReplaced()
             find?.noteChanged()
         }

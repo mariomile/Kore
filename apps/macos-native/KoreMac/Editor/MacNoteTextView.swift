@@ -1139,6 +1139,8 @@ final class MacNoteTextView: NSTextView {
 
     override func didChangeText() {
         undoWatch?.told()
+        // The link under the pointer may not be where it was.
+        endHover()
         super.didChangeText()
     }
 

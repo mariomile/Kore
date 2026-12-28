@@ -4,7 +4,7 @@ import XCTest
 @testable import Kore_Native
 
 /// The card of a `[[link]]` or a footnote comes up each time the pointer rests
-/// on it, not only the first (Mario 2026-12-28).
+/// on it, not only the first.
 @MainActor final class LinkPeekTests: XCTestCase {
     private struct Page: NSViewRepresentable {
         let scroll: NSScrollView
@@ -47,12 +47,13 @@ import XCTest
         return NSPoint(x: box.midX, y: box.midY)
     }
 
-    private func move(to point: NSPoint, in text: MacNoteTextView) throws {
+    private func moved(to point: NSPoint, in text: MacNoteTextView) throws -> NSEvent {
         let window = try XCTUnwrap(text.window)
-        let moved = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: text.convert(point, to: nil), modifierFlags: [], timestamp: 0,
-                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
-        text.mouseMoved(with: moved)
+        return try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: text.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
     }
+
+    private func move(to point: NSPoint, in text: MacNoteTextView) throws { text.mouseMoved(with: try moved(to: point, in: text)) }
 
     /// The stand-in the first card pointed at stayed over the number and took
     /// the pointer: no second card, and no click on what was under it.
@@ -72,9 +73,7 @@ import XCTest
             try move(to: away, in: text)
             try await LiveWindow.live(0.4)
         }
-        let content = try XCTUnwrap(text.window?.contentView)
-        let place = content.superview?.convert(text.convert(number, to: nil), from: nil) ?? .zero
-        XCTAssertTrue(content.hitTest(place) === text, "a click on the number reaches the note")
+        XCTAssertTrue(text.pointerLandsHere(try moved(to: number, in: text)), "a click on the number reaches the note")
     }
 
     /// The card closes once the pointer is on no row of its link.

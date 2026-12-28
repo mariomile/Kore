@@ -588,7 +588,7 @@ struct Bench {
         Self.printMain(await Self.finish(typing), label: "quick open typed", minimum: 10)
         session.go(.allNotes)
         await settle()
-        let scrolling = Self.startSample(seconds: 5)
+        let scrolling = Self.startSample(seconds: 9)
         try? await Task.sleep(for: .milliseconds(800))
         await wheeling("profiled")
         Self.printMain(await Self.finish(scrolling), label: "all notes as cards, wheeled", minimum: 10)
@@ -655,13 +655,17 @@ struct Bench {
     }
 
     /// Two seconds of wheel events sent to the window as the system sends
-    /// them, once with the pointer resting on the page, where rows pass under
-    /// it, and once with it in the screen's corner.
+    /// them: with the pointer resting on the page, where rows pass under it,
+    /// and with it in the screen's corner.
     private mutating func wheeling(_ label: String) async {
         guard let page = Self.longest(in: window)?.contentView, let top = NSScreen.screens.first?.frame.maxY else { return }
         let middle = window.convertPoint(toScreen: page.convert(NSPoint(x: page.bounds.midX, y: page.bounds.midY), to: nil))
         let onPage = CGPoint(x: middle.x, y: top - middle.y)
-        for (name, pointer) in [("PointerOn", onPage), ("PointerAway", CGPoint(x: 1, y: top - 1))] {
+        let held = UserDefaults.standard.object(forKey: "KoreLiveScrollHold")
+        defer { UserDefaults.standard.set(held, forKey: "KoreLiveScrollHold") }
+        // "Held": the same with hover and hit tests waiting for the scroll to end (LiveScroll).
+        for (name, pointer, holds) in [("PointerOn", onPage, false), ("PointerHeld", onPage, true), ("PointerAway", CGPoint(x: 1, y: top - 1), false)] {
+            UserDefaults.standard.set(holds, forKey: "KoreLiveScrollHold")
             CGWarpMouseCursorPosition(pointer)
             await settle()
             let watch = StallWatch()

@@ -16,7 +16,7 @@ final class OpenPageTests: XCTestCase {
             var range = selection.length > 0 ? selection : NSRange(location: selection.location - (key == .backspace ? 1 : 0), length: 1)
             if case .pick = key { range = NoteKeyCase.slash(in: text as NSString, at: selection) }
             let pressed = key.pressed(deleting: range)
-            guard let outcome = page.press(pressed, selection: selection) else {
+            guard let outcome = page.press(pressed, on: .init(text: text as NSString, selection: selection)) else {
                 // As a plain text view.
                 var typed = ""
                 if case .type(let words) = key { typed = words }
@@ -38,11 +38,98 @@ final class OpenPageTests: XCTestCase {
         }
     }
 
+    /// A page that is one block of the note: its title keeps what makes it a
+    /// page, and Return goes in it when it is open there, under it when closed.
+    func testKeysInTheTitleOfAPageInTheNote() {
+        let page = "- Trip‸ ^page-ab12cd\n  - Hotel\n- Next", outer = "- Italy ^page-zz99zz\n  - Trip‸ ^page-ab12cd\n    - Hotel\n  - Next"
+        let rows: [(note: String, key: NoteKeyCase.Key, open: Bool, left: String)] = [
+            (page, .enter, true, "- Trip ^page-ab12cd\n  - ‸\n  - Hotel\n- Next"),
+            (page, .enter, false, "- Trip ^page-ab12cd\n  - Hotel\n- ‸\n- Next"),
+            (outer, .enter, true, "- Italy ^page-zz99zz\n  - Trip ^page-ab12cd\n    - ‸\n    - Hotel\n  - Next"),
+            (outer, .enter, false, "- Italy ^page-zz99zz\n  - Trip ^page-ab12cd\n    - Hotel\n  - ‸\n  - Next"),
+            ("- ‸Trip ^page-ab12cd\n  - Hotel", .enter, true, "- \n- ‸Trip ^page-ab12cd\n  - Hotel"),
+            ("- ‸Trip ^page-ab12cd\n  - Hotel", .enter, false, "- \n- ‸Trip ^page-ab12cd\n  - Hotel"),
+            ("- Tr‸ip ^page-ab12cd\n  - Hotel", .enter, true, "- Tr ^page-ab12cd\n  - ‸ip\n  - Hotel"),
+            ("- ‸Trip ^page-ab12cd\n  - Hotel", .backspace, true, "- ‸Trip ^page-ab12cd\n  - Hotel"),
+            ("- ‸Trip ^page-ab12cd\n  - Hotel", .backspace, false, "- ‸Trip ^page-ab12cd\n  - Hotel"),
+            (page, .forwardDelete, true, page),
+            (page, .forwardDelete, false, page),
+            (page, .backspace, false, "- Tri‸ ^page-ab12cd\n  - Hotel\n- Next"),
+            ("- Trip ^page-ab12cd\n  ‸plan\n- Next", .backspace, true, "- Trip ^page-ab12cd\n  ‸plan\n- Next"),
+            ("- a\n- Trip‸ ^page-ab12cd\n  - Hotel", .tab, true, "- a\n  - Trip‸ ^page-ab12cd\n    - Hotel"),
+        ]
+        for zoomed in [false, true] {
+            for (note, key, isOpen, left) in rows where !zoomed || note == outer { check(key, in: note, open: isOpen, zoomed: zoomed, leaves: left) }
+        }
+    }
+
+    /// `key` in a note with the page `ab12cd` open where it is, or closed.
+    private func check(_ key: NoteKeyCase.Key, in note: String, open isOpen: Bool, zoomed: Bool = false, leaves left: String, line: UInt = #line) {
+        var (text, selection) = NoteKeyCase.parse(note)
+        let all = NSRange(location: 0, length: (text as NSString).length)
+        let range = selection.length > 0 ? selection : NSRange(location: selection.location - (key == .backspace ? 1 : 0), length: 1)
+        let pressed = key.pressed(deleting: range), open = PageBlocks.Open(zoom: zoomed ? all : nil, inPlace: isOpen ? ["page-ab12cd"] : [])
+        if let done = NoteKeys.press(pressed, on: .init(text: text as NSString, selection: selection), open: open) {
+            for edit in done.edits { text = (text as NSString).replacingCharacters(in: edit.range, with: edit.text) }
+            selection = done.selection
+        } else {
+            // As a plain text view.
+            var typed = ""
+            if case .type(let words) = key { typed = words }
+            let over = pressed == .delete(range) ? range : selection
+            text = (text as NSString).replacingCharacters(in: over, with: typed)
+            selection = NSRange(location: over.location + (typed as NSString).length, length: 0)
+        }
+        XCTAssertEqual(NoteKeyCase.mark(text, selection).debugDescription, left.debugDescription, "\(key), open \(isOpen), zoomed \(zoomed): \(note.debugDescription)", line: line)
+    }
+
+    /// No line joins a page's title or the lines it hides.
+    func testNoDeleteAtTheCaretTakesAPageApart() {
+        let trip = "- Trip ^page-ab12cd\n  - Hotel"
+        for isOpen in [false, true] {
+            check(.forwardDelete, in: "Before‸\n\(trip)", open: isOpen, leaves: "Before‸\n\(trip)")
+            check(.forwardDelete, in: "- One‸\n\(trip)", open: isOpen, leaves: "- One‸\n\(trip)")
+            // A line with nothing on it goes, next to a page too.
+            check(.backspace, in: "Before\n\n‸\n\(trip)", open: isOpen, leaves: "Before‸\n\n\(trip)")
+        }
+        check(.backspace, in: "\(trip)\n‸Next", open: false, leaves: "\(trip)\n‸Next")
+        check(.backspace, in: "\(trip)\n- ‸Next", open: false, leaves: "\(trip)\n‸Next")
+        check(.backspace, in: "\(trip)\n‸", open: false, leaves: "- Trip‸ ^page-ab12cd\n  - Hotel")
+        check(.backspace, in: "\(trip)\n‸Next", open: true, leaves: "\(trip)‸Next")
+        check(.backspace, in: "- Trip ^page-ab12cd\n  ‸\n  - Hotel", open: true, leaves: "- Trip‸ ^page-ab12cd\n  - Hotel")
+        // A page inside an open one is a page of its own.
+        let inner = "- Trip ^page-ab12cd\n  - Hotel ^page-zz99zz\n    - Room"
+        check(.forwardDelete, in: inner.replacingOccurrences(of: "Trip", with: "Trip‸"), open: true, leaves: inner.replacingOccurrences(of: "Trip", with: "Trip‸"))
+        // The numbers after it count on across an open page.
+        check(.backspace, in: "1. a\n2. ‸b\n   \(trip.replacingOccurrences(of: "\n", with: "\n   "))\n3. c", open: true,
+              leaves: "1. a\n‸b\n   \(trip.replacingOccurrences(of: "\n", with: "\n   "))\n3. c")
+    }
+
+    /// Over a part of a page a key takes the words picked, and leaves what
+    /// makes it a page and what it hides; over all of it, all of it.
+    func testAKeyOverAPartOfAPageSparesTheRest() {
+        let tail = " ^page-ab12cd\n  - Hotel"
+        check(.backspace, in: "Be⟦fore\n- Tr⟧ip\(tail)", open: false, leaves: "Be‸\n- ip\(tail)")
+        check(.backspace, in: "Be⟦fore\n- Tr⟧ip\(tail)", open: true, leaves: "Be‸\n- ip\(tail)")
+        check(.type("x"), in: "Be⟦fore\n- Tr⟧ip\(tail)", open: false, leaves: "Bex‸\n- ip\(tail)")
+        check(.enter, in: "Be⟦fore\n- Tr⟧ip\(tail)", open: false, leaves: "Be\n\n‸\n- ip\(tail)")
+        check(.backspace, in: "Be⟦fore\n⟧- Trip\(tail)", open: false, leaves: "Be‸\n- Trip\(tail)")
+        check(.backspace, in: "⟦Before\n⟧- Trip\(tail)", open: false, leaves: "‸- Trip\(tail)")
+        check(.backspace, in: "- Tr⟦ip\(tail)\nNe⟧xt", open: false, leaves: "- Tr‸\(tail)\nxt")
+        check(.type("x"), in: "- Tr⟦ip\(tail)\n- Ne⟧xt", open: false, leaves: "- Trx‸\(tail)\n- xt")
+        check(.backspace, in: "- Tr⟦ip ^page-ab12cd\n  - Ho⟧tel", open: true, leaves: "- Tr‸ ^page-ab12cd\n  - tel")
+        check(.backspace, in: "- ⟦Trip⟧\(tail)", open: false, leaves: "- ‸\(tail)")
+        check(.backspace, in: "Be⟦fore\n- Trip\(tail)⟧\nNext", open: false, leaves: "Be‸\nNext")
+        check(.backspace, in: "Be⟦fore\n- Trip\(tail)\nNe⟧xt", open: false, leaves: "Be‸xt")
+        // Two pages, each with a part picked.
+        check(.backspace, in: "- Tr⟦ip\(tail)\n- It⟧aly ^page-zz99zz\n  - Rome", open: false, leaves: "- Tr‸\(tail)\n- aly ^page-zz99zz\n  - Rome")
+    }
+
     /// A view does all of its work after each edit: a long list that counts on is one.
     func testALongListCountsOnInOneEdit() throws {
         let items = { (numbers: ClosedRange<Int>) in numbers.map { "  \($0). a" }.joined(separator: "\n") }
         let note = "- Trip\n\(items(1...200))" as NSString, caret = NSRange(location: note.range(of: "1. a").location + 4, length: 0)
-        let done = try XCTUnwrap(OpenPage(NSRange(location: 0, length: note.length), in: note)?.press(.enter, selection: caret))
+        let done = try XCTUnwrap(OpenPage(NSRange(location: 0, length: note.length), in: note)?.press(.enter, on: .init(text: note, selection: caret)))
         XCTAssertEqual(done.edits.count, 2)
         let left = done.edits.reduce(note) { $0.replacingCharacters(in: $1.range, with: $1.text) as NSString }
         XCTAssertEqual(NoteKeyCase.mark(left as String, done.selection), "- Trip\n  1. a\n  2. ‸\n\(items(3...201))")
@@ -64,7 +151,7 @@ final class OpenPageTests: XCTestCase {
                     let passed = all.prefix(lines.count).filter { !$0.isEmpty }.count
                     let at = NSRange(location: first + caret + passed * (hang as NSString).length, length: 0)
                     for key in [NoteKeys.Key.enter, .lineBreak, .tab, .backtab, .numbered, .type(" "), .type("x")] {
-                        guard let done = page.press(key, selection: at) else { continue }
+                        guard let done = page.press(key, on: .init(text: note, selection: at)) else { continue }
                         var left = note
                         for edit in done.edits { left = left.replacingCharacters(in: edit.range, with: edit.text) as NSString }
                         let story = "\(key) in \(NoteKeyCase.mark(note as String, at).debugDescription) gave \(NoteKeyCase.mark(left as String, done.selection).debugDescription)"

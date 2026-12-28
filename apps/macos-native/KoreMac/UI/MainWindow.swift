@@ -140,8 +140,16 @@ private struct Columns: View {
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .koreDialog(item: Bindable(session).replacing) { VaultReplaceSheet(seed: $0.seed) }
         .koreDialog(item: Bindable(session).approving) { AgentApprovalDialog(link: $0).id($0.id) }
-        .navigationTitle(session.vaultName)
+        .modifier(WindowTitle())
     }
+}
+
+/// The window goes by the page in front, in the Window menu and Mission
+/// Control. The pages behind it stay alive, so none of them names the window.
+private struct WindowTitle: ViewModifier {
+    @Environment(MacSession.self) private var session
+
+    func body(content: Content) -> some View { content.navigationTitle(session.title(of: session.route)) }
 }
 
 extension MacSession {

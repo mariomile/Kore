@@ -15,6 +15,8 @@ words for the person using the app: what they can now do, what works better.
 ### New
 - Tasks you share with your agents: every row says who has it, and a filter shows yours or an agent's. Open one to read what was said, then approve it, send it back or hand it over.
 - Tasks lists what has a person, a date or a priority, and what you write in a day. Old checkboxes stay in their notes, one filter away.
+- Headings, words, quotes, tables and pictures indent under a bullet, a number or a task, and come out again. A bullet with a heading opens and closes with all it holds.
+- A page opens where it is, in its note. Pick several blocks and Page puts them all into one.
 
 ### Fixed
 - After a jump far down a long table, the mark of an agent's change stands beside its row at once.

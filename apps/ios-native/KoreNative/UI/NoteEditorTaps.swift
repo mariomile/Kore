@@ -90,7 +90,7 @@ extension NoteEditor.Coordinator {
         bar?.turn(to: isPost ? .caret : FormatBar.Target(selected, in: textView.textStorage.string as NSString))
         if selected.length > 0 {
             let text = textView.textStorage.string as NSString
-            bar?.setActive(InlineFormat.applied(in: text, selection: selected, zoom: styler.zoom))
+            bar?.setActive(InlineFormat.applied(in: text, selection: selected, open: styler.openPages))
         }
         guard textView.isFirstResponder else { return }
         if keepOutOfProperties(textView) || keepOutOfPosts(textView) { return }
@@ -105,8 +105,10 @@ extension NoteEditor.Coordinator {
             let movedEnd = selection.location == last.location
             let edge = movedEnd ? end : selection.location
             let previous = movedEnd ? NSMaxRange(last) : last.location
-            if let lead = hiddenLead(around: edge, in: textView), edge > lead.location, edge < NSMaxRange(lead) {
-                let snapped = edge >= previous ? NSMaxRange(lead) : lead.location
+            // The same over the mark a page's line ends with.
+            let isHiding = { (run: NSRange) in edge > run.location && edge < NSMaxRange(run) }
+            if let run = hiddenLead(around: edge, in: textView).flatMap({ isHiding($0) ? $0 : nil }) ?? pageMark(around: edge, in: textView), isHiding(run) {
+                let snapped = edge >= previous ? NSMaxRange(run) : run.location
                 let next = movedEnd
                     ? NSRange(location: selection.location, length: snapped - selection.location)
                     : NSRange(location: snapped, length: end - snapped)
@@ -124,6 +126,13 @@ extension NoteEditor.Coordinator {
             // Above the first line are the properties, no place for a caret.
             let first = max(styler.zoom?.location ?? 0, styler.textStart ?? 0)
             textView.selectedRange = NSRange(location: isLeft && above >= first ? above : words, length: 0)
+            return
+        }
+        if selection.length == 0, let mark = pageMark(around: selection.location, in: textView), selection.location > mark.location {
+            let text = textView.textStorage.string as NSString, isTapped = (textView as? NoteTextView)?.isTapped == true
+            let place = BlockIds.step(over: mark, from: isTapped ? nil : lastSelection, to: selection.location,
+                                      within: styler.zoom ?? NSRange(location: 0, length: text.length), in: text)
+            textView.selectedRange = NSRange(location: place, length: 0)
             return
         }
         moveCaret(to: textView.selectedRange.location, in: textView)
@@ -438,7 +447,7 @@ extension NoteEditor.Coordinator {
         }
         guard view.isEditable, let box = checkbox(at: point, in: view) else { return }
         let checked = setDone(box, in: view)
-        (view as? NoteTextView)?.animateTick(at: (view.textStorage.string as NSString).lineRange(for: box).location)
+        (view as? NoteTextView)?.animateTurn(at: (view.textStorage.string as NSString).lineRange(for: box).location)
         if checked {
             Haptics.impact(.light)
         } else {
@@ -497,6 +506,13 @@ extension NoteEditor.Coordinator {
         Haptics.notify(.success)
         flush()
         onOpenLink(linked.target)
+    }
+
+    /// The mark a page's line ends with, out of sight. Not while a word is
+    /// composed or Undo runs: the caret is then where the text system needs it.
+    private func pageMark(around offset: Int, in view: UITextView) -> NSRange? {
+        guard view.markedTextRange == nil, view.undoManager.map({ $0.isUndoing || $0.isRedoing }) != true else { return nil }
+        return styler.hiddenPageMark(around: offset, in: view.textStorage.string as NSString)
     }
 
     /// What the line at `offset` starts with that is out of sight: a dot's or

@@ -79,12 +79,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // Keep the template image stable. With MenuBarExtra, drawing the status
     // item for another appearance can set the image again during that draw.
+    // The length follows the image: a square item is narrower than it.
     @MainActor static func makeStatusItem() -> NSStatusItem {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        // A copy, since the named image is shared: `-s` art is drawn for less than 20 points.
-        let icon = NSImage(named: "NotePlus-s")?.copy() as? NSImage
-        icon?.size = NSSize(width: 18, height: 18)
-        item.button?.image = icon
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = NSImage(named: "NotePlus-s")
         item.button?.setAccessibilityLabel("Kore")
         item.menu = NSMenu([
             .button("Quick Entry") { QuickEntry.shared.show() },

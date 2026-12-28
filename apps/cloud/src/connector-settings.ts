@@ -55,6 +55,8 @@ export interface CloudConnectorSpec {
   readonly table: string
   /** The run lease the source's sync holds, which "Apply" takes too: one writer at a time. */
   readonly lease: string
+  /** Whether a note carrying an item's id is the item's own: another app may keep more files under it. */
+  isItemNote?(source: string): boolean
   /**
    * The pattern's fields (all but the title) for a note already written,
    * from its property values by field. A field it can't tell is left out,

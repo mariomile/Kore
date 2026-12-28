@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeD1 } from './d1-fake'
+import type { GranolaAccount } from './granola-account'
 import { fakeKV } from './kv-fake'
+import { dropLease, readSetting, saveSetting, takeLease } from './settings-row'
 import { NoteStore } from './store'
 import worker, { type Env } from './worker'
 
@@ -21,9 +23,15 @@ interface Meeting {
   uuid?: string
   /** No summary yet: listed, but the detail has none. */
   pending?: boolean
+  /** Granola fails on this one's detail. */
+  broken?: boolean
 }
 
-/** Granola as far as the sync reads it: the list, 30 a page, and each meeting's detail. */
+/**
+ * Granola as far as the sync reads it: the list of what the key sees, 30 a
+ * page and from `created_after` on, and each meeting's detail. A meeting
+ * pushed to `meetings` later is one the key starts to see.
+ */
 function fakeGranola(meetings: Meeting[]) {
   const details: string[] = []
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -34,8 +42,10 @@ function fakeGranola(meetings: Meeting[]) {
     if (url.pathname === '/v1/notes') {
       const size = Number(url.searchParams.get('page_size'))
       const start = Number(url.searchParams.get('cursor') ?? 0)
-      const page = meetings.slice(start, start + size)
-      const more = start + size < meetings.length
+      const after = Date.parse(url.searchParams.get('created_after') ?? '1970-01-01')
+      const listed = meetings.filter((meeting) => Date.parse(meeting.start) > after)
+      const page = listed.slice(start, start + size)
+      const more = start + size < listed.length
       return Response.json({
         notes: page.map((meeting) => ({ id: meeting.id })),
         hasMore: more,
@@ -47,6 +57,9 @@ function fakeGranola(meetings: Meeting[]) {
       return Response.json({ code: 'NOTE_NOT_FOUND' }, { status: 404 })
     }
     details.push(meeting.id)
+    if (meeting.broken === true) {
+      return new Response(null, { status: 500 })
+    }
     return Response.json({
       id: meeting.id,
       title: meeting.title,
@@ -96,12 +109,31 @@ async function setup(meetings: Meeting[]) {
   }
   const sync = async () =>
     (await (await call('/granola/sync', { method: 'POST' })).json()) as Record<string, unknown>
+  /** The cron's run, every 15 minutes. */
+  const cron = async () => {
+    await worker.scheduled({} as ScheduledController, env, ctx)
+    await Promise.all(pending.splice(0))
+  }
   const store = new NoteStore(env.DB)
   await store.ensureSchema()
-  return { granola, call, connect, sync, store }
+  return { env, granola, call, connect, sync, cron, store }
 }
 
 const STANDUP: Meeting = { id: 'not_1', title: 'Standup', start: '2026-12-20T08:30:00Z' }
+const KICKOFF: Meeting = { id: 'not_2', title: 'Kickoff', start: '2026-11-02T10:00:00Z' }
+
+/** `count` meetings on one day, long before today. */
+function oldMeetings(count: number): Meeting[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `not_old_${index}`,
+    title: `Call ${index}`,
+    start: '2026-10-20T08:30:00Z',
+  }))
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('Granola meetings', () => {
   it('refuses a key Granola rejects', async () => {
@@ -138,6 +170,32 @@ describe('Granola meetings', () => {
     expect(granola.details).toEqual(['not_1'])
   })
 
+  it('recognizes a meeting by its id without asking Granola', async () => {
+    const { connect, store, granola } = await setup([STANDUP])
+    await store.write({
+      path: 'Meetings/standup.md',
+      source: '---\ngranola_id: not_1\n---\n# Standup\n\nmine\n',
+      baseVersion: 0,
+      author: 'Mario',
+    })
+    await connect()
+    expect(granola.details).toEqual([])
+  })
+
+  it('never takes a transcript under the same id for the meeting’s note', async () => {
+    const { env, call, connect, store } = await setup([STANDUP])
+    const path = 'Granola/transcripts/standup.md'
+    const source = '---\ngranola_id: not_1\ntype: transcript\n---\n# Standup\n\nHello\n'
+    await store.write({ path, source, baseVersion: 0, author: 'Mario' })
+    await connect()
+    expect(await store.get('Granola/2026-12-20 Standup.md')).not.toBeNull()
+    // Nor does Apply shape one that an earlier Worker recorded as the note.
+    await env.DB.prepare('UPDATE granola_meetings SET path = ?1').bind(path).run()
+    await call('/granola/settings', { method: 'PUT', body: JSON.stringify({ folder: 'Calls' }) })
+    await call('/granola/apply', { method: 'POST' })
+    expect((await store.get(path))?.source).toBe(source)
+  })
+
   it('spreads a large first import over runs, past meetings with no summary', async () => {
     const meetings = Array.from({ length: 14 }, (_, index) => ({
       id: `not_${index}`,
@@ -148,6 +206,87 @@ describe('Granola meetings', () => {
     const { connect, sync } = await setup(meetings)
     await connect()
     expect(await sync()).toMatchObject({ created: 12, importing: false })
+  })
+
+  it('brings in on Sync now an older meeting the key has started to see', async () => {
+    const meetings = [STANDUP]
+    const { connect, sync, store } = await setup(meetings)
+    await connect()
+    meetings.push(KICKOFF)
+    expect(await sync()).toMatchObject({ created: 2, importing: false })
+    expect(await store.get('Granola/2026-11-02 Kickoff.md')).not.toBeNull()
+  })
+
+  it('keeps a Sync now or a reconnect that arrives while a run is under way', async () => {
+    for (const ask of ['sync', 'connect'] as const) {
+      const meetings = [STANDUP]
+      const { env, cron, store, ...calls } = await setup(meetings)
+      await calls.connect()
+      meetings.push(KICKOFF)
+      const lease = await takeLease(env.DB, 'granola:run', new Date())
+      await calls[ask]()
+      await dropLease(env.DB, 'granola:run', lease ?? '')
+      await cron()
+      expect(await store.get('Granola/2026-11-02 Kickoff.md')).not.toBeNull()
+    }
+  })
+
+  it('brings in the meetings behind one Granola fails on, and says so', async () => {
+    const { connect, call, store } = await setup([{ ...STANDUP, broken: true }, KICKOFF])
+    await connect()
+    expect(await store.get('Granola/2026-11-02 Kickoff.md')).not.toBeNull()
+    expect(await (await call('/granola/status')).json()).toMatchObject({
+      importing: false,
+      lastError: 'Granola note: request failed (500)',
+    })
+  })
+
+  it('goes on from an account an earlier Worker kept', async () => {
+    const meetings = [STANDUP]
+    const { env, connect, call, cron, store } = await setup(meetings)
+    await connect()
+    const {
+      fullReadAt: _at,
+      fullRead: _read,
+      ...account
+    } = {
+      ...(await readSetting<GranolaAccount>(env.DB, 'granola:account')),
+    }
+    const since = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+    await saveSetting(env.DB, 'granola:account', { ...account, since, pass: null })
+    expect(await (await call('/granola/status')).json()).toMatchObject({
+      created: 1,
+      importing: false,
+    })
+    await env.DB.prepare("DELETE FROM settings WHERE name = 'granola:asked'").run()
+    meetings.push(KICKOFF)
+    await cron()
+    expect(await store.get('Granola/2026-11-02 Kickoff.md')).not.toBeNull()
+  })
+
+  it('finds an older meeting the key has started to see by itself within a day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T10:00:00Z') })
+    const meetings = [STANDUP]
+    const { connect, cron, store } = await setup(meetings)
+    await connect()
+    meetings.push(KICKOFF)
+    await cron()
+    expect(await store.get('Granola/2026-11-02 Kickoff.md')).toBeNull()
+    vi.setSystemTime(new Date('2026-12-29T10:15:00Z'))
+    await cron()
+    expect(await store.get('Granola/2026-11-02 Kickoff.md')).not.toBeNull()
+  })
+
+  it('brings in a new meeting before the rest of a long first import', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T10:00:00Z') })
+    const meetings = oldMeetings(40)
+    const { connect, cron, sync, store } = await setup(meetings)
+    await connect()
+    meetings.push({ id: 'not_new', title: 'Retro', start: '2026-12-28T09:00:00Z' })
+    await cron()
+    expect(await store.get('Granola/2026-12-28 Retro.md')).not.toBeNull()
+    await cron()
+    expect(await sync()).toMatchObject({ created: 41, importing: false })
   })
 
   it('links each new meeting under Meetings in its daily note', async () => {

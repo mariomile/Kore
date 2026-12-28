@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { FetchFn } from '../sync/github-api'
-import { upsertFrontmatter } from '../markdown/frontmatter'
+import { parseFrontmatter, splitFrontmatter, upsertFrontmatter } from '../markdown/frontmatter'
 import { TAG_DEFINITION_MARKER } from '../tags/tag-type'
 import { getJson, HttpStatusError, sleep } from './http'
 import { headingText, noteWithFrontmatter } from './markdown'
@@ -17,10 +17,11 @@ import type { Connector, ConnectorFetchInput, ConnectorNote } from './types'
 
 /**
  * Granola meeting notes through Granola's public API (personal API key,
- * created in the Granola desktop app under Settings → Connectors → API keys),
- * one note per meeting holding Granola's AI summary. The API lists only notes
- * whose summary is ready, so a meeting lands once it is complete and is never
- * rewritten afterwards: what the user adds to the note in Kore stays theirs.
+ * created in the Granola desktop app under Connect → Personal API keys, where
+ * its scopes can also be changed later), one note per meeting holding
+ * Granola's AI summary. The API lists only notes whose summary is ready, so a
+ * meeting lands once it is complete and is never rewritten afterwards: what
+ * the user adds to the note in Kore stays theirs.
  *
  * Where notes land is the user's path pattern (`{date} {title}` by default,
  * with `{month}` and `{year}` for folders). The id key, `granola_id`, is the
@@ -362,6 +363,11 @@ async function fetchListedNote(
     }
     throw cause
   }
+}
+
+/** Whether a file is the transcript the `granola-sync` plugin keeps beside a meeting's note, under the same id. */
+export function isGranolaTranscript(source: string): boolean {
+  return parseFrontmatter(splitFrontmatter(source).raw).data.type === 'transcript'
 }
 
 /** One page of the meeting list: the ids on it, and the cursor of the next (`null`: the last). */

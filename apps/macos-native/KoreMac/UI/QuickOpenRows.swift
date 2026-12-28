@@ -91,10 +91,13 @@ struct QuickRow: View {
                 }
                 Spacer(minLength: MacTokens.space2)
                 trailing(RelativeDay.recency(note.modified))
+            case .page(let page):
+                icon(page.symbol)
+                title(page.name)
             case .command(let command):
                 icon(command.icon)
                 title(command.title(on: front))
-                if let keys = command.shortcut { trailing(keys) }
+                if let detail = command.detail { trailing(detail) }
             case .choice(let choice):
                 if let glyph = choice.glyph { Text(glyph).font(.system(size: 14)).frame(width: 16) } else { icon(choice.icon) }
                 title(choice.title)
@@ -206,7 +209,8 @@ struct QuickPreview: View {
     @ViewBuilder private var content: some View {
         switch row {
         case .note(let note): NotePreview(note: note, words: words).id(note.path)
-        case .command(let command): plain("Command", command.title(on: front))
+        case .page(let page): plain("Live page", page.name)
+        case .command(let command): plain(command.group.kind, command.title(on: front))
         case .saved(let search): plain("Saved search", search.query)
         case .choice(let choice): plain("Show only", choice.title)
         case .create(let name): plain(newNoteFolder.isEmpty ? "New note" : "New note in " + newNoteFolder, name)

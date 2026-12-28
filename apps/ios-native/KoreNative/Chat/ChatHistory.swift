@@ -21,7 +21,7 @@ final class ChatHistory {
     /// chat deleted right after a save stays deleted.
     nonisolated private static let disk = DispatchQueue(label: "app.kore.chats", qos: .userInitiated)
     nonisolated private static let folder: URL = DemoChats.folder ?? {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = URL.applicationSupportDirectory
         return base.appendingPathComponent("Chats", isDirectory: true)
     }()
 
@@ -114,8 +114,20 @@ final class ChatHistory {
 
     /// Kore was closed while Undo was still up: those chats go now. Once, as
     /// the app starts: later ones may still be waiting in another history.
-    nonisolated private static let finishedLastDeletion: Void = disk.async {
-        files(asideExtension).compactMap(read).forEach(erase)
+    nonisolated private static let finishedLastDeletion: Void = finishDeletions()
+
+    /// Erases the chats set aside. One whose own file is there too was brought
+    /// back just as Kore closed: it stays, with its photos.
+    nonisolated static func finishDeletions() {
+        disk.async {
+            for chat in files(asideExtension).compactMap(read) {
+                if FileManager.default.fileExists(atPath: file(chat.id).path) {
+                    try? FileManager.default.removeItem(at: setAside(chat.id))
+                } else {
+                    erase(chat)
+                }
+            }
+        }
     }
 
     nonisolated private static func erase(_ chat: Conversation) {

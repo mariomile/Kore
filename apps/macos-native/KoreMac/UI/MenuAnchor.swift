@@ -4,7 +4,7 @@ import SwiftUI
 /// Marks where a menu opens, for one a key opens as well as a click.
 struct MenuAnchor: NSViewRepresentable {
     final class Spot {
-        fileprivate weak var view: NSView?
+        fileprivate(set) weak var view: NSView?
 
         /// Opens `menu` under the anchor, or at the pointer while the anchor
         /// is off screen (a toolbar folded for width). After the event that
@@ -16,6 +16,17 @@ struct MenuAnchor: NSViewRepresentable {
                 } else {
                     _ = menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
                 }
+            }
+        }
+
+        /// Opens `menu` to the left of the anchor, level with it, as a menu's
+        /// own submenu; `closed` once it is put away or something is picked.
+        @MainActor func popBeside(_ menu: NSMenu, closed: @escaping @MainActor () -> Void) {
+            DispatchQueue.main.async { [weak view] in
+                if let view, view.window != nil {
+                    _ = menu.popUp(positioning: nil, at: NSPoint(x: -menu.size.width, y: view.isFlipped ? 0 : view.bounds.maxY), in: view)
+                }
+                closed()
             }
         }
     }

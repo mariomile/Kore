@@ -1,3 +1,4 @@
+import CoreTransferable
 import UIKit
 
 /// What leaves Kore when a note is shared, from any menu: its text, never its
@@ -20,17 +21,32 @@ enum NoteShare {
         show([SharedWords(text: text(note, in: vault), subject: name(note))])
     }
 
-    /// The share sheet over whatever is on screen.
-    @MainActor static func show(_ items: [Any]) {
+    /// The share sheet over whatever is on screen; `closed` once it is gone,
+    /// true when something was done with them.
+    @MainActor static func show(_ items: [Any], closed: ((Bool) -> Void)? = nil) {
         var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
         while let next = top?.presentedViewController { top = next }
-        guard let top else { return }
+        guard let top else { closed?(false); return }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let closed { sheet.completionWithItemsHandler = { activity, wasDone, _, _ in
+            // An app put away without sending leaves the sheet up.
+            if wasDone || activity == nil { closed(wasDone) }
+        } }
         // An iPad hangs the sheet from a place on the page.
         sheet.popoverPresentationController?.sourceView = top.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
         sheet.popoverPresentationController?.permittedArrowDirections = []
         top.present(sheet, animated: true)
+    }
+}
+
+/// The note's text, read only once the share sheet asks for it.
+struct NoteWords: Transferable {
+    let note: NoteSummary
+    let vault: Vault
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation { NoteShare.text($0.note, in: $0.vault) }
     }
 }
 

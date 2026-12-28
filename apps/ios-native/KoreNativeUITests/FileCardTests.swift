@@ -51,7 +51,8 @@ final class FileCardTests: XCTestCase {
             shot("file-cards-\(part)")
         }
         let page = card("Landing page")
-        for _ in 0..<6 where !page.isHittable { app.swipeDown(velocity: .slow) }
+        // Clear of the top bar, which hides what scrolls under it.
+        for _ in 0..<6 where !(page.isHittable && page.frame.minY > 130) { app.swipeDown(velocity: .slow) }
         // The first web page waits for WebKit to start.
         sleep(8)
         shot("file-cards-web")

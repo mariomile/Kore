@@ -82,11 +82,13 @@ struct PlaceGlyph: View {
 
 /// One row of the home, on one line: the glyph in its slot, the name, how
 /// many notes it holds, a chevron. No tile behind the glyph.
-private struct PlaceRow: View {
+struct PlaceRow: View {
     let icon: String
     var glyph: String? = nil
     let title: String
     var count: Int? = nil
+    /// Where the place is, in the count's spot.
+    var detail: String? = nil
     /// The row's action in the accent (Add folder or type).
     var accent = false
     var chevron = true
@@ -115,6 +117,9 @@ private struct PlaceRow: View {
                             .monospacedDigit()
                             .foregroundStyle(Color(token: Tokens.textSecondary))
                             .accessibilityLabel(counted(count))
+                    }
+                    if let detail {
+                        Text(detail).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                     }
                     if chevron && !editing {
                         KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
@@ -163,6 +168,7 @@ struct NotesHomeList: View, Equatable {
     let open: (VaultPin) -> Void
     let allNotes: () -> Void
     let canvases: () -> Void
+    let memory: () -> Void
     let recentlyDeleted: () -> Void
     let openNote: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
@@ -172,6 +178,7 @@ struct NotesHomeList: View, Equatable {
     @State private var dragging: String?
     /// Nil until the vault's boards are counted.
     @State private var boards: Int?
+    @State private var hasMemory = false
 
     var body: some View {
         let pinnedNotes = store.pinned
@@ -181,6 +188,7 @@ struct NotesHomeList: View, Equatable {
             Card {
                 PlaceRow(icon: "Notes", title: "All notes", count: store.notes.count, action: allNotes)
                 PlaceRow(icon: "BoardView", title: "Canvases", count: boards, counted: { "\($0) \($0 == 1 ? "canvas" : "canvases")" }, action: canvases)
+                if hasMemory { PlaceRow(icon: "Notebook", title: "Memory", action: memory) }
                 if cloud.connected || VersionsDemo.on {
                     PlaceRow(icon: "Trash", title: "Recently deleted", action: recentlyDeleted)
                 }
@@ -247,12 +255,14 @@ struct NotesHomeList: View, Equatable {
         }
         .onChange(of: empty) { _, now in if now { editing = false } }
         .sheet(isPresented: $adding) { PinPickerSheet().environment(store) }
-        .task(id: store.vault.root) { await countBoards() }
-        .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { _ in Task { await countBoards() } }
+        .task(id: store.vault.root) { await readPlaces() }
+        .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { _ in Task { await readPlaces() } }
     }
 
-    private func countBoards() async {
+    /// What the first card says that the notes' list doesn't hold.
+    private func readPlaces() async {
         let vault = store.vault
+        hasMemory = await MemoryStore.isSetUp(root: vault.root)
         boards = await Task.detached(priority: .utility) { CanvasLibrary.entries(vault.files()).count { !$0.archived } }.value
     }
 
@@ -275,6 +285,10 @@ struct NotesHomeList: View, Equatable {
                      count: store.noteCount(in: pin.target),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
                 .contextMenu { PinMenuButton(pinned: true) { store.unpin(pin.id) } }
+        case .page:
+            PlaceRow(icon: store.pages.pinned(pin.target).symbol, title: label(pin),
+                     editing: editing, unpin: unpin, handle: handle) { open(pin) }
+                .contextMenu { PinMenuButton(pinned: true) { store.unpin(pin.id) } }
         case .type:
             // A type with no notes yet still shows, at zero.
             let type = store.type(pin.target)
@@ -288,6 +302,7 @@ struct NotesHomeList: View, Equatable {
         switch pin.kind {
         case .folder: pin.label ?? store.folderLabel(pin.target)
         case .type: pin.label ?? store.type(pin.target)?.name ?? pin.target
+        case .page: pin.label ?? store.pages.pinned(pin.target).name
         }
     }
 }

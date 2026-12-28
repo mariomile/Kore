@@ -156,7 +156,7 @@ extension NoteEditor.Coordinator {
     /// none while the keyboard is up).
     func refreshOutline() {
         guard let view = textView as? NoteTextView else { return }
-        let sections = NoteOutline.headings(in: view.textStorage.string)
+        let sections = NoteHeading.sections(in: view.textStorage.string)
         view.sections = sections
         view.chromeChanged()
         let has = !sections.isEmpty
@@ -170,7 +170,7 @@ extension NoteEditor.Coordinator {
         let name = target.dropFirst().trimmingCharacters(in: .whitespaces)
         let found = name.hasPrefix("^")
             ? Self.blockLocation(String(name.dropFirst()), in: view.textStorage.string)
-            : NoteOutline.headings(in: view.textStorage.string).first { $0.text.caseInsensitiveCompare(name) == .orderedSame }?.location
+            : NoteHeading.named(name, in: view.textStorage.string)?.location
         guard let found else {
             Haptics.notify(.warning)
             return true

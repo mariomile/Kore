@@ -1465,7 +1465,7 @@
         "status": "covered",
         "code": [
           "apps/macos-native/KoreMac/UI/GraphPage.swift#struct GraphPage",
-          "apps/macos-native/KoreMac/UI/LocalGraph.swift#struct LocalGraph",
+          "apps/macos-native/KoreMac/UI/NearGraphPage.swift#struct NearGraphPage",
           "apps/macos-native/KoreMac/UI/InsightsPage.swift#struct InsightsPage"
         ]
       },

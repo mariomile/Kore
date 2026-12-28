@@ -15,6 +15,7 @@ extension MacRoute {
     /// The same page once what it is about left its path: at the new one, or
     /// nil when it was deleted.
     func after(_ left: some Sequence<Departure>) -> MacRoute? {
+        if case .graphPart(let part) = self { return .graphPart(part.after(left)) }
         var page = self
         for departure in left where page.isAbout(departure.path) {
             guard let new = departure.movedTo, let path = page.path else { return nil }

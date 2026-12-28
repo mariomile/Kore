@@ -63,8 +63,20 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Arrivalflow return.md").write_text("# Arrivalflow return\n\nLeft here.")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
+# An HTML fence 60 tall that a click opens to 1,560 (WebEmbedFlowUITests).
+(root / "HTML height flow.md").write_text("# HTML height flow\n\n```embed\n<style>*{margin:0}summary{height:60px;line-height:60px}li{height:50px}ul{padding:0 16px}</style><details><summary>Next days</summary><ul>" + "".join(f"<li>Day {day}</li>" for day in range(1, 31)) + "</ul></details>\n```\n\n" + "".join(f"Line {line} under the widget.\n\n" for line in range(1, 41)))
+# An HTML fence that gets shorter by itself, above another one (WebEmbedFlowUITests).
+(root / "HTML place flow.md").write_text("# HTML place flow\n\n```embed\n<div id=\"box\" style=\"height:300px\">Shorter soon</div><script>setTimeout(() => box.style.height = '100px', 20000)</script>\n```\n\n" + "".join(f"Line {line} between the widgets.\n\n" for line in range(1, 13)) + "```embed\n<p>Another widget</p>\n```\n\n" + "".join(f"Line {line} under both.\n\n" for line in range(1, 41)))
+# A reusable collection (EmbedFlowUITests): its own note picks two of the three books.
+(root / "tags" / "flowbook.md").write_text("---\nkore: tag\nproperties:\n  - key: shelf\n    name: Shelf\n    type: relation\n---\n# flowbook\n")
+for title, head in (("Flow shelf north", ""), ("Atlasflow", "---\ntags: [flowbook]\nshelf: \"[[Flow shelf north]]\"\n---\n"),
+                    ("Ferryflow", "---\ntags: [flowbook]\nshelf: \"[[Flow shelf north]]\"\n---\n"), ("Tidesflow", "---\ntags: [flowbook]\n---\n")):
+    (root / f"{title}.md").write_text(head + f"# {title}\n")
+(root / "Readingflow view.md").write_text("---\nkoreCollection: true\nkore:\n  collection:\n    version: 1\n    sources:\n      tags: [flowbook]\n      relation:\n        key: shelf\n        target: \"[[Flow shelf north]]\"\n      include: []\n      exclude: []\n---\n# Readingflow view\n")
+(root / "Reusable embed.md").write_text("# Reusable embed\n\n```collection\ncollection: Readingflow view\n```\n\nAfter the view.\n")
 # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
 (root / "Web embed flow.md").write_text("# Web embed flow\n\nA link:\n\n```embed\nhttps://example.com\n```\n\nSome markup:\n\n```embed\n<div style=\"padding:16px\"><h3>Hello widget</h3><p>Raw HTML in a frame.</p></div>\n```\n\nThe end.\n")
+(root / "Iframe flow.md").write_text("# Iframe flow\n\nThe harbour, from its site:\n\n<iframe src=\"https://example.com/\" title=\"Harbour map\" width=\"600\" height=\"320\"></iframe>\n\nNot over https, so it stays as typed:\n\n<iframe src=\"http://example.com/\"></iframe>\n\nThe end.\n")
 (root / "Private embed flow.md").write_text("---\nprivate: true\n---\n# Private embed flow\n\n```embed\n<div>secret widget</div>\n```\n\nThe end.\n")
 # A type whose notes hold fields it does not declare (FieldsOutsideTypeFlowUITests):
 # an open note per theme, and three more that give `status` its few values.
@@ -93,6 +105,14 @@ for name, (pw, ph, tone) in {"flow-a.png": (640, 240, (90, 120, 200)), "flow-b.p
 (root / "System" / "identity" / "USER.md").write_text("# USER\n\nWho the user is.\n")
 # Episode undo (MemoryUndoFlowUITests): the kit's own scripts, which Undo runs with Node.
 shutil.copytree(pathlib.Path(__file__).resolve().parents[3] / "crates/kit-script/kit/scripts", root / "System" / "scripts", dirs_exist_ok=True)
+# The memory script allowed, checked and updated (MemoryKitFlowUITests): a vault of
+# its own on an older kit, which nobody allowed on this Mac yet.
+kit_vault = root.parent / "flow-memory"
+shutil.copytree(root / "System", kit_vault / "System", dirs_exist_ok=True)
+shutil.copy(root / "AGENTS.md", kit_vault / "AGENTS.md")
+with open(kit_vault / "AGENTS.md", "a") as contract:
+    contract.write("\nKitflow keeps this line.\n")
+flow_env("KORE_UITEST_MEMORY_VAULT", kit_vault)
 # Properties panel + drawn title (NoteFieldsFlowUITests): no `# ` line, three fields, one empty.
 (root / "Fields flow.md").write_text("---\nowner: Mario\nlanguage: it\nrelated:\n---\nBody of the fields flow.\n")
 (root / "Title flow.md").write_text("---\nowner: Mario\n---\nBody of the title flow.\n")
@@ -250,6 +270,10 @@ long = "for a job that takes a whole sentence to explain, much longer than its c
 (root / "Wide table.md").write_text("# Wide table\n\n| Tool | Use it when |\n|---|---|\n| rake | " + long + " |\n| [[Movedflow guide\\|can]] | the tomatoes by the wall look **tired**, " + long + " |\n| #garden/hoe | `weeds` |\n\nUnder the table.\n")
 # PDFs shown in a note (MediaFlowUITests): one that is locked, one that draws, a wide one in a task.
 (root / "PDF flow.md").write_text("# PDF flow\n\n![[Card flow/Locked contract.pdf]]\n\n![Spring works](<Card flow/Harbor report.pdf>)\n\n- [ ] ![[Card flow/Launch slides.pdf]]\n\nThe end.\n")
+# Links to a PDF kept in another folder and to one that is nowhere (PDFLinkFlowUITests).
+(root / "Trail box").mkdir(exist_ok=True)
+shutil.copy(root / "Card flow" / "Harbor report.pdf", root / "Trail box" / "Trail guide #2 (final).pdf")
+(root / "PDF links flow.md").write_text("# PDF links flow\n\nBefore the links.\n\n[Walking guide](Trail guide #2 (final).pdf)\n\n[Nowhere](Lost map.pdf)\n\nAfter them.\n")
 # Files opened from Finder (OutsidePageFlowUITests): beside the vault, never in it.
 outside = root.parent / "outside-files"
 shutil.rmtree(outside, ignore_errors=True)
@@ -268,7 +292,7 @@ flow_env("KORE_UITEST_OUTSIDE", outside)
 # The last gaps with Tauri (LastGapsFlowUITests): a tag to click, links to give a look, a task to
 # drop on a day, and a file in the folder the project type keeps its notes in.
 (daily.parent / f"{datetime.date.today() + datetime.timedelta(days=1)}.md").write_text("#tagturn Lunch with Sam\n\nAfter lunch.\n")
-(root / "Tag click flow.md").write_text("# Tag click flow\n\nBefore the tag.\n\n#tagclick\n\nAfter it.\n")
+(root / "Tag click flow.md").write_text("# Tag click flow\n\nBefore the tag.\n\nAfter it.\n\n#tagclick\n")
 for theme in ("light", "dark"):
     (root / f"Link look {theme}.md").write_text(f"# Link look {theme}\n\nBefore the {theme} link.\n\n[Example site](https://example.com/look)\n\nAfter it.\n")
 (root / "Day drop flow.md").write_text("# Day drop flow\n\n- [ ] Daydrop task\n\t- Daydrop child\n\nDaydrop stays.\n")
@@ -340,6 +364,24 @@ for agent, why, name, text in [
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# Live pages (LivePageFlowUITests): someone met every week until three months
+# ago, the page that shows it, and one whose script fails.
+for back in range(4):
+    met = datetime.date.today() - datetime.timedelta(days=120 - 7 * back)
+    (root / "Knowledge" / f"Flow call {back + 1}.md").write_text(
+        f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Flow call {back + 1}\n\nWe looked at the numbers.\n\nNadia Flow asked for plan {back + 1}.\n")
+(root / "Knowledge" / "Nadia Flow.md").write_text("---\ntags: [type/person]\nrole: Designer\n---\n# Nadia Flow\n\nRuns the studio.\n")
+# Projects that meetings stopped naming, for the page the chat makes. By link:
+# a name of one word is a word like any other (NameFinder).
+for weeks, names in ((24, "[[Garden]] and [[Orbit]]"), (21, "[[Orbit]]"), (17, "[[Garden]]"), (14, "[[Orbit]]"), (12, "[[Garden]] and [[Orbit]]"), (9, "[[Orbit]]"), (7, "[[Garden]]"), (5, "[[Garden]]")):
+    met = datetime.date.today() - datetime.timedelta(days=7 * weeks + 1)
+    (root / "Knowledge" / f"Weekly sync {weeks}.md").write_text(f"---\ndate: {met}\ntags: [type/meeting]\n---\n# Weekly sync {weeks}\n\nWe talked about {names}.\n")
+(root / "Pages").mkdir(exist_ok=True)
+shutil.copy(pathlib.Path(__file__).resolve().parents[3] / "skills/kore-pages/people.html", root / "Pages" / "People.html")
+(root / "Pages" / "Failing.html").write_text("""<!doctype html><meta name="kore:page" content='{"name":"Failing page","reads":{"daily":true}}'><h1>Half a page</h1><script>drawTheRest()</script>\n""")
+# A page that ticks a task and changes a status, and the project it does it to.
+shutil.copy(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/live-page-acting.html", root / "Pages" / "Project desk.html")
+(root / "Knowledge" / "Booking flow.md").write_text("---\ntags: [project]\nstatus: Active\n---\n# Booking flow\n\nSold to gyms.\n\n- [ ] Tell Leo the yearly price\n")
 # A type with a field of every kind (PropertyRowsFlowUITests), and a note of it per test and theme with only its text filled in.
 (root / "tags").mkdir(exist_ok=True)
 fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Depth", "number"), ("until", "Until", "date"),
@@ -380,3 +422,92 @@ for theme, day in (("light", "2025-03-04"), ("dark", "2025-03-05")):
     (root / f"Tideflow log {theme}.md").write_text(f"# Tideflow log {theme}\n\n" + "".join(f"Tide {n}, nothing to report.\n\n" for n in range(1, 81)) + f"High water moved [[{home}]] by a week.\n")
     (root / "daily" / f"{day}.md").write_text(f"# {day}\n\nWalked the quay with [[{home}]] in hand.\n")
     (root / f"Sailflow letter {theme}.md").write_text(f"# Sailflow letter {theme}\n\nThe moorflow plan {theme} is ready to sign.\n")
+# A project with a relation of its own, one written in another note, a link in its text and one with no note yet (NearGraphPageFlowUITests). One per theme.
+for theme in ("light", "dark"):
+    home = f"Atlasflow {theme}"
+    (root / f"{home}.md").write_text(f'---\nowner: "[[Adaflow {theme}]]"\n---\n# {home}\n\nMaps that work offline, after the [[Guideflow {theme}]] and before the [[Unwritten {theme}]].\n')
+    (root / f"Adaflow {theme}.md").write_text(f"# Adaflow {theme}\n\nDraws the maps, from [[Cityflow {theme}]].\n")
+    (root / f"Cityflow {theme}.md").write_text(f"# Cityflow {theme}\n\nWhere the studio is.\n")
+    (root / f"Guideflow {theme}.md").write_text(f"# Guideflow {theme}\n\nHow to mark a trail.\n")
+    (root / f"Callflow {theme}.md").write_text(f'---\nproject: "[[{home}]]"\n---\n# Callflow {theme}\n\nWhat a season costs.\n')
+# Four subjects of 40 notes held together by their links, in folders that cut across three of them, with some links from one to the next (GraphMapFlowUITests). In a vault of its own: every other flow counts the notes of the shared one.
+mapped = root.parent / "map-vault"
+for subject, name in enumerate(("Harbor", "Orchard", "Bakery", "Museum")):
+    for n in range(40):
+        title = name if n == 0 else f"{name} {n}"
+        links = ([name] if n else []) + ([f"{name} {n // 2}"] if n > 1 else [])
+        if subject and 1 <= n <= 4 * subject:
+            links.append(f"{('Harbor', 'Orchard', 'Bakery')[subject - 1]} {n}")
+        folder = mapped / ("Work/Museum" if name == "Museum" else ("Work/Notes", "Home/Notes")[n % 2])
+        folder.mkdir(parents=True, exist_ok=True)
+        kind = "person" if n % 5 == 1 else "project" if n % 5 == 2 else None
+        (folder / f"{title}.md").write_text((f"---\ntags: [{kind}]\n---\n" if kind else "") + f"# {title}\n\n" + "".join(f"See [[{link}]].\n" for link in links))
+# Notes nothing leads to: one names another note, one has a link to a note not yet written.
+(mapped / "Home" / "Ferry times.md").write_text("# Ferry times\n\nAsk at the Orchard before noon.\n")
+(mapped / "Home" / "Packing.md").write_text("# Packing\n\nTwo coats, and the [[Winter list]].\n")
+(mapped / "Home" / "Umbrella.md").write_text("# Umbrella\n\nLeft on the train.\n")
+flow_env("KORE_UITEST_MAP_VAULT", mapped)
+# Vaults and folders made, switched and left (VaultCareFlowUITests): a shelf of small
+# vaults, the ones this Mac opened before (one is gone), and a folder of its own.
+shelf = root.parent / "flow-shelf"
+known = [("Harbor vault", "Harbor ledger"), ("Quay vault", "Quay ledger")]
+for name, note in known:
+    (shelf / name).mkdir(parents=True, exist_ok=True)
+    (shelf / name / f"{note}.md").write_text(f"# {note}\n\nOnly in {note}.\n")
+(root / "Shelfflow").mkdir(exist_ok=True)
+(root / "Shelfflow" / "Shelf note.md").write_text("# Shelf note\n\nOn the shelf.\n")
+# What stands for this Mac's own: its recent vaults, an agent's skill. Never written outside CI.
+if os.environ.get("CI") == "true":
+    recent = pathlib.Path.home() / "Library/Application Support/kore/recent-graphs.json"
+    recent.parent.mkdir(parents=True, exist_ok=True)
+    before = json.loads(recent.read_text()) if recent.exists() else []
+    opened = [{"root": str(shelf / name), "name": name, "openedMs": int(time.time() * 1000)} for name in ("Harbor vault", "Quay vault", "Sunk vault")]
+    recent.write_text(json.dumps(before + opened))
+    skill = pathlib.Path.home() / ".gemini/skills/tide-tables/SKILL.md"
+    skill.parent.mkdir(parents=True, exist_ok=True)
+    skill.write_text("---\nname: tide-tables\ndescription: When the harbour asks for the tides\n---\n\nHigh water comes first.\n")
+    flow_env("KORE_UITEST_SHELF", shelf)
+    # The repository ci/flow-web.py's GitHub names: git reads it from here.
+    kept = root.parent / "github"
+    notes = kept / "harbour-notes"
+    notes.mkdir(parents=True, exist_ok=True)
+    (notes / "Beacon ledger.md").write_text("# Beacon ledger\n\nOnly in Beacon ledger.\n")
+    made = ["git", "-C", notes, "-c", "user.name=Flow", "-c", "user.email=flow@example.com"]
+    for step in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "Beacon ledger"], ["config", "receive.denyCurrentBranch", "ignore"]):
+        subprocess.run(made + step, check=True)
+    (kept / "gitconfig").write_text(f'[url "{notes}"]\n\tinsteadOf = https://github.com/octoflow/harbour-notes.git\n')
+    flow_env("KORE_UITEST_GITCONFIG", kept / "gitconfig")
+    flow_env("KORE_UITEST_LIBRARY", skill)
+# Pages no other flow opens (PagesParityFlowUITests): a chain of links, a link to ci/flow-web.py's
+# page, a template and the note it goes in, a type and its CSV, tasks by day.
+flow_env("KORE_UITEST_WEB", "http://127.0.0.1:8792")
+for name, words in (("one", "On to [[Chainflow two]]."), ("two", "On to [[Chainflow three]]."), ("three", "The end of the chain.")):
+    (root / f"Chainflow {name}.md").write_text(f"# Chainflow {name}\n\n{words}\n")
+(root / "Browserflow note.md").write_text("# Browserflow note\n\n[tide page](http://127.0.0.1:8792/tide)\n\nAfter the link.\n")
+(root / "templates").mkdir(exist_ok=True)
+(root / "templates" / "tideplan.md").write_text("Plan of {{title}}, made {{date:iso}}.\n")
+(root / "Templateflow page.md").write_text("# Templateflow page\n\nBefore the template.\n")
+(root / "tags" / "ferry.md").write_text("---\nkore: tag\nproperties:\n  - key: harbour\n    name: Harbour\n    type: text\n  - key: seats\n    name: Seats\n    type: number\n---\n# ferry\n")
+# A type another builds on, a property whose key changes, and a note exported as a page (PagesParityFlowUITests).
+(root / "tags" / "vessel.md").write_text("---\nkore: tag\n---\n# vessel\n")
+(root / "tags" / "tugflow.md").write_text("---\nkore: tag\nextends: [vessel]\n---\n# tugflow\n")
+(root / "Vesselflow plain.md").write_text("---\ntags: [vessel]\n---\n# Vesselflow plain\n")
+(root / "Vesselflow tug.md").write_text("---\ntags: [tugflow]\n---\n# Vesselflow tug\n")
+(root / "tags" / "buoy.md").write_text("---\nkore: tag\nproperties:\n  - key: colour\n    name: Colour\n    type: text\n---\n# buoy\n")
+(root / "Buoyflow red.md").write_text("---\ntags: [buoy]\ncolour: red\n---\n# Buoyflow red\n")
+(root / "Exportflow page.md").write_text("---\nstatus: Exportflow secret\n---\n# Exportflow page\n\nExportflow words, **bold** too.\n\n| Quay | Boats |\n| --- | --- |\n| North | 3 |\n\n![](attachments/flow-a.png)\n")
+(root / "Morning ferry.md").write_text('---\ntags: [ferry]\nharbour: "North, by the crane"\nseats: 120\n---\n# Morning ferry\n')
+(shelf / "night-ferries.csv").write_text("Title,Harbour,Seats\nNight ferry,Kestrel quay,40\nLate ferry,Gull quay,25\n")
+today, tomorrow = (datetime.date.today() + datetime.timedelta(days=days) for days in (0, 1))
+(root / "Dockflow tasks.md").write_text(f"# Dockflow tasks\n\n- [ ] Paint the dockflowhull #dockflow [[{today}]]\n- [ ] Rig the dockflowmast #dockflow [[{tomorrow}]]\n- [x] Order the dockflowrope #dockflow\n")
+# What Kore Cloud keeps (CloudKeepsFlowUITests): a note with an earlier version, and a vault kept in Obsidian.
+(root / "Versionflow brief.md").write_text("# Versionflow brief\n\nWhat the team agreed.\n")
+obsidian = root.parent / "obsidian-vault"
+(obsidian / ".obsidian").mkdir(parents=True, exist_ok=True)
+(obsidian / ".obsidian" / "daily-notes.json").write_text('{"folder": "Journal", "format": "YYYY-MM-DD"}')
+(obsidian / ".obsidian" / "templates.json").write_text('{"folder": "Forms"}')
+(obsidian / "Anchor.md").write_text("# Anchor\n\nWhere it holds.\n")
+flow_env("KORE_UITEST_OBSIDIAN_VAULT", obsidian)
+# Agents of the person's own (OwnAgentsFlowUITests): the Codex of ci/flow-codex.py, and what the model of ci/flow-web.py forgets.
+subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-codex.py", "seed", root], check=True)
+(root / "Memoryflow harbour.md").write_text("# Memoryflow harbour\n\n- The memoryflow siren sounds at noon.\n- The memoryflow lamp is green.\n")

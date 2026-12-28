@@ -70,7 +70,7 @@ struct NotePage: View {
             }
             // The headings as dashes along the pane's right edge, centred on it (Tauri's rail).
             .overlay(alignment: .trailing) {
-                OutlineFromText(note: note, path: path, title: summary.title)
+                OutlineFromText(note: note, path: path, title: summary.title, handle: handle)
                     .padding(.trailing, MacTokens.space1)
             }
             // A band of its own: the week's text never scrolls under its pill.
@@ -90,10 +90,11 @@ struct NotePage: View {
             .task(id: "\(path)#\(store.revision)") {
                 await links.load(summary, from: store, session: session)
             }
-            // The editor's first text lands while the view is being made, when
-            // SwiftUI drops state changes: read the head once here as well.
+            // SwiftUI can drop state changes during creation. Reuse the
+            // editor's copy, including unsaved edits when a kept page returns.
             .onAppear {
-                guard let text = try? store.vault.read(path) else { return }
+                let loaded = handle.session?.path == path ? handle.text : nil
+                guard let text = loaded ?? (try? store.vault.read(path)) else { return }
                 appearance = NoteAppearance(text)
                 opensWithTitle = MacMarkdownStyler.titleLine(text as NSString) != nil
             }
@@ -539,8 +540,9 @@ struct OutlineFromText: View {
     let note: PageText
     let path: String
     let title: String?
+    let handle: EditorHandle
 
-    var body: some View { NoteOutline(path: path, text: note.text, title: title) }
+    var body: some View { NoteOutline(path: path, text: note.text, title: title, handle: handle) }
 }
 
 /// The drawn name of a note whose text has no `# ` line, edited in place

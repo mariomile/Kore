@@ -14,21 +14,14 @@ struct MainWindow: View {
 }
 
 /// The window's columns. The layout below is always the one of the state
-/// asked for; `sideOpen` follows it on a spring and everything that moves
-/// is drawn from it (ColumnGlide.swift).
+/// asked for; what moves from one to the other are layers (ColumnGlide.swift).
 private struct Columns: View {
     let session: MacSession
-    @State private var sideOpen: CGFloat
     @AppStorage(MacLook.key) private var look = MacLook.standard
 
-    init(session: MacSession) {
-        self.session = session
-        _sideOpen = State(initialValue: session.showsSidebar ? 1 : 0)
-    }
-
     private var sideWidth: CGFloat { session.sideColumn }
-    /// The same room as it is drawn, on its way from one width to the other.
-    private var drawnSide: CGFloat { CollapsedRail.width + (session.sidebarWidth - CollapsedRail.width) * sideOpen }
+    /// Where the sidebar's leading edge is: the window's, or its whole width before it.
+    private var hiddenSide: CGFloat { session.showsSidebar ? 0 : -session.sidebarWidth }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -76,37 +69,24 @@ private struct Columns: View {
                 .animation(MacTokens.reduceMotion ? nil : MacTokens.glide, value: session.tabsInSidebar)
         }
         .overlay {
-            if look == .flat {
-                FlatLines(side: drawnSide, open: sideOpen)
-            }
+            if look == .flat { FlatLines(side: sideWidth, open: session.showsSidebar) }
         }
         // The sidebar and its collapsed strip both stay built: opening shows
         // a column that is already there, and closing has something to move.
         .overlay(alignment: .leading) {
             ZStack(alignment: .leading) {
-                CollapsedRail()
-                    // In its place, never moving: it shows in the room the
-                    // sidebar's edge has left, the last quarter of the way.
-                    .modifier(GlideShift(progress: sideOpen, offset: { _ in 0 }, opacity: { 1 - $0 / 0.25 }))
-                    .allowsHitTesting(!session.showsSidebar)
-                    .accessibilityHidden(session.showsSidebar)
-                Sidebar()
-                    // From the leading edge: anything too wide runs under
-                    // the page, and never pushes the column out of the window.
-                    .frame(width: session.sidebarWidth, alignment: .leading)
-                    // One piece, its whole width out of the window's edge.
-                    .modifier(GlideShift(progress: sideOpen, offset: { [width = session.sidebarWidth] in ($0 - 1) * width },
-                                         opacity: { [shown = session.showsSidebar] in shown || $0 > 0 ? 1 : 0 }))
-                    .allowsHitTesting(session.showsSidebar)
-                    .accessibilityHidden(!session.showsSidebar)
+                // In its place, never moving.
+                GlideLayer(lead: 0, open: session.showsSidebar, takesPointer: !session.showsSidebar, fade: .strip) { SidePart(open: false) { CollapsedRail() } }
+                    .frame(width: CollapsedRail.width)
+                // One piece, its whole width out of the window's edge.
+                GlideLayer(lead: hiddenSide, open: session.showsSidebar, takesPointer: session.showsSidebar) { SidePart(open: true) { Sidebar() } }
+                    .frame(width: session.sidebarWidth)
+                    .offset(x: hiddenSide)
                 SidebarResizeHandle(edge: sideWidth)
             }
             .padding(.top, MacTokens.titleBar)
         }
         .padding(.trailing, look.gutter)
-        .onChange(of: session.showsSidebar) { _, shown in
-            withAnimation(MacTokens.reduceMotion ? nil : MacTokens.glide) { sideOpen = shown ? 1 : 0 }
-        }
         // The same band owns the controls in both tab placements.
         .overlay(alignment: .top) {
             HStack(spacing: MacTokens.space2) {
@@ -117,9 +97,7 @@ private struct Columns: View {
             .frame(height: MacTokens.titleBar)
         }
         .background {
-            if look == .flat {
-                FlatPage(side: drawnSide)
-            }
+            if look == .flat { FlatPage(side: sideWidth, open: session.showsSidebar) }
         }
         .background(WindowGround())
         .ignoresSafeArea(.container, edges: .top)
@@ -150,6 +128,23 @@ private struct WindowTitle: ViewModifier {
     @Environment(MacSession.self) private var session
 
     func body(content: Content) -> some View { content.navigationTitle(session.title(of: session.route)) }
+}
+
+/// The sidebar or its strip, in a hosting view of its own: VoiceOver passes
+/// by the one out of sight.
+private struct SidePart<Content: View>: View {
+    /// The state of the column this one is for.
+    let open: Bool
+    @ViewBuilder let content: Content
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        content
+            // From the leading edge: anything too wide runs under the page,
+            // and never pushes the column out of the window.
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .accessibilityHidden(session.showsSidebar != open)
+    }
 }
 
 extension MacSession {
@@ -280,6 +275,7 @@ private struct TabPages: View {
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
             .onChange(of: session.route) { session.agents.routeChanged() }
+            .background { ChatOpenNotes() }
     }
 }
 
@@ -287,6 +283,17 @@ extension MacTab {
     /// The page each pane on screen shows.
     var shownPages: [KeptPage] {
         shown.compactMap { id in pane(id).map { KeptPage(tab: self.id, pane: id, route: $0.route) } }
+    }
+}
+
+extension MacRoute {
+    /// A page whose first build is long enough to hold the frame it is asked
+    /// for in: the sidebar and the tabs answer at once, the page comes the turn after.
+    var buildsNextTurn: Bool {
+        switch self {
+        case .allNotes, .tag, .folder, .graph: true
+        default: false
+        }
     }
 }
 
@@ -377,6 +384,30 @@ private struct KeptPages: NSViewRepresentable {
         var front: [KeptPage] = []
         /// Lends the focused page and the one Back or Forward leads to to a swipe.
         let stage = SwipeStage()
+        /// Puts the pages asked for last on screen; nil once done.
+        var swap: (() -> Void)?
+        /// `swap` waits for the turn after this one.
+        private var waiting = false
+
+        /// The page on screen stays until the frame that asked for the next
+        /// one is drawn, then the next one is built and takes its place: two
+        /// short turns for one long one, with no empty card in between.
+        func swapNextTurn() {
+            guard !waiting else { return }
+            waiting = true
+            ActionSignpost.pageComing = true
+            ActionSignpost.nextTurn { [weak self] in
+                ActionSignpost.pageComing = false
+                self?.swapNow()
+            }
+        }
+
+        func swapNow() {
+            waiting = false
+            defer { swap = nil }
+            swap?()
+        }
+
         /// Builds a page's view (the representable's `root`, as last updated).
         var make: ((KeptPage, PageVisibility) -> AnyView)?
 
@@ -450,11 +481,26 @@ private struct KeptPages: NSViewRepresentable {
     }
 
     func updateNSView(_ container: PaneArea, context: Context) {
-        container.column = column
+        let hosts = context.coordinator
+        let later = waits(for: hosts, in: container)
+        if !later { container.column = column }
         container.look = look
         container.follow(lead: lead, open: sideOpen)
-        let hosts = context.coordinator
         hosts.make = { [self] in root($0, $1) }
+        hosts.swap = { [self, weak container, weak hosts] in
+            if let container, let hosts { exchange(in: container, hosts) }
+        }
+        if later { hosts.swapNextTurn() } else { hosts.swapNow() }
+    }
+
+    /// One page takes the place of another and was never built.
+    private func waits(for hosts: Coordinator, in container: PaneArea) -> Bool {
+        guard container.window != nil, tree == nil, !hosts.front.isEmpty, let key = front.first else { return false }
+        return key.route.buildsNextTurn && hosts.hosts[key] == nil
+    }
+
+    private func exchange(in container: PaneArea, _ hosts: Coordinator) {
+        container.column = column
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         // A landed swipe's boxes go back to their places once swapped below.
@@ -546,10 +592,11 @@ struct DailyView: View {
 
 struct PageView: View {
     let route: MacRoute
+    @Environment(MacSession.self) private var session
 
     var body: some View {
         switch route {
-        case .today: DailyView(day: Date())
+        case .today: DailyView(day: session.clock.today)
         case .day(let day): DailyView(day: day)
         case .allNotes: NotesPage(scope: .all)
         case .tasks: TasksPage()

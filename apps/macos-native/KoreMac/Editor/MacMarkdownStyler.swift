@@ -41,6 +41,21 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// the blocks with the same text it is.
     private var embeds: [String: MacEmbedBlock] = [:]
     var hasEmbedCards: Bool { !embeds.isEmpty }
+
+    /// Kept players can be off screen for hundreds of scroll events. Only a
+    /// change to the text or its attributes can remove their cards.
+    private var placedBlocks: Set<MacEmbedBlock>?
+
+    func blocksInNote(_ storage: NSTextStorage) -> Set<MacEmbedBlock> {
+        if let placedBlocks { return placedBlocks }
+        var found = Set<MacEmbedBlock>()
+        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let block = value as? MacEmbedBlock { found.insert(block) }
+        }
+        placedBlocks = found
+        return found
+    }
+
     /// Headings folded shut (heading-fold-plugin), by their line as typed.
     var foldedHeadings: Set<String> = []
     /// The headings and bullets folded now (MacFolds). Moves with edits.
@@ -239,6 +254,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     // MARK: Entry points
 
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
+        placedBlocks = nil
         guard editedMask.contains(.editedCharacters) else { return }
         let text = textStorage.string as NSString
         // A first load without a fence or frontmatter would otherwise take

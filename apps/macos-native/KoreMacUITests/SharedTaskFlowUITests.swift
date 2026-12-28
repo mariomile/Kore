@@ -102,6 +102,7 @@ final class SharedTaskFlowUITests: KoreFlowTestCase {
         waitForNote("the comment is under its task") { $0.contains("Ask for delivery times too") && $0.contains("- [/] Compare three suppliers") }
         press(app, "Hand over")
         press(app, "Grace")
+        XCTAssertTrue(words(app, "Grace will see this when it next checks its tasks.").waitForExistence(timeout: 5), "handing over starts nobody, and says so")
         shot(app, "shared-tasks-hand-over")
         say(app, "Linus is away")
         waitForNote("Grace has it") { $0.contains("- [ ] Compare three suppliers @grace") && $0.contains("Linus is away") }

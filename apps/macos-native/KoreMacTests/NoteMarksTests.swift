@@ -48,8 +48,8 @@ import XCTest
     // MARK: Comments
 
     func testACommentIsHiddenAndShowsOnTheCaretsLine() {
-        let (styler, storage) = styled("# C\n\nNext steps. %%ask Mario about the budget%% Then ship.\n\n%%a whole line%%\n\nEnd.\n")
-        let inline = at(storage, "ask Mario")
+        let (styler, storage) = styled("# C\n\nNext steps. %%ask Linus about the budget%% Then ship.\n\n%%a whole line%%\n\nEnd.\n")
+        let inline = at(storage, "ask Linus")
         XCTAssertEqual(storage.attribute(.foregroundColor, at: inline, effectiveRange: nil) as? NSColor, .clear)
         XCTAssertNotEqual(storage.attribute(.foregroundColor, at: at(storage, "Then ship"), effectiveRange: nil) as? NSColor, .clear)
         let line = try? XCTUnwrap(storage.attribute(.paragraphStyle, at: at(storage, "%%a whole"), effectiveRange: nil) as? NSParagraphStyle)

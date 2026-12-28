@@ -60,9 +60,8 @@ private extension [MacRoute] {
 }
 
 /// One tab: a page, or a split of panes tiled as `tree` says (Tauri's split
-/// tab, Mario 2026-12-17: "lo split è una tab"). Everything that reads or
-/// moves "the tab's page" acts on the focused pane, so a tab of one pane is
-/// what a tab always was.
+/// tab). Everything that reads or moves "the tab's page" acts on the focused
+/// pane, so a tab of one pane is what a tab always was.
 struct MacTab: Identifiable, Equatable, Codable {
     let id = UUID()
     /// A tab comes back from the last launch with a new id; its panes keep theirs.

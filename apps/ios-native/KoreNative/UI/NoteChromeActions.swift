@@ -27,9 +27,9 @@ struct NoteChromeSheets: ViewModifier {
 }
 
 /// Cover and privacy, in the note menu as Kore's note actions
-/// (mobile/note-actions-menu.tsx). A daily or weekly note is named by its
-/// date and has no cover. An icon a note already has shows and can be taken
-/// off; Kore no longer offers one (Mario, 2026-12-18).
+/// (mobile/note-actions-menu.tsx). A daily or weekly note is named by its date
+/// and has no cover. An icon a note already has shows and can be taken off;
+/// Kore no longer offers one.
 enum NoteChromeMenuItems {
     struct Appearance: View {
         let model: NoteChromeModel

@@ -1,9 +1,9 @@
 import XCTest
 
-/// The sidebar's edge, dragged (Mario 2026-12-22): a narrow column used to
-/// slide out of the window's left side, cutting its icons and titles. It
-/// fits every width down to its narrowest, then closes to the strip, and the
-/// same edge pulls it open again.
+/// The sidebar's edge, dragged: a narrow column used to slide out of the
+/// window's left side, cutting its icons and titles. It fits every width down
+/// to its narrowest, then closes to the strip, and the same edge pulls it open
+/// again.
 final class SidebarResizeFlowUITests: KoreFlowTestCase {
     /// The other flows find the sidebar open at its default width.
     override func tearDown() {

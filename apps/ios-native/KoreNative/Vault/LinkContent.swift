@@ -409,12 +409,12 @@ extension PendingSourceNotes {
     }
 }
 
-/// An X post pasted into a note, or turned into a Preview, written as the
-/// share sheet writes it (`SourceNote.block` with the Text look): a Markdown
-/// list item that says who wrote it and when, links [[X posts]] and quotes
-/// the words and the photos, kept in the vault. Never `![](url)` with the
-/// post hidden in a snapshot comment: Mario 2026-12-14, one format for every
-/// X post, readable in Obsidian and by agents.
+/// An X post pasted into a note, or turned into a Preview, written as the share
+/// sheet writes it (`SourceNote.block` with the Text look): a Markdown list
+/// item that says who wrote it and when, links [[X posts]] and quotes the words
+/// and the photos, kept in the vault. Never `![](url)` with the post hidden in
+/// a snapshot comment: one format for every X post, readable in Obsidian and by
+/// agents.
 enum XPostCard {
     /// What goes in at once: the post's link under its handle and [[X posts]].
     /// `read` brings the whole card that takes its place. Nil for any link

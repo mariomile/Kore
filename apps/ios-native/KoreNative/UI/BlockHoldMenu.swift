@@ -1,12 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// Hold a block still and its menu comes up beside it (UX pass 2026-12-20,
-/// Mario: "tocco lungo fermo = menu del blocco, muovi = trascini"): the page
-/// blurs, the block floats above it as the lifted card, and the menu offers
-/// the Mac's block verbs in the Mac's order. Held on a word, its first row
-/// links that word (`HoldLink`; Mario 2026-12-21). Move the finger instead and the
-/// menu goes away while the block drags on (`BlockDrag`).
+/// Hold a block still and its menu comes up beside it (held still it is the
+/// block's menu, moved it is a drag): the page blurs, the block floats above it
+/// as the lifted card, and the menu offers the Mac's block verbs in the Mac's
+/// order. Held on a word, its first row links that word (`HoldLink`). Move the
+/// finger instead and the menu goes away while the block drags on
+/// (`BlockDrag`).
 ///
 /// The menu acts on the block selection (`BlockSelectionModel`): the hold
 /// selects the block when the finger lets go, so every verb is the action
@@ -195,8 +195,8 @@ final class BlockHoldMenu {
 }
 
 /// The menu itself: the held word's link, the four steps as tiles, then the
-/// action bar's verbs in the bar's order (`BlockVerb`), and Delete in a card
-/// of its own, as the bar keeps it in a segment of its own (Mario 2026-12-21).
+/// action bar's verbs in the bar's order (`BlockVerb`), and Delete in a card of
+/// its own, as the bar keeps it in a segment of its own.
 struct BlockHoldMenuView: View {
     static let width: CGFloat = 256
     let word: BlockHoldMenu.Word?

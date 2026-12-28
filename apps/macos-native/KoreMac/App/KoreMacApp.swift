@@ -162,8 +162,8 @@ struct RootView: View {
                     .environment(store)
                     .id("\(store.vaultID)#\(look)")
                     // Settings sits outside the tree a look change rebuilds:
-                    // changing a setting redraws its page in place, never
-                    // makes the card appear again (Mario 2026-12-15, "bounce").
+                    // changing a setting redraws its page in place, never makes
+                    // the card appear again.
                     .overlay {
                         if session.settingsBuilt {
                             SettingsSheet(look: look)

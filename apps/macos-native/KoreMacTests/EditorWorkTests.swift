@@ -224,15 +224,15 @@ import XCTest
     }
 }
 
-/// A note written `---…---`, a blank line, `# Title` (Mario's Priorità P0):
+/// A note written `---…---`, a blank line, `# Title`:
 /// its heading is still the title, as in Tauri, so the properties sit under
 /// it and the title has no grip.
 @MainActor final class TitleLineTests: XCTestCase {
-    private let note = "---\nstatus: active\ntags:\n  - type/goal\n---\n\n# Priorità P0\n\n#type/reference\n\nSonno // Dieta\n" as NSString
+    private let note = "---\nstatus: active\ntags:\n  - type/goal\n---\n\n# Qualità T1\n\n#type/reference\n\nSeeds // Soil\n" as NSString
 
     func testTheTitleIsFoundPastBlankLines() throws {
         let title = try XCTUnwrap(MacMarkdownStyler.titleLine(note))
-        XCTAssertEqual(note.substring(with: title), "# Priorità P0\n")
+        XCTAssertEqual(note.substring(with: title), "# Qualità T1\n")
         XCTAssertNil(MacMarkdownStyler.titleLine("---\na: 1\n---\n\nPlain first line\n# Later\n" as NSString))
         XCTAssertNotNil(MacMarkdownStyler.titleLine("# Bare title\nBody\n" as NSString))
     }
@@ -265,9 +265,8 @@ import XCTest
     }
 }
 
-/// Mario 2026-12-18 ("il cursore sbagliato"): the I-beam showed over
-/// Settings and other pieces drawn above a note, because the text view gives
-/// its clip view an area-wide document cursor.
+/// The I-beam once showed over Settings and other pieces drawn above a note,
+/// because the text view gives its clip view an area-wide document cursor.
 @MainActor final class PagePointerTests: XCTestCase {
     private func scroll(_ clip: NSClipView) -> NSScrollView {
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
@@ -289,8 +288,8 @@ import XCTest
     }
 }
 
-/// One block rule on both apps (Mario 2026-12-19): the grip carries a
-/// table or an X card whole, from any of its lines.
+/// One block rule on both apps: the grip carries a table or an X card whole,
+/// from any of its lines.
 @MainActor final class GripAtomTests: XCTestCase {
     func testTheGripCarriesATableWhole() throws {
         let note = "# Title\n\nAbove\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nBelow\n" as NSString

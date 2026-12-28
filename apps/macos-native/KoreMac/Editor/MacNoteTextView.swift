@@ -2080,8 +2080,8 @@ final class MacNoteTextView: NSTextView {
     var promptAttributes: () -> [NSAttributedString.Key: Any] = { [:] }
     var promptShown = false
 
-    /// One card per whole selected block (BlockSelect), the iPhone's
-    /// (Mario 2026-12-21): drawn beneath the text so it stays crisp.
+    /// One card per whole selected block (BlockSelect), the iPhone's: drawn
+    /// beneath the text so it stays crisp.
     var blockWashes: [NSRect] = [] {
         didSet { if oldValue != blockWashes { needsDisplay = true } }
     }

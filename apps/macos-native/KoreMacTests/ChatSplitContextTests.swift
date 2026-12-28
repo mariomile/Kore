@@ -1,8 +1,8 @@
 import XCTest
 @testable import Kore_Native
 
-/// A chat in a split reads the pages beside it (Mario 2026-12-20), and the
-/// Mac's Claude Code and Codex rows carry what the menu shows.
+/// A chat in a split reads the pages beside it, and the Mac's Claude Code and
+/// Codex rows carry what the menu shows.
 @MainActor
 final class ChatSplitContextTests: XCTestCase {
     func testTheChatSeesThePagesBesideIt() {
@@ -100,7 +100,7 @@ final class ChatSplitContextTests: XCTestCase {
     func testTheGreetingFollowsTheHour() {
         var c = DateComponents(year: 2026, month: 12, day: 20, hour: 20)
         let evening = Calendar.current.date(from: c)!
-        XCTAssertEqual(ChatGreeting.line(name: "Mario", now: evening), "Good evening, Mario")
+        XCTAssertEqual(ChatGreeting.line(name: "Ada", now: evening), "Good evening, Ada")
         c.hour = 9
         XCTAssertEqual(ChatGreeting.line(name: "", now: Calendar.current.date(from: c)!), "Good morning")
     }

@@ -277,8 +277,7 @@ final class MacSession {
         HostEngines.all = [ClaudeCodeEngine.host, CodexEngine.host, CursorEngine.host]
         Task { await AIStore.shared.findHosts() }
         // Deletions go to Kore Cloud as Tauri sends them: only a mass deletion
-        // (100 notes, or 20 that are a quarter of the vault) waits for a yes
-        // (Mario 2026-12-15, "allineala a Tauri").
+        // (100 notes, or 20 that are a quarter of the vault) waits for a yes.
         chat = ChatController()
         defer { watchKoreApp(); MacSession.current = self }
         // A new version's first launch shows its card at the sidebar's foot
@@ -486,8 +485,8 @@ final class MacSession {
         open(url)
     }
 
-    /// Kore Cloud and iCloud Drive never carry the same vault (Mario,
-    /// 2026-12-13): false when the person would rather pick another folder.
+    /// Kore Cloud and iCloud Drive never carry the same vault: false when the
+    /// person would rather pick another folder.
     func acceptsICloud(_ folder: URL) -> Bool {
         guard KoreCloudSync.isOn, KoreCloudSync.isICloud(folder.standardizedFileURL.path) else { return true }
         let alert = NSAlert()
@@ -573,8 +572,8 @@ final class MacSession {
     }
 
     /// The notes on screen beside the chat in the active split tab, in the
-    /// order the tab tiles them: the chat reads them as context (Mario
-    /// 2026-12-20). Empty when the chat is not in a split.
+    /// order the tab tiles them: the chat reads them as context. Empty when the
+    /// chat is not in a split.
     var splitNotePaths: [String] {
         guard tabs.indices.contains(active) else { return [] }
         var seen = Set<String>()

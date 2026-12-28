@@ -1,9 +1,8 @@
 import XCTest
 
-/// Device feedback 2026-12-09 (bench/feedback/2026-12-09, bench/screenshots/v30-*):
-/// the Daily header keeps the month clear of the Today pill, the day's
-/// title reads as Tauri's, and a folded Links section takes no room. A saved
-/// post's card on a day is DailyScreenTests'.
+/// The Daily header keeps the month clear of the Today pill, the day's title
+/// reads as Tauri's, and a folded Links section takes no room. A saved post's
+/// card on a day is DailyScreenTests'.
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/DailyHeaderTests
@@ -39,9 +38,8 @@ final class DailyHeaderTests: XCTestCase {
         XCTAssertTrue(a.frame.maxX <= b.frame.minX || b.frame.maxX <= a.frame.minX, message)
     }
 
-    /// An empty day: the prompt sits on the first line under
-    /// the day's title, never over it (device feedback on 0.2.7,
-    /// bench/feedback/2026-12-09/native-027-daily-placeholder-overlap.png).
+    /// An empty day: the prompt sits on the first line under the day's title,
+    /// never over it.
     func testEmptyDayPlaceholderUnderTitle() {
         // A day of this week two days from today, with no note.
         var calendar = Calendar(identifier: .iso8601)
@@ -120,7 +118,7 @@ final class DailyHeaderTests: XCTestCase {
     private let heldLine: CGFloat = 300
 
     /// Holding a block and dragging it down moves the block: it never pulls
-    /// global search open (device feedback on 0.2.8).
+    /// global search open.
     func testBlockDragDownDoesNotOpenSearch() throws {
         let file = seedToday()
         launch()
@@ -170,7 +168,7 @@ final class DailyHeaderTests: XCTestCase {
 
     /// Selecting a block with the keyboard up (the page scrolled to the
     /// caret) closes the keyboard without moving the page: the block stays
-    /// under the finger (device feedback on 0.2.9).
+    /// under the finger.
     func testSelectWithKeyboardKeepsBlockStill() {
         launch(["-editor.textSize", "17"])
         let at = { [app] (x: CGFloat, y: CGFloat) in app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }

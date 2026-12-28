@@ -16,7 +16,7 @@ final class ChatModelMenuUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
         let providers = #"[{"id":"p-anthropic","provider":"anthropic","model":"claude-opus-5-6","keyHint":"abcde"}]"#
-        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-KoreDemoChat", "YES", "-chat.name", "Mario",
+        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-KoreDemoChat", "YES", "-chat.name", "Marta",
                                "-ai.providers", Self.hex(providers), "-ai.defaultProvider", "p-anthropic",
                                // The light run's pick stays in the defaults: start each run from the default.
                                "-chat.model", "<>", "-chat.effort", "medium", "-chat.menuModels", "{}",

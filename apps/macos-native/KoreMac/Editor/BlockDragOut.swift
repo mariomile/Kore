@@ -1,9 +1,8 @@
 import AppKit
 
-// A block dragged out of its note (Mario 2026-12-19: "Sposta; con ⌥
-// copia"): past the note's edge the grip's drag becomes a system drag that
-// another note's editor (a split, another tab's page) takes at a line
-// start. It moves the block; with ⌥ held at the drop it copies it.
+// A block dragged out of its note: past the note's edge the grip's drag becomes
+// a system drag that another note's editor (a split, another tab's page) takes
+// at a line start. It moves the block; with ⌥ held at the drop it copies it.
 
 extension NSPasteboard.PasteboardType {
     /// A Kore block's Markdown, dragged by its grip.

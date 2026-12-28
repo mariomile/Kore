@@ -2,7 +2,7 @@ import Foundation
 
 /// Links in a chat answer that name a note, as Kore's chat opens them (PR 937,
 /// `vaultNoteHref` and `useAnswerLinkNavigation`). Agents write Markdown links
-/// too, not only [[wiki]] links: `[Captoo.io](Active/Projects/Captoo.io.md)`,
+/// too, not only [[wiki]] links: `[Harbor.io](Active/Projects/Harbor.io.md)`,
 /// an absolute path on the Mac (`/Users/…/vault/Active/x.md`) or a `file://`
 /// URL. A link with a web or app scheme is not a note link.
 enum AnswerLinks {

@@ -266,7 +266,7 @@ final class NoteTextView: HistoryTextView {
     /// The zoom bar: pinned at the top while the page is zoomed into a block.
     var zoomBar: UIView? { didSet { oldValue?.removeFromSuperview(); zoomBar.map(addSubview) } }
     /// Room right of the text kept for the selection rings while blocks are
-    /// selected (Mario 2026-12-21: the text narrows only while selecting).
+    /// selected: the text narrows only while selecting.
     var selectionGutter: CGFloat = 0 { didSet { if selectionGutter != oldValue { chromeChanged() } } }
     private static let zoomBarHeight: CGFloat = 40
 
@@ -588,7 +588,7 @@ final class NoteTextView: HistoryTextView {
     /// What the header, footer and fields were last measured for, and what
     /// they were last placed for. A frame of scrolling changes neither, and a
     /// key only the second: measuring SwiftUI views on each of them dropped
-    /// frames on a phone (bench/feedback/2026-12-09/scroll-jump).
+    /// frames on a phone.
     private struct ChromeKey: Equatable { let size: CGSize; let revision: Int }
     private struct PlaceKey: Equatable { let edits: Int; let content: CGFloat }
     private var chromeKey: ChromeKey?

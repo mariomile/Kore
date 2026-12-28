@@ -1,12 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// Force click a `[[link]]` (Mac signature interactions; Mario 2026-12-20,
-/// Native UX pass): the note it names opens beside the link in a peek you
-/// can write in, saved as you type like any editor. ⌘↩ or the split button
-/// docks it in a split beside the page; the arrow opens it in place. Esc or
-/// a click away closes it. Resting the pointer on a link still shows the
-/// read-only `LinkPeek`.
+/// Force click a `[[link]]` (Mac signature interactions; Native UX pass): the
+/// note it names opens beside the link in a peek you can write in, saved as you
+/// type like any editor. ⌘↩ or the split button docks it in a split beside the
+/// page; the arrow opens it in place. Esc or a click away closes it. Resting
+/// the pointer on a link still shows the read-only `LinkPeek`.
 @MainActor
 final class NotePeek: NSObject, NSPopoverDelegate {
     static let shared = NotePeek()

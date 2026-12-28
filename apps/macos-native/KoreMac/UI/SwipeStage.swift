@@ -1,13 +1,12 @@
 import AppKit
 
-/// The live page under a two-finger swipe (Safari's back swipe; Mario
-/// 2026-12-20, Native UX pass): Back slides the page away with the fingers
-/// and the page it goes back to is already there underneath, built and
-/// scrolled where it was; Forward slides the next page in over it. Only
-/// layer transforms move while the fingers do, so the swipe never asks
-/// SwiftUI for a frame. The kept pages (`KeptPages`) lend the two boxes;
-/// the route changes once the swipe lands, and the boxes are put back
-/// when the kept pages have swapped them (`settle`).
+/// The live page under a two-finger swipe (Safari's back swipe; Native UX
+/// pass): Back slides the page away with the fingers and the page it goes back
+/// to is already there underneath, built and scrolled where it was; Forward
+/// slides the next page in over it. Only layer transforms move while the
+/// fingers do, so the swipe never asks SwiftUI for a frame. The kept pages
+/// (`KeptPages`) lend the two boxes; the route changes once the swipe lands,
+/// and the boxes are put back when the kept pages have swapped them (`settle`).
 @MainActor
 final class SwipeStage {
     /// The window's stage, set by its kept pages.

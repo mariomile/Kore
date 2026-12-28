@@ -44,13 +44,13 @@ final class AgentInputTests: XCTestCase {
     }
 
     func testOwnToolsAreAllowedAndFileToolsStayInTheVault() {
-        let root = "/Users/mario/Vault"
+        let root = "/Users/ada/Vault"
         XCTAssertTrue(ClaudeCodeEngine.permits("mcp__linear__list_issues", [:], root: root, privatePaths: ["Journal/Secret.md"]), "the user's own MCP tools")
-        XCTAssertTrue(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/Vault/Notes/Plan.md"], root: root, privatePaths: ["Journal/Secret.md"]))
+        XCTAssertTrue(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/ada/Vault/Notes/Plan.md"], root: root, privatePaths: ["Journal/Secret.md"]))
         XCTAssertTrue(ClaudeCodeEngine.permits("Edit", ["file_path": "Notes/Plan.md"], root: root, privatePaths: ["Journal/Secret.md"]), "relative to the vault")
-        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/.ssh/id_ed25519"], root: root, privatePaths: ["Journal/Secret.md"]))
+        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/ada/.ssh/id_ed25519"], root: root, privatePaths: ["Journal/Secret.md"]))
         XCTAssertFalse(ClaudeCodeEngine.permits("Write", ["file_path": "../Vault-other/x.md"], root: root, privatePaths: ["Journal/Secret.md"]), "no climbing out")
-        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/Vault-other/x.md"], root: root, privatePaths: ["Journal/Secret.md"]), "a sibling folder is outside")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/ada/Vault-other/x.md"], root: root, privatePaths: ["Journal/Secret.md"]), "a sibling folder is outside")
         for file in ["Notes/run.sh", ".obsidian/app.md", "Notes/.hidden/x.md", "assets/photo.md", ""] {
             XCTAssertFalse(ClaudeCodeEngine.permits("Write", ["file_path": file], root: root, privatePaths: ["Journal/Secret.md"]), "not a note: \(file)")
         }
@@ -59,7 +59,7 @@ final class AgentInputTests: XCTestCase {
         }
         XCTAssertFalse(ClaudeCodeEngine.permits("Bash", ["command": "ls"], root: root, privatePaths: ["Journal/Secret.md"]), "no shell")
         XCTAssertTrue(ClaudeCodeEngine.permits("Glob", ["pattern": "**/*.md"], root: root, privatePaths: ["Journal/Secret.md"]), "a vault-relative pattern")
-        XCTAssertFalse(ClaudeCodeEngine.permits("Glob", ["pattern": "/Users/mario/Documents/**"], root: root, privatePaths: ["Journal/Secret.md"]), "an absolute pattern outside")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Glob", ["pattern": "/Users/ada/Documents/**"], root: root, privatePaths: ["Journal/Secret.md"]), "an absolute pattern outside")
         XCTAssertFalse(ClaudeCodeEngine.permits("Glob", ["pattern": "../*"], root: root, privatePaths: ["Journal/Secret.md"]), "a pattern that climbs out")
         XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "~/.ssh/id_ed25519"], root: root, privatePaths: ["Journal/Secret.md"]), "the home folder")
     }

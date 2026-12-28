@@ -4,11 +4,11 @@ import XCTest
 /// The outline of both apps lists the headings a reader sees, and knows
 /// which section is being read.
 final class NoteHeadingTests: XCTestCase {
-    private let note = "# Desktop UI references\n\n## [[Linear]]\n\n```\n## not a heading\n```\n### [Raycast](https://raycast.com) **app** ^abc12\n"
+    private let note = "# Oven bread notes\n\n## [[Linear]]\n\n```\n## not a heading\n```\n### [Raycast](https://raycast.com) **app** ^abc12\n"
 
     func testHeadingsReadAsTheirWords() {
         let headings = NoteHeading.all(in: note)
-        XCTAssertEqual(headings.map(\.text), ["Desktop UI references", "Linear", "Raycast app"])
+        XCTAssertEqual(headings.map(\.text), ["Oven bread notes", "Linear", "Raycast app"])
         XCTAssertEqual(headings.map(\.level), [1, 2, 3])
         XCTAssertEqual(headings[1].location, (note as NSString).range(of: "## [[Linear]]").location)
     }

@@ -432,7 +432,7 @@ enum ChatSettings {
         set { AIStore.shared.setChatEffort(newValue) }
     }
 
-    /// What the greeting calls the user ("Good evening, Mario"); empty for none.
+    /// What the greeting calls the user ("Good evening, Ada"); empty for none.
     static var name: String {
         get { defaults.string(forKey: "chat.name") ?? "" }
         set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "chat.name") }

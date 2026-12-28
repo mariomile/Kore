@@ -1,10 +1,9 @@
 import XCTest
 
-/// Closing a tab from the sidebar's Tabs shelf (Mario 2026-12-20: "lag
-/// ovunque, pure nelle microanimazioni di quando chiudo un tab"): the row
-/// leaves, Reopen slides in over the page, the tab left in front stays, and
-/// Reopen Closed Tab brings the tab back. The springs now belong to the pill
-/// alone, so the page swap of the same turn is never animated with it.
+/// Closing a tab from the sidebar's Tabs shelf: the row leaves, Reopen slides
+/// in over the page, the tab left in front stays, and Reopen Closed Tab brings
+/// the tab back. The springs now belong to the pill alone, so the page swap of
+/// the same turn is never animated with it.
 final class TabCloseFlowUITests: KoreFlowTestCase {
     func testClosingATabInTheSidebarShowsReopenAndKeepsThePage() {
         let app = launch(["-kore.mac.sidebarTabs", "YES"])

@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// ••• > Similar notes, ⌥⌘S (similar-notes-section.tsx as a page, Mario
-/// 2026-12-21: in a split of its own beside the note, like the chat): the
-/// notes closest in meaning to what a note or a day says, each with its
-/// folder. Search by meaning is Apple's own model on this Mac; the page says
-/// so when it is off. Private notes never show as a neighbour (core
-/// retrieve.ts relatedNotes). Neighbours are found again after each save.
+/// ••• > Similar notes, ⌥⌘S (similar-notes-section.tsx as a page, in a split of
+/// its own beside the note, like the chat): the notes closest in meaning to
+/// what a note or a day says, each with its folder. Search by meaning is
+/// Apple's own model on this Mac; the page says so when it is off. Private
+/// notes never show as a neighbour (core retrieve.ts relatedNotes). Neighbours
+/// are found again after each save.
 struct SimilarNotesPage: View {
     let path: String
     @Environment(MacSession.self) private var session

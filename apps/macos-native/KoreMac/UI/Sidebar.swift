@@ -621,8 +621,7 @@ private struct VaultFooter: View {
             .menuIndicator(.hidden)
             .onHover { hovering = $0 }
             .help(session.store?.vault.root.path ?? "Switch vault")
-            // Recently deleted sits beside Settings (Mario 2026-12-20: "mettiamo
-            // come cestino lì in basso"), only with Kore Cloud on.
+            // Recently deleted sits beside Settings, only with Kore Cloud on.
             SidebarTrashButton()
             StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
         }

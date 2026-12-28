@@ -3,9 +3,9 @@ import SwiftUI
 import XCTest
 @testable import Kore_Native
 
-/// Folding a section of the page (Mario 2026-12-22: the properties showed
-/// over the text for a frame, and On this day dropped the page when it
-/// closed): the page is right in the turn of the click, and only layers move.
+/// Folding a section of the page (the properties once showed over the text for
+/// a frame, and On this day dropped the page): the page is right in the turn of
+/// the click, and only layers move.
 @MainActor final class PageFoldTests: XCTestCase {
     @Observable final class Section {
         var rows = 1

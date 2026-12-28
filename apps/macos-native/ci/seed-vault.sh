@@ -16,7 +16,7 @@ g init -q && g add -A && g commit -qm "Kore sync"
 # Mac-only: a callout in the note shot, to check the tinted block.
 printf '\n> [!tip] Launch plan\n> Ship to ten teams first, then widen.\n' >> "$vault/Projects/Project Atlas.md"
 # And a table and a code block, for the grid and the code colours.
-printf '\n| Step | Owner | When |\n| --- | --- | --- |\n| Beta | [[Ada Lovelace]] | Dec 20 |\n| Ten teams | Mario | Jan 8 |\n\n```swift\nlet teams = 10 // first wave\nfunc launch() { print("ship") }\n```\n' >> "$vault/Projects/Project Atlas.md"
+printf '\n| Step | Owner | When |\n| --- | --- | --- |\n| Beta | [[Ada Lovelace]] | Dec 20 |\n| Ten teams | Marta | Jan 8 |\n\n```swift\nlet teams = 10 // first wave\nfunc launch() { print("ship") }\n```\n' >> "$vault/Projects/Project Atlas.md"
 g commit -qam "Launch plan callout"
 # An icon and a cover on the note shot (a soft gradient PNG, no image tools needed).
 python3 - "$vault" <<'PY'

@@ -8,10 +8,10 @@ import XCTest
     static let note = """
     # Links
 
-    - ![|40](assets/x-avatar-austin_rief.jpg) **Austin Rief** [@austin_rief](https://x.com/austin_rief) [17 Dec 2026](https://x.com/austin_rief/status/2001234567890123456) [[X posts]]
-      > We are in the hottest B2B ad sales market I've ever seen.
+    - ![|40](assets/x-avatar-ada_marsh.jpg) **Ada Marsh** [@ada_marsh](https://x.com/ada_marsh) [17 Dec 2026](https://x.com/ada_marsh/status/2001234567890123456) [[X posts]]
+      > We are planting the last bed before the first frost.
       >
-      > If you're a B2B creator, now is the time to get rich.
+      > If you have a spare spade, now is the time to bring it.
     - After the post
     """ as NSString
 
@@ -34,9 +34,9 @@ import XCTest
         let byline = try XCTUnwrap(storage.attribute(.macBlock, at: line("- ![").location, effectiveRange: nil) as? MacBlock)
         XCTAssertEqual(byline.kind, MacBlock.post)
         XCTAssertTrue(byline.first)
-        XCTAssertEqual(byline.byline?.name, "Austin Rief")
-        XCTAssertEqual(byline.byline?.handle, "@austin_rief")
-        XCTAssertEqual(byline.byline?.post?.absoluteString, "https://x.com/austin_rief/status/2001234567890123456", "the byline opens the post")
+        XCTAssertEqual(byline.byline?.name, "Ada Marsh")
+        XCTAssertEqual(byline.byline?.handle, "@ada_marsh")
+        XCTAssertEqual(byline.byline?.post?.absoluteString, "https://x.com/ada_marsh/status/2001234567890123456", "the byline opens the post")
         // The quote's words are plain text in the card, its `>` out of sight.
         let words = line("  > We are")
         let quote = try XCTUnwrap(storage.attribute(.macBlock, at: words.location + 4, effectiveRange: nil) as? MacBlock)

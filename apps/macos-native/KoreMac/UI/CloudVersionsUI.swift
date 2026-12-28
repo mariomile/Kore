@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Kore Cloud's pieces on the Mac: a version's text with what it changed, and Recently deleted (PR #1000, trash-list.tsx; spec
-// /mnt/project-files/specs/kore-cloud-versions-trash.md, Mario 2026-12-13).
-// Version history itself is VersionHistory.swift. The model is shared with
+// Kore Cloud's pieces on the Mac: a version's text with what it changed, and Recently deleted (PR
+// #1000, trash-list.tsx). Version history itself is VersionHistory.swift. The model is shared with
 // the iPhone: Sync/CloudVersions.swift.
 
 // MARK: Version text

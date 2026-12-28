@@ -55,7 +55,7 @@ import XCTest
         return (style?.maximumLineHeight ?? 0) > 0 && (style?.maximumLineHeight ?? 0) < 1
     }
 
-    /// Mario's video (2026-12-20): the marker turned `+` with the caret on
+    /// The marker once turned `+` with the caret on
     /// the bullet's own line, and the lines under it stayed drawn.
     func testTheMarkerTurningHidesAndShowsTheLinesUnderIt() {
         let styler = MacMarkdownStyler()

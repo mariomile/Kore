@@ -89,8 +89,7 @@ final class MacDayEvents {
     }
 }
 
-/// The day's meetings as pills under the date (Mario 2026-12-18, the right
-/// sidebar's Events moved into the page): the time and the title, the one
+/// The day's meetings as pills under the date: the time and the title, the one
 /// happening now in the accent's soft tone. A click opens the meeting's note
 /// when there is one, else the add-meeting sheet, which writes it under
 /// `## Meetings` in the daily note (the shared Vault.addMeeting). A Mac never

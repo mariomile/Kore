@@ -95,7 +95,7 @@ final class RelationSuggestionTests: XCTestCase {
         XCTAssertEqual(try vault.text("Atlas.md"), "---\ntags: [type/project]\nowner: \"[[Ada]]\"\n---\nMore\n")
     }
 
-    /// `owner: Mario Rossi` is something the person wrote, link or not.
+    /// `owner: Bea Moss` is something the person wrote, link or not.
     func testANameInPlainTextIsNotAnEmptyProperty() throws {
         try type("project", "  - name: Owner\n    key: owner\n    type: relation\n    target: type/person")
         try vault.write("Ada Lane.md", "---\ntags: [type/person]\n---\n")

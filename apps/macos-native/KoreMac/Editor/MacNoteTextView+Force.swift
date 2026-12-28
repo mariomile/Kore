@@ -1,6 +1,6 @@
 import AppKit
 
-/// Force click in a note (Mac signature interactions, Mario 2026-12-20): a
+/// Force click in a note (Mac signature interactions): a
 /// `[[link]]` peeks its note as an editor (`NotePeek`), selected text opens
 /// the link picker, anything else is the system's Look Up. A press on a link
 /// opens it on mouse up, so a press held harder can peek instead. Right-click

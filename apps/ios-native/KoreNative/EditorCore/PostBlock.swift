@@ -1,10 +1,10 @@
 import Foundation
 
-/// A post saved from X as a closed block (Mario 2026-12-22): the caret never
-/// stops in it and its Markdown never shows. Arrows pass over it, Backspace
-/// under it selects it and then deletes it, and what is typed on a selected
-/// post goes on a line under it. The person's own words under the post, in
-/// the same list item, stay ordinary text.
+/// A post saved from X as a closed block: the caret never stops in it and its
+/// Markdown never shows. Arrows pass over it, Backspace under it selects it and
+/// then deletes it, and what is typed on a selected post goes on a line under
+/// it. The person's own words under the post, in the same list item, stay
+/// ordinary text.
 ///
 /// Pure rules over the text and the selection, which both editors call
 /// (`ImageAtoms` is the same for pictures). Foundation only.

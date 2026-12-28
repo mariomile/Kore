@@ -26,7 +26,7 @@ png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 
 (root / "assets").mkdir(exist_ok=True); (root / "assets" / "x-avatar-flow_author.png").write_bytes(png)
 daily = root / "daily" / (datetime.date.today().isoformat() + ".md"); daily.parent.mkdir(exist_ok=True)
 text = daily.read_text() if daily.exists() else "# Today\n"
-daily.write_text(text.rstrip("\n") + "\n\n## Links\n- ![|40](assets/x-avatar-flow_author.png) **Flow Author** [@flow_author](https://x.com/flow_author) [17 Dec 2026](https://x.com/flow_author/status/2001234567890123456) [[X posts]]\n  > We are in the hottest B2B ad sales market I've ever seen.\n  >\n  > If you're a B2B creator, now is the time to get rich.\n")
+daily.write_text(text.rstrip("\n") + "\n\n## Links\n- ![|40](assets/x-avatar-flow_author.png) **Flow Author** [@flow_author](https://x.com/flow_author) [17 Dec 2026](https://x.com/flow_author/status/2001234567890123456) [[X posts]]\n  > We are planting the last bed before the first frost.\n  >\n  > If you have a spare spade, now is the time to bring it.\n")
 # A note whose file name is a moment and a slug, as agents write them (ChatFlowUITests).
 (root / "Inbox").mkdir(exist_ok=True)
 (root / "Inbox" / "2026-12-21-0930-one-oven-for-two-shops.md").write_text("# A shared oven\nThe trial runs in two shops.\n")
@@ -119,10 +119,10 @@ with open(kit_vault / "AGENTS.md", "a") as contract:
     contract.write("\nKitflow keeps this line.\n")
 flow_env("KORE_UITEST_MEMORY_VAULT", kit_vault)
 # Properties panel + drawn title (NoteFieldsFlowUITests): no `# ` line, three fields, one empty.
-(root / "Fields flow.md").write_text("---\nowner: Mario\nlanguage: it\nrelated:\n---\nBody of the fields flow.\n")
-(root / "Title flow.md").write_text("---\nowner: Mario\n---\nBody of the title flow.\n")
-# An episode as the memory writes it (NoteFieldsFlowUITests): a long `runs:` list
-# once pushed every other field off the page (Mario 2026-12-21).
+(root / "Fields flow.md").write_text("---\nowner: Marta\nlanguage: it\nrelated:\n---\nBody of the fields flow.\n")
+(root / "Title flow.md").write_text("---\nowner: Marta\n---\nBody of the title flow.\n")
+# An episode as the memory writes it (NoteFieldsFlowUITests): a long `runs:` list once
+# pushed every other field off the page.
 runs = "".join(f"  - \"2026-12-21T04:09:{10 + i:02d}Z claude set_properties #{i % 3 + 1}\"\n" for i in range(12))
 (root / "Episode flow.md").write_text("---\ntype: episode\nagent: claude\ndate: 2026-12-21\nduration_min: 1\nby: user\nruns:\n" + runs + "---\n# Episode flow\n\nEpisode flow body.\n")
 # A title, its properties and nothing written yet, linked from two notes (NoteFieldsFlowUITests).
@@ -144,7 +144,7 @@ for theme in ("light", "dark"):
 (root / "Placeflow plain.md").write_text("---\nstatus: active\nowner: Bruno\n---\nWords under a drawn name.\n")
 (root / "Placeflow long.md").write_text("---\nstatus: active\nowner: Lina\n---\n# Placeflow long\n\n" + "\n\n".join(
     f"Tide line {i} of the harbour log" + ", tide after tide past the old sea wall" * (i % 7) + "." for i in range(1, 161)) + "\n")
-# Options wider than their picker (PickerFlowUITests, Mario 2026-12-22).
+# Options wider than their picker (PickerFlowUITests).
 (root / "Long option flow.md").write_text("---\nruns:\n  - short\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #1\"\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #2\"\n---\n# Long option flow\n\nLong option body.\n")
 # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.
 (root / "Dragflow Target.md").write_text("# Dragflow Target\n\nLanding spot.\n")
@@ -224,15 +224,15 @@ INSERT INTO chat_conversations VALUES ('6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '
 INSERT INTO chat_messages VALUES ('7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', 0, 'What did we spend on the offsite?', '[]',
   '[{"kind":"tool","call":{"tool":"search","toolCallId":"t1","query":"offsite budget"},"result":null,"error":null},{"kind":"text","text":"About 1,200 euros, mostly travel."}]', '[]', 1765000000000);
 """); con.commit(); con.close()
-automation = {"id": "9b1c4a5e-6f0b-4d55-9a1e-2f7f6d2b9c02", "graphRoot": "/Users/someone/marioverse", "name": "Morning plan",
+automation = {"id": "9b1c4a5e-6f0b-4d55-9a1e-2f7f6d2b9c02", "graphRoot": "/Users/someone/homevault", "name": "Morning plan",
               "agentSlug": None, "prompt": "Plan my day from the daily note.", "schedule": {"kind": "daily", "time": "08:30"},
               "enabled": True, "lastRunMs": None, "runs": [], "consecutiveFailures": 0, "retryAtMs": None, "retryContext": None}
-with zipfile.ZipFile(here / "marioverse-2026-12-21.zip", "w", zipfile.ZIP_DEFLATED) as z:
+with zipfile.ZipFile(here / "homevault-2026-12-21.zip", "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr(".kore/backup.json", json.dumps({"version": 1, "automations": [automation]}))
     z.write(db, ".kore/index.sqlite")
     z.writestr("notes/", "")
     z.writestr("notes/Restored from the Kore app.md", "# Restored from the Kore app\n\nThis note came back from a Kore app backup.\n")
-flow_env("KORE_UITEST_TAURI_BACKUP", here / "marioverse-2026-12-21.zip")
+flow_env("KORE_UITEST_TAURI_BACKUP", here / "homevault-2026-12-21.zip")
 flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 # Pinned notes in the vault's own order (SidebarArrangeFlowUITests), beside the bare-pinned Recipes.
 (root / "Knowledge" / "Pin flow alpha.md").write_text("---\npinned: 1\n---\n# Pin flow alpha\n")

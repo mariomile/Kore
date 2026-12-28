@@ -44,7 +44,7 @@ final class PropertiesFoldTests: XCTestCase {
         p(0.6)
         shot("v313-properties-open")
 
-        // The title's own chevron, just after its last word (Mario, 15 Dec):
+        // The title's own chevron, just after its last word:
         // it folds the properties and leaves the note's text where it is.
         // Drawn in the text, so it is tapped where it draws: the title is the
         // line above the type pills.

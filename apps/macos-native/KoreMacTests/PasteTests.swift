@@ -174,7 +174,7 @@ import XCTest
     }
 
     /// In an empty nested bullet the post's card takes the bullet's place,
-    /// as deep (Mario's 2026-12-17 daily: a 2-space item, quote 4 spaces in).
+    /// as deep (a 2-space item, quote 4 spaces in).
     func testAPostPastedInAnEmptyNestedBulletIsItsCardAsDeep() {
         UserDefaults.standard.removeObject(forKey: "links.x")
         board.setString("https://x.com/jack/status/20", forType: .string)

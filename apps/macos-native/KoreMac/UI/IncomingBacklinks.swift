@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// The notes that link to this one, each with every line that does. Folded at
-/// the start of each session (Tauri #1007, Mario 2026-12-13); once opened it
-/// stays open across notes until Kore quits, and so do the folds of its
-/// sources.
+/// the start of each session (Tauri #1007); once opened it stays open across
+/// notes until Kore quits, and so do the folds of its sources.
 struct IncomingBacklinks: View {
     /// The note they link to.
     let page: String

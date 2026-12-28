@@ -1,9 +1,8 @@
 import XCTest
 
-/// A note's properties and its drawn title on the real app (Mario
-/// 2026-12-20: no way to hide the properties, the title could be selected
-/// but not edited). The seeded "Fields flow" note has no `# ` line and three
-/// fields, one of them empty.
+/// A note's properties and its drawn title on the real app: the properties
+/// hide, the title can be edited. The seeded "Fields flow" note has no `# `
+/// line and three fields, one of them empty.
 final class NoteFieldsFlowUITests: KoreFlowTestCase {
     private func open(_ app: XCUIApplication, _ name: String = "Fields flow") -> XCUIElement {
         quickOpen(app, name)
@@ -114,9 +113,9 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
     }
 
     /// A long list (an episode's `runs:`) wraps inside the value column: the
-    /// other fields stay on the page, beside the window's leading edge
-    /// (Mario 2026-12-21: the run pills spanned the window, every other row
-    /// was pushed off the left edge and the page showed a hole).
+    /// other fields stay on the page, beside the window's leading edge (the run
+    /// pills once spanned the window, every other row was pushed off the left
+    /// edge and the page showed a hole).
     func testALongListWrapsAndKeepsTheOtherFields() {
         let app = launch()
         quickOpen(app, "Episode flow")
@@ -266,8 +265,8 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         }
     }
 
-    /// The drawn title takes the keyboard: typed, Enter renames the note
-    /// (its own seeded note, so the other flows keep theirs).
+    /// The drawn title takes the keyboard: typed, Enter renames the note (its
+    /// own seeded note, so the other flows keep theirs).
     func testTheDrawnTitleIsEditable() {
         let app = launch()
         let title = open(app, "Title flow")

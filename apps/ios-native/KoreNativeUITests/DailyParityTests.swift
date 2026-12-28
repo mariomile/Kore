@@ -1,10 +1,10 @@
 import Vision
 import XCTest
 
-/// Daily as Tauri draws it (bench/feedback/2026-12-11): the shared X post
-/// as a card with its avatar and image, no raw Markdown in a card, and "On
-/// this day" whose header stays put while it folds. Run on
-/// bench/make-daily-vault.py's vault (KORE_VAULT, KORE_SHOTS).
+/// Daily as Tauri draws it: the shared X post as a card with its avatar and
+/// image, no raw Markdown in a card, and "On this day" whose header stays put
+/// while it folds. Run on bench/make-daily-vault.py's vault (KORE_VAULT,
+/// KORE_SHOTS).
 final class DailyParityTests: XCTestCase {
     let app = XCUIApplication()
 

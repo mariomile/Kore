@@ -440,7 +440,7 @@ extension MacSession {
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
         }
-        // Mario's own look (2026-12-16): glass on Midnight, Types and
+        // A demanding look: glass on Midnight, Types and
         // Folders closed: the ground under the sidebar against the page card.
         let shelves = ["kore.mac.shelf.Types", "kore.mac.shelf.Folders"]
         shelves.forEach { UserDefaults.standard.set(false, forKey: $0) }

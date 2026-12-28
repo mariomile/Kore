@@ -34,8 +34,8 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(DailyLayout.load(root: root).format, "DD-MM-YYYY")
         XCTAssertEqual(NoteTemplates.Layout.load(root: root).dailyTemplate, "Templates/Day.md")
         XCTAssertTrue(NoteLayout.load(root: root).isTemplate("Templates/Day.md"))
-        let text = "# Web/Desktop app references\n"
-        XCTAssertEqual(NoteText.summarize(text, path: "Design/Desktop UI references.md", naming: .load(root: root)).title, "Desktop UI references")
+        let text = "# Home/Oven baking notes\n"
+        XCTAssertEqual(NoteText.summarize(text, path: "Design/Oven bread notes.md", naming: .load(root: root)).title, "Oven bread notes")
     }
 
     func testWithoutItNothingChanges() {
@@ -110,11 +110,11 @@ final class CloudLayoutTests: XCTestCase {
 
     /// The index answers by the new names without the app starting again.
     func testANewLayoutIsReadAgain() throws {
-        try write("# Web/Desktop app references\n", to: "Design/Desktop UI references.md")
+        try write("# Home/Oven baking notes\n", to: "Design/Oven bread notes.md")
         let vault = Vault(root: root)
-        XCTAssertEqual(vault.listNotes().map(\.title), ["Web/Desktop app references"])
+        XCTAssertEqual(vault.listNotes().map(\.title), ["Home/Oven baking notes"])
         _ = try layout().save(root: root)
         Vault.wrote(CloudLayout.file(root))
-        XCTAssertEqual(vault.listNotes().map(\.title), ["Desktop UI references"])
+        XCTAssertEqual(vault.listNotes().map(\.title), ["Oven bread notes"])
     }
 }

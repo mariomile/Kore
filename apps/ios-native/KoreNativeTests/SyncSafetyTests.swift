@@ -77,9 +77,8 @@ private actor SafeCloud: CloudNotesAPI {
     }
 }
 
-/// Kore Cloud on this iPhone never loses a note (Mario, 2026-12-13: "non
-/// perdere mai le note"): each test is one way the audit found to lose or
-/// leak writing, and what happens now.
+/// Kore Cloud on this iPhone never loses a note: each test is one way the audit
+/// found to lose or leak writing, and what happens now.
 final class SyncSafetyTests: XCTestCase {
     private var temp: URL!
 

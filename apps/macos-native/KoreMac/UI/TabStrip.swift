@@ -49,9 +49,8 @@ struct TabStrip: View {
 
 /// Tauri's app-icon-button: a plain 28 pt icon, no fill until hovered
 /// (surface-hover), the same on the strip, the sidebar's top row and page
-/// headers. The panel toggles draw 14 pt, the rest 16.
-/// The strip's +: a picker of what the new tab opens (Mario 2026-12-20,
-/// "quando faccio new tab devo scegliere il tipo"). ⌥⌘T still opens Today.
+/// headers. The panel toggles draw 14 pt, the rest 16. The strip's +: a picker
+/// of what the new tab opens. ⌥⌘T still opens Today.
 struct NewTabButton: View {
     @State private var picking = false
 

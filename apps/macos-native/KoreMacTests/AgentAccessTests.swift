@@ -89,8 +89,8 @@ import XCTest
     }
 
     func testGithubRepositoryFromOrigin() {
-        XCTAssertEqual(AgentsAdvancedSettings.githubRepo("https://github.com/mario/vault.git"), "mario/vault")
-        XCTAssertEqual(AgentsAdvancedSettings.githubRepo("git@github.com:mario/vault.git\n"), "mario/vault")
-        XCTAssertNil(AgentsAdvancedSettings.githubRepo("https://gitlab.com/mario/vault.git"))
+        XCTAssertEqual(AgentsAdvancedSettings.githubRepo("https://github.com/ada/vault.git"), "ada/vault")
+        XCTAssertEqual(AgentsAdvancedSettings.githubRepo("git@github.com:ada/vault.git\n"), "ada/vault")
+        XCTAssertNil(AgentsAdvancedSettings.githubRepo("https://gitlab.com/ada/vault.git"))
     }
 }

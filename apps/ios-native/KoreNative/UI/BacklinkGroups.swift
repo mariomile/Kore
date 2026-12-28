@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// The notes that link to this one, each with every line that does. Folded at
-/// the start of each session, its header line alone (Mario 2026-12-23); once
-/// opened it stays open across notes until Kore quits, and so do the folds of
-/// its sources.
+/// the start of each session, its header line alone; once opened it stays open
+/// across notes until Kore quits, and so do the folds of its sources.
 struct BacklinksFooter: View {
     let model: NoteChromeModel
     private let folds = SessionFolds.shared

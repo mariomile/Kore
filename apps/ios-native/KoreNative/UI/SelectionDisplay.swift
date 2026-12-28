@@ -3,19 +3,18 @@ import UIKit
 /// Keeps UIKit's drawn selection (the tint behind the words and its two
 /// handles) on the words it selects.
 ///
-/// UIKit draws a range selection from the rects it asked for when the
-/// selection changed. The page then moves its text without changing the
-/// selection: the caret's old line restyles as it leaves (a blank line or an
-/// empty item folds to its own height), the styler styles lines as they come
-/// on screen, and TextKit 2 sets the paragraphs above the screen in place of
-/// its guess as the page scrolls. The tint stayed where the words had been:
-/// above them after a selection, sliding down the page while scrolling
-/// (Mario's daily, 2026-12-20). It also lit only the screen the selection was
-/// made on: everything selected went dark as the page scrolled (2026-12-25).
-/// After each layout pass the lit part's two ends are measured again, and when
-/// the words moved, or the screen nears its end, UIKit draws it anew.
-/// UIKit's caret is left behind the same way, so it follows too, unless the
-/// gliding one draws in its place.
+/// UIKit draws a range selection from the rects it asked for when the selection
+/// changed. The page then moves its text without changing the selection: the
+/// caret's old line restyles as it leaves (a blank line or an empty item folds
+/// to its own height), the styler styles lines as they come on screen, and
+/// TextKit 2 sets the paragraphs above the screen in place of its guess as the
+/// page scrolls. The tint stayed where the words had been: above them after a
+/// selection, sliding down the page while scrolling. It also lit only the
+/// screen the selection was made on: everything selected went dark as the page
+/// scrolled (2026-12-25). After each layout pass the lit part's two ends are
+/// measured again, and when the words moved, or the screen nears its end, UIKit
+/// draws it anew. UIKit's caret is left behind the same way, so it follows too,
+/// unless the gliding one draws in its place.
 @MainActor
 final class SelectionDisplay {
     private weak var view: NoteTextView?

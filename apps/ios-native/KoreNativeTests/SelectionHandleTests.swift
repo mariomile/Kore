@@ -1,10 +1,9 @@
 import XCTest
 @testable import Kore_Native
 
-/// A selection's handles stand clear of the letters they hold, as in Craft:
-/// the start bar ends before the first selected letter's ink, the end bar
-/// starts after the last one's (Mario, 2026-12-21: "la selezione taglia
-/// sempre la prima lettera"). Measured on the bars UIKit draws.
+/// A selection's handles stand clear of the letters they hold, as in Craft: the
+/// start bar ends before the first selected letter's ink, the end bar starts
+/// after the last one's. Measured on the bars UIKit draws.
 @MainActor
 final class SelectionHandleTests: XCTestCase {
     func testTheHandleBarsKeepOffTheSelectedLetters() {

@@ -165,7 +165,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
     /// A reply that read the note beside the chat shows "1 note" over it,
     /// opens to the note, and the header's Notes in this chat lists it.
     func testAChatReplyShowsTheNotesItRead() {
-        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Marta"])
         quickOpen(app, "Project Atlas")
         sleep(1)
         menu(app, "Split Right")
@@ -191,8 +191,8 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         shot(app, "chat-notes-overview")
     }
 
-    /// Similar notes open in a split of their own beside the day (Mario
-    /// 2026-12-21), from View > Similar Notes as from •••.
+    /// Similar notes open in a split of their own beside the day, from View >
+    /// Similar Notes as from •••.
     func testSimilarNotesOpenInASplitBesideTheDay() {
         let app = launch()
         XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "today's daily opens")

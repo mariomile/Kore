@@ -3,17 +3,17 @@ import XCTest
 
 /// PR 937 on the iPhone: note links in answers, folded tool lines, quiet failures, forgiving tools.
 final class ChatParityTests: XCTestCase {
-    private let root = "/Users/mario/Vaults/marioverse.ai"
+    private let root = "/Users/ada/Vaults/home.notes"
 
     func testVaultPathForms() {
         let cases: [(String, String?)] = [
-            ("Active/Projects/Captoo.io.md", "Active/Projects/Captoo.io.md"),
-            ("/CRM/Captoo.md#Contatti", "CRM/Captoo.md"),
-            ("\(root)/CRM/Companies/Captoo.md", "CRM/Companies/Captoo.md"),
-            ("/Users/mario/Vaults/marioverse.ai/Active/Home%20Plan.md", "Active/Home Plan.md"),
+            ("Active/Projects/Harbor.io.md", "Active/Projects/Harbor.io.md"),
+            ("/CRM/Harbor.md#Contacts", "CRM/Harbor.md"),
+            ("\(root)/CRM/Companies/Harbor.md", "CRM/Companies/Harbor.md"),
+            ("/Users/ada/Vaults/home.notes/Active/Home%20Plan.md", "Active/Home Plan.md"),
             ("file://\(root)/Active/Plan.md", "Active/Plan.md"),
             ("file://localhost\(root)/Active/Plan.md", "Active/Plan.md"),
-            ("https://captoo.io", nil),
+            ("https://harbor.example", nil),
             ("mailto:a@b.c", nil),
             ("file:///etc/hosts", nil),
             ("/Users/someone/Other/x.md", nil),
@@ -24,18 +24,18 @@ final class ChatParityTests: XCTestCase {
         }
         XCTAssertEqual(AnswerLinks.vaultPath("C:\\Vault\\Active\\Plan.md", roots: ["C:\\Vault"]), "Active/Plan.md")
         // The same vault opened on the iPhone, at another path: a Mac path through its folder lands in it.
-        XCTAssertEqual(AnswerLinks.vaultPath("\(root)/Active/Plan.md", roots: ["/var/mobile/iCloud/marioverse.ai"]), "Active/Plan.md")
+        XCTAssertEqual(AnswerLinks.vaultPath("\(root)/Active/Plan.md", roots: ["/var/mobile/iCloud/home.notes"]), "Active/Plan.md")
     }
 
     func testNoteResolution() {
-        let notes = ["Active/Projects/Captoo.io.md": "Captoo.io", "Inbox/Plan.md": "Plan"]
+        let notes = ["Active/Projects/Harbor.io.md": "Harbor.io", "Inbox/Plan.md": "Plan"]
         func resolve(_ ref: String) -> String? {
             if notes[ref] != nil { return ref }
             return notes.first { $0.value.lowercased() == ref.lowercased() }?.key
         }
-        XCTAssertEqual(AnswerLinks.note(for: "Active/Projects/Captoo.io.md", roots: [root], resolve: resolve), "Active/Projects/Captoo.io.md")
-        XCTAssertEqual(AnswerLinks.note(for: "\(root)/Active/Projects/Captoo.io.md", roots: [root], resolve: resolve), "Active/Projects/Captoo.io.md")
-        XCTAssertEqual(AnswerLinks.note(for: "file://\(root)/Active/Projects/Captoo.io.md", roots: [root], resolve: resolve), "Active/Projects/Captoo.io.md")
+        XCTAssertEqual(AnswerLinks.note(for: "Active/Projects/Harbor.io.md", roots: [root], resolve: resolve), "Active/Projects/Harbor.io.md")
+        XCTAssertEqual(AnswerLinks.note(for: "\(root)/Active/Projects/Harbor.io.md", roots: [root], resolve: resolve), "Active/Projects/Harbor.io.md")
+        XCTAssertEqual(AnswerLinks.note(for: "file://\(root)/Active/Projects/Harbor.io.md", roots: [root], resolve: resolve), "Active/Projects/Harbor.io.md")
         // No note at that path: the note titled by the file name, wherever it lives.
         XCTAssertEqual(AnswerLinks.note(for: "Plan.md", roots: [root], resolve: resolve), "Inbox/Plan.md")
         XCTAssertEqual(AnswerLinks.note(for: "Old/Folder/Plan.md#Next", roots: [root], resolve: resolve), "Inbox/Plan.md")
@@ -67,7 +67,7 @@ final class ChatParityTests: XCTestCase {
     }
 
     func testDecisionDescriptionDefaultsToFirstLine() {
-        XCTAssertEqual(VaultTools.decisionDescription(nil, decision: "Keep Captoo.io as the only Project\nThe rest stay notes."), "Keep Captoo.io as the only Project")
+        XCTAssertEqual(VaultTools.decisionDescription(nil, decision: "Keep Harbor.io as the only Project\nThe rest stay notes."), "Keep Harbor.io as the only Project")
         XCTAssertEqual(VaultTools.decisionDescription("Given", decision: "x"), "Given")
         XCTAssertEqual(VaultTools.decisionDescription("  ", decision: "Short"), "Short")
         let long = String(repeating: "word ", count: 40)

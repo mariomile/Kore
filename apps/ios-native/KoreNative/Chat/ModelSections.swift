@@ -142,7 +142,7 @@ enum ModelSections {
     }()
 }
 
-/// The empty chat's greeting by the hour: "Good evening, Mario".
+/// The empty chat's greeting by the hour: "Good evening, Ada".
 enum ChatGreeting {
     static func line(name: String, now: Date = .now) -> String {
         let hello = switch Calendar.current.component(.hour, from: now) {

@@ -55,6 +55,12 @@ jobs:
           node --test scripts/check-past-bugs.test.mjs
           node scripts/check-past-bugs.mjs
 
+      # Read on every PR: samples and comments of the Native apps are invented.
+      - name: Native samples name nobody real
+        run: |
+          node --test scripts/check-native-samples.test.mjs
+          node scripts/check-native-samples.mjs
+
       # Read live, so a reason added to the body counts when this job runs again.
       - name: A fix brings its check
         if: github.event_name == 'pull_request'

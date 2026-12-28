@@ -1,9 +1,9 @@
 import AppKit
 import XCTest
 
-/// End-to-end flows on the real app (Mario 2026-12-18: no release without
-/// them): the built app, a vault on disk, mouse and keys as a person uses
-/// them. CI passes the vault as `TEST_RUNNER_KORE_UITEST_VAULT`.
+/// End-to-end flows on the real app: the built app, a vault on disk, mouse and
+/// keys as a person uses them. CI passes the vault as
+/// `TEST_RUNNER_KORE_UITEST_VAULT`.
 class KoreFlowTestCase: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -269,7 +269,7 @@ final class DailyFlowUITests: KoreFlowTestCase {
         let app = launch()
         let toggle = app.descendants(matching: .any)["onThisDay.toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 30), "On this day shows on today's daily")
-        // Closed, the header line is all there is (Mario 2026-12-20).
+        // Closed, the header line is all there is.
         XCTAssertFalse(app.descendants(matching: .any)["onThisDay.content"].exists, "closed On this day hides its rows")
         toggle.click()
         assertCardEndReachable(app, "open")
@@ -287,7 +287,7 @@ final class DailyFlowUITests: KoreFlowTestCase {
     }
 
     /// Opened at the page's foot its rows come into view by themselves, and
-    /// closing leaves its line under the pointer (Mario 2026-12-22).
+    /// closing leaves its line under the pointer.
     func testOnThisDayOpensIntoViewAndClosesInPlace() {
         let app = launch(["-KoreFullMotion", "YES"])
         let toggle = app.descendants(matching: .any)["onThisDay.toggle"], content = app.descendants(matching: .any)["onThisDay.content"]
@@ -306,9 +306,7 @@ final class DailyFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(toggle.frame.minY, line, accuracy: 2, "its line stays under the pointer")
     }
 
-    /// A day or a note in On this day opens in a new tab (Mario 2026-12-20:
-    /// "se clicco qui mi cambia il tab in cui sono, ma io vorrei aprire un
-    /// nuovo tab"); today's tab stays.
+    /// A day or a note in On this day opens in a new tab; today's tab stays.
     func testOnThisDayOpensItsDayInANewTab() {
         let app = launch(["-kore.mac.sidebarTabs", "NO"])
         let toggle = app.descendants(matching: .any)["onThisDay.toggle"]

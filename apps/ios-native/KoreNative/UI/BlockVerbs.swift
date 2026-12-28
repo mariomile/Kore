@@ -1,9 +1,9 @@
 import Foundation
 
-/// The verbs a block selection offers, in one order for every place that
-/// shows them: the action bar (its first four, then More), the More sheet
-/// (the rest) and the block's hold menu (all of them). Delete always stands
-/// apart, as Craft's (Mario 2026-12-21).
+/// The verbs a block selection offers, in one order for every place that shows
+/// them: the action bar (its first four, then More), the More sheet (the rest)
+/// and the block's hold menu (all of them). Delete always stands apart, as
+/// Craft's.
 enum BlockVerb: Hashable {
     case turnInto, move, date, askAI
     case zoom, duplicate, copy, copyLink

@@ -579,9 +579,8 @@ struct Bench {
         await scrollPasses(scroll, metric: "listScrollFrame", step: 400, turn: false)
     }
 
-    /// Settings scrolled on its longest pages, over the blurred window (Mario
-    /// 2026-12-17: "quando sono in settings e scrollo c'è un lag pazzesco"):
-    /// each step's time to the drawn frame, then where the main thread goes.
+    /// Settings scrolled on its longest pages, over the blurred window: each
+    /// step's time to the drawn frame, then where the main thread goes.
     private mutating func settingsScroll() async {
         session.showsSettings = true
         for page in [SettingsSheet.Page.appearance, .agents, .sync] {
@@ -609,7 +608,7 @@ struct Bench {
         try? await Task.sleep(for: .seconds(1))
     }
 
-    /// The key actions Mario feels, each nine times: the time from asking to
+    /// The key actions a person feels, each nine times: the time from asking to
     /// the drawn frame (`action.<name>`), and the longest main-thread turn
     /// while it settles, its animation included (`turn.<name>`). A turn over
     /// 8.3 ms is a frame missed at 120 Hz. ci/frame-budgets.json holds the
@@ -764,9 +763,9 @@ struct Bench {
         }
     }
 
-    /// Notes heavy with pictures (ci/seed-media.py, shaped like Mario's
-    /// saved X posts): a day of posts with 8 to 11 pictures each. Each open,
-    /// the longest main-thread turn while its pictures arrive, and the scroll.
+    /// Notes heavy with pictures (ci/seed-media.py, shaped like real saved X
+    /// posts): a day of posts with 8 to 11 pictures each. Each open, the
+    /// longest main-thread turn while its pictures arrive, and the scroll.
     private mutating func media() async {
         let day = "Media/X day.md"
         guard FileManager.default.fileExists(atPath: store.vault.url(for: day).path) else { return }

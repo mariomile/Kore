@@ -2,10 +2,10 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import Kore_Native
 
-/// The X app's share shapes, each read as the post's link (Mario,
-/// 2026-12-17: an X post shared from the X app saved nothing).
+/// The X app's share shapes, each read as the post's link (an X post shared
+/// from the X app once saved nothing).
 final class SharedItemsTests: XCTestCase {
-    private let post = "https://x.com/mariomile/status/1869012345678901234?s=46&t=AbCdEf"
+    private let post = "https://x.com/ada_marsh/status/1869012345678901234?s=46&t=AbCdEf"
 
     func testAPostSharedAsAURL() async throws {
         let shared = await SharedItems.read([NSItemProvider(object: try XCTUnwrap(URL(string: post)) as NSURL)])
@@ -23,7 +23,7 @@ final class SharedItemsTests: XCTestCase {
     }
 
     func testATwitterAddressAsBytes() async throws {
-        let address = "https://twitter.com/mariomile/status/1869012345678901234"
+        let address = "https://twitter.com/ada_marsh/status/1869012345678901234"
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: UTType.plainText.identifier, visibility: .all) { done in
             done(Data(address.utf8), nil)

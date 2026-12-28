@@ -1,8 +1,8 @@
 import XCTest
 
 /// Tabs in the sidebar (Settings > Appearance): no tab bar, so the page's card
-/// takes the title bar's line too (Mario 2026-12-20: the space above stayed
-/// empty). Only the sidebar keeps the toggle and arrows by the lights.
+/// takes the title bar's line too. Only the sidebar keeps the toggle and arrows
+/// by the lights.
 final class TabsInSidebarFlowUITests: KoreFlowTestCase {
     func testThePageRisesIntoTheTitleBarLine() {
         let app = launch(["-kore.mac.sidebarTabs", "YES"])

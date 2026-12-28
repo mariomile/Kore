@@ -509,9 +509,9 @@ enum BlockOps {
 
     // MARK: Table rows
 
-    /// The table row on `line` swapped with the row above or below, inside
-    /// its table (Mario 2026-12-19: a table is one block, its rows reorder
-    /// within it). The header and the `|---|` row never move.
+    /// The table row on `line` swapped with the row above or below, inside its
+    /// table: a table is one block, its rows reorder within it. The header and
+    /// the `|---|` row never move.
     static func moveRow(at line: NSRange, up: Bool, in text: NSString) -> Move? {
         guard let table = EditorSyntax.table(text, line), table.row >= 2 else { return nil }
         let other = up ? table.row - 1 : table.row + 1

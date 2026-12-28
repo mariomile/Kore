@@ -17,8 +17,8 @@ final class ZoomCrumbBar: UIView {
     /// The swipes of the views around the page, off while it is zoomed.
     private var around: [UIGestureRecognizer] = []
 
-    /// `up` is the swipe back: one level out (the blocks grill, Mario
-    /// 2026-12-19), the crumbs' last but one, the note at the top.
+    /// `up` is the swipe back: one level out, the crumbs' last but one, the
+    /// note at the top.
     init(crumbs: [(title: String, go: () -> Void)], up: @escaping () -> Void) {
         leave = up
         super.init(frame: .zero)

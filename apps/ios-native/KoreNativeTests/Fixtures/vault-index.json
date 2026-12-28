@@ -1560,10 +1560,10 @@
     ".obsidian/templates.json": "{\"folder\": \"Meta/Templates\"}",
     "Diary/2026/2026-02-01.md": "# Slow Sunday\n\n[[CV Adatum]]\n",
     "Diary/2026/2026-02-02.md": "Work. #cv\n",
-    "Diary/2026/2026-02-03.md": "- [ ] Send [[Mario Miletta]]\n",
-    "CVs/CV Adatum.md": "# Mario Miletta\n\n#cv\n\nFor Adatum.\n",
-    "CVs/CV Acme.md": "# Mario Miletta\n\n#cv\n\nFor Acme, like [[CV Adatum]].\n",
-    "CVs/titled.md": "---\ntitle: Acme application\n---\n# Mario Miletta\n\n#cv/sent\n",
+    "Diary/2026/2026-02-03.md": "- [ ] Send [[Marta Colombo]]\n",
+    "CVs/CV Adatum.md": "# Marta Colombo\n\n#cv\n\nFor Adatum.\n",
+    "CVs/CV Acme.md": "# Marta Colombo\n\n#cv\n\nFor Acme, like [[CV Adatum]].\n",
+    "CVs/titled.md": "---\ntitle: Acme application\n---\n# Marta Colombo\n\n#cv/sent\n",
     "Resources/HEART Framework.md": "# heart framework\n\n[[Meta/Templates/Project]] [[acme application]]\n",
     "Meta/Templates/Project.md": "#cv\n\n[[CV Adatum]]\n",
     "templates/kept.md": "# Not a template here\n\n#cv\n"
@@ -1628,7 +1628,7 @@
       "kind": "daily",
       "day": "2026-02-03",
       "title": "2026-02-03",
-      "preview": "Send Mario Miletta",
+      "preview": "Send Marta Colombo",
       "isPrivate": false,
       "isPinned": false,
       "aliases": [],
@@ -1637,7 +1637,7 @@
       "tasks": [
        {
         "offset": 2,
-        "raw": "[ ] Send [[Mario Miletta]]",
+        "raw": "[ ] Send [[Marta Colombo]]",
         "checked": false
        }
       ]
@@ -1806,7 +1806,7 @@
      ]
     },
     "search": {
-     "mario": [
+     "marta": [
       "CVs/titled.md",
       "Diary/2026/2026-02-03.md",
       "CVs/CV Adatum.md",
@@ -1852,7 +1852,7 @@
      ]
     },
     "resolved": {
-     "Mario Miletta": "CVs/CV Acme.md",
+     "Marta Colombo": "CVs/CV Acme.md",
      "CV Adatum": "CVs/CV Adatum.md",
      "cv acme": "CVs/CV Acme.md",
      "Acme application": "CVs/titled.md",

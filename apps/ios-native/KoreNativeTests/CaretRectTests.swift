@@ -17,7 +17,7 @@ final class CaretRectTests: XCTestCase {
 
     /// At the start of a line's words the caret stands just before the first
     /// letter, never on it: TextKit put it halfway through the collapsed
-    /// marker's negative kern, over the letter (Mario, 2026-12-17, a bullet).
+    /// marker's negative kern, over the letter.
     func testTheCaretNeverCutsTheFirstLetter() {
         for (id, marked) in [("CAR-30a", "|czqrdg"), ("CAR-30b", "- |czqrdg"), ("CAR-30c", "- [ ] |czqrdg"), ("CAR-30d", "1. |czqrdg"),
                              ("CAR-30e", "> |czqrdg"), ("CAR-30f", "## |czqrdg"), ("CAR-30g", "a\n\t- |czqrdg")] {

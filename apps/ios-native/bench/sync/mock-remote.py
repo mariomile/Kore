@@ -6,16 +6,16 @@ Debug builds).
 
     python3 mock-remote.py 8765 [--seed]
 
-State is in memory: one user (`mario-test`), repositories created through
+State is in memory: one user (`ada-test`), repositories created through
 POST /api/user/repos, and a Git Data store (blobs, flat trees, commits, refs).
-`--seed` starts with the repo `mario-test/notes` holding two notes, so the
+`--seed` starts with the repo `ada-test/notes` holding two notes, so the
 first sync downloads, and with a private `kore/atlas` and a public `open/notes`
 to open as vaults. GET /__state shows what the "remote" holds.
 """
 import base64, hashlib, io, json, sys, tarfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-USER = "mario-test"
+USER = "ada-test"
 TOKEN = "ghp_mocktoken"
 repos = {}     # "owner/name" -> {"private":bool,"branch":"main","refs":{},"blobs":{},"trees":{},"commits":{}}
 device_polls = {"n": 0}

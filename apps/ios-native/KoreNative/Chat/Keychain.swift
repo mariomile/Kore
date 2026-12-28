@@ -9,11 +9,10 @@ import Security
 /// trusts, fixed when the item is made, and Kore (Tauri) files its secrets
 /// under the same "kore" items. An item one app made makes the other ask for
 /// the login password on every read, and each rewrite hands it back to its
-/// writer (Mario 2026-12-18, "Perché?"). So Kore Native for Mac keeps its
-/// own items, under "kore-native", which every signed update shares and
-/// never asks for. A secret Kore already holds is copied over the first time
-/// it is needed: macOS asks once ("Always Allow" ends it), and never again,
-/// even when the answer was no.
+/// writer. So Kore Native for Mac keeps its own items, under "kore-native",
+/// which every signed update shares and never asks for. A secret Kore already
+/// holds is copied over the first time it is needed: macOS asks once ("Always
+/// Allow" ends it), and never again, even when the answer was no.
 ///
 /// The iPhone app can also see Kore (Tauri) for iPhone's items, which it
 /// takes over only when asked (TauriKeychain.swift). So every query here

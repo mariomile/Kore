@@ -1,8 +1,7 @@
 import XCTest
 
-/// The type page as a table, as Tauri's (bench/feedback/2026-12-09/tauri-reference,
-/// screenshots v30-type-table-*): the view pill, Title and one column per
-/// field, a row opening its note, and List bringing back the rows.
+/// The type page as a table, as Tauri's: the view pill, Title and one column
+/// per field, a row opening its note, and List bringing back the rows.
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/TypeTableTests

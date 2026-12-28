@@ -2,8 +2,8 @@ import AppKit
 import XCTest
 @testable import Kore_Native
 
-/// Callouts as Tauri draws them (Mario 2026-12-20, "da migliorare
-/// visualizzazione Callout"): a `- ` line inside one is a bullet, not a dash.
+/// Callouts as Tauri draws them: a `- ` line inside one is a bullet, not a
+/// dash.
 final class CalloutTests: XCTestCase {
     private static let note = "> [!summary] What's in it\n> Some words.\n>\n> - 401 means who are you\n> - 403 means not allowed\n> 1. First\n"
 

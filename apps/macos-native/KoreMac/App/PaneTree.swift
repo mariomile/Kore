@@ -1,11 +1,11 @@
 import CoreGraphics
 import Foundation
 
-/// The free tiling of a split tab (Tauri's packages/core/src/workspace/pane-tree.ts,
-/// Mario 2026-12-17: every pane splits right or below, nested as deep as you
-/// like). Leaves are panes; an inner node lays its children side by side
-/// (`row`) or stacked (`column`), each taking its share of `sizes` (fractions
-/// summing to 1). Every operation is pure.
+/// The free tiling of a split tab (Tauri's
+/// packages/core/src/workspace/pane-tree.ts, every pane splits right or below,
+/// nested as deep as you like). Leaves are panes; an inner node lays its
+/// children side by side (`row`) or stacked (`column`), each taking its share
+/// of `sizes` (fractions summing to 1). Every operation is pure.
 indirect enum PaneTree: Equatable, Codable {
     case pane(UUID)
     case split(id: UUID, axis: Axis, children: [PaneTree], sizes: [CGFloat])

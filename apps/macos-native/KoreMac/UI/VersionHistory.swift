@@ -1,11 +1,10 @@
 import AppKit
 import SwiftUI
 
-// ••• > Version history (⌥⌘H), Notion style, over the note in its own pane
-// (Mario 2026-12-18, spec native-mac/sidebar-destra-2026-12-18): the picked
-// version on the left with what it changed (inserted text on a success wash,
-// removed text struck), "Close" and "Restore this version" above it; on the
-// right one list of the note as it is now, Kore Cloud's versions and the
+// ••• > Version history (⌥⌘H), Notion style, over the note in its own pane: the
+// picked version on the left with what it changed (inserted text on a success
+// wash, removed text struck), "Close" and "Restore this version" above it; on
+// the right one list of the note as it is now, Kore Cloud's versions and the
 // vault's Git history, by day, each with who wrote it. Esc goes back.
 
 /// The history over the note's page; the editor stays mounted under it, so

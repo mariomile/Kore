@@ -4,7 +4,7 @@
 Every user-visible string in the Tauri Mac components (JSX text, label/title/
 placeholder/aria-label/description props) is looked up in the Swift the Mac
 app compiles. A string Tauri shows and the Mac never does is a likely missing
-piece (Mario 2026-12-18: the Connect Agents key, gone unnoticed for days).
+piece (the Connect Agents key, gone unnoticed for days).
 
 ci/parity-baseline.txt lists the gaps known today. The gate fails when a NEW
 Tauri string has no Mac counterpart, so a Tauri change can't silently skip

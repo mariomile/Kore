@@ -27,7 +27,7 @@ final class NoteNamingTests: XCTestCase {
 
     func testKoreVaultKeepsTheHeadingAsName() {
         XCTAssertFalse(ObsidianSettings(root: root).namesFilesByTitle)
-        XCTAssertEqual(title("# Mario Miletta\n\nCV for Adatum.", "CVs/CV Adatum.md"), "Mario Miletta")
+        XCTAssertEqual(title("# Marta Colombo\n\nCV for Adatum.", "CVs/CV Adatum.md"), "Marta Colombo")
     }
 
     func testObsidianVaultNamesFilesByTitle() throws {
@@ -49,28 +49,28 @@ final class NoteNamingTests: XCTestCase {
     func testTitleLineDiffers() throws {
         try obsidian()
         let naming = NoteNaming.load(root: root)
-        XCTAssertTrue(naming.titleLineDiffers(heading: "Mario Miletta", name: "CV Adatum"))
+        XCTAssertTrue(naming.titleLineDiffers(heading: "Marta Colombo", name: "CV Adatum"))
         XCTAssertFalse(naming.titleLineDiffers(heading: "cv adatum", name: "CV Adatum"))
         XCTAssertFalse(naming.titleLineDiffers(heading: nil, name: "CV Adatum"))
-        XCTAssertEqual(NoteText.leadingHeading("---\ntags: [cv]\n---\n\n# Mario Miletta\nText"), "Mario Miletta")
+        XCTAssertEqual(NoteText.leadingHeading("---\ntags: [cv]\n---\n\n# Marta Colombo\nText"), "Marta Colombo")
         XCTAssertNil(NoteText.leadingHeading("Intro line\n# Later heading"))
-        XCTAssertFalse(NoteNaming(byFileName: false, daily: DailyLayout.load(root: root)).titleLineDiffers(heading: "Mario Miletta", name: "CV Adatum"))
+        XCTAssertFalse(NoteNaming(byFileName: false, daily: DailyLayout.load(root: root)).titleLineDiffers(heading: "Marta Colombo", name: "CV Adatum"))
     }
 
-    /// The cases of packages/core's indexed-note.test.ts, word for word.
+    /// The cases of packages/core's indexed-note.test.ts.
     func testTitlesAsTauri() throws {
         XCTAssertEqual(title("# Meeting Notes", "notes/meeting-notes.md"), "Meeting Notes")
         try obsidian()
-        XCTAssertEqual(title("# Mario Miletta\n\nHead of Product", "Jobs/CV Adatum.md"), "CV Adatum")
-        XCTAssertEqual(title("# mario miletta", "CRM/People/Mario Miletta.md"), "mario miletta")
-        XCTAssertEqual(title("---\ntitle: Adatum CV\n---\n# Mario Miletta", "Jobs/CV Adatum.md"), "Adatum CV")
+        XCTAssertEqual(title("# Marta Colombo\n\nHead of Baking", "Jobs/CV Adatum.md"), "CV Adatum")
+        XCTAssertEqual(title("# marta colombo", "CRM/People/Marta Colombo.md"), "marta colombo")
+        XCTAssertEqual(title("---\ntitle: Adatum CV\n---\n# Marta Colombo", "Jobs/CV Adatum.md"), "Adatum CV")
         XCTAssertEqual(title("---\ntitle: \"  \"\n---\n# Big idea", "Inbox/Idea.md"), "Idea")
         XCTAssertEqual(title("# Monday", "daily/2026-12-07.md"), "Monday")
         XCTAssertEqual(title("# Fresh idea", "01jf3z5w6k8m9n0p1q2r3s4t5v.md"), "Fresh idea")
-        // The note of 19 Dec: one name in the list, on the page and in Rename.
-        let path = "Knowledge/Product/Design/Desktop UI references.md", text = "# Web/Desktop app references\n\nLinks.\n"
-        XCTAssertEqual(title(text, path), "Desktop UI references")
-        XCTAssertEqual(NoteNaming.load(root: root).inlineTitle(text: text, name: "Desktop UI references", path: path), "Desktop UI references")
+        // One name in the list, on the page and in Rename.
+        let path = "Knowledge/Home/Kitchen/Oven bread notes.md", text = "# Home/Oven baking notes\n\nLinks.\n"
+        XCTAssertEqual(title(text, path), "Oven bread notes")
+        XCTAssertEqual(NoteNaming.load(root: root).inlineTitle(text: text, name: "Oven bread notes", path: path), "Oven bread notes")
     }
 
     func testClaimsAsTauri() throws {
@@ -80,19 +80,19 @@ final class NoteNamingTests: XCTestCase {
         // Tiers: 2 the title, 3 an alias, 4 the file name.
         XCTAssertEqual(claims("notes/meeting-notes.md", "# Meeting Notes"), ["meeting notes 2", "meeting-notes 4"])
         try obsidian()
-        XCTAssertEqual(claims("Jobs/CV Adatum.md", "# Mario Miletta\n\nHead of Product"), ["mario miletta 3", "cv adatum 4"])
-        XCTAssertEqual(claims("CRM/People/Mario Miletta.md", "# Mario Miletta"), ["mario miletta 2"])
+        XCTAssertEqual(claims("Jobs/CV Adatum.md", "# Marta Colombo\n\nHead of Baking"), ["marta colombo 3", "cv adatum 4"])
+        XCTAssertEqual(claims("CRM/People/Marta Colombo.md", "# Marta Colombo"), ["marta colombo 2"])
         XCTAssertEqual(claims("Projects/Plan.md", "---\ntitle: Weekly Planning\n---\n# Plan"), ["weekly planning 2", "plan 4"])
     }
 
     func testFolderHintsOnlyForSharedNames() {
         let hints = NoteNaming.folderHints([
-            ("Captoo/Meetings.md", "Meetings"),
-            ("DeepAgent/Meetings.md", "meetings"),
+            ("Harbor/Meetings.md", "Meetings"),
+            ("Lantern/Meetings.md", "meetings"),
             ("Meetings.md", "Meetings"),
             ("Projects/Kore.md", "Kore"),
         ])
-        XCTAssertEqual(hints, ["Captoo/Meetings.md": "Captoo", "DeepAgent/Meetings.md": "DeepAgent"])
+        XCTAssertEqual(hints, ["Harbor/Meetings.md": "Harbor", "Lantern/Meetings.md": "Lantern"])
     }
 
     /// Two notes of one name in folders of one name: the hint goes up until
@@ -109,11 +109,11 @@ final class NoteNamingTests: XCTestCase {
     /// one folder, which no path tells apart, keep its name.
     func testFolderHintsGoUpOnlyAsFarAsNeeded() {
         let hints = NoteNaming.folderHints([
-            ("Work/Captoo/Calls/a.md", "Weekly"), ("Work/Captoo/Calls/b.md", "Weekly"),
-            ("Work/Buildrs/Notes/c.md", "Weekly"), ("Home/Notes/d.md", "Weekly"), ("Notes/e.md", "Weekly"), ("f.md", "Weekly"),
+            ("Work/Harbor/Calls/a.md", "Weekly"), ("Work/Harbor/Calls/b.md", "Weekly"),
+            ("Work/Foundry/Notes/c.md", "Weekly"), ("Home/Notes/d.md", "Weekly"), ("Notes/e.md", "Weekly"), ("f.md", "Weekly"),
         ])
-        XCTAssertEqual(hints, ["Work/Captoo/Calls/a.md": "Calls", "Work/Captoo/Calls/b.md": "Calls",
-                               "Work/Buildrs/Notes/c.md": "Buildrs › Notes", "Home/Notes/d.md": "Home › Notes", "Notes/e.md": "Notes"])
+        XCTAssertEqual(hints, ["Work/Harbor/Calls/a.md": "Calls", "Work/Harbor/Calls/b.md": "Calls",
+                               "Work/Foundry/Notes/c.md": "Foundry › Notes", "Home/Notes/d.md": "Home › Notes", "Notes/e.md": "Notes"])
     }
 
     func testNoteWithNoTitleLineShowsItsName() throws {

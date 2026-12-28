@@ -1,11 +1,10 @@
 import XCTest
 
-/// Room around an X post's card, on the real app (Mario 2026-12-20: "Perché
-/// non posso mettere uno spazio tra questi blocchi? In particolare prima del
-/// post x"): Return at the card's end starts the next item under it, and an
-/// empty line made above the card stays once the caret leaves it
-/// (EditorCore/BlockGaps, Tauri's K blank lines = 1 break + K-1 empty lines).
-/// The vault needs nothing: the test writes `Gaps.md`.
+/// Room around an X post's card, on the real app: Return at the card's end
+/// starts the next item under it, and an empty line made above the card stays
+/// once the caret leaves it (EditorCore/BlockGaps, Tauri's K blank lines = 1
+/// break + K-1 empty lines). The vault needs nothing: the test writes
+/// `Gaps.md`.
 final class BlockGapTests: XCTestCase {
     let app = XCUIApplication()
 
@@ -13,9 +12,9 @@ final class BlockGapTests: XCTestCase {
     private var path: String { (env["KORE_VAULT"] ?? "") + "/Gaps.md" }
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
-    private static let note = "# Gaps\n\n- [@brian_armstrong](https://x.com/brian_armstrong/status/1) [[X posts]]\n"
-        + "- **Sahil Bloom** [@SahilBloom](https://x.com/SahilBloom) [19 Dec 2025](https://x.com/SahilBloom/status/2) [[X posts]]\n\n"
-        + "  > So much of success comes down to just being someone who cares."
+    private static let note = "# Gaps\n\n- [@ada_marsh](https://x.com/ada_marsh/status/1) [[X posts]]\n"
+        + "- **Sandy Brook** [@SandyBrook](https://x.com/SandyBrook) [19 Dec 2025](https://x.com/SandyBrook/status/2) [[X posts]]\n\n"
+        + "  > Most of a good garden comes down to someone who cares."
 
     override func setUp() {
         continueAfterFailure = false
@@ -61,15 +60,15 @@ final class BlockGapTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15), "a tap beside the words brings the keyboard")
         app.typeKey(.rightArrow, modifierFlags: .command)
         app.typeText("\n")
-        XCTAssertTrue(waitForFile { $0.contains("[[X posts]]\n- \n- **Sahil") }, "Return makes the next item: \(file.debugDescription)")
+        XCTAssertTrue(waitForFile { $0.contains("[[X posts]]\n- \n- **Sandy") }, "Return makes the next item: \(file.debugDescription)")
         // Return on the empty item ends the list: an empty line that shows.
         app.typeText("\n")
-        XCTAssertTrue(waitForFile { $0.contains("[[X posts]]\n\n\n- **Sahil") }, "two blank lines: the break and the empty line: \(file.debugDescription)")
+        XCTAssertTrue(waitForFile { $0.contains("[[X posts]]\n\n\n- **Sandy") }, "two blank lines: the break and the empty line: \(file.debugDescription)")
         // The caret leaves (to the title; low taps would hit the keyboard):
         // the empty line stays on the page and in the file.
         tap(380, titleRow)
         p(1)
-        XCTAssertTrue(file.contains("[[X posts]]\n\n\n- **Sahil"), "the empty line is kept: \(file.debugDescription)")
+        XCTAssertTrue(file.contains("[[X posts]]\n\n\n- **Sandy"), "the empty line is kept: \(file.debugDescription)")
         shot("gaps-space-before-card")
     }
 
@@ -121,8 +120,7 @@ final class BlockGapTests: XCTestCase {
         shot("gaps-after-card")
     }
 
-    /// Two saved posts in a row (Mario 2026-12-22: "i post di X uno dopo
-    /// l'altro si toccano"), for the eye: SavedPostTests measures the gap.
+    /// Two saved posts in a row, for the eye: SavedPostTests measures the gap.
     func testTwoPostsInARowStandApart() throws {
         let photo = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("assets/two-posts-photo.png")
         try FileManager.default.createDirectory(at: photo.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -158,9 +156,8 @@ final class BlockGapTests: XCTestCase {
         shot("gaps-two-posts-selected")
     }
 
-    /// A saved post is one closed block (Mario 2026-12-22): a line under it, a
-    /// line between two, Backspace selects it, Edit text changes its words, a
-    /// tap opens it on X.
+    /// A saved post is one closed block: a line under it, a line between two,
+    /// Backspace selects it, Edit text changes its words, a tap opens it on X.
     func testAPostIsAClosedBlock() throws {
         let post = { (name: String, id: Int) in
             "- **\(name)** [@\(name.lowercased())](https://x.com/\(name.lowercased())) [19 Dec 2026](https://x.com/\(name.lowercased())/status/\(id)) [[X posts]]\n\n  > Small tools beat big plans.\n"

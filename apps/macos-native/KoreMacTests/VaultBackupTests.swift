@@ -73,7 +73,7 @@ final class VaultBackupTests: XCTestCase {
           '[{"kind":"tool","call":{"tool":"search","toolCallId":"t","query":"budget"},"result":null,"error":null},{"kind":"text","text":"About 40 euros."}]',
           '[]', 1700000000000);
         """)
-        let archive = scratch.appending(path: "marioverse-2026-12-21.zip")
+        let archive = scratch.appending(path: "homevault-2026-12-21.zip")
         try zip(source, to: archive)
         return archive
     }
@@ -82,10 +82,10 @@ final class VaultBackupTests: XCTestCase {
         let parent = scratch.appending(path: "restore")
         let restored = try VaultBackup.restore(try tauriArchive(), into: parent, sink: sink)
 
-        XCTAssertEqual(restored.root.lastPathComponent, "marioverse")
+        XCTAssertEqual(restored.root.lastPathComponent, "homevault")
         XCTAssertEqual(try String(contentsOf: restored.root.appending(path: "notes/hello.md"), encoding: .utf8), "# Hello\n")
         XCTAssertEqual(try String(contentsOf: restored.root.appending(path: "notes/Perché così.md"), encoding: .utf8), "# Perché\n")
-        XCTAssertEqual(try fm.contentsOfDirectory(atPath: parent.path(percentEncoded: false)), ["marioverse"])
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: parent.path(percentEncoded: false)), ["homevault"])
 
         XCTAssertEqual(restored.conversations.count, 1)
         let chat = try XCTUnwrap(restored.conversations.first)
@@ -109,10 +109,10 @@ final class VaultBackupTests: XCTestCase {
 
     func testARestoreNeverTakesAnExistingFolder() throws {
         let parent = scratch.appending(path: "restore")
-        try fm.createDirectory(at: parent.appending(path: "marioverse"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: parent.appending(path: "homevault"), withIntermediateDirectories: true)
         let restored = try VaultBackup.restore(try tauriArchive(), into: parent, sink: sink)
-        XCTAssertEqual(restored.root.lastPathComponent, "marioverse 2")
-        XCTAssertEqual(try fm.contentsOfDirectory(atPath: parent.appending(path: "marioverse").path(percentEncoded: false)), [])
+        XCTAssertEqual(restored.root.lastPathComponent, "homevault 2")
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: parent.appending(path: "homevault").path(percentEncoded: false)), [])
     }
 
     func testAnArchiveWithALinkRestoresNothing() throws {
@@ -194,7 +194,7 @@ final class VaultBackupTests: XCTestCase {
     }
 
     func testABackupsNameSuggestsTheVaultsName() {
-        XCTAssertEqual(VaultBackup.name(of: URL(fileURLWithPath: "/x/marioverse-2026-12-21.zip")), "marioverse")
+        XCTAssertEqual(VaultBackup.name(of: URL(fileURLWithPath: "/x/homevault-2026-12-21.zip")), "homevault")
         XCTAssertEqual(VaultBackup.name(of: URL(fileURLWithPath: "/x/notes 2024.zip")), "notes 2024")
         XCTAssertEqual(VaultBackup.name(of: URL(fileURLWithPath: "/x/Work backup 2026-12-21.zip")), "Work")
     }

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Media notes for the bench, shaped like Mario's real ones (2026-12-20,
-"lag nella nota Links ... incoming backlinks con immagini"): a day of saved X
+"""Media notes for the bench, shaped like a real vault's: a day of saved X
 posts, each a byline with its avatar and eight to eleven pictures in the
 quote, and an "X posts" note that 150 posts link to. Pictures are one JPEG
 (1200 x 1500, as X serves them) copied under every name, so each is decoded

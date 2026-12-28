@@ -57,7 +57,7 @@ final class EndToEndTests: XCTestCase {
         try write("---\ntags:\n  - company\n  - client\n---\n# Dusk Bot\n\nA typed note.\n\n#voice\n", to: "Notes/Dusk Bot.md")
         try write("# Plain tags\n#recipe #summer\n\nA note with no type.\n", to: "Notes/Plain tags.md")
         try write("---\ntags: [domain/ai, domain/design]\n---\n# Agents map\n\nA note with nested tags.\n", to: "Notes/Agents map.md")
-        try write("# Web/Desktop app references\n\nLinks to look at.\n", to: "Notes/Desktop UI references.md")
+        try write("# Home/Oven baking notes\n\nLinks to look at.\n", to: "Notes/Oven bread notes.md")
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let last = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 300), format: format).pngData { context in
@@ -636,10 +636,10 @@ final class EndToEndTests: XCTestCase {
         launch()
         try write("{}", to: ".obsidian/app.json")
         defer { try? FileManager.default.removeItem(at: vault.appendingPathComponent(".obsidian")) }
-        try open(note: "Desktop UI references")
-        XCTAssertEqual(app.staticTexts["note-inline-title"].firstMatch.label, "Desktop UI references", "the title is the file's name")
+        try open(note: "Oven bread notes")
+        XCTAssertEqual(app.staticTexts["note-inline-title"].firstMatch.label, "Oven bread notes", "the title is the file's name")
         let text = shown(app.textViews)?.value as? String ?? ""
-        XCTAssertTrue(text.contains("Web/Desktop app references"), "its heading stays in the text: \(text)")
+        XCTAssertTrue(text.contains("Home/Oven baking notes"), "its heading stays in the text: \(text)")
         shot("file-name")
     }
 

@@ -1,12 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// The vault window, laid out as Tauri's workspace (workspace-content.tsx):
-/// the sidebar sits on the sunken app ground, the page is a rounded card
-/// beside it, and the tab strip runs above the page on the title bar's 44 pt
-/// line, the traffic lights centred on it. There is no right sidebar (Mario
-/// 2026-12-18, "niente sidebar, solo split"): a page's details live in the
-/// page, its actions in its pane's ••• menu, and anything beside it in a split.
+/// The vault window, laid out as Tauri's workspace (workspace-content.tsx): the
+/// sidebar sits on the sunken app ground, the page is a rounded card beside it,
+/// and the tab strip runs above the page on the title bar's 44 pt line, the
+/// traffic lights centred on it. There is no right sidebar: a page's details
+/// live in the page, its actions in its pane's ••• menu, and anything beside it
+/// in a split.
 struct MainWindow: View {
     @Environment(MacSession.self) private var session
 
@@ -596,10 +596,10 @@ private struct FolderPage: View {
     }
 }
 
-/// A page under a dialog or the Settings card takes no pointer: each kept
-/// page is a hosting view of its own, so the card drawn over the window
-/// never stopped its hovers (rows lit up under the type editor, Mario
-/// 2026-12-20). AppKit pieces inside a page ask `pointerLandsHere`.
+/// A page under a dialog or the Settings card takes no pointer: each kept page
+/// is a hosting view of its own, so the card drawn over the window never
+/// stopped its hovers (rows used to light up under the type editor). AppKit
+/// pieces inside a page ask `pointerLandsHere`.
 private struct PageUnderCover: ViewModifier {
     @Environment(MacSession.self) private var session
 

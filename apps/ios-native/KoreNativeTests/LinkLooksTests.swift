@@ -84,9 +84,9 @@ final class LinkLooksTests: XCTestCase {
     }
 
     /// A pill whose page was never read shows the site's own icon, not a
-    /// letter: x.com's is the X logo (Mario 2026-12-20).
+    /// letter: x.com's is the X logo.
     func testAPillFallsBackToTheSitesOwnIcon() {
-        XCTAssertEqual(LinkLooks.favicon(for: "https://x.com/brian_armstrong"), "https://x.com/favicon.ico")
+        XCTAssertEqual(LinkLooks.favicon(for: "https://x.com/ada_marsh"), "https://x.com/favicon.ico")
     }
 
     /// A moment goes under its video, after the moments saved before it;

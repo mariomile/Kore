@@ -452,8 +452,8 @@ final class SavedPostTests: XCTestCase {
         XCTAssertEqual(narrowed.width, column - BlockSelector.ringGutter - 2 * Tokens.space4, accuracy: 1)
     }
 
-    /// A post kept under a parent bullet (Mario, 2026-12-19) is the same card,
-    /// from that item's words on; what is around it stays a list.
+    /// A post kept under a parent bullet is the same card, from that item's
+    /// words on; what is around it stays a list.
     func testAPostUnderABulletIsACard() throws {
         for indent in ["  ", "    ", "\t"] {
             let card = (byline + "  > Words of the post.\n  >\n  > ![](assets/page.png)").components(separatedBy: "\n").map { $0.isEmpty ? "" : indent + $0 }.joined(separator: "\n")
@@ -470,15 +470,15 @@ final class SavedPostTests: XCTestCase {
         }
     }
 
-    /// The shape Mario's daily note of 2026-12-17 holds, line by line.
-    func testThePostInTheDailyNoteOf17December() throws {
-        let post = "https://x.com/austin_rief/status/2001"
+    /// A post under its parent as the share sheet writes it, blank lines and all.
+    func testAPostWithBlankLinesUnderItsParentIsACard() throws {
+        let post = "https://x.com/ada_marsh/status/2001"
         let h = try editor("""
-        - Should I become a B2B Influencer?
+        - Should I plant the beans today?
 
-          - ![|40](assets/face.png) **Austin Rief \u{2615}\u{FE0F}** [@austin_rief](https://x.com/austin_rief) [17 Dec 2026](\(post)) [[X posts]]\u{20}
+          - ![|40](assets/face.png) **Ada Marsh \u{2615}\u{FE0F}** [@ada_marsh](https://x.com/ada_marsh) [17 Dec 2026](\(post)) [[X posts]]\u{20}
 
-            > Should I become one?
+            > Should I plant them?
             >
             > The second paragraph.
 

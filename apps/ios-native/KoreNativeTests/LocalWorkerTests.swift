@@ -48,16 +48,16 @@ final class LocalWorkerTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("layout-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("Design"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try "# Web/Desktop app references\n\nLinks.\n".write(to: root.appendingPathComponent("Design/Desktop UI references.md"), atomically: true, encoding: .utf8)
+        try "# Home/Oven baking notes\n\nLinks.\n".write(to: root.appendingPathComponent("Design/Oven bread notes.md"), atomically: true, encoding: .utf8)
         let access = CloudAccess(url: url, key: key, deviceId: "test-\(UUID().uuidString.prefix(8))", deviceName: "Native test")
         let vault = Vault(root: root)
-        XCTAssertEqual(vault.listNotes().map(\.title), ["Web/Desktop app references"])
+        XCTAssertEqual(vault.listNotes().map(\.title), ["Home/Oven baking notes"])
 
         let layout = try await CloudClient(access: access).layout()
         guard expected == "title" else { return XCTAssertNil(layout) }
         XCTAssertEqual(try layout?.save(root: root), true)
         XCTAssertEqual(try layout?.save(root: root), false, "the same answer again changes nothing")
         Vault.wrote(CloudLayout.file(root))
-        XCTAssertEqual(vault.listNotes().map(\.title), ["Desktop UI references"])
+        XCTAssertEqual(vault.listNotes().map(\.title), ["Oven bread notes"])
     }
 }

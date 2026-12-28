@@ -230,7 +230,7 @@ final class FakeWorker: @unchecked Sendable {
     }
 }
 
-/// Pairing as Mario does it: the Mac's Add iPhone copies a link, Native takes
+/// Pairing as a person does it: the Mac's Add iPhone copies a link, Native takes
 /// it, joins, pulls its first notes, and on Disconnect leaves Kore Cloud's list.
 @MainActor
 final class PairingFlowTests: XCTestCase {

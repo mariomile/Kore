@@ -95,6 +95,8 @@ final class VaultIndex: @unchecked Sendable {
         var isCatchingUp = false
         /// The file is there and as this version writes it.
         var isOpened = false
+        /// The file every connection above, and the writer, is on.
+        var opened: FileNumber?
         var observer: NSObjectProtocol?
 
         var isCurrent: Bool { pending.isEmpty && !needsListing }
@@ -199,6 +201,7 @@ final class VaultIndex: @unchecked Sendable {
     }
 
     private func catchUp(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) throws {
+        if isReplaced { letGo() }
         // Taken before any file is read: a write from here on is read after.
         let (paths, isListing) = state.withLockUnchecked { state in
             defer { (state.pending, state.needsListing, state.isCatchingUp) = ([], false, true) }
@@ -218,17 +221,39 @@ final class VaultIndex: @unchecked Sendable {
     }
 
     /// Drops the file: the notes hold everything in it. On `queue`.
-    private func startOver() {
+    private func startOver() { letGo { Self.delete(file) } }
+
+    /// Closes the file, for the next question to open or make it. On `queue`.
+    private func letGo(_ then: () -> Void = {}) {
         writer = nil
         // Closed, then deleted, in one hold of the lock: a question asked
         // meanwhile cannot open the old file again.
         state.withLockUnchecked {
-            ($0.reader, $0.searcher, $0.glancer, $0.needsListing, $0.isOpened) = (nil, nil, nil, true, false)
-            Self.delete(file)
+            ($0.reader, $0.searcher, $0.glancer, $0.opened, $0.needsListing, $0.isOpened) = (nil, nil, nil, nil, true, false)
+            then()
         }
     }
 
+    /// The file was deleted, or made again by another copy of the app, while
+    /// this one had it open. What is still open is a file with no name, which
+    /// nobody else writes and the next launch never sees.
+    private var isReplaced: Bool {
+        state.withLockUnchecked { $0.opened.map { $0 != FileNumber(file) } ?? false }
+    }
+
     private struct Unreadable: Error {}
+    private struct Replaced: Error {}
+
+    /// Which file has a name now: one made again under it has another.
+    private struct FileNumber: Equatable {
+        private let disk: UInt64, number: UInt64
+
+        init?(_ url: URL) {
+            var found = stat()
+            guard stat(url.path, &found) == 0 else { return nil }
+            (disk, number) = (UInt64(truncatingIfNeeded: found.st_dev), UInt64(found.st_ino))
+        }
+    }
 
     private struct File: Sendable {
         let path: String
@@ -421,6 +446,12 @@ final class VaultIndex: @unchecked Sendable {
             db = try create()
         }
         writer = db
+        let number = FileNumber(file)
+        state.withLockUnchecked { state in
+            // Opened to show the last list before this file took its place.
+            if state.opened != number { (state.reader, state.searcher, state.glancer) = (nil, nil, nil) }
+            state.opened = number
+        }
         return db
     }
 
@@ -564,12 +595,16 @@ final class VaultIndex: @unchecked Sendable {
         (try? connection(\.glancer).rows(sql, values, read)) ?? []
     }
 
-    /// `ask`, once more on a file made again when the first was damaged.
+    /// `ask`, once more on a file made again when the first was damaged or is
+    /// no longer the one in its place.
     private func repairing<T>(_ ask: () throws -> T) throws -> T {
         do { return try ask() } catch let error as SQLite.Failure where error.isDamage {
             queue.sync { startOver() }
-            return try ask()
+        } catch is Replaced {
+            // Another question may have done it while this one waited.
+            queue.sync { if isReplaced { letGo() } }
         }
+        return try ask()
     }
 
     /// Runs a search on a connection of its own, so `cancelSearch` stops that
@@ -592,8 +627,11 @@ final class VaultIndex: @unchecked Sendable {
     func cancelSearch() { state.withLockUnchecked { $0.searcher }?.interrupt() }
 
     private func connection(_ which: WritableKeyPath<State, SQLite?>) throws -> SQLite {
-        guard FileManager.default.fileExists(atPath: file.path) else { throw Unreadable() }
-        return try state.withLockUnchecked { state in
+        try state.withLockUnchecked { state in
+            let number = FileNumber(file)
+            guard state.opened == nil || state.opened == number else { throw Replaced() }
+            guard number != nil else { throw Unreadable() }
+            state.opened = number
             if let open = state[keyPath: which] { return open }
             let db = try SQLite(file, readOnly: true)
             state[keyPath: which] = db

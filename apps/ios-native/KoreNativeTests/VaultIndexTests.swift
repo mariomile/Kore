@@ -630,6 +630,25 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.backlinks(to: "Hub.md").map(\.note.path), ["a.md"])
     }
 
+    /// Another copy of the app made the file again: both go on with that one.
+    func testAFileMadeAgainByAnotherCopyOfTheAppIsTheOneRead() throws {
+        try put("Hub.md", "# Hub\n")
+        try put("a.md", "About [[Hub]]\n")
+        let file = root.appendingPathComponent(".index-test.sqlite")
+        func linking(_ index: VaultIndex) -> [String] {
+            index.rows("SELECT source_path FROM backlinks WHERE target_path = 'Hub.md' ORDER BY source_path", [], { $0.text(0) })
+        }
+        let ours = VaultIndex(root: root, file: file)
+        XCTAssertEqual(linking(ours), ["a.md"])
+        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + suffix) }
+        let theirs = VaultIndex(root: root, file: file)
+        XCTAssertEqual(linking(theirs), ["a.md"])
+        try put("b.md", "[[Hub]] too\n")
+        ours.wrote(["b.md"])
+        XCTAssertEqual(linking(ours), ["a.md", "b.md"])
+        XCTAssertEqual(linking(theirs), ["a.md", "b.md"])
+    }
+
     /// An index that cannot be made says so: "no tasks" would drop every reminder.
     func testAnIndexThatFailsIsNotAnEmptyVault() throws {
         try put("a.md", "- [ ] Call Ada\n")

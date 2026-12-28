@@ -85,6 +85,25 @@ import XCTest
         }
     }
 
+    /// Sent off and called back before its first frame, on a busy Mac or by
+    /// two quick keys, the bar landed on the line it was called back from.
+    func testTheBarComesBackBeforeItsFirstFrame() async throws {
+        let view = try await editor("Tide^"), bar = MacSmoothCaret()
+        view.addSubview(bar)
+        let here = NSRect(x: 40, y: 180, width: 2, height: 20), there = here.offsetBy(dx: 0, dy: -72)
+        bar.move(to: here)
+        try await LiveWindow.live(0.2)
+        bar.move(to: there)
+        bar.move(to: here)
+        try await LiveWindow.live(0.4)
+        XCTAssertEqual(bar.frame, here, "called back while it glides")
+        bar.move(to: there)
+        bar.hide()
+        bar.move(to: here)
+        try await LiveWindow.live(0.4)
+        XCTAssertEqual(bar.frame, here, "hidden while it glides")
+    }
+
     /// On an item or a quote with no words yet, where the first letter goes.
     func testTheFirstLetterStandsWhereTheCaretWas() async throws {
         for marked in ["Tide\n\n- ^\n\nEnd", "Tide\n\n- ^", "Tide\n\n- [ ] ^", "- a\n  - ^\n- b", "Tide\n\n1. ^", "Tide\n\n> ^"] {

@@ -135,10 +135,17 @@ import XCTest
         }
     }
 
+    /// The layers under `layer` with an animation that never ends, by name.
     private func endless(in layer: CALayer?) -> [String] {
         guard let layer else { return [] }
-        let own = (layer.animationKeys() ?? []).filter { (layer.animation(forKey: $0)?.repeatCount ?? 0) > 1000 }
-        return own.map { "\(type(of: layer.delegate ?? layer)) \($0)" } + (layer.sublayers ?? []).flatMap { endless(in: $0) }
+        var found: [String] = []
+        for key in layer.animationKeys() ?? [] {
+            guard let animation = layer.animation(forKey: key), animation.repeatCount > 1000 else { continue }
+            let owner: Any = layer.delegate.map { $0 as Any } ?? layer
+            found.append("\(type(of: owner)) \(key)")
+        }
+        for sublayer in layer.sublayers ?? [] { found += endless(in: sublayer) }
+        return found
     }
 
     /// On an item or a quote with no words yet, where the first letter goes.

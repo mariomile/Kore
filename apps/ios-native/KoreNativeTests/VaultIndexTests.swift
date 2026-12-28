@@ -615,6 +615,21 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(titles(index), 50)
     }
 
+    /// The index can be deleted while the app is open: by a cleaner, by hand,
+    /// or by another copy of the app. The notes are all still there.
+    func testAFileDeletedWhileTheAppIsOpenIsBuiltAgain() throws {
+        try put("Hub.md", "# Hub\n")
+        try put("a.md", "About [[Hub]]\n")
+        _ = vault.listNotes()
+        XCTAssertEqual(vault.linkSources(of: "Hub.md"), ["a.md"])
+        for suffix in ["", "-wal", "-shm"] {
+            try? FileManager.default.removeItem(atPath: VaultIndex.companion("sqlite", for: root).path + suffix)
+        }
+        XCTAssertEqual(vault.linkSources(of: "Hub.md"), ["a.md"])
+        XCTAssertEqual(vault.surroundings(of: "Hub.md")?.notes.keys.sorted(), ["a.md"])
+        XCTAssertEqual(vault.backlinks(to: "Hub.md").map(\.note.path), ["a.md"])
+    }
+
     /// An index that cannot be made says so: "no tasks" would drop every reminder.
     func testAnIndexThatFailsIsNotAnEmptyVault() throws {
         try put("a.md", "- [ ] Call Ada\n")

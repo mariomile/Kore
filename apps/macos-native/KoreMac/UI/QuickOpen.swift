@@ -394,7 +394,7 @@ struct QuickOpen: View {
 /// One palette command (Tauri lib/commands/app-commands.ts): a title, its
 /// search words, an icon, and what it does.
 enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
-    case today, allNotes, tasks, chat, graph, canvases, memory, bases, insights, activity, browser, trash
+    case today, allNotes, tasks, chat, graph, canvases, memory, livePages, bases, insights, activity, browser, trash
     case settings, syncSettings, aiSettings, connectAgents, connectedApps, appearance, writingSettings, vaultSettings, about
     case newNote, newCanvas, newType, randomNote, newTab, closeTab, back, forward, nextDay, previousDay
     case toggleSidebar, versionHistory, focusMode, whatsNew, shortcuts
@@ -431,6 +431,7 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .graph: .graph
         case .canvases: .canvases
         case .memory: .memory
+        case .livePages: .livePages
         case .bases: .base("", nil)
         case .insights: .insights
         case .activity: .activity
@@ -477,6 +478,7 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .graph: "Graph"
         case .chat: "Chat"
         case .canvases: "Canvases"
+        case .livePages: "Live pages"
         case .bases: "Bases"
         case .memory: "Memory"
         case .insights: "Insights"
@@ -608,6 +610,7 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .graph: ["map", "links", "network", "connections", "visual"]
         case .chat: ["ask", "ai", "assistant"]
         case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
+        case .livePages: ["web", "html", "dashboard", "artifacts"]
         case .bases: ["base", "obsidian", "views", "dashboard", "database", "table", "kanban"]
         case .memory: ["agents", "sessions", "episodes", "remember", "loops", "decisions", "cyber-brain"]
         case .insights: ["stats", "heatmap", "most linked", "dashboard", "usage"]

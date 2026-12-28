@@ -282,11 +282,7 @@ struct NoteRowButton<Content: View>: View {
             if !isDay { Button { moving = note } label: { MenuLabel("Move to…", icon: "FolderMove") } }
             Button { NoteShare.copyLink(note) } label: { MenuLabel("Copy link", icon: "Link") }
             SendCopyLink(note: note, vault: store.vault)
-            if !isDay {
-                Section {
-                    Button(role: .destructive) { trashing = .note(note, in: store) } label: { MenuLabel("Move to Trash", icon: "Trash", destructive: true) }
-                }
-            }
+            if !isDay { TrashMenuButton { trashing = .note(note, in: store) } }
         } preview: {
             // The preview is hosted outside this view's environment: without
             // passing the store in, a long press crashed the app.

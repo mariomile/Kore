@@ -315,6 +315,7 @@ struct SettingsSheet: View {
             // open page rebuild in place, so the page stays open); the pages under
             // it follow when it closes.
             .preferredColorScheme(signal.scheme)
+            .showsNotices()
             .environment(\.closeSettings, { dismiss() })
             .onAppear { if let start, path.isEmpty { path = [start] } }
             .onDisappear { signal.commit() }

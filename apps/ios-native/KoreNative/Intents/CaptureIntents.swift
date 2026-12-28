@@ -80,13 +80,32 @@ final class IntentInbox {
     /// A task Tasks opens: one just captured with text, in its edit sheet,
     /// focused (Tauri's capture drawer), or one that waits for an ok.
     var editTask: TaskItem?
-    /// A short notice at the bottom of the screen (a link that can't open yet).
-    var notice: String?
+    /// A short notice at the bottom of the screen: a link that can't open yet,
+    /// a file moved from a screen that is gone.
+    private(set) var notice: AppNotice?
+
+    @discardableResult
+    func tell(_ text: String, icon: String = "Info", undo: (() -> Void)? = nil) -> AppNotice.ID {
+        let line = AppNotice(text: text, icon: icon, undo: undo)
+        notice = line
+        return line.id
+    }
+
+    /// Takes the notice down, unless another came since.
+    func forget(_ id: AppNotice.ID) { if notice?.id == id { notice = nil } }
     /// Where a `[[Note#Heading]]` or `[[Note#^block]]` link lands: the
     /// note's editor scrolls there once it has laid the note out.
     var anchor: NoteAnchor?
     /// What an agent asked to show (`open_note`): the editor of that note lights it once.
     var show: AgentShowRequest?
+}
+
+/// A line over whatever screen is up, with Undo for what can be taken back.
+struct AppNotice: Identifiable {
+    let id = UUID()
+    let text: String
+    let icon: String
+    let undo: (() -> Void)?
 }
 
 /// Where a note opened from somewhere else lands.

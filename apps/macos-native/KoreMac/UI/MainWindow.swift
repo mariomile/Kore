@@ -44,7 +44,7 @@ private struct Columns: View {
                                 .padding(.bottom, MacTokens.space5)
                                 .id(bar.id)
                                 .transition(MacTokens.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
-                        } else if let notice = session.notice {
+                        } else if let notice = session.notice, !session.showsSettings {
                             NoticePill(notice: notice)
                                 .padding(.bottom, MacTokens.space5)
                                 .id(notice.id)
@@ -610,6 +610,7 @@ struct PageView: View {
         case .tag(let tag): NotesPage(scope: .tag(tag))
         case .canvases: CanvasesPage()
         case .canvas(let path): CanvasPage(path: path).id(path)
+        case .livePages: LivePagesPage()
         case .memory: MemoryPage()
         case .insights: InsightsPage()
         case .activity: ActivityPage()

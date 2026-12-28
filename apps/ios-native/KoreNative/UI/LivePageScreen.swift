@@ -9,7 +9,7 @@ struct LivePageScreen: View {
     @Environment(\.dismiss) private var dismiss
     /// The file as it was last read; nil until then.
     @State private var file: LivePageDocument?
-    @State private var confirmDelete = false
+    @State private var change: FileChange?
     /// The person lets it change notes.
     @State private var acts = false
     /// The page while it is open, and the line over it.
@@ -39,16 +39,7 @@ struct LivePageScreen: View {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
                 ToolbarItem(placement: .topBarTrailing) { menu }
             }
-            .confirmationDialog("Delete \(name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    do {
-                        try store.trashLivePage(path)
-                        dismiss()
-                    } catch { Operations.shared.fail("Trashing page", error.localizedDescription) }
-                }
-            } message: {
-                Text("It moves to the vault's trash, where you can still find it.")
-            }
+            .changesFiles($change) { dismiss() }
             .task { await read() }
             .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { note in
                 if (note.object as? [String])?.contains(path) == true { Task { await read() } }
@@ -75,7 +66,7 @@ struct LivePageScreen: View {
     private var menu: some View {
         Menu {
             if case .live(let manifest)? = file?.kind {
-                Section(manifest.about(acts: acts).joined(separator: "\n")) { ask; pin; share }
+                Section(manifest.about(acts: acts).joined(separator: "\n")) { rename; ask; pin; share }
             } else {
                 ask
                 pin
@@ -88,12 +79,15 @@ struct LivePageScreen: View {
                     Label(acts ? "Keep it read-only" : "Let it change notes", image: acts ? "Lock" : "CheckCircle")
                 }
             }
-            Divider()
-            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
+            TrashMenuButton { change = .trash(path) }
         } label: {
             KoreIcon(name: "MoreHorizontal").foregroundStyle(Color(token: Tokens.text))
         }
         .accessibilityLabel("Page actions")
+    }
+
+    private var rename: some View {
+        Button { change = .rename(path) } label: { Label("Rename…", image: "Pencil") }
     }
 
     private var ask: some View {

@@ -3,43 +3,47 @@ import AppKit
 /// Move to Trash, from every menu that has it: the note leaves its pages and
 /// tabs as it leaves the vault, and a notice says so, with Undo.
 extension FileActions {
-    /// Something moved to the trash: where it was, and where it is now.
-    private typealias Trashed = (path: String, trashed: String)
+    /// Something moved to the trash: where it was, and what puts it back.
+    typealias Trashed<Item> = (path: String, item: Item)
 
     /// Notes, from a page's menu, a list's row or a selection.
     static func trash(_ notes: [NoteSummary], store: VaultStore, session: MacSession) {
         Task {
-            var gone: [Trashed] = [], failure: Error?
+            var gone: [Trashed<String>] = [], failure: Error?
             for note in notes {
                 do { gone.append((note.path, try await store.trash(note))) } catch { failure = error }
             }
             if !gone.isEmpty {
-                tell(gone, as: notes.count == 1 ? "“\(notes[0].displayTitle)”" : "\(gone.count) \(gone.count == 1 ? "note" : "notes")", in: session) { item in
-                    await store.restore(item.trashed, to: item.path)
+                tell(gone, as: notes.count == 1 ? "“\(notes[0].displayTitle)”" : "\(gone.count) \(gone.count == 1 ? "note" : "notes")", in: session) { gone in
+                    await store.restore(gone.item, to: gone.path)
                 }
             }
             if let failure { fail(failure, doing: notes.count == 1 ? "move the note to Trash" : "move \(notes.count - gone.count) of \(notes.count) notes to Trash") }
         }
     }
 
-    /// A file that is no note: a PDF, a picture, a board.
-    static func trashFile(_ path: String, store: VaultStore, session: MacSession) {
-        let vault = store.vault
+    /// A file that is no note: a PDF, a picture, a board, a live page.
+    static func trashFile(_ path: String, named name: String? = nil, store: VaultStore, session: MacSession) {
         Task {
             do {
-                let trashed = try await Task.detached(priority: .userInitiated) { try vault.trash(path) }.value
-                Vault.filesChanged([path])
-                tell([(path, trashed)], as: "“\((path as NSString).lastPathComponent)”", in: session) { item in
-                    guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(item.trashed, to: item.path) }.value) != nil else { return false }
-                    Vault.filesChanged([item.path])
-                    return true
-                }
+                let gone = try await store.trashFile(path)
+                tell([(path, gone)], as: "“\(name ?? CanvasDocument.displayName(path))”", in: session) { await store.restoreFile($0.item) }
             } catch { fail(error, doing: "move the file to Trash") }
         }
     }
 
+    /// A personality with its whole folder: its soul, its memory and what it kept.
+    static func trashPersonality(_ profile: AgentProfile, store: VaultStore, session: MacSession) {
+        Task {
+            do {
+                let gone = try await store.trashPersonality(profile)
+                tell([(gone.folder, gone)], as: "“\(profile.name)”", in: session) { await store.restorePersonality($0.item) }
+            } catch { fail(error, doing: "move “\(profile.name)” to Trash") }
+        }
+    }
+
     /// Leaves the pages of what went, says so, and offers it back.
-    private static func tell(_ gone: [Trashed], as name: String, in session: MacSession, putBack: @escaping @MainActor (Trashed) async -> Bool) {
+    static func tell<Item>(_ gone: [Trashed<Item>], as name: String, in session: MacSession, putBack: @escaping @MainActor (Trashed<Item>) async -> Bool) {
         let before = session.openTabs
         session.leave(gone.map(\.path))
         let after = session.openTabs

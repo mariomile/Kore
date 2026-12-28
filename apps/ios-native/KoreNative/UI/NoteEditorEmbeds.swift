@@ -346,13 +346,13 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     /// outside it takes none, and says why.
     func takesFiles() -> Bool {
         guard outside != nil else { return true }
-        IntentInbox.shared.notice = "Add this file to the vault to keep pictures in it"
+        IntentInbox.shared.tell("Add this file to the vault to keep pictures in it")
         return false
     }
 
     /// Saved, then said: a file over Tauri's limit gets the same warning, never a wall.
     func warnIfLarge(_ name: String, bytes: Int) {
-        if let warning = AttachmentSize.warning(name: name, bytes: bytes) { IntentInbox.shared.notice = warning }
+        if let warning = AttachmentSize.warning(name: name, bytes: bytes) { IntentInbox.shared.tell(warning) }
     }
 
     /// A dropped or pasted picture goes to the attachment folder; any other

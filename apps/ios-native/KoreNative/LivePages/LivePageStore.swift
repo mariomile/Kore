@@ -29,7 +29,7 @@ extension VaultStore {
     func bringBackLivePage(_ document: LivePageDocument) throws {
         try vault.bringBack(document)
         // Nothing else tells the open page: a watcher skips what Kore writes itself.
-        Vault.filesChanged([document.path])
+        filesChangedHere([document.path])
     }
 }
 

@@ -6,8 +6,12 @@ struct NameAsk: Identifiable {
     let title: String
     /// The name it has now; empty for something new.
     var name = ""
+    /// The most letters it takes.
+    var limit = Int.max
     /// One line under the field, on what else the name changes.
     var hint: String?
+    /// Why a name can't be taken, in the hint's place; nil when it can.
+    var problem: (String) -> String? = { _ in nil }
     let save: (String) -> Void
 }
 
@@ -20,6 +24,9 @@ struct TrashAsk: Identifiable {
     var isFolder = false
     /// Kore Cloud never had it, so only the vault’s trash folder keeps it.
     var onlyHere = false
+    var title = "Move to Trash?"
+    /// What to say in place of where it goes and how it comes back.
+    var words: String?
     let confirm: () -> Void
 
     @MainActor static func onlyHere(_ path: String, in store: VaultStore) -> Bool {
@@ -85,15 +92,17 @@ private struct NameSheet: View {
     private var isNew: Bool { !typed.isEmpty && typed != ask.name }
 
     var body: some View {
-        KoreSheet(title: ask.title, leading: ("Cancel", { dismiss() }), done: save, doneDisabled: !isNew) {
+        let problem = isNew ? ask.problem(typed) : nil
+        KoreSheet(title: ask.title, leading: ("Cancel", { dismiss() }), done: save, doneDisabled: !isNew || problem != nil) {
             VStack(alignment: .leading, spacing: Tokens.space2) {
                 TextField("Name", text: $name)
                     .font(.kore(.row))
                     .foregroundStyle(Color(token: Tokens.text))
                     .focused($focused)
                     .submitLabel(.done)
+                    .onChange(of: name) { if name.count > ask.limit { name = String(name.prefix(ask.limit)) } }
                     .onSubmit {
-                        guard isNew else { return }
+                        guard isNew, problem == nil else { return }
                         save()
                         dismiss()
                     }
@@ -103,10 +112,11 @@ private struct NameSheet: View {
                     .background(Capsule().fill(Color(token: Tokens.surface)))
                     .contentShape(Capsule())
                     .onTapGesture { focused = true }
-                if let hint = ask.hint {
-                    Text(hint)
+                if let line = problem ?? ask.hint {
+                    Text(line)
                         .font(.kore(.secondary))
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .foregroundStyle(Color(token: problem == nil ? Tokens.textSecondary : Tokens.destructive))
+                        .accessibilityIdentifier("ask-hint")
                         .padding(.horizontal, Tokens.space5)
                 }
             }
@@ -128,7 +138,7 @@ private struct TrashSheet: View {
     var body: some View {
         PageScroll {
             VStack(spacing: Tokens.space3) {
-                Text("Move to Trash?")
+                Text(ask.title)
                     .font(.kore(.headline))
                     .foregroundStyle(Color(token: Tokens.text))
                     .accessibilityAddTraits(.isHeader)
@@ -156,6 +166,7 @@ private struct TrashSheet: View {
 
     /// Recently deleted is Kore Cloud's page: without it, the files wait in the vault.
     private var words: String {
+        if let words = ask.words { return words }
         let synced = cloud?.connected == true || VersionsDemo.on
         let folder = "the vault’s trash folder"
         guard ask.isFolder else {

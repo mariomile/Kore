@@ -75,7 +75,7 @@ extension InkUndo {
     /// Says what the Undo did, and what it left alone.
     @MainActor func announce() {
         Haptics.notify(left.isEmpty ? .success : .warning)
-        IntentInbox.shared.notice = words
+        IntentInbox.shared.tell(words)
     }
 }
 

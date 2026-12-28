@@ -79,6 +79,8 @@ struct NoteListScreen: View {
     @State private var linkedBy: NoteSummary?
     @State private var linkedFrom: Set<String>?
     @State private var files: [VaultFile] = []
+    /// What was asked of one of them, from its menu.
+    @State private var fileChange: FileChange?
     @State private var preview: URL?
     @State private var picking: Picking?
     /// The View sheet: list or cards, the sort, the filters.
@@ -294,6 +296,7 @@ struct NoteListScreen: View {
         .navigationTitle(pageTitle)
         .modifier(NotesDestinations(active: isRoot, path: $path, zoom: zoom))
         .quickLookPreview($preview)
+        .changesFiles($fileChange)
         // A new keystroke stops the query in flight inside SQLite, so queries
         // never queue up. Asked again once the first read ends: until then it
         // finds what is read so far.
@@ -505,7 +508,7 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space1)
         .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, memory: { go(FileRoute.memory) }, activity: { go(FileRoute.activity) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
+        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, livePages: { go(FileRoute.livePages) }, memory: { go(FileRoute.memory) }, activity: { go(FileRoute.activity) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
             .equatable()
     }
 
@@ -950,7 +953,7 @@ struct NoteListScreen: View {
                     case .note(let note):
                         NoteRowButton(note: note, zoom: zoomID, open: openRow) { NoteCard(note: note, type: store.types(of: note.path).first) }
                     case .file(let file):
-                        FileCard(file: file) { open(file) }
+                        FileCard(file: file, open: { open(file) }, ask: { fileChange = $0 })
                     }
                 }
                 .edgeFade()
@@ -1019,6 +1022,7 @@ struct NoteListScreen: View {
         case .file(let file):
             Button { open(file) } label: { FileRow(file: file, group: group) }
                 .buttonStyle(KorePressStyle())
+                .contextMenu { FileMenu(file: file, open: { open(file) }, ask: { fileChange = $0 }) }
                 .edgeFade()
         }
     }

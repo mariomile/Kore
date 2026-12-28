@@ -1,7 +1,24 @@
 import Foundation
 
+/// A file in the trash, with all it takes to have it back as it was.
+struct TrashedFile: Sendable {
+    let path: String
+    let trashed: String
+    fileprivate let ties: FileTies
+}
+
+/// What Kore keeps of a file by its path, outside it: its pin, and what this
+/// device remembers of a live page (versions, permissions, picture).
+private struct FileTies: Sendable {
+    let memory: URL?
+    let isPinned: Bool
+    /// It was above the pin of this name.
+    let before: String?
+}
+
 /// Moving, renaming and trashing a file that is no note (a photo, a PDF, a
-/// canvas), from either app: the links to it follow, and what shows it hears.
+/// canvas, a live page), from either app: the links to it follow, and what
+/// shows it hears.
 extension VaultStore {
     /// Moves the file into `folder` ("" is the vault's root). Returns where it is now.
     func moveFile(_ path: String, toFolder folder: String) async throws -> String {
@@ -14,28 +31,66 @@ extension VaultStore {
         return try await relocating(path) { (next, try $0.relocate(path, to: next, taken: CanvasDocument.displayName(next))) }
     }
 
+    /// Gives the page at `path` another name: the one in its mark. The file
+    /// stays where it is, so its pin and permissions do too, and the title
+    /// drawn inside the page is the page's own.
+    func renameLivePage(_ path: String, to name: String) throws {
+        try vault.edit(path) { html in
+            guard let next = LivePageFile.renamed(html, to: String(name.prefix(LivePageManifest.nameLimit))) else { throw CocoaError(.fileReadCorruptFile) }
+            return next
+        }
+        filesChangedHere([path])
+    }
+
     private func relocating(_ path: String, _ change: @escaping @Sendable (Vault) throws -> (path: String, relinked: [String])) async throws -> String {
         let vault = vault
         let moved = try await Task.detached(priority: .userInitiated) { try change(vault) }.value
-        if moved.path != path { Vault.filesChanged([path, moved.path]) }
+        guard moved.path != path else { return path }
+        tie(untie(path), to: moved.path)
+        fileMoved(from: path, to: moved.path)
+        filesChangedHere([path, moved.path])
         await relinked(moved.relinked)
         return moved.path
     }
 
-    /// Moves the file to the vault's `.trash/`. Returns where it went, for Undo.
-    func trashFile(_ path: String) async throws -> String {
+    /// Moves the file to the vault's `.trash/`. Returns what `restoreFile` takes, for Undo.
+    func trashFile(_ path: String) async throws -> TrashedFile {
         let vault = vault
         let trashed = try await Task.detached(priority: .userInitiated) { try vault.trash(path) }.value
-        Vault.filesChanged([path])
-        return trashed
+        fileMoved(from: path, to: trashed)
+        let gone = TrashedFile(path: path, trashed: trashed, ties: untie(path))
+        filesChangedHere([path])
+        return gone
     }
 
-    /// Puts a trashed file back. False when it can't go there: another has its place now.
-    func restoreFile(_ trashed: String, to path: String) async -> Bool {
+    /// Puts a trashed file back whole. False when it can't go there: another has its place now.
+    func restoreFile(_ gone: TrashedFile) async -> Bool {
         let vault = vault
-        guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(trashed, to: path) }.value) != nil else { return false }
-        Vault.filesChanged([path])
+        guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(gone.trashed, to: gone.path) }.value) != nil else { return false }
+        fileMoved(from: gone.trashed, to: gone.path)
+        tie(gone.ties, to: gone.path)
+        filesChangedHere([gone.path])
         return true
+    }
+
+    private func untie(_ path: String) -> FileTies {
+        let id = VaultPin(kind: .page, target: path).id, place = pins.firstIndex { $0.id == id }
+        let ties = FileTies(memory: LivePageMemory(page: path, vault: vaultID).setAside(), isPinned: place != nil,
+                            before: place.flatMap { pins.indices.contains($0 + 1) ? pins[$0 + 1].id : nil })
+        if ties.isPinned { unpin(id) }
+        return ties
+    }
+
+    private func tie(_ ties: FileTies, to path: String) {
+        if let memory = ties.memory { LivePageMemory(page: path, vault: vaultID).bringBack(memory) }
+        if ties.isPinned { pin(VaultPin(kind: .page, target: path), before: ties.before) }
+    }
+
+    /// Files a person changed on this device: what shows them reads them
+    /// again, and sync sends them.
+    func filesChangedHere(_ paths: [String]) {
+        Vault.filesChanged(paths)
+        onLocalChange?(paths)
     }
 
     /// How many notes show the file, as a picture, a cover or a card.
@@ -50,12 +105,5 @@ extension Vault {
     func notesShowing(file path: String) -> [String] {
         let name = isFoundByName(path) ? (path as NSString).lastPathComponent : path
         return index?.rows("SELECT DISTINCT note_path FROM attachments WHERE path = ?1 OR lower(path) = lower(?2)", [.path(path), .path(name)]) { $0.text(0) } ?? []
-    }
-
-    /// Whether `![[name.png]]` with no folder finds this file, not another of
-    /// that name. While the names are still being read, it is taken to.
-    func isFoundByName(_ path: String) -> Bool {
-        guard let found = attachmentURL((path as NSString).lastPathComponent) else { return true }
-        return found.standardizedFileURL.path == url(for: path).standardizedFileURL.path
     }
 }

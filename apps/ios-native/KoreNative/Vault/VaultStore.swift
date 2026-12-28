@@ -64,6 +64,8 @@ final class VaultStore {
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
+    /// Their writes to that file, one after the other.
+    @ObservationIgnored var pinWrites: (turn: Int, last: Task<Void, Never>?) = (0, nil)
     /// The vault's live pages, by the name each gives itself.
     @ObservationIgnored let pages: LivePageShelf
     /// The fields the person hid from the notes' properties.
@@ -581,6 +583,8 @@ final class VaultStore {
     @ObservationIgnored private(set) var fileMoves: [(from: String, to: String)] = [] {
         didSet { if let move = fileMoves.last { onFileMove?(move.from, move.to) } }
     }
+    /// A file that is no note went from one path to another.
+    func fileMoved(from old: String, to new: String) { fileMoves.append((old, new)) }
     /// Hears each of them, for what the app keeps by path outside the vault.
     @ObservationIgnored var onFileMove: ((_ from: String, _ to: String) -> Void)?
     /// The notes and folders being moved right now.
@@ -781,8 +785,9 @@ final class VaultStore {
             || daily.folder == destination || destination.hasPrefix(daily.folder + "/") { await load() }
     }
 
-    /// Moves a folder and the notes in it to the vault's trash.
-    func trashFolder(_ folder: String) async throws {
+    /// Moves a folder and all that is in it to the vault's trash. Returns where it went.
+    @discardableResult
+    func trashFolder(_ folder: String) async throws -> String {
         moving.append(folder)
         defer { moved(folder) }
         let vault = self.vault
@@ -798,6 +803,21 @@ final class VaultStore {
         onLocalChange?(nil)
         Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
         TodayWidgetSync.refresh(vault)
+        return trashed
+    }
+
+    /// Puts a trashed folder back whole. False when it can't go there: another has its name now.
+    func restoreFolder(_ trashed: String, to folder: String) async -> Bool {
+        let vault = self.vault
+        guard let back = try? await Task.detached(priority: .userInitiated, operation: {
+            try vault.restore(trashed, to: folder)
+            return vault.notePaths(in: folder)
+        }).value else { return false }
+        fileMoves.append((trashed, folder))
+        revive(folder)
+        await notesChangedOnDisk(back, removed: [])
+        onLocalChange?(nil)
+        return true
     }
 
     /// A file moved: the old row goes, the new one comes in at the top.

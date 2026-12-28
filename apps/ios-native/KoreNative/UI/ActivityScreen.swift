@@ -257,14 +257,14 @@ struct ActivitySessionScreen: View {
             say(try await model.undo(session))
         } catch {
             Haptics.notify(.error)
-            IntentInbox.shared.notice = "The session can’t be undone now: \(error.localizedDescription)"
+            IntentInbox.shared.tell("The session can’t be undone now: \(error.localizedDescription)")
         }
     }
 
     /// `words` are about notes that were left as they are.
     private func say(_ words: String?) {
         Haptics.notify(words == nil ? .success : .warning)
-        if let words { IntentInbox.shared.notice = words }
+        if let words { IntentInbox.shared.tell(words) }
     }
 }
 

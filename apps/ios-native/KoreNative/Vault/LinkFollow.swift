@@ -314,3 +314,12 @@ struct LinkFollow {
         .text((try? JSONEncoder().encode(Array(list))).map { String(decoding: $0, as: UTF8.self) } ?? "[]")
     }
 }
+
+extension Vault {
+    /// Whether `![[name.png]]` with no folder finds this file, not another of
+    /// that name. While the names are still being read, it is taken to.
+    func isFoundByName(_ path: String) -> Bool {
+        guard let found = attachmentURL((path as NSString).lastPathComponent) else { return true }
+        return found.standardizedFileURL.path == url(for: path).standardizedFileURL.path
+    }
+}

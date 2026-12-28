@@ -74,7 +74,7 @@ final class FileMovesTests: XCTestCase {
         XCTAssertEqual(LivePageFile(html: before), LivePageFile(html: renamed), "and it goes by its name of now")
     }
 
-    func testUndoBringsBackAPageWithItsPinPermissionsAndVersions() throws {
+    func testUndoBringsBackAPageWithItsPinPermissionsAndVersions() async throws {
         try write(["Quiet.html": Self.page, "Other.html": Self.page])
         let memory = LivePageMemory(page: "Quiet.html", vault: store.vaultID), reads = LivePageManifest.Scope(types: ["project"])
         defer { memory.forget() }
@@ -82,15 +82,43 @@ final class FileMovesTests: XCTestCase {
         memory.opened("one")
         store.pin(VaultPin(kind: .page, target: "Quiet.html"))
         store.pin(VaultPin(kind: .page, target: "Other.html"))
-        let gone = try store.trashLivePage("Quiet.html")
+        let gone = try await store.trashFile("Quiet.html")
         XCTAssertEqual(text("Quiet.html"), "<gone>")
         XCTAssertFalse(memory.allows(reads), "a new page in its place has to ask")
         XCTAssertEqual(store.pins.map(\.target), ["Other.html"])
-        try store.restoreLivePage(gone)
+        let isBack = await store.restoreFile(gone)
+        XCTAssertTrue(isBack)
         XCTAssertEqual(text("Quiet.html"), Self.page)
         XCTAssertTrue(memory.allows(reads))
         XCTAssertEqual(memory.version(before: "two"), "one")
         XCTAssertEqual(store.pins.map(\.target), ["Quiet.html", "Other.html"], "pinned where it was")
+    }
+
+    func testAMovedPageKeepsItsPinAndPermissions() async throws {
+        try write(["Quiet.html": Self.page, "Other.html": Self.page])
+        let reads = LivePageManifest.Scope(types: ["project"]), moved = LivePageMemory(page: "Pages/Quiet.html", vault: store.vaultID)
+        defer { moved.forget() }
+        LivePageMemory(page: "Quiet.html", vault: store.vaultID).allow(reads)
+        store.pin(VaultPin(kind: .page, target: "Quiet.html"))
+        store.pin(VaultPin(kind: .page, target: "Other.html"))
+        _ = try await store.moveFile("Quiet.html", toFolder: "Pages")
+        XCTAssertTrue(moved.allows(reads))
+        await store.pinWrites.last?.value
+        XCTAssertEqual(store.pins.map(\.target), ["Pages/Quiet.html", "Other.html"])
+        XCTAssertEqual(VaultPin.load(root: root).map(\.target), ["Pages/Quiet.html", "Other.html"], "in the vault’s file too")
+    }
+
+    func testSyncHearsOfAFileMovedTrashedAndPutBack() async throws {
+        try write(["photo.png": "one"])
+        var told: [String] = []
+        store.onLocalChange = { told += $0 ?? [] }
+        _ = try await store.moveFile("photo.png", toFolder: "Trips")
+        XCTAssertEqual(told, ["photo.png", "Trips/photo.png"])
+        let since = store.fileMoves.count
+        let gone = try await store.trashFile("Trips/photo.png")
+        XCTAssertTrue(store.place(of: "Trips/photo.png", since: since).hasPrefix(".trash/"), "a page open on it leaves")
+        _ = await store.restoreFile(gone)
+        XCTAssertEqual(told.suffix(2), ["Trips/photo.png", "Trips/photo.png"])
     }
 
     func testTheShelfListsEveryPageByNameAndRefusesASecondOfOne() async throws {
@@ -143,12 +171,12 @@ final class FileMovesTests: XCTestCase {
         try write(["photo.png": "one"])
         var trashed = try await store.trashFile("photo.png")
         XCTAssertEqual(text("photo.png"), "<gone>")
-        var isBack = await store.restoreFile(trashed, to: "photo.png")
+        var isBack = await store.restoreFile(trashed)
         XCTAssertTrue(isBack)
         XCTAssertEqual(text("photo.png"), "one")
         trashed = try await store.trashFile("photo.png")
         try write(["photo.png": "two"])
-        isBack = await store.restoreFile(trashed, to: "photo.png")
+        isBack = await store.restoreFile(trashed)
         XCTAssertFalse(isBack)
         XCTAssertEqual(text("photo.png"), "two")
     }

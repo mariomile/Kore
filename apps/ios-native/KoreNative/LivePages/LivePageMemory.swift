@@ -66,7 +66,13 @@ struct LivePageMemory: Sendable {
     func bringBack(_ aside: URL) {
         forget()
         try? FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? FileManager.default.moveItem(at: aside, to: folder)
+        do {
+            try FileManager.default.moveItem(at: aside, to: folder)
+        } catch {
+            // The page itself is back: it asks for its permissions again, and
+            // its older versions are gone.
+            print("[kore-native] live page: not brought back: \(error.localizedDescription)")
+        }
     }
 
     /// Forgets the pages that are not in `pages` any more: one deleted or

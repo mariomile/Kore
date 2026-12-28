@@ -18,7 +18,7 @@ struct ShowInNotePage: View {
 
     var body: some View {
         let today = store.vault.todayPath()
-        ScrollView {
+        PageScroll {
             VStack(spacing: Tokens.space4) {
                 SearchPill(placeholder: "Search notes", text: $query)
                     .accessibilityIdentifier("show-search")

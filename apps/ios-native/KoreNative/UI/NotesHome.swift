@@ -169,6 +169,7 @@ struct NotesHomeList: View, Equatable {
     let allNotes: () -> Void
     let canvases: () -> Void
     let memory: () -> Void
+    let activity: () -> Void
     let recentlyDeleted: () -> Void
     let openNote: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
@@ -189,6 +190,7 @@ struct NotesHomeList: View, Equatable {
                 PlaceRow(icon: "Notes", title: "All notes", count: store.notes.count, action: allNotes)
                 PlaceRow(icon: "BoardView", title: "Canvases", count: boards, counted: { "\($0) \($0 == 1 ? "canvas" : "canvases")" }, action: canvases)
                 if hasMemory { PlaceRow(icon: "Notebook", title: "Memory", action: memory) }
+                PlaceRow(icon: "History", title: "Activity", action: activity)
                 if cloud.connected || VersionsDemo.on {
                     PlaceRow(icon: "Trash", title: "Recently deleted", action: recentlyDeleted)
                 }

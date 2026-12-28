@@ -4,6 +4,10 @@ Add event | context-sidebar/add-meeting-dialog.tsx = the meeting's own name titl
 Blank board | canvas/canvas-index.tsx = the caption of Tauri's New canvas card; the Mac makes one from the page's + button, whose dialog says New canvas
 Filter by author | activity/activity-screen.tsx
 Loading activity | activity/activity-screen.tsx
+No changes yet | activity/activity-screen.tsx = "Nothing here yet", the same words for an agent, for all of them and for you
+The next edit you or an agent makes shows up here. | activity/activity-screen.tsx = named by the filter: "The next note you change" or "an agent changes"
+Turn on backup to see activity | activity/activity-screen.tsx = only your own sessions need it: agents show without a backup too
+What you and your agents changed in this vault, newest first. | activity/activity-screen.tsx = the page opens on the sessions, under Agents and You
 These changes are already undone. | activity/undo-sitting-dialog.tsx
 Waiting for you | activity/waiting-proposals.tsx
 Automation could not run | agent-routines-runner.tsx

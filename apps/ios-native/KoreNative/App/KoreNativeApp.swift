@@ -504,6 +504,7 @@ struct KoreNativeApp: App {
         case .tasks: tabs.open(.tasks)
         case .canvases: tabs.open(.all, NavigationPath([FileRoute.canvases]))
         case .memory: tabs.open(.all, NavigationPath([FileRoute.memory]))
+        case .activity: tabs.open(.all, NavigationPath([FileRoute.activity]))
         case .recentlyDeleted: tabs.open(.all, NavigationPath([FileRoute.recentlyDeleted]))
         case .settings: tabs.open(.daily, NavigationPath([SettingsRoute()]))
         case .settingsPage(let page): settingsPage = page

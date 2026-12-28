@@ -404,6 +404,13 @@ for agent, why, name, text in [
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# An agent's lines with the owner's under them, which its undo leaves.
+guests = "# Guests flow\n\n- Ada\n"
+for text, trailers in ((guests, []), (guests + "- Grace\n- Alan\n", ["-m", "Kore-Agent: Guests agent\nKore-Why: Added who said yes"])):
+    (root / "Guests flow.md").write_text(text)
+    git("add", "Guests flow.md")
+    git("commit", "-q", f"--date={int(time.time()) - 3600} +0000", "-m", "Update Guests flow", *trailers)
+(root / "Guests flow.md").write_text(guests + "- Grace\n- Alan\n- Mum, from me\n")
 # Live pages (LivePageFlowUITests): someone met every week until three months
 # ago, the page that shows it, and one whose script fails.
 for back in range(4):

@@ -2,10 +2,10 @@ import SwiftUI
 
 /// A page that global search opens by name: Kore's own, or one of Settings.
 enum SearchPage: Hashable, NamedPage {
-    case daily, allNotes, tasks, chat, canvases, memory, recentlyDeleted, settings
+    case daily, allNotes, tasks, chat, canvases, memory, activity, recentlyDeleted, settings
     case settingsPage(SettingsPage)
 
-    static let all: [SearchPage] = [.daily, .allNotes, .tasks, .chat, .canvases, .memory, .recentlyDeleted, .settings]
+    static let all: [SearchPage] = [.daily, .allNotes, .tasks, .chat, .canvases, .memory, .activity, .recentlyDeleted, .settings]
         + SettingsPage.allCases.map(SearchPage.settingsPage)
 
     var title: String {
@@ -16,6 +16,7 @@ enum SearchPage: Hashable, NamedPage {
         case .chat: "Chat"
         case .canvases: "Canvases"
         case .memory: "Memory"
+        case .activity: "Activity"
         case .recentlyDeleted: "Recently deleted"
         case .settings: "Settings"
         case .settingsPage(let page): page.title
@@ -31,6 +32,7 @@ enum SearchPage: Hashable, NamedPage {
         case .chat: "Chat"
         case .canvases: "BoardView"
         case .memory: "Notebook"
+        case .activity: "History"
         case .recentlyDeleted: "Trash"
         case .settings: "Settings"
         case .settingsPage(let page): page.icon
@@ -48,6 +50,7 @@ enum SearchPage: Hashable, NamedPage {
         case .chat: ["ask", "ai"]
         case .canvases: ["board"]
         case .memory: ["agents", "sessions", "decisions"]
+        case .activity: ["changes", "history", "agents", "undo", "log"]
         case .recentlyDeleted: ["trash", "bin", "restore"]
         case .settings: ["preferences", "options"]
         case .settingsPage(.sync): ["kore cloud", "github", "backup", "devices"]

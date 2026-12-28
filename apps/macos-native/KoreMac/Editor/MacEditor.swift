@@ -778,12 +778,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let line = text.lineRange(for: NSRange(location: caret, length: 0))
         guard let row = BlockOps.moveRow(at: line, up: up, in: text) else { return nil }
         guard editStaysInZoom(row.range) else { return false }
-        view.undoManager?.beginUndoGrouping()
-        defer { view.undoManager?.endUndoGrouping() }
-        guard replace(row.range, with: row.replacement) else { return false }
-        let moved = (view.string as NSString).lineRange(for: NSRange(location: row.caret, length: 0))
-        view.setSelectedRange(NSRange(location: row.caret + min(caret - line.location, max(0, moved.length - 1)), length: 0))
-        return true
+        return moving(row.range, to: row.replacement) {
+            let moved = (view.string as NSString).lineRange(for: NSRange(location: row.caret, length: 0))
+            view.setSelectedRange(NSRange(location: row.caret + min(caret - line.location, max(0, moved.length - 1)), length: 0))
+        }
     }
 
     /// Swaps the caret's block with its sibling (BlockOps), one undo
@@ -795,23 +793,18 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // In a table's body row the row moves inside its table; the grip moves the table.
         if let moved = moveTableRow(at: caret, up: up) { return moved }
         guard let move = BlockOps.move(at: caret, up: up, in: storage.string as NSString, fences: styler.fences), editStaysInZoom(move.range) else { return false }
-        view.undoManager?.beginUndoGrouping()
-        defer { view.undoManager?.endUndoGrouping() }
-        guard view.shouldChangeText(in: move.range, replacementString: move.replacement) else { return false }
-        storage.replaceCharacters(in: move.range, with: move.replacement)
-        view.didChangeText()
-        var at = move.caret
-        if move.firstNumber != nil {
-            for edit in BlockOps.renumbered(around: move.range.location, in: storage.string as NSString, start: move.firstNumber).reversed()
-            where view.shouldChangeText(in: edit.range, replacementString: edit.number) {
-                storage.replaceCharacters(in: edit.range, with: edit.number)
-                view.didChangeText()
-                if at > edit.range.location { at += (edit.number as NSString).length - edit.range.length }
+        let isMoved = moving(move.range, to: move.replacement) {
+            var at = move.caret
+            if move.firstNumber != nil {
+                for edit in BlockOps.renumbered(around: move.range.location, in: storage.string as NSString, start: move.firstNumber).reversed()
+                where replace(edit.range, with: edit.number) {
+                    if at > edit.range.location { at += (edit.number as NSString).length - edit.range.length }
+                }
             }
+            rest(at: at)
         }
-        rest(at: min(at, storage.length))
-        view.scrollRangeToVisible(view.selectedRange())
-        return true
+        if isMoved { view.scrollRangeToVisible(view.selectedRange()) }
+        return isMoved
     }
 
     /// A click on a task's box: an open task (to do, in progress, deferred)

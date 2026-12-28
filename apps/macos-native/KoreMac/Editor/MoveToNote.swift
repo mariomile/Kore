@@ -91,7 +91,7 @@ extension EditorSession {
         if !copying {
             let place = takeOut(block)
             retargetOwnLinks(links)
-            view.setSelectedRange(NSRange(location: min(place, storage.length), length: 0))
+            placeCaret(place)
         }
         registerMoveUndo(landing, in: target)
         view.undoManager?.endUndoGrouping()

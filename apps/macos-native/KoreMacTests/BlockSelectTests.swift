@@ -154,6 +154,53 @@ final class BlockSelectTests: XCTestCase {
         XCTAssertEqual(view.string, note)
     }
 
+    /// An item let go in another place of its list, or moved with ⌥⇧↑: the next
+    /// letter goes in its words, never before its marker, and Undo leaves the
+    /// caret in the item it put back, with nothing selected.
+    func testAMovedItemTakesTheNextLetterInItsWords() throws {
+        let levels = "- Tide\n\t1. Oil\n\t2. Rope\n\t3. Dry\n\nEnd\n", moved = "- Tide\n\t1. Dry\n\t2. Oil\n\t3. Rope\n\nEnd\n"
+        let release = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+        let ways: [(String, (EditorSession, MacNoteTextView) -> Void)] = [
+            ("dragged", { session, view in
+                let text = view.string as NSString
+                session.dropTarget = text.lineRange(for: text.range(of: "Oil")).location
+                session.dragBlock(from: text.lineRange(for: text.range(of: "Dry")), to: nil, event: release)
+            }),
+            ("moved with the keys", { session, view in
+                view.setSelectedRange(NSRange(location: (view.string as NSString).range(of: "Dry").location, length: 0))
+                XCTAssertTrue(session.moveBlock(up: true))
+                XCTAssertTrue(session.moveBlock(up: true))
+            }),
+        ]
+        for (name, move) in ways {
+            let (session, view) = try editor(levels, selecting: "\t3. Dry\n")
+            session.blockMode = false
+            view.setSelectedRange(NSRange(location: 2, length: 0))
+            let manager = try XCTUnwrap(view.undoManager), word = { (view.string as NSString).range(of: "Dry").location }
+            move(session, view)
+            assertText(of: view, moved, name)
+            XCTAssertEqual(view.selectedRange(), NSRange(location: word(), length: 0), name)
+            while manager.canUndo { manager.undo() }
+            assertText(of: view, levels, "\(name), undone")
+            XCTAssertEqual(view.selectedRange(), NSRange(location: word(), length: 0), "\(name), undone")
+            while manager.canRedo { manager.redo() }
+            assertText(of: view, moved, "\(name), redone")
+            XCTAssertEqual(view.selectedRange(), NSRange(location: word(), length: 0), "\(name), redone")
+            view.insertText("z", replacementRange: NSRange(location: NSNotFound, length: 0))
+            assertText(of: view, moved.replacingOccurrences(of: "Dry", with: "zDry"), "\(name), then a letter")
+            editors?.close()
+        }
+    }
+
+    /// The item under a deleted one takes the next letter in its words too.
+    func testTheItemUnderADeletedOneTakesTheNextLetterInItsWords() throws {
+        let (_, view) = try editor(items, selecting: "- two\n")
+        view.deleteBackward(nil)
+        view.insertText("z", replacementRange: NSRange(location: NSNotFound, length: 0))
+        assertText(of: view, "# Title\n\n- one\n- zthree\n", "after Backspace")
+    }
+
     private let items = "# Title\n\n- one\n- two\n- three\n"
 
     /// Letters, and a word composed first, go in the selected block's place:

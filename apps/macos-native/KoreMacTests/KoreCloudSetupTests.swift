@@ -115,6 +115,32 @@ final class KoreCloudSetupTests: XCTestCase {
         XCTAssertEqual(whole, Data("half".utf8))
     }
 
+    /// Kore left open while a Worker comes out: the next time the app comes
+    /// forward it fetches it, and going back and forth asks once. The download
+    /// is broken here, so nothing is uploaded or kept.
+    @MainActor func testComingForwardBringsUpAnOlderWorker() async throws {
+        let raw = "GET /mariomile/Kore/kore-cloud-worker/"
+        FakeHosts.answers = [raw + "version": Data("0.9999.0\n".utf8), raw + "worker.js": Data("half".utf8),
+                             raw + "worker.js.sha256": Data("00  worker.js\n".utf8), "GET /info": Data(#"{"version":"0.1.0"}"#.utf8)]
+        var kept = owner
+        kept.token = "t"
+        let owner = kept
+        let vault = Vault(root: URL(fileURLWithPath: owner.vaultRoot, isDirectory: true))
+        let watcher = KoreCloudSetup.refreshOnActivation(vault: { vault }, owner: { owner })
+        defer { NotificationCenter.default.removeObserver(watcher) }
+        let asked = { (line: String) in FakeHosts.calls.filter { $0.line == line }.count }
+
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        for _ in 0..<100 where asked(raw + "worker.js.sha256") == 0 { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(asked(raw + "worker.js.sha256"), 1)
+        XCTAssertTrue(FakeHosts.calls.allSatisfy { $0.line.hasPrefix("GET") })
+
+        let before = asked(raw + "version")
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(asked(raw + "version"), before)
+    }
+
     /// WORKER_SCHEDULES in provision.ts: without it X, Readwise and Granola never run.
     func testAnUpdateSetsTheConnectorsCronAfterTheUpload() async throws {
         let account = "/client/v4/accounts/a1", script = account + "/workers/scripts/kore-cloud"

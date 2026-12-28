@@ -9,6 +9,26 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.61 (2026-12-28)
+
+> Tasks you share with your agents, and headings that indent under a bullet
+
+### New
+- Tasks you share with your agents: every row says who has it, and a filter shows yours or an agent's. Open one to read what was said, then approve it, send it back or hand it over.
+- Tasks lists what has a person, a date or a priority, and what you write in a day. Old checkboxes stay in their notes, one filter away.
+- Headings, words, quotes, tables and pictures indent under a bullet, a number or a task, and come out again. A bullet with a heading opens and closes with all it holds.
+- A page opens where it is, in its note. Pick several blocks and Page puts them all into one.
+- Headings have an arrow that opens and closes them.
+
+### Fixed
+- Drag the handle of one of several selected blocks, and they all come along, in the note, into another one or onto a day.
+- Items moved together stay the only ones selected when their numbers change.
+- After you move an item of a list, the next letter goes in its words, and Undo puts the caret back where it was.
+- Type a number or a task's box in a bullet, then Undo: no typed letter stays behind.
+- The bar for selected words stands right under them, and is never cut at the window's edge.
+- The window is named after the note in front.
+- The ChatGPT chat answers also when all your attachments are in private notes.
+
 ## 0.2.60 (2026-12-27)
 
 > Pages made of your notes, a Graph you can walk, and collections to use again

@@ -44,13 +44,9 @@ final class RemoveTypeFlowUITests: KoreFlowTestCase {
 
             pick(app, "Remove type…", from: named(app, "More"))
             answer(app, "Remove type")
-            wait("the definition leaves tags/") { onDisk("tags/lantern.md") == nil }
+            // Undo first: its notice stays eight seconds, less than a slow Mac takes to look around.
             let undo = app.buttons["Undo"].firstMatch
             XCTAssertTrue(undo.waitForExistence(timeout: 5), "with a way back")
-            XCTAssertTrue(row.waitForNonExistence(timeout: 10), "the sidebar lets it go")
-            XCTAssertTrue(named(app, "Lanternflow red").exists, "the tag's page has the same notes")
-            shot(app, "remove-type-done-\(theme)")
-            XCTAssertEqual(onDisk("Lanternflow red.md"), note, "a note is not touched")
             undo.click()
             wait("Undo puts the definition back as it was") { onDisk("tags/lantern.md") == definition }
             XCTAssertTrue(table.waitForExistence(timeout: 10), "the page is the type's again")
@@ -65,7 +61,10 @@ final class RemoveTypeFlowUITests: KoreFlowTestCase {
             remove.click()
             answer(app, "Remove type")
             wait("the definition leaves tags/ again") { onDisk("tags/lantern.md") == nil }
-            sleep(2)
+            XCTAssertTrue(row.waitForNonExistence(timeout: 10), "the sidebar lets it go")
+            shot(app, "remove-type-done-\(theme)")
+            XCTAssertTrue(named(app, "Lanternflow red").exists, "the tag's page has the same notes")
+            XCTAssertEqual(onDisk("Lanternflow red.md"), note, "a note is not touched")
             app.typeKey("z", modifierFlags: .command)
             wait("⌘Z puts it back") { onDisk("tags/lantern.md") == definition }
             app.terminate()

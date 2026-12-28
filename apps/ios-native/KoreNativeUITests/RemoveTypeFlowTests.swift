@@ -41,22 +41,25 @@ final class RemoveTypeFlowTests: KoreFlowTestCase {
         answer("Cancel")
         XCTAssertNotNil(read("tags/ferry.md"), "Cancel touches nothing")
 
-        settings.tap()
-        app.buttons["Remove type…"].firstMatch.tap()
-        answer("Remove type")
+        func remove() {
+            settings.tap()
+            app.buttons["Remove type…"].firstMatch.tap()
+            answer("Remove type")
+        }
+        // Undo first: its notice stays five seconds, less than a slow Mac takes to look around.
+        remove()
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(settings.waitForExistence(timeout: 12), "the page is the type's again")
+        wait("Undo puts the definition back as it was") { read("tags/ferry.md") == ferry }
+        shot("remove-type-undone")
+
+        remove()
         wait("the definition leaves tags/") { read("tags/ferry.md") == nil }
-        let undo = app.buttons["Undo"].firstMatch
-        XCTAssertTrue(undo.waitForExistence(timeout: 5), "with a way back")
         XCTAssertTrue(settings.waitForNonExistence(timeout: 5), "the page is the tag's now")
+        shot("remove-type-done")
         XCTAssertTrue(labelled("Morning ferry").waitForExistence(timeout: 5), "with the same notes")
         XCTAssertFalse(labelled("Groceries").exists, "and no others")
-        shot("remove-type-done")
         XCTAssertEqual(read("Ferries/Morning ferry.md"), morning, "a note is not touched")
-
-        undo.tap()
-        wait("Undo puts the definition back as it was") { read("tags/ferry.md") == ferry }
-        XCTAssertTrue(settings.waitForExistence(timeout: 8), "the page is the type's again")
-        shot("remove-type-undone")
     }
 
     func testAHoldOnTheHomeRemovesATypeToo() throws {

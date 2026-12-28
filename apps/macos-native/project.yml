@@ -263,7 +263,7 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.mac
+        PRODUCT_BUNDLE_IDENTIFIER: app.kore.trial.fullscreen
         # The file on disk stays "Kore Native.app": installed copies, their
         # updates, the agents' configs and Chrome all name that path, and the
         # older app may own Kore.app beside it. What people read is Kore, from
@@ -302,45 +302,6 @@ targets:
           - UTTypeIdentifier: app.kore.native.note
             UTTypeDescription: Kore note
             UTTypeConformsTo: [public.data]
-        # Open With > Kore in Finder (App/OutsideFiles.swift). Alternate: Kore
-        # is offered for these files and never made their app by itself.
-        CFBundleDocumentTypes:
-          - CFBundleTypeName: Markdown
-            CFBundleTypeRole: Editor
-            LSHandlerRank: Alternate
-            LSItemContentTypes: [net.daringfireball.markdown]
-          - CFBundleTypeName: Plain text
-            CFBundleTypeRole: Editor
-            LSHandlerRank: Alternate
-            # By extension: every source file is plain text too.
-            CFBundleTypeExtensions: [txt]
-          - CFBundleTypeName: Canvas
-            CFBundleTypeRole: Editor
-            LSHandlerRank: Alternate
-            LSItemContentTypes: [app.kore.jsoncanvas]
-          - CFBundleTypeName: PDF
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Alternate
-            LSItemContentTypes: [com.adobe.pdf]
-          - CFBundleTypeName: Web page
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Alternate
-            LSItemContentTypes: [public.html]
-          - CFBundleTypeName: Picture
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Alternate
-            LSItemContentTypes:
-              [
-                public.png,
-                public.jpeg,
-                public.heic,
-                com.compuserve.gif,
-                org.webmproject.webp,
-                public.svg-image,
-                public.tiff,
-                com.microsoft.bmp,
-                public.avif,
-              ]
         # Types other apps own: imported, so a Mac without them knows the files too.
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: net.daringfireball.markdown
@@ -363,25 +324,10 @@ targets:
         SUEnableAutomaticChecks: true
         SUAutomaticallyUpdate: true
         SUScheduledCheckInterval: 3600
-        # Services > "Add to Kore Today" on text selected in any app (App/SystemServices.swift).
-        NSServices:
-          - NSMenuItem:
-              default: Add to Kore Today
-            NSMessage: addToToday
-            NSPortName: Kore Native
-            NSSendTypes: [NSStringPboardType, public.utf8-plain-text]
-            NSRequiredContext: {}
         # Handoff with the iPhone app (App/SystemServices.swift, Handoff).
         NSUserActivityTypes: [app.kore.note]
         NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
         NSContactsUsageDescription: Kore suggests people from your Contacts when you link a note, and starts their note with their email and phone.
-        CFBundleURLTypes:
-          - CFBundleURLName: app.kore.native.mac
-            # kore:// is Kore's own link grammar (agents, MCP, the CLI):
-            # Native answers it as the iPhone app does (App/KoreLinks.swift).
-            # korenative://approve is Kore Cloud's sign-in page asking to let
-            # an AI app in (Sync/AgentApproval.swift), one link on every device.
-            CFBundleURLSchemes: [korenativemac, korenative, kore]
   # End-to-end flows on the real app (no Native release without them).
   KoreMacUITests:
     type: bundle.ui-testing

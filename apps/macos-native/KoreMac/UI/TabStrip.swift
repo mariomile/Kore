@@ -178,7 +178,7 @@ private struct TabPill: View {
         .frame(width: tab.isPinned ? 32 : tab.isSplit ? 200 : 128, height: Self.height)
         .help(tab.isPinned ? title : "")
         .background {
-            if look.isGlass {
+            if look.showsGlass {
                 Color.clear
             } else if active {
                 shape.fill(MacTokens.surface)
@@ -300,7 +300,7 @@ private struct TabGlass: ViewModifier {
     @AppStorage(MacLook.key) private var look = MacLook.standard
 
     func body(content: Content) -> some View {
-        if look.isGlass && active {
+        if look.showsGlass && active {
             content.koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous), tint: MacTokens.surface.opacity(0.6))
                 .glassEffectID("front", in: front)
         } else {

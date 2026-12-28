@@ -287,7 +287,6 @@ final class MacSession {
     init() {
         // Claude Code joins the models before the chat reads its saved choice.
         HostEngines.all = [ClaudeCodeEngine.host, CodexEngine.host, CursorEngine.host]
-        Task { await AIStore.shared.findHosts() }
         // Deletions go to Kore Cloud as Tauri sends them: only a mass deletion
         // (100 notes, or 20 that are a quarter of the vault) waits for a yes
         // (Mario 2026-12-15, "allineala a Tauri").
@@ -297,11 +296,8 @@ final class MacSession {
         // A new version's first launch shows its card at the sidebar's foot
         // (UpdateCard) until What's new is opened on it.
         if let update = WhatsNew.announce() { UnreadUpdate.shared.mark(since: update.since) }
-        switch LastVault(arguments: ProcessInfo.processInfo.arguments, remembered: UserDefaults.standard.string(forKey: Self.vaultKey)) {
-        case .open(let root): open(root, remember: false)
-        case .lost(let name): lostVault = name
-        case .none: break
-        }
+        open(FullScreenTrial.vault(), remember: false)
+        go(.note(FullScreenTrial.note))
     }
 
     /// The app's one session, for the system's ways in (Spotlight, Services,
@@ -445,13 +441,12 @@ final class MacSession {
     // MARK: Kore Cloud
 
     /// Synthetic runs must not connect the test vault to personal accounts.
-    static let isPreviewRun = ProcessInfo.processInfo.arguments.contains {
-        $0 == "-KoreSnapshot" || $0 == "-KoreBench"
-    }
+    /// TRIAL ONLY: always.
+    static let isPreviewRun = true
 
     /// A run a test or a script started on a vault of its own: it leaves what
     /// this Mac's agents use as it is.
-    static let isHarnessRun = ProcessInfo.processInfo.arguments.contains("-KoreVaultPath")
+    static let isHarnessRun = true
 
     static let koreAppID = "app.kore.desktop"
 

@@ -113,6 +113,7 @@ final class MacSmoothCaret: NSView {
     private func stayLit() {
         blinking?.cancel()
         blinking = nil
+        layer?.removeAnimation(forKey: "blink")
         alphaValue = 1
     }
 
@@ -122,6 +123,16 @@ final class MacSmoothCaret: NSView {
     private func blink() {
         guard !isHidden else { return }
         stayLit()
+        guard FullScreenTrial.shared.has(.caret) else {
+            let blink = CAKeyframeAnimation(keyPath: "opacity")
+            blink.values = [1, 1, 0, 0]
+            blink.keyTimes = [0, 0.5, 0.5, 1]
+            blink.duration = 1.06
+            blink.beginTime = CACurrentMediaTime() + 0.5
+            blink.repeatCount = .infinity
+            layer?.add(blink, forKey: "blink")
+            return
+        }
         blinking = Task { [weak self] in
             try? await Task.sleep(for: Self.beat * 2)
             while !Task.isCancelled {
@@ -161,7 +172,7 @@ extension MacNoteTextView {
         guard let system = systemCaret() else { return }
         system.color = ink
         // Clear alone, it would go on blinking under the bar.
-        let mode: NSTextInsertionIndicator.DisplayMode = shows ? .automatic : .hidden
+        let mode: NSTextInsertionIndicator.DisplayMode = shows || !FullScreenTrial.shared.has(.caret) ? .automatic : .hidden
         if system.displayMode != mode { system.displayMode = mode }
     }
 

@@ -569,11 +569,39 @@ final class MacNoteTextView: NSTextView {
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         guard let window else { return super.accessibilityHitTest(point) }
         let local = convert(window.convertPoint(fromScreen: point), from: nil)
+        HitProbe.log("asked \(point) local \(local) arrow \(String(describing: foldArrow(at: local))) over \(overlays.filter { !$0.isHidden && $0.frame.contains(local) }.map { "\(type(of: $0)) \($0.frame) \(String(describing: $0.hitTest(local).map { type(of: $0) }))" })")
         guard foldArrow(at: local) != nil, !overlays.contains(where: { !$0.isHidden && $0.frame.contains(local) && $0.hitTest(local) != nil }) else {
             return super.accessibilityHitTest(point)
         }
         arrowElements.startOver()
         return drawnFoldArrows().first { $0.accessibilityFrame().insetBy(dx: -MacTokens.space1, dy: -MacTokens.space1).contains(point) } ?? super.accessibilityHitTest(point)
+    }
+
+    /// DIAGNOSTIC, not to ship: what is at the first arrow, from the window down.
+    func probeArrow(_ when: String) {
+        arrowElements.startOver()
+        guard let window, let arrow = drawnFoldArrows().first else { return HitProbe.log("\(when): no arrow") }
+        let frame = arrow.accessibilityFrame(), point = NSPoint(x: frame.midX, y: frame.midY)
+        HitProbe.log("\(when): \(arrow.accessibilityLabel() ?? "") \(ObjectIdentifier(arrow)) \(frame) window \(window.frame) text \(self.frame) hidden \(isHiddenOrHasHiddenAncestor)")
+        func name(_ hit: Any?) -> String {
+            guard let hit else { return "nothing" }
+            let named = hit as? NSAccessibilityProtocol
+            return "\(type(of: hit)) '\(named?.accessibilityLabel() ?? "")' \(named?.accessibilityFrame() ?? .zero) \(ObjectIdentifier(hit as AnyObject))"
+        }
+        HitProbe.log("\(when): app AX \(name(NSApp.accessibilityHitTest(point)))")
+        HitProbe.log("\(when): window AX \(name(window.accessibilityHitTest(point)))")
+        var above: NSView? = self
+        while let view = above {
+            HitProbe.log("\(when): AX of \(type(of: view)): \(name(view.accessibilityHitTest(point)))")
+            above = view.superview
+        }
+        let inWindow = window.convertPoint(fromScreen: point)
+        var clicked = window.contentView?.superview?.hitTest(inWindow)
+        while let view = clicked {
+            HitProbe.log("\(when): click \(type(of: view)) \(view.convert(view.bounds, to: nil))")
+            clicked = view.superview
+        }
+        HitProbe.log("\(when): windows \(NSApp.windows.filter { $0.isVisible && $0.frame.contains(point) }.map { "\(type(of: $0)) level \($0.level.rawValue) \($0.frame)" })")
     }
 
     let bylineElements = DrawnElements(), pictureElements = DrawnElements(), boxElements = DrawnElements(), pageElements = DrawnElements(), arrowElements = DrawnElements()
@@ -2322,5 +2350,19 @@ final class MacPostBylineElement: NSAccessibilityElement {
             if let session = MacSession.current { session.openWeb(post) } else { NSWorkspace.shared.open(post) }
         }
         return true
+    }
+}
+
+/// DIAGNOSTIC, not to ship: read by PageFlowUITests.
+@MainActor enum HitProbe {
+    static func log(_ line: String) {
+        let url = URL(fileURLWithPath: "/tmp/kore-hits.log"), data = Data((line + "\n").utf8)
+        guard let file = try? FileHandle(forWritingTo: url) else {
+            try? data.write(to: url)
+            return
+        }
+        file.seekToEndOfFile()
+        file.write(data)
+        try? file.close()
     }
 }

@@ -169,6 +169,7 @@ extension EditorSession {
     /// bullet with lines under it on its line, else the callout it is in,
     /// else the closer of the heading over it and the page it is in.
     func fold(at location: Int, open: Bool?) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak view = textView] in view?.probeArrow("fold") }
         guard let view = textView else { return }
         let text = view.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(location, text.length), length: 0))

@@ -81,6 +81,8 @@ extension EditorSession {
             view.enclosingScrollView?.reflectScrolledClipView(clip)
         }
         if focus { view.window?.makeFirstResponder(view) }
+        let when = range == nil ? "out" : "in"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak view] in view?.probeArrow(when) }
     }
 
     private func breadcrumb(above range: NSRange, in text: NSString) -> NSView {

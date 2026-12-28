@@ -12,8 +12,8 @@ struct VersionList: View {
     let pick: (HistoryItem.ID) -> Void
     let retry: () -> Void
 
-    fileprivate var kept: HistoryFilter { HistoryFilter(rawValue: filter) ?? .all }
-    fileprivate var days: [(label: String, items: [HistoryItem])] { history?.days(kept) ?? [] }
+    fileprivate var shown: HistoryFilter { HistoryFilter(rawValue: filter) ?? .all }
+    fileprivate var days: [(label: String, items: [HistoryItem])] { history?.days(shown) ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -77,7 +77,7 @@ struct VersionList: View {
 }
 
 /// The list opened from the date of a narrow page: ↑ and ↓ show each version
-/// on the page behind it, Esc closes it.
+/// on the page behind it, Return and Esc close it.
 struct VersionListPopover: View {
     let list: VersionList
     /// Picks a version and leaves the list open.
@@ -98,54 +98,25 @@ struct VersionListPopover: View {
                     reader.scrollTo(id)
                 }
         }
-        .background(VersionKeys(step: step, close: close))
+        .cardKeys(press: press, close: close)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("versions.popover")
     }
 
+    /// ↑ and ↓ walk the versions; Return stays on the one shown.
+    private func press(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return false }
+        switch event.specialKey {
+        case .upArrow: step(-1)
+        case .downArrow: step(1)
+        case .carriageReturn, .enter: close()
+        default: return false
+        }
+        return true
+    }
+
     private func step(_ by: Int) {
-        if let next = list.history?.next(to: list.picked, by: by, in: list.kept) { show(next) }
-    }
-}
-
-/// Has the keyboard while the list is open: a popover gives it to nobody
-/// when it holds no field.
-private struct VersionKeys: NSViewRepresentable {
-    let step: (Int) -> Void
-    let close: () -> Void
-
-    func makeNSView(context: Context) -> Keys { Keys() }
-
-    func updateNSView(_ view: Keys, context: Context) {
-        view.step = step
-        view.close = close
-    }
-
-    final class Keys: NSView {
-        var step: (Int) -> Void = { _ in }
-        var close: () -> Void = {}
-
-        override var acceptsFirstResponder: Bool { true }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let window else { return }
-            // Once the popover is up: before, its window can't be the key one.
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.window === window else { return }
-                window.makeKey()
-                window.makeFirstResponder(self)
-            }
-        }
-
-        override func keyDown(with event: NSEvent) {
-            switch event.specialKey {
-            case .upArrow: step(-1)
-            case .downArrow: step(1)
-            default: event.keyCode == 53 ? close() : super.keyDown(with: event)
-            }
-        }
+        if let next = list.history?.next(to: list.picked, by: by, in: list.shown) { show(next) }
     }
 }
 

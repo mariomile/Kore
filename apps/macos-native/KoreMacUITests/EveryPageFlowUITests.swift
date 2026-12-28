@@ -61,10 +61,18 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
             month.click()
             look(app, "Month, \(name)")
             app.typeKey(.escape, modifierFlags: [])
-            quickOpen(app, "Page key flow")
+            quickOpen(app, name == "small" ? "Audit post" : "Page key flow")
             menu(app, "Version History")
             if name == "small" {
                 walkTheVersions(app, "Versions, small")
+                // Two panes in the smallest window are as narrow as one gets.
+                menu(app, "Split Right")
+                sleep(1)
+                quickOpen(app, "Marks flow")
+                menu(app, "Version History")
+                XCTAssertTrue(element(app, "versions.pill").waitForExistence(timeout: 15), "the narrowest pane has its versions")
+                look(app, "Versions, narrowest")
+                shot(app, "Versionsnarrowest")
             } else {
                 XCTAssertTrue(named(app, "Versions").waitForExistence(timeout: 15), "the versions are beside the note")
                 look(app, "Versions, \(name)")
@@ -86,7 +94,6 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         let pill = element(app, "versions.pill"), list = element(app, "versions.popover")
         guard pill.waitForExistence(timeout: 15) else { return XCTFail("\(page): the date opens the versions") }
         look(app, page)
-        let newest = pill.label
         pill.click()
         guard list.waitForExistence(timeout: 10) else { return XCTFail("\(page): the list opens") }
         sleep(1)
@@ -97,15 +104,23 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(list.waitForNonExistence(timeout: 5), "\(page): Esc closes the list")
         XCTAssertTrue(pill.exists, "\(page): and leaves the version on the page")
-        XCTAssertNotEqual(pill.label, newest, "\(page): the arrows went to the oldest")
+        let oldest = pill.label
+        XCTAssertNotNil(oldest.range(of: #", \d{4}, \d"#, options: .regularExpression), "\(page): the arrows went to the oldest, with its year: \(oldest)")
         look(app, "\(page), oldest")
         shot(app, page.filter(\.isLetter) + "-oldest")
         pill.click()
-        let now = list.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Now, '")).firstMatch
-        if !now.waitForExistence(timeout: 5) || !now.isHittable { for _ in 0..<8 { app.typeKey(.upArrow, modifierFlags: []) } }
-        now.click()
+        let row = list.buttons.matching(NSPredicate(format: "label ENDSWITH 'Created'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10) && row.isHittable, "\(page): the list opens on the version shown")
+        list.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: 600)
+        list.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Now, '")).firstMatch.click()
         XCTAssertTrue(list.waitForNonExistence(timeout: 5), "\(page): a click picks a version and closes the list")
+        XCTAssertTrue(pill.label.hasSuffix("The note as it is now"), "\(page): it is the one picked: \(pill.label)")
+        XCTAssertFalse(named(app, "Restore").exists, "\(page): nothing to restore on Now")
         look(app, "\(page), now")
+        pill.click()
+        XCTAssertTrue(list.waitForExistence(timeout: 10), "\(page): the date opens the list again")
+        pill.click()
+        XCTAssertTrue(list.waitForNonExistence(timeout: 5), "\(page): and closes it")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "\(page): Esc goes back to the note")
     }

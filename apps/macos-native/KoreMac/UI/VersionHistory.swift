@@ -100,8 +100,8 @@ struct VersionHistoryView: View {
     /// goes first where room is short, then the actions take a row of their own.
     private var narrowBar: some View {
         ViewThatFits(in: .horizontal) {
-            narrowRow(short: false)
-            narrowRow(short: true)
+            narrowRow(hidesWriter: false)
+            narrowRow(hidesWriter: true)
             if !onNow { narrowRows }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,9 +113,9 @@ struct VersionHistoryView: View {
         }
     }
 
-    private func narrowRow(short: Bool) -> some View {
+    private func narrowRow(hidesWriter: Bool) -> some View {
         HStack(spacing: MacTokens.space2) {
-            moment(short: short, shortens: onNow)
+            moment(hidesWriter: hidesWriter, shortens: onNow)
             Spacer(minLength: MacTokens.space2)
             closeButton
             if !onNow { restoreButton("Restore") }
@@ -127,7 +127,7 @@ struct VersionHistoryView: View {
 
     private var narrowRows: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            moment(short: true, shortens: true)
+            moment(hidesWriter: true, shortens: true)
             HStack(spacing: MacTokens.space2) {
                 closeButton
                 restoreButton("Restore")
@@ -144,10 +144,10 @@ struct VersionHistoryView: View {
         visibility.split ? MacTokens.space4 : PaneCorner.room(for: .note(path))
     }
 
-    @ViewBuilder private func moment(short: Bool, shortens: Bool) -> some View {
+    @ViewBuilder private func moment(hidesWriter: Bool, shortens: Bool) -> some View {
         let title = onNow ? noteTitle : pickedItem?.moment ?? noteTitle
         if let history, !history.isEmpty {
-            VersionsPill(title: title, phrase: pickedItem?.phrase, short: short, shortens: shortens, open: listOpen) {
+            VersionsPill(title: title, phrase: pickedItem?.phrase, hidesWriter: hidesWriter, shortens: shortens, open: listOpen) {
                 listAnchor = pillFrame
                 listOpen.toggle()
             }
@@ -182,9 +182,8 @@ struct VersionHistoryView: View {
     }
 
     private var closeButton: some View {
-        // Esc closes the list first.
         SettingsButton(title: "Close", kind: .soft) { close() }
-            .keyboardShortcut(listOpen ? nil : .cancelAction)
+            .keyboardShortcut(.cancelAction)
     }
 
     private func restoreButton(_ title: String) -> some View {
@@ -230,9 +229,11 @@ struct VersionHistoryView: View {
         let found = await HistoryItem.load(path: path, store: store, cloud: session.cloud)
         guard !Task.isCancelled else { return }
         for item in found.items { if let text = item.text { texts[item.id] = text } }
-        history = found
-        let wanted = session.historyCommit.map { "git:" + $0 } ?? picked
+        // With nothing kept to pick, the note as it is now was nobody's choice.
+        let chosen = history?.kept.isEmpty == true ? nil : picked
+        let wanted = session.historyCommit.map { "git:" + $0 } ?? chosen
         session.historyCommit = nil
+        history = found
         // The newest one kept: what it changed says more than the note itself.
         picked = found.items.first { $0.id == wanted }?.id ?? found.items.first { !$0.isNow }?.id ?? HistoryItem.nowID
     }
@@ -275,8 +276,7 @@ struct VersionHistoryView: View {
 private struct VersionsPill: View {
     let title: String
     let phrase: String?
-    /// Without who wrote it.
-    let short: Bool
+    let hidesWriter: Bool
     let shortens: Bool
     let open: Bool
     let action: () -> Void
@@ -285,7 +285,7 @@ private struct VersionsPill: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                PageTitle(title, count: short ? nil : phrase, shortens: shortens)
+                PageTitle(title, count: hidesWriter ? nil : phrase, shortens: shortens)
                 KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
             }
             .padding(.horizontal, MacTokens.space3)

@@ -8,9 +8,6 @@ struct ViewHit: NamedPage, Hashable, Identifiable {
     var id: String { type.key + "/" + view.id }
     var title: String { view.name }
     var keywords: [String] { [type.name.lowercased(), type.tag.lowercased()] }
-
-    static func == (one: ViewHit, other: ViewHit) -> Bool { one.id == other.id }
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 extension Sequence where Element == NoteType {
@@ -23,11 +20,18 @@ extension Sequence where Element == NoteType {
 extension VaultStore {
     /// The notes `view` keeps of `type`, in its order, with their fields.
     func rows(of type: NoteType, in view: SavedView) async -> [TypeRow] {
-        let notes = notes(ofType: type.key), vault = vault, properties = type.properties
+        let properties = type.properties
+        return await reading(type) { rows in
+            TypeLens.sort(TypeLens.filter(rows, view.filters, match: view.match, properties: properties), view.sorts, properties: properties)
+        }
+    }
+
+    /// What `work` makes of the type's notes with their fields, off the main thread.
+    func reading<Result: Sendable>(_ type: NoteType, _ work: @escaping @Sendable ([TypeRow]) -> Result) async -> Result {
+        let notes = notes(ofType: type.key), vault = vault
         return await Task.detached(priority: .userInitiated) {
             let values = vault.frontmatter(of: notes.map(\.path))
-            let rows = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
-            return TypeLens.sort(TypeLens.filter(rows, view.filters, match: view.match, properties: properties), view.sorts, properties: properties)
+            return work(notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) })
         }.value
     }
 }

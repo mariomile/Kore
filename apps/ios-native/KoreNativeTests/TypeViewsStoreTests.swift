@@ -12,7 +12,8 @@ final class TypeViewsStoreTests: XCTestCase {
         kore: tag
         owner: Lina
         properties:
-          status:
+          - name: Status
+            key: status
             type: select
             options: [Active, Done]
         views:
@@ -178,11 +179,31 @@ final class TypeViewsStoreTests: XCTestCase {
         XCTAssertTrue(view.asks(for: "Done", in: "status"))
     }
 
-    func testAViewWithoutANameTakesItsLayouts() throws {
+    func testAnEmptyNameChangesNothing() throws {
         try store.renameView("lanes", to: "  Lanes ", of: type)
         XCTAssertEqual(try type.views.last?.name, "Lanes")
         try store.renameView("lanes", to: " ", of: type)
-        XCTAssertEqual(try type.views.last?.name, "Board")
+        XCTAssertEqual(try type.views.last?.name, "Lanes")
+    }
+
+    func testAViewSaysWhatItFiltersBy() throws {
+        let properties = try type.properties
+        var view = SavedView(id: "v", name: "V", view: .table)
+        XCTAssertEqual(view.filterWords(properties), "None")
+        view.toggle("Active", in: "status")
+        XCTAssertEqual(view.filterWords(properties), "Status: Active")
+        view.filters.append(view.filters[0])
+        XCTAssertEqual(view.filterWords(properties), "2 filters")
+    }
+
+    func testANewNoteInABlockHasWhatItsViewAsksFor() throws {
+        var view = SavedView(id: "v", name: "V", view: .table)
+        view.toggle("Active", in: "status")
+        let source = store.selection(of: CollectionFence(selection: .tag(try type.tag)))
+        let plain = try XCTUnwrap(store.newNote(in: source, fitting: view))
+        XCTAssertEqual(store.vault.frontmatter(of: [plain.path])[plain.path]?["status"], .string("Active"))
+        let given = try XCTUnwrap(store.newNote(in: source, fitting: view, values: ["status": .string("Done")]))
+        XCTAssertEqual(store.vault.frontmatter(of: [given.path])[given.path]?["status"], .string("Done"), "a board's lane wins")
     }
 
     func testUndoingAChangeKeepsTheNameGivenSince() throws {

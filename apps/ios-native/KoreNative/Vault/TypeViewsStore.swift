@@ -22,6 +22,13 @@ extension [SavedView] {
         try edit(&self[index])
     }
 
+    /// Names the view `id`; an empty name changes nothing.
+    mutating func rename(_ id: String, to name: String) throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        try change(id) { $0.name = name }
+    }
+
     /// Adds `view` with an id of its own and a name no other has, and returns
     /// it as added. On a type with no saved view, `live` is saved first, so
     /// it stays a view to come back to.
@@ -46,10 +53,18 @@ extension [SavedView] {
 }
 
 extension SavedView {
+    /// All of a type's notes, as a view to choose.
+    static let allNotes = SavedView(id: "", name: CollectionFence.allNotes, view: .table)
+
     static func newID() -> String { UUID().uuidString.lowercased() }
 
     /// What a view starts out called where nobody has named it yet.
     static let newName = "New view"
+
+    /// What it filters by, for a row that opens its filters.
+    func filterWords(_ properties: [SchemaProperty]) -> String {
+        TypeLens.summary(filters.map { TypeLens.label($0, properties: properties) }) ?? "None"
+    }
 
     /// Where a change to it shows: `notes` hold a block of it, nil while they
     /// are counted.
@@ -92,10 +107,9 @@ extension VaultStore {
         return after
     }
 
-    /// Names the view `id`; an empty name is its layout's.
+    /// Names the view `id`.
     func renameView(_ id: String, to name: String, of type: NoteType) throws {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        try changeViews(of: type) { try $0.change(id) { $0.name = name.isEmpty ? $0.view.label : name } }
+        try changeViews(of: type) { try $0.rename(id, to: name) }
     }
 
     /// Undoes a change: the view's settings as `before` had them, under the
@@ -172,6 +186,15 @@ extension VaultStore {
         let block = CollectionFence(selection: .tag(type.tag), saved: view?.id).block
         try vault.add(to: path) { NoteBlocks.appending(block, to: $0) }
         noteChangedOnDisk(path)
+    }
+
+    /// A new note where `source`'s notes are: of its type, or with what its
+    /// collection's notes start with. It has what `view` asks for, so that it
+    /// shows there, under the `values` given.
+    func newNote(in source: CollectionSelection, fitting view: SavedView, values: [String: FrontmatterValue] = [:]) -> NoteSummary? {
+        let values = TypeLens.starting(view, source.properties).merging(values) { _, given in given }
+        guard let definition = source.definition else { return source.types.first.flatMap { newNote(of: $0, values: values) } }
+        return try? newNote(inCollection: definition.note, values: values)
     }
 
     /// How many notes hold a block that shows `view` of `type`.

@@ -87,13 +87,6 @@ struct FilterFields: View {
             Toggle("Match any", isOn: Binding(get: { view.match == .any }, set: { any in change { $0.match = any ? .any : .all } }))
         }
     }
-
-    /// The filters in a few words: the one there is, or how many.
-    static func summary(_ words: [String]) -> String? {
-        guard let first = words.first else { return nil }
-        let all = words.count == 1 ? first : "\(words.count) filters"
-        return all.count > 32 ? all.prefix(31) + "…" : all
-    }
 }
 
 struct FieldChoices: View {

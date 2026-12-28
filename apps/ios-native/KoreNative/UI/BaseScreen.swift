@@ -70,7 +70,7 @@ struct BaseScreen: View {
             case .views:
                 TypeViewsSheet(type: type, state: state, available: available(type), failed: writeFailed)
             case .options(let start):
-                TypeViewOptionsSheet(type: type, state: state, layout: shown, failed: writeFailed, members: source.notes, start: start)
+                TypeViewOptionsSheet(type: type, state: state, drawn: shown, failed: writeFailed, members: source.notes, start: start)
             }
         }
     }

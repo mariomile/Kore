@@ -9,7 +9,7 @@ struct SlashType: Equatable {
 
     /// The name's words, or the tag's first when the name has no letters.
     private var words: [String] {
-        let split = { (text: String) in text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+        let split = { (text: String) in text.lowercased().split { !SlashCommand.isQueryCharacter($0) }.map(String.init) }
         let own = split(name)
         return own.isEmpty ? Array(split(tag).prefix(1)) : own
     }
@@ -19,7 +19,7 @@ struct SlashType: Equatable {
 
     /// What typed after the slash shows this type's views: as much of its
     /// name as a query can hold.
-    var query: String { words.first ?? "" }
+    var query: String { String((words.first ?? "").prefix(SlashCommand.queryLimit)) }
 }
 
 /// One of a type's views as the slash menu offers it; no id for all its notes.

@@ -34,6 +34,10 @@ final class SlashViewsTests: XCTestCase {
         XCTAssertFalse(titles("").contains("Active"))
         XCTAssertFalse(titles("new").contains("New view of Project"))
         XCTAssertEqual(SlashType(type("type/live-set")).query, "live")
+        for name in [String(repeating: "a", count: 40), "हिन्दी नोट"] {
+            let query = SlashType(type(name)).query, line = "/" + query
+            XCTAssertNotNil(SlashCommand.query(in: line as NSString, caret: (line as NSString).length), "the menu stays open on \(query)")
+        }
     }
 
     func testAPickWritesTheBlockOfTheView() {

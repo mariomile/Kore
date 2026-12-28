@@ -82,6 +82,9 @@ final class IntentInbox {
     /// A task Tasks opens: one just captured with text, in its edit sheet,
     /// focused (Tauri's capture drawer), or one that waits for an ok.
     var editTask: TaskItem?
+    /// The view a block was just put in a note to show: its card opens the
+    /// options on its name.
+    @ObservationIgnored var namingView: String?
     /// A notice at the bottom of the screen, whatever page is on it.
     var toast: PropertyNotice?
     /// The same with words alone (a link that can't open yet).

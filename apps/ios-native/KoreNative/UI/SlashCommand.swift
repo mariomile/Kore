@@ -229,6 +229,15 @@ extension SlashCommand {
         "example": "List", "quote": "Quote",
     ]
 
+    /// The most characters a query holds.
+    static let queryLimit = 24
+
+    /// Whether a query takes the character: letters and digits, none of the
+    /// marks some scripts put on them.
+    static func isQueryCharacter(_ character: Character) -> Bool {
+        String(character).range(of: #"^[\p{L}\p{N}]+$"#, options: .regularExpression) != nil
+    }
+
     /// The `/query` the caret is typing on its line: a slash at the line's
     /// start or after a space, then up to 24 letters and digits (one space
     /// allowed). Its range runs from the slash to the caret. Never in code or
@@ -241,7 +250,7 @@ extension SlashCommand {
         guard slash.location != NSNotFound else { return nil }
         if slash.location > 0, before.character(at: slash.location - 1) != 0x20 { return nil }
         let query = before.substring(from: slash.location + 1)
-        guard query.count <= 24, query.range(of: #"^([\p{L}\p{N}]+ ?[\p{L}\p{N}]*)?$"#, options: .regularExpression) != nil,
+        guard query.count <= queryLimit, query.range(of: #"^([\p{L}\p{N}]+ ?[\p{L}\p{N}]*)?$"#, options: .regularExpression) != nil,
               !NoteLine(at: caret, in: text).isLiteral else { return nil }
         return (NSRange(location: line.location + slash.location, length: caret - line.location - slash.location), query)
     }

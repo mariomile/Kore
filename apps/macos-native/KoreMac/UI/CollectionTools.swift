@@ -98,7 +98,7 @@ struct CollectionTools: View {
     private func filterWords(_ view: SavedView) -> String? {
         let own = state.ownOnly ? [ownWords] : []
         let all = own + view.filters.map { TypeLens.label($0, properties: type.properties) }
-        return FilterFields.summary(all)
+        return TypeLens.summary(all)
     }
 
     private var ownWords: String { "Only #\(type.tag)" }

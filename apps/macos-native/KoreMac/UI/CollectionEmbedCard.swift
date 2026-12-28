@@ -89,14 +89,18 @@ final class MacEmbedBlock: NSObject {
     /// box, and so is a reusable collection's table past the preview: it has
     /// no page that lists the rest. `rows` are the ones its filters keep; all
     /// of them until the notes' fields are read.
-    @MainActor static func height(_ fence: CollectionFence, in store: VaultStore, rows: Int? = nil) -> CGFloat {
-        let source = store.selection(of: fence), all = source.notes.count
+    @MainActor static func height(_ fence: CollectionFence, in store: VaultStore) -> CGFloat {
+        height(fence, of: store.selection(of: fence), lens: store.lens(of: fence), isDeleted: store.view(of: fence) == .deleted)
+    }
+
+    @MainActor static func height(_ fence: CollectionFence, of source: CollectionSelection, lens: SavedView, isDeleted: Bool, rows: Int? = nil) -> CGFloat {
+        let all = source.notes.count
         if source.isLost { return headerHeight + rowHeight }
-        if store.view(of: fence) == .deleted { return headerHeight }
+        if isDeleted { return headerHeight }
         if source.definition == nil, source.types.isEmpty { return height(rows: all, columns: false) }
-        let lens = store.lens(of: fence)
         let isList = CollectionEmbedCard.layout(lens, source.properties) == .table && lens.tableGroup == nil && !scrolls(fence, rows: all)
-        return isList ? height(rows: rows ?? all) : headerHeight + layoutHeight
+        // Under any of them a type's block leads to its page; a collection's foot is part of its table.
+        return isList ? height(rows: rows ?? all) : headerHeight + layoutHeight + (source.definition == nil ? footHeight : 0)
     }
 
     static func scrolls(_ fence: CollectionFence, rows: Int) -> Bool {
@@ -136,6 +140,7 @@ struct CollectionEmbedCard: View {
     @State private var showsOptions = false
     /// The view was just made: its options ask for its name.
     @State private var naming = false
+    @State private var newName = ""
     /// The block's own settings while its options are open: the note takes
     /// them once, as they close, and its card is then a new one.
     @State private var draft: CollectionFence?
@@ -177,7 +182,7 @@ struct CollectionEmbedCard: View {
             } cancel: { settingProperty = false }
         }
         // Its room is known once the fields its filters ask about are.
-        .onChange(of: values == nil ? nil : MacEmbedBlock.height(fence, in: store, rows: rows.count), initial: true) { if let height = $1 { onHeight(height) } }
+        .onChange(of: values == nil ? nil : MacEmbedBlock.height(fence, of: source, lens: lens, isDeleted: store.view(of: fence) == .deleted, rows: rows.count), initial: true) { if let height = $1 { onHeight(height) } }
         .onChange(of: showsOptions) { if !$1 { closeOptions() } }
         .onDisappear(perform: closeOptions)
         .task(id: source.notes.map(\.path) + [String(store.revision)]) {
@@ -231,14 +236,12 @@ struct CollectionEmbedCard: View {
             let saved: SavedView? = if case .saved(let view) = kept { view } else { nil }
             ViewBlockHeader(type: type, fence: fence, title: store.title(of: fence), saved: saved, count: rows.count,
                             menu: menu(type, saved: saved, lens: lens), showsOptions: $showsOptions, show: show, open: { open(type) }) {
-                ViewOptions(type: type, view: lens, isSaved: saved != nil, choices: FilterChoices.values(typed, type.properties), naming: $naming,
-                            rename: { name in
-                                guard let saved else { return }
-                                attempt { try store.renameView(saved.id, to: name, of: type) }
-                            }, change: { change($0) })
+                ViewOptions(type: type, view: lens, isSaved: saved != nil, choices: FilterChoices.values(typed, type.properties), naming: $naming, name: $newName,
+                            rename: rename, change: { change($0) })
                     .cardKeys { showsOptions = false }
             }
             content(rows, lens: lens, source: source)
+            openFoot(rows.count) { open(type) }
         }
     }
 
@@ -254,7 +257,17 @@ struct CollectionEmbedCard: View {
     }
 
     /// The same block on another of the type's views, or on all its notes.
-    private func show(_ view: SavedView?) { _ = actions.write(fence.showing(view).block) }
+    /// The settings it had of its own go with the choice, so that has a way back.
+    private func show(_ view: SavedView?) {
+        let had = fence.isOnlyHere
+        guard let undo = actions.write(fence.showing(view).block), had else { return }
+        session.notify("Now it shows “\(view?.name ?? CollectionFence.allNotes)”", undo: undo)
+    }
+
+    private func rename(_ name: String) {
+        guard case .saved(let view) = store.view(of: fence), let type = store.type(of: fence) else { return }
+        attempt { try store.renameView(view.id, to: name, of: type) }
+    }
 
     /// The block's own settings become a view of the type, which asks for its name.
     private func save(in type: NoteType) {
@@ -287,7 +300,11 @@ struct CollectionEmbedCard: View {
     }
 
     private func closeOptions() {
-        naming = false
+        if naming {
+            // A click away keeps the name typed; Esc has already given it up.
+            naming = false
+            rename(newName)
+        }
         guard let next = draft else { return }
         draft = nil
         if next != written { _ = actions.write(next.block) }
@@ -405,8 +422,6 @@ struct CollectionEmbedCard: View {
         if scrolls { ScrollView { LazyVStack(alignment: .leading, spacing: 0) { lines } } } else { lines }
         if let definition = source.definition {
             foot(definition.note, rows: rows, source: source)
-        } else {
-            openFoot(rows.count) { if let type = source.types.first { open(type) } }
         }
     }
 
@@ -484,16 +499,9 @@ struct CollectionEmbedCard: View {
     }
 
     /// A new note where the card's notes are: of its type, or with what its
-    /// collection's notes start with.
-    /// Either way it fits the view it was made in.
+    /// collection's notes start with. Either way it fits the view it was made in.
     private func create(in source: CollectionSelection, lens: SavedView, values: [String: FrontmatterValue]) {
-        let values = TypeLens.starting(lens, source.properties).merging(values) { _, given in given }
-        let made = if let definition = source.definition {
-            try? store.newNote(inCollection: definition.note, values: values)
-        } else {
-            source.types.first.flatMap { store.newNote(of: $0, values: values) }
-        }
-        guard let made else { session.notify("Could not create the note", failed: true); return }
+        guard let made = store.newNote(in: source, fitting: lens, values: values) else { session.notify("Could not create the note", failed: true); return }
         session.go(.note(made.path))
     }
 

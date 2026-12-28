@@ -960,8 +960,10 @@ final class MacNoteTextView: NSTextView {
         let new = next.map { $0 + (old.hasSuffix("\n") ? "\n" : "") } ?? ""
         guard new != old, replaceBlock(range, with: new) else { return nil }
         return { [weak self] in
-            guard let self, let range = Self.find(new, near: range.location, in: string as NSString) else { return }
-            _ = replaceBlock(range, with: old)
+            guard let self, let range = Self.find(new, near: range.location, in: string as NSString), replaceBlock(range, with: old) else {
+                MacSession.current?.notify("Couldn’t undo: the note was closed or has changed", failed: true)
+                return
+            }
         }
     }
 

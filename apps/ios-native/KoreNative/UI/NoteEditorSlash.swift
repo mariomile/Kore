@@ -144,7 +144,7 @@ extension NoteEditor.Coordinator {
         guard let store = chrome.store, let type = store.types.first(where: { $0.tag == slashed.tag }) else { return }
         do {
             let added = try store.addView(SavedView(id: "", name: SavedView.newName, view: .table), to: type)
-            CollectionEmbedView.naming = added.view.id
+            IntentInbox.shared.namingView = added.view.id
             styler.needsFullRestyle = true
             press(.pick(SlashCommand.block(of: added.fence), over: range), in: view)
         } catch {

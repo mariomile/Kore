@@ -185,9 +185,8 @@ final class TypeViewState {
     }
 
     func rename(_ id: String, to name: String) throws {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, saved.contains(where: { $0.id == id }) else { return }
-        try changeSaved { try $0.change(id) { $0.name = name } }
+        guard saved.contains(where: { $0.id == id }) else { return }
+        try changeSaved { try $0.rename(id, to: name) }
     }
 
     func setLayout(_ id: String, _ layout: SavedView.Layout) throws {

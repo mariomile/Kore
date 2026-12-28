@@ -31,7 +31,10 @@ extension VaultStore {
     func create(_ new: NewType) async throws -> String {
         var definition = vault.typeDefinition(new.tag)
         definition.tag = new.tag
-        if let preset = new.preset { definition.properties = preset.seeded }
+        if let preset = new.preset {
+            definition.properties = preset.seeded
+            definition.icon = definition.icon ?? preset.storedIcon
+        }
         try vault.save(definition)
         noteChangedOnDisk(definition.path)
         await reloadTypes()

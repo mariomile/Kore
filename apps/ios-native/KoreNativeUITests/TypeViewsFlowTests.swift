@@ -77,6 +77,9 @@ final class TypeViewsFlowTests: KoreFlowTestCase {
         wait("the note has it") { self.read("Plan.md")?.contains("tag: trip\nsaved: stages") == true }
         XCTAssertTrue(app.staticTexts["Added to Plan"].firstMatch.waitForExistence(timeout: 5))
 
+        tap(app.buttons["Open"].firstMatch)
+        XCTAssertTrue(app.buttons["block.view"].firstMatch.waitForExistence(timeout: 10), "Open goes to the note with the block")
+
         try open("search?q=stage")
         let hit = app.buttons["search-view"].firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 8), "search finds the view by its name")

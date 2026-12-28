@@ -35,12 +35,12 @@ struct SavedView: Hashable, Identifiable, Sendable {
 
         var summary: String {
             switch self {
-            case .table: "Rows and columns like a spreadsheet"
-            case .list: "Whole titles, one note under the other"
-            case .board: "Kanban columns grouped by status"
-            case .calendar: "Notes arranged on a monthly calendar"
-            case .timeline: "Schedule bars across days and months"
-            case .grid: "Visual cards with covers and tags"
+            case .table: "Rows and columns"
+            case .list: "Whole titles"
+            case .board: "Cards by status"
+            case .calendar: "Notes on their day"
+            case .timeline: "Notes along the weeks"
+            case .grid: "Cards"
             }
         }
     }
@@ -402,6 +402,13 @@ enum TypeLens {
     /// The field that says where a note stands: its status, or its first choice.
     static func choiceField(_ properties: [SchemaProperty]) -> SchemaProperty? {
         properties.first { $0.type == "status" } ?? properties.first { $0.type == "select" }
+    }
+
+    /// The filters in a few words: the one there is, or how many.
+    static func summary(_ words: [String]) -> String? {
+        guard let first = words.first else { return nil }
+        let all = words.count == 1 ? first : "\(words.count) filters"
+        return all.count > 32 ? all.prefix(31) + "…" : all
     }
 
     /// The label of a filter (core's filterLabel).

@@ -95,7 +95,7 @@ struct QuickRow: View {
                 icon(page.symbol)
                 title(page.name)
             case .view(let hit):
-                TypeGlyph(type: hit.type, size: 16, tint: selected ? MacTokens.text : MacTokens.textSecondary).frame(width: 16)
+                icon(hit.view.noteLayout.icon)
                 title(hit.view.name)
                 trailing(hit.type.name)
             case .command(let command):
@@ -244,6 +244,8 @@ private struct ViewPreview: View {
     @Environment(MacSession.self) private var session
     @State private var rows: [TypeRow]?
     @State private var room: CGFloat = 0
+    /// A view that is no table, drawn small; nil for a table, shown as its rows.
+    @State private var glance: ViewGlance?
 
     var body: some View {
         let properties = hit.type.properties.filter { hit.view.hidden?.contains($0.key) != true }
@@ -255,7 +257,9 @@ private struct ViewPreview: View {
             }
             .font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
             Text(hit.view.name).font(MacTokens.font(MacTokens.textXl, .semibold)).foregroundStyle(MacTokens.text)
-            if !shown.isEmpty {
+            if let glance {
+                ViewGlancePicture(glance: glance, look: .mac).padding(.top, MacTokens.space1)
+            } else if !shown.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     EmbedColumns(columns: columns)
                     ForEach(shown) { row in
@@ -273,7 +277,11 @@ private struct ViewPreview: View {
         }
         .padding(.horizontal, MacTokens.space6)
         .padding(.vertical, MacTokens.space5)
-        .task { rows = await store.rows(of: hit.type, in: hit.view) }
+        .task {
+            let read = await store.rows(of: hit.type, in: hit.view)
+            if hit.view.noteLayout != .table { glance = ViewGlance(hit.view, of: read, properties: hit.type.properties) }
+            rows = read
+        }
     }
 }
 

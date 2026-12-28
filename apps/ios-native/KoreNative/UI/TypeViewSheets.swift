@@ -69,8 +69,9 @@ struct SheetDoneButton: ToolbarContent {
 struct TypeViewOptionsSheet: View {
     let type: NoteType
     let state: TypeViewState
-    /// The layout on screen (the stored one when the fields allow it).
-    let layout: SavedView.Layout
+    /// The layout a page draws (the stored one when the fields allow it);
+    /// nil for a block, which follows its view.
+    var drawn: SavedView.Layout?
     let failed: (String) -> Void
     /// Set for a note's block: what else can be done with its view.
     var block: BlockViewActions?
@@ -82,10 +83,13 @@ struct TypeViewOptionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Page] = []
     @State private var rows: [TypeRow] = []
+    /// The name typed for a view the block just made.
+    @State private var name = ""
 
     enum Page: Hashable { case layout, filter, field(String), sort, group, fields, freeze }
 
     private var view: SavedView { state.current }
+    private var layout: SavedView.Layout { drawn ?? view.noteLayout }
     private var properties: [SchemaProperty] { type.properties }
     private var groupChoices: [SchemaProperty] {
         switch layout {
@@ -100,10 +104,10 @@ struct TypeViewOptionsSheet: View {
         NavigationStack(path: $path) {
             List {
                 if let block {
-                    BlockViewSection(type: type, view: view, layout: layout, block: block, rename: { name in change { $0.name = name } }) { path.append(.layout) }
+                    BlockViewSection(type: type, view: view, layout: layout, block: block, name: $name, rename: rename) { path.append(.layout) }
                 }
                 Section {
-                    SheetPageRow(label: "Filter", detail: view.filters.isEmpty ? "None" : "\(view.filters.count)",
+                    SheetPageRow(label: "Filter", icon: "Sym-filter", detail: view.filterWords(properties),
                             disabled: properties.isEmpty && view.filters.isEmpty) { path.append(.filter) }
                     let children = store.types.tagsBuilding(on: type.key)
                     if block == nil, !children.isEmpty {
@@ -126,7 +130,7 @@ struct TypeViewOptionsSheet: View {
                     if block != nil {
                         SheetFooter("On your Mac too.")
                     } else {
-                        SheetFooter("Filter, sort and group are saved in \u{201C}\(view.name)\u{201D}, on your Mac too.")
+                        SheetFooter(state.saved.isEmpty ? "Filter, sort and group are kept on this iPhone." : "Filter, sort and group are saved in \u{201C}\(view.name)\u{201D}, on your Mac too.")
                     }
                 }
                 if layout != .board && !properties.isEmpty {
@@ -135,11 +139,17 @@ struct TypeViewOptionsSheet: View {
                         if layout == .table && block == nil {
                             SheetPageRow(label: "Freeze columns", detail: frozenName) { path.append(.freeze) }
                         }
-                    } footer: { if block == nil { SheetFooter("Column layout is kept on this iPhone.") } }
+                    } footer: { if block == nil, layout == .table { SheetFooter("Column layout is kept on this iPhone.") } }
                 }
-                if let block {
+                if let block, let keep = block.keep {
                     Section {
-                        Button { dismiss(); block.keep() } label: {
+                        Button {
+                            // Named before it is kept: the block takes the name along.
+                            if let typed = ViewNameField.typed(name, over: view.name) { rename(typed) }
+                            name = ""
+                            dismiss()
+                            keep()
+                        } label: {
                             KoreRow(glyph: block.saved == nil ? "Layers" : "Copy", title: block.saved == nil ? "Save as a view" : "Change only here")
                                 .padding(.horizontal, Tokens.rowPadding)
                         }
@@ -184,6 +194,8 @@ struct TypeViewOptionsSheet: View {
     private func change(_ edit: (inout SavedView) -> Void) {
         do { try state.change(edit) } catch { failed("Couldn’t save the view.") }
     }
+
+    private func rename(_ name: String) { change { $0.name = name } }
 
     private var groupName: String {
         if layout == .board {

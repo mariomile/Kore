@@ -8,13 +8,15 @@ import UIKit
 final class CollectionCard: UIView, LiveCard {
     private let host: UIHostingController<AnyView>
     private let store: VaultStore
+    /// Where its fence stands in the text, kept by the editor as it lays out.
+    var location = 0
 
     init(fence: CollectionFence, store: VaultStore, open: @escaping (NoteSummary) -> Void,
-         change: @escaping (CollectionFence, CollectionFence?) -> (() -> Void)?, height: @escaping (CGFloat) -> Void) {
+         change: @escaping (CollectionFence, CollectionFence?, _ near: Int) -> (() -> Void)?, height: @escaping (CGFloat) -> Void) {
         self.store = store
         host = UIHostingController(rootView: AnyView(EmptyView()))
         super.init(frame: .zero)
-        let root = CollectionEmbedView(written: fence, open: open, change: change,
+        let root = CollectionEmbedView(written: fence, open: open, change: { [weak self] old, new in self.flatMap { change(old, new, $0.location) } },
                                        present: { [weak self] in self?.present($0) }, height: height)
             .environment(store)
         host.rootView = AnyView(root)
@@ -81,10 +83,6 @@ struct CollectionEmbedView: View {
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     @State private var loaded = false
     @State private var all = false
-
-    /// The view a block was just put in a note to show: its card opens the
-    /// options on its name.
-    static var naming: String?
 
     /// Rows a preview shows before "Show all".
     static let preview = 8
@@ -198,29 +196,36 @@ struct CollectionEmbedView: View {
 
     private func chooseView(of type: NoteType) {
         present(AnyView(BlockViewsSheet(type: type, current: saved?.id, isAll: store.view(of: written) == .own && !written.isOnlyHere) { view in
-            _ = change(written, written.showing(view))
+            let had = written.isOnlyHere
+            // The block's own settings go with the choice.
+            guard let undo = change(written, written.showing(view)), had else { return }
+            IntentInbox.shared.toast = PropertyNotice(text: "Now it shows “\(view?.name ?? CollectionFence.allNotes)”", undo: undo)
         }))
     }
 
-    private func options(_ type: NoteType, isNew: Bool = false) {
+    private func options(_ type: NoteType, isNew: Bool = false, isReusable: Bool = false) {
         let box = FenceBox(written), before = saved
         let state = TypeViewState.fence(type: type, lens: lens) { edit in
             try change(box, edit)
             return store.lens(of: box.fence)
         }
-        let actions = BlockViewActions(saved: before, isNew: isNew) {
+        var tells = !isNew
+        let keep = {
+            // The notice that it changes only here now is the one to stay.
+            tells = false
             if before == nil { save(box.fence, in: type) } else { detach(box.fence) }
-        } closed: {
-            if let before, !isNew { tellChange(from: before, in: type) }
         }
-        present(AnyView(TypeViewOptionsSheet(type: type, state: state, layout: lens.noteLayout, failed: { _ in Haptics.notify(.error) }, block: actions)))
+        let actions = BlockViewActions(saved: before, isNew: isNew, keep: isReusable ? nil : keep) {
+            if let before, tells { tellChange(from: before, in: type) }
+        }
+        present(AnyView(TypeViewOptionsSheet(type: type, state: state, failed: { _ in Haptics.notify(.error) }, block: actions)))
     }
 
     /// The block's own settings become a view of the type, which asks for its name.
     private func save(_ fence: CollectionFence, in type: NoteType) {
         do {
             let made = try store.saveView(of: fence, in: type)
-            Self.naming = made.view.id
+            IntentInbox.shared.namingView = made.view.id
             _ = change(fence, made.fence)
         } catch { failed() }
     }
@@ -244,8 +249,8 @@ struct CollectionEmbedView: View {
 
     /// A view this block was just made for opens its options on its name.
     private func nameNewView() async {
-        guard let saved, Self.naming == saved.id, let type = store.type(of: written) else { return }
-        Self.naming = nil
+        guard let saved, IntentInbox.shared.namingView == saved.id, let type = store.type(of: written) else { return }
+        IntentInbox.shared.namingView = nil
         // The keyboard and the slash menu are still leaving.
         try? await Task.sleep(for: .milliseconds(250))
         options(type, isNew: true)
@@ -295,7 +300,7 @@ struct CollectionEmbedView: View {
             blockTitle(source.title)
             blockCount(count)
             Spacer(minLength: 0)
-            if let type { iconButton("Sliders", label: "View options", lit: lens.narrowed) { options(type) } }
+            if let type { iconButton("Sliders", label: "View options", lit: lens.narrowed) { options(type, isReusable: true) } }
             trash
         }
     }
@@ -346,13 +351,7 @@ struct CollectionEmbedView: View {
     /// for, opened to write.
     private func newRow(_ source: CollectionSelection) -> some View {
         Button {
-            let values = TypeLens.starting(lens, source.properties)
-            let made = if let definition = source.definition {
-                try? store.newNote(inCollection: definition.note, values: values)
-            } else {
-                source.types.first.flatMap { store.newNote(of: $0, values: values) }
-            }
-            if let made { openRow(made) } else { Haptics.notify(.error) }
+            if let made = store.newNote(in: source, fitting: lens) { openRow(made) } else { Haptics.notify(.error) }
         } label: {
             HStack(spacing: Tokens.space2) {
                 KoreIcon(name: "Plus", size: 16)

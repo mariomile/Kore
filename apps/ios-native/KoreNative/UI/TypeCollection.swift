@@ -11,6 +11,8 @@ struct TypeCollection: View {
     var opening: String?
     let open: (NoteSummary) -> Void
     let openFolder: (String) -> Void
+    /// Told of the view on screen, for what the page makes outside it.
+    let shows: (SavedView) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.writeFailed) private var writeFailed
     @State private var state: TypeViewState?
@@ -35,6 +37,7 @@ struct TypeCollection: View {
             let store = store, type = type
             state = TypeViewState(type: type, saved: store.vault.savedViews(of: type), opening: opening) { try store.changeViews(of: type, $0) }
         }
+        .onChange(of: state?.current) { if let view = $1 { shows(view) } }
         .onChange(of: store.revision) {
             state?.reload(store.vault.savedViews(of: type))
         }
@@ -63,7 +66,7 @@ struct TypeCollection: View {
         .sheet(item: $sheet) { which in
             switch which {
             case .views: TypeViewsSheet(type: type, state: state, available: available, failed: writeFailed)
-            case .options(let start): TypeViewOptionsSheet(type: type, state: state, layout: shown, failed: writeFailed, start: start)
+            case .options(let start): TypeViewOptionsSheet(type: type, state: state, drawn: shown, failed: writeFailed, start: start)
             }
         }
     }

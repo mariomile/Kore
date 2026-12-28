@@ -93,6 +93,9 @@ final class VaultStore {
     func reloadDaily() { layout = NoteLayout.load(root: vault.root); revision += 1 }
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
+    /// Each type's views drawn small, by its key, and the revision they were
+    /// read at (`glances`).
+    @ObservationIgnored var glancesRead: [String: (revision: Int, glances: Task<[String: ViewGlance], Never>)] = [:]
     /// Called after every change to the vault made in this app, with the paths
     /// it wrote or removed: Kore Cloud pushes just those. Nil when a change
     /// covers more than can be named (a folder moved, an import): sync then

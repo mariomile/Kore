@@ -76,7 +76,7 @@ struct ShowInNotePage: View {
         do {
             try store.show(view, of: type, in: path)
             Haptics.notify(.success)
-            IntentInbox.shared.toast = PropertyNotice(text: "Added to \(title)")
+            IntentInbox.shared.toast = PropertyNotice(text: "Added to \(title)", undo: { IntentInbox.shared.openPath = path }, button: "Open")
         } catch {
             Haptics.notify(.error)
             IntentInbox.shared.notice = "Couldn’t add the view to the note"

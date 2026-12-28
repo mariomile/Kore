@@ -68,9 +68,11 @@ struct SlashList: View {
 
     private func rows(_ range: Range<Int>) -> some View {
         ForEach(range, id: \.self) { place in
-            let command = model.commands[place]
-            row(command, lit: place == model.lit.index)
-                .modifier(Pickable(model: model, command: command, place: place))
+            // A shorter list can reach a row before it reaches the list around it.
+            if model.commands.indices.contains(place) {
+                row(model.commands[place], lit: place == model.lit.index)
+                    .modifier(Pickable(model: model, command: model.commands[place], place: place))
+            }
         }
     }
 
@@ -117,7 +119,7 @@ struct SlashList: View {
             .frame(height: Self.headingHeight)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: Self.columns), spacing: Self.gap) {
                 ForEach(range, id: \.self) { place in
-                    if case .view(let view) = model.commands[place] {
+                    if model.commands.indices.contains(place), case .view(let view) = model.commands[place] {
                         SlashViewCard(view: view, glance: model.glances[type.tag]?[view.id ?? ""], lit: place == model.lit.index)
                             .frame(height: Self.cardHeight)
                             .modifier(Pickable(model: model, command: .view(view), place: place))
@@ -165,7 +167,7 @@ private struct SlashViewCard: View {
         .padding(.horizontal, MacTokens.space1)
         .padding(.top, MacTokens.space1)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(lit ? MacTokens.surfaceActive : .clear))
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(lit ? MacTokens.surfaceActive : .clear))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("slash.view")
     }

@@ -51,6 +51,8 @@ struct ViewTabs: View {
                            select: { state.show(view.id) },
                            rename: { if !isBase, view.id != SavedView.liveID { renaming = view.id } },
                            named: { name in
+                               // Given up or already named: the field still ends its editing as it goes.
+                               guard renaming == view.id else { return }
                                renaming = nil
                                if let name { state.save(in: session) { try state.rename(view.id, to: name) } }
                            })
@@ -155,7 +157,7 @@ private struct ViewTab: View {
             .padding(.trailing, MacTokens.space2)
             .overlay {
                 KeyField(text: $draft, placeholder: view.name, size: MacTokens.textXs, weight: .regular, accessibilityLabel: "View name",
-                         submit: { named(draft) }, cancel: { named(nil) }, leave: { if isNaming { named(draft) } }, id: "type.view.name")
+                         submit: { named(draft) }, cancel: { named(nil) }, leave: { named(draft) }, id: "type.view.name")
             }
             .onAppear { draft = view.name }
     }

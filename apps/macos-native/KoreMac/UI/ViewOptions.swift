@@ -13,10 +13,11 @@ struct ViewOptions: View {
     /// The values each field's filter offers, by field key.
     let choices: [String: [String]]
     @Binding var naming: Bool
+    /// The name typed: the block keeps it when the options close on it.
+    @Binding var name: String
     let rename: (String) -> Void
     let change: ViewChange
     @Environment(VaultStore.self) private var store
-    @State private var name = ""
     /// The notes that hold a block of the view, once counted.
     @State private var notes: Int?
 
@@ -41,7 +42,7 @@ struct ViewOptions: View {
                 }
             }
             VStack(spacing: 0) {
-                OptionMenu(title: "Filter", value: FilterFields.summary(view.filters.map { TypeLens.label($0, properties: properties) })) {
+                OptionMenu(title: "Filter", value: TypeLens.summary(view.filters.map { TypeLens.label($0, properties: properties) })) {
                     FilterFields(view: view, properties: properties, choices: choices, change: change)
                 }
                 OptionMenu(title: "Sort", value: view.sorts.isEmpty ? nil : TypeLens.sortSummary(view.sorts, properties: properties)) {

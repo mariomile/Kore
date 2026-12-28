@@ -47,6 +47,7 @@ final class NewTypeTests: XCTestCase {
         let key = try await store.create(new)
         XCTAssertEqual(key, "book")
         XCTAssertEqual(store.types.first { $0.key == "book" }?.properties.map(\.key), ["author", "status", "rating"])
+        XCTAssertEqual(store.types.first { $0.key == "book" }?.symbol, "Sym-book", "with the schema's glyph")
         XCTAssertTrue(try store.vault.read("tags/book.md").contains("Words about books."))
     }
 }

@@ -91,13 +91,17 @@ struct ViewGlance: Equatable, Sendable {
 
 extension VaultStore {
     /// Every view of `type` drawn small, by its id; "All notes" by "".
+    /// Read again only once the vault has changed: the slash menu asks at
+    /// every opening, and a big type is thousands of files.
     func glances(of type: NoteType) async -> [String: ViewGlance] {
-        let notes = notes(ofType: type.key), vault = vault
-        return await Task.detached(priority: .userInitiated) {
-            let values = vault.frontmatter(of: notes.map(\.path))
-            let rows = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
-            let all = SavedView(id: "", name: CollectionFence.allNotes, view: .table)
-            return Dictionary(([all] + type.views).map { ($0.id, ViewGlance($0, of: rows, properties: type.properties)) }, uniquingKeysWith: { first, _ in first })
-        }.value
+        let revision = revision
+        if let read = glancesRead[type.key], read.revision == revision { return await read.glances.value }
+        let glances = Task {
+            await reading(type) { rows in
+                Dictionary(([.allNotes] + type.views).map { ($0.id, ViewGlance($0, of: rows, properties: type.properties)) }, uniquingKeysWith: { first, _ in first })
+            }
+        }
+        glancesRead[type.key] = (revision, glances)
+        return await glances.value
     }
 }

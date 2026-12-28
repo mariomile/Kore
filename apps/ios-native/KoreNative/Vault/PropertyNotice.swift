@@ -7,4 +7,6 @@ struct PropertyNotice: Identifiable {
     let text: String
     var icon = "Check"
     var undo: (() -> Void)?
+    /// What the button beside the words says it does.
+    var button = "Undo"
 }

@@ -111,7 +111,7 @@ struct TypeViewsSheet: View {
     /// opens at once.
     private func add(_ layout: SavedView.Layout) {
         do {
-            let added = try state.add(layout)
+            let added = try state.add(layout, named: state.isBase ? nil : SavedView.newName)
             Haptics.notify(.success)
             if state.isBase { dismiss() } else { path = [.edit(added.id, isNew: true)] }
         } catch {
@@ -143,7 +143,7 @@ struct TypeViewsSheet: View {
             guard let gone = try state.delete(id) else { return }
             Haptics.notify(.warning)
             path = []
-            notice = PropertyNotice(text: "Deleted “\(gone.view.name)”", icon: "Trash") {
+            notice = PropertyNotice(text: "Deleted \(gone.view.name)", icon: "Trash") {
                 do { try state.restore(gone.view, at: gone.place) } catch { failed("Couldn’t bring the view back.") }
             }
         } catch {
@@ -163,17 +163,18 @@ private struct TypeViewEditPage: View {
     let change: ((inout SavedView) -> Void) -> Void
     let open: (TypeViewsSheet.Page) -> Void
     let delete: () -> Void
+    @State private var name = ""
 
     var body: some View {
         let view = state.saved.first { $0.id == id }
         List {
             if let view {
                 Section {
-                    ViewNameField(name: view.name, isNew: isNew) { name in change { $0.name = name } }
+                    ViewNameField(name: view.name, isNew: isNew, draft: $name) { name in change { $0.name = name } }
                 } header: { SectionTitle(text: "Name") }
                 if !state.isBase {
                     Section {
-                        SheetPageRow(label: "Filter", icon: "Sliders", detail: view.filters.isEmpty ? "None" : "\(view.filters.count)", disabled: type.properties.isEmpty) { open(.filter(id)) }
+                        SheetPageRow(label: "Filter", icon: "Sym-filter", detail: view.filterWords(type.properties), disabled: type.properties.isEmpty) { open(.filter(id)) }
                         SheetPageRow(label: "Show in a note", icon: "Note") { open(.show(id)) }
                     }
                 }
@@ -184,7 +185,10 @@ private struct TypeViewEditPage: View {
                 } header: { SectionTitle(text: "Layout") }
                 if state.saved.count > 1 {
                     Section {
-                        Button(role: .destructive, action: delete) {
+                        Button(role: .destructive) {
+                            name = ""
+                            delete()
+                        } label: {
                             KoreRow(glyph: "Trash", title: "Delete the “\(view.name)” view", tint: Tokens.destructive, glyphTint: Tokens.destructive)
                                 .padding(.horizontal, Tokens.rowPadding)
                         }
@@ -212,7 +216,7 @@ private struct TypeViewFieldPage: View {
     var body: some View {
         TypeFieldFilterPage(property: property, values: values, filters: filters, change: change)
             .task {
-                let rows = await store.rows(of: type, in: SavedView(id: "", name: "", view: .table))
+                let rows = await store.rows(of: type, in: .allNotes)
                 values = TypeLens.inventory(rows, property)
             }
     }

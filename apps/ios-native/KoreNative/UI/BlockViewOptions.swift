@@ -7,7 +7,8 @@ struct BlockViewActions {
     /// The view was just made here: the options ask for its name first.
     let isNew: Bool
     /// "Change only here" for a saved view, "Save as a view" for the block's own.
-    let keep: () -> Void
+    /// Nil for a reusable collection, which no type can hold as a view.
+    let keep: (() -> Void)?
     /// The options have left the screen.
     let closed: () -> Void
 }
@@ -19,6 +20,7 @@ struct BlockViewSection: View {
     let view: SavedView
     let layout: SavedView.Layout
     let block: BlockViewActions
+    @Binding var name: String
     let rename: (String) -> Void
     let openLayouts: () -> Void
     @Environment(VaultStore.self) private var store
@@ -27,7 +29,7 @@ struct BlockViewSection: View {
 
     var body: some View {
         if block.isNew {
-            Section { ViewNameField(name: view.name, isNew: true, save: rename) } header: { SectionTitle(text: "Name") }
+            Section { ViewNameField(name: view.name, isNew: true, draft: $name, save: rename) } header: { SectionTitle(text: "Name") }
         }
         Section {
             SheetPageRow(label: "Layout", icon: layout.icon, detail: layout.label, action: openLayouts)
@@ -51,12 +53,18 @@ struct BlockViewSection: View {
 struct ViewNameField: View {
     let name: String
     var isNew = false
+    /// What is typed: the page empties it when the view is not to be named.
+    @Binding var draft: String
     let save: (String) -> Void
-    @State private var draft = ""
     @FocusState private var focused: Bool
 
-    private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var changes: Bool { !trimmed.isEmpty && trimmed != name }
+    /// The name typed; nil when it is empty or the one the view has.
+    static func typed(_ draft: String, over name: String) -> String? {
+        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty || typed == name ? nil : typed
+    }
+
+    private var typed: String? { Self.typed(draft, over: name) }
 
     var body: some View {
         HStack(spacing: Tokens.space2) {
@@ -67,7 +75,7 @@ struct ViewNameField: View {
                 .onSubmit(commit)
                 .accessibilityLabel("View name")
                 .accessibilityIdentifier("view-name")
-            KoreTextButton(title: "Save", action: commit).disabled(!changes)
+            KoreTextButton(title: "Save", action: commit).disabled(typed == nil)
         }
         .padding(.leading, Tokens.rowPadding)
         .frame(minHeight: KoreLayout.rowSingle)
@@ -76,12 +84,12 @@ struct ViewNameField: View {
             guard draft.isEmpty else { return }
             if isNew { focused = true } else { draft = name }
         }
-        .onDisappear { if isNew, changes { save(trimmed) } }
+        .onDisappear { if isNew, let typed { save(typed) } }
     }
 
     private func commit() {
         focused = false
-        if changes { save(trimmed) }
+        if let typed { save(typed) }
     }
 }
 

@@ -18,19 +18,22 @@ struct ShowInNoteDialog: View {
     @Environment(MacSession.self) private var session
     @Environment(\.koreDismiss) private var dismiss
     @State private var query = ""
-    @State private var found: [NoteSummary] = []
+    /// The notes to pick from, and the words they answer.
+    @State private var answer: (words: String, notes: [NoteSummary]) = ("", [])
     @State private var pressed = FirstPress()
 
     private var words: String { query.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
-        let today = store.vault.todayPath()
+        let today = store.vault.todayPath(), found = answer.notes
         DialogCard(title: "Show “\(shown.name)” in a note", width: 600) {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
                 HStack(spacing: MacTokens.space2) {
                     KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
                     KeyField(text: $query, placeholder: "Search notes", weight: .regular, accessibilityLabel: "Search notes", submit: {
-                        if let first = words.isEmpty ? today : found.first?.path { add(to: first) }
+                        if words.isEmpty { return add(to: today) }
+                        // Return ahead of the answer picks nothing: what shows is not what was asked.
+                        if answer.words == words, let first = found.first { add(to: first.path) }
                     }, id: "show.search")
                 }
                 .padding(.horizontal, MacTokens.space3)
@@ -51,7 +54,7 @@ struct ShowInNoteDialog: View {
                 .scrollIndicators(.never)
                 .frame(height: 320)
                 .overlay {
-                    if !words.isEmpty, found.isEmpty {
+                    if !words.isEmpty, answer.words == words, found.isEmpty {
                         Text("No notes match").font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
                     }
                 }
@@ -60,10 +63,11 @@ struct ShowInNoteDialog: View {
             SettingsButton(title: "Cancel") { dismiss() }
         }
         .task(id: query) {
+            let words = words
             if words.isEmpty {
-                found = RecentNotes.top(store.notes, opens: store.opens, limit: 11)
+                answer = ("", RecentNotes.top(store.notes, opens: store.opens, limit: 11))
             } else {
-                await store.lookup(words) { found = Array($0.prefix(24)) }
+                await store.lookup(words) { answer = (words, Array($0.prefix(24))) }
             }
         }
     }

@@ -602,6 +602,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/GranolaCloudTests.swift
+        group: Shared
       # The tasks people and their agents share.
       - path: ../ios-native/KoreNativeTests/SharedTaskTests.swift
         group: Shared

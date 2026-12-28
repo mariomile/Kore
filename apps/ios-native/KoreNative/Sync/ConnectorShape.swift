@@ -127,7 +127,7 @@ protocol ConnectorShapeStatus: CloudSyncStatus {
     /// Nil from a Worker before the settings, or while nothing is connected.
     var settings: ConnectorShape? { get set }
     var offers: ConnectorOffers? { get }
-    /// Notes the sync has written: what Apply would update.
+    /// Notes the sync keeps, written by it or found in the vault: what Apply would update.
     var notes: Int? { get }
     var applying: ApplyProgress? { get set }
     var lastApplied: ApplyResult? { get set }

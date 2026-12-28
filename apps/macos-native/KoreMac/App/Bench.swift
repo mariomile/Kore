@@ -595,8 +595,8 @@ struct Bench {
     }
 
     /// Another app writes in the vault while a hub note is open and nobody
-    /// touches Kore: 200 new notes 50 ms apart, ten more 3 s apart, then a
-    /// change to the open note. `outsideIdle…` is the same page left alone.
+    /// touches Kore: 200 new notes 50 ms apart, ten more 3 s apart, twenty a
+    /// second apart with other tabs kept, then a change to the open note. `outsideIdle…` is the same page left alone.
     private mutating func outsideWrites() async {
         let hub = "Hub/Lantern.md"
         let file = store.vault.url(for: hub), folder = store.vault.url(for: "Outside")
@@ -622,6 +622,16 @@ struct Bench {
         }
         if let sampler { Self.printMain(await Self.finish(sampler), label: "notes written by another app", minimum: 5) }
         await outside("Single") { await Self.writeElsewhere(10, named: "Single", in: folder, every: 3) }
+        // The same with pages kept behind the note, at an agent's own pace:
+        // each tab out of sight hears the change too.
+        let front = session.tabs[session.active].id
+        for page in [.allNotes, .tasks] + (collectionKey.map { [.type($0)] } ?? []) as [MacRoute] {
+            session.newTab(page)
+            await settle()
+        }
+        session.select(front)
+        await settle()
+        await outside("Tabs") { await Self.writeElsewhere(20, named: "Tabs", in: folder, every: 1) }
         let added = "Written elsewhere."
         let t0 = CACurrentMediaTime()
         await Self.shell(#"printf '\n%s\n' "$2" >> "$1""#, [file.path, added])

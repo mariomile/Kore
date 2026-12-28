@@ -1,9 +1,8 @@
 import XCTest
 
-/// Kore's pickers, not system menus (Mario 2026-12-20, "questi vanno fatti
-/// per bene con il nostro design system, come tauri"): Add tag and a select
-/// value open a search with the choices under it, and the tab strip's +
-/// asks what the new tab opens.
+/// Kore's pickers, not system menus: Add tag and a select value open a search
+/// with the choices under it, and the tab strip's + asks what the new tab
+/// opens.
 final class PickerFlowUITests: KoreFlowTestCase {
     func testAddTagOpensThePickerAndCreatesATypedTag() {
         let app = launch()
@@ -42,7 +41,7 @@ final class PickerFlowUITests: KoreFlowTestCase {
     }
 
     /// Options wider than the picker (an episode's `runs:`) once pushed the
-    /// field and every row off its left edge (Mario 2026-12-22).
+    /// field and every row off its left edge.
     func testLongOptionsStayInsideThePicker() {
         for theme in ["light", "dark"] {
             let app = launch(["-kore.mac.theme", theme])
@@ -90,8 +89,7 @@ final class PickerFlowUITests: KoreFlowTestCase {
     }
 }
 
-/// Agents' work since you last wrote, over today's daily (Tauri's AwayCard,
-/// Mario 2026-12-20: "su native abbiamo questo?").
+/// Agents' work since you last wrote, over today's daily (Tauri's AwayCard).
 final class AwayCardFlowUITests: KoreFlowTestCase {
     func testWhileYouWereAwayListsTheAgentsAndKeepClearsIt() {
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
@@ -161,8 +159,7 @@ final class AwayCardFlowUITests: KoreFlowTestCase {
     }
 }
 
-/// Callouts as one tinted block with real bullets (Mario 2026-12-20, "da
-/// migliorare visualizzazione Callout").
+/// Callouts as one tinted block with real bullets.
 final class CalloutFlowUITests: KoreFlowTestCase {
     func testACalloutWithAListOpens() {
         let app = launch()
@@ -176,16 +173,15 @@ final class CalloutFlowUITests: KoreFlowTestCase {
         // the title bar's line (AppKit put them back in the corner).
         let window = app.windows.firstMatch, close = window.buttons[XCUIIdentifierCloseWindow]
         XCTAssertEqual(close.frame.midY - window.frame.minY, 22, accuracy: 4, "the traffic lights sit on the 44 pt title bar's line")
-        // A link that opens its line: its pill on the text column, the grip clear of it (Mario 2026-12-20).
-        XCTAssertTrue(text.contains("[Sahil Bloom on Twitter / X]"), "the mention line is there")
+        // A link that opens its line: its pill on the text column, the grip clear of it.
+        XCTAssertTrue(text.contains("[Sandy Brook on Twitter / X]"), "the mention line is there")
         app.textViews.firstMatch.typeKey(.downArrow, modifierFlags: .command)
         sleep(1)
         shot(app, "mention-line-start")
     }
 }
 
-/// A note card dragged onto a folder moves there (Mario 2026-12-20: "qui
-/// devo poter draggare le note nei folder").
+/// A note card dragged onto a folder moves there.
 final class NoteDragFlowUITests: KoreFlowTestCase {
     func testDraggingANoteCardOntoASidebarFolderMovesIt() {
         let app = launch(["-kore.mac.notesLayout", "cards"])

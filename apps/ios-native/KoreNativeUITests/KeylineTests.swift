@@ -1,9 +1,8 @@
 import XCTest
 
-/// Spacing and alignment by Apple's HIG (device feedback 2026-12-09,
-/// bench/feedback/2026-12-09/native-029-pinned-spacing.png): every screen
-/// keeps one screen margin, the text in a card starts on one leading edge,
-/// and a section label lines up with the content of the card under it.
+/// Spacing and alignment by Apple's HIG: every screen keeps one screen margin,
+/// the text in a card starts on one leading edge, and a section label lines up
+/// with the content of the card under it.
 ///
 ///     KORE_VAULT=<synthetic vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/KeylineTests

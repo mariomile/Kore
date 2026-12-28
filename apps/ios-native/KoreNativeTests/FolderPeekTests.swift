@@ -13,7 +13,7 @@ final class FolderPeekTests: XCTestCase {
         let notes = [
             note("Active/Projects/Kore/Kore.md", 5),
             note("Active/Projects/Kore/Specs/Bases.md", 9),
-            note("Active/Projects/Captoo.md", 1),
+            note("Active/Projects/Harbor.md", 1),
             note("Active/Projects/Kore/Old.md", 2),
             note("Active/Projects/Kore/B.md", 7),
             note("Active/Projects/Kore/A.md", 7),

@@ -12,7 +12,7 @@ final class ChatTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
         let prompts = #"[{"id":"p1","label":"Draft a follow-up email","body":"Draft a follow-up email to ","mode":"append"},{"id":"p2","label":"Fix grammar","body":"Fix the grammar of {{selected_text}}","mode":"replace"}]"#
-        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-KoreDemoChat", "YES", "-chat.name", "Mario",
+        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-KoreDemoChat", "YES", "-chat.name", "Marta",
                                "-ai.prompts", "<" + prompts.utf8.map { String(format: "%02x", $0) }.joined() + ">"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)

@@ -126,7 +126,7 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(waitForFile { $0.contains("- [ ] Second idea [[\(day)]]") }, "Today in \(zone.identifier) is \(day): \(file)")
     }
 
-    /// Turn into: Callout, from the bar's sheet, then back to text (Mario 2026-12-22).
+    /// Turn into: Callout, from the bar's sheet, then back to text.
     func testTurnIntoCallout() {
         swipe(row: 2, left: true)
         let turn = app.buttons["Turn into"].firstMatch
@@ -158,8 +158,8 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(waitForFile { $0.contains("- First idea\nSecond idea\n- child of second\n- [ ] Call Anna") }, "Text opens it back: \(file)")
     }
 
-    /// Turn into: the kinds the Mac has (Mario 2026-12-22): a numbered list
-    /// from two blocks, a heading level, and code with its way back.
+    /// Turn into: the kinds the Mac has: a numbered list from two blocks, a
+    /// heading level, and code with its way back.
     func testTurnIntoNumberedHeadingAndCode() {
         swipe(row: 4, left: true)
         let turn = app.buttons["Turn into"].firstMatch
@@ -349,9 +349,9 @@ final class BlockTests: XCTestCase {
         XCTAssertFalse(cells.count == 4 && cells[2].hasSuffix("zq "), "not at the row's end: \(row())")
     }
 
-    /// A bullet folds its children away (Mario 2026-12-20, Tauri's
-    /// collapsed item): the file says so with `+ `, as Tauri and the Mac
-    /// write it, and the fold is still there when the note opens again.
+    /// A bullet folds its children away (Tauri's collapsed item): the file says
+    /// so with `+ `, as Tauri and the Mac write it, and the fold is still there
+    /// when the note opens again.
     func testBulletFoldsIntoTheFileAndStaysFolded() {
         // The chevron after "Second idea" (as v41-blocks-folded shows it, at
         // 17 pt text): a tap folds it.
@@ -382,7 +382,7 @@ final class BlockTests: XCTestCase {
             .write(toFile: (env["KORE_VAULT"] ?? "") + "/Zoom.md", atomically: true, encoding: .utf8)
         open("Zoom.md")
         swipe(row: 3, left: true)
-        // Zoom lives in More since Delete took its own place on the bar (Mario 2026-12-21).
+        // Zoom lives in More since Delete took its own place on the bar.
         more()
         let zoom = app.buttons["block-zoom"].firstMatch
         XCTAssertTrue(zoom.waitForExistence(timeout: 4), "More offers Zoom")

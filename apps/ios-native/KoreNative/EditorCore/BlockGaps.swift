@@ -1,8 +1,6 @@
 import Foundation
 
-/// The room between blocks, the one rule the iPhone and the Mac editors
-/// share (Mario 2026-12-20: "Perché non posso mettere uno spazio tra questi
-/// blocchi?").
+/// The room between blocks, the one rule the iPhone and the Mac editors share.
 ///
 /// Two rules, and the page never moves under the caret:
 /// - the first blank line under a block is the block break, drawn as the

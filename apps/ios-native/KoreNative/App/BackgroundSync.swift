@@ -2,13 +2,13 @@
 import BackgroundTasks
 import UIKit
 
-/// Kore Cloud while the app is closed (Mario, 2026-12-13): one sync cycle
-/// runs with what changed on the Mac and what is still to send. It is the
-/// same engine with the same guards, and it deletes nothing: deletions wait
-/// for the app. Three things wake the app: Kore Cloud's silent push, right
-/// after another device or an agent writes; a share (`ShareWake`); and iOS's
-/// own BGAppRefresh, at times it picks and at most every `interval`, for a
-/// Worker that sends no push or a push iOS held back.
+/// Kore Cloud while the app is closed: one sync cycle runs with what changed on
+/// the Mac and what is still to send. It is the same engine with the same
+/// guards, and it deletes nothing: deletions wait for the app. Three things
+/// wake the app: Kore Cloud's silent push, right after another device or an
+/// agent writes; a share (`ShareWake`); and iOS's own BGAppRefresh, at times it
+/// picks and at most every `interval`, for a Worker that sends no push or a
+/// push iOS held back.
 enum BackgroundSync {
     static let identifier = "app.kore.native.sync"
     /// The soonest iOS may wake the app again.

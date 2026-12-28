@@ -1,10 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// The All notes rows drawn by AppKit: one reused view per visible row that
-/// draws its icon, title, opening sentence, type and date straight into its
-/// layer, under a quiet label per group of days. A SwiftUI view per row cost ~5 ms each
-/// as rows scrolled in (Mario 2026-12-18: speed goes to the Native apps).
+/// The All notes rows drawn by AppKit: one reused view per visible row that draws its
+/// icon, title, opening sentence, type and date straight into its layer, under a quiet
+/// label per group of days. A SwiftUI view per row cost ~5 ms each as rows scrolled in.
 struct NotesRowTable: NSViewRepresentable {
     enum Entry: Equatable {
         /// A group's name over its rows.

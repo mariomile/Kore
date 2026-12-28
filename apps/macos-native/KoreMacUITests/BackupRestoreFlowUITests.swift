@@ -30,7 +30,7 @@ final class BackupRestoreFlowUITests: RetirementFlowTestCase {
         let done = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Restored to' OR label BEGINSWITH 'Restored to'")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 20), "the restore says where the vault went")
         let said = (done.value as? String) ?? done.label
-        XCTAssertTrue(said.contains("marioverse") && said.contains("automations are paused"), "it names the new vault and the paused automation: \(said)")
+        XCTAssertTrue(said.contains("homevault") && said.contains("automations are paused"), "it names the new vault and the paused automation: \(said)")
         shot(app, "backup-restored" + suffix)
         app.typeKey(.escape, modifierFlags: [])
 

@@ -1,9 +1,8 @@
 import XCTest
 
-/// Search finds a note by what its body says, not only its title (Mario
-/// 2026-12-21: a Naval highlight in a long Readwise note sat 6th to 13th,
-/// under short notes holding the same common words apart). Runs on the vault
-/// from `ci/make-rank-vault.py`:
+/// Search finds a note by what its body says, not only its title (a highlight
+/// in a long Readwise note sat 6th to 13th, under short notes holding the same
+/// common words apart). Runs on the vault from `ci/make-rank-vault.py`:
 ///
 ///     TEST_RUNNER_KORE_VAULT=<vault> TEST_RUNNER_KORE_SHOTS=<dir> TEST_RUNNER_KORE_SCHEME=light \
 ///       xcodebuild test … -only-testing:KoreNativeUITests/RankTests

@@ -1,11 +1,11 @@
 import AppKit
 
-// Whole-block selection, as Notion (Mario 2026-12-19): a selection that
-// crosses from one block into another takes both blocks whole; Esc selects
-// the caret's block. With blocks selected, ⇧↑↓ takes one block more or gives
-// one back, Tab / ⇧Tab nest them, ⌥⇧↑↓ moves them past the block beside them,
-// ⌘⇧D duplicates them; Delete and ⌘X take them out with no empty line left,
-// ⌘C works on them as on any selection. The block rule is the iPhone's (BlockModel).
+// Whole-block selection, as Notion: a selection that crosses from one block into
+// another takes both blocks whole; Esc selects the caret's block. With blocks
+// selected, ⇧↑↓ takes one block more or gives one back, Tab / ⇧Tab nest them, ⌥⇧↑↓
+// moves them past the block beside them, ⌘⇧D duplicates them; Delete and ⌘X take
+// them out with no empty line left, ⌘C works on them as on any selection. The block
+// rule is the iPhone's (BlockModel).
 extension EditorSession {
     /// The block the line at `location` belongs to, as the grip carries it.
     private func block(at location: Int, in text: NSString) -> NSRange? {

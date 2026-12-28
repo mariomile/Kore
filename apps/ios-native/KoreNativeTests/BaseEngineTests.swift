@@ -18,7 +18,7 @@ final class BaseEngineTests: XCTestCase {
         BaseEngineTests.row("Active/Projects/Kore/Kore.md", tags: ["type/project"], properties: ["status": .string("active")],
             mtime: BaseEngineTests.now - 2 * BaseEngineTests.day, backlinks: ["Journal/Daily/09-10-2026.md"]),
         BaseEngineTests.row("Active/Projects/Kore/Ship bases.md", tags: ["flow/live"], properties: ["status": .string("in-progress"), "priority": .number(2)]),
-        BaseEngineTests.row("Active/Projects/Captoo/Captoo.md", tags: ["type/project"], properties: ["status": .string("hold")], mtime: BaseEngineTests.now - 30 * BaseEngineTests.day),
+        BaseEngineTests.row("Active/Projects/Harbor/Harbor.md", tags: ["type/project"], properties: ["status": .string("hold")], mtime: BaseEngineTests.now - 30 * BaseEngineTests.day),
         BaseEngineTests.row("CRM/People/Ada.md", tags: ["type/person"], properties: ["last_contact": .string("2026-08-01")]),
         BaseEngineTests.row("Journal/Daily/09-10-2026.md", links: ["Active/Projects/Kore/Kore.md"]),
     ])
@@ -105,9 +105,9 @@ final class BaseEngineTests: XCTestCase {
         XCTAssertEqual(definition.formulaNames, ["days_idle", "kind"])
         let result = BaseRun.run(definition, view: 0, vault: vault, now: Self.now)
         XCTAssertEqual(result.columns.map(\.label), ["Name", "Days idle"])
-        XCTAssertEqual(result.rows.map(\.title), ["Captoo"])
-        XCTAssertEqual(result.rows[0].cells.map(\.text), ["Captoo", "30"])
-        XCTAssertEqual(result.rows[0].cells[0].links, [BaseCellLink(path: "Active/Projects/Captoo/Captoo.md", title: "Captoo")])
+        XCTAssertEqual(result.rows.map(\.title), ["Harbor"])
+        XCTAssertEqual(result.rows[0].cells.map(\.text), ["Harbor", "30"])
+        XCTAssertEqual(result.rows[0].cells[0].links, [BaseCellLink(path: "Active/Projects/Harbor/Harbor.md", title: "Harbor")])
     }
 
     func testGroupsAPluginKanbanViewInItsDeclaredColumnOrder() {
@@ -115,7 +115,7 @@ final class BaseEngineTests: XCTestCase {
         XCTAssertEqual(result.layout, .board)
         XCTAssertTrue(result.approximated)
         XCTAssertEqual(result.groups?.map(\.key), ["active", "hold"])
-        XCTAssertEqual(result.groups?.map { $0.rows.map(\.title) }, [["Kore"], ["Captoo"]])
+        XCTAssertEqual(result.groups?.map { $0.rows.map(\.title) }, [["Kore"], ["Harbor"]])
         XCTAssertEqual(result.groupEditKey, "status")
     }
 
@@ -285,8 +285,8 @@ final class BaseEngineTests: XCTestCase {
         XCTAssertEqual(base.displayNames["formula.idle"], "Days idle\n")
         XCTAssertEqual(base.views.first?.order, ["formula.idle"])
         let result = BaseRun.run(base, view: 0, vault: vault, now: Self.now)
-        XCTAssertEqual(result.rows.map(\.title).sorted(), ["Captoo", "Kore", "Ship bases"])
-        XCTAssertEqual(result.rows.first { $0.title == "Captoo" }?.cells.last?.text, "30")
+        XCTAssertEqual(result.rows.map(\.title).sorted(), ["Harbor", "Kore", "Ship bases"])
+        XCTAssertEqual(result.rows.first { $0.title == "Harbor" }?.cells.last?.text, "30")
     }
 
     func testBlockScalarChompingAndIndentIndicators() {

@@ -232,7 +232,7 @@ enum VaultBackup {
     }
 
     /// The vault name a backup's file name suggests, without its date:
-    /// Tauri's `marioverse-2026-12-21.zip`, Native's `marioverse backup 2026-12-21.zip`.
+    /// Tauri's `homevault-2026-12-21.zip`, Native's `homevault backup 2026-12-21.zip`.
     static func name(of archive: URL) -> String {
         var stem = archive.deletingPathExtension().lastPathComponent
         if let range = stem.range(of: #"(-| backup )\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) { stem = String(stem[..<range.lowerBound]) }

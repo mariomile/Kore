@@ -951,7 +951,7 @@ actor CloudSyncEngine {
     }
 
     /// Deleting this many files at once waits for the user's yes, whatever the
-    /// vault's size (Mario, 2026-12-15). Kore's sync/mass-deletion.ts.
+    /// vault's size. Kore's sync/mass-deletion.ts.
     static let massDeletionFiles = 20
 
     static func isMassDeletion(_ deleted: Int) -> Bool { deleted >= massDeletionFiles }

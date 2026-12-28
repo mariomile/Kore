@@ -3,9 +3,9 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// The selected-block cards' geometry, the iPhone's and the Mac's alike
-/// (Mario 2026-12-21: the same card on both): one card per block, and two
-/// that meet keep a seam between them instead of overlapping.
+/// The selected-block cards' geometry, the iPhone's and the Mac's alike: one
+/// card per block, and two that meet keep a seam between them instead of
+/// overlapping.
 enum BlockCards {
     /// `cards` top to bottom, each pair that would come closer than `gap`
     /// split at their middle with `gap` between them.

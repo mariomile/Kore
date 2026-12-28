@@ -1,7 +1,7 @@
 import Foundation
 
-/// A note's versions from the vault's own Git history (Kore's local backup
-/// and Mario's sync repo), as the Kore app's History section reads them
+/// A note's versions from the vault's own Git history (Kore's local backup and
+/// any sync repo of the person's), as the Kore app's History section reads them
 /// (note-history-section.tsx, `git_note_history`). No repository, no Git on
 /// this Mac, or no commits yet: an empty timeline, never an error.
 struct NoteVersion: Identifiable, Hashable, Sendable {

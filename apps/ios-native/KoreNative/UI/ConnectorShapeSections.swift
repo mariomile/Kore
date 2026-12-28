@@ -1,11 +1,11 @@
 import SwiftUI
 
 /// The connector settings block in a source's sheet (Readwise, X, Granola),
-/// as Mario approved it on 2026-12-21: where the notes go and what they are
-/// called, their type and tags, the properties (each on or off, its key
-/// renamable), the body sections (on or off, held and dragged into order),
-/// the daily-note link, and Apply to N notes. Kore Cloud keeps the settings
-/// (`ConnectorShapeStatus`); every edit goes there through the model.
+/// where the notes go and what they are called, their type and tags, the
+/// properties (each on or off, its key renamable), the body sections (on or
+/// off, held and dragged into order), the daily-note link, and Apply to N
+/// notes. Kore Cloud keeps the settings (`ConnectorShapeStatus`); every edit
+/// goes there through the model.
 struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
     let model: CloudSyncModel<Status>
     /// Prefixes the elements' identifiers, as `readwise`.

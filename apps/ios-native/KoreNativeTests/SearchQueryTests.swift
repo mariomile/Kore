@@ -106,7 +106,7 @@ final class SearchQueryTests: XCTestCase {
     }
 
     func testObsidianOperators() {
-        let parsed = parse("roadmap \"next quarter\" -draft -\"old plan\" tag:#type/person -#archive path:CRM/ -path:Journal file:Mario -file:copy [status:in progress] [rating]")
+        let parsed = parse("roadmap \"next quarter\" -draft -\"old plan\" tag:#type/person -#archive path:CRM/ -path:Journal file:Marta -file:copy [status:in progress] [rating]")
         let f = parsed.filters
         XCTAssertEqual(parsed.text, "roadmap")
         XCTAssertTrue(parsed.filtered)
@@ -117,7 +117,7 @@ final class SearchQueryTests: XCTestCase {
         XCTAssertEqual(f.excludedTags, ["archive"])
         XCTAssertEqual(f.paths, ["CRM/"])
         XCTAssertEqual(f.excludedPaths, ["Journal"])
-        XCTAssertEqual(f.files, ["Mario"])
+        XCTAssertEqual(f.files, ["Marta"])
         XCTAssertEqual(f.excludedFiles, ["copy"])
         XCTAssertEqual(f.properties, [PropertyFilter(key: "status", value: "in progress"), PropertyFilter(key: "rating", value: nil)])
         XCTAssertEqual(parse("tag:work").filters.tags, ["work"])

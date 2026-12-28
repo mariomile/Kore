@@ -1,12 +1,12 @@
 import XCTest
 
-/// The chat beside a note (Mario 2026-12-20): Chat opened in a split reads
-/// the note next to it, shown as a pill over the field that can be taken
-/// off; the model chip opens the menu of each engine's current models, and a
-/// pick moves to the chip. The demo engine answers, so nothing leaves the runner.
+/// The chat beside a note: Chat opened in a split reads the note next to it,
+/// shown as a pill over the field that can be taken off; the model chip opens the
+/// menu of each engine's current models, and a pick moves to the chip. The demo
+/// engine answers, so nothing leaves the runner.
 final class ChatFlowUITests: KoreFlowTestCase {
     func testAChatInASplitReadsTheNoteBesideIt() {
-        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Marta"])
         quickOpen(app, "Project Atlas")
         sleep(1)
         menu(app, "Split Right")
@@ -53,7 +53,7 @@ final class ChatFlowUITests: KoreFlowTestCase {
     /// A table in an answer is a table, on a wide page and in a narrow split,
     /// and what follows a step is a paragraph of its own.
     func testAnAnswersTableIsATable() {
-        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Marta"])
         menu(app, "Chat")
         let field = element(app, "chat.composer")
         XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
@@ -87,7 +87,7 @@ final class ChatFlowUITests: KoreFlowTestCase {
     /// A note and a picture an answer points at are a card and a picture,
     /// and a picture on the web stays a link.
     func testAnAnswerShowsItsNoteAndItsPicture() {
-        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Marta"])
         menu(app, "Chat")
         let field = element(app, "chat.composer")
         XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
@@ -112,7 +112,7 @@ final class ChatFlowUITests: KoreFlowTestCase {
     /// The notes an answer rests on read by title in a row under their point,
     /// a day in a title stays in it, and a click opens the note.
     func testAnAnswersSourcesReadAsNotes() {
-        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Marta"])
         menu(app, "Chat")
         let field = element(app, "chat.composer")
         XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")

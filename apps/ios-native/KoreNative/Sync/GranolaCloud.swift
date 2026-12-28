@@ -2,10 +2,10 @@ import Foundation
 
 /// Granola meetings, which Kore Cloud brings in (Worker 0.15.0,
 /// apps/cloud/src/granola-sync.ts) with Kore's own Granola connector, so a
-/// meeting lands while every device sleeps (Mario 2026-12-21: all connectors
-/// on Kore Cloud). Once Kore Cloud holds Granola, this device's own Granola
-/// connector stops: one writer, no meeting twice. Without Kore Cloud the
-/// device connector (`ConnectorSync`) stays as it was.
+/// meeting lands while every device sleeps (all connectors on Kore Cloud). Once
+/// Kore Cloud holds Granola, this device's own Granola connector stops: one
+/// writer, no meeting twice. Without Kore Cloud the device connector
+/// (`ConnectorSync`) stays as it was.
 enum GranolaCloud {
     /// What `GET /granola/status` (and connect and sync) answer.
     struct Status: ConnectorShapeStatus {

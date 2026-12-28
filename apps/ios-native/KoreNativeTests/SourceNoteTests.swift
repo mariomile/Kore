@@ -202,7 +202,7 @@ final class SourceNoteTests: XCTestCase {
     }
 
     /// An X post shared to today's note is its whole card there once the app
-    /// has read it, as Tauri writes it (Mario, 2026-12-17: only a cut card).
+    /// has read it, as Tauri writes it (it used to be a cut card).
     func testAPostInTodaysNoteGetsItsWholeCard() async throws {
         let (vault, pending) = try place()
         var post = try note(postURL, "Karpathy post", .text)

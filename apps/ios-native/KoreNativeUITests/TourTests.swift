@@ -32,7 +32,7 @@ final class TourTests: XCTestCase {
 
     private func launch(_ name: String) {
         section = name
-        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-KoreDemoChat", "YES", "-chat.name", "Mario"]
+        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-KoreDemoChat", "YES", "-chat.name", "Marta"]
         // Settings turns "Open on folders" on; every other section starts on
         // the plain list and the default text size.
         if name != "07-settings" { app.launchArguments += ["-list.openOnFolders", "NO", "-editor.textSize", "17"] }

@@ -7,7 +7,7 @@ import UIKit
 /// and a hold-and-drag carries every selected block at once.
 @MainActor
 final class BlockSelectionTests: XCTestCase {
-    /// The starter note Mario's TestFlight screenshot shows (Vault.starterNotes).
+    /// The starter note (Vault.starterNotes).
     static let welcome = "# Welcome to Kore Native\n\nThis is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.\n\n- [ ] Open a note, type, and go back\n- [x] Every change is saved to the vault on disk\n- Links like [[Ideas]] keep working in Obsidian and in Kore on the Mac\n\n> Speed first: the list, the editor and the save are all native."
 
     // MARK: Helpers
@@ -409,15 +409,15 @@ final class BlockSelectionTests: XCTestCase {
 
     // MARK: Alignment
 
-    /// The note of Mario's 0.3.28 screenshot: an empty bullet, then the
-    /// note's last line, a heading, with a newline after it.
-    static let daily = "- \n\n## Audio mem\n"
+    /// An empty bullet, then the note's last line, a heading, with a
+    /// newline after it.
+    static let daily = "- \n\n## Harbors\n"
 
-    /// Cards hang off the text column (its edge less one token inset) and
-    /// reach the page's right edge less the same inset, the rings inside;
-    /// they hug the lines that show and centre on them. The text gives the
-    /// rings their room only while selecting (Mario 2026-12-21), and the page
-    /// is exactly as it was once the selection ends.
+    /// Cards hang off the text column (its edge less one token inset) and reach
+    /// the page's right edge less the same inset, the rings inside; they hug
+    /// the lines that show and centre on them. The text gives the rings their
+    /// room only while selecting, and the page is exactly as it was once the
+    /// selection ends.
     func testCardsFollowTheTextColumnAndThePageComesBackWhole() {
         for (name, text) in [("daily", Self.daily), ("welcome", Self.welcome)] {
             let h = opened(text)
@@ -425,8 +425,8 @@ final class BlockSelectionTests: XCTestCase {
             guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
             let left = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
             let inset = h.view.textContainerInset.right
-            let needles = name == "daily" ? ["- ", "## Audio"] : ["- [x] Every", "- Links"]
-            let probe = name == "daily" ? "Audio mem" : "This is a"
+            let needles = name == "daily" ? ["- ", "## Harbors"] : ["- [x] Every", "- Links"]
+            let probe = name == "daily" ? "Harbors" : "This is a"
             // Cards and embeds above the probe lay out after the open; measure
             // the settled page, not the first pass.
             EditorHarness.spin(0.6)
@@ -452,10 +452,10 @@ final class BlockSelectionTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(ring - BlockSelector.ringSize / 2, textRight, "\(name): no ring over the text")
             }
             if name == "daily", let last = shown.last {
-                let line = caret(h, at(h, "Audio mem") + 2)
+                let line = caret(h, at(h, "Harbors") + 2)
                 XCTAssertLessThan(last.frame.height, line.height + 2 * Tokens.space3, "one line, a one-line card: no empty line after it")
                 XCTAssertEqual(last.frame.midY, line.midY, accuracy: 2, "centred on its line")
-                XCTAssertEqual(marks(h).map(\.accessibilityLabel), ["Empty block", "Audio mem"])
+                XCTAssertEqual(marks(h).map(\.accessibilityLabel), ["Empty block", "Harbors"])
             }
             selector.clear()
             EditorHarness.spin(0.6)

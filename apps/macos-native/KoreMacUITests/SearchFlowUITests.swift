@@ -1,9 +1,8 @@
 import XCTest
 
 /// ⌘K search on the real app over `ios-native/ci/make-rank-vault.py`: a quote
-/// from a long note's body finds that note above short notes that hold the
-/// same words apart, and two notes with one title both show with their
-/// folders (Mario 2026-12-21, a Naval highlight that sat 6th to 13th).
+/// from a long note's body finds that note above short notes that hold the same
+/// words apart, and two notes with one title both show with their folders.
 final class SearchFlowUITests: KoreFlowTestCase {
     private func search(_ app: XCUIApplication, _ query: String) {
         app.typeKey(.escape, modifierFlags: [])

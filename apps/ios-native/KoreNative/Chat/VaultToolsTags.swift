@@ -43,7 +43,7 @@ enum TagToolRules {
 
     /// What a model wrote as an icon, as the `icon:` value to store (core
     /// resolveTagIconInput): a catalog name or `icon:<name>` becomes
-    /// `icon:<name>`, anything else is nil. No emoji (Mario, 2026-12-18).
+    /// `icon:<name>`, anything else is nil. No emoji.
     static func resolveIcon(_ input: String) -> String? {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let bare = trimmed.hasPrefix("icon:") ? String(trimmed.dropFirst(5)) : trimmed

@@ -1,12 +1,11 @@
 import XCTest
 
 /// A long note (properties, ~150 lines of bullets with date pills, nested and
-/// numbered lists, headings, wiki links, a link card) scrolled down to the
-/// end and back up, by drags and by flings. The app's scroll probe writes
-/// every frame to a file; the test fails on a jump nobody's finger made, on a
-/// reload or rebuild of the note, and on a blank stretch inside the text
-/// (device feedback on 0.2.3, bench/feedback/2026-12-09/scroll-jump).
-/// Vault: bench/make-scroll-vault.py.
+/// numbered lists, headings, wiki links, a link card) scrolled down to the end
+/// and back up, by drags and by flings. The app's scroll probe writes every
+/// frame to a file; the test fails on a jump nobody's finger made, on a reload
+/// or rebuild of the note, and on a blank stretch inside the text. Vault:
+/// bench/make-scroll-vault.py.
 ///
 ///     KORE_VAULT=<vault> xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/EditorScrollTests

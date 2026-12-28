@@ -1,9 +1,8 @@
 import Foundation
 
 // A note's versions and the notes deleted anywhere, as Kore Cloud keeps them
-// (Worker 0.8.6; packages/core/src/cloud/note-versions.ts and client.ts,
-// spec /mnt/project-files/specs/kore-cloud-versions-trash.md, Mario
-// 2026-12-13). Shared by the Mac and the iPhone: no UI here.
+// (Worker 0.8.6; packages/core/src/cloud/note-versions.ts and client.ts).
+// Shared by the Mac and the iPhone: no UI here.
 
 /// One earlier text of a note that Kore Cloud keeps (`note_versions`).
 /// `device` names the app that wrote it (`owner`, `owner:<app>`,

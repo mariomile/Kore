@@ -1,8 +1,7 @@
 import XCTest
 
-/// A bullet folds on the real app as on Tauri (Mario 2026-12-20: bullets
-/// must close on themselves): ⌥⌘[ on a bullet with lines under it writes
-/// `+ ` in the file, ⌥⌘] opens it again.
+/// A bullet folds on the real app as on Tauri: ⌥⌘[ on a bullet with lines under
+/// it writes `+ ` in the file, ⌥⌘] opens it again.
 final class BulletFoldFlowUITests: KoreFlowTestCase {
     private func file(holding marker: String) -> String {
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
@@ -48,12 +47,12 @@ final class BulletFoldFlowUITests: KoreFlowTestCase {
         shot(app, "bullet-opened")
     }
 
-    /// Mario's video (2026-12-20): folded with the caret on the bullet's own
-    /// line, the lines stayed drawn; opened, the On this day line under the
-    /// day did not move down and the lines ran over it; zoomed into a folded
-    /// bullet, the page was empty and the breadcrumb said "Note".
-    /// Return at the end of a folded bullet: the new sibling comes after
-    /// its hidden children, which stay under it (Tauri's doSplitList).
+    /// Once broken: folded with the caret on the bullet's own line, the lines
+    /// stayed drawn; opened, the On this day line under the day did not move
+    /// down and the lines ran over it; zoomed into a folded bullet, the page
+    /// was empty and the breadcrumb said "Note". Return at the end of a folded
+    /// bullet: the new sibling comes after its hidden children, which stay
+    /// under it (Tauri's doSplitList).
     func testReturnAfterAFoldedBulletKeepsItsChildren() {
         let app = launch()
         let editor = app.textViews.firstMatch

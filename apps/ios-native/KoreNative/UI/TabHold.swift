@@ -3,12 +3,11 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
 /// Hold a tab and slide along the bar (UX pass 2026-12-20, from the Claude
-/// app): the page switches to the tab under the finger as it goes (Mario
-/// 2026-12-21, Tasks too), its recents menu comes up over it, and letting go
-/// on a row opens it. The menu lives only as long as the finger is down:
-/// letting go always closes it, on the page under the finger (Mario
-/// 2026-12-22). Only VoiceOver's "Recent items" opens it for taps. On the
-/// iPad's rail the menu stands beside the bar.
+/// app): the page switches to the tab under the finger as it goes (Tasks too),
+/// its recents menu comes up over it, and letting go on a row opens it. The
+/// menu lives only as long as the finger is down: letting go always closes it,
+/// on the page under the finger. Only VoiceOver's "Recent items" opens it for
+/// taps. On the iPad's rail the menu stands beside the bar.
 @MainActor @Observable
 final class TabHold {
     static let shared = TabHold()

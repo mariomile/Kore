@@ -1,8 +1,8 @@
 import XCTest
 
-/// Blocks on the real app (Mario 2026-12-19: Mac and iPhone handle blocks
-/// the same way): keys move and duplicate a block with what is nested
-/// under it, and the note on disk shows it.
+/// Blocks on the real app (Mac and iPhone handle blocks the same way): keys
+/// move and duplicate a block with what is nested under it, and the note on
+/// disk shows it.
 final class BlockFlowUITests: KoreBlockFlowTestCase {
     /// ⌥⇧↑ carries a block with its child above its sibling; ⌘⇧D duplicates it.
     func testKeysMoveAndDuplicateABlockWithItsChildren() {
@@ -74,8 +74,8 @@ final class BlockFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(text.contains("Gapselect keep"), "the block above stays")
     }
 
-    /// Turn into: Callout, from the block's menu, takes the item and its
-    /// child into one callout; Text opens it back (Mario 2026-12-22).
+    /// Turn into: Callout, from the block's menu, takes the item and its child
+    /// into one callout; Text opens it back.
     func testTurnIntoCalloutAndBack() {
         let app = launch()
         quickOpen(app, "Callout flow")

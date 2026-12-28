@@ -42,11 +42,11 @@ private actor SwitchCloud: CloudNotesAPI {
     }
 }
 
-/// Mario's iPhone, 2026-12-13: Kore Native switched to the shared iCloud
-/// vault paused on "deleting 3,404 of 4,598 notes". The sync state was one
-/// per Kore Cloud, not per vault, so the old vault's 4,598 agreed notes were
-/// read against a half-landed iCloud folder. These pin the guards: a state
-/// per vault, Kore Cloud only on this iPhone, a new vault that only pulls.
+/// An iPhone switched to the shared iCloud vault paused on deleting most of its
+/// notes. The sync state was one per Kore Cloud, not per vault, so the old
+/// vault's agreed notes were read against a half-landed iCloud folder. These
+/// pin the guards: a state per vault, Kore Cloud only on this iPhone, a new
+/// vault that only pulls.
 final class VaultSwitchSyncTests: XCTestCase {
     private var temp: URL!
     private let access = CloudAccess(url: "https://cloud.example", key: "k", deviceId: "iphone-1", deviceName: "iPhone")
@@ -111,10 +111,10 @@ final class VaultSwitchSyncTests: XCTestCase {
         XCTAssertEqual(Set(shared.markdownPaths().map(\.path)), Set(all.keys))
     }
 
-    /// Kore Native reinstalled on Mario's iPhone, Kore Cloud holding his
-    /// ~4,600 notes: the new vault on this iPhone starts empty, or with the
-    /// untouched starter notes `connect` removes. Its first sync pulls every
-    /// note and sends nothing: no deletion, no starter note, no write at all.
+    /// Kore Native reinstalled on an iPhone, Kore Cloud holding thousands of
+    /// notes: the new vault on this iPhone starts empty, or with the untouched
+    /// starter notes `connect` removes. Its first sync pulls every note and
+    /// sends nothing: no deletion, no starter note, no write at all.
     func testAFreshVaultJoiningA4600NoteCloudPullsEverythingAndPushesNothing() async throws {
         let cloud = SwitchCloud()
         let all = Self.notes(4600)
@@ -153,8 +153,8 @@ final class VaultSwitchSyncTests: XCTestCase {
         XCTAssertEqual(try vault("Edited", notes: ["Welcome.md": earlier + "\nMine"]).removeUntouchedStarterNotes(), [])
     }
 
-    /// Kore Cloud never syncs a vault in iCloud Drive (Mario, 2026-12-13): an
-    /// install paired with one pauses on the move to this iPhone, a vault here syncs.
+    /// Kore Cloud never syncs a vault in iCloud Drive: an install paired with one
+    /// pauses on the move to this iPhone, a vault here syncs.
     @MainActor
     func testKoreCloudPausesOnAnICloudVaultAndSyncsOneOnThisIPhone() throws {
         let saved = CloudAccess.saved, paired = UserDefaults.standard.string(forKey: "cloud.vault")

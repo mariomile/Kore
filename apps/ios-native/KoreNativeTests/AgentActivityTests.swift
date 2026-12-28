@@ -6,7 +6,7 @@ final class AgentActivityTests: XCTestCase {
 
     func testParsesShowWriteAndReadAndSkipsOldOrBroken() {
         let log = """
-        {"at":1000,"agent":"Mario's Claude","path":"a.md","kind":"show","passages":["one","two"]}
+        {"at":1000,"agent":"Ada's Claude","path":"a.md","kind":"show","passages":["one","two"]}
         {"at":2000,"agent":"MCP","client":"claude-code","path":"b.md","kind":"write","added":"  new line\\n\\nsecond"}
         {"at":3000,"agent":"Codex","path":"c.md","kind":"read","title":"C"}
         {"at":10,"agent":"Old","path":"d.md","kind":"show"}

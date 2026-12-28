@@ -221,9 +221,9 @@ measure() { # measure <out.json>
   xcrun simctl terminate "$D" "$ID" 2>/dev/null
   cp "$console" "$work/session-console.log"
 
-  # A table of 600 rows whose words wrap in their columns: opened, scrolled and
-  # typed in, in a launch of its own with a memory budget of its own (Mario,
-  # 2026-12-23): the session's was measured without it.
+  # A table of 600 rows whose words wrap in their columns: opened, scrolled and typed in,
+  # in a launch of its own with a memory budget of its own: the session's was measured
+  # without it.
   sleep 2
   : > "$console"
   (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" > "$console" 2>&1 &)
@@ -413,7 +413,7 @@ PY
 
 # Every metric over its budget is a timing, is over it in the last green build
 # too, and is at most 5% slower here than there: the Mac is slow, not this
-# build (Mario, 2026-12-16; one build varies more than that between runs).
+# build (one build varies more than that between runs).
 beside() { # beside <new 1> <new 2> <previous 1> <previous 2>
   python3 - "$budgets" "$@" <<'PY'
 import json, sys

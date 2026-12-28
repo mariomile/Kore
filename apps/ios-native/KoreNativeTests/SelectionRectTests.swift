@@ -1,9 +1,8 @@
 import XCTest
 @testable import Kore_Native
 
-/// A selection's highlight on each line starts at that line's first letter,
-/// never over a bullet, a checkbox or a quote's indent (Craft's selection; Mario,
-/// 2026-12-20: "start exactly at first letter, nothing spilling out").
+/// A selection's highlight on each line starts at that line's first letter, never
+/// over a bullet, a checkbox or a quote's indent (Craft's selection).
 @MainActor
 final class SelectionRectTests: XCTestCase {
     /// `|` marks where each line's words start: the caret there says where

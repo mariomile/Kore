@@ -1,8 +1,8 @@
 import XCTest
 @testable import Kore_Native
 
-/// Turn into: Callout, and back (Mario 2026-12-22): the one rule iPhone and
-/// Mac share for a block that becomes an Obsidian callout.
+/// Turn into: Callout, and back: the one rule iPhone and Mac share for a block
+/// that becomes an Obsidian callout.
 final class CalloutBlockTests: XCTestCase {
     private func block(_ needle: String, in text: NSString) -> NSRange {
         BlockModel.block(at: text.lineRange(for: NSRange(location: text.range(of: needle).location, length: 0)), in: text)

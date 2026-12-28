@@ -237,9 +237,9 @@ final class EditorUIRowsATests: XCTestCase {
         }
     }
 
-    /// Mario's daily, 2026-12-22: a caret beside the empty bullet and another
-    /// on the empty line below. UIKit's caret showed under the gliding one,
-    /// and stayed behind when the lines above it moved.
+    /// There used to be a caret beside the empty bullet and another on the
+    /// empty line below. UIKit's caret showed under the gliding one, and stayed
+    /// behind when the lines above it moved.
     func testCAR32_oneCaretShowsWhereTheWordsAre() {
         for smooth in [true, false] {
             let h = EditorHarness("- one two three\n- |\n\n")

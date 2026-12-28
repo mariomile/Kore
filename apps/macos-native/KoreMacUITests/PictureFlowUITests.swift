@@ -1,9 +1,8 @@
 import XCTest
 
-/// Pictures, links and the outline on the real app (Mario 2026-12-18: the
-/// picture was no solid block, `![[…]]` showed raw, no outline, links plain).
-/// CI seeds "Pictures flow.md": two pictures on one line, a named link, two
-/// sections (macos-native-proto.yml).
+/// Pictures, links and the outline on the real app. CI seeds "Pictures
+/// flow.md": two pictures on one line, a named link, two sections
+/// (macos-native-proto.yml).
 final class PictureFlowUITests: KoreFlowTestCase {
     private func openNote(_ app: XCUIApplication) {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the app is ready")

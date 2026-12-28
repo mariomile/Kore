@@ -348,9 +348,8 @@ extension EditorSession {
     }
 
     /// The grip's menu, under it: the same verbs in the same order as the
-    /// iPhone's block bar and its More sheet (Mario 2026-12-19): Turn into,
-    /// Move to note, Date, Ask AI, Zoom; position; Duplicate, Copy, Copy
-    /// link; Delete.
+    /// iPhone's block bar and its More sheet: Turn into, Move to note, Date,
+    /// Ask AI, Zoom; position; Duplicate, Copy, Copy link; Delete.
     func showBlockMenu(from grip: BlockGrip) {
         guard let view = textView, let (menu, block) = blockMenu(at: grip.line.location) else { return }
         // The block reads as selected while its menu is open; the caret stays

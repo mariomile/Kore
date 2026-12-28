@@ -14,8 +14,8 @@
   "expected": "- [x] Book flight\n- [x] Pay invoice\n- [ ] Email Sara\n"
  },
  {
-  "base": "---\nstatus: draft\nowner: Mario\n---\nBody\n",
-  "ours": "---\nstatus: done\nowner: Mario\n---\nBody\n",
+  "base": "---\nstatus: draft\nowner: Marta\n---\nBody\n",
+  "ours": "---\nstatus: done\nowner: Marta\n---\nBody\n",
   "theirs": "---\nstatus: draft\nowner: Sara\n---\nBody\n",
   "newer": "theirs",
   "expected": "---\nstatus: done\nowner: Sara\n---\nBody\n"

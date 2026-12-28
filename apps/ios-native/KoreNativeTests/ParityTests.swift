@@ -1,8 +1,7 @@
 import XCTest
 @testable import Kore_Native
 
-/// Device feedback 2026-12-09: readable Kore Cloud errors,
-/// heading folds and the X byline.
+/// Readable Kore Cloud errors, heading folds and the X byline.
 final class ParityTests: XCTestCase {
     func testWorkerFailureReadsAsASentenceWithItsCloudflareCode() {
         let html = "<!DOCTYPE html><!--[if lt IE 7]> <html class=\"no-js ie6\"> ... Error 1101 Worker threw exception"

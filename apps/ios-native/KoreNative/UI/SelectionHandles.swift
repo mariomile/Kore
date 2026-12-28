@@ -5,9 +5,8 @@ import UIKit
 /// draws them. UIKit draws the start handle's bar from the selection's start
 /// edge rightwards and centres the end handle's bar on its end edge, both as
 /// wide as the caret (measured by SelectionProbeTests). With the edges on the
-/// caret, the start bar lay on the first letter's left stroke (an "f" by
-/// 0.6 pt) and the end bar on the last letter's right one (an "i" by 1.3 pt):
-/// Mario, 2026-12-21, "la selezione taglia sempre la prima lettera". The
+/// caret, the start bar lay on the first letter's left stroke (an "f" by 0.6
+/// pt) and the end bar on the last letter's right one (an "i" by 1.3 pt). The
 /// edges move out until both bars keep off the selected letters' ink.
 extension NoteTextView {
     /// Room between a bar and the ink it stands beside.

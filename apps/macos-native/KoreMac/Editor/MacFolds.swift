@@ -46,8 +46,8 @@ extension MacMarkdownStyler {
         }
     }
 
-    /// The note's headings with their sections. The title has none: folding
-    /// it would hide the note (Mario 2026-12-15).
+    /// The note's headings with their sections. The title has none: folding it
+    /// would hide the note.
     private func headings(in text: NSString) -> [FoldSection] {
         let title = titleFromFirstHeading ? Self.titleLine(text, after: frontmatter)?.location : nil
         return Self.headingFolds(in: text, fences: fences, folded: foldedHeadings, from: frontmatter.map(NSMaxRange) ?? 0)

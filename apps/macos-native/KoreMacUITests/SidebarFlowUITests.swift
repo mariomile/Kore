@@ -1,8 +1,8 @@
 import XCTest
 
-/// The sidebar's ways in (Mario 2026-12-20): Canvases has its button in the
-/// top row, and Recently deleted is a trash button beside Settings in the
-/// vault footer, no longer a row above it.
+/// The sidebar's ways in: Canvases has its button in the top row, and Recently
+/// deleted is a trash button beside Settings in the vault footer, no longer a
+/// row above it.
 final class SidebarFlowUITests: KoreFlowTestCase {
     func testCanvasesHasItsButtonInTheTopRow() {
         let app = launch()

@@ -1,9 +1,9 @@
 import XCTest
 
-/// The UX pass's gestures on the real app (Mario 2026-12-20): hold a block
-/// still for its menu or move it, swipe a note row left for Pin, Move and
-/// Delete, hold a tab and slide along the bar, the title rising into the
-/// bar, and the chat's "Previous message" pill and ↓.
+/// The UX pass's gestures on the real app: hold a block still for its menu or
+/// move it, swipe a note row left for Pin, Move and Delete, hold a tab and
+/// slide along the bar, the title rising into the bar, and the chat's "Previous
+/// message" pill and ↓.
 final class GesturesTests: XCTestCase {
     let app = XCUIApplication()
 
@@ -81,7 +81,7 @@ final class GesturesTests: XCTestCase {
         p(0.5)
         shot("g-block-menu")
         XCTAssertTrue(app.buttons["block-menu-Turn into"].exists, "the menu has the bar's verbs")
-        // The bar's order, then More's, and Delete apart below (Mario 2026-12-21).
+        // The bar's order, then More's, and Delete apart below.
         let order = ["Turn into", "Move", "Date", "Ask AI", "Zoom", "Duplicate", "Copy", "Copy link", "Delete"]
             .map { app.buttons["block-menu-\($0)"].firstMatch.frame.minY }
         XCTAssertEqual(order, order.sorted(), "the verbs run in the bar's order: \(order)")
@@ -230,8 +230,8 @@ final class GesturesTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", yesterday)).firstMatch.isSelected, "on yesterday")
         shot("g-tab-slide-opened")
 
-        // Slide onto Tasks: the page switches as the finger goes (Mario
-        // 2026-12-21), and with no recents there is no menu.
+        // Slide onto Tasks: the page switches as the finger goes, and with no
+        // recents there is no menu.
         let tasks = app.buttons["Tasks"].firstMatch
         notes.press(forDuration: 0.6, thenDragTo: tasks, withVelocity: .slow, thenHoldForDuration: 0.4)
         p(0.8)

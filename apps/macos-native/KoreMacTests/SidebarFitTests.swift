@@ -1,8 +1,8 @@
 import XCTest
 @testable import Kore_Native
 
-/// The sidebar as its edge is dragged (Mario 2026-12-22): the row of pages
-/// never outgrows the column, and past its narrowest the column closes.
+/// The sidebar as its edge is dragged: the row of pages never outgrows the
+/// column, and past its narrowest the column closes.
 final class SidebarFitTests: XCTestCase {
     func testTheRowIsNeverWiderThanItsRoom() {
         for width in stride(from: SidebarDrag.narrowest, through: SidebarDrag.widest, by: 1) {

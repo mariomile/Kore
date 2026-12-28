@@ -1,10 +1,10 @@
 import XCTest
 
 /// Linking a held word (signature interaction 2, bench/spec/
-/// signature-2026-12-09/sig-2.png; Mario 2026-12-21): hold a word while
-/// reading, the block's menu opens with the word's link on top, and that row
-/// opens the lens of the notes it could mean. Runs on the CI vault
-/// (ci/make-vault.py), which has a Projects/Project Atlas note.
+/// signature-2026-12-09/sig-2.png): hold a word while reading, the block's menu
+/// opens with the word's link on top, and that row opens the lens of the notes
+/// it could mean. Runs on the CI vault (ci/make-vault.py), which has a
+/// Projects/Project Atlas note.
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/HoldLinkTests

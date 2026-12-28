@@ -40,8 +40,8 @@ struct ChatPage: View {
                 Spacer(minLength: 0)
             }
         }
-        // The notes beside the chat in its split ride every message
-        // (Mario 2026-12-20); the pills over the field show them.
+        // The notes beside the chat in its split ride every message; the pills
+        // over the field show them.
         .onChange(of: SplitKey(paths: session.splitNotePaths, version: store.notesVersion), initial: true) { _, key in
             chat.showSplit(key.paths.compactMap { store.note(at: $0) }, vault: store.vault)
         }

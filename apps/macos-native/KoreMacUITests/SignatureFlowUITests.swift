@@ -1,9 +1,8 @@
 import XCTest
 
-/// The Mac's signature interactions on the real app (Mario 2026-12-20,
-/// Native UX pass): a link peeks its note as an editor you can write in and
-/// ⌘↩ docks it in a split; the link picker makes the note it names; Back
-/// swipes over the live previous page.
+/// The Mac's signature interactions on the real app: a link peeks its note as
+/// an editor you can write in and ⌘↩ docks it in a split; the link picker makes
+/// the note it names; Back swipes over the live previous page.
 final class SignatureFlowUITests: KoreFlowTestCase {
     private var vault: String { ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "" }
 

@@ -4,7 +4,7 @@ import Foundation
 /// packages/core/src/markdown/extract.ts): in a vault that names files after
 /// titles (it carries Obsidian's `.obsidian/app.json`), a note's name is its
 /// frontmatter `title:` or else its file name, never a `#` heading that says
-/// something else. Eight CVs that all open with `# Mario Miletta` keep eight
+/// something else. Eight CVs that all open with `# Marta Colombo` keep eight
 /// names. The H1 of a daily note, or of a note still on its placeholder file
 /// name, still names it.
 struct NoteNaming: Sendable {
@@ -101,7 +101,7 @@ struct NoteNaming: Sendable {
     // MARK: Lists
 
     /// The folders to show beside each note whose name another note in the
-    /// same list shares (`Meetings` in `Captoo` and in `DeepAgent`): the
+    /// same list shares (`Meetings` in `Harbor` and in `Lantern`): the
     /// fewest last folders of its path that tell it from the others
     /// (`Input › Books` beside `Readwise › Books`, where the last folder alone
     /// says `Books` twice). Notes with a name of their own, and notes at the

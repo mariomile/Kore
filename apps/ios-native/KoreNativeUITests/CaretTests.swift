@@ -1,10 +1,8 @@
 import XCTest
 
-/// Device feedback 2026-12-10 (bench/feedback/2026-12-10/
-/// native-034-caret-clipped-empty-line.png): tapping the empty line under
-/// a list drew the caret as a clipped dot at the far left. The caret there
-/// must be a full body-height bar at the paragraph keyline. Debug builds
-/// expose the gliding caret as `editor-caret`.
+/// Tapping the empty line under a list drew the caret as a clipped dot at the
+/// far left. The caret there must be a full body-height bar at the paragraph
+/// keyline. Debug builds expose the gliding caret as `editor-caret`.
 ///
 ///     KORE_VAULT=<vault> xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/CaretTests
@@ -108,8 +106,8 @@ final class CaretTests: XCTestCase {
         XCTAssertEqual(rect.minX, 16, accuracy: 3, "at the paragraph keyline: \(rect)")
     }
 
-    /// Mario's daily, 2026-12-22: from the empty line under a list back to its
-    /// empty bullet. What is typed goes there, and no caret stays below.
+    /// From the empty line under a list back to its empty bullet. What is typed
+    /// goes there, and no caret stays below.
     func testTypingGoesToTheEmptyBulletTapped() throws {
         write("- Water the plants on the balcony\n- \n\n")
         let below = caretAfterTapping(below: "under-empty-bullet", y: 420)

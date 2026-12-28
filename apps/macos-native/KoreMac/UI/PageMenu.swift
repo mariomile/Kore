@@ -1,12 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// The page's ••• in its pane's corner (Mario 2026-12-18, "niente sidebar,
-/// solo split"): what the right sidebar used to hold for the page in front.
-/// Asking about it and its local graph open in a split beside it; its
-/// versions cover it; its actions run here. Under them, the agents that
-/// worked on it this week; the foot says who wrote it last, how long it is,
-/// what links to it and when it was made.
+/// The page's ••• in its pane's corner: what the right sidebar used to hold for
+/// the page in front. Asking about it and its local graph open in a split
+/// beside it; its versions cover it; its actions run here. Under them, the
+/// agents that worked on it this week; the foot says who wrote it last, how
+/// long it is, what links to it and when it was made.
 struct PageMenuButton: View {
     let route: MacRoute
     let pane: MacPane.ID

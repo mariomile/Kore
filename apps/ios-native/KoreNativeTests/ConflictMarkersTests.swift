@@ -2,7 +2,7 @@ import XCTest
 @testable import Kore_Native
 
 final class ConflictMarkersTests: XCTestCase {
-    private let marked = "# Log\n\nStart.\n\n<<<<<<< Mario's Mac\nA\n=======\nB\n>>>>>>> iPhone\n\nEnd.\n"
+    private let marked = "# Log\n\nStart.\n\n<<<<<<< Ada's Mac\nA\n=======\nB\n>>>>>>> iPhone\n\nEnd.\n"
 
     func testPresentNeedsTheWholeBlock() {
         XCTAssertTrue(ConflictMarkers.present(in: marked))
@@ -14,7 +14,7 @@ final class ConflictMarkersTests: XCTestCase {
     func testParseSplitsTextAndBlocks() {
         let parts = ConflictMarkers.parse(marked)
         XCTAssertEqual(parts.count, 3)
-        XCTAssertEqual(parts[1], .conflict(ours: .init(label: "Mario's Mac", text: "A"), theirs: .init(label: "iPhone", text: "B")))
+        XCTAssertEqual(parts[1], .conflict(ours: .init(label: "Ada's Mac", text: "A"), theirs: .init(label: "iPhone", text: "B")))
         XCTAssertEqual(ConflictMarkers.blockCount(marked), 1)
     }
 

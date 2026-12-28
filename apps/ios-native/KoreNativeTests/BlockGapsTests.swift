@@ -403,8 +403,8 @@ final class BlockGapsTests: XCTestCase {
 
     /// Return at the very end of an X card starts the next item under it.
     func testReturnAtACardsEndStartsTheNextItem() {
-        let text = "- **Sahil Bloom** [@SahilBloom](https://x.com/SahilBloom) [19 Dec 2025](https://x.com/SahilBloom/status/2) [[X posts]]\n\n  > So much of success\n- next" as NSString
-        let end = text.range(of: "success").location + 7
+        let text = "- **Sandy Brook** [@SandyBrook](https://x.com/SandyBrook) [19 Dec 2025](https://x.com/SandyBrook/status/2) [[X posts]]\n\n  > So much of weather\n- next" as NSString
+        let end = text.range(of: "weather").location + 7
         XCTAssertEqual(BlockGaps.returnLeavingCard(at: end, in: text), "\n- ")
         XCTAssertNil(BlockGaps.returnLeavingCard(at: end - 3, in: text), "inside the post's words")
         let folded = NSMutableString(string: text as String)

@@ -99,7 +99,7 @@ MEMORY = {
   "System/identity/NOW.md": "# Now\n\nShipping Atlas to ten teams before the holidays. Pricing page is the open question.\n",
   "System/memory/loops.md": "# Loops\n\n## loop-pricing\n- title: Decide Atlas pricing\n- status: waiting-user\n- opened: 2026-12-10\n- resurface: 2026-12-16\n\n## loop-onboarding\n- title: Rewrite the onboarding checklist\n- status: open\n- owner: claude-code\n- opened: 2026-12-11\n",
   "System/memory/decisions/2026-12-10-atlas-first.md": "---\ndescription: Atlas ships before Orbit; Orbit waits for January.\n---\n# Atlas ships first\n",
-  "System/memory/episodes/2026-12-13-1030-atlas-plan.md": "---\ntype: episode\nagent: claude-code\nstarted: 2026-12-13T10:30:00+01:00\nended: 2026-12-13T11:05:00+01:00\nduration_min: 35\ntouched:\n  - \"[[Project Atlas]]\"\n  - \"[[Ada Lovelace]]\"\n---\n# Planned the Atlas launch\n\nWent through Project Atlas with Mario, split the launch into three steps and moved the pricing question to a loop.\n\n## Learned\n- Atlas launches to ten teams before the holidays -> [[Project Atlas]]\n- Ada owns onboarding (waiting for dream)\n",
+  "System/memory/episodes/2026-12-13-1030-atlas-plan.md": "---\ntype: episode\nagent: claude-code\nstarted: 2026-12-13T10:30:00+01:00\nended: 2026-12-13T11:05:00+01:00\nduration_min: 35\ntouched:\n  - \"[[Project Atlas]]\"\n  - \"[[Ada Lovelace]]\"\n---\n# Planned the Atlas launch\n\nWent through Project Atlas with Marta, split the launch into three steps and moved the pricing question to a loop.\n\n## Learned\n- Atlas launches to ten teams before the holidays -> [[Project Atlas]]\n- Ada owns onboarding (waiting for dream)\n",
   "System/memory/episodes/2026-12-12-1800-orbit.md": "---\ntype: episode\nagent: codex\nstarted: 2026-12-12T18:00:00+01:00\nduration_min: 12\ntouched:\n  - \"[[Orbit]]\"\n---\n# Moved Orbit to January\n\nUpdated Orbit's due date and noted why.\n",
 }
 for rel, text in MEMORY.items():
@@ -133,11 +133,11 @@ FILES = {
   # The note-drag flow: a card in Inbox goes to Archive.
   "Inbox/Drag me.md": "# Drag me\n\nOnto a folder.\n",
   "Archive/Old plan.md": "# Old plan\n\nKept for the record.\n",
-  # Callouts with paragraphs and a list inside (Mario 2026-12-20).
-  "Callout sample.md": "# Callout sample\n\n> [!summary] What's in this module\n> A guide for people starting from zero.\n>\n> **Five things to take home:**\n>\n> - 401 means who are you\n> - 403 means not allowed\n> - Keys never in the browser\n>\n> **Level:** beginners.\n\nAfter the callout.\n\n## Success comes down to caring\n[Sahil Bloom on Twitter / X](https://x.com/SahilBloom/status/1736000000000000000)\n**Author**: Sahil Bloom\n",
-  # Room around an X post's card (GapFlowUITests, Mario 2026-12-20).
-  "Gaps sample.md": "# Gaps sample\n- [@brian_armstrong](https://x.com/brian_armstrong/status/1) [[X posts]]\n- **Sahil Bloom** [@SahilBloom](https://x.com/SahilBloom) [19 Dec 2025](https://x.com/SahilBloom/status/2) [[X posts]]\n\n  > So much of success comes down to just being someone who cares.",
-  "Gaps steps.md": "# Gaps steps\n- [@brian_armstrong](https://x.com/brian_armstrong/status/1) [[X posts]]\n- **Sahil Bloom** [@SahilBloom](https://x.com/SahilBloom) [19 Dec 2025](https://x.com/SahilBloom/status/2) [[X posts]]\n\n  > So much of success comes down to just being someone who cares.",
+  # Callouts with paragraphs and a list inside.
+  "Callout sample.md": "# Callout sample\n\n> [!summary] What's in this module\n> A guide for people starting from zero.\n>\n> **Five things to take home:**\n>\n> - 401 means who are you\n> - 403 means not allowed\n> - Keys never in the browser\n>\n> **Level:** beginners.\n\nAfter the callout.\n\n## Gardens come down to caring\n[Sandy Brook on Twitter / X](https://x.com/SandyBrook/status/1736000000000000000)\n**Author**: Sandy Brook\n",
+  # Room around an X post's card (GapFlowUITests).
+  "Gaps sample.md": "# Gaps sample\n- [@ada_marsh](https://x.com/ada_marsh/status/1) [[X posts]]\n- **Sandy Brook** [@SandyBrook](https://x.com/SandyBrook) [19 Dec 2025](https://x.com/SandyBrook/status/2) [[X posts]]\n\n  > Most of a good garden comes down to someone who cares.",
+  "Gaps steps.md": "# Gaps steps\n- [@ada_marsh](https://x.com/ada_marsh/status/1) [[X posts]]\n- **Sandy Brook** [@SandyBrook](https://x.com/SandyBrook) [19 Dec 2025](https://x.com/SandyBrook/status/2) [[X posts]]\n\n  > Most of a good garden comes down to someone who cares.",
   # Agent ink for the While you were away flow (-KoreAgentInkSeed): runs a
   # few minutes in the future, so no earlier flow's typing hides them.
   ".ink-seed.json": json.dumps([{"path": "Projects/Garden.md", "agent": "Claude", "why": "Planned the garden", "minutesAgo": -5},

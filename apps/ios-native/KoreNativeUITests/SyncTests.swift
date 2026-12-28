@@ -83,7 +83,7 @@ final class SyncTests: XCTestCase {
         waitForExpectations(timeout: timeout)
     }
 
-    /// Connects `mario-test/notes` with a pasted token and waits for the first sync.
+    /// Connects `ada-test/notes` with a pasted token and waits for the first sync.
     private func connect(shots: Bool) {
         app.buttons["sync-with-github"].firstMatch.tap()
         let existing = app.buttons["Use an existing repository"]
@@ -92,7 +92,7 @@ final class SyncTests: XCTestCase {
         let field = app.textFields["repo-existing"]
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         field.tap()
-        field.typeText("mario-test/notes")
+        field.typeText("ada-test/notes")
         if shots { shot("2-repo") }
         app.buttons["Continue"].tap()
         let token = app.buttons["Use a personal access token instead"]
@@ -121,7 +121,7 @@ final class SyncTests: XCTestCase {
         shot("1-off")
         connect(shots: true)
         shot("5-synced")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "mario-test/notes")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ada-test/notes")).firstMatch.exists)
 
         app.swipeUp()
         wait(1)

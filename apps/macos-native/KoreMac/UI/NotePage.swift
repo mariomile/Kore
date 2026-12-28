@@ -164,11 +164,11 @@ struct NoteAppearance: Equatable {
     }
 }
 
-/// The note's head (note-appearance.tsx): the cover band with the
-/// breadcrumb on it, the icon, the inline title for a note whose text has no
-/// `# ` line (#872). Add cover waits at the breadcrumb's right end until the
-/// pointer comes by. An icon already in the note shows; Kore no longer offers
-/// to pick one (Mario 2026-12-18: emoji icons "ad oggi non serve").
+/// The note's head (note-appearance.tsx): the cover band with the breadcrumb on
+/// it, the icon, the inline title for a note whose text has no `# ` line
+/// (#872). Add cover waits at the breadcrumb's right end until the pointer
+/// comes by. An icon already in the note shows; Kore no longer offers to pick
+/// one.
 struct NoteHeader: View {
     let path: String
     let title: String?

@@ -441,8 +441,8 @@ private struct DropPill: View {
     }
 }
 
-/// The six-dot grip in a split pane's corner: drag it onto another pane to
-/// move this one there (Mario 2026-12-18, "Maniglia nell'angolo").
+/// The six-dot grip in a split pane's corner: drag it onto another pane to move
+/// this one there.
 private struct PaneGrip: NSViewRepresentable {
     let pane: MacPane.ID
 
@@ -695,9 +695,8 @@ private struct PaneTitle: View {
 }
 
 /// The page's top right corner: Find's bar while it is open on this page's
-/// note, else a lone pane's split and •••, which sit in the card and not in
-/// the window's band above it (Mario 2026-12-19: "devono stare dentro...
-/// sfruttiamo meglio lo spazio sopra").
+/// note, else a lone pane's split and •••, which sit in the card and not in the
+/// window's band above it.
 private struct PageCorner: View {
     let page: KeptPage
     @Environment(MacSession.self) private var session
@@ -812,9 +811,9 @@ struct PaneCorner: View {
     }
 }
 
-/// What a new pane shows (Tauri's PaneLauncher, Mario 2026-12-17: "un
-/// lanciatore"): a search over the vault, the main pages a click away, and
-/// the notes opened last. What is picked opens in this pane.
+/// What a new pane shows (Tauri's PaneLauncher): a search over the vault, the
+/// main pages a click away, and the notes opened last. What is picked opens in
+/// this pane.
 struct PaneLauncher: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store

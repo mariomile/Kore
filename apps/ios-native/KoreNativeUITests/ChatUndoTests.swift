@@ -24,7 +24,7 @@ final class ChatUndoTests: XCTestCase {
         let before = "---\ntype: book\nstatus: reading\n---\n# Dune\n\nThe first of the series.\n"
         try FileManager.default.createDirectory(atPath: "\(vaultPath)/Books", withIntermediateDirectories: true)
         try before.write(toFile: "\(vaultPath)/Books/Dune.md", atomically: true, encoding: .utf8)
-        app.launchArguments = ["-KoreVaultPath", vaultPath, "-KoreDemoTools", "YES", "-chat.name", "Mario", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        app.launchArguments = ["-KoreVaultPath", vaultPath, "-KoreDemoTools", "YES", "-chat.name", "Marta", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25))
         app.buttons["Chat"].firstMatch.tap()

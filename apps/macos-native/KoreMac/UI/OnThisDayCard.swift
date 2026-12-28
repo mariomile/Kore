@@ -2,8 +2,8 @@ import SwiftUI
 
 /// "On this day" under a daily note, drawn as the backlinks are under a note:
 /// each earlier year's day with its words, the notes made that day in other
-/// years and those made today. Folded it is its header line alone (Mario
-/// 2026-12-20). Nothing when the vault has nothing for the day.
+/// years and those made today. Folded it is its header line alone. Nothing when
+/// the vault has nothing for the day.
 struct OnThisDayCard: View {
     let day: Date
     @Environment(MacSession.self) private var session
@@ -22,7 +22,7 @@ struct OnThisDayCard: View {
                             FootRow(item: item, isOpen: !folded.contains(item.id), id: "onThisDay") {
                                 session.fold([item.id], on: page, !folded.contains(item.id))
                             } open: { _ in
-                                // A tab of its own: today's stays (Mario 2026-12-20).
+                                // A tab of its own: today's stays.
                                 session.newTab(store.daily.date(of: item.id).map { .day($0) } ?? .note(item.id))
                             }
                         }

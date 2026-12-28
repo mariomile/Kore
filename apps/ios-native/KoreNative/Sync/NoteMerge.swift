@@ -26,7 +26,7 @@ enum NoteMerge {
     /// (`mergeNoteTextKeepingBoth` in note-merge.ts, byte for byte): where the
     /// merge gives up (a side holds old conflict markers), both whole bodies
     /// stay in the note, this device's first, under the `newer` side's
-    /// properties. Never a copy file (Mario, Kore #568).
+    /// properties. Never a copy file (Kore #568).
     static func keepBoth(base: String, ours: String, theirs: String, newer: Newer) -> String {
         if let merged = merge(base: base, ours: ours, theirs: theirs, newer: newer) { return merged }
         let (ourHeader, ourBody) = splitHeader(ours)

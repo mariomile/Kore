@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a block is in a Kore note, the one definition the iPhone and the Mac
-/// editors share (Mario 2026-12-19: "Mac e iPhone si comportano diversi").
+/// editors share.
 ///
 /// A block is a line and the deeper lines under it. Blank lines inside it
 /// belong to it when deeper lines follow them, so a list item never leaves

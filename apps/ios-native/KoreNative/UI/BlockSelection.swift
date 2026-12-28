@@ -50,7 +50,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private var swipe: (range: NSRange, rect: CGRect, snapshot: UIView, cover: UIView, committed: Bool)?
 
     // The rings (Craft's): one right of every block while selecting, in room
-    // the text gives up only then (Mario 2026-12-21).
+    // the text gives up only then.
     static let ringGutter: CGFloat = 20
     static let ringSize: CGFloat = 18
     /// The ring's centre, this far left of the page's right edge.

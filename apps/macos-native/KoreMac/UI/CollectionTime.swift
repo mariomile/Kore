@@ -120,7 +120,7 @@ private struct DayCell: View {
 /// quarter; today marked. Notes without dates are counted under it.
 struct CollectionTimeline: View {
     let rows: [TypeRow]
-    let fields: (start: SchemaProperty, end: SchemaProperty?)
+    let fields: TypeTimelineLayout.Fields
     let zoom: SavedView.Zoom
     let change: (SavedView.Zoom) -> Void
     @Environment(MacSession.self) private var session
@@ -136,8 +136,7 @@ struct CollectionTimeline: View {
 
     var body: some View {
         // The shared layout (Kore's timeline-layout.ts): bars, window, today.
-        let layoutFields = TypeTimelineLayout.Fields(start: fields.start, end: fields.end)
-        let bars = rows.compactMap { row in TypeTimelineLayout.span(row, layoutFields).map { (row, $0) } }
+        let bars = rows.compactMap { row in TypeTimelineLayout.span(row, fields).map { (row, $0) } }
         let today = calendar.startOfDay(for: .now)
         let window = TypeTimelineLayout.window(bars.map(\.1), zoom: zoom, today: today, calendar: calendar)
         let dayWidth = CGFloat(zoom.dayWidth)

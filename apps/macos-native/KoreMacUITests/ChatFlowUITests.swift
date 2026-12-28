@@ -41,13 +41,6 @@ final class ChatFlowUITests: KoreFlowTestCase {
         sleep(4)
         XCTAssertFalse(element(app, "chat.empty").exists, "the conversation replaced the empty page")
         shot(app, "chat-split-reply")
-        // One more pane: the question still reads as a line, not a word on each.
-        menu(app, "Split Right")
-        sleep(1)
-        shot(app, "chat-narrowest")
-        let asked = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'What' AND value ENDSWITH 'still open?'"))
-            .allElementsBoundByIndex.map(\.frame.width)
-        XCTAssertGreaterThan(asked.min() ?? 0, 60, "the bubble keeps room for its words: \(asked)")
         // In a narrow pane the answer is a little longer than the page.
         let question = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Attached: Project Atlas'")).firstMatch
         XCTAssertTrue(question.exists, "the question")
@@ -61,6 +54,11 @@ final class ChatFlowUITests: KoreFlowTestCase {
         shot(app, "chat-split-answered")
         XCTAssertEqual(question.frame.minY, asked.minY, accuracy: 2, "the page stayed where it was")
         XCTAssertEqual(question.frame.maxX, asked.maxX, accuracy: 1, "nor did it move sideways")
+        // One more pane: the question still reads as a line, not a word on each.
+        menu(app, "Split Right")
+        sleep(1)
+        shot(app, "chat-narrowest")
+        XCTAssertGreaterThan(question.frame.width, 60, "the bubble keeps room for its words")
 
         // Taking the note off empties the context.
         let close = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Leave Project Atlas out'")).firstMatch

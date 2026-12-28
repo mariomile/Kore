@@ -264,9 +264,20 @@ final class PageTurnTests: XCTestCase {
     /// A page made at the note's end has a line under its card to write on;
     /// one inside, or the one being read, needs none.
     func testAPageThatEndsTheNoteHasALineUnderIt() {
-        for (note, zoom, isAdded) in [("Trip", nil, true), ("Trip\nAfter", nil, false), ("Trip\n", nil, false), ("Trip", NSRange(location: 0, length: 4), false)] as [(NSString, NSRange?, Bool)] {
+        let read = NSRange(location: 0, length: 4)
+        for (note, zoom, expect) in [
+            ("Trip", nil, "- Trip ^page-ID\n"),
+            ("Trip\nAfter", nil, "- Trip ^page-ID\nAfter"),
+            ("Trip\n", nil, "- Trip ^page-ID\n"),
+            ("Trip", read, "- Trip ^page-ID"),
+            ("- Trip\n  - Hotel\n    - Seat", nil, "- Trip ^page-ID\n  - Hotel\n    - Seat\n"),
+            ("- Trip\n  - Hotel\n", nil, "- Trip ^page-ID\n  - Hotel\n"),
+            ("- Trip\n  - Hotel\n- After", nil, "- Trip ^page-ID\n  - Hotel\n- After"),
+        ] as [(NSString, NSRange?, String)] {
             guard case .edit(let range, let replacement) = PageBlocks.turned([], at: 0, hidden: [], title: nil, in: note) else { return XCTFail("refused") }
-            XCTAssertEqual(PageBlocks.landing((range, replacement), open: .init(zoom: zoom), in: note).edit.replacement, replacement + (isAdded ? "\n" : ""), "\(note)")
+            let (edit, caret) = PageBlocks.landing((range, replacement), open: .init(zoom: zoom), in: note)
+            XCTAssertEqual(masked(note.replacingCharacters(in: edit.range, with: edit.replacement)), expect, "\(note)")
+            XCTAssertEqual(caret, 6, "after the title's words: \(note)")
         }
     }
 

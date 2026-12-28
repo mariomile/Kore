@@ -191,9 +191,9 @@ extension PageBlocks {
             (start, end) = (min(start, range.location), max(end, NSMaxRange(range)) + gain)
             if range.location < caret { caret += gain }
         }
-        if end == after.length, !after.hasSuffix("\n"), card(at: caret, among: closed(all(in: after), open: open), in: after) != nil {
+        if !after.hasSuffix("\n"), let made = card(at: caret, among: closed(all(in: after), open: open), in: after), NSMaxRange(made.block) == after.length {
             after = after.appending("\n") as NSString
-            end += 1
+            end = after.length
         }
         let written = after.substring(with: NSRange(location: start, length: end - start))
         return ((NSRange(location: start, length: text.length - (after.length - end) - start), written), caret)

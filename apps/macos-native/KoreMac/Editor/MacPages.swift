@@ -92,6 +92,12 @@ extension EditorSession {
         view.setSelectedRange(aroundPages(from: NSRange(), to: NSRange(location: min(location, text.length), length: 0)))
     }
 
+    /// Whether no line around `card` has a place for the caret.
+    func isAlone(_ card: PageBlocks.Page) -> Bool {
+        let text = (textView?.string ?? "") as NSString, at = card.line.location
+        return PageBlocks.card(at: PageBlocks.stepped(at, from: at, over: styler.pages, within: shown(of: text), in: text), among: styler.pages, in: text) != nil
+    }
+
     /// Where a selection moving from `old` to `new` ends up: a caret steps
     /// over a card and over the whitespace an open page hides, a selection
     /// takes every card it touches whole.

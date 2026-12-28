@@ -5,8 +5,8 @@ import XCTest
 /// note that opens in place, made with ⌥⌘P or `/page`, its lines kept in the
 /// note's own file. Shots in light and dark for the look.
 final class PageFlowUITests: KoreBlockFlowTestCase {
-    // CI seeds "Page flow" (a page and a list), "Page key flow" (empty) and
-    // "Page move target" (macos-native-proto.yml).
+    // CI seeds the notes (seed-flows.py). "Page key flow" is typed in by
+    // several flows: one that reads its whole text has a note of its own.
     private func open(_ note: String, _ extra: [String] = []) -> (XCUIApplication, XCUIElement) {
         let app = launch(extra)
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
@@ -61,7 +61,7 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
     }
 
     func testTheKeysAndTheSlashMenuMakePages() {
-        let (app, editor) = open("Page key flow")
+        let (app, editor) = open("Page make flow")
         editor.click()
         app.typeKey(.downArrow, modifierFlags: .command)
         app.typeText("\r- Keyflow idea\r\tKeyflow detail")
@@ -94,7 +94,7 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
     func testAPageOpensWhereItIsInTheDarkTheme() { openInPlace(["-kore.mac.theme", "midnight"], "dark") }
 
     private func openInPlace(_ extra: [String], _ theme: String) {
-        let (app, editor) = open("Page place flow", extra)
+        let (app, editor) = open("Page place flow \(theme)", extra)
         let page = card(app, "Place plan"), before = text(editor)
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         let expand = app.buttons.matching(NSPredicate(format: "label == 'Expand page'")).firstMatch
@@ -119,6 +119,8 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 5), "the rest of the row opens it full size")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(collapse.waitForExistence(timeout: 5), "back in the note it is still open")
+        // The note fades back in.
+        wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: collapse)], timeout: 5)
         collapse.click()
         XCTAssertTrue(expand.waitForExistence(timeout: 5))
     }

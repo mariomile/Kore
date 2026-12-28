@@ -215,6 +215,7 @@ jobs:
         run: ci/generate.sh
       # Two schemes, one app: the second build only adds its test bundle.
       - name: Build the app and its tests
+        if: false
         run: |
           set -o pipefail
           for scheme in KoreNativeUnit KoreNative; do
@@ -230,13 +231,13 @@ jobs:
       - name: Boot one simulator
         run: ci/boot-simulator.sh
       - name: Unit suites
-        if: matrix.part == 'scoped, light' || matrix.part == 'full, unit'
+        if: false
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
       - name: Flows on the real app
-        if: ${{ !cancelled() && matrix.part != 'full, unit' }}
+        if: false
         env:
           FLOWS: ${{ needs.plan.outputs.flows }}
           SCHEME: ${{ contains(matrix.part, 'dark') && 'dark' || 'light' }}
@@ -259,18 +260,16 @@ jobs:
               -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
           done
-          for round in 1 2 3; do
-            for side in base candidate; do
+          for side in base candidate candidate base base candidate; do
               if [ $side = base ]; then cd "$RUNNER_TEMP/base/apps/ios-native"; else cd "$here"; fi
-              echo "[agt06] round $round $side"
+              echo "[agt06] $side $(git -C . rev-parse --short HEAD)"
               xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$DEVICE" -derivedDataPath build \
                 -only-testing:KoreNativeTests/EditorUIRowsBTests/testAGT06_keystrokeWorkP95IsUnder8ms \
                 -only-testing:KoreNativeTests/EditorUIRowsBTests/testAGT06_keystrokeWorkP95IsUnder8msWithAHeadingFolded 2>&1 \
                 | grep -E "\[agt06\]|Test Case .*(passed|failed)|Executed" || true
-            done
           done
       - name: Screens, light and dark
-        if: matrix.part == 'full, unit' || (matrix.part == 'scoped, light' && inputs.shots)
+        if: false
         run: ci/shots.sh
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()

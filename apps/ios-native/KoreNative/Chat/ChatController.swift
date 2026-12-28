@@ -34,6 +34,33 @@ final class ChatController {
     private func savePick() {
         if !current.messages.isEmpty, !streaming { history.save(current) }
     }
+    /// The words in the composer, kept until they are sent: they are there
+    /// again when the person comes back to this chat.
+    var draft: String {
+        get { typed }
+        set {
+            guard newValue != typed else { return }
+            typed = newValue
+            suggested = false
+            drafts[slot] = newValue
+        }
+    }
+    private var typed = ""
+    /// The composer holds a request Kore wrote, not touched yet: the person's
+    /// own words stay kept under it.
+    @ObservationIgnored private var suggested = false
+    @ObservationIgnored private let drafts: ChatDrafts
+    private var slot: ChatDrafts.Slot { isEmpty ? current.page.map { .page($0) } ?? .new : .chat(current.id) }
+
+    /// Puts a request in the composer for the person to read and send.
+    func suggest(_ request: String) { (typed, suggested) = (request, true) }
+
+    /// The chat on screen changed: its own words come back.
+    private func takeUpDraft() {
+        (typed, suggested) = (drafts[slot], false)
+        drafts.show(slot)
+    }
+
     /// Notes the user attached to the next message.
     var attached: [NoteSummary] = []
     /// Photos the user added to the next message.
@@ -94,10 +121,15 @@ final class ChatController {
     }
     @ObservationIgnored private var replyTask: Task<Void, Never>?
 
-    init() {
-        let first = Conversation(title: "New chat")
+    /// Starts on a new chat, or back on the one left with words not sent. One
+    /// that didn't end well stays in the list: its answer may still be coming.
+    init(drafts: ChatDrafts = .shared) {
+        self.drafts = drafts
+        let left = drafts.open.flatMap(history.conversation).flatMap { $0.messages.last?.error == nil ? $0 : nil }
+        let first = left ?? Conversation(title: "New chat")
         current = first
         openID = first.id
+        typed = drafts[slot]
     }
 
     var isEmpty: Bool { current.messages.isEmpty }
@@ -111,6 +143,7 @@ final class ChatController {
         attachedImages = []
         attachedFiles = []
         leftOut = []
+        takeUpDraft()
     }
 
     /// "Ask to change it" on a page: back in the conversation it came from
@@ -123,6 +156,7 @@ final class ChatController {
             newChat()
             current.page = page.path
             current.title = page.name
+            takeUpDraft()
         }
     }
 
@@ -177,16 +211,21 @@ final class ChatController {
         attachedImages = []
         attachedFiles = []
         leftOut = []
+        takeUpDraft()
     }
 
-    /// Sends `text` (and the attached notes) and streams the reply in.
+    /// Sends `text` (and the attached notes) and streams the reply in. Sent
+    /// while an answer is on its way, it stops that one and goes on from there.
     func send(_ text: String, vault: Vault, pages: PageTools? = nil, onWrite: @escaping (String) -> Void) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // One made private since the chat opened stays out.
         showOpen(openNotes, vault: vault)
         let context = context
         // An open note rides along: by itself it asks nothing.
-        guard !words.isEmpty || (current.messages.isEmpty && !attached.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
+        guard !words.isEmpty || (current.messages.isEmpty && !attached.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty else { return }
+        stop()
+        // What a stopped answer had saved is not in its words.
+        let note = current.messages.last.flatMap { $0.stopped == true ? ChatRetry.note(afterStopped: $0, hidden: hidden(in: vault)) : nil }
         // The model reads the notes with its tools; the user sees chips.
         let question = words + ChatMessage.attaching(context.map { "[[\($0.displayTitle)]] (path: \($0.path))" })
         if current.messages.isEmpty, current.page == nil {
@@ -194,12 +233,19 @@ final class ChatController {
         }
         let images = attachedImages.compactMap(ChatImages.save)
         let files = attachedFiles.compactMap(ChatFiles.save)
+        // What stays in the composer: words a suggestion was tapped over.
+        let left = words == typed.trimmingCharacters(in: .whitespacesAndNewlines) ? "" : typed
+        // Its first question gives the chat a place of its own for them.
+        if !suggested { drafts[slot] = "" }
         current.messages.append(ChatMessage(role: .user, text: question, images: images.isEmpty ? nil : images, files: files.isEmpty ? nil : files))
         // The picked notes stay the chat's focus for the whole conversation,
         // as Tauri's focusNotes; photos and files ride one message.
         attachedImages = []
         attachedFiles = []
-        respond(vault: vault, pages: pages, onWrite: onWrite)
+        // Under a request of Kore's the person's own words were kept.
+        if !suggested { drafts[slot] = left }
+        takeUpDraft()
+        respond(telling: note, vault: vault, pages: pages, onWrite: onWrite)
     }
 
     /// Goes on after an error. The same model takes the reply up from its last
@@ -214,10 +260,15 @@ final class ChatController {
             reply.error = nil
             respond(with: reply, after: before, from: checkpoint, vault: vault, pages: pages, onWrite: onWrite)
         } else {
-            let cloud = !model.onDevice
-            let note = ChatRetry.note(after: reply) { line in cloud && line.paths.contains { !Self.shareable($0, in: vault) } }
+            let note = ChatRetry.note(after: reply, hidden: hidden(in: vault))
             respond(with: ChatMessage(role: .assistant, text: "", activity: ChatRetry.saved(reply.activity)), after: before, telling: note, vault: vault, pages: pages, onWrite: onWrite)
         }
+    }
+
+    /// Whether the chat's model may not hear of a line: it is on a private note.
+    private func hidden(in vault: Vault) -> (ToolActivity) -> Bool {
+        let cloud = !model.onDevice
+        return { line in cloud && line.paths.contains { !Self.shareable($0, in: vault) } }
     }
 
     /// What is kept of `reply`, when the chat's model may have it back: not

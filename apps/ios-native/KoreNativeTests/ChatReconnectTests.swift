@@ -266,6 +266,36 @@ final class ChatReconnectTests: XCTestCase {
         XCTAssertNil(ChatHistory().conversation(chat.current.id)?.messages.last?.error)
     }
 
+    /// A message sent while it answers stops that answer, and tells the model
+    /// what it had saved: the same line isn't written twice.
+    func testAMessageSentWhileItAnswersGoesOnFromWhatIsSaved() async throws {
+        let provider = ScriptedProvider([.lines(Self.writes), .lines([Self.says("Only that, then."), Self.done])])
+        chat.wire = ModelWire { request in
+            // The round after the write never answers.
+            if provider.asked.count == 1, !String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("Only the plan") {
+                try await Task.sleep(for: .seconds(60))
+            }
+            return try await provider.wire.send(request)
+        }
+        chat.draft = "Add a line to the plan"
+        chat.send(chat.draft, vault: vault) { _ in }
+        XCTAssertEqual(chat.draft, "")
+        for _ in 0..<500 where reply.activity.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        chat.send("  ", vault: vault) { _ in }
+        XCTAssertTrue(chat.streaming, "nothing to send stops nothing")
+
+        chat.draft = "Only the plan"
+        chat.send(chat.draft, vault: vault) { _ in }
+        XCTAssertEqual(chat.draft, "")
+        XCTAssertEqual(chat.current.messages.map(\.role), [.user, .assistant, .user, .assistant])
+        XCTAssertEqual(chat.current.messages[1].stopped, true)
+        try await answered()
+        XCTAssertEqual(reply.text, "Only that, then.")
+        XCTAssertTrue(provider.asked.last!.contains("Added to Plan"), "the model hears what is saved")
+        XCTAssertFalse(chat.current.messages[2].text.contains("Added to Plan"), "said to the model, not in the chat")
+        XCTAssertEqual(plan.components(separatedBy: "Ship it").count, 2, "written once")
+    }
+
     func testAnOverloadedProviderIsAskedAgainMidAnswer() async throws {
         let trouble = Self.event(["type": "response.failed", "response": ["error": ["code": "server_error", "message": "Try again"]]])
         try await ask(ScriptedProvider([.lines([Self.says("Half"), trouble]), .lines([Self.says("Whole."), Self.done])]))

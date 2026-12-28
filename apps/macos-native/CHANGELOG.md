@@ -11,7 +11,7 @@ the app.
 
 ## 0.2.62 (2026-12-29)
 
-> Scrolling in full screen is smooth
+> Tasks you share with your agents, and smooth scrolling in full screen
 
 ### Faster
 - Scrolling in full screen is smooth on a 120 Hz screen.

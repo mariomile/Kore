@@ -7,7 +7,12 @@ struct SlashType: Equatable {
 
     init(_ type: NoteType) { (tag, name) = (type.tag, type.name) }
 
-    private var words: [String] { name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+    /// The name's words, or the tag's first when the name has no letters.
+    private var words: [String] {
+        let split = { (text: String) in text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+        let own = split(name)
+        return own.isEmpty ? Array(split(tag).prefix(1)) : own
+    }
 
     /// The words that find it: its whole tag, and each word of its name.
     var keywords: [String] { [tag.lowercased(), name.lowercased()] + words }

@@ -193,7 +193,7 @@ extension SlashCommand {
         case .divider: .block(.init(text: "---", caret: .under))
         case .embedLink: .block(.init(text: EmbedSyntax.urlFence, caret: .at(17), isCard: true))
         case .embedHTML: .block(.init(text: EmbedSyntax.htmlFence, caret: .at(22), isCard: true))
-        case .view(let view): .block(.init(text: CollectionFence(selection: .tag(view.type.tag), saved: view.id).block, caret: .under))
+        case .view(let view): Self.block(of: CollectionFence(selection: .tag(view.type.tag), saved: view.id))
         #if os(iOS)
         case .math: .block(.init(text: "```math\n\n```", caret: .at(8), isApart: false))
         case .file: nil
@@ -201,6 +201,9 @@ extension SlashCommand {
         case .page, .image, .template, .newView, .type: nil
         }
     }
+
+    /// A collection block, the caret on the line under it.
+    static func block(of fence: CollectionFence) -> NotePick { .block(.init(text: fence.block, caret: .under)) }
 
     private static func words(_ words: String) -> NotePick { .words(words, caret: (words as NSString).length) }
 

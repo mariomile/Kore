@@ -46,7 +46,7 @@ struct ViewGlance: Equatable, Sendable {
     }
 
     private static func lines(_ rows: [TypeRow], _ properties: [SchemaProperty]) -> [Line] {
-        let choice = properties.first { $0.type == "status" } ?? properties.first { $0.type == "select" }
+        let choice = TypeLens.choiceField(properties)
         let colors = choice?.shownColors ?? [:]
         return rows.prefix(4).map { row in
             let option = choice.map { TypeLens.cell(row, $0).text } ?? ""

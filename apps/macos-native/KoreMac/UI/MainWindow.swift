@@ -134,6 +134,7 @@ private struct Columns: View {
         .koreDialog(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
         .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
+        .koreDialog(item: Bindable(session).showing) { ShowInNoteDialog(shown: $0) }
         .koreDialog(isPresented: Bindable(session).opensFromGitHub) { OpenFromGitHubDialog() }
         .koreDialog(isPresented: Bindable(session).namesCanvas) { NewCanvasDialog() }
         .koreDialog(item: Bindable(session).configuringCollection) { ConfigureCollectionDialog(note: $0) }

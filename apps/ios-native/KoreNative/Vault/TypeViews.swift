@@ -5,8 +5,10 @@ import Foundation
 /// definition note under `views:`, so a view made on the Mac opens here too.
 /// Frozen columns and widths stay on this device.
 struct SavedView: Hashable, Identifiable, Sendable {
-    enum Layout: String, CaseIterable, Sendable {
+    enum Layout: String, CaseIterable, Identifiable, Sendable {
         case table, list, board, calendar, timeline, grid
+
+        var id: String { rawValue }
 
         /// The label Kore gives the layout: a new view's default name too.
         var label: String {
@@ -94,6 +96,18 @@ struct ViewFilter: Equatable, Hashable, Sendable {
     var key: String
     var op: Operator
     var text: String
+}
+
+extension SavedView {
+    /// Whether the view asks for `value` in the field `key`.
+    func asks(for value: String, in key: String) -> Bool { filters.contains(ViewFilter(key: key, op: .is, text: value)) }
+
+    /// Asks for `value` in the field `key`, or no longer. Several of one
+    /// field show the notes with any of them.
+    mutating func toggle(_ value: String, in key: String) {
+        let filter = ViewFilter(key: key, op: .is, text: value)
+        if filters.contains(filter) { filters.removeAll { $0 == filter } } else { filters.append(filter) }
+    }
 }
 
 // MARK: Reading and writing `views:`
@@ -383,6 +397,11 @@ enum TypeLens {
             }
         }
         return values
+    }
+
+    /// The field that says where a note stands: its status, or its first choice.
+    static func choiceField(_ properties: [SchemaProperty]) -> SchemaProperty? {
+        properties.first { $0.type == "status" } ?? properties.first { $0.type == "select" }
     }
 
     /// The label of a filter (core's filterLabel).

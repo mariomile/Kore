@@ -50,6 +50,17 @@ extension SavedView {
 
     /// What a view starts out called where nobody has named it yet.
     static let newName = "New view"
+
+    /// Where a change to it shows: `notes` hold a block of it, nil while they
+    /// are counted.
+    func reach(of type: NoteType, notes: Int?) -> String {
+        let blocks = switch notes {
+        case nil, 0: ""
+        case 1: " and 1 note"
+        case let count?: " and \(count) notes"
+        }
+        return "Saved in “\(name)”: \(type.name) page\(blocks)."
+    }
 }
 
 /// What this device alone keeps of a type's page.
@@ -79,6 +90,24 @@ extension VaultStore {
         if let index = types.firstIndex(where: { $0.key == type.key }) { types[index].views = after }
         noteChangedOnDisk(type.path)
         return after
+    }
+
+    /// Names the view `id`; an empty name is its layout's.
+    func renameView(_ id: String, to name: String, of type: NoteType) throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        try changeViews(of: type) { try $0.change(id) { $0.name = name.isEmpty ? $0.view.label : name } }
+    }
+
+    /// Undoes a change: the view's settings as `before` had them, under the
+    /// name it has now.
+    func restoreSettings(of before: SavedView, in type: NoteType) throws {
+        try changeViews(of: type) { views in
+            try views.change(before.id) { view in
+                let name = view.name
+                view = before
+                view.name = name
+            }
+        }
     }
 
     // MARK: In a note

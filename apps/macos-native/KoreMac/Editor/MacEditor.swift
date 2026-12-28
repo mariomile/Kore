@@ -129,7 +129,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 switch block.kind {
                 case .collection(let fence):
                     guard let current = MacSession.current, let store = current.store else { return NSView() }
-                    return NSHostingView(rootView: CollectionEmbedCard(written: fence, actions: actions, onHeight: grow).environment(store).environment(current))
+                    return NSHostingView(rootView: CollectionEmbedCard(written: fence, actions: actions, onHeight: keep).environment(store).environment(current))
                 case .note(let embed):
                     guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
                     // The line keeps the room the card laid itself out in.
@@ -276,7 +276,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.onLink = onLink
         session.onSaved = onSaved
         session.onText = onText
-        session.slash.types = types.map { .collection($0.tag, $0.name) }
+        session.slash.types = types
         session.links.onCreated = onCreated
         session.slash.title = { [weak text] in
             let first = (text?.string ?? "").split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
@@ -302,7 +302,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         if let text = session.textView, text.isEditable != editable { text.isEditable = editable }
         session.textView?.useSmoothCaret(smoothCaret)
-        session.slash.types = types.map { .collection($0.tag, $0.name) }
+        session.slash.types = types
         session.links.onCreated = onCreated
         session.onLink = onLink
         session.onSaved = onSaved
@@ -435,7 +435,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
                 guard let store = MacSession.current?.store else { return MacEmbedBlock.height(rows: 1) }
-                return MacEmbedBlock.height(fence, store.lens(of: fence), rows: store.selection(of: fence).notes.count)
+                return MacEmbedBlock.height(fence, in: store)
             }
         }
         // A rename, move or delete is about to take the file, or a folder it

@@ -168,4 +168,49 @@ final class TypeViewsStoreTests: XCTestCase {
         let glances = await store.glances(of: try type)
         XCTAssertEqual(glances.mapValues(\.count), ["": 1, "active": 1, "lanes": 1])
     }
+
+    func testSeveralValuesOfAFieldAreAskedForTogether() throws {
+        var view = try XCTUnwrap(type.views.first)
+        view.toggle("Done", in: "status")
+        XCTAssertTrue(view.asks(for: "Active", in: "status") && view.asks(for: "Done", in: "status"))
+        view.toggle("Active", in: "status")
+        XCTAssertFalse(view.asks(for: "Active", in: "status"))
+        XCTAssertTrue(view.asks(for: "Done", in: "status"))
+    }
+
+    func testAViewWithoutANameTakesItsLayouts() throws {
+        try store.renameView("lanes", to: "  Lanes ", of: type)
+        XCTAssertEqual(try type.views.last?.name, "Lanes")
+        try store.renameView("lanes", to: " ", of: type)
+        XCTAssertEqual(try type.views.last?.name, "Board")
+    }
+
+    func testUndoingAChangeKeepsTheNameGivenSince() throws {
+        let before = try XCTUnwrap(type.views.first)
+        try store.changeViews(of: type) { try $0.change("active") { $0.view = .board } }
+        try store.renameView("active", to: "Now", of: type)
+        try store.restoreSettings(of: before, in: type)
+        let view = try XCTUnwrap(type.views.first)
+        XCTAssertEqual(view.name, "Now")
+        XCTAssertEqual(view.view, before.view)
+        XCTAssertEqual(view.filters, before.filters)
+    }
+
+    func testAViewSaysWhereItShows() throws {
+        let view = try XCTUnwrap(type.views.first), type = try type
+        XCTAssertEqual(view.reach(of: type, notes: nil), "Saved in “Active”: \(type.name) page.")
+        XCTAssertEqual(view.reach(of: type, notes: 1), "Saved in “Active”: \(type.name) page and 1 note.")
+        XCTAssertEqual(view.reach(of: type, notes: 3), "Saved in “Active”: \(type.name) page and 3 notes.")
+    }
+
+    func testSearchFindsAViewByItsNameOrItsType() async throws {
+        let types = [try type]
+        XCTAssertEqual(types.views(named: "act").map(\.title), ["Active"])
+        XCTAssertEqual(types.views(named: "stat").map(\.title), ["By status"])
+        XCTAssertEqual(types.views(named: "proj").map(\.title), ["Active", "By status"])
+        XCTAssertTrue(types.views(named: "zebra").isEmpty)
+        let hit = try XCTUnwrap(types.views(named: "act").first)
+        let rows = await store.rows(of: hit.type, in: hit.view)
+        XCTAssertEqual(rows.map(\.note.path), ["Atlas.md"])
+    }
 }

@@ -170,6 +170,8 @@ struct QuickOpen: View {
     enum Row: Hashable {
         case note(NoteSummary)
         case page(LivePageEntry)
+        /// A type's saved view.
+        case view(ViewHit)
         case command(PaletteCommand)
         /// A saved search, on the empty palette: picking it types it.
         case saved(SavedSearch)
@@ -182,7 +184,7 @@ struct QuickOpen: View {
         /// What Return does to it, as the foot says.
         var verb: String {
             switch self {
-            case .note, .page: "Open"
+            case .note, .page, .view: "Open"
             case .command(let command): command.group == .commands ? "Run" : "Open"
             case .saved: "Search"
             case .choice: "Add filter"
@@ -236,6 +238,7 @@ struct QuickOpen: View {
             some("Pages", pages),
             // The few pages of the vault, by name, before its many notes.
             some("Live pages", livePages.map(Row.page)),
+            some("Views", views.map(Row.view)),
             some(words.isEmpty ? "Recent" : "Notes", results.map(Row.note)),
             some("Related by meaning", related.map(Row.note)),
             some("Commands", words.isEmpty ? [] : commands(in: [.commands], matching: words)),
@@ -245,6 +248,8 @@ struct QuickOpen: View {
     /// Kore's pages and its Settings pages that the words name, over the notes that say them.
     private var pages: [Row] { PaletteCommand.pages(matching: asked).map(Row.command) }
     private var livePages: [LivePageEntry] { SearchHelp.isPlain(query) ? store.pages.named(trimmed) : [] }
+
+    private var views: [ViewHit] { SearchHelp.isPlain(query) ? store.types.views(named: asked) : [] }
 
     /// The commands of `groups` that `words` find, group by group; all of them for no words.
     private func commands(in groups: [PaletteCommand.Group], matching words: String) -> [Row] {
@@ -264,15 +269,20 @@ struct QuickOpen: View {
 
     /// The row Return opens before an arrow is pressed: the first live page
     /// or note that says the words, with the saved searches and Kore's pages
-    /// above it, else a page they name, else a new note. One only close in
+    /// above it, else a page or a view they name, else a new note. A view
+    /// called just what was typed comes first, unless a note is too. One only close in
     /// meaning is never opened for a name just typed.
     private func selected(in sections: [Section]) -> Row? {
         let pinned = self.pinned, rows = sections.flatMap(\.rows) + [pinned].compactMap(\.self)
         if let picked, rows.contains(picked) { return picked }
         if let page = PaletteCommand.page(named: asked, over: results), rows.contains(.command(page)) { return .command(page) }
+        let views = self.views
+        if let view = views.first(where: { $0.title.caseInsensitiveCompare(asked) == .orderedSame }),
+           !results.contains(where: { $0.title.caseInsensitiveCompare(asked) == .orderedSame }) { return .view(view) }
         if let first = livePages.first { return .page(first) }
         if let first = results.first, rows.contains(.note(first)) { return .note(first) }
         if let page = pages.first, rows.contains(page) { return page }
+        if let first = views.first { return .view(first) }
         if case .create? = pinned { return pinned }
         return rows.first
     }
@@ -357,6 +367,7 @@ struct QuickOpen: View {
         switch row {
         case .note(let note): session.go(.note(note.path))
         case .page(let page): session.go(.file(page.path))
+        case .view(let hit): session.go(.type(hit.type.key), on: hit.view.id)
         case .create(let title):
             if let note = store.createLinkedNote(title) { session.go(.note(note.path)) }
         case .command(let command): command.run(session, store)

@@ -168,6 +168,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/SlashViews.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/ViewGlancePicture.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/Changelog.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/ReleaseTour.swift

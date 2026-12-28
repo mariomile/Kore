@@ -289,9 +289,15 @@ final class ChatReconnectTests: XCTestCase {
         XCTAssertEqual(chat.draft, "")
         XCTAssertEqual(chat.current.messages.map(\.role), [.user, .assistant, .user, .assistant])
         XCTAssertEqual(chat.current.messages[1].stopped, true)
+        // A suggestion tapped, or a request sent, over words being typed.
+        chat.draft = "And after lunch"
         try await answered()
         XCTAssertEqual(reply.text, "Only that, then.")
-        XCTAssertTrue(provider.asked.last!.contains("Added to Plan"), "the model hears what is saved")
+        chat.suggest("Summarize [[Plan]]")
+        chat.send(chat.draft, vault: vault) { _ in }
+        XCTAssertEqual(chat.draft, "And after lunch", "the person's own words are still to send")
+        try await answered()
+        XCTAssertTrue(provider.asked[1].contains("Added to Plan"), "the model hears what is saved")
         XCTAssertFalse(chat.current.messages[2].text.contains("Added to Plan"), "said to the model, not in the chat")
         XCTAssertEqual(plan.components(separatedBy: "Ship it").count, 2, "written once")
     }

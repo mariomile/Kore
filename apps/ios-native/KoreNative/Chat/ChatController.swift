@@ -34,30 +34,27 @@ final class ChatController {
     private func savePick() {
         if !current.messages.isEmpty, !streaming { history.save(current) }
     }
-    /// The words in the composer, kept until they are sent: they are there
-    /// again when the person comes back to this chat.
+    /// The words in the composer, kept with their chat until they are sent:
+    /// they are there again when the person comes back to it.
     var draft: String {
-        get { typed }
+        get { suggestion ?? drafts[slot] }
         set {
-            guard newValue != typed else { return }
-            typed = newValue
-            suggested = false
+            guard newValue != draft else { return }
+            suggestion = nil
             drafts[slot] = newValue
         }
     }
-    private var typed = ""
-    /// The composer holds a request Kore wrote, not touched yet: the person's
-    /// own words stay kept under it.
-    @ObservationIgnored private var suggested = false
+    /// A request Kore wrote for the person to read and send, not touched yet.
+    /// It stands over their own words, which stay kept under it.
+    private var suggestion: String?
     @ObservationIgnored private let drafts: ChatDrafts
     private var slot: ChatDrafts.Slot { isEmpty ? current.page.map { .page($0) } ?? .new : .chat(current.id) }
 
-    /// Puts a request in the composer for the person to read and send.
-    func suggest(_ request: String) { (typed, suggested) = (request, true) }
+    func suggest(_ request: String) { suggestion = request }
 
-    /// The chat on screen changed: its own words come back.
-    private func takeUpDraft() {
-        (typed, suggested) = (drafts[slot], false)
+    /// Another chat came on screen, with its own words.
+    private func showDraft() {
+        suggestion = nil
         drafts.show(slot)
     }
 
@@ -129,7 +126,6 @@ final class ChatController {
         let first = left ?? Conversation(title: "New chat")
         current = first
         openID = first.id
-        typed = drafts[slot]
     }
 
     var isEmpty: Bool { current.messages.isEmpty }
@@ -143,7 +139,7 @@ final class ChatController {
         attachedImages = []
         attachedFiles = []
         leftOut = []
-        takeUpDraft()
+        showDraft()
     }
 
     /// "Ask to change it" on a page: back in the conversation it came from
@@ -156,7 +152,7 @@ final class ChatController {
             newChat()
             current.page = page.path
             current.title = page.name
-            takeUpDraft()
+            showDraft()
         }
     }
 
@@ -211,7 +207,7 @@ final class ChatController {
         attachedImages = []
         attachedFiles = []
         leftOut = []
-        takeUpDraft()
+        showDraft()
     }
 
     /// Sends `text` (and the attached notes) and streams the reply in. Sent
@@ -233,18 +229,16 @@ final class ChatController {
         }
         let images = attachedImages.compactMap(ChatImages.save)
         let files = attachedFiles.compactMap(ChatFiles.save)
-        // What stays in the composer: words a suggestion was tapped over.
-        let left = words == typed.trimmingCharacters(in: .whitespacesAndNewlines) ? "" : typed
-        // Its first question gives the chat a place of its own for them.
-        if !suggested { drafts[slot] = "" }
+        // Words a request or a suggestion was sent over stay in the composer.
+        let unsent = suggestion == nil && words == draft.trimmingCharacters(in: .whitespacesAndNewlines) ? "" : drafts[slot]
+        (suggestion, drafts[slot]) = (nil, "")
         current.messages.append(ChatMessage(role: .user, text: question, images: images.isEmpty ? nil : images, files: files.isEmpty ? nil : files))
         // The picked notes stay the chat's focus for the whole conversation,
         // as Tauri's focusNotes; photos and files ride one message.
         attachedImages = []
         attachedFiles = []
-        // Under a request of Kore's the person's own words were kept.
-        if !suggested { drafts[slot] = left }
-        takeUpDraft()
+        // Asked its first question, the chat has a slot of its own.
+        drafts[slot] = unsent
         respond(telling: note, vault: vault, pages: pages, onWrite: onWrite)
     }
 

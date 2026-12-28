@@ -1,8 +1,10 @@
 import Foundation
+import Observation
 
 /// The words typed in each chat and not sent yet. They outlive the chat's page
 /// and the app, as Kore T's composer keeps its draft while the chat is closed.
 @MainActor
+@Observable
 final class ChatDrafts {
     /// The app's own; a demo chat's words are gone with the app.
     static let shared = ChatDrafts(file: DemoEngine.on || DemoChats.folder != nil ? nil
@@ -31,9 +33,9 @@ final class ChatDrafts {
         var open: UUID?
     }
 
-    private let file: URL?
+    @ObservationIgnored private let file: URL?
     private var kept = Kept()
-    private var saving: Task<Void, Never>?
+    @ObservationIgnored private var saving: Task<Void, Never>?
     /// Reads and writes in the order they were asked for.
     nonisolated private static let disk = DispatchQueue(label: "app.kore.chat-drafts", qos: .userInitiated)
 

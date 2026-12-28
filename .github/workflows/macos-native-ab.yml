@@ -16,7 +16,7 @@ on:
         description: Runs per build (alternated)
         default: '4'
       focus:
-        description: YES times the key actions and the media note, open notes opening, typing and scrolling, store the saves, searches and a sync, hub a note with 150 backlinks, ink a week of agents' writes to one long note, reading a long note scrolled and quick open typed over it, map the Graph
+        description: YES times the key actions and the media note, open notes opening, typing and scrolling, store the saves, searches and a sync, hub a note with 150 backlinks, ink a week of agents' writes to one long note, reading a long note scrolled and quick open typed over it, quick only quick open typed, map the Graph
         default: 'YES'
 
 concurrency:
@@ -79,7 +79,7 @@ jobs:
           printf '%s\n' '---' 'kore: tag' 'properties:' '  - key: status' '    type: text' '---' > bench-vault/tags/type/project.md
           python3 ci/seed-media.py "$PWD/bench-vault"
           # Only for its own focus: the others take the vault's longest notes.
-          [ "$FOCUS" != reading ] || python3 ci/seed-long-note.py "$PWD/bench-vault"
+          case "$FOCUS" in reading|quick) python3 ci/seed-long-note.py "$PWD/bench-vault" ;; esac
           head_app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           base_app=$(find ../../../base/apps/macos-native/build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           mkdir -p ab/head ab/base
@@ -126,7 +126,7 @@ jobs:
         env:
           FOCUS: ${{ inputs.focus }}
         run: |
-          focus=(); [ "$FOCUS" != reading ] || focus=(-KoreBenchFocus reading)
+          focus=(); case "$FOCUS" in reading|quick) focus=(-KoreBenchFocus "$FOCUS") ;; esac
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile.json" -KoreBenchProfile YES ${focus[@]+"${focus[@]}"} \
               -KoreFullMotion YES -ApplePersistenceIgnoreState YES > ab/profile.log 2>&1 & echo $! > app.pid )

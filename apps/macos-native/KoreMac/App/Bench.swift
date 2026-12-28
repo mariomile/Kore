@@ -94,6 +94,9 @@ struct Bench {
         // open, a long and a short note scrolled whole, the pointer over their
         // lines and quick open typed over them, without and with an accessibility
         // client (ci/seed-long-note.py makes the notes).
+        // `-KoreBenchFocus quick`: of those, only quick open typed over a short
+        // and a long note, no pointer moved (with `-KoreBenchProfile YES`,
+        // where its time goes too).
         // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
         let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
         switch focus {
@@ -101,6 +104,7 @@ struct Bench {
         case "ink": return await ink()
         case "map": return await map()
         case "reading": return await reading()
+        case "quick": return await quickOpen()
         case "hub": return await hub(profiled: UserDefaults.standard.bool(forKey: "KoreBenchProfile"))
         default: break
         }
@@ -570,12 +574,20 @@ struct Bench {
                     await readThrough(label)
                     guard !open else { continue }
                     await typeInQuickOpen(label)
-                    // The preview a step behind the typing (QuickPreview).
-                    UserDefaults.standard.set(true, forKey: "KoreQuickPreviewRests")
-                    await typeInQuickOpen(label + "Rests")
-                    UserDefaults.standard.removeObject(forKey: "KoreQuickPreviewRests")
                 }
             }
+        }
+    }
+
+    private mutating func quickOpen() async {
+        let profiled = UserDefaults.standard.bool(forKey: "KoreBenchProfile")
+        for (name, path) in [("short", "Long/Short note.md"), ("long", "Long/Harbour log.md")] where FileManager.default.fileExists(atPath: store.vault.url(for: path).path) {
+            _ = await timeToShow(snippet(of: path)) { session.go(.note(path)) }
+            await settle()
+            let sampler = profiled ? Self.startSample(seconds: 8) : nil
+            if profiled { try? await Task.sleep(for: .milliseconds(800)) }
+            for _ in 0..<(profiled ? 2 : 5) { await typeInQuickOpen(name) }
+            if let sampler { Self.printMain(await Self.finish(sampler), label: "quick open typed over \(name)", minimum: 5) }
         }
     }
 
@@ -726,11 +738,15 @@ struct Bench {
     @MainActor private final class StallWatch {
         private let start = CACurrentMediaTime(), cpu = Bench.mainSeconds(), told = MainThreadWatch.shared.onStretch
         private var stalled = 0.0
+        /// The turns over `SpeedRecorder.stall`, and the longest turn of all.
+        private(set) var stalls = 0, longest = 0.0
 
         init() {
             MainThreadWatch.shared.onStretch = { [weak self, told] at, ms in
                 told?(at, ms)
-                if ms > SpeedRecorder.stall { self?.stalled += ms }
+                guard let self else { return }
+                longest = max(longest, ms)
+                if ms > SpeedRecorder.stall { stalled += ms; stalls += 1 }
             }
         }
 
@@ -802,7 +818,7 @@ struct Bench {
             print("[kore-bench] \(label): quick open's field has no keyboard"); session.showsQuickOpen = false; return
         }
         var keys: [Double] = []
-        let cpu = Self.mainSeconds()
+        let cpu = Self.mainSeconds(), typing = StallWatch()
         for letter in "harbour " {
             let t0 = CACurrentMediaTime()
             editor.insertText(String(letter), replacementRange: editor.selectedRange())
@@ -813,6 +829,19 @@ struct Bench {
         record("\(label)QuickKey", Self.median(keys))
         record("\(label)QuickKeyP95", Self.percentile(keys, 0.95))
         record("\(label)QuickKeyMain", (Self.mainSeconds() - cpu) * 1000 / Double(keys.count))
+        // What waits for the typing to rest stops the main thread too.
+        try? await Task.sleep(for: .milliseconds(500))
+        _ = typing.stop()
+        record("\(label)QuickTypingStalls", Double(typing.stalls))
+        record("\(label)QuickTypingLongest", typing.longest)
+        let stepping = StallWatch()
+        for _ in 0..<5 {
+            editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        _ = stepping.stop()
+        record("\(label)QuickArrowsStalls", Double(stepping.stalls))
+        record("\(label)QuickArrowsLongest", stepping.longest)
         session.showsQuickOpen = false
         await settle()
     }

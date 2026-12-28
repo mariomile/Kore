@@ -95,6 +95,15 @@ final class TableStage {
         DispatchQueue.main.async { row.redraw(lent: lent) }
     }
 
+    #if !canImport(UIKit)
+    /// `picture` of the page, as AppKit draws one, with the tables where they are scrolled.
+    func posing<Picture>(for picture: () -> Picture) -> Picture {
+        rows.values.forEach { $0.pose(true) }
+        defer { rows.values.forEach { $0.pose(false) } }
+        return picture()
+    }
+    #endif
+
     // MARK: The bars
 
     /// The bars that take presses now.
@@ -144,8 +153,7 @@ class StillView: HostView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         wantsLayer = true
-        // Left to itself, AppKit draws a view again each time its frame, or
-        // that of a view around it, moves, and only the part of it on screen:
+        // AppKit draws only the part of a view that its frame has on screen:
         // what a table brings into sight would come in blank.
         layerContentsRedrawPolicy = .never
         setAccessibilityElement(false)
@@ -286,10 +294,36 @@ private final class TableRowView: StillView {
         }
     }
 
+    #if canImport(UIKit)
     private func slide() {
-        let left = whole(-scroll.offset, from: 0)
-        if strip.frame.minX != left { strip.frame.origin.x = left }
+        if strip.frame.minX != -scroll.offset { strip.frame.origin.x = -scroll.offset }
     }
+    #else
+    /// The strip's layer moves and its frame stays: a frame that moves has
+    /// AppKit go through every view in it, 4 ms for a screen of rows.
+    private func slide() { slid = whole(-scroll.offset, from: 0) }
+
+    private var slid: CGFloat = 0 {
+        didSet {
+            guard slid != oldValue else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer?.sublayerTransform = CATransform3DMakeTranslation(slid, 0, 0)
+            CATransaction.commit()
+        }
+    }
+
+    /// The strip's frame where it shows, for a picture AppKit draws from the frames.
+    func pose(_ isPosing: Bool) {
+        if isPosing {
+            slid = 0
+            strip.frame.origin.x = -scroll.offset
+        } else {
+            strip.frame.origin.x = 0
+            slide()
+        }
+    }
+    #endif
 
     /// `place`, measured from `start` on the page, on a whole pixel of the
     /// screen: what is drawn already stays sharp wherever it moves.

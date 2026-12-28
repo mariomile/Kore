@@ -84,7 +84,10 @@ extension EditorSession {
 
 extension MacNoteTextView {
     /// What `frame` of the page shows, its wide tables as they are scrolled.
-    func picture(of frame: NSRect) -> NSImage? { NSImage(data: dataWithPDF(inside: frame)) }
+    func picture(of frame: NSRect) -> NSImage? {
+        let drawn = { self.dataWithPDF(inside: frame) }
+        return NSImage(data: wideTables?.stage.posing(for: drawn) ?? drawn())
+    }
 
     /// The rectangle `block`'s lines cover, in this view.
     func blockFrame(_ block: NSRange) -> NSRect? {

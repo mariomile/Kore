@@ -23,7 +23,7 @@ extension MacNoteTextView {
         let shut = key == .tab || key == .backtab ? styler?.shut(in: text) ?? [] : []
         let page = NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last, shut: shut)
         let open = styler?.openPages ?? .init(), pages = styler?.pages ?? []
-        if case .type(let typed) = key, let card = pages.first(where: { !$0.isOpen && $0.block == page.selection }) {
+        if case .type(let typed) = key, let card = pages.first(where: { !$0.isOpen && $0.block == page.selection }), session?.isAlone(card) == true {
             return write(typed, after: card, on: page, open: open)
         }
         guard var done = NoteKeys.press(key, on: page, open: open) else { return nil }
@@ -37,8 +37,8 @@ extension MacNoteTextView {
         return done
     }
 
-    /// Letters typed over a page's card go on the line after it, as those over
-    /// a post do: they never take the place of what is out of sight.
+    /// Letters typed at a page's card that has no line around it go on one
+    /// after it: it is selected only for want of a place for the caret.
     private func write(_ typed: String, after card: PageBlocks.Page, on page: NoteKeys.Page, open: PageBlocks.Open) -> NoteKeys.Outcome? {
         var titled = page
         titled.selection = NSRange(location: NoteLine(card.line, in: page.text).wordsEnd, length: 0)

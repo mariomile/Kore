@@ -109,12 +109,46 @@ import XCTest
 
     /// With nothing around its card there is no line for a caret: the page is
     /// selected, and letters go on a line under it.
-    func testLettersOverAPagesCardGoUnderIt() throws {
+    func testLettersOverAPageAloneInItsNoteGoUnderIt() throws {
         let (_, view) = try editor("- Trip plan ^page-tr1p01\n  - Pack light")
         view.setSelectedRange(NSRange(location: 3, length: 0))
         XCTAssertEqual(view.selectedRange(), NSRange(location: 0, length: (view.string as NSString).length))
         for letter in "Hi" { view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) }
         XCTAssertEqual(view.string.debugDescription, "- Trip plan ^page-tr1p01\n  - Pack light\n- Hi".debugDescription)
+    }
+
+    /// ⌥⌘P on an item with lines under it, the note's last: what is typed next
+    /// goes on a line under the card.
+    func testAPageMadeAtTheNotesEndIsWrittenUnder() throws {
+        let (session, view) = try editor("Start here.\nUnderneath\n- Keyflow idea\n  - Keyflow detail")
+        session.togglePage(at: at("Keyflow idea", view))
+        XCTAssertEqual(view.selectedRange(), NSRange(location: (view.string as NSString).length, length: 0))
+        XCTAssertTrue(view.string.hasSuffix("\n  - Keyflow detail\n"), view.string.debugDescription)
+        view.undoManager?.undo()
+        XCTAssertEqual(view.string.debugDescription, "Start here.\nUnderneath\n- Keyflow idea\n  - Keyflow detail".debugDescription, "one Undo")
+    }
+
+    /// VoiceOver finds the arrow under the pointer, not the card it is on:
+    /// closed, open, and back from the page at full size.
+    func testTheArrowIsFoundOnItsCard() throws {
+        let (session, view) = try editor()
+        let line = at("- Trip", view)
+        func found(_ what: String) throws {
+            let arrow = try XCTUnwrap(view.drawnFoldArrows().first, what)
+            view.arrowElements.startOver()
+            let frame = arrow.accessibilityFrame(), name = arrow.accessibilityLabel()
+            let hit = view.accessibilityHitTest(NSPoint(x: frame.midX, y: frame.midY)) as? NSAccessibilityElement
+            XCTAssertEqual(hit?.accessibilityLabel(), name, what)
+        }
+        try found("closed")
+        session.fold(at: line, open: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        try found("open")
+        session.zoom(into: try XCTUnwrap(session.styler.pages.first))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        session.zoom(in: false)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        try found("back from the page")
     }
 
     /// What was open is open again the next time the note is, on this Mac alone.

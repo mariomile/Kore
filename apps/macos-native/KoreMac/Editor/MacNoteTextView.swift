@@ -564,6 +564,18 @@ final class MacNoteTextView: NSTextView {
         let handle: [Any] = grip.superview === self && !grip.isHidden ? [grip] : []
         return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + drawn
     }
+
+    /// A fold arrow comes before the card it is drawn on, as for a click.
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        guard let window else { return super.accessibilityHitTest(point) }
+        let local = convert(window.convertPoint(fromScreen: point), from: nil)
+        guard foldArrow(at: local) != nil, !overlays.contains(where: { !$0.isHidden && $0.frame.contains(local) && $0.hitTest(local) != nil }) else {
+            return super.accessibilityHitTest(point)
+        }
+        arrowElements.startOver()
+        return drawnFoldArrows().first { $0.accessibilityFrame().insetBy(dx: -MacTokens.space1, dy: -MacTokens.space1).contains(point) } ?? super.accessibilityHitTest(point)
+    }
+
     let bylineElements = DrawnElements(), pictureElements = DrawnElements(), boxElements = DrawnElements(), pageElements = DrawnElements(), arrowElements = DrawnElements()
 
     /// Each X post, named for VoiceOver by its byline ("X post by …"), which

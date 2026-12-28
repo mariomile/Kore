@@ -1,6 +1,6 @@
 import XCTest
 
-/// Device feedback 2026-12-20 (Mario's daily, dark): a word selected under
+/// Two bugs of the text selection stay fixed: a word selected under
 /// an empty item drew its tint and handles above the word, and a selection
 /// slid down the page while it scrolled instead of staying on its words.
 /// Debug and test builds expose the selection as `editor-selection`: its
@@ -18,18 +18,18 @@ final class SelectionTests: XCTestCase {
     private var scheme: String { env["KORE_SCHEME"] ?? "light" }
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
-    /// Mario's list: an empty item, then the item with its done tasks, and
+    /// The list: an empty item, then the item with its done tasks, and
     /// a long day after it, so the page lays out what it scrolls to.
-    private static let body = "# Spesa\n\n- \n- spesa\n    - [x] sedano\n    - [x] fagioli Hatta\n    - [x] pastina\n    - [x] patate\n\n"
+    private static let body = "# Party\n\n- \n- party\n    - [x] paper\n    - [x] round lamps\n    - [x] garland\n    - [x] plates\n\n"
         + (1...120).map { "Paragraph \($0): the day goes on, with a line long enough to wrap on a phone and keep the page tall." }.joined(separator: "\n\n") + "\n"
 
-    /// Today's daily page holds the list (Mario's case: the calendar strip
+    /// Today's daily page holds the list (the calendar strip
     /// and the day's title above it), or a note of its own does.
     private func launch(daily: Bool) {
         continueAfterFailure = false
         tag = daily ? "daily" : "note"
         try? FileManager.default.createDirectory(atPath: vault + "/Research", withIntermediateDirectories: true)
-        try? Self.body.dropFirst(daily ? "# Spesa\n\n".count : 0).description.write(toFile: file, atomically: true, encoding: .utf8)
+        try? Self.body.dropFirst(daily ? "# Party\n\n".count : 0).description.write(toFile: file, atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
@@ -84,15 +84,15 @@ final class SelectionTests: XCTestCase {
         XCTAssertTrue(drawn.x <= caret.x + 1 && drawn.x >= caret.x - 3, "\(step): the tint and its handle start at the caret (\(selection.value ?? ""))")
     }
 
-    /// The caret on the empty item, then a double tap on "spesa" under it:
+    /// The caret on the empty item, then a double tap on "party" under it:
     /// the empty item folds to its own height as the caret leaves it.
-    private func selectSpesa() {
+    private func selectParty() {
         // The empty item's line: the caret tells where the lines are.
         pt(200, firstLine).tap()
         XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after the tap")
         p(1)
         let line = caret.frame
-        // "spesa", one item below wherever the tap landed.
+        // "party", one item below wherever the tap landed.
         var y = line.maxY + line.height * 0.9
         for _ in 0..<3 {
             pt(72, y).doubleTap()
@@ -106,7 +106,7 @@ final class SelectionTests: XCTestCase {
     func testASelectedWordUnderAnEmptyItemDrawsOnTheWord() {
         for daily in [true, false] {
             launch(daily: daily)
-            selectSpesa()
+            selectParty()
             p(0.8)
             assertOnItsWords("word")
             app.terminate()
@@ -116,14 +116,14 @@ final class SelectionTests: XCTestCase {
     func testASelectionStaysOnItsWordsWhileThePageScrolls() {
         for daily in [true, false] {
             launch(daily: daily)
-            selectSpesa()
+            selectParty()
             p(0.8)
             assertOnItsWords("before-scroll")
             scroll()
             // Typed over, the file says which words were still selected.
             app.typeText("Z")
             for _ in 0..<20 where !text.contains("Z") { p(0.25) }
-            XCTAssertTrue(text.contains("- \n- Z\n    - [x] sedano\n"), "\(tag): the same word is selected after the scroll:\n\(text.prefix(160))")
+            XCTAssertTrue(text.contains("- \n- Z\n    - [x] paper\n"), "\(tag): the same word is selected after the scroll:\n\(text.prefix(160))")
             app.terminate()
         }
     }

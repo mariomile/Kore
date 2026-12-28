@@ -82,15 +82,15 @@ final class FullScreenTrial {
 
     // MARK: The run by itself
 
-    private func out(_ name: String) -> URL? {
+    private func file(after name: String) -> URL? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let flag = arguments.firstIndex(of: name), flag + 1 < arguments.count else { return nil }
         return URL(fileURLWithPath: arguments[flag + 1])
     }
 
     func runIfAsked() async {
-        if let out = out("-KoreTrialHand") { return await runByHand(out) }
-        guard let out = out("-KoreTrialRun"), let window = await mainWindow() else { return }
+        if let out = file(after: "-KoreTrialHand") { return await runByHand(out) }
+        guard let out = file(after: "-KoreTrialRun"), let window = await mainWindow() else { return }
         var lines = ["start\tend\twindow\tparts\tsteps\tpoints\tmain%\tactive\tscreen"]
         func write() { try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8) }
         NSApp.activate()
@@ -145,7 +145,11 @@ final class FullScreenTrial {
         for _ in 0..<1800 where moves.count < 5 { try? await Task.sleep(for: .milliseconds(100)) }
         guard moves.count >= 5 else { lines.append("nobody scrolled"); write(); NSApp.terminate(nil); return }
         let all = Set(Part.allCases)
-        for turn in [[], all, []] + Part.allCases.map({ Set([$0]) }) + [all, []] {
+        let none: Set<Part> = []
+        var turns: [Set<Part>] = [none, all, none]
+        for part in Part.allCases { turns.append([part]) }
+        turns += [all, none]
+        for turn in turns {
             parts = turn
             place(over: window)
             let place = min(400, (text.string as NSString).length)

@@ -96,10 +96,10 @@ final class TableStage {
     }
 
     #if !canImport(UIKit)
-    /// `picture` of the page, as AppKit draws one, with the tables where they are scrolled.
+    /// `picture` of the page, with its tables as they are scrolled.
     func posing<Picture>(for picture: () -> Picture) -> Picture {
-        rows.values.forEach { $0.pose(true) }
-        defer { rows.values.forEach { $0.pose(false) } }
+        rows.values.forEach { $0.isPosing = true }
+        defer { rows.values.forEach { $0.isPosing = false } }
         return picture()
     }
     #endif
@@ -144,26 +144,29 @@ final class TableStage {
 
 /// A part of the page that is only looked at: touches go to the text under it.
 class StillView: HostView {
-    #if canImport(UIKit)
     override init(frame: CGRect) {
         super.init(frame: frame)
+        #if canImport(UIKit)
         isUserInteractionEnabled = false
-    }
-    #else
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+        #else
         wantsLayer = true
-        // AppKit draws only the part of a view that its frame has on screen:
-        // what a table brings into sight would come in blank.
-        layerContentsRedrawPolicy = .never
         setAccessibilityElement(false)
+        #endif
     }
 
-    /// Gives the layer what it shows, all of it. `draw` is for the page's pictures.
-    fileprivate func paint() {}
+    required init?(coder: NSCoder) { fatalError() }
 
+    #if canImport(UIKit)
+    fileprivate func lay(_ part: StillView) { addSubview(part) }
+    fileprivate func leave() { removeFromSuperview() }
+    #else
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    fileprivate func lay(_ part: StillLayer) {
+        layer?.addSublayer(part)
+        part.paint(for: self)
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -179,40 +182,66 @@ class StillView: HostView {
         super.viewDidChangeEffectiveAppearance()
         paint()
     }
-    #endif
 
-    required init?(coder: NSCoder) { fatalError() }
+    private func paint() { layer?.sublayers?.forEach { ($0 as? StillLayer)?.paint(for: self) } }
+    #endif
 }
 
-/// One tone, light or dark as the page is.
-private final class ToneView: StillView {
-    private let tone: HostColor
-    private let radius: CGFloat
-
-    init(_ tone: HostColor, radius: CGFloat = 0) {
-        (self.tone, self.radius) = (tone, radius)
-        super.init(frame: .zero)
-        #if canImport(UIKit)
-        backgroundColor = tone
-        layer.cornerRadius = radius
-        #else
-        layer?.cornerRadius = radius
-        paint()
-        #endif
+#if canImport(UIKit)
+/// What is laid in a row or a bar, and moves there.
+private typealias StillPart = StillView
+#else
+/// What is laid in a row or a bar, and moves there. A layer and no view:
+/// AppKit goes through every view that moves, 4 ms for a screen of rows, and
+/// leaves blank those that come into sight by their layer alone.
+private class StillLayer: CALayer {
+    init(frame: CGRect) {
+        super.init()
+        self.frame = frame
     }
 
+    /// Core Animation's own copy, of what shows and no more.
+    override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { fatalError() }
 
-    #if !canImport(UIKit)
-    override func paint() {
-        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = tone.cgColor }
+    /// It is where it is put, at once.
+    override func action(forKey event: String) -> CAAction? { nil }
+
+    func lay(_ part: StillLayer) { addSublayer(part) }
+    func leave() { removeFromSuperlayer() }
+
+    /// Paints it, and what is laid in it, for the screen and the look of `view`.
+    func paint(for view: NSView) { sublayers?.forEach { ($0 as? StillLayer)?.paint(for: view) } }
+}
+
+private typealias StillPart = StillLayer
+#endif
+
+/// One tone, light or dark as the page is.
+private final class Tone: StillPart {
+    #if canImport(UIKit)
+    init(_ tone: HostColor, radius: CGFloat = 0) {
+        super.init(frame: .zero)
+        backgroundColor = tone
+        layer.cornerRadius = radius
+    }
+    #else
+    private var tone: HostColor?
+
+    init(_ tone: HostColor, radius: CGFloat = 0) {
+        self.tone = tone
+        super.init(frame: .zero)
+        cornerRadius = radius
     }
 
-    override func draw(_ dirty: NSRect) {
-        tone.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+    override init(layer: Any) { super.init(layer: layer) }
+
+    override func paint(for view: NSView) {
+        view.effectiveAppearance.performAsCurrentDrawingAppearance { backgroundColor = tone?.cgColor }
     }
     #endif
+
+    required init?(coder: NSCoder) { fatalError() }
 }
 
 /// One row, cut at the page's edges, with its cells and lines on a strip that
@@ -224,35 +253,37 @@ private final class TableRowView: StillView {
     private let cells: TableCells?
     /// The columns its cells were set in: the table's may have moved since.
     private let edges: [CGFloat]
-    private let strip = StillView(frame: .zero)
-    private var drawn: [Int: TableCellView] = [:]
+    private let strip = StillPart(frame: .zero)
+    private var drawn: [Int: TableCellPart] = [:]
     private var lent: [TableCells.Lent]
     private var cellsTop: CGFloat = 0
     private weak var host: TextHost?
     /// Under, over and beside the cells: the first and last line of each
     /// stand on the table's own edges.
-    private var rules: [ToneView] = []
-    private var top: ToneView?
-    private var foot: ToneView?
-    private var band: ToneView?
+    private var rules: [Tone] = []
+    private var top: Tone?
+    private var foot: Tone?
+    private var band: Tone?
+    private let tone: HostColor?
 
     init(_ row: TableStage.Row, look: TableStage.Look, host: TextHost) {
         (scroll, styled, cells, self.host) = (row.scroll, row.styled, row.cells, host)
         edges = row.cells == nil ? [] : row.scroll.edges
         lent = row.cells == nil ? [] : row.lent()
+        // The caret's header keeps its band under its text, which this lies over.
+        tone = row.isFirst && row.cells != nil ? look.band : nil
         super.init(frame: .zero)
         clipsToBounds = true
-        addSubview(strip)
-        // The caret's header keeps its band under its text, which this lies over.
-        if row.isFirst, cells != nil, let tone = look.band { band = ToneView(tone, radius: look.bandRadius) }
+        lay(strip)
+        if let tone { band = Tone(tone, radius: look.bandRadius) }
         if let grid = look.grid {
             // The caret's row runs across the columns.
             let lines = max(2, edges.count)
-            rules = (0..<lines).map { _ in ToneView(grid) }
-            if row.isFirst { top = ToneView(grid) }
-            foot = ToneView(grid)
+            rules = (0..<lines).map { _ in Tone(grid) }
+            if row.isFirst { top = Tone(grid) }
+            foot = Tone(grid)
         }
-        ([band, top, foot].compactMap { $0 } + rules).forEach(strip.addSubview)
+        ([band, top, foot].compactMap { $0 } + rules).forEach(strip.lay)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -282,46 +313,41 @@ private final class TableRowView: StillView {
         let near = (scroll.offset - scroll.width / 2)...(scroll.offset + scroll.width * 1.5)
         for (index, cell) in cells.cells.enumerated() where cell.text.length > 0 {
             guard cell.left <= near.upperBound, cell.left + cell.width >= near.lowerBound else {
-                drawn.removeValue(forKey: index)?.removeFromSuperview()
+                drawn.removeValue(forKey: index)?.leave()
                 continue
             }
-            let view = drawn[index] ?? TableCellView(cell, of: cells, lent: lent, host: host)
+            let laid = drawn[index], part = laid ?? TableCellPart(cell, of: cells, lent: lent, host: host)
             let corner = CGPoint(x: whole(cell.left - TableCells.overhang, from: frame.minX), y: whole(cellsTop - TableCells.overhang, from: frame.minY))
-            if view.frame.origin != corner { view.frame.origin = corner }
-            guard view.superview == nil else { continue }
-            strip.addSubview(view)
-            drawn[index] = view
+            if part.frame.origin != corner { part.frame.origin = corner }
+            guard laid == nil else { continue }
+            strip.lay(part)
+            drawn[index] = part
+            #if !canImport(UIKit)
+            part.paint(for: self)
+            #endif
         }
     }
 
-    #if canImport(UIKit)
     private func slide() {
-        if strip.frame.minX != -scroll.offset { strip.frame.origin.x = -scroll.offset }
-    }
-    #else
-    /// The strip's layer moves and its frame stays: a frame that moves has
-    /// AppKit go through every view in it, 4 ms for a screen of rows.
-    private func slide() { slid = whole(-scroll.offset, from: 0) }
-
-    private var slid: CGFloat = 0 {
-        didSet {
-            guard slid != oldValue else { return }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer?.sublayerTransform = CATransform3DMakeTranslation(slid, 0, 0)
-            CATransaction.commit()
-        }
+        let left = whole(-scroll.offset, from: frame.minX)
+        if strip.frame.minX != left { strip.frame.origin.x = left }
     }
 
-    /// The strip's frame where it shows, for a picture AppKit draws from the frames.
-    func pose(_ isPosing: Bool) {
-        if isPosing {
-            slid = 0
-            strip.frame.origin.x = -scroll.offset
-        } else {
-            strip.frame.origin.x = 0
-            slide()
+    #if !canImport(UIKit)
+    /// On for a picture of the page, which AppKit makes of what views draw:
+    /// on screen the layers show the row.
+    var isPosing = false
+
+    override func draw(_ dirty: NSRect) {
+        guard isPosing, let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        context.clip(to: bounds)
+        if let band, let tone {
+            tone.setFill()
+            NSBezierPath(roundedRect: band.frame.offsetBy(dx: strip.frame.minX, dy: 0), xRadius: band.cornerRadius, yRadius: band.cornerRadius).fill()
         }
+        cells?.draw(at: CGPoint(x: 0, y: cellsTop), lent: lent, host: host, in: context)
+        context.restoreGState()
     }
     #endif
 
@@ -338,54 +364,53 @@ private final class TableRowView: StillView {
 
     func redraw(lent: [TableCells.Lent]) {
         self.lent = lent
-        for view in drawn.values { view.lent = lent }
+        for part in drawn.values {
+            part.lent = lent
+            #if !canImport(UIKit)
+            part.paint(for: self)
+            #endif
+        }
     }
 }
 
 /// One cell's words, drawn once and moved about.
-private final class TableCellView: StillView {
-    private let cell: TableCells.Cell
-    private let row: TableCells
-    private weak var host: TextHost?
-    var lent: [TableCells.Lent] {
-        didSet {
-            #if canImport(UIKit)
-            setNeedsDisplay()
-            #else
-            painted = nil
-            paint()
-            #endif
-        }
-    }
+private final class TableCellPart: StillPart {
+    private var words: ((CGContext) -> Void)?
+    var lent: [TableCells.Lent] = [] { didSet { drawAgain() } }
 
     init(_ cell: TableCells.Cell, of row: TableCells, lent: [TableCells.Lent], host: TextHost) {
-        (self.cell, self.row, self.lent, self.host) = (cell, row, lent, host)
         super.init(frame: CGRect(x: 0, y: 0, width: (cell.width + 2 * TableCells.overhang).rounded(.up), height: (row.height + 2 * TableCells.overhang).rounded(.up)))
+        self.lent = lent
+        words = { [weak self, weak host] context in
+            guard let self else { return }
+            row.draw(cell, at: CGPoint(x: TableCells.overhang, y: TableCells.overhang), lent: self.lent, host: host, in: context)
+        }
         #if canImport(UIKit)
         isOpaque = false
         contentMode = .redraw
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: TableCellView, _) in view.setNeedsDisplay() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: TableCellPart, _) in view.setNeedsDisplay() }
         #endif
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override func draw(_ dirty: CGRect) {
-        #if canImport(UIKit)
-        guard let context = UIGraphicsGetCurrentContext() else { return }
-        #else
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        #endif
-        row.draw(cell, at: CGPoint(x: TableCells.overhang, y: TableCells.overhang), lent: lent, host: host, in: context)
-    }
+    #if canImport(UIKit)
+    private func drawAgain() { setNeedsDisplay() }
 
-    #if !canImport(UIKit)
+    override func draw(_ dirty: CGRect) {
+        if let context = UIGraphicsGetCurrentContext() { words?(context) }
+    }
+    #else
     /// The screen and the look its words are painted for.
     private var painted: (scale: CGFloat, look: NSAppearance.Name)?
 
-    override func paint() {
-        guard let window, let layer else { return }
-        let scale = window.backingScaleFactor, look = effectiveAppearance.name
+    override init(layer: Any) { super.init(layer: layer) }
+
+    private func drawAgain() { painted = nil }
+
+    override func paint(for view: NSView) {
+        guard let window = view.window else { return }
+        let scale = window.backingScaleFactor, look = view.effectiveAppearance.name
         guard painted?.scale != scale || painted?.look != look,
               let context = CGContext(data: nil, width: Int(bounds.width * scale), height: Int(bounds.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
                                       space: window.colorSpace?.cgColorSpace ?? CGColorSpaceCreateDeviceRGB(),
@@ -395,9 +420,9 @@ private final class TableCellView: StillView {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        effectiveAppearance.performAsCurrentDrawingAppearance { draw(bounds) }
-        layer.contentsScale = scale
-        layer.contents = context.makeImage()
+        view.effectiveAppearance.performAsCurrentDrawingAppearance { words?(context) }
+        contentsScale = scale
+        contents = context.makeImage()
         painted = (scale, look)
     }
     #endif
@@ -409,7 +434,7 @@ private final class TableBar: StillView {
     /// Where the pill starts at the table's first column.
     var corner = CGPoint.zero
     private let look: TableStage.Look
-    private let pill: ToneView
+    private let pill: Tone
     private var leaving: Timer?
     private var isPressed = false
 
@@ -418,9 +443,9 @@ private final class TableBar: StillView {
 
     init(_ scroll: TableScroll, look: TableStage.Look) {
         (self.scroll, self.look) = (scroll, look)
-        pill = ToneView(look.bar, radius: look.barHeight / 2)
+        pill = Tone(look.bar, radius: look.barHeight / 2)
         super.init(frame: .zero)
-        addSubview(pill)
+        lay(pill)
     }
 
     required init?(coder: NSCoder) { fatalError() }

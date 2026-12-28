@@ -72,7 +72,7 @@ final class WideTablesTests: XCTestCase {
         let first = try XCTUnwrap(rect("bed 1"))
         XCTAssertTrue(laid.contains { $0.frame.contains(CGPoint(x: first.midX, y: first.midY)) })
         try scroll().move(to: 60)
-        XCTAssertTrue(laid.allSatisfy { $0.layer?.sublayerTransform.m41 == -60 }, "every row moves by the same")
+        XCTAssertTrue(laid.allSatisfy { abs(($0.layer?.sublayers?.first?.frame.minX ?? 0) + 60) < 0.51 }, "every row moves by the same")
     }
 
     func testAClickFindsTheWordsUnderIt() throws {
@@ -161,8 +161,7 @@ final class WideTablesTests: XCTestCase {
     }
 
     /// Moving a table draws none of its words again: a frame of it is a small
-    /// part of 8.3 ms. While the strips' frames moved it took 4 to 5 ms, their
-    /// words drawn again or not.
+    /// part of 8.3 ms. As views, whose frames moved, it took 4 to 5 ms.
     func testAScrollKeepsUp() throws {
         let scroll = try scroll()
         var frames: [Double] = []
@@ -193,11 +192,6 @@ final class WideTablesTests: XCTestCase {
             // The drawings start at the row's own edge; words cut by the page's are left out.
             let places = found.map { $0.offsetBy(dx: -row.frame.minX, dy: 0) }.filter { $0.minX > 2 && $0.maxX < row.frame.width - 8 }
             XCTAssertGreaterThan(places.count, 1)
-            // Before anything here asks for a picture: AppKit alone would leave
-            // out the words that were off the page when the note opened.
-            for cell in try XCTUnwrap(row.subviews.first).subviews where cell.frame.minX < scroll.offset + row.frame.width && cell.frame.maxX > scroll.offset {
-                XCTAssertTrue(cell.layer?.contents != nil || cell.layer?.backgroundColor != nil, "nothing painted at \(cell.frame), scrolled \(offset)")
-            }
             let layer = try XCTUnwrap(row.layer), picture = try XCTUnwrap(view.picture(of: row.frame))
             for (shown, ink) in [
                 ("on screen", try ink(row.frame.size) { layer.render(in: $0.cgContext) }),

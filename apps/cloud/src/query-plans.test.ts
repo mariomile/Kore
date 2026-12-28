@@ -98,6 +98,8 @@ describe('frequent queries', () => {
     await devices()
     await store.changes(0, 100)
     await files.changes(0, 100)
+    await store.activity('agents', 100)
+    await store.writeTexts('Projects/Kore.md', 1)
     fake.sqlite.prepare = prepare
 
     expect(await store.byTitle('Review')).not.toBeNull()

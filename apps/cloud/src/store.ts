@@ -1,3 +1,11 @@
+import {
+  activityPage,
+  writeTexts,
+  type ActivityCursor,
+  type ActivityEntry,
+  type ActivityWriter,
+  type WriteTexts,
+} from './activity'
 import { noteBasenameKey } from '@kore/core/graph/note-reference'
 import { dateFromDailyPath } from '@kore/core/graph/paths'
 import { parseFrontmatter, splitFrontmatter } from '@kore/core/markdown/frontmatter'
@@ -836,6 +844,20 @@ export class NoteStore {
       .bind(id)
       .first<VersionRow & { source: string }>()
     return row === null ? null : { ...toVersion(row), source: row.source }
+  }
+
+  /** The writes across all notes, newest first; see {@link activityPage}. */
+  async activity(
+    writer: ActivityWriter,
+    limit: number,
+    after?: ActivityCursor,
+  ): Promise<ActivityEntry[]> {
+    return await activityPage(this.#db, writer, limit, after)
+  }
+
+  /** The texts around one write; see {@link writeTexts}. */
+  async writeTexts(path: string, version: number): Promise<WriteTexts | null> {
+    return await writeTexts(this.#db, path, version)
   }
 
   /**

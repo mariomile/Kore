@@ -40,9 +40,19 @@ for each entry:
   "updatedAt": "2026-12-10T09:41:00.000Z", "author": "Claude", "why": "Logged the call" }
 ```
 
+A device names the agent behind a write it pushes, with the `author` and
+`why` of that write in `POST /sync/push` (Worker 0.26.0+). The Mac does it for
+the agents that work on its files; a write that names none is the owner's.
+
 `why` is absent from Workers before 0.8.3: read it as `null`. History
-(`/sync/history`) keeps each earlier version's `author` and times, not its
-`why` (yet).
+(`/sync/history`) keeps each earlier version's `author`, `why` and times.
+
+`GET /sync/activity?by=agents|owner&limit=&after=` lists the writes across all
+notes, newest first, a page at a time and without texts;
+`GET /sync/activity/texts?path=&version=` gives the texts around one of them
+(Worker 0.26.0+). A page reads about as many rows as it returns, off the
+`notes_writer` and `note_versions_writer` indexes. A memory's run logs are not
+in it, nor is a note that became private.
 
 D1 cost: `why` is one more column on rows the feed already reads, so it
 adds no rows read. The column is added once per Worker isolate by

@@ -62,6 +62,11 @@ export function cleanAgentName(name: string, fallback: string): string {
   return oneLineName(name) || oneLineName(fallback) || 'Agent'
 }
 
+/** The agent a device names for a write it pushes; null, the owner, when it names none. */
+export function cleanAuthor(author: string | undefined): string | null {
+  return oneLineName(author ?? '') || null
+}
+
 /** The id of the grant an access token belongs to: the provider makes tokens as `user:grant:secret`. */
 export function connectionOf(request: Request): string | undefined {
   const [, grant, secret] = request.headers.get('authorization')?.split(':') ?? []

@@ -165,6 +165,9 @@ export const SCHEMA: readonly string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS note_versions_path ON note_versions(path, replaced_at)`,
   `CREATE INDEX IF NOT EXISTS note_versions_age ON note_versions(replaced_at)`,
+  // Agents' writes, or the owner's, across all notes, newest first (see `activity.ts`).
+  `CREATE INDEX IF NOT EXISTS notes_writer ON notes((author IS NULL), updated_at, path)`,
+  `CREATE INDEX IF NOT EXISTS note_versions_writer ON note_versions((author IS NULL), written_at, path)`,
   // What each agent's write did, for a client whose answer got lost (see `receipts.ts`).
   `CREATE TABLE IF NOT EXISTS operations (
     id TEXT PRIMARY KEY,

@@ -273,6 +273,9 @@ final class SharedTaskTests: XCTestCase {
         reply.receiver = .agent("claude-code")
         XCTAssertEqual(reply.prompt(on: task), "What does Claude Code need to know?")
         XCTAssertEqual(reply.step, .handOver(to: "claude-code", "You have the context"))
+        XCTAssertEqual(reply.arrival(on: task), "Claude Code will see this when it next checks its tasks.")
+        reply.receiver = .user
+        XCTAssertNil(reply.arrival(on: task), "the user has it already")
         reply.receiver = .typing("!!")
         XCTAssertNil(reply.step, "no name in it")
         XCTAssertNil(TaskReply(.comment, on: task, agents: []).step, "nothing written")

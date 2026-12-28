@@ -39,6 +39,18 @@ struct TaskReply: Equatable {
         }
     }
 
+    /// When the agent it goes to will know: Kore writes it in the note and
+    /// starts nobody. Nil while no agent is picked, and for a comment.
+    func arrival(on task: TaskItem) -> String? {
+        let agent: String? = switch (kind, receiver) {
+        case (.comment, _), (.handOver, .none), (.handOver, .user): nil
+        case (.sendBack, _): task.assignee
+        case (.handOver, .agent(let name)): name
+        case (.handOver, .typing(let typed)): TaskStamps.naming(typed)
+        }
+        return agent.map { "\(TaskPerson.name(of: $0)) will see this when it next checks its tasks." }
+    }
+
     /// The step to take with it; nil while something is still missing.
     var step: TaskStep? {
         guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }

@@ -42,7 +42,7 @@ enum Keychain {
 
     /// Only an app with a team takes over Kore's items, and writes the list
     /// of settled ones: every build shares the installed app's settings.
-    private static let adopts = CodeSignature.own == .team
+    private static let adoptsShared = CodeSignature.own == .team
     #else
     private static let service = "kore"
     #endif
@@ -91,11 +91,11 @@ enum Keychain {
 
     /// Whether Kore keeps a secret this app may still take over.
     private static func offersShared(_ account: String) -> Bool {
-        adopts && !settled.contains(account) && has(account, shared)
+        adoptsShared && !settled.contains(account) && has(account, shared)
     }
 
     private static func settle(_ account: String) {
-        guard adopts else { return }
+        guard adoptsShared else { return }
         var all = settled
         if all.insert(account).inserted { UserDefaults.standard.set(all.sorted(), forKey: settledKey) }
     }

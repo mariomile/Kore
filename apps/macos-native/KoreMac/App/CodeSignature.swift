@@ -11,14 +11,14 @@ enum CodeSignature: Equatable {
     /// The running app's, read once.
     static let own = CodeSignature(signingInformation: readOwn())
 
-    /// `nil` means macOS did not say. That reads as a team, so the installed
-    /// app never loses sight of its own secrets.
+    /// Without a hash macOS did not say enough. That reads as a team, so the
+    /// installed app never loses sight of its own secrets.
     init(signingInformation info: [String: Any]?) {
-        guard let info, info[kSecCodeInfoTeamIdentifier as String] == nil else {
+        guard let info, info[kSecCodeInfoTeamIdentifier as String] == nil,
+              let hash = info[kSecCodeInfoUnique as String] as? Data else {
             self = .team
             return
         }
-        let hash = info[kSecCodeInfoUnique as String] as? Data ?? Data()
         self = .build(hash.map { String(format: "%02x", $0) }.joined())
     }
 

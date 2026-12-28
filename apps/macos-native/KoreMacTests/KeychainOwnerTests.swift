@@ -10,11 +10,11 @@ final class KeychainOwnerTests: XCTestCase {
 
     override func setUpWithError() throws {
         guard case .build = CodeSignature.own else { throw XCTSkip("this build is signed with a team") }
-    }
-
-    override func tearDown() {
-        Keychain.setString(nil, account)
-        for service in ["kore", "kore-native"] { SecItemDelete(item(service) as CFDictionary) }
+        // Not tearDown: that one runs after a skip too.
+        addTeardownBlock { [self] in
+            Keychain.setString(nil, account)
+            for service in ["kore", "kore-native"] { SecItemDelete(item(service) as CFDictionary) }
+        }
     }
 
     func testABuildWithoutATeamNeverReadsTheInstalledAppsSecrets() {
@@ -39,6 +39,7 @@ final class KeychainOwnerTests: XCTestCase {
         let signed: [String: Any] = [kSecCodeInfoTeamIdentifier as String: "TEAM", kSecCodeInfoUnique as String: hash]
         XCTAssertEqual(Keychain.serviceName(for: CodeSignature(signingInformation: signed)), "kore-native")
         XCTAssertEqual(Keychain.serviceName(for: CodeSignature(signingInformation: nil)), "kore-native")
+        XCTAssertEqual(CodeSignature(signingInformation: [:]), .team)
         XCTAssertEqual(CodeSignature(signingInformation: [kSecCodeInfoUnique as String: hash]), .build("0aff"))
     }
 

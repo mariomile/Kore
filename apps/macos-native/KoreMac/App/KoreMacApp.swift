@@ -45,17 +45,6 @@ struct KoreMacApp: App {
         }
         .handlesExternalEvents(matching: [])
         .defaultSize(width: 760, height: 820)
-
-        // Kore in the menu bar: Quick Entry and today's note from anywhere.
-        MenuBarExtra {
-            Button("Quick Entry") { QuickEntry.shared.show() }
-            Button("New Note") { session.newNote(); NSApp.activate() }
-            Button("Today") { session.go(.today); NSApp.activate() }
-            Divider()
-            Button("Open Kore") { NSApp.activate() }
-        } label: {
-            Image("NotePlus-s").renderingMode(.template)
-        }
     }
 }
 
@@ -70,12 +59,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private let services = KoreServices()
+    private var statusItem: NSStatusItem?
+
+    // Keep the template image stable. With MenuBarExtra, drawing the status
+    // item for another appearance can set the image again during that draw.
+    // The length follows the image: a square item is narrower than it.
+    @MainActor static func makeStatusItem() -> NSStatusItem {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = NSImage(named: "NotePlus-s")
+        item.button?.setAccessibilityLabel("Kore")
+        item.menu = NSMenu([
+            .button("Quick Entry") { QuickEntry.shared.show() },
+            .button("New Note") { MacSession.current?.newNote(); NSApp.activate() },
+            .button("Today") { MacSession.current?.go(.today); NSApp.activate() },
+            .divider,
+            .button("Open Kore") { NSApp.activate() },
+        ])
+        return item
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         sizeWindowIfAsked()
         _ = Updates.shared
         NSApp.servicesProvider = services
         NSUpdateDynamicServices()
+        statusItem = Self.makeStatusItem()
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
         CloseKey.install()

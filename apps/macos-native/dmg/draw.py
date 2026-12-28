@@ -1,143 +1,172 @@
 """Draws the pictures of the install window: background.png, background@2x.png
-and volume.icns. Run it after a change here and commit what it writes;
-the ribbon is shaped by eye around window.py's places, so look at the result:
+and volume.icns. Run it after a change here and commit what it writes:
 
-    pip install numpy scipy pillow && python3 apps/macos-native/dmg/draw.py
+    pip install numpy pillow && python3 apps/macos-native/dmg/draw.py
+
+The background is the night sky of getkore.xyz, still: the same stars drawn by
+the same rules, with the site's title font and a shooting star for the arrow.
 
 One background serves both appearances, because a disk image can hold only one.
 Finder writes the names under the icons itself, black on a light Mac and white
-on a dark one, so the ground there is the mid grey on which both read (LABEL).
+on a dark one, so each name gets a plate of the mid grey on which both read.
 """
 
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from scipy.ndimage import gaussian_filter
 
-from window import APPLICATIONS_X, ICON_Y, KORE_X, PICTURE_HEIGHT, WIDTH
+from window import (
+    APPLICATIONS_X,
+    ICON_Y,
+    KORE_X,
+    NAME_Y,
+    PICTURE_HEIGHT,
+    PICTURE_WIDTH,
+    WIDTH,
+)
 
 HERE = Path(__file__).parent
 MARK = HERE.parent / 'KoreMac/Resources/AppIconMac.icon/Assets/mark.png'
-FONT = HERE.parents[1] / 'ios-native/KoreNative/Resources/Fonts/Inter-SemiBold.ttf'
+FONT = HERE / 'InstrumentSerif-Regular.ttf'
 
-SAMPLES = 4  # drawn at 4 samples a point, shipped at 1 and 2
-CENTRE = (KORE_X + APPLICATIONS_X) / 2
-LABEL = 0.454
+SAMPLES = 8  # drawn at 8 samples a point, shipped at 1 and 2
+TITLE = 'Drag Kore into Applications'
+PLATE = 117 / 255
+SKY = (WIDTH, 460)  # the part around the icons, whose seed was picked by eye
 
-
-def smooth(start, end, value):
-    ratio = np.clip((value - start) / (end - start), 0, 1)
-    return ratio * ratio * (3 - 2 * ratio)
-
-
-def unit(*vector):
-    return np.array(vector) / np.linalg.norm(vector)
-
-
-def ground(across, down):
-    """Night at the top, the names' mid grey below the icons, light at the foot."""
-    heights = [0, 90, 190, 250, 262, 300, 340, 420]
-    greys = [0.055, 0.10, 0.24, 0.442, LABEL, LABEL, 0.50, 0.60]
-    glow = np.exp(-(((across - CENTRE) / 300) ** 2 + ((down - 420) / 120) ** 2))
-    return np.interp(down, heights, greys) + 0.05 * glow
+# Left, top, right, bottom of what no star may touch.
+KEEP_CLEAR = [
+    (170, 36, 490, 82),  # the title
+    (240, ICON_Y - 14, 420, ICON_Y + 14),  # the shooting star
+    (KORE_X - 66, ICON_Y - 66, KORE_X + 66, ICON_Y + 66),
+    (APPLICATIONS_X - 66, ICON_Y - 66, APPLICATIONS_X + 66, ICON_Y + 66),
+    (KORE_X - 66, NAME_Y - 14, KORE_X + 66, NAME_Y + 18),
+    (APPLICATIONS_X - 66, NAME_Y - 14, APPLICATIONS_X + 66, NAME_Y + 69),
+]
 
 
-def ribbon(shape):
-    """The band of Kore's mark: flat behind each icon, one half turn between
-    them, sweeping out of the window past them. Returns its shade, its soft-edged
-    mask and its hard one."""
-    along = np.linspace(-140, WIDTH + 140, 18000)
-    side = np.linspace(-1, 1, 2400)[None, :]
-    past = np.clip(np.abs(along - CENTRE) - 138, 0, None) * np.sign(along - CENTRE)
-    middle = ICON_Y - 4 + 2 * np.sin((along - CENTRE) / WIDTH * 2 * np.pi) - past**3 * 3.7e-5
-    half = (51 + np.abs(past) ** 3 * 1.7e-5)[:, None]
-    turn = np.pi * smooth(212, 404, along)
-    turn += 0.34 * np.sin((along - CENTRE) / 150) * np.exp(-(((along - CENTRE) / 260) ** 2))
+def site_random(seed):
+    """The site's generator (mulberry32), so a seed gives the sky it gives there."""
+    while True:
+        seed = (seed + 0x6D2B79F5) & 0xFFFFFFFF
+        value = ((seed ^ seed >> 15) * (1 | seed)) & 0xFFFFFFFF
+        value ^= (value + (value ^ value >> 7) * (61 | value)) & 0xFFFFFFFF
+        yield (value ^ value >> 14) / 2**32
 
-    slope = np.gradient(middle, along)
-    length = np.hypot(1, slope)
-    normal_x, normal_y = (-slope / length)[:, None], (1 / length)[:, None]
-    # The sheet curls a little across, so the light rolls over it.
-    curl = 0.42
-    angle = turn[:, None] + curl * side
-    offset = (np.sin(angle) - np.sin(turn)[:, None]) / curl * half
-    depth = (np.cos(turn)[:, None] - np.cos(angle)) / curl * half
-    twist = np.gradient(turn, along)[:, None] * half * side
 
-    facing = np.stack(
-        [
-            -normal_x * np.sin(angle) - twist * 0.55,
-            -normal_y * np.sin(angle),
-            np.cos(angle),
-        ],
-        -1,
+def stars(width, height, seed):
+    """The site's stars: across, down, radius and brightness of each."""
+    draw = site_random(seed)
+    for _ in range(round(width * height / 1900)):
+        size = next(draw)
+        if size > 0.975:
+            radius = 1.5 + next(draw)
+        elif size > 0.86:
+            radius = 0.9 + next(draw) * 0.5
+        else:
+            radius = 0.4 + next(draw) * 0.5
+        next(draw)  # the tint, which is always a white
+        depth = 0.35 + next(draw) * 0.65
+        across, down = next(draw) * width, next(draw) * height
+        if radius > 1.4:
+            light = 0.95
+        elif radius > 0.85:
+            light = 0.6 + next(draw) * 0.35
+        else:
+            light = 0.35 + next(draw) * 0.4
+        for _ in range(4):  # how it moves on the site
+            next(draw)
+        yield across, down, radius, light * (0.55 + 0.45 * depth)
+
+
+def clear_of_the_window(across, down, radius):
+    reach = radius * 5 if radius > 1.4 else radius + 1
+    return not any(
+        left - reach < across < right + reach and top - reach < down < bottom + reach
+        for left, top, right, bottom in KEEP_CLEAR
     )
-    facing /= np.linalg.norm(facing, axis=-1, keepdims=True)
-    facing *= np.sign(facing[..., 2:3] + 1e-9)
-    key, fill = unit(-0.45, -0.72, 0.53), unit(0.75, 0.35, 0.55)
-    shade = (
-        0.13
-        + 0.62 * np.clip(facing @ key, 0, 1) ** 1.15
-        + 0.16 * np.clip(facing @ fill, 0, 1)
-        + 0.16 * np.clip(facing @ unit(*(key + [0, 0, 1])), 0, 1) ** 14
+
+
+def around(across, down, reach_across, reach_down):
+    """A slice of the picture around a place, and each sample's distance from it."""
+    rows = slice(max(0, int((down - reach_down) * SAMPLES)), int((down + reach_down) * SAMPLES))
+    columns = slice(
+        max(0, int((across - reach_across) * SAMPLES)), int((across + reach_across) * SAMPLES)
     )
-    shade *= (1 - 0.16 * smooth(500, 620, along))[:, None]
-    shade *= (1 + 0.05 * smooth(330, 200, along))[:, None]
-
-    rows, columns = shape
-    column = np.round((along[:, None] + normal_x * offset) * SAMPLES - 0.5).astype(int)
-    row = np.round((middle[:, None] + normal_y * offset) * SAMPLES - 0.5).astype(int)
-    inside = (column >= 0) & (column < columns) & (row >= 0) & (row < rows)
-    pixel = (row * columns + column)[inside]
-    nearest_last = np.argsort(depth[inside], kind='stable')
-    colour, mask = np.zeros(rows * columns), np.zeros(rows * columns)
-    colour[pixel[nearest_last]] = shade[inside][nearest_last]
-    mask[pixel] = 1
-    colour, mask = colour.reshape(shape), mask.reshape(shape)
-    soft = gaussian_filter(mask, 0.6)
-    return gaussian_filter(colour * mask, 0.6) / np.maximum(soft, 1e-3), soft, mask
+    height, width = rows.stop - rows.start, columns.stop - columns.start
+    from_down = (np.arange(height)[:, None] + rows.start + 0.5) / SAMPLES - down
+    from_across = (np.arange(width)[None, :] + columns.start + 0.5) / SAMPLES - across
+    return (rows, columns), from_across, from_down
 
 
-def lettering(shape):
-    """The title and the arrow head, as a mask."""
-    layer = Image.new('L', (shape[1], shape[0]))
+def lay(picture, place, shade, cover):
+    """Paints a shade over part of the picture; the edges are cut to it."""
+    under = picture[place]
+    cover = np.clip(cover, 0, 1)[: under.shape[0], : under.shape[1]]
+    under += (shade - under) * cover
+
+
+def star(picture, across, down, radius, light):
+    """A dot; a large star also has the site's halo and cross."""
+    place, from_across, from_down = around(across, down, radius * 5 + 1, radius * 5 + 1)
+    far = np.hypot(from_across, from_down)
+    if radius > 1.4:
+        arm = radius * 4
+        lay(picture, place, 1, light * 0.6 * np.clip(1 - far / (radius * 5), 0, 1))
+        for along, beside in ((from_across, from_down), (from_down, from_across)):
+            lay(picture, place, 1, light * 0.35 * ((abs(beside) < 0.3) & (abs(along) < arm)))
+    lay(picture, place, 1, light * np.clip((radius - far) * SAMPLES + 0.5, 0, 1))
+
+
+def shooting_star(picture, start, end, down):
+    """The arrow: a tail that brightens on its way to the folder."""
+    middle, half = (start + end) / 2, (end - start) / 2
+    place, from_across, from_down = around(middle, down, half, 2)
+    along = (from_across + half) / (2 * half)
+    edge = np.clip((0.15 + 0.75 * along - abs(from_down)) * SAMPLES + 0.5, 0, 1)
+    lay(picture, place, 1, 0.95 * along * edge)
+    star(picture, end, down, 2.8, 1)
+
+
+def name_plate(picture, across, width=112, height=22):
+    """Wide enough for the longest name Finder can write there."""
+    place, from_across, from_down = around(across, NAME_Y, width / 2 + 1, height / 2 + 1)
+    beyond = np.clip(abs(from_across) - (width - height) / 2, 0, None)
+    lay(picture, place, PLATE, (height / 2 - np.hypot(beyond, from_down)) * SAMPLES + 0.5)
+
+
+def title(picture, baseline, points):
+    rows, columns = slice(0, (baseline + points) * SAMPLES), slice(0, WIDTH * SAMPLES)
+    layer = Image.new('L', (columns.stop, rows.stop))
     pen = ImageDraw.Draw(layer)
-    font = ImageFont.truetype(str(FONT), 21 * SAMPLES)
-    title, tracking = 'Drag Kore into Applications', -0.027 * 21 * SAMPLES
-    left = CENTRE * SAMPLES - (font.getlength(title) + tracking * (len(title) - 1)) / 2
-    for index, letter in enumerate(title):
+    font, tracking = ImageFont.truetype(str(FONT), points * SAMPLES), -0.02 * points * SAMPLES
+    left = (columns.stop - font.getlength(TITLE) - tracking * (len(TITLE) - 1)) / 2
+    for index, letter in enumerate(TITLE):
         # Measured on the whole start of the line, so the kerning holds.
-        place = font.getlength(title[: index + 1]) - font.getlength(letter)
-        pen.text((left + place + tracking * index, 66 * SAMPLES), letter, 255, font, 'ls')
-    head = [(352, ICON_Y - 8), (360, ICON_Y), (352, ICON_Y + 8)]
-    corners = [(across * SAMPLES, down * SAMPLES) for across, down in head]
-    pen.line(corners, 255, round(2.6 * SAMPLES))
-    reach = 1.3 * SAMPLES
-    for across, down in corners:
-        pen.ellipse((across - reach, down - reach, across + reach, down + reach), 255)
-    return np.asarray(layer) / 255
+        before = font.getlength(TITLE[: index + 1]) - font.getlength(letter)
+        pen.text((left + before + tracking * index, baseline * SAMPLES), letter, 255, font, 'ls')
+    lay(picture, (rows, columns), 1, np.asarray(layer) / 255 * 0.96)
 
 
 def background():
-    shape = (PICTURE_HEIGHT * SAMPLES, WIDTH * SAMPLES)
-    down, across = (np.mgrid[0 : shape[0], 0 : shape[1]] + 0.5) / SAMPLES
-    shade, soft, mask = ribbon(shape)
-    shadow = 0.42 * gaussian_filter(np.roll(mask, 13 * SAMPLES, 0), 15 * SAMPLES)
-    shadow += 0.22 * gaussian_filter(np.roll(mask, 3 * SAMPLES, 0), 3 * SAMPLES)
-    shadow *= 1 - smooth(255, 265, down)  # none where the names are written
-    picture = ground(across, down) * (1 - shadow) * (1 - soft) + shade * soft
+    picture = np.zeros((PICTURE_HEIGHT * SAMPLES, PICTURE_WIDTH * SAMPLES), np.float32)
+    for found in stars(*SKY, seed=24789):
+        if clear_of_the_window(*found[:3]):
+            star(picture, *found)
+    for found in stars(PICTURE_WIDTH, PICTURE_HEIGHT, seed=20240917):
+        if found[0] > SKY[0] + 12 or found[1] > SKY[1] + 12:
+            star(picture, *found)
+    shooting_star(picture, 246, 390, ICON_Y)
+    for across in (KORE_X, APPLICATIONS_X):
+        name_plate(picture, across)
+    title(picture, baseline=70, points=33)
 
-    random = np.random.default_rng(7)
-    ink = lettering(shape)
     for scale, name in ((1, 'background.png'), (2, 'background@2x.png')):
         step = SAMPLES // scale
-        size = (PICTURE_HEIGHT * scale, step, WIDTH * scale, step)
-        grain = gaussian_filter(random.normal(size=(size[0], size[2])), 0.55)
-        grey = picture.reshape(size).mean((1, 3)) + grain / grain.std() * 2.6 / 255
-        letters = ink.reshape(size).mean((1, 3))
-        grey = np.clip(grey * (1 - letters) + 0.965 * letters, 0, 1)
-        image = Image.fromarray((grey * 255 + 0.5).astype('uint8')).convert('RGB')
+        size = (PICTURE_HEIGHT * scale, step, PICTURE_WIDTH * scale, step)
+        grey = (picture.reshape(size).mean((1, 3)) * 255 + 0.5).astype('uint8')
+        image = Image.fromarray(grey).convert('RGB')
         image.save(HERE / name, dpi=(72 * scale, 72 * scale), optimize=True)
 
 

@@ -109,7 +109,7 @@ struct AgentPulse: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             shape.removeAllAnimations()
-            guard window != nil, !MacTokens.reduceMotion else { return }
+            guard window != nil, !MacTokens.reduceMotion, !FullScreenTrial.shared.has(.marks) else { return }
             shape.add(motion, forKey: "pulse")
         }
 

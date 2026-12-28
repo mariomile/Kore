@@ -113,7 +113,7 @@ final class VaultStore {
     /// Their own defaults: a write to the standard ones wakes every
     /// `@AppStorage` view, and opening a note redrew the Tasks screen and
     /// the Notes home under it.
-    private static let opensDefaults = UserDefaults(suiteName: "app.kore.native.opens") ?? .standard
+    private static let opensDefaults = UserDefaults(suiteName: "app.kore.trial.opens") ?? .standard
     /// Notes remembered per vault; the least recently opened go first.
     private static let opensLimit = 1000
 

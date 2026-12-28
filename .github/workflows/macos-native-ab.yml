@@ -1,135 +1,73 @@
-# Two builds of Kore Native for Mac timed on one runner: the dispatched ref
-# (head) and `base`, runs alternated so the machine's speed moves both alike.
-# For a speed fix: a single bench run's ceiling swings with the runner (the
-# same row read 40 to 91 ms), this compares medians taken side by side.
-# Both builds use head's Bench.swift, so the harness is the same. An A/A
-# run (base = the same code) on 2026-12-21 read within 8% on every row.
+# TRIAL ONLY, on this branch: builds the full-screen trial app (App/FullScreenTrial.swift)
+# with its own id and a made-up vault, starts it once, and keeps it as an artifact.
 name: macOS native A/B bench
 
 on:
   workflow_dispatch:
     inputs:
       base:
-        description: Commit to compare against
+        description: Not used by the trial
         required: true
       runs:
-        description: Runs per build (alternated)
+        description: Not used by the trial
         default: '4'
       focus:
-        description: YES times the key actions and the media note, open notes opening, typing and scrolling, store the saves, searches and a sync, hub a note with 150 backlinks, ink a week of agents' writes to one long note, map the Graph
+        description: Not used by the trial
         default: 'YES'
-
-concurrency:
-  group: macos-native-ab-${{ github.ref }}-${{ inputs.base }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  ab:
-    runs-on: xcode-27
-    timeout-minutes: 85
+  trial:
+    runs-on: nscloud-macos-goldengate-arm64-6x14
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      - name: Pick the newest Xcode
-        run: |
-          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$latest"
-      - name: Build head and base (Release)
-        env:
-          BASE: ${{ inputs.base || 'HEAD~1' }}
-        run: |
-          brew install xcodegen
-          git worktree add ../base "$BASE"
-          cp apps/macos-native/KoreMac/App/Bench.swift ../base/apps/macos-native/KoreMac/App/Bench.swift
-          # Before 0.2.53 a fold had no place: the same line without it.
-          grep -rq "FoldPlace" ../base/apps/macos-native/KoreMac ||
-            sed -i '' 's/PageFold\.perform(\.foot)/PageFold.perform/' ../base/apps/macos-native/KoreMac/App/Bench.swift
-          # Before 0.2.60 there were no live pages: the same file without their part.
-          grep -rqE --exclude=Bench.swift "struct LivePageFile|LivePageMemory" ../base/apps/macos-native/KoreMac ../base/apps/ios-native/KoreNative ../base/apps/native-core ||
-            perl -0pi -e 's/        let page = "Pages\/People 1\.html".*?page still beside[^\n]*\n//s' ../base/apps/macos-native/KoreMac/App/Bench.swift
-          for root in "$PWD" "$PWD/../base"; do
-            ( cd "$root/apps/macos-native"
-              # Only for a Mac still on 26: an older base may use macOS 27 names bare.
-              [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 27 ] || sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
-              # The agents' indexer is not measured, but a build without the file fails.
-              mkdir -p CLI && touch CLI/kore-indexer.mjs
-              xcodegen
-              set -o pipefail
-              xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
-                -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
-                | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
-              grep -q "BUILD SUCCEEDED" build.log )
-          done
-      - name: Alternated focus runs on the same vault
+      - name: Build the app (Release)
         working-directory: apps/macos-native
-        env:
-          RUNS: ${{ inputs.runs || '4' }}
-          FOCUS: ${{ inputs.focus || 'YES' }}
         run: |
-          node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/bench-vault"
-          mkdir -p bench-vault/tags/type
-          printf '%s\n' '---' 'kore: tag' 'properties:' '  - key: status' '    type: text' '---' > bench-vault/tags/type/project.md
-          python3 ci/seed-media.py "$PWD/bench-vault"
-          head_app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          base_app=$(find ../../../base/apps/macos-native/build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          mkdir -p ab/head ab/base
-          run() {
-            ( "$1/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$2" -KoreBenchFocus "$FOCUS" \
-                -KoreBenchRounds 5 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > "$2.log" & echo $! > app.pid )
-            for _ in $(seq 1 400); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
-            kill $(cat app.pid) 2>/dev/null || true
-          }
-          # The first launch reads the whole vault into the index and the search
-          # by meaning, which then takes minutes: neither build should pay it.
-          ( "$base_app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -ApplePersistenceIgnoreState YES > ab/warm-up.log & echo $! > app.pid )
-          size=0; still=0
-          for _ in $(seq 1 90); do
-            sleep 10
-            now=$(find ~/Library/Application\ Support ~/Library/Containers/*/Data/Library/Application\ Support \
-              \( -path '*Semantic/*.vectors' -o -path '*Semantic/*.plist' \) -exec stat -f %z {} + 2>/dev/null | sort -n | tail -1)
-            if [ -n "$now" ] && [ "$now" = "$size" ]; then still=$((still + 1)); else still=0; fi
-            size=$now
-            [ "$still" -ge 6 ] && break
-          done
-          echo "warm-up: ${size:-no} bytes of meanings, unchanged for ${still}0 s"
-          kill $(cat app.pid) 2>/dev/null || true
-          # A build's first bench is slow on every row, whichever build it is:
-          # each runs once uncounted before the rounds.
-          mkdir -p ab/uncounted
-          run "$base_app" "$PWD/ab/uncounted/base.json"
-          run "$head_app" "$PWD/ab/uncounted/head.json"
-          for round in $(seq 1 "$RUNS"); do
-            # The order swaps every round: whoever runs second finds a warmer machine.
-            if [ $((round % 2)) = 1 ]; then order="head base"; else order="base head"; fi
-            for side in $order; do
-              if [ "$side" = head ]; then app=$head_app; else app=$base_app; fi
-              run "$app" "$PWD/ab/$side/run-$round.json"
-              [ -s "ab/$side/run-$round.json" ] || { echo "::error::$side run $round wrote no numbers"; exit 1; }
-            done
-          done
-          node ci/ab-compare.mjs ab/head ab/base | tee -a "$GITHUB_STEP_SUMMARY"
-      # The same run says where head's slow actions spend their time, so one
-      # Mac run both judges a fix and points at the next.
-      - name: Where the slow actions spend their time
+          mkdir -p CLI && touch CLI/kore-indexer.mjs
+          ci/generate.sh
+          set -o pipefail
+          xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Its made-up vault, inside the app
+        working-directory: apps/macos-native
+        run: |
+          node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/trial-vault"
+          python3 ci/seed-long-note.py "$PWD/trial-vault"
+          mkdir -p trial
+          cp -R "$(find build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)" "trial/Kore Prova.app"
+          cp -R trial-vault "trial/Kore Prova.app/Contents/Resources/TrialVault"
+          codesign --force --deep --sign - "trial/Kore Prova.app"
+          codesign --verify --deep "trial/Kore Prova.app"
+          plutil -extract CFBundleIdentifier raw "trial/Kore Prova.app/Contents/Info.plist"
+      - name: It opens and runs by itself
+        working-directory: apps/macos-native
+        run: |
+          ( "trial/Kore Prova.app/Contents/MacOS/Kore Native" -KoreTrialRun "$PWD/trial/run.tsv" > trial/run.log 2>&1 & echo $! > app.pid )
+          for _ in $(seq 1 240); do sleep 1; kill -0 "$(cat app.pid)" 2>/dev/null || break; done
+          screencapture -x trial/last.png || true
+          kill "$(cat app.pid)" 2>/dev/null || true
+          cat trial/run.tsv || true
+          tail -20 trial/run.log
+          ls ~/Library/Application\ Support | grep -i kore || true
+          grep -q '^done' trial/run.tsv
+      - name: Pack it
         if: always()
-        working-directory: apps/macos-native
-        run: |
-          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile.json" -KoreBenchProfile YES \
-              -KoreFullMotion YES -ApplePersistenceIgnoreState YES > ab/profile.log 2>&1 & echo $! > app.pid )
-          for _ in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
-          kill $(cat app.pid) 2>/dev/null || true
-          grep kore-sample ab/profile.log
+        working-directory: apps/macos-native/trial
+        run: ditto -c -k --keepParent "Kore Prova.app" "Kore Prova.zip" && rm -rf "Kore Prova.app"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: native-ab
-          path: apps/macos-native/ab
+          name: full-screen-trial
+          path: apps/macos-native/trial
+          retention-days: 3

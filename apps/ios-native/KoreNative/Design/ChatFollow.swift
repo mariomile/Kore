@@ -87,7 +87,12 @@ struct ChatFollow<Down: View>: ViewModifier {
         withAnimation(.koreSmooth.reduced(reduceMotion)) {
             switch goal {
             case .message(let id): proxy.scrollTo(id, anchor: id == room.question ? UnitPoint(x: 0.5, y: room.questionAnchor) : .top)
-            case .end: proxy.scrollTo(Self.end, anchor: .bottom)
+            case .end:
+                if let answer = place.answer, let end = room.endAnchor {
+                    proxy.scrollTo(answer, anchor: UnitPoint(x: 0.5, y: end))
+                } else {
+                    proxy.scrollTo(Self.end, anchor: .bottom)
+                }
             case nil: break
             }
         }

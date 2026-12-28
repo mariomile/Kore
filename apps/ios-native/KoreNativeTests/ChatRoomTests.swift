@@ -3,7 +3,7 @@ import XCTest
 
 /// Where a question just sent stands, and what ↓ is for.
 final class ChatRoomTests: XCTestCase {
-    /// A page of 600 with a question of 40 at its top, and `below` out of sight.
+    /// A page of 600, all in sight, with a question of 40 at its top, and `below` out of sight.
     private func room(answer: CGFloat, question: CGFloat = 40, asked: Bool = true, below: CGFloat = 0) -> ChatRoom {
         let room = ChatRoom(top: 30, gap: 20, tail: 10)
         room.question = asked ? UUID() : nil
@@ -14,7 +14,7 @@ final class ChatRoomTests: XCTestCase {
         return room
     }
 
-    private func page(_ height: CGFloat, in container: CGSize = CGSize(width: 400, height: 800)) -> ChatRoom.Page {
+    private func page(_ height: CGFloat, in container: CGSize = CGSize(width: 400, height: 600)) -> ChatRoom.Page {
         ChatRoom.Page(container: container, height: height)
     }
 
@@ -34,7 +34,7 @@ final class ChatRoomTests: XCTestCase {
         room.see(page(300))
         XCTAssertEqual(room.least, 500, "the keyboard is up")
         room.see(page(250, in: CGSize(width: 800, height: 400)))
-        XCTAssertEqual(room.least, 150, "turned on its side")
+        XCTAssertEqual(room.least, 300, "turned on its side")
     }
 
     func testOnlyTextStillToReadCallsForTheArrow() {
@@ -54,11 +54,23 @@ final class ChatRoomTests: XCTestCase {
         XCTAssertFalse(room.covered, "it fits the page")
         room.see(page(300))
         XCTAssertTrue(room.covered, "its last lines are under the keyboard")
-        XCTAssertFalse(room.far)
-        room.scroll = scroll(below: 200)
-        XCTAssertTrue(room.far)
-        room.see(page(600))
-        XCTAssertFalse(room.far)
+    }
+
+    func testDownEndsOnTheTextNotOnTheBareRoomUnderIt() throws {
+        let room = room(answer: 400)
+        room.see(page(300))
+        // The answer's row of 500 goes up 110: its 400 and the margin of 10 end the page of 300.
+        XCTAssertEqual(try XCTUnwrap(room.endAnchor) * (300 - 500), -110, accuracy: 0.001)
+        XCTAssertNil(self.room(answer: 900).endAnchor, "nothing bare under a long one")
+        XCTAssertNil(self.room(answer: 900, asked: false).endAnchor)
+    }
+
+    func testGoingUpOffersTheWayBackOnlyFarFromTheEnd() {
+        XCTAssertFalse(room(answer: 100).far)
+        XCTAssertTrue(room(answer: 100, below: 300).far, "the bare room counts: the page rests on it")
+        let typing = room(answer: 100)
+        typing.see(page(300))
+        XCTAssertFalse(typing.far, "the keyboard doesn't")
     }
 
     func testTheQuestionStandsUnderTheBareSpace() {

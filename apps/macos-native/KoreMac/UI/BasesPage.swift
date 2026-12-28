@@ -5,7 +5,6 @@ import SwiftUI
 /// with no path.
 struct BasesPage: View {
     @Environment(VaultStore.self) private var store
-    @Environment(MacSession.self) private var session
     @State private var paths: [String]?
 
     var body: some View {

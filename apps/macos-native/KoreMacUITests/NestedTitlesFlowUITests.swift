@@ -35,9 +35,10 @@ final class NestedTitlesFlowUITests: KoreBlockFlowTestCase {
         }
         editor.click()
         editor.typeKey(.upArrow, modifierFlags: .command)
-        for _ in 0..<4 { editor.typeKey(.downArrow, modifierFlags: []) }
+        // Past the bullet to the first title: the arrows step over the empty lines.
+        for _ in 0..<2 { editor.typeKey(.downArrow, modifierFlags: []) }
         editor.typeKey(.escape, modifierFlags: [])
-        for _ in 0..<6 { editor.typeKey(.downArrow, modifierFlags: .shift) }
+        for _ in 1..<Self.parts.count { editor.typeKey(.downArrow, modifierFlags: .shift) }
         shot(app, "titles-picked")
         editor.typeKey(.tab, modifierFlags: [])
         expect(Self.note(indent: "  "), in: editor, "all of it goes under the bullet")

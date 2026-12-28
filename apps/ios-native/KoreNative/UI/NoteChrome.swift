@@ -188,6 +188,8 @@ final class NoteTextView: HistoryTextView {
     /// The agents' marks and the shade an open one brings. Optional, as every
     /// stored property here (`ticks`).
     var laidOver: [UIView]?
+    /// The tables wider than the page, once the note shows one.
+    var wideTables: WideTables?
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if focusedSinceTouch, event?.type == .touches {
@@ -511,7 +513,7 @@ final class NoteTextView: HistoryTextView {
         return fill.heights.total + drift
     }
 
-    private var drift: CGFloat = 0
+    private(set) var drift: CGFloat = 0
 
     /// Text was styled off screen. UIKit takes any change of the text as
     /// typing and scrolls to the caret in the next layout: not for that one.
@@ -646,6 +648,7 @@ final class NoteTextView: HistoryTextView {
         // Every frame, outside the key: the live cards follow the scroll
         // (made near the viewport, dropped past it).
         webEmbeds?.place()
+        placeWideTables()
         onFollow?()
         followOutline()
         if let zoomBar {
@@ -1317,12 +1320,8 @@ final class NoteTextView: HistoryTextView {
         let y = clamped(top - place.y - adjustedContentInset.top)
         guard abs(y - contentOffset.y) > 1 else { return }
         super.setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: false)
-        layOutAgainSoon()
-    }
-
-    /// TextKit lays out the screen it was just taken to after this pass, and
-    /// can move its text again: the next pass looks once more.
-    func layOutAgainSoon() {
+        // TextKit lays out the screen it was just taken to after this pass,
+        // and can move its text again: the next pass looks once more.
         DispatchQueue.main.async { [weak self] in self?.setNeedsLayout() }
     }
 
@@ -1445,6 +1444,7 @@ final class NoteTextView: HistoryTextView {
     override func scrollRangeToVisible(_ range: NSRange) {
         ScrollProbe.log("asked_range \(range) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
         let there = goNear(range.location)
+        revealCell(at: range.location, isCaret: range.length == 0)
         guard let start = position(from: beginningOfDocument, offset: range.location),
               let end = position(from: start, offset: range.length) else { return }
         bring(caretRect(for: start).union(caretRect(for: end)), animated: !there)

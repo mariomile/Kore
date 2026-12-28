@@ -9,7 +9,19 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.60 (2026-12-28)
+## 0.2.61 (2026-12-28)
+
+> Tables read as tables, however wide they are
+
+### New
+- A table with more columns than fit scrolls sideways, with its words whole: two fingers on the trackpad, or its bar. It follows the caret and Find.
+
+### Fixed
+- Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
+- Columns set to the center or to the right are drawn there.
+- Columns stay in line beside code, days, links and tags.
+
+## 0.2.60 (2026-12-27)
 
 > Pages made of your notes, a Graph you can walk, and collections to use again
 

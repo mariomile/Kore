@@ -27,7 +27,7 @@ settings:
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: '0.2.60'
-    CURRENT_PROJECT_VERSION: '202612271100'
+    CURRENT_PROJECT_VERSION: '202612280145'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -94,6 +94,11 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/TableLayout.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
+        group: Shared
+      # A table wider than the page: how far it is scrolled, and its rows as they move.
+      - path: ../ios-native/KoreNative/EditorCore/TableScroll.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TableStage.swift
         group: Shared
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
@@ -481,6 +486,11 @@ targets:
         group: Shared
       # The random edits both editors are put through.
       - path: ../ios-native/KoreNativeTests/EditorFuzz.swift
+        group: Shared
+      # The tables both editors have to show right.
+      - path: ../ios-native/KoreNativeTests/TableCorpus.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TableShapesTests.swift
         group: Shared
       # The rules both apps' type tables share.
       - path: ../ios-native/KoreNativeTests/OptionColorTests.swift

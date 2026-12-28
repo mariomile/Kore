@@ -170,10 +170,7 @@ extension EditorSession {
             let words = (view.string as NSString).substring(with: written).replacingOccurrences(of: #"\n+$"#, with: "", options: .regularExpression)
             view.setSelectedRange(NSRange(location: written.location + (words as NSString).length, length: 0))
         }
-        guard blocks.count > 1 else { return }
-        let kept = view.selectedRange()
-        blockMode = true
-        view.setSelectedRange(kept)
+        if blocks.count > 1 { selectAsBlocks() }
     }
 
     // MARK: Position
@@ -252,6 +249,14 @@ extension EditorSession {
         view.hideGrip()
     }
 
+    /// What `onBlock` left selected, as the whole blocks they are.
+    func selectAsBlocks() {
+        guard let view = textView else { return }
+        let kept = view.selectedRange()
+        blockMode = true
+        view.setSelectedRange(kept)
+    }
+
     /// Duplicate (⌘⇧D, the menu): the block at `line` again under itself,
     /// the caret on the copy.
     func duplicateBlock(at line: NSRange) {
@@ -299,10 +304,16 @@ extension EditorSession {
     private func write(_ edits: [BlockOps.Edit], around starts: [Int], after change: BlockOps.ListChange, keeping selection: NSRange) -> NSRange? {
         guard let view = textView, let whole = BlockOps.merged(edits, in: view.string as NSString),
               whole.replacement != (view.string as NSString).substring(with: whole.range), replace(whole.range, with: whole.replacement) else { return nil }
-        let numbers: [BlockOps.Edit] = BlockOps.renumbered(around: BlockOps.moved(starts, by: edits), after: change, in: view.string as NSString).map { ($0.range, $0.number) }
+        return recount(around: BlockOps.moved(starts, by: edits), after: change, keeping: BlockOps.moved(selection, by: edits))
+    }
+
+    /// Counts the numbered lists at `places` (in text order) again, after a
+    /// `change` to them, and returns where `selection` is then.
+    func recount(around places: [Int], after change: BlockOps.ListChange, keeping selection: NSRange) -> NSRange {
+        guard let view = textView else { return selection }
+        let numbers: [BlockOps.Edit] = BlockOps.renumbered(around: places, after: change, in: view.string as NSString).map { ($0.range, $0.number) }
         if let counted = BlockOps.merged(numbers, in: view.string as NSString) { replace(counted.range, with: counted.replacement) }
-        let ends = [edits, numbers].reduce([selection.location, NSMaxRange(selection)]) { BlockOps.moved($0, by: $1) }
-        return NSRange(location: ends[0], length: ends[1] - ends[0])
+        return BlockOps.moved(selection, by: numbers)
     }
 }
 

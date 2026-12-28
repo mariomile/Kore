@@ -408,8 +408,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
     /// An edit made while zoomed into a page is not checked yet (`keepInPage`).
     var mayStray = false
-    /// Where the block a grip drags lands, while it drags.
+    /// Where the blocks a grip drags land, while it drags.
     var dropTarget: Int?
+    /// What those blocks cover.
+    var dragged = NSRange()
 
     init(path: String, vault tools: Vault, outside: OutsideFile? = nil) {
         self.path = path

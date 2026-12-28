@@ -345,37 +345,42 @@ extension EditorSession {
     }
 
     /// A grip drag reached `point` (nil: it ended): shows the landing line,
-    /// and on release moves the block there, one undo step.
+    /// and on release moves the block there, one undo step. The grip of one of
+    /// several selected blocks carries them all, and they stay selected.
     func dragBlock(from line: NSRange, to point: NSPoint?, event: NSEvent) {
         guard let view = textView else { return }
         let text = view.string as NSString
-        guard line.location < text.length, let block = styler.gripBlock(at: text.lineRange(for: NSRange(location: line.location, length: 0)), in: text) else {
-            endDrag(in: view); return
-        }
+        let carried = { line.location < text.length ? self.blocks(at: line.location) : [] }
         guard let point else {
-            let target = dropTarget
+            let target = dropTarget, blocks = carried()
             endDrag(in: view)
-            guard let target, let move = BlockOps.relocate([block], to: target, in: text, piece: BlockOps.reindented), let landed = move.starts.first,
+            guard let target, let first = blocks.first, let last = blocks.last, let move = BlockOps.relocate(blocks, to: target, in: text, piece: BlockOps.reindented),
                   editStaysInZoom(move.edit.range) else { return }
+            let isOne = blocks.count == 1, selection = view.selectedRange()
             onBlock(line) { _, _ in
-                rest(at: block.location)
+                if isOne { rest(at: first.location) } else { view.setSelectedRange(selection) }
                 _ = moving(move.edit.range, to: move.edit.replacement) {
                     MainActor.assumeIsolated { MacAppearance.knock(.alignment) }
-                    rest(at: landed)
-                    renumber(around: landed)
-                    // The list the block left counts on too.
-                    let left = target > block.location ? block.location : NSMaxRange(block)
-                    if left < (view.string as NSString).length { renumber(around: left) }
+                    // The list they left counts on too.
+                    let left = target > first.location ? first.location : NSMaxRange(last) + BlockOps.gain(move.edit)
+                    let places = (move.starts + [left]).filter { $0 < (view.string as NSString).length }.sorted()
+                    let kept = recount(around: places, after: .moved, keeping: move.landed)
+                    if isOne { rest(at: kept.location) } else { view.setSelectedRange(kept) }
                 }
             }
+            if !isOne { selectAsBlocks() }
             return
         }
         if !view.gripDragging {
+            // Read once: many selected blocks take longer than a frame has.
+            let blocks = carried()
+            guard let first = blocks.first else { endDrag(in: view); return }
+            dragged = blocks.reduce(first, NSUnionRange)
             view.gripDragging = true
             wakeDays()
         }
         view.autoscrollDrag(event)
-        dropTarget = dropLocation(for: point, moving: block)
+        dropTarget = dropLocation(for: point, moving: dragged)
         view.showDrop(at: dropTarget)
     }
 

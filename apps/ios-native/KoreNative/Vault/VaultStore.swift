@@ -958,7 +958,7 @@ final class VaultStore {
         if (changed + removed).contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
     }
 
-    /// Counts the saves and what came from outside, for a reading under way.
+    /// Counts the saves, the notes gone and what came from outside, for a reading under way.
     @ObservationIgnored private var writes = 0
     /// What the rest of the app shows of each note saved since launch.
     @ObservationIgnored private var shapes: [String: Int] = [:]
@@ -969,6 +969,7 @@ final class VaultStore {
     /// next is new, a read still under way is no longer theirs, and a day
     /// leaves the days.
     private func forget(where gone: (String) -> Bool) {
+        writes += 1
         shapes = shapes.filter { !gone($0.key) }
         for path in readings.keys.filter(gone) { readings.removeValue(forKey: path)?.cancel() }
         if days.contains(where: { gone($0.path) }) { days.removeAll { gone($0.path) } }

@@ -49,7 +49,7 @@ enum AISelection {
         let screen = view.firstRect(forCharacterRange: NSRange(location: range.location, length: 0), actualRange: nil)
         let inWindow = window.convertFromScreen(screen)
         let local = view.convert(inWindow, from: nil)
-        let end = view.convert(window.convertFromScreen(view.firstRect(forCharacterRange: NSRange(location: NSMaxRange(range), length: 0), actualRange: nil)), from: nil)
+        let end = SelectionBar.end(of: range, in: view)
         return NSRect(x: local.minX, y: min(local.minY, end.minY), width: max(1, abs(end.maxX - local.minX)), height: abs(end.maxY - local.minY) + local.height)
     }
 

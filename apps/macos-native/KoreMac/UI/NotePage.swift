@@ -55,7 +55,6 @@ struct NotePage: View {
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
             .opensNote(path, in: handle)
-            .navigationTitle(summary.displayTitle)
             .overlay(alignment: .bottom) {
                 if NoteClashes.shared.open.contains(path) {
                     ClashBanner { handle.resolveClash($0) }

@@ -125,7 +125,6 @@ struct TrashPage: View {
                 .padding(.bottom, MacTokens.pageBar)
             }
         }
-        .navigationTitle("Recently deleted")
         .task { await load() }
     }
 

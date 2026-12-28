@@ -201,6 +201,17 @@ final class BlockSelectTests: XCTestCase {
         assertText(of: view, "# Title\n\n- one\n- zthree\n", "after Backspace")
     }
 
+    /// The format bar and the link menu open under the selected words, not under
+    /// the line below that a whole block's selection ends on.
+    func testTheBarStandsUnderTheLastSelectedLine() throws {
+        let (_, view) = try editor(selecting: "Two\n")
+        let words = SelectionBar.end(of: (note as NSString).range(of: "Two"), in: view)
+        XCTAssertGreaterThan(words.height, 0)
+        for selected in ["Two\n", "One\n\nTwo\n\n"] {
+            XCTAssertEqual(SelectionBar.end(of: (note as NSString).range(of: selected), in: view), words, selected.debugDescription)
+        }
+    }
+
     private let items = "# Title\n\n- one\n- two\n- three\n"
 
     /// Letters, and a word composed first, go in the selected block's place:

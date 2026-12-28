@@ -99,5 +99,8 @@
   },
   "unmeasured-column": {
     "apps/macos-native/KoreMac/Editor/BlockZoom.swift": 1
+  },
+  "side-column": {
+    "apps/macos-native/KoreMac/UI/MemoryPage.swift": 2
   }
 }

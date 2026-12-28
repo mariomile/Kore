@@ -175,7 +175,7 @@ struct HistoryAvatar: View {
         ZStack {
             if agent {
                 Circle().fill(MacTokens.surfaceHover)
-                if let mark = MemoryFormat.agentMark(who.lowercased()) {
+                if let mark = AgentLook.mark(who.lowercased()) {
                     Image(mark).resizable().scaledToFit().frame(width: size * 0.55, height: size * 0.55)
                 } else {
                     KoreIcon(name: "Bot", size: 14).foregroundStyle(MacTokens.textSecondary)

@@ -41,7 +41,9 @@ enum BlockModel {
 
     static func isItem(_ line: String) -> Bool { line.range(of: listPattern, options: .regularExpression) != nil }
     static func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    static func isHeading(_ line: String) -> Bool { line.range(of: #"^#{1,6} "#, options: .regularExpression) != nil }
+    /// Whether `line` starts as a title. Set in under no item it is plain text
+    /// all the same: `NoteLine` tells.
+    static func isHeading(_ line: String) -> Bool { line.range(of: #"^[ \t]*#{1,6} "#, options: .regularExpression) != nil }
 
     /// The line holding `caret`; an empty range at the end on the empty
     /// last line after a final newline (lineRange would give the line above).
@@ -93,6 +95,11 @@ enum BlockModel {
     static func protectedRanges(_ text: NSString) -> (frontmatter: NSRange?, fences: [NSRange]) {
         let frontmatter = frontmatter(text)
         return (frontmatter, fences(in: text, after: frontmatter))
+    }
+
+    /// `protected` in one list: where text is read as it is written.
+    static func verbatim(_ protected: (frontmatter: NSRange?, fences: [NSRange])) -> [NSRange] {
+        [protected.frontmatter].compactMap { $0 } + protected.fences
     }
 
     /// The code blocks under the properties: each ends with the mark it opens
@@ -160,7 +167,7 @@ enum BlockModel {
     static func atom(at line: NSRange, in text: NSString, fences: [NSRange]? = nil, walks: LazyWalks? = nil) -> NSRange? {
         guard text.length > 0, line.location < text.length else { return nil }
         if let fence = (fences ?? self.fences(in: text)).first(where: { NSLocationInRange(line.location, $0) }) { return fence }
-        return EditorSyntax.table(text, line, walks: walks)?.block ?? EditorSyntax.xCard(text, line, walks: walks)?.item
+        return EditorSyntax.table(text, line)?.block ?? EditorSyntax.xCard(text, line, walks: walks)?.item
     }
 
     /// The block of several lines level with each other that `line` is any
@@ -178,7 +185,11 @@ enum BlockModel {
     /// they may be in once.
     static func block(at line: NSRange, in text: NSString, fences: [NSRange]? = nil, walks: LazyWalks? = nil) -> NSRange {
         let fences = fences ?? self.fences(in: text)
-        if let whole = whole(at: line, in: text, fences: fences, walks: walks) { return whole }
+        return whole(at: line, in: text, fences: fences, walks: walks) ?? withDeeper(line, in: text, fences: fences)
+    }
+
+    /// `line`, in no atom or callout, and the deeper lines under it.
+    static func withDeeper(_ line: NSRange, in text: NSString, fences: [NSRange]) -> NSRange {
         guard line.length > 0 else { return line }
         let first = text.substring(with: line)
         // A heading is its line; its section moves with Move to note (`branch`).
@@ -391,20 +402,23 @@ enum BlockModel {
     /// with its whole section (up to the next heading as high or higher),
     /// else the block.
     static func branch(at line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange {
-        let head = text.substring(with: line)
-        guard let hashes = head.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) else { return block(at: line, in: text, fences: fences) }
-        let level = head[hashes].count
-        let fences = fences ?? self.fences(in: text)
-        var end = NSMaxRange(line)
-        while end < text.length {
-            let next = text.lineRange(for: NSRange(location: end, length: 0))
-            // A `#` line inside a code fence is code, not a heading.
-            if let fence = fences.first(where: { $0.location == next.location }) { end = max(NSMaxRange(fence), NSMaxRange(next)); continue }
-            let t = text.substring(with: next)
-            if let h = t.range(of: #"^#{1,6}(?= )"#, options: .regularExpression), t[h].count <= level { break }
-            end = NSMaxRange(next)
-        }
+        let head = NoteLine(line, in: text), fences = fences ?? self.fences(in: text)
+        guard head.isTitle else { return block(at: line, in: text, fences: fences) }
+        let below = NoteHeadings.from(NSMaxRange(line), in: text, fences: fences).lazy.filter(\.isTitle)
+        let end = sectionEnd(of: head, before: below, in: text, fences: fences)
         return NSRange(location: line.location, length: end - line.location)
+    }
+
+    /// Where the section of `head` ends: at the first of `titles`, those below
+    /// it, that is as high or higher and as far in. One under an item ends
+    /// with that item, and ends no section outside it.
+    static func sectionEnd(of head: NoteLine, before titles: some Sequence<NoteLine>, in text: NSString, fences: [NSRange]) -> Int {
+        let inset = width(ofLine: head.range, in: text)
+        let holder = inset == 0 ? nil : item(over: head.range, in: text)
+        let end = holder.map { NSMaxRange(withDeeper($0, in: text, fences: fences)) } ?? text.length
+        let next = titles.lazy.prefix { $0.range.location < end }
+            .first { $0.level ?? 7 <= head.level ?? 7 && width(ofLine: $0.range, in: text) == inset }
+        return next?.range.location ?? end
     }
 
     /// The lines a zoom into the block at `location` shows: a heading's
@@ -522,12 +536,14 @@ enum BlockModel {
         return (NSRange(location: line.location + lead, length: 1), shutting ? "+" : "-")
     }
 
-    /// Return with the caret at the end of a folded bullet's words: the open
-    /// bullet to insert under the lines it hides, which stay its own (Tauri's
-    /// doSplitList), and where the caret goes. Nil anywhere else.
-    static func returnAfterFoldedBullet(_ caret: Int, in text: NSString) -> (at: Int, insert: String, caret: Int)? {
+    /// Return with the caret at the end of a folded bullet's words, or of a
+    /// line's that starts a section in `shut`: the open bullet to insert under the lines it
+    /// hides, which stay its own (Tauri's doSplitList), and where the caret
+    /// goes. Nil anywhere else.
+    static func returnAfterFoldedBullet(_ caret: Int, in text: NSString, shut: [NSRange] = []) -> (at: Int, insert: String, caret: Int)? {
         let line = text.lineRange(for: NSRange(location: caret, length: 0))
-        guard caret == contentEnd(line, in: text), bulletFoldEdit(line, in: text, open: true) != nil else { return nil }
+        guard caret == contentEnd(line, in: text),
+              shut.contains(where: { $0.location == line.location }) || bulletFoldEdit(line, in: text, open: true) != nil else { return nil }
         let at = contentEnd(block(at: line, in: text), in: text)
         let insert = "\n" + text.substring(with: line).prefix { $0 == " " || $0 == "\t" } + "- "
         return (at, insert, at + (insert as NSString).length)
@@ -566,5 +582,15 @@ extension BlockIds {
         guard !hidden.idOnly || marker > 0 else { return nil }
         let start = max(hidden.start, marker)
         return NSRange(location: start, length: (line as NSString).length - start)
+    }
+
+    /// Where a caret that lands at `caret` in or after `tail`, a hidden `^id`
+    /// of the note, stands: at the end of the words, or for a step right from
+    /// there on the line below, when that is within `shown`.
+    static func step(over tail: NSRange, from old: NSRange?, to caret: Int, within shown: NSRange, in text: NSString) -> Int {
+        guard caret > tail.location, caret <= NSMaxRange(tail) else { return caret }
+        let below = NSMaxRange(text.lineRange(for: tail)), isRight = old == NSRange(location: tail.location, length: 0) && caret == tail.location + 1
+        // The empty last line of a note is a line too.
+        return isRight && below > NSMaxRange(tail) && (below < NSMaxRange(shown) || below == text.length && NSMaxRange(shown) == below) ? below : tail.location
     }
 }

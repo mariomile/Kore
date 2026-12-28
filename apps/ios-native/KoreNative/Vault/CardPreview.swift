@@ -76,10 +76,17 @@ struct CardPreview: Equatable {
             let images = Self.images(in: line)
             if picture == nil, let first = images.first(where: { !$0.sized }) { picture = first.source }
 
-            if let table = EditorSyntax.tableTexts(lines, at: index - 1) {
-                index += table.count - 1
-                blocks.append(.table(table.rows))
-                used += table.rows.joined().joined().count
+            if line.hasPrefix("|") {
+                var rows: [[String]] = []
+                var at = index - 1
+                while at < lines.count, lines[at].trimmingCharacters(in: .whitespaces).hasPrefix("|") {
+                    let row = lines[at].trimmingCharacters(in: .whitespaces)
+                    at += 1
+                    if row.range(of: #"^\|[\s:|-]+\|?$"#, options: .regularExpression) != nil { continue }
+                    rows.append(row.trimmingCharacters(in: CharacterSet(charactersIn: "|")).components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) })
+                }
+                index = at
+                if !rows.isEmpty { blocks.append(.table(rows)); used += rows.joined().joined().count }
             } else if let post = Self.post(line) {
                 var words: [String] = []
                 while index < lines.count {
@@ -98,10 +105,11 @@ struct CardPreview: Equatable {
                 if text.isEmpty || text.hasPrefix("![[") { continue }
                 let block: Block
                 if let match = text.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
-                    block = .task(String(text[match.upperBound...]), done: TaskMarks.closed(in: text[match]))
+                    block = .task(String(text[match.upperBound...]).replacingOccurrences(of: "^#{1,6} ", with: "", options: .regularExpression), done: TaskMarks.closed(in: text[match]))
                 } else if let match = text.range(of: #"^([-*+]|\d+[.)]) "#, options: .regularExpression) {
                     let rest = String(text[match.upperBound...])
-                    block = Self.bareURL(rest) ? .link(rest) : .bullet(rest)
+                    let title = rest.range(of: #"^#{1,6} "#, options: .regularExpression)
+                    block = title.map { .heading(String(rest[$0.upperBound...])) } ?? (Self.bareURL(rest) ? .link(rest) : .bullet(rest))
                 } else if text.hasPrefix(">") {
                     let rest = String(text.drop(while: { $0 == ">" || $0 == " " }))
                     // A callout's `[!type]` marker is not words.

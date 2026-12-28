@@ -293,7 +293,7 @@ final class AgentInkView: NSView {
     init?(of range: NSRange, in view: MacNoteTextView) {
         guard let layout = view.textLayoutManager, let content = layout.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location),
-              let fragment = layout.textLayoutFragment(for: start), !(fragment is MacFoldedFragment) else { return nil }
+              let fragment = layout.textLayoutFragment(for: start), !(fragment is MacUnseenFragment) else { return nil }
         let surface = fragment.renderingSurfaceBounds.integral
         let scale = view.window?.backingScaleFactor ?? 2
         guard surface.width >= 1, surface.height >= 1,
@@ -331,10 +331,7 @@ final class AgentInkView: NSView {
         context.translateBy(x: 0, y: surface.height * scale)
         context.scaleBy(x: scale, y: -scale)
         appearance.performAsCurrentDrawingAppearance {
-            let row = fragment as? MacMarkerFragment
-            row?.isPicture = true
             fragment.draw(at: CGPoint(x: -surface.minX, y: -surface.minY), in: context)
-            row?.isPicture = false
         }
         return context.makeImage()
     }

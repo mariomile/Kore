@@ -105,7 +105,7 @@ enum CanvasLibrary {
         }
     }
 
-    private static let lead = try! NSRegularExpression(pattern: #"^\s*(?:#{1,6}\s+|[-*+]\s+(?:\[.\]\s+)?|>\s*|\d+\.\s+)"#)
+    private static let lead = try! NSRegularExpression(pattern: #"^\s*(?:>\s*|(?:[-*+]\s+(?:\[.\]\s+)?|\d+\.\s+)?(?:#{1,6}\s+)?)"#)
     private static let wiki = try! NSRegularExpression(pattern: #"!?\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]"#)
     private static let markdownLink = try! NSRegularExpression(pattern: #"!?\[([^\]]*)\]\([^)]*\)"#)
 

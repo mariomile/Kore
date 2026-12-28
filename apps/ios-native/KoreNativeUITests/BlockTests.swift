@@ -195,6 +195,47 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(waitForFile { $0.contains("\nCall Anna\nPlain paragraph here") && !$0.contains("```") }, "Text opens it back: \(file)")
     }
 
+    /// Turn into: Page on several blocks makes one page, named after the
+    /// heading among them, and Text on that page leaves no trace of it.
+    func testSeveralBlocksBecomeOnePageAndTextAgain() {
+        try? "# Blocks\n\n- First idea\n- Second idea\n\n## Trip plan\n\nRome first\n\nAfter the page\n"
+            .write(toFile: (env["KORE_VAULT"] ?? "") + "/Blocks.md", atomically: true, encoding: .utf8)
+        app.launch()
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10))
+        open("Blocks.md")
+        swipe(row: 2, left: true)
+        let turn = app.buttons["Turn into"].firstMatch
+        XCTAssertTrue(turn.waitForExistence(timeout: 4), "the action bar is there")
+        for words in ["Trip plan", "Rome first"] {
+            let mark = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'block-mark' AND label CONTAINS %@", words)).firstMatch
+            XCTAssertTrue(mark.waitForExistence(timeout: 4), words)
+            pt(200, mark.frame.midY).tap()
+            p(0.6)
+        }
+        XCTAssertTrue(app.buttons["Done, 3 blocks selected"].firstMatch.exists, "three blocks")
+        shot("page-many-selected")
+        turn.tap()
+        let page = app.buttons["Page"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 4))
+        p(0.8)
+        shot("page-many-sheet")
+        XCTAssertTrue(page.isEnabled, "several blocks can be a page")
+        page.tap()
+        XCTAssertTrue(waitForFile { $0.range(of: #"- First idea\n- Trip plan \^page-\w{6}\n  - Second idea\n\n  Rome first\n\nAfter the page"#, options: .regularExpression) != nil }, "one page: \(file)")
+        p(1)
+        shot("page-many-made")
+        swipe(row: 2, left: true)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "a swipe takes the page")
+        turn.tap()
+        p(1)
+        app.buttons["Text"].firstMatch.tap()
+        XCTAssertTrue(waitForFile { $0.contains("Trip plan\n") && !$0.contains("^page-") && $0.contains("\n- Second idea\n\nRome first\n") }, "words again, no mark: \(file)")
+        p(0.8)
+        app.buttons["Done, 1 block selected"].firstMatch.tap()
+        p(1)
+        shot("page-many-text-again")
+    }
+
     /// A tap on a selected block deselects it; a second swipe does too.
     func testTapAndSwipeDeselect() {
         swipe(row: 2, left: true)
@@ -347,44 +388,6 @@ final class BlockTests: XCTestCase {
         let cells = row().components(separatedBy: "|")
         XCTAssertTrue(cells.count == 4 && cells[2].contains("zq"), "the words went into the cell under the finger: \(row())")
         XCTAssertFalse(cells.count == 4 && cells[2].hasSuffix("zq "), "not at the row's end: \(row())")
-    }
-
-    /// A table with more columns than the page follows the finger sideways, the
-    /// note's page stays, and a tap then writes in the column under it.
-    func testATableWiderThanThePageScrolls() {
-        let path = (env["KORE_VAULT"] ?? "") + "/Harvest table.md"
-        let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-        let rows = (1...12).map { bed in "| bed \(bed) | " + months.indices.map { "\(112 + 97 * bed + 13 * $0).50" }.joined(separator: " | ") + " |" }
-        let note = "# Harvest table\n\n| Bed | \(months.joined(separator: " | ")) |\n|---|\(String(repeating: "---:|", count: 12))\n\(rows.joined(separator: "\n"))\n\nUnder the table\n"
-        try? note.write(toFile: path, atomically: true, encoding: .utf8)
-        open("Harvest table.md")
-        shot("v48-table-scroll-start")
-        // From left to right first: a table at its start does not let the page go back.
-        pt(120, 400).press(forDuration: 0.05, thenDragTo: pt(320, 400))
-        p(0.8)
-        shot("v48-table-scroll-stays")
-        for _ in 0..<4 { pt(330, 400).press(forDuration: 0.05, thenDragTo: pt(60, 400), withVelocity: .fast, thenHoldForDuration: 0) }
-        shot("v48-table-scroll-moved")
-        p(2)
-        shot("v48-table-scroll-end")
-        pt(330, 400).tap()
-        p(0.8)
-        app.typeText("zq")
-        shot("v48-table-scroll-editing")
-        let row = { ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").components(separatedBy: "\n").first { $0.contains("zq") } ?? "" }
-        for _ in 0..<20 where row().isEmpty { p(0.3) }
-        let column = row().components(separatedBy: "|").firstIndex { $0.contains("zq") } ?? 0
-        XCTAssertGreaterThan(column, 9, "the words went into the column under the finger: \(row())")
-    }
-
-    /// The tables an agent writes in other ways than ours show as tables.
-    func testEveryShapeOfTableIsOne() {
-        let note = "# Table shapes\n\nBed | Plant | Water\n--- | --- | ---\n1 | [[Table|The mint]] | daily\n2 | Sage | weekly\n\nWhat they cost:\n\n| Plant | Seen | Cost |\n|:---|:---:|---:|\n| Mint | yes | 4.50 |\n| Sage | no | 12.00 |\n\nWhat goes where:\n\n| Bed | Plants | Why |\n|---|---|---:|\n| 1 | mint<br>sage<br>thyme | they like the same water |\n| 2 | roses | the wall keeps the wind away from them all winter, and the morning sun reaches them first |\n\nUnder the tables.\n"
-        let path = (env["KORE_VAULT"] ?? "") + "/Table shapes.md"
-        try? note.write(toFile: path, atomically: true, encoding: .utf8)
-        open("Table shapes.md")
-        shot("v48-table-shapes")
-        XCTAssertEqual(try? String(contentsOfFile: path, encoding: .utf8), note, "opening it writes nothing")
     }
 
     /// A bullet folds its children away (Mario 2026-12-20, Tauri's

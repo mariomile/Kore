@@ -51,16 +51,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         let session = context.coordinator
         let text = MacNoteTextView.make()
         session.textView = text
-        text.onFold = { [weak session, weak text] open in
-            guard let session, let text else { return }
-            session.fold(at: text.selectedRange().location, open: open)
-        }
-        text.onToggleBullet = { [weak session, weak text] start in
-            guard let session, let storage = text?.textStorage else { return false }
-            let ns = storage.string as NSString
-            return session.foldBullet(line: ns.paragraphRange(for: NSRange(location: min(start, ns.length), length: 0)), open: nil)
-        }
-        text.onToggleCallout = { [weak session] start in session?.foldCallout(at: start, open: nil) }
+        session.takeFolds(from: text)
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
@@ -430,8 +421,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         super.init()
         Self.register(self)
         styler.imageURL = { [vault] in vault.attachmentURL($0) }
-        styler.toggledCallouts = FoldMemory.read(path)
-        styler.onCalloutsToggled = { FoldMemory.write($0, for: path) }
+        styler.toggledFolds = FoldMemory.read(path)
+        styler.onFoldsToggled = { FoldMemory.write($0, for: path) }
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
                 guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }

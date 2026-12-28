@@ -160,10 +160,10 @@ private struct TurnIntoSheet: View {
                 tile("Code block", .code, icon: "Code", disabled: state.hasPage)
             }
             // What holds other blocks: a callout around them, a page of this
-            // note (one block at a time; a page's lines are the page).
+            // note they all go into (a page's lines are the page).
             HStack(spacing: Tokens.space2) {
                 tile("Callout", .callout, icon: SlashCommand.callout("note").icon, disabled: state.hasPage)
-                BlockSheetWide(title: "Page", icon: "Note", pressed: state.isPage, disabled: state.count != 1 || state.kind == .callout || state.kind == .code) {
+                BlockSheetWide(title: "Page", icon: "Note", pressed: state.isPage, disabled: state.count == 1 && (state.kind == .callout || state.kind == .code)) {
                     Haptics.selection()
                     model.owner?.makePage()
                     dismiss()

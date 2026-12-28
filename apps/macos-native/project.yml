@@ -68,6 +68,8 @@ targets:
       - path: ../ios-native/KoreNative/Memory
         group: Shared
       # The block model both apps share (Mario 2026-12-19: blocks behave the same).
+      - path: ../ios-native/KoreNative/EditorCore/BlockKind.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockModel.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockOps.swift
@@ -85,6 +87,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/PageBlocks.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/PageTurn.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
         group: Shared
       # A table's columns, and a wide one's cells, their words wrapped inside them.
@@ -92,10 +96,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
         group: Shared
-      # A table wider than the page: how far it is scrolled, and its rows as they move.
-      - path: ../ios-native/KoreNative/EditorCore/TableScroll.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/TableStage.swift
+      # Where the arrow of a title, or a pill, follows its words.
+      - path: ../ios-native/KoreNative/EditorCore/LastWordEnd.swift
         group: Shared
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
@@ -111,6 +113,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NoteHeadings.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/UnderItem.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TypedNumbers.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ListColumns.swift
@@ -120,6 +126,11 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/KeysAroundPages.swift
+        group: Shared
+      # Whole blocks picked together: how far they reach, and what they move past.
+      - path: ../ios-native/KoreNative/EditorCore/BlockReach.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/WholeLines.swift
         group: Shared
@@ -409,6 +420,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/PageBlocksTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockReachTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/ListColumnsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ListLook.swift
@@ -450,11 +465,6 @@ targets:
         group: Shared
       # The random edits both editors are put through.
       - path: ../ios-native/KoreNativeTests/EditorFuzz.swift
-        group: Shared
-      # The tables both editors have to show right.
-      - path: ../ios-native/KoreNativeTests/TableCorpus.swift
-        group: Shared
-      - path: ../ios-native/KoreNativeTests/TableShapesTests.swift
         group: Shared
       # The rules both apps' type tables share.
       - path: ../ios-native/KoreNativeTests/OptionColorTests.swift

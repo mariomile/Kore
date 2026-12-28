@@ -144,6 +144,9 @@ for theme in ("light", "dark"):
 (root / "Numbers flow.md").write_text("# Numbers flow\n\n- Numbersflow plan")
 answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tickets**", "Two for the train.", "**3. Keys**", "Under the pot."])
 (root / "Answer flow.md").write_text(f"# Answer flow\n\n- Answerflow plan\n  - **1. Pack**\n\n{answer}\n- After it\n")
+# Titles, words and quotes to take under the bullet above them (NestedTitlesFlowUITests).
+parts = ["- Titlesflow plan", "## Before you leave", "Two bags and a map.", "### 1. Boots", "> Waxed the night before.", "### 2. Tickets", "> Two for the train."]
+(root / "Titles flow.md").write_text("# Titles flow\n\n" + "\n\n".join(parts) + "\n")
 # Callouts with a fold sign (BlockFlowUITests): one starts shut, one open with a title of two lines.
 (root / "Callout fold flow.md").write_text("# Callout fold flow\n\n> [!note]- Foldflow packing\n> - Tickets\n> - Charger\n\n> [!tip]+ Foldflow plan for the three days in the mountains, with the huts, the trains and the two evenings in town\n> Leave before eight.\n\nAfter them.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
@@ -219,6 +222,9 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 (root / "Page guard flow.md").write_text("# Page guard flow\n\n- Guard page ^page-gu4rd1\n  - First thing\n  - Hidden marmalade\n\nAfter the card.\n")
 (root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\n" + "".join(f"Paragraph {n} is about lemons, which are not what the flow looks for.\n\n" for n in range(1, 101)) + "A tangerine in sight.\n\n- Second page ^page-f0und2\n  - Another tangerine\n\nAfter.\n")
 (root / "Page key flow.md").write_text("# Page key flow\n\nStart here.\n")
+(root / "Page gather flow.md").write_text("# Page gather flow\n\nStart here.\n\n## Gather plan\n\n- Gather hotel\n  - Two nights\n\nGather last")
+(root / "Page place flow.md").write_text("# Page place flow\n\nStart here.\n\n- Place bullet\n- Place plan ^page-pl4ce1\n  - Book the flights\n  - [ ] Renew the insurance\n  - Lisbon first, then Porto\n\nAfter the page.")
+(root / "Page handle flow.md").write_text("# Page handle flow\n\nHandle first\n\nHandle second\n\nHandle third")
 (root / "Page move target.md").write_text("# Page move target\n\nLanding here.\n")
 # The caret on a line with a mark and no words (CaretFlowUITests).
 for theme in ("light", "dark"):
@@ -310,12 +316,6 @@ week.mkdir(exist_ok=True)
 plan = "# %s\n\nThe launch plan.\n\n- Beta on Friday\n"
 for name in ("Agentwhy flow", "Agentback flow"):
     (week / f"{name}.md").write_text(plan % name)
-# The other ways a table is written: no outer pipes, sides, breaks (NoteTableFlowUITests).
-(root / "Table shapes.md").write_text("# Table shapes\n\nBed | Plant | Water\n--- | --- | ---\n1 | [[Movedflow guide|The mint]] | daily\n2 | Sage | weekly\n\nWhat they cost:\n\n| Plant | Seen | Cost |\n|:---|:---:|---:|\n| Mint | yes | 4.50 |\n| Sage | no | 12.00 |\n\nWhat goes where:\n\n| Bed | Plants | Why |\n|---|---|---:|\n| 1 | mint<br>sage<br>thyme | they like the same water |\n| 2 | roses | the wall keeps the wind away from them all winter, and the morning sun reaches them first |\n\nUnder the tables.\n")
-# More columns than the page holds: it scrolls sideways (NoteTableFlowUITests).
-months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-harvest = lambda name, first: f"| {name} | " + " | ".join(f"{first + 13 * month}.50" for month in range(12)) + " |\n"
-(root / "Harvest table.md").write_text("# Harvest table\n\nBaskets a month.\n\n| Bed | " + " | ".join(months) + " |\n|---|" + "---:|" * 12 + "\n" + "".join(harvest(f"bed {bed}", 112 + 97 * bed) for bed in range(1, 16)) + "\nUnder the table.\n")
 # A table wider than the page, all the agent's: its words wrap inside their columns.
 # Outside the folder: ••• lists the newest three agents there, and it has its three.
 beds = "# Agenttable flow\n\nWhat a season of the garden takes.\n\n%sWater them in the evening.\n"

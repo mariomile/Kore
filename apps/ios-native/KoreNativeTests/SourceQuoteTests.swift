@@ -25,6 +25,8 @@ final class SourceQuoteTests: XCTestCase {
 
     func testALineReadsWithoutItsMarkdown() {
         XCTAssertEqual(line("## Log for [[Harbour plan]]"), "Log for ⟦Harbour plan⟧")
+        XCTAssertEqual(line("- ## Log for [[Harbour plan]]"), "Log for ⟦Harbour plan⟧")
+        XCTAssertEqual(line("- [ ] ### Log for [[Harbour plan]]"), "Log for ⟦Harbour plan⟧")
         XCTAssertEqual(line("> [!note] On [[Harbour plan]] *today* with 2 * 3 and snake_case_name"), "On ⟦Harbour plan⟧ today with 2 * 3 and snake_case_name")
         XCTAssertEqual(line("| Berth | [[Harbour plan\\|plan]] | free |"), "Berth · ⟦plan⟧ · free")
         XCTAssertEqual(line("- **Moor** the `boats`, [web](https://example.com) and ==light==: [[Harbour plan|it]] ^abc-12"), "Moor the boats, web and light: ⟦it⟧")

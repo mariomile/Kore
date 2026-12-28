@@ -81,8 +81,8 @@ enum InlineFormat: String, CaseIterable {
     /// its own: off when all its words have them, else on. An empty selection
     /// takes the word under the caret, or between words opens an empty pair
     /// with the caret inside it. Nil where no words are selected, as in a code
-    /// block. `zoom` is the page open in the note.
-    func toggle(in text: NSString, selection: NSRange, zoom: NSRange? = nil) -> Edit? {
+    /// block. `open`: the pages open in the note.
+    func toggle(in text: NSString, selection: NSRange, open: PageBlocks.Open = .init()) -> Edit? {
         var selection = selection
         if selection.length == 0 {
             guard let word = Self.word(in: text, at: selection.location) else {
@@ -90,7 +90,7 @@ enum InlineFormat: String, CaseIterable {
             }
             selection = word
         }
-        let pieces = SelectedWords.all(in: selection, of: text, zoom: zoom).compactMap { piece in
+        let pieces = SelectedWords.all(in: selection, of: text, open: open).compactMap { piece in
             let pairs = InlinePairs(in: piece.place, of: text, selecting: piece.range)
             return pairs.words(in: piece.range, of: text).map { (words: $0, pairs: pairs, isMarked: pairs.holds(self, over: $0, in: text)) }
         }
@@ -128,9 +128,9 @@ enum InlineFormat: String, CaseIterable {
 
     /// The marks all the words selected have: the bar shows them as on, and a
     /// tap takes them off.
-    static func applied(in text: NSString, selection: NSRange, zoom: NSRange? = nil) -> Set<InlineFormat> {
+    static func applied(in text: NSString, selection: NSRange, open: PageBlocks.Open = .init()) -> Set<InlineFormat> {
         var on: Set<InlineFormat>?
-        SelectedWords.each(in: selection, of: text, zoom: zoom) { piece in
+        SelectedWords.each(in: selection, of: text, open: open) { piece in
             let pairs = InlinePairs(in: piece.place, of: text, selecting: piece.range)
             guard let words = pairs.words(in: piece.range, of: text) else { return true }
             on = (on ?? Set(allCases)).filter { pairs.holds($0, over: words, in: text) }
@@ -179,16 +179,16 @@ enum InlineFormat: String, CaseIterable {
 struct WordsToLink {
     private let selection: NSRange
     private let selected: String
-    private let zoom: NSRange?
+    private let open: PageBlocks.Open
     /// The words, when they are all of one line: what the picker looks for first.
     let label: String?
 
-    /// Nil where no words selected can take a link. `zoom` is the page open in the note.
-    init?(in text: NSString, selection: NSRange, zoom: NSRange?) {
+    /// Nil where no words selected can take a link. `open`: the pages open in the note.
+    init?(in text: NSString, selection: NSRange, open: PageBlocks.Open) {
         guard NSMaxRange(selection) <= text.length else { return nil }
-        let pieces = Self.pieces(in: text, selection, zoom)
+        let pieces = Self.pieces(in: text, selection, open)
         guard let first = pieces.first else { return nil }
-        (self.selection, selected, self.zoom) = (selection, text.substring(with: selection), zoom)
+        (self.selection, selected, self.open) = (selection, text.substring(with: selection), open)
         label = pieces.count == 1 ? text.substring(with: first.range) : nil
     }
 
@@ -196,7 +196,7 @@ struct WordsToLink {
     /// agent changed the words meanwhile.
     func edit(in text: NSString, _ write: (String) -> String) -> InlineFormat.Edit? {
         guard NSMaxRange(selection) <= text.length, text.substring(with: selection) == selected else { return nil }
-        let pieces = Self.pieces(in: text, selection, zoom)
+        let pieces = Self.pieces(in: text, selection, open)
         var changes = InlineFormat.Changes()
         for piece in pieces {
             let link = write(text.substring(with: piece.range))
@@ -206,8 +206,8 @@ struct WordsToLink {
         return pieces.last.flatMap { changes.edit(of: text, selecting: NSRange(location: NSMaxRange($0.range), length: 0)) }
     }
 
-    private static func pieces(in text: NSString, _ selection: NSRange, _ zoom: NSRange?) -> [SelectedWords] {
-        SelectedWords.all(in: selection, of: text, zoom: zoom).compactMap { piece in
+    private static func pieces(in text: NSString, _ selection: NSRange, _ open: PageBlocks.Open) -> [SelectedWords] {
+        SelectedWords.all(in: selection, of: text, open: open).compactMap { piece in
             let pairs = InlinePairs(in: piece.place, of: text, selecting: piece.range)
             guard let words = pairs.words(in: piece.range, of: text).map({ pairs.whole($0, for: nil) }),
                   !(pairs.links.map(\.whole) + pairs.solid).contains(where: { NSIntersectionRange($0, words).length > 0 }) else { return nil }

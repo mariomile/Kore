@@ -119,19 +119,19 @@ final class NoteFind {
         }
     }
 
-    /// Out of sight, but a step can bring it back: in a closed page, under a
+    /// Out of sight, but a step can bring it back: in a page's card, under a
     /// folded heading, bullet or callout, or outside the page being read.
     private func isTuckedAway(_ hit: NSRange, in text: NSString) -> Bool {
         guard let styler = session?.styler else { return false }
         if let zoom = styler.zoom, !NSLocationInRange(hit.location, zoom) { return true }
-        return styler.pages.contains { NSLocationInRange(hit.location, $0.block) }
+        return styler.pages.contains { NSLocationInRange(hit.location, $0.card) }
             || styler.fold(hiding: hit.location, in: text) != nil
     }
 
     /// Whether any letter of it is drawn: Markdown's own signs are not, nor
     /// the lines a card stands for.
     private static func shows(_ hit: NSRange, in storage: NSAttributedString) -> Bool {
-        if let row = MacMarkdownStyler.tableRow(at: hit.location, in: storage)?.cells {
+        if let row = (storage.attribute(.macTable, at: hit.location, effectiveRange: nil) as? MacTableRow)?.cells {
             // A row in cells: its own line is folded away, its words are theirs.
             let start = (storage.string as NSString).paragraphRange(for: hit).location
             return row.cells.contains { cell in

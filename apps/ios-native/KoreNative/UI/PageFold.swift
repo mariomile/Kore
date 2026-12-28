@@ -9,7 +9,7 @@ import SwiftUI
 /// layers alone (`FoldMotion`, shared with the Mac).
 ///
 /// A class, so that the text view's `foldStart` begins as nil: its stored
-/// values begin zeroed (see `NoteTextView.ticks`), which for an optional
+/// values begin zeroed (see `NoteTextView.turns`), which for an optional
 /// struct is a fold from nowhere.
 @MainActor final class PageFoldStart {
     /// The room over the text that the header and the properties take.

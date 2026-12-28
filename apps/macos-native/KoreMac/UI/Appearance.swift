@@ -159,9 +159,9 @@ enum NoteTextSize: String, CaseIterable, Identifiable {
     /// Prose size; headings keep their steps above it.
     var scale: CGFloat {
         switch self {
-        case .small: MacTokens.textSm / MacTokens.textBase
-        case .medium: 1
-        case .large: MacTokens.textLg / MacTokens.textBase
+        case .small: 1
+        case .medium: MacTokens.textLg / MacTokens.textBase
+        case .large: MacTokens.textXl / MacTokens.textBase
         }
     }
 }

@@ -36,8 +36,6 @@ enum MacLook: String, CaseIterable, Identifiable {
     /// The page card's corners; Flat's page is square whatever Corners says.
     var pageRadius: CGFloat { self == .flat ? 0 : MacTokens.radiusXl }
     var isGlass: Bool { self == .liquidGlass }
-    /// TRIAL ONLY: glass, unless full screen goes without.
-    @MainActor var showsGlass: Bool { isGlass && !FullScreenTrial.shared.applies(.glass) }
 }
 
 /// Flat's page surface, from the sidebar's edge to the window's other three:

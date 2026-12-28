@@ -2,10 +2,26 @@ import AppKit
 import CoreText
 import SwiftUI
 
+@main
+enum KoreMacLaunch {
+    @MainActor static func main() {
+        // AppKit selects its update cycle before SwiftUI creates the app.
+        // Registered defaults don't persist or override an explicit choice.
+        UserDefaults.standard.register(defaults: defaults(for: ProcessInfo.processInfo.operatingSystemVersion))
+        KoreMacApp.main()
+    }
+
+    // On 27.0 the update cycle delayed queued wheel events by most of a
+    // refresh interval. Recheck before extending this undocumented workaround.
+    static func defaults(for version: OperatingSystemVersion) -> [String: Bool] {
+        guard version.majorVersion == 27, version.minorVersion == 0 else { return [:] }
+        return ["NSApplicationUpdateCycleEnabled": false]
+    }
+}
+
 /// Kore Native for Mac. One window per vault, a sidebar, the page in tabs
 /// and split panes, as the Tauri Mac app lays them out; the menu bar carries
 /// every command with the Tauri shortcuts.
-@main
 struct KoreMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var session: MacSession

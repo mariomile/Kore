@@ -920,7 +920,8 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertNil(menu(), "PCK-14: Escape closes the menu")
         h.type(" list")
         EditorHarness.spin(0.4)
-        XCTAssertEqual(h.text, "/todo list", "PCK-14: what was typed stays, and typing goes on after it")
+        // An empty note starts with a bullet (Start with a bullet, on by default).
+        XCTAssertEqual(h.text, "- /todo list", "PCK-14: what was typed stays, and typing goes on after it")
         XCTAssertNil(menu(), "PCK-14: the menu stays closed for this slash")
     }
 

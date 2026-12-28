@@ -2,10 +2,14 @@ import AppKit
 
 /// A page inside the note as its card (page-block-plugin's cardElement and
 /// index.css `.kore-page-card`): the page in miniature in the bullet column,
-/// its title, and the first lines of what it says. Measured once, when the
-/// line is styled; `MacPageFragment` draws it over the page's hidden lines.
+/// its title with the arrow that opens it where it is, and the first lines of
+/// what it says. Open, those lines follow it and only the rest stays, where it
+/// stood. Its places are worked out once, when the line is styled;
+/// `MacPageFragment` draws it over the page's hidden lines.
 final class MacPageCard: NSObject {
     let title: String
+    /// The page is open where it is; nil with nothing in it to open.
+    let isOpen: Bool?
     /// Where the card's text column starts: the depth the page sits at.
     let indent: CGFloat
     /// The room the card takes in the page, its margins included.
@@ -13,36 +17,80 @@ final class MacPageCard: NSObject {
 
     private let rows: [PageBlocks.Row]
     private let width: CGFloat
-    private let listStep: CGFloat
+    private let listStep: CGFloat, sheetHeight: CGFloat
     private let heading: NSAttributedString
-    private let headingHeight: CGFloat
+    private let headingHeight: CGFloat, headingWidth: CGFloat
+    /// The arrow after the title's last word, from the title's corner.
+    private let arrow: CGRect?
+    /// How far in the title starts: words from the right have their arrow on the left.
+    private let headingLead: CGFloat
 
-    /// The margins (`0.125rem … 0.25rem`), the bleed on both sides, the padding.
-    private static let above: CGFloat = 2, below: CGFloat = 4, bleed = MacTokens.space2, gap = MacTokens.space2
+    /// The margins, the bleed on both sides, the padding.
+    private static let above: CGFloat = 2, below = MacTokens.space2, bleed = MacTokens.space2
     static let inset: CGFloat = 6
+    /// Between the sheet and the words.
+    static let gap = MacTokens.space2
+    /// From an open page's title to what is in it. (Between two of the
+    /// tokens, as the card was drawn.)
+    private static let lead: CGFloat = 10
+    /// Sets the titles, for their place on the page and to draw them: the
+    /// arrow is where the last word ends.
+    private static let setter = ParagraphSetter()
     /// One line of the title.
     static var titleHeight: CGFloat { MacMarkdownStyler.bodySize * 1.3 }
 
     /// `listStep` is a list level's width: the miniature fills the bullet column.
     init(page: PageBlocks.Page, in text: NSString, fences: [NSRange], column: CGFloat, indent: CGFloat, listStep: CGFloat) {
         let name = EmbedSyntax.pageTitle(text.substring(with: ImageAtoms.content(of: page.line, in: text)))
-        title = name.isEmpty ? "Untitled page" : name
+        title = name.isEmpty ? PageBlocks.untitled : name
         rows = PageBlocks.rows(of: page, in: text, fences: fences)
+        isOpen = page.body.length > 0 ? page.isOpen : nil
         self.indent = indent
         self.listStep = listStep
+        sheetHeight = listStep * 1.4
         width = max(0, column - indent - listStep - Self.gap)
-        heading = Self.words(title, MacAppearance.noteFont(MacMarkdownStyler.bodySize, .semibold), .text, lineHeight: Self.titleHeight, wraps: true)
-        let wrapped = heading.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin])
-        headingHeight = min(2, max(1, (wrapped.height / Self.titleHeight).rounded())) * Self.titleHeight
+        let isRightToLeft = NoteLine(page.line, in: text).isRightToLeft
+        heading = Self.words(title, MacAppearance.noteFont(MacMarkdownStyler.bodySize, .semibold), .text, lineHeight: Self.titleHeight, wraps: true, isRightToLeft: isRightToLeft)
+        // Every line of the title leaves the arrow its room: it never stands alone on one.
+        let size = MacBlock.iconWidth, room = isOpen == nil ? 0 : MacTokens.space2 + size
+        headingWidth = max(size, width - room)
+        headingLead = isRightToLeft ? room : 0
+        let lines = Self.setter.paragraphs(of: heading, width: headingWidth).flatMap { $0.fragment.textLineFragments }
+        headingHeight = CGFloat(max(1, lines.count)) * Self.titleHeight
+        if let last = lines.last, isOpen != nil {
+            let end = headingLead + last.lastWordEnd
+            arrow = CGRect(x: isRightToLeft ? end - MacTokens.space2 - size : end + MacTokens.space2,
+                           y: headingHeight - (Self.titleHeight + size) / 2, width: size, height: size)
+        } else {
+            arrow = nil
+        }
         let excerpt = CGFloat(min(max(rows.count, 1), PageBlocks.excerptRows)) * (Self.rowHeight + 1) - 1
-        let body = headingHeight + 2 + excerpt
-        height = ceil(Self.above + Self.inset + max(2 + listStep * 1.4, body) + Self.inset + Self.below)
+        height = isOpen == true ? ceil(Self.above + Self.inset + headingHeight + Self.lead)
+            : ceil(Self.above + Self.inset + max(2 + sheetHeight, headingHeight + 2 + excerpt) + Self.inset + Self.below)
     }
 
-    /// The card's box: the note's column with the bleed on each side.
+    /// The card's box: the note's column with the bleed on each side. Open, it
+    /// is the title's.
     func box(at origin: CGPoint) -> CGRect {
         CGRect(x: origin.x + indent - Self.bleed, y: origin.y + Self.above,
-               width: listStep + Self.gap + width + 2 * Self.bleed, height: height - Self.above - Self.below)
+               width: listStep + Self.gap + width + 2 * Self.bleed,
+               height: isOpen == true ? 2 * Self.inset + headingHeight : height - Self.above - Self.below)
+    }
+
+    /// The page in miniature: under an open page's title it reaches down
+    /// beside the first line, clear of its words.
+    func sheet(at origin: CGPoint) -> CGRect {
+        CGRect(x: origin.x + indent, y: origin.y + Self.above + Self.inset + 2, width: listStep, height: sheetHeight)
+    }
+
+    /// The title's corner.
+    private func corner(at origin: CGPoint) -> CGPoint {
+        CGPoint(x: origin.x + indent + listStep + Self.gap, y: origin.y + Self.above + Self.inset)
+    }
+
+    func arrow(at origin: CGPoint) -> CGRect? {
+        let corner = corner(at: origin)
+        return arrow?.offsetBy(dx: corner.x, dy: corner.y)
     }
 
     // MARK: Type
@@ -53,10 +101,11 @@ final class MacPageCard: NSObject {
 
     /// `text` on lines of `lineHeight`, its letters in their middle (CSS's
     /// leading; TextKit leaves all of it above them).
-    private static func words(_ text: String, _ font: NSFont, _ ink: MacTokens.Ink, lineHeight: CGFloat, wraps: Bool = false) -> NSAttributedString {
+    private static func words(_ text: String, _ font: NSFont, _ ink: MacTokens.Ink, lineHeight: CGFloat, wraps: Bool = false, isRightToLeft: Bool = false) -> NSAttributedString {
         let shape = NSMutableParagraphStyle()
         shape.minimumLineHeight = lineHeight; shape.maximumLineHeight = lineHeight
         shape.lineBreakMode = wraps ? .byWordWrapping : .byTruncatingTail
+        if isRightToLeft { shape.baseWritingDirection = .rightToLeft }
         let spare = lineHeight - (font.ascender - font.descender)
         return NSAttributedString(string: text, attributes: [
             .font: font, .foregroundColor: MacTokens.ns(ink), .paragraphStyle: shape, .baselineOffset: max(0, spare / 2),
@@ -65,17 +114,19 @@ final class MacPageCard: NSObject {
 
     // MARK: Drawing (a flipped context, the card's top-left at `origin`)
 
-    func draw(at origin: CGPoint, pressed: Bool) {
+    func draw(at origin: CGPoint, pressed: Bool, in context: CGContext) {
         let box = box(at: origin)
         if pressed {
             MacTokens.ns(.surfaceActive).setFill()
             NSBezierPath(roundedRect: box, xRadius: MacTokens.radiusXl, yRadius: MacTokens.radiusXl).fill()
         }
-        let top = box.minY + Self.inset
-        drawSheet(in: CGRect(x: origin.x + indent, y: top + 2, width: listStep, height: listStep * 1.4))
-        let left = origin.x + indent + listStep + Self.gap
-        heading.draw(with: CGRect(x: left, y: top, width: width, height: headingHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        drawExcerpt(at: CGPoint(x: left, y: top + headingHeight + 2))
+        drawSheet(in: sheet(at: origin))
+        let corner = corner(at: origin)
+        for (_, fragment) in Self.setter.paragraphs(of: heading, width: headingWidth) {
+            let frame = fragment.layoutFragmentFrame
+            fragment.draw(at: CGPoint(x: corner.x + headingLead + frame.minX, y: corner.y + frame.minY), in: context)
+        }
+        if isOpen != true { drawExcerpt(at: CGPoint(x: corner.x, y: corner.y + headingHeight + 2)) }
     }
 
     /// The note's ink at a share of its strength (`color-mix(… N%, transparent)`).
@@ -207,8 +258,8 @@ final class MacPageCard: NSObject {
     }
 }
 
-/// A closed page's own line, drawn as its card.
-final class MacPageFragment: NSTextLayoutFragment {
+/// A page's own line, drawn as its card.
+final class MacPageFragment: NSTextLayoutFragment, MacFoldingLine {
     var card: MacPageCard?
     weak var host: NSTextView?
 
@@ -221,15 +272,16 @@ final class MacPageFragment: NSTextLayoutFragment {
     /// The first row of its title, in this fragment's coordinates.
     var titleRow: CGRect? { box.map { CGRect(x: $0.minX, y: $0.minY + MacPageCard.inset, width: $0.width, height: MacPageCard.titleHeight) } }
 
-    /// The page's line start, in the note's characters.
-    var lineStart: Int? {
-        guard let content = textLayoutManager?.textContentManager else { return nil }
-        return content.offset(from: content.documentRange.location, to: rangeInElement.location)
-    }
+    var isShut: Bool? { card?.isOpen.map { !$0 } }
+    var foldName: String { "page" }
+    var arrowFrame: CGRect? { card?.arrow(at: CGPoint(x: margin, y: 0)) }
+    var arrowInk: MacTokens.Ink { .textSecondary }
 
     override var renderingSurfaceBounds: CGRect {
         let frame = CGRect(origin: .zero, size: layoutFragmentFrame.size)
-        return box.map { frame.union($0.insetBy(dx: -1, dy: -1)) } ?? frame
+        guard let card, let box else { return frame }
+        // The sheet's shadow reaches a little out of it.
+        return frame.union(box.insetBy(dx: -1, dy: -1)).union(card.sheet(at: CGPoint(x: margin, y: 0)).insetBy(dx: -3, dy: -3))
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
@@ -237,9 +289,10 @@ final class MacPageFragment: NSTextLayoutFragment {
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }
-        let pressed = (host as? MacNoteTextView).map { $0.pressedPage != nil && $0.pressedPage == lineStart } ?? false
+        let pressed = (host as? MacNoteTextView).map { $0.pressedPage != nil && $0.pressedPage == paragraphStart } ?? false
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
-            card.draw(at: CGPoint(x: point.x + margin, y: point.y), pressed: pressed)
+            card.draw(at: CGPoint(x: point.x + margin, y: point.y), pressed: pressed, in: context)
         }
+        drawArrow(at: point, in: context, host: host)
     }
 }

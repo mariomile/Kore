@@ -16,6 +16,7 @@ let appleOnly = [
     "Chat/OnDeviceSpeech.swift",
     "Chat/TauriKeychain.swift",
     "EditorCore/HiddenMarker.swift",
+    "EditorCore/LastWordEnd.swift",
     "EditorCore/TableCells.swift",
     "EditorCore/TableStage.swift",
     "LivePages/LivePageCard.swift",

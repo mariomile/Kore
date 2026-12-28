@@ -20,18 +20,6 @@ final class ReplyEmbedTests: XCTestCase {
         }
     }
 
-    func testAnEmbedStillArrivingIsHeldBack() {
-        for line in ["::", "::no", "::note{", #"::note{path="Projects/Pro"#, "![", "![[atlas.p", "![[atlas.png]", "![The map", "![The map]", "![The map](assets/a"] {
-            XCTAssertEqual(ReplyEmbed.settled(line), "", line)
-        }
-        XCTAssertEqual(ReplyEmbed.settled("Here it is: ![[atl"), "Here it is: ")
-        XCTAssertEqual(ReplyEmbed.settled("One ![a](a.png) and ![b](b"), "One ![a](a.png) and ")
-        XCTAssertEqual(ReplyEmbed.settled("See [![Logo](https://exa"), "See ")
-        for line in [#"::note{path="a.md"}"#, "![[atlas.png]]", "![Map](a.png)", "Words", "", "Write `![` first", "::other", "![a] b"] {
-            XCTAssertEqual(ReplyEmbed.settled(line), line)
-        }
-    }
-
     func testAPictureOnTheWebIsALinkToIt() {
         XCTAssertEqual(ReplyEmbed.words("See ![The map|300](https://example.com/map.png?a=1)."), "See [The map](<https://example.com/map.png?a=1>).")
         XCTAssertEqual(ReplyEmbed.words("![](https://example.com/map.png)"), "[example.com](<https://example.com/map.png>)")

@@ -17,12 +17,20 @@ struct WebSpec: Equatable {
     let height: CGFloat
 }
 
+/// What is drawn in the text and pressed as one: an `EmbedBlock`, a page's row.
+protocol DrawnCard: NSObject {
+    /// What a tap on it does.
+    var tap: EmbedBlock.Tap? { get }
+    /// What VoiceOver says of a card a tap acts on, nil for the rest.
+    var spoken: (label: String, value: String)? { get }
+}
+
 /// A card laid out at one width, drawn above its paragraph in the room the
 /// paragraph's style keeps there (as `LinkCard`): an embedded note, a file, a
-/// sub page, a frame waiting for its Show, or a live web card (a diagram,
+/// frame waiting for its Show, or a live web card (a diagram,
 /// HTML, a page), which draws only its backdrop: `WebEmbeds` puts the web
 /// view over it.
-final class EmbedBlock: NSObject {
+final class EmbedBlock: NSObject, DrawnCard {
     /// An embedded note's words, as `EmbeddedNote` shows them.
     struct NoteContent {
         var title: String
@@ -38,7 +46,6 @@ final class EmbedBlock: NSObject {
         case file(String)
         /// A PDF: its title, the file as written, and whether the first page shows above the name.
         case pdf(title: String, file: String, stage: Bool)
-        case page(title: String, preview: String)
         /// A row standing in for remote content and what a tap on it does: a
         /// Show pill shows it, a link whose preview has not come opens; a
         /// lock (nil) does nothing.
@@ -92,8 +99,6 @@ final class EmbedBlock: NSObject {
             height += 28
         case .pdf(_, _, let stage):
             height = Self.pdfFooter + (stage ? Self.pdfStage : 0)
-        case .page(_, let preview):
-            height += 24 + (preview.isEmpty ? 0 : Tokens.space1 + min(Self.measure(Self.previewText(preview), inner - 28), 2 * 20))
         case .placeholder(_, _, let caption, let tap):
             let pill: CGFloat = tap?.isShow == true ? 72 + Tokens.space3 : 0
             height = max(68, Self.pad * 2 + 18 + Tokens.space1 + Self.measure(Self.caption(caption), inner - 44 - pill - Tokens.space3))
@@ -114,20 +119,17 @@ final class EmbedBlock: NSObject {
         case .note(_, let target, let heading): .note(target: target, heading: heading)
         case .file(let name): .file(name)
         case .pdf(_, let file, _): .file((file as NSString).lastPathComponent)
-        case .page: .page
         case .placeholder(_, _, _, let tap): tap
         case .web: nil
         }
     }
 
-    /// What VoiceOver says of a card a tap acts on, nil for the rest.
     var spoken: (label: String, value: String)? {
         guard let tap else { return nil }
         return switch kind {
         case .note(let content, _, _): (content.title, content.message ?? "Embedded note")
         case .file(let name): (name, "File")
         case .pdf(let title, _, _): (title, "PDF")
-        case .page(let title, let preview): (title.isEmpty ? "Untitled page" : title, preview)
         case .placeholder(_, let title, let caption, _): (tap.isShow ? "Show \(title)" : title, caption)
         case .web: nil
         }
@@ -135,7 +137,7 @@ final class EmbedBlock: NSObject {
 
     // MARK: Text
 
-    private static func measure(_ s: NSAttributedString, _ width: CGFloat) -> CGFloat {
+    static func measure(_ s: NSAttributedString, _ width: CGFloat) -> CGFloat {
         ceil(s.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil).height)
     }
 
@@ -145,10 +147,6 @@ final class EmbedBlock: NSObject {
 
     private static func caption(_ text: String) -> NSAttributedString {
         NSAttributedString(string: text, attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted])
-    }
-
-    private static func previewText(_ text: String) -> NSAttributedString {
-        NSAttributedString(string: text, attributes: [.font: Tokens.inter(14), .foregroundColor: Tokens.textSecondary])
     }
 
     /// An embedded note's Markdown as quiet reading text: headings semibold,
@@ -169,8 +167,8 @@ final class EmbedBlock: NSObject {
                 attributes[.foregroundColor] = Tokens.textSecondary
             } else if line.trimmingCharacters(in: .whitespaces).isEmpty {
                 continue
-            } else if let m = line.range(of: #"^#{1,6} "#, options: .regularExpression) {
-                let level = line[m].count - 1
+            } else if let m = line.range(of: #"^\s*((?:[-*+]|\d+\.) (?:\#(TaskMarks.box) )?)?#{1,6} "#, options: .regularExpression) {
+                let level = line[m].count { $0 == "#" }
                 line = String(line[m.upperBound...])
                 attributes[.font] = Tokens.inter(level == 1 ? 18 : 16, .semibold)
                 paragraph.paragraphSpacingBefore = 4
@@ -265,12 +263,6 @@ final class EmbedBlock: NSObject {
             let y = text(NSAttributedString(string: title, attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text]), at: footer.midY - 18, x: textX, width: textWidth, maxHeight: 20)
             _ = text(NSAttributedString(string: "PDF", attributes: [.font: Tokens.inter(12), .foregroundColor: Tokens.textMuted]), at: y, x: textX, width: textWidth, maxHeight: 16)
             icon("ExternalLink", at: CGRect(x: footer.maxX - Self.pad - 16, y: footer.midY - 8, width: 16, height: 16), color: Tokens.textMuted)
-        case .page(let title, let preview):
-            icon("Note", at: CGRect(x: inner.minX, y: inner.minY + 2, width: 20, height: 20), color: Tokens.accent)
-            let head = NSAttributedString(string: title.isEmpty ? "Untitled page" : title, attributes: [.font: Tokens.inter(16, .semibold), .foregroundColor: Tokens.text])
-            _ = text(head, at: inner.minY + 1, x: inner.minX + 20 + Tokens.space2, width: inner.width - 20 - 16 - Tokens.space2 * 2, maxHeight: 22)
-            icon("ChevronRight", at: CGRect(x: inner.maxX - 16, y: inner.minY + 4, width: 16, height: 16), color: Tokens.textMuted)
-            if !preview.isEmpty { _ = text(Self.previewText(preview), at: inner.minY + 24 + Tokens.space1, x: inner.minX, width: inner.width - 28, maxHeight: 40) }
         case .placeholder(let name, let title, let caption, let tap):
             let tile = CGRect(x: inner.minX, y: rect.midY - 22, width: 44, height: 44)
             Tokens.surfaceActive.resolvedColor(with: traits).setFill()

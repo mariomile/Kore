@@ -32,6 +32,6 @@ struct NoteMatches: Equatable {
         let line = text.lineRange(for: hit)
         let mark = text.range(of: "^page-", options: .literal, range: line)
         guard mark.location != NSNotFound, NSMaxRange(hit) > mark.location else { return false }
-        return EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil
+        return PageBlocks.isTitle(line, in: text)
     }
 }

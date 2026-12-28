@@ -71,6 +71,8 @@ targets:
       - path: ../ios-native/KoreNative/Memory
         group: Shared
       # The block model both apps share (Mario 2026-12-19: blocks behave the same).
+      - path: ../ios-native/KoreNative/EditorCore/BlockKind.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockModel.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockOps.swift
@@ -88,6 +90,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/PageBlocks.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/PageTurn.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
         group: Shared
       # A table's columns, and a wide one's cells, their words wrapped inside them.
@@ -99,6 +103,9 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/TableScroll.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TableStage.swift
+        group: Shared
+      # Where the arrow of a title, or a pill, follows its words.
+      - path: ../ios-native/KoreNative/EditorCore/LastWordEnd.swift
         group: Shared
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
@@ -116,6 +123,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
         group: Shared
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/UnderItem.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TypedNumbers.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ListColumns.swift
@@ -125,6 +135,11 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/KeysAroundPages.swift
+        group: Shared
+      # Whole blocks picked together: how far they reach, and what they move past.
+      - path: ../ios-native/KoreNative/EditorCore/BlockReach.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/WholeLines.swift
         group: Shared
@@ -188,6 +203,9 @@ targets:
       - path: ../ios-native/KoreNative/UI/CardGrid.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/FileCardContent.swift
+        group: Shared
+      # The cards of the notes an answer used (each app's surface: AnswerCardSurface).
+      - path: ../ios-native/KoreNative/UI/AnswerNoteCards.swift
         group: Shared
       # The Graph around one note: its map and what its page knows.
       - path: ../ios-native/KoreNative/UI/NearMapView.swift
@@ -378,7 +396,8 @@ targets:
       # The check that an animation loses no frame, shared with the iPhone.
       - path: ../ios-native/KoreNativeUITests/MotionCheck.swift
         group: Shared
-      - path: ../ios-native/KoreNative/Speed/MotionLog.swift
+      - path: ../ios-native/KoreNative/Speed
+        includes: [MotionLog.swift]
         group: Shared
       # What a page owes a person: the same rules as the iPhone's sweep.
       - path: ../ios-native/KoreNativeUITests/LayoutFaults.swift
@@ -433,6 +452,16 @@ targets:
       - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PageBlocksTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockReachTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockKindTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PageTurnTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TurnIntoTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ListColumnsTests.swift
         group: Shared
@@ -522,6 +551,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatStatusTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatRoomTests.swift
+        group: Shared
       # And finding a note: the days a list is split into, filters by name, folders.
       - path: ../ios-native/KoreNativeTests/DayGroupsTests.swift
         group: Shared
@@ -543,6 +574,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/ChatRowsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatHistoryTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatDraftsTests.swift
         group: Shared
       # The notes to follow, the relations of a note and its map.
       - path: ../ios-native/KoreNativeTests/FollowNotesTests.swift

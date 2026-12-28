@@ -21,19 +21,19 @@ struct SelectedWords {
         (range, self.place, self.isInCell) = (words, place, isInCell)
     }
 
-    /// Top to bottom. `zoom` is the page open in the note.
-    static func all(in selection: NSRange, of text: NSString, zoom: NSRange?) -> [SelectedWords] {
+    /// Top to bottom. `open`: the pages open in the note.
+    static func all(in selection: NSRange, of text: NSString, open: PageBlocks.Open) -> [SelectedWords] {
         var found: [SelectedWords] = []
-        each(in: selection, of: text, zoom: zoom) { found.append($0); return true }
+        each(in: selection, of: text, open: open) { found.append($0); return true }
         return found
     }
 
-    /// Top to bottom, until `visit` says no. `zoom` is the open page.
-    static func each(in selection: NSRange, of text: NSString, zoom: NSRange?, _ visit: (SelectedWords) -> Bool) {
+    /// Top to bottom, until `visit` says no.
+    static func each(in selection: NSRange, of text: NSString, open: PageBlocks.Open, _ visit: (SelectedWords) -> Bool) {
         let protected = BlockModel.protectedRanges(text), walks = LazyWalks()
         // A page reads as one card until it is opened.
-        let pages = PageBlocks.closed(PageBlocks.all(in: text, skipping: protected), zoom: zoom)
-        let closed = [protected.frontmatter].compactMap { $0 } + protected.fences + pages.map(\.block)
+        let pages = PageBlocks.closed(PageBlocks.all(in: text, skipping: protected), open: open)
+        let closed = BlockModel.verbatim(protected) + pages.map(\.block)
         var at = selection.location
         while at < NSMaxRange(selection) {
             let line = BlockModel.line(at: at, in: text)

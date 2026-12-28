@@ -186,7 +186,7 @@ final class NoteTextView: HistoryTextView {
     /// What takes touches in this view beside its text.
     private var overText: [UIView] { pageViews + (laidOver ?? []) }
     /// The agents' marks and the shade an open one brings. Optional, as every
-    /// stored property here (`ticks`).
+    /// stored property here (`turns`).
     var laidOver: [UIView]?
     /// The tables wider than the page, once the note shows one.
     var wideTables: WideTables?
@@ -690,13 +690,12 @@ final class NoteTextView: HistoryTextView {
     var hidesPostRing = false { didSet { postRing?.isHidden = hidesPostRing } }
 
     /// The selected post wears the ring a selected picture has on the Mac, in
-    /// place of UIKit's tint and handles.
+    /// place of UIKit's tint and handles (`selectionRects` gives it none).
     func updatePostRing() {
         guard isFirstResponder, selectedRange.length > 0, let card = selectedPost?() else {
             guard postRing != nil else { return }
             postRing?.removeFromSuperview()
             postRing = nil
-            selectionDisplay.maskSelection(false)
             return
         }
         let ring = postRing ?? UIView()
@@ -719,7 +718,6 @@ final class NoteTextView: HistoryTextView {
         let frame = card.insetBy(dx: -2, dy: -2)
         if ring.frame != frame { ring.frame = frame }
         ring.isHidden = hidesPostRing
-        selectionDisplay.maskSelection(true)
     }
 
     override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
@@ -888,7 +886,7 @@ final class NoteTextView: HistoryTextView {
     // MARK: Folding a section (`PageFold`)
 
     var foldStart: PageFoldStart?
-    /// Made on first use: a stored value would be left zeroed (see `ticks`).
+    /// Made on first use: a stored value would be left zeroed (see `turns`).
     lazy var foldMotion = FoldMotion()
     /// The lines leaving past the screen's foot while a section opens.
     var foldTail: UIView?
@@ -1108,10 +1106,12 @@ final class NoteTextView: HistoryTextView {
     /// (`seamless`). The selection itself (`selection(drawnBy:)`) moves off the
     /// letters' ink for its handles (`handleEdges`) and has its lines near the
     /// screen alone (`nearScreen`); a found word's wash or a held link's glow
-    /// has all of its own.
+    /// has all of its own. A post selected whole has none: with no rects UIKit
+    /// draws neither tint nor handles, and its ring stands for them.
     override func selectionRects(for asked: UITextRange) -> [UITextSelectionRect] {
         guard !asked.isEmpty else { return super.selectionRects(for: asked) }
         let selected = selection(drawnBy: asked), range = selected ?? asked
+        if selected != nil, selectedPost?() != nil { return [] }
         var (start, end) = (caretRect(for: range.start), caretRect(for: range.end))
         var near = range
         if selected != nil {
@@ -1230,7 +1230,6 @@ final class NoteTextView: HistoryTextView {
         }
         updateCaret()
         followOutline()
-        if became { selectionDisplay.cameBack() }
         return became
     }
 
@@ -1538,30 +1537,31 @@ final class NoteTextView: HistoryTextView {
         if there { hold(location) }
     }
 
-    // MARK: Task ticks
+    // MARK: Ticks and folds that turn
 
-    /// When each just-ticked task's paragraph (keyed by where it starts) was
-    /// ticked; its `MarkerFragment` draws the box's spring and the strike's
-    /// sweep from this, redrawn every frame for half a second. Optional, as
-    /// every stored property here: `init(usingTextLayoutManager:)` leaves
-    /// them zeroed, without running Swift's initial values.
-    private var ticks: [Int: CFTimeInterval]?
-    private var tickLink: CADisplayLink?
+    /// When each task just ticked and each fold just turned (keyed by where
+    /// its paragraph starts) was; its `MarkerFragment` draws the box's spring,
+    /// the strike's sweep and the arrow's swing from this, redrawn every frame
+    /// for half a second. Optional, as every stored property here:
+    /// `init(usingTextLayoutManager:)` leaves them zeroed, without running
+    /// Swift's initial values.
+    private var turns: [Int: CFTimeInterval]?
+    private var turnLink: CADisplayLink?
 
-    func animateTick(at offset: Int) {
+    func animateTurn(at offset: Int) {
         guard !UIAccessibility.isReduceMotionEnabled else { return }
-        ticks = (ticks ?? [:]).merging([offset: CACurrentMediaTime()]) { $1 }
-        guard tickLink == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(stepTicks))
+        turns = (turns ?? [:]).merging([offset: CACurrentMediaTime()]) { $1 }
+        guard turnLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(stepTurns))
         link.add(to: .main, forMode: .common)
-        tickLink = link
+        turnLink = link
     }
 
-    /// Seconds since the paragraph starting at `location` was ticked, while it animates.
-    func tickAge(at location: NSTextLocation) -> CFTimeInterval? {
-        guard let ticks, let content = textLayoutManager?.textContentManager else { return nil }
+    /// Seconds since the paragraph starting at `location` was ticked or turned, while it animates.
+    func turnAge(at location: NSTextLocation) -> CFTimeInterval? {
+        guard let turns, let content = textLayoutManager?.textContentManager else { return nil }
         let offset = content.offset(from: content.documentRange.location, to: location)
-        return ticks[offset].map { CACurrentMediaTime() - $0 }
+        return turns[offset].map { CACurrentMediaTime() - $0 }
     }
 
     /// Draws the lines on screen again where they are (a picture arrived in
@@ -1574,20 +1574,20 @@ final class NoteTextView: HistoryTextView {
         subviews.filter { !overText.contains($0) }.forEach(draw)
     }
 
-    @objc private func stepTicks() {
+    @objc private func stepTurns() {
         guard let layout = textLayoutManager, let content = layout.textContentManager else { return }
         let now = CACurrentMediaTime()
-        for (offset, start) in ticks ?? [:] {
+        for (offset, start) in turns ?? [:] {
             // The last frame draws the task at rest.
-            if now - start > 0.5 { ticks?[offset] = nil }
+            if now - start > 0.5 { turns?[offset] = nil }
             guard let from = content.location(content.documentRange.location, offsetBy: offset),
                   let to = content.location(from, offsetBy: 1) else { continue }
             layout.invalidateLayout(for: NSTextRange(location: from, end: to) ?? NSTextRange(location: from))
         }
-        if ticks?.isEmpty != false {
-            ticks = nil
-            tickLink?.invalidate()
-            tickLink = nil
+        if turns?.isEmpty != false {
+            turns = nil
+            turnLink?.invalidate()
+            turnLink = nil
         }
         layout.textViewportLayoutController.layoutViewport()
     }

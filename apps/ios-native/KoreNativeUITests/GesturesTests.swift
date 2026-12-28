@@ -303,8 +303,10 @@ final class GesturesTests: XCTestCase {
         shot("g-chat-previous")
         XCTAssertGreaterThan(question.frame.minY, before + 24, "Previous message brings the reply's start on screen")
         XCTAssertTrue(latest.exists, "still away from the end")
+        // To the start of the last answer, then to the end if it goes on below.
         latest.tap()
         p(1.2)
+        if latest.exists { latest.tap(); p(1.2) }
         XCTAssertFalse(latest.exists, "at the end, ↓ goes away")
     }
 }

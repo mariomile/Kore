@@ -98,10 +98,11 @@ struct CardPreview: Equatable {
                 if text.isEmpty || text.hasPrefix("![[") { continue }
                 let block: Block
                 if let match = text.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
-                    block = .task(String(text[match.upperBound...]), done: TaskMarks.closed(in: text[match]))
+                    block = .task(String(text[match.upperBound...]).replacingOccurrences(of: "^#{1,6} ", with: "", options: .regularExpression), done: TaskMarks.closed(in: text[match]))
                 } else if let match = text.range(of: #"^([-*+]|\d+[.)]) "#, options: .regularExpression) {
                     let rest = String(text[match.upperBound...])
-                    block = Self.bareURL(rest) ? .link(rest) : .bullet(rest)
+                    let title = rest.range(of: #"^#{1,6} "#, options: .regularExpression)
+                    block = title.map { .heading(String(rest[$0.upperBound...])) } ?? (Self.bareURL(rest) ? .link(rest) : .bullet(rest))
                 } else if text.hasPrefix(">") {
                     let rest = String(text.drop(while: { $0 == ">" || $0 == " " }))
                     // A callout's `[!type]` marker is not words.

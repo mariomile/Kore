@@ -21,13 +21,15 @@ extension BlockGrip: NSDraggingSource {
 }
 
 extension EditorSession {
-    /// The grip's drag left the note: the block goes on as a system drag.
+    /// The grip's drag left the note: its block, or all the selected ones when
+    /// it is one of them, go on as a system drag.
     func dragBlockOut(from grip: BlockGrip, event: NSEvent) {
         guard let view = textView else { return }
         endDrag(in: view)
         let text = view.string as NSString
-        let line = text.lineRange(for: NSRange(location: min(grip.line.location, max(0, text.length - 1)), length: 0))
-        guard let block = styler.gripBlock(at: line, in: text) else { return }
+        let blocks = blocks(at: min(grip.line.location, max(0, text.length - 1)))
+        guard let first = blocks.first else { return }
+        let block = blocks.reduce(first, NSUnionRange)
         // The days, or another note, take it from here.
         wakeDays()
         let markdown = text.substring(with: block)
@@ -35,7 +37,9 @@ extension EditorSession {
         item.setString(markdown, forType: .koreBlock)
         item.setString(markdown, forType: .string)
         let dragged = NSDraggingItem(pasteboardWriter: item)
-        let frame = view.blockFrame(block) ?? NSRect(origin: grip.frame.origin, size: NSSize(width: 240, height: 24))
+        // Many blocks can be taller than the window: their picture is what shows.
+        let shown = view.blockFrame(block)?.intersection(view.visibleRect) ?? .zero
+        let frame = !shown.isEmpty ? shown : NSRect(origin: grip.frame.origin, size: NSSize(width: 240, height: 24))
         dragged.setDraggingFrame(frame, contents: view.picture(of: frame))
         grip.dragSource = path
         grip.landedIn = nil
@@ -53,7 +57,8 @@ extension EditorSession {
             guard !copying else { return }
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
-            self.takeOut(block)
+            let place = self.takeOut(block)
+            if blocks.count > 1 { self.placeCaret(place) }
             // Into another note: links to the block's ids follow it there.
             guard let target = grip?.landedIn, target != self.path else { return }
             let links = BlockMoveLinks.moved(Self.blockIds(in: markdown), from: self.path, to: target, in: self.tools, waiting: false)

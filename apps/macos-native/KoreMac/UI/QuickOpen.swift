@@ -63,6 +63,10 @@ struct QuickOpen: View {
         .onKeyPress(.downArrow) { step(.down); return .handled }
         .onKeyPress(.upArrow) { step(.up); return .handled }
         .onKeyPress(.escape) { close(); return .handled }
+        .onDisappear {
+            searching?.cancel()
+            meaning?.cancel()
+        }
     }
 
     private func panel(filtersBeside: Bool) -> some View {
@@ -298,6 +302,7 @@ struct QuickOpen: View {
             return
         }
         searching = Task {
+            guard !Task.isCancelled else { return }
             Perf.shared.begin("search_results")
             await store.lookup(words) { found in
                 show(Array(found.prefix(50)))
@@ -741,7 +746,7 @@ struct NotePreview: View {
     var words: [String] = []
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @State private var markdown: String = ""
+    @State private var preview: MacMarkdownText.Preview?
 
     var body: some View {
         PageScroll {
@@ -753,7 +758,7 @@ struct NotePreview: View {
                     .padding(.bottom, MacTokens.space1)
                 // The note rendered, as Tauri's preview: headings, lists,
                 // tasks, quotes, code and links, never raw Markdown marks.
-                MacMarkdownText(markdown: markdown, size: MacTokens.textSm, marks: words)
+                if let preview { MacMarkdownText(size: MacTokens.textSm, preview: preview) }
             }
             .padding(.horizontal, MacTokens.space6)
             .padding(.vertical, MacTokens.space5)
@@ -764,9 +769,27 @@ struct NotePreview: View {
             session.openReadLink(url)
             return .handled
         })
-        .task(id: words) {
-            let vault = store.vault, path = note.path, title = note.title, words = words
-            markdown = await Task.detached { Self.previewBody((try? vault.read(path)) ?? "", title: title, words: words) }.value
+        .task(id: request) { [request] in
+            let work = Task.detached(priority: .userInitiated) { [vault = store.vault] in
+                request.read(from: vault)
+            }
+            let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard !Task.isCancelled else { return }
+            preview = found
+        }
+    }
+
+    private var request: Request { Request(note: note, words: words) }
+
+    struct Request: Equatable, Sendable {
+        let note: NoteSummary
+        let words: [String]
+
+        nonisolated func read(from vault: Vault) -> MacMarkdownText.Preview? {
+            guard !Task.isCancelled, let text = try? vault.read(note.path) else { return nil }
+            let body = NotePreview.previewBody(text, title: note.title, words: words)
+            guard !Task.isCancelled else { return nil }
+            return MacMarkdownText.Preview(blocks: MacMarkdownText.blocks(body), words: words)
         }
     }
 
@@ -781,6 +804,7 @@ struct NotePreview: View {
         // A preview without its saved words is read from the web: never for a private note.
         let web = !NoteText.isPrivate(text)
         for raw in body.split(separator: "\n", omittingEmptySubsequences: false) {
+            if Task.isCancelled { return "" }
             guard lines.count < (words.isEmpty ? 60 : 2000) else { break }
             var line = String(raw)
             if let close = comment {

@@ -182,4 +182,41 @@ final class WideTablesTests: XCTestCase {
         print(told)
         XCTAssertLessThan(work[60], 8.3, told)
     }
+
+    /// Probe, taken out again: what a frame of a moving table is spent on.
+    func testProbeWhereAScrollGoes() throws {
+        let scroll = try scroll(), stage = try XCTUnwrap(view.wideTables).stage
+        func cpu() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
+        func run(_ name: String) {
+            var parts = [[Double]](repeating: [], count: 4)
+            for step in 0..<240 {
+                let across = step % 120
+                var at = cpu()
+                func took(_ part: Int) { let now = cpu(); parts[part].append(Double(now - at) / 1e6); at = cpu() }
+                scroll.move(to: scroll.farthest * CGFloat(across) / 120)
+                took(0)
+                window.contentView?.layoutSubtreeIfNeeded()
+                took(1)
+                window.displayIfNeeded()
+                took(2)
+                CATransaction.flush()
+                took(3)
+            }
+            let told = parts.map { String(format: "%.2f", $0.sorted()[120]) }.joined(separator: " ")
+            print("wide_table_probe \(name): move layout display flush = \(told)")
+        }
+        run("as it is")
+        let sampler = MainThreadSampler()
+        sampler.turnBegan()
+        run("sampled")
+        let lines = MainThreadSampler.tree(sampler.turnEnded())
+        lines.forEach { print("wide_table_probe tree \($0)") }
+        let bars = stage.pressable
+        bars.forEach { $0.removeFromSuperview() }
+        run("no bar")
+        stage.room.isHidden = true
+        run("no bar, rows hidden")
+        bars.forEach(view.addSubview)
+        run("rows hidden")
+    }
 }

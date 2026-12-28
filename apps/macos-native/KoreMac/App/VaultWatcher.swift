@@ -116,18 +116,19 @@ final class VaultWatcher {
             // Another app's attachment edits go up as this app's own do.
             for path in files { Vault.wrote(store.vault.url(for: path)) }
         }
-        takeIn(changed: changed, removed: removed)
-        if rescan {
-            // A folder moved, or events were dropped: the list read once, then
+        if rescan || changed.count + removed.count > 50 {
+            // A big batch (a pull, a branch switch): the list read once, then
             // squared with the disk, since the index it reads may be behind.
-            // The list read again no longer has what was taken away.
+            // The list read again no longer has what the batch took away.
             let listed = store.filed.map(\.path)
             Task {
                 await store.load()
                 await reconcile(listed: listed)
                 Routines.shared.events.localChange()
             }
+            return
         }
+        takeIn(changed: changed, removed: removed)
     }
 
     /// An open note shows its change now. The list takes the first change in

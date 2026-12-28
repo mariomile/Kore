@@ -944,22 +944,32 @@ final class VaultStore {
     func tookIn(_ changed: [String], removed: [String]) async {
         let vault = self.vault, layout = self.layout
         vault.index?.wrote(changed + removed)
-        writes += 1
-        var asked: Int, read: [IndexedNote]
-        // Again when a note was written meanwhile: what was read may be older.
+        stamp(changed + removed)
+        var read: [String: IndexedNote] = [:], left = changed
+        // Again the ones written meanwhile, whose text here may be older.
         repeat {
-            asked = writes
-            read = await Task.detached(priority: .userInitiated) {
-                changed.compactMap { path in (try? vault.read(path)).map { IndexedNote(path: path, source: $0, layout: layout) } }
+            let asked = writes, paths = left
+            let found = await Task.detached(priority: .userInitiated) {
+                paths.map { path in (try? vault.read(path)).map { IndexedNote(path: path, source: $0, layout: layout) } }
             }.value
-        } while asked != writes
+            for (path, note) in zip(paths, found) { read[path] = note }
+            left = changed.filter { max(written[$0] ?? 0, lastGone) > asked }
+        } while !left.isEmpty
         for path in changed { readings.removeValue(forKey: path)?.cancel() }
-        show(read, gone: Set(removed))
+        show(changed.compactMap { read[$0] }, gone: Set(removed))
         if (changed + removed).contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
     }
 
-    /// Counts the saves, the notes gone and what came from outside, for a reading under way.
+    private func stamp(_ paths: [String]) {
+        writes += 1
+        for path in paths { written[path] = writes }
+    }
+
+    /// Counts the saves, the notes gone and what came from outside, for a
+    /// reading under way: which note was written when, and when one last left.
     @ObservationIgnored private var writes = 0
+    @ObservationIgnored private var written: [String: Int] = [:]
+    @ObservationIgnored private var lastGone = 0
     /// What the rest of the app shows of each note saved since launch.
     @ObservationIgnored private var shapes: [String: Int] = [:]
     /// Long notes being read after a save: the next save of one replaces it.
@@ -970,6 +980,7 @@ final class VaultStore {
     /// leaves the days.
     private func forget(where gone: (String) -> Bool) {
         writes += 1
+        lastGone = writes
         shapes = shapes.filter { !gone($0.key) }
         for path in readings.keys.filter(gone) { readings.removeValue(forKey: path)?.cancel() }
         if days.contains(where: { gone($0.path) }) { days.removeAll { gone($0.path) } }
@@ -977,7 +988,7 @@ final class VaultStore {
 
     /// After a save: refresh the row and float it to the top, as Kore's list does.
     func didSave(path: String, text: String) {
-        writes += 1
+        stamp([path])
         onLocalChange?([path])
         if path.hasPrefix("tags/") { Task { await reloadTypes() } }
         readings.removeValue(forKey: path)?.cancel()

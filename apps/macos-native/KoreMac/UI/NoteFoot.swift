@@ -9,8 +9,8 @@ import SwiftUI
     private(set) var phases: [String: FootLink.Phase] = [:]
     /// The sources that have just come up from the mentions.
     private(set) var fresh: Set<String> = []
-    /// The page and the vault's revision these were read at.
-    @ObservationIgnored private(set) var read: (path: String, revision: Int)?
+    /// The page and the vault's revision these were read at, and when.
+    @ObservationIgnored private(set) var read: (path: String, revision: Int, at: Date)?
     /// When a change in the vault last asked for them again.
     @ObservationIgnored private var asked: Date?
 
@@ -32,16 +32,24 @@ import SwiftUI
         guard !Task.isCancelled else { return }
         // Setting them draws every row again.
         if mentions != named { mentions = named }
-        read = (note.path, revision)
+        read = (note.path, revision, Date())
         if !phases.isEmpty { phases = phases.filter { id, _ in named.contains { $0.id == id } } }
     }
 
     /// The first change is read at once; one soon after another waits for
     /// the run to end, as when another app writes note after note.
     func waitForQuiet() async {
-        let run = asked.map { Date().timeIntervalSince($0) < 2 } ?? false
-        asked = Date()
-        if run { try? await Task.sleep(for: .seconds(2)) }
+        let now = Date(), before = asked ?? .distantPast, last = read?.at ?? .distantPast
+        asked = now
+        guard Self.waits(sinceAsked: now.timeIntervalSince(before), sinceRead: now.timeIntervalSince(last),
+                         linking: phases.values.contains(.linking)) else { return }
+        try? await Task.sleep(for: .seconds(2))
+    }
+
+    /// A run that goes on for hours is still read every ten seconds, and a
+    /// mention being linked never waits to come up.
+    static func waits(sinceAsked: TimeInterval, sinceRead: TimeInterval, linking: Bool) -> Bool {
+        sinceAsked < 2 && sinceRead < 10 && !linking
     }
 
     /// Makes a mention a `[[link]]`. Its row waits for the index to find the

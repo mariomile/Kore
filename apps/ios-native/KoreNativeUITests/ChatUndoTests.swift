@@ -46,6 +46,9 @@ final class ChatUndoTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["chat.steps"].waitForExistence(timeout: 5), "a tap opens the steps")
         shot("steps")
         status.tap()
+        // The change line is under the answer.
+        let latest = app.buttons["chat-scroll-to-end"].firstMatch
+        if latest.waitForExistence(timeout: 2) { latest.tap(); Thread.sleep(forTimeInterval: 1.2) }
         undo.tap()
         XCTAssertTrue(app.staticTexts["Undone"].waitForExistence(timeout: 10))
         XCTAssertEqual(dune(), before, "Undo put the note back")

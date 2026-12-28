@@ -8,10 +8,11 @@ import Observation
 final class ChatRoom {
     /// A chat's scroll view as it stands.
     struct Sight: Equatable {
-        /// The scroll view, bars and keyboard included.
-        var container = CGSize.zero
-        /// What is in sight of it, the height of all the messages, and how
-        /// much of them is still below.
+        /// The height of the scroll view, with what stands over its end: the
+        /// iPhone's composer and keyboard.
+        var container: CGFloat = 0
+        /// What is in sight of it, clear of those, the height of all the
+        /// messages, and how much of them is still below.
         var page: CGFloat = 0, content: CGFloat = 0, below: CGFloat = 0
     }
 
@@ -26,20 +27,16 @@ final class ChatRoom {
     @ObservationIgnored private(set) var sight = Sight()
     /// The messages on screen.
     @ObservationIgnored var visible: [UUID] = []
-    /// The page with no keyboard over it.
-    @ObservationIgnored private var page: CGFloat = 0
 
-    /// The least height of the answer that keeps its question at the top.
+    /// The least height of the answer that keeps its question at the top,
+    /// whatever comes and goes over the end of the page.
     private(set) var least: CGFloat = 0
     /// Some of the last answer is still below.
     private(set) var covered = false
 
     init(top: CGFloat, gap: CGFloat, tail: CGFloat) { (self.top, self.gap, self.tail) = (top, gap, tail) }
 
-    /// The scroll view changed. The keyboard takes from the page only for a
-    /// moment; a turned or resized one is another page.
     func see(_ now: Sight) {
-        page = now.container == sight.container ? max(page, now.page) : now.page
         sight = now
         settle()
     }
@@ -60,7 +57,7 @@ final class ChatRoom {
     }
 
     private func settle() {
-        let least = question == nil ? 0 : max(0, page - top - questionHeight - gap - tail)
+        let least = question == nil ? 0 : max(0, sight.container - top - questionHeight - gap - tail)
         if least != self.least { self.least = least }
         let covered = hidden > 0
         if covered != self.covered { self.covered = covered }

@@ -93,6 +93,10 @@ final class FullScreenTrial {
         var lines = ["start\tend\twindow\tparts\tsteps\tpoints\tmain%\tactive\tscreen"]
         func write() { try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8) }
         NSApp.activate()
+        // The fast screen, whichever the window opened on.
+        if let screen = NSScreen.screens.max(by: { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond }) {
+            window.setFrame(screen.visibleFrame.insetBy(dx: 60, dy: 30), display: true)
+        }
         try? await Task.sleep(for: .seconds(5))
         let all = Set(Part.allCases), single = Part.allCases.map { Set([$0]) }
         for round in 0..<2 {

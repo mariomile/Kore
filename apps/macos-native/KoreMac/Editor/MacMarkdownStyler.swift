@@ -90,6 +90,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The lines of cards, folds and lists that came, went or changed with an
     /// edit elsewhere: `settle` lays them out again once the edit is done.
     private(set) var movedLines: NSRange?
+    /// The lines the caret left or entered while they were over the screen,
+    /// not styled for it yet: they take their look as they come in sight.
+    private var unseenLines = IndexSet()
     /// The list item the zoom shows, while lines are styled: its lines drop
     /// the whitespace that nests them (block-zoom.css `.kore-zoom-root`).
     private var zoomed: ZoomedItem?
@@ -413,6 +416,17 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
+    /// Has `settle` style those of `unseenLines` that are now in `shown`, the
+    /// lines on screen. False when there are none.
+    func takeUnseenLines(in shown: NSRange, of text: NSString) -> Bool {
+        guard !unseenLines.isEmpty else { return false }
+        let seen = IndexSet(integersIn: Range(text.paragraphRange(for: shown)) ?? 0..<0), due = unseenLines.intersection(seen)
+        guard !due.isEmpty else { return false }
+        unseenLines.subtract(due)
+        for lines in due.rangeView { settleLater(text.paragraphRange(for: NSRange(lines))) }
+        return true
+    }
+
     /// True while the text view holds marked (composing) text.
     var composing: (() -> Bool)?
     /// Where the edits made while composing start; their lines style on commit.
@@ -508,6 +522,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         calloutFolds = Self.calloutFolds(in: text, fences: fences)
         pages = cardedPages(in: text)
         movedLines = nil
+        unseenLines = IndexSet()
         let head = Self.paragraphEnd(after: Self.firstChars, in: text)
         style(storage, in: NSRange(location: 0, length: head))
         tailRun += 1
@@ -569,23 +584,28 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// The caret moved: restyle the line it left and the one it entered.
-    func moveCaret(to offset: Int?, in storage: NSTextStorage) {
+    /// Those over the screen, which starts at `shown`, wait to be in sight:
+    /// styled now, TextKit guesses the height of all the lines between anew,
+    /// and other words come under a page that stands still.
+    func moveCaret(to offset: Int?, in storage: NSTextStorage, shownFrom shown: Int = 0) {
         let text = storage.string as NSString
         let old = caret
         caret = offset
         func line(_ o: Int?) -> NSRange? { o.map { text.paragraphRange(for: NSRange(location: min($0, text.length), length: 0)) } }
         let was = line(old), now = line(offset)
         guard was != now else { return }
-        storage.beginEditing()
+        let lines = [was, now].compactMap { $0 }
         // A fence's card turns to its code (and back) as a whole.
-        for l in [was, now].compactMap({ $0 }) {
-            if let fence = fences.first(where: { NSIntersectionRange($0, l).length > 0 }), NSMaxRange(fence) <= text.length {
-                style(storage, in: fence)
-            }
+        let turned = lines.compactMap { line in fences.first { NSIntersectionRange($0, line).length > 0 && NSMaxRange($0) <= text.length } }
+        let changed = turned + folds(turnedByCaretFrom: old, to: offset, in: text).map(\.whole) + lines
+        let top = text.paragraphRange(for: NSRange(location: min(shown, text.length), length: 0)).location
+        storage.beginEditing()
+        for range in changed {
+            let end = NSMaxRange(range), cut = min(max(range.location, top), end)
+            unseenLines.insert(integersIn: range.location..<cut)
+            unseenLines.remove(integersIn: cut..<end)
+            if cut < end || range.length == 0 { style(storage, in: NSRange(cut..<end)) }
         }
-        for fold in folds(turnedByCaretFrom: old, to: offset, in: text) { style(storage, in: fold.whole) }
-        if let was { style(storage, in: was) }
-        if let now { style(storage, in: now) }
         storage.endEditing()
     }
 
@@ -612,6 +632,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         for i in calloutFolds.indices { move(&calloutFolds[i]) }
         pages = pages.map { PageBlocks.Page(id: $0.id, line: shift($0.line), block: shift($0.block), isOpen: $0.isOpen) }
         movedLines = movedLines.map(shift)
+        unseenLines.remove(integersIn: location..<gone)
+        unseenLines.shift(startingAt: gone, by: delta)
         if let open = openWords {
             openWords = OpenWords(post: open.post >= location ? open.post + delta : open.post,
                                   fields: open.fields.map { (shift($0.range), $0.height) })

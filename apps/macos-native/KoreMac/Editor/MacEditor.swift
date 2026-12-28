@@ -641,7 +641,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // The zoomed block was deleted whole: the note shows again.
         if styler.zoom?.length == 0 { zoom(into: nil) }
         let caret = view.window?.firstResponder === view ? view.selectedRange().location : nil
-        styler.moveCaret(to: caret, in: storage)
+        styler.moveCaret(to: caret, in: storage, shownFrom: view.embedRange?.location ?? 0)
         view.typingAttributes = styler.baseAttributes
         view.placeEmbedsSoon()
         view.updateFocusVeil()
@@ -655,7 +655,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textDidEndEditing(_ notification: Notification) {
         guard let storage = textView?.textStorage else { return }
-        styler.moveCaret(to: nil, in: storage)
+        styler.moveCaret(to: nil, in: storage, shownFrom: textView?.embedRange?.location ?? 0)
         MainActor.assumeIsolated { find?.noteChanged() }
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()

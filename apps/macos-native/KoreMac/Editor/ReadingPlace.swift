@@ -83,6 +83,30 @@ extension MacNoteTextView {
         if hasScrolled { scrollRangeToVisible(selectedRange()) }
     }
 
+    /// Styles the lines the caret left or entered out of sight as they come on
+    /// screen. The paragraph at the window's top stays: a line that hides its
+    /// Markdown again may take a row less.
+    func settleUnseenLines() {
+        guard let styler, let textStorage, let shown = embedRange,
+              styler.takeUnseenLines(in: shown, of: textStorage.string as NSString) else { return }
+        let place = shownPlace
+        styler.settle(in: textStorage)
+        guard let place, let layout = textLayoutManager,
+              let first = layout.location(layout.documentRange.location, offsetBy: min(shown.location, place.line)),
+              let line = layout.location(layout.documentRange.location, offsetBy: place.line) else { return }
+        bring(place, back: NSTextRange(location: first, end: line))
+    }
+
+    /// Where the page is being read by the lines last put on screen, so also
+    /// right after an edit. Nil at the page's top, as `readingPlace`.
+    private var shownPlace: ReadingPlace? {
+        guard !embedded, let clip = enclosingScrollView?.contentView, let length = textStorage?.length else { return nil }
+        let top = clip.bounds.minY - textContainerOrigin.y
+        guard top > 0, let line = shownParagraph(at: top) else { return nil }
+        func place(_ offset: CGFloat) -> ReadingPlace { ReadingPlace(line: line, offset: offset, length: length, scroll: clip.bounds.minY) }
+        return distance(from: place(0)).map(place)
+    }
+
     /// Where the paragraph at the view's top third starts, or the text's end
     /// when the text stops above it. Read off the lines on screen: TextKit
     /// guesses its way to a point in the text, and for one under a note that

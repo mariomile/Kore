@@ -22,7 +22,7 @@ struct NoteOutline: View {
                 ZStack(alignment: .trailing) {
                     dashList.opacity(open ? 0 : 1)
                     if open {
-                        card.transition(.opacity.combined(with: .offset(x: 4)))
+                        card.transition(MacTokens.reduceMotion ? .opacity : .opacity.combined(with: .offset(x: 4)))
                     }
                 }
                 .onPointer { hovering in withAnimation(MacTokens.snappy) { open = hovering } }

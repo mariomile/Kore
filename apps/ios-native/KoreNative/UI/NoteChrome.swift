@@ -511,7 +511,7 @@ final class NoteTextView: HistoryTextView {
         return fill.heights.total + drift
     }
 
-    private(set) var drift: CGFloat = 0
+    private var drift: CGFloat = 0
 
     /// Text was styled off screen. UIKit takes any change of the text as
     /// typing and scrolls to the caret in the next layout: not for that one.
@@ -1317,8 +1317,12 @@ final class NoteTextView: HistoryTextView {
         let y = clamped(top - place.y - adjustedContentInset.top)
         guard abs(y - contentOffset.y) > 1 else { return }
         super.setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: false)
-        // TextKit lays out the screen it was just taken to after this pass,
-        // and can move its text again: the next pass looks once more.
+        layOutAgainSoon()
+    }
+
+    /// TextKit lays out the screen it was just taken to after this pass, and
+    /// can move its text again: the next pass looks once more.
+    func layOutAgainSoon() {
         DispatchQueue.main.async { [weak self] in self?.setNeedsLayout() }
     }
 

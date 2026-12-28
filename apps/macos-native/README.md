@@ -31,6 +31,16 @@ scripts/heavy xcodebuild -project KoreMac.xcodeproj -scheme KoreMac -configurati
 open "build/Build/Products/Release/Kore Native.app" --args -KoreVaultPath /path/to/vault
 ```
 
+A build you make yourself is a test build: only the DMG workflow marks an app
+as released. It keeps its keys, its Kore Cloud pairing and its sync record
+apart from those of the Kore installed on the same Mac (`AppBuild`), so it
+syncs with no Kore Cloud until you pair it in Settings > Sync with a pairing
+link. Disconnect it there when the test is over: the next test build of the
+same vault would go on syncing. The other settings are shared with the
+installed Kore. A DMG held for the check by hand is a released build: it uses
+the installed Kore's keys and Kore Cloud, so open it on a vault made for the
+check (`-KoreVaultPath`).
+
 `-KoreSnapshot <dir>` writes light and dark screenshots of the main pages
 and quits (CI uses it). `korenativemac://today`, `//all`, `//tasks` and
 `//open?path=<path>` navigate. Kore Cloud's sign-in page opens

@@ -337,7 +337,7 @@ final class CloudSyncState {
     }
 
     private static let root = URL.applicationSupportDirectory
-        .appendingPathComponent("KoreCloud", isDirectory: true)
+        .appendingPathComponent(AppBuild.current.own("KoreCloud"), isDirectory: true)
 
     private static func digest(_ text: String) -> String {
         SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()

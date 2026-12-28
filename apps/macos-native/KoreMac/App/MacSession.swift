@@ -297,7 +297,8 @@ final class MacSession {
         // (UpdateCard) until What's new is opened on it.
         if let update = WhatsNew.announce() { UnreadUpdate.shared.mark(since: update.since) }
         open(FullScreenTrial.vault(), remember: false)
-        go(.note(FullScreenTrial.note))
+        // Once the app is up: this runs before there is one.
+        DispatchQueue.main.async { [weak self] in self?.go(.note(FullScreenTrial.note)) }
     }
 
     /// The app's one session, for the system's ways in (Spotlight, Services,

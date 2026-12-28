@@ -136,14 +136,14 @@ extension EditorSession {
         guard let view = textView else { return false }
         let text = view.string as NSString
         let sel = view.selectedRange()
-        guard let target = placeForSelected(up: up, in: text), let move = BlockOps.relocate([sel], to: target, in: text), let landed = move.starts.first,
+        guard let target = placeForSelected(up: up, in: text), let move = BlockOps.relocate([sel], to: target, in: text),
               editStaysInZoom(move.edit.range) else { return false }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         guard replace(move.edit.range, with: move.edit.replacement) else { return false }
-        renumber(around: landed)
+        let kept = recount(around: move.starts, after: .moved, keeping: move.landed)
         blockMode = true
-        view.setSelectedRange(NSRange(location: landed, length: min(sel.length, (view.string as NSString).length - landed)))
+        view.setSelectedRange(kept)
         return true
     }
 

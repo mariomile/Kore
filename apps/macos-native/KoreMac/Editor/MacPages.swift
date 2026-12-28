@@ -85,11 +85,13 @@ extension EditorSession {
         return styler.zoom ?? NSRange(location: start, length: max(0, text.length - start))
     }
 
-    /// The caret at `location`, or past the card that hides it.
+    /// The caret at `location`, or past the card that hides it, and never
+    /// before its line's words: the next letter would break the marker.
     func placeCaret(_ location: Int) {
         guard let view = textView else { return }
         let text = view.string as NSString
-        view.setSelectedRange(aroundPages(from: NSRange(), to: NSRange(location: min(location, text.length), length: 0)))
+        let place = aroundPages(from: NSRange(), to: NSRange(location: min(location, text.length), length: 0)).location
+        view.setSelectedRange(NSRange(location: view.firstWord(after: place) ?? place, length: 0))
     }
 
     /// Whether no line around `card` has a place for the caret.

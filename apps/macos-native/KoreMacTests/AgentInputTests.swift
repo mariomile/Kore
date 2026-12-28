@@ -105,6 +105,16 @@ final class AgentInputTests: XCTestCase {
         XCTAssertTrue(reads("Scans/tax.pdf"))
     }
 
+    /// When only private notes have attachments, `assets` itself is closed. Its
+    /// rule stood next to the one that opens it, and Codex refused every question.
+    func testCodexGetsOneRuleForEachPathWhenAllTheAttachmentsAreClosed() {
+        let rules = CodexEngine.filesystem(root: "/v", privatePaths: ["assets/", "audio-memos/", "\(PageTools.folder)/"], hasPageTools: true)
+        for folder in ["assets", "audio-memos", PageTools.folder] {
+            XCTAssertEqual(rules.components(separatedBy: "\"/v/\(folder)/**\" = ").count, 2, "one rule for \(folder)")
+            XCTAssertTrue(rules.contains("\"/v/\(folder)/**\" = \"deny\""), "\(folder) stays closed")
+        }
+    }
+
     func testClaudeCodeMayWriteOnlyTheVaultsNotesAndNeverAPrivateOne() throws {
         for own in [false, true] {
             let arguments = ClaudeCodeEngine(system: "", model: "opus", effort: nil).arguments(root: "/v", privatePaths: ["Secret.md"], mcp: [], own: own)

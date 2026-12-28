@@ -64,8 +64,8 @@ final class KeptTabsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(tasks.waitForNonExistence(timeout: 5), "and closes")
     }
 
-    /// A tab stands in the title bar, where XCTest calls nothing hittable.
-    private func rightClick(_ app: XCUIApplication, _ tab: XCUIElement) { point(app, tab.frame).rightClick() }
+    /// By the tab itself: nothing laid over it may take its place for VoiceOver.
+    private func rightClick(_ app: XCUIApplication, _ tab: XCUIElement) { tab.rightClick() }
 
     private func tab(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "tab.item").matching(NSPredicate(format: "label == %@", title)).firstMatch

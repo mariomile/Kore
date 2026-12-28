@@ -83,24 +83,28 @@ struct CodexEngine: ChatEngine {
     static func filesystem(root: String, privatePaths: [String], hasPageTools: Bool = false) -> String {
         let root = root.hasSuffix("/") ? String(root.dropLast()) : root
         let globRoot = globLiteral(root)
-        func deny(_ path: String, _ glob: String) -> [String] {
-            ["\(toml(path)) = \"deny\"", "\(toml(glob)) = \"deny\""]
+        var access = [(path: ":minimal", rule: "read")]
+        // A key written twice is not TOML, and Codex then refuses every
+        // question: a later rule takes the place of an earlier one.
+        func set(_ rule: String, _ paths: String...) {
+            access.removeAll { paths.contains($0.path) }
+            access += paths.map { ($0, rule) }
         }
-        let entries = [
-            #"":minimal" = "read""#,
-            "\(toml("\(globRoot)/**")) = \"write\"",
-            "\(toml("\(globRoot)/assets/**")) = \"read\"",
-            "\(toml("\(globRoot)/audio-memos/**")) = \"read\"",
-        ] + (hasPageTools ? ["\(toml("\(globRoot)/\(PageTools.folder)/**")) = \"read\""] : [])
-          + deny("\(root)/.kore", "\(globRoot)/.kore/**")
-          + deny("\(root)/.git", "\(globRoot)/.git/**")
-          // A trailing * over-denies same-prefix siblings: the safe direction.
-          + privatePaths.flatMap { path in
-              path.hasSuffix("/")
-                  ? deny("\(root)/\(path.dropLast())", "\(globRoot)/\(globLiteral(path))**")
-                  : deny("\(root)/\(path)", "\(globRoot)/\(globLiteral(path))*")
-          }
-        return "{ \(entries.joined(separator: ", ")) }"
+        set("write", "\(globRoot)/**")
+        set("read", "\(globRoot)/assets/**")
+        set("read", "\(globRoot)/audio-memos/**")
+        if hasPageTools { set("read", "\(globRoot)/\(PageTools.folder)/**") }
+        set("deny", "\(root)/.kore", "\(globRoot)/.kore/**")
+        set("deny", "\(root)/.git", "\(globRoot)/.git/**")
+        for path in privatePaths {
+            if path.hasSuffix("/") {
+                set("deny", "\(root)/\(path.dropLast())", "\(globRoot)/\(globLiteral(path))**")
+            } else {
+                // A trailing * over-denies same-prefix siblings: the safe direction.
+                set("deny", "\(root)/\(path)", "\(globRoot)/\(globLiteral(path))*")
+            }
+        }
+        return "{ \(access.map { "\(toml($0.path)) = \"\($0.rule)\"" }.joined(separator: ", ")) }"
     }
 
     static func toml(_ value: String) -> String {

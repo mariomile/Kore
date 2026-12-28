@@ -36,6 +36,12 @@ enum BlockOps {
         }
     }
 
+    /// The same for both ends of a range.
+    static func moved(_ range: NSRange, by edits: [Edit]) -> NSRange {
+        let ends = moved([range.location, NSMaxRange(range)], by: edits)
+        return NSRange(location: ends[0], length: ends[1] - ends[0])
+    }
+
     static func gain(_ edit: Edit) -> Int { (edit.replacement as NSString).length - edit.range.length }
 
     /// The lines of `range`, and whether the last one ends with a newline.
@@ -103,10 +109,11 @@ enum BlockOps {
     // MARK: Drag
 
     /// Blocks set down somewhere else in their note: the edit, and where each
-    /// of them starts once it is in.
+    /// of them starts and what they cover together once it is in.
     struct Relocation {
         let edit: Edit
         let starts: [Int]
+        let landed: NSRange
     }
 
     /// `blocks` taken out and set down together, in order, at the line
@@ -159,6 +166,7 @@ enum BlockOps {
             landed += moved
             above = moved
         }
+        let end = at + (landed as NSString).length
         landed += gap(above, next)
 
         var result = kept.replacingCharacters(in: NSRange(location: at, length: 0), with: landed) as NSString
@@ -169,7 +177,8 @@ enum BlockOps {
         let range = NSRange(location: low, length: high - low)
         let replacement = result.substring(with: NSRange(location: low, length: result.length - (text.length - high) - low))
         guard replacement != text.substring(with: range) else { return nil }
-        return Relocation(edit: (range, replacement), starts: starts)
+        let top = starts.first ?? at
+        return Relocation(edit: (range, replacement), starts: starts, landed: NSRange(location: top, length: min(end, result.length) - top))
     }
 
     /// A list item takes the depth of where it lands, as Tauri's block move

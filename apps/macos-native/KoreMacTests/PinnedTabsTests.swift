@@ -60,4 +60,26 @@ final class PinnedTabsTests: XCTestCase {
         tab.isPinned = true
         XCTAssertTrue(try JSONDecoder().decode(MacTab.self, from: JSONEncoder().encode(tab)).isPinned)
     }
+
+    /// The middle button closes the tab it is pressed and let go on.
+    func testAMiddleClickIsAPressAndAReleaseOnOneTab() {
+        let first = MiddleClick.Listener(), second = MiddleClick.Listener()
+        var closed: [String] = [], covered = false
+        first.action = { closed.append("first") }
+        second.action = { closed.append("second") }
+        first.covered = { covered }
+        for (down, overFirst) in [(true, true), (false, false)] {
+            _ = first.takes(down: down, here: overFirst)
+            _ = second.takes(down: down, here: !overFirst)
+        }
+        XCTAssertEqual(closed, [], "pressed on one tab and let go on another")
+        XCTAssertTrue(first.takes(down: true, here: true))
+        XCTAssertTrue(first.takes(down: false, here: true))
+        XCTAssertEqual(closed, ["first"])
+        XCTAssertFalse(first.takes(down: false, here: true), "a release alone is no click")
+        covered = true
+        XCTAssertFalse(first.takes(down: true, here: true), "a dialog stands over the tab")
+        XCTAssertFalse(first.takes(down: false, here: true))
+        XCTAssertEqual(closed, ["first"])
+    }
 }

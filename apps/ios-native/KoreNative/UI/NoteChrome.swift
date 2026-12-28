@@ -1173,7 +1173,6 @@ final class NoteTextView: HistoryTextView {
 
     /// So do a hardware keyboard's.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        ScrollProbe.log("key_press \(presses.map { "\($0.key?.keyCode.rawValue ?? -1)/\($0.key?.modifierFlags.rawValue ?? 0)" }) overlay=\(overlay != nil)")
         holdsCaret = false
         leftCaret.letGo()
         touch = nil
@@ -1667,7 +1666,6 @@ final class NoteTextView: HistoryTextView {
 
     override var keyCommands: [UIKeyCommand]? {
         var commands = super.keyCommands ?? []
-        ScrollProbe.log("key_asked overlay=\(overlay != nil) selected=\(selectedRange.length)")
         if overlay != nil || selectedRange.length > 0 {
             let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed))
             escape.wantsPriorityOverSystemBehavior = true
@@ -1685,7 +1683,6 @@ final class NoteTextView: HistoryTextView {
     /// Esc closes an open card first; with nothing open it collapses the
     /// selection to its end, as Tauri's editor does.
     @objc private func escapePressed() {
-        ScrollProbe.log("key_escape overlay=\(overlay != nil) selected=\(selectedRange.length)")
         if overlay != nil, onEscape?() == true { return }
         let selection = selectedRange
         // Off a post that ends the note, the caret goes above it.

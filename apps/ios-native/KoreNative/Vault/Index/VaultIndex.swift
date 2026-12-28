@@ -241,8 +241,8 @@ final class VaultIndex: @unchecked Sendable {
         state.withLockUnchecked { $0.opened.map { $0 != FileNumber(file) } ?? false }
     }
 
+    /// No file, or not the one this index opened.
     private struct Unreadable: Error {}
-    private struct Replaced: Error {}
 
     /// Which file has a name now: one made again under it has another.
     private struct FileNumber: Equatable {
@@ -446,12 +446,7 @@ final class VaultIndex: @unchecked Sendable {
             db = try create()
         }
         writer = db
-        let number = FileNumber(file)
-        state.withLockUnchecked { state in
-            // Opened to show the last list before this file took its place.
-            if state.opened != number { (state.reader, state.searcher, state.glancer) = (nil, nil, nil) }
-            state.opened = number
-        }
+        state.withLockUnchecked { $0.opened = FileNumber(file) }
         return db
     }
 
@@ -600,7 +595,7 @@ final class VaultIndex: @unchecked Sendable {
     private func repairing<T>(_ ask: () throws -> T) throws -> T {
         do { return try ask() } catch let error as SQLite.Failure where error.isDamage {
             queue.sync { startOver() }
-        } catch is Replaced {
+        } catch is Unreadable {
             // Another question may have done it while this one waited.
             queue.sync { if isReplaced { letGo() } }
         }
@@ -628,9 +623,7 @@ final class VaultIndex: @unchecked Sendable {
 
     private func connection(_ which: WritableKeyPath<State, SQLite?>) throws -> SQLite {
         try state.withLockUnchecked { state in
-            let number = FileNumber(file)
-            guard state.opened == nil || state.opened == number else { throw Replaced() }
-            guard number != nil else { throw Unreadable() }
+            guard let number = FileNumber(file), number == state.opened ?? number else { throw Unreadable() }
             state.opened = number
             if let open = state[keyPath: which] { return open }
             let db = try SQLite(file, readOnly: true)

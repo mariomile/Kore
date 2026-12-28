@@ -42,6 +42,12 @@ final class BlockGapTests: XCTestCase {
         p(0.8)
     }
 
+    /// Judged on Safari itself: its first start on a new simulator outlasts
+    /// ten seconds, and the app under it may be suspended by the time it is asked.
+    private func safariOpens() -> Bool {
+        XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 30)
+    }
+
     private func shot(_ tag: String) {
         guard let dir = env["KORE_SHOTS"] else { return }
         let scheme = env["KORE_SCHEME"] ?? "light"
@@ -224,13 +230,15 @@ final class BlockGapTests: XCTestCase {
         // Anywhere else on the card: the post on X.
         let edited = ring.frame
         tap(card.midX, card.maxY - 24)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "a tap opens the post on X")
+        let opened = safariOpens()
+        shot("post-opened")
+        XCTAssertTrue(opened, "a tap opens the post on X")
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "back in the note")
         p(1.5)
         shot("post-logo")
         // X's logo, in the middle of the byline on the right.
         tap(edited.maxX - 34, edited.minY + 42)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "and so does X's logo")
+        XCTAssertTrue(safariOpens(), "and so does X's logo")
     }
 }

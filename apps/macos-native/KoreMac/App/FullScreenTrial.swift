@@ -17,6 +17,9 @@ final class FullScreenTrial {
         case pace
         /// Nothing blurred, no glass, no shadow over the page.
         case glass
+        /// The three things in `glass`, each alone: what is blurred behind the
+        /// window, the shadow of the page, the glass of tabs and buttons.
+        case blur, lift, tabs
         /// Marks of agents at work stand still.
         case marks
         /// A window of two points over the page, all but clear.
@@ -30,6 +33,8 @@ final class FullScreenTrial {
     func has(_ part: Part) -> Bool { parts.contains(part) }
     /// The part, where it counts: in full screen.
     func applies(_ part: Part) -> Bool { full && has(part) }
+    /// One of the three things of the glass look, left out.
+    func drops(_ part: Part) -> Bool { applies(.glass) || applies(part) }
 
     // MARK: The vault
 
@@ -130,7 +135,7 @@ final class FullScreenTrial {
     /// two moves less than half a second apart.
     private func runByHand(_ out: URL) async {
         guard let window = await mainWindow() else { return }
-        var lines = ["start\tend\twindow\tparts\tsteps\tpoints\tmain%\tactive\tscreen\tgap"]
+        var lines = ["start\tend\twindow\tparts\tsteps\tpoints\tmain%\tactive\tscreen\tgap\tslow%"]
         func write() { try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8) }
         NSApp.activate()
         if let screen = NSScreen.screens.max(by: { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond }) {
@@ -145,22 +150,24 @@ final class FullScreenTrial {
         for _ in 0..<1800 where moves.count < 5 { try? await Task.sleep(for: .milliseconds(100)) }
         guard moves.count >= 5 else { lines.append("nobody scrolled"); write(); NSApp.terminate(nil); return }
         let all = Set(Part.allCases)
-        let none: Set<Part> = []
-        var turns: [Set<Part>] = [none, all, none]
-        for part in Part.allCases { turns.append([part]) }
-        turns += [all, none]
+        // Blind: no sound tells one turn from the next, the space bar held down says "slow".
+        let turns: [Set<Part>] = [[], [.blur], [], [.lift], [.cover], [.tabs], [], [.lift], [.blur], [.glass], [.cover], [.tabs]]
+        let verdict = Verdict()
         for turn in turns {
             parts = turn
             place(over: window)
             let place = min(400, (text.string as NSString).length)
             text.setSelectedRange(NSRange(location: max(0, place - 40), length: 0))
             text.setSelectedRange(NSRange(location: place, length: 0))
-            NSSound(named: "Tink")?.play()
             moves.reset()
             let began = Date(), clock = CACurrentMediaTime(), busy = Self.mainSeconds()
-            try? await Task.sleep(for: .seconds(6))
+            // The change itself and the finger's delay are not judged.
+            try? await Task.sleep(for: .milliseconds(1500))
+            let held = verdict.held()
+            try? await Task.sleep(for: .milliseconds(4500))
+            let slow = Int((verdict.held() - held) / 4.5 * 100)
             let main = Int((Self.mainSeconds() - busy) / (CACurrentMediaTime() - clock) * 100)
-            lines.append(row(from: began, window, full: true, steps: "\(moves.count)", points: moves.points, main: main) + "\t\(Int(moves.gap * 1000))")
+            lines.append(row(from: began, window, full: true, steps: "\(moves.count)", points: moves.points, main: main) + "\t\(Int(moves.gap * 1000))\t\(slow)")
             write()
         }
         NSSound(named: "Glass")?.play()
@@ -169,6 +176,27 @@ final class FullScreenTrial {
         lines.append("done")
         write()
         NSApp.terminate(nil)
+    }
+
+    /// How long the space bar has been held down so far.
+    @MainActor private final class Verdict {
+        private var total = 0.0
+        private var since: CFTimeInterval?
+
+        init() {
+            NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+                guard event.keyCode == 49 else { return event }
+                let down = event.type == .keyDown
+                MainActor.assumeIsolated { self?.press(down) }
+                return nil
+            }
+        }
+
+        func held() -> Double { total + (since.map { CACurrentMediaTime() - $0 } ?? 0) }
+
+        private func press(_ down: Bool) {
+            if down { since = since ?? CACurrentMediaTime() } else { total = held(); since = nil }
+        }
     }
 
     /// How a page moved: each new place of its clip view.

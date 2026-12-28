@@ -66,7 +66,7 @@ struct WindowGround: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if look.showsGlass {
+        if look.isGlass, !FullScreenTrial.shared.drops(.blur) {
             ZStack {
                 BehindWindow()
                 // The ground stays a step below the page card: in dark a
@@ -97,6 +97,7 @@ struct CardLift: ViewModifier {
     @AppStorage(MacLook.key) private var look = MacLook.standard
 
     func body(content: Content) -> some View {
-        content.shadow(color: .black.opacity(look.showsGlass ? 0.10 : 0), radius: look.showsGlass ? 14 : 0, y: look.showsGlass ? 3 : 0)
+        let lifts = look.isGlass && !FullScreenTrial.shared.drops(.lift)
+        content.shadow(color: .black.opacity(lifts ? 0.10 : 0), radius: lifts ? 14 : 0, y: lifts ? 3 : 0)
     }
 }

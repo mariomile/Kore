@@ -37,7 +37,7 @@ enum MacLook: String, CaseIterable, Identifiable {
     var pageRadius: CGFloat { self == .flat ? 0 : MacTokens.radiusXl }
     var isGlass: Bool { self == .liquidGlass }
     /// TRIAL ONLY: glass, unless full screen goes without.
-    @MainActor var showsGlass: Bool { isGlass && !FullScreenTrial.shared.applies(.glass) }
+    @MainActor var showsGlass: Bool { isGlass && !FullScreenTrial.shared.drops(.tabs) }
 }
 
 /// Flat's page surface, from the sidebar's edge to the window's other three:

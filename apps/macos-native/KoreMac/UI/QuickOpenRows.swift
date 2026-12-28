@@ -198,22 +198,17 @@ struct QuickPreview: View {
     @Environment(\.colorScheme) private var scheme
     /// Where a new note goes, read once: it comes from a file.
     @State private var newNoteFolder = ""
-    /// What is read here, a step behind the typing: a note drawn anew, its
-    /// words marked, held up every letter.
+    /// What is read here: it follows once the typing rests, for a note drawn
+    /// at every letter held up the next one.
     @State private var rested: Shown?
-
-    /// Off until its cost is measured against the same build without it.
-    static let restsKey = "KoreQuickPreviewRests"
     private static let rest: Duration = .milliseconds(200)
 
     private struct Shown: Equatable { let row: QuickOpen.Row?, words: [String] }
     private var asked: Shown { Shown(row: row, words: words) }
-    private var rests: Bool { UserDefaults.standard.bool(forKey: Self.restsKey) }
 
     var body: some View {
-        content(rests ? rested ?? asked : asked)
+        content(rested ?? asked)
             .task(id: asked) {
-                guard rests else { return }
                 // The arrows change the row alone: it is read at once.
                 if let rested, rested.words != words { try? await Task.sleep(for: Self.rest) }
                 if !Task.isCancelled { rested = asked }

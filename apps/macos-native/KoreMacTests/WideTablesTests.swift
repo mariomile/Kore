@@ -71,9 +71,8 @@ final class WideTablesTests: XCTestCase {
         for (above, under) in zip(laid, laid.dropFirst()) { XCTAssertEqual(above.frame.maxY, under.frame.minY, accuracy: 1.1, "a gap between two rows") }
         let first = try XCTUnwrap(rect("bed 1"))
         XCTAssertTrue(laid.contains { $0.frame.contains(CGPoint(x: first.midX, y: first.midY)) })
-        let strips = laid.compactMap(\.subviews.first)
         try scroll().move(to: 60)
-        XCTAssertTrue(strips.allSatisfy { $0.frame.minX == -60 }, "every row moves by the same")
+        XCTAssertTrue(laid.allSatisfy { $0.layer?.sublayerTransform.m41 == -60 }, "every row moves by the same")
     }
 
     func testAClickFindsTheWordsUnderIt() throws {
@@ -161,63 +160,65 @@ final class WideTablesTests: XCTestCase {
         XCTAssertLessThan(try ink(false), 20, "drawn twice, once under the moving words")
     }
 
-    /// Moving a table draws nothing again: a frame of it is far inside 8.3 ms.
-    /// Counted is the main thread's own work: `flush` also waits for the
-    /// window server, which draws in software on a virtual Mac and takes as
-    /// long as the machine is busy, whatever the table does.
+    /// Moving a table draws none of its words again: a frame of it is a small
+    /// part of 8.3 ms. AppKit drew all of them on each frame while the strips'
+    /// frames moved, and that took 5 ms.
     func testAScrollKeepsUp() throws {
         let scroll = try scroll()
-        var work: [Double] = [], whole: [Double] = []
+        var frames: [Double] = []
         for step in 1...120 {
-            let began = DispatchTime.now().uptimeNanoseconds, worked = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             scroll.move(to: scroll.farthest * CGFloat(step) / 120)
             window.displayIfNeeded()
             CATransaction.flush()
-            work.append(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - worked) / 1e6)
-            whole.append(Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6)
+            frames.append(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began) / 1e6)
         }
-        work.sort()
-        whole.sort()
-        let told = "wide_table_scroll_ms work \(work[60]) p95 \(work[114]), with the window server \(whole[60]) p95 \(whole[114])"
+        frames.sort()
+        let told = "wide_table_scroll_ms median \(frames[60]) p95 \(frames[114]) max \(frames[119])"
         print(told)
-        XCTAssertLessThan(work[60], 8.3, told)
+        XCTAssertLessThan(frames[60], 2, told)
     }
 
-    /// Probe, taken out again: who has the cells drawn again.
-    func testProbeWhereAScrollGoes() throws {
-        let scroll = try scroll(), stage = try XCTUnwrap(view.wideTables).stage
-        let rows = stage.room.subviews, strips = rows.compactMap(\.subviews.first), cells = strips.flatMap(\.subviews)
-        func cpu() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
-        func run(_ name: String, _ move: (CGFloat) -> Void) {
-            var frames: [Double] = []
-            for step in 0..<240 {
-                let at = cpu()
-                move(scroll.farthest * CGFloat(step % 120) / 120)
-                window.contentView?.layoutSubtreeIfNeeded()
-                window.displayIfNeeded()
-                CATransaction.flush()
-                frames.append(Double(cpu() - at) / 1e6)
+    /// Whole words show where a click finds them, wherever the table is
+    /// scrolled, and stand there in the picture of a dragged block too.
+    func testTheWordsShowWhereTheyMoved() throws {
+        window.appearance = NSAppearance(named: .aqua)
+        let scroll = try scroll(), words = ["bed 2"] + Self.months.indices.map { "b2m\($0)" }
+        for offset in [0, 41.3, 300.7, scroll.farthest] {
+            scroll.move(to: offset)
+            window.displayIfNeeded()
+            CATransaction.flush()
+            let places = words.compactMap(rect).filter { $0.minX > 2 && $0.maxX < 350 }
+            XCTAssertGreaterThan(places.count, 1)
+            let middle = try XCTUnwrap(places.first).midY
+            let row = try XCTUnwrap(view.wideTables?.stage.room.subviews.first { $0.frame.minY < middle && middle < $0.frame.maxY })
+            let layer = try XCTUnwrap(row.layer), picture = try XCTUnwrap(view.picture(of: row.frame))
+            for (shown, ink) in [
+                ("on screen", try ink(row.frame.size) { layer.render(in: $0.cgContext) }),
+                ("in a picture", try ink(row.frame.size) { _ in picture.draw(in: NSRect(origin: .zero, size: row.frame.size)) }),
+            ] {
+                for place in places {
+                    let (left, right) = (Int(place.minX), Int(place.maxX))
+                    XCTAssertGreaterThan(ink[(left - 1)...(left + 5)].reduce(0, +), 0, "no first letter at \(left), \(shown), scrolled \(offset)")
+                    XCTAssertGreaterThan(ink[(right - 5)...(right + 1)].reduce(0, +), 0, "no last letter at \(right), \(shown), scrolled \(offset)")
+                    XCTAssertEqual(ink[(right + 3)...(right + 7)].reduce(0, +), 0, "ink past the word at \(right), \(shown), scrolled \(offset)")
+                }
             }
-            frames.sort()
-            print("wide_table_probe \(name): " + String(format: "median %.2f p95 %.2f", frames[120], frames[228]))
         }
-        func ways() {
-            for mode in 0...3 {
-                StageProbe.mode = mode
-                scroll.move(to: 0)
-                CATransaction.flush()
-                (StageProbe.counts, StageProbe.stacks) = ([:], [:])
-                run("mode \(mode)") { scroll.move(to: $0) }
-                let draws = StageProbe.counts.filter { $0.key.hasPrefix("draw") }
-                print("wide_table_probe mode \(mode) draws \(draws.values.reduce(0, +)), others \(StageProbe.counts.filter { !$0.key.hasPrefix("draw") })")
-                guard mode == 0 else { continue }
-                for (name, count) in draws.sorted(by: { $0.value > $1.value }).prefix(8) { print("wide_table_probe   \(count) \(name)") }
-                for (stack, count) in StageProbe.stacks.filter({ !$0.key.hasPrefix("draw") }).sorted(by: { $0.value > $1.value }).prefix(6) { print("wide_table_probe   asked \(count) \(stack)") }
-            }
-            StageProbe.mode = 0
-        }
-        print("wide_table_probe rows \(rows.count) columns \(scroll.edges) offset \(scroll.offset) width \(scroll.width)")
-        _ = cells
-        ways()
+    }
+
+    /// How many dark points each point across a drawing has.
+    private func ink(_ size: CGSize, _ draw: (NSGraphicsContext) -> Void) throws -> [Int] {
+        let (width, height) = (Int(size.width), Int(size.height))
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(.white)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let graphics = NSGraphicsContext(cgContext: context, flipped: false)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = graphics
+        draw(graphics)
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        return (0..<width).map { across in (0..<height).filter { bytes[($0 * width + across) * 4] < 170 }.count }
     }
 }

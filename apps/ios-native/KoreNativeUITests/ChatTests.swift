@@ -115,6 +115,16 @@ final class ChatTests: XCTestCase {
         app.activate()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Get Friday'")).firstMatch.waitForExistence(timeout: 2), "the whole answer is there")
         XCTAssertFalse(app.buttons["Stop"].firstMatch.exists, "nothing was left to wait for")
+        // iOS takes the keys away with the app and brings them back a moment
+        // after it: the composer ends on them, never over an empty gap.
+        Thread.sleep(forTimeInterval: 2)
+        let keys = app.keyboards.firstMatch
+        let floor = keys.exists ? keys.frame.minY : app.frame.maxY
+        let gap = floor - app.buttons["chat-model"].firstMatch.frame.maxY
+        XCTAssertTrue((0..<90).contains(gap), "the composer stands on the keyboard or at the bottom: \(gap)")
+        if keys.exists {
+            XCTAssertTrue(app.buttons["chat-scroll-to-end"].firstMatch.exists, "↓ for the text the composer hides")
+        }
         shot("chat-back-from-another-app")
     }
 

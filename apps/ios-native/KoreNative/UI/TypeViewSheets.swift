@@ -242,6 +242,8 @@ struct TypeViewOptionsSheet: View {
     let failed: (String) -> Void
     /// A collection fence in a note: everything is saved in the fence.
     var embedded = false
+    /// The saved view a note's block shows; nil when the block keeps its own.
+    var savedIn: String?
     /// The notes to offer filter values from, when not the type's (a base's rows).
     var members: [NoteSummary]?
     /// The page to open on, with the list of options behind it.
@@ -288,7 +290,9 @@ struct TypeViewOptionsSheet: View {
                         PageRow(label: "Group", detail: groupName) { path.append(.group) }
                     }
                 } footer: {
-                    if embedded {
+                    if let savedIn {
+                        Footer("Saved in \u{201C}\(savedIn)\u{201D}, wherever it shows and on your Mac too.")
+                    } else if embedded {
                         Footer("Saved in this note\u{2019}s view block, on your Mac too.")
                     } else {
                         Footer("Filter, sort and group are saved in \u{201C}\(view.name)\u{201D}, on your Mac too.")
@@ -520,7 +524,11 @@ struct TypeViewOptionsSheet: View {
                 ForEach(properties, id: \.key) { property in
                     KoreToggleRow(glyph: PropertyKindIcons.of(property.type), title: property.name, isOn: Binding(get: { !state.hidden.contains(property.key) }, set: { on in
                         Haptics.selection()
-                        state.setHidden(on ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
+                        do {
+                            try state.setHidden(on ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
+                        } catch {
+                            failed("Couldn’t save the view.")
+                        }
                     }))
                     .sheetRow()
                 }

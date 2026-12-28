@@ -13,7 +13,9 @@ import AppKit
 struct BatchedRows<Item: Identifiable, Row: View>: View {
     let items: [Item]
     /// The lines a row now shows under its title.
-    let lines: (Item) -> Int
+    var lines: (Item) -> Int = { _ in 0 }
+    /// A row the page is about to scroll to: it is drawn at once, with those before it.
+    var upTo: Item.ID?
     @ViewBuilder let row: (Item) -> Row
     /// How many rows are drawn, once the first window of them is.
     @State private var drawn = 0
@@ -21,13 +23,15 @@ struct BatchedRows<Item: Identifiable, Row: View>: View {
 
     var body: some View {
         let weights = items.map { RowBatch.weight(lines: lines($0)) }
-        let shown = max(drawn, RowBatch.rows(of: weights, from: 0, filling: RowBatch.window))
+        let shown = RowBatch.shown(of: weights, drawn: drawn, upTo: upTo.flatMap { id in items.firstIndex { $0.id == id } })
         VStack(alignment: .leading, spacing: 0) {
             ForEach(items.prefix(shown), content: row)
             if shown < items.count { RowsEndMark(end: end).frame(height: 0) }
         }
         // A source folded over the end can bring it into sight unscrolled.
         .task(id: Reach(shown: shown, weight: weights.prefix(shown).reduce(0, +), count: items.count)) {
+            // The rows drawn to reach one stay when it is no longer asked for.
+            if upTo != nil { drawn = shown }
             guard shown < items.count else { return }
             // The first ones wait for the section to land.
             try? await Task.sleep(for: drawn == 0 ? RowBatch.landing : RowBatch.frame)
@@ -49,6 +53,12 @@ enum RowBatch {
     static let landing = Duration.milliseconds(400)
 
     static func weight(lines: Int) -> Int { 2 + lines }
+
+    /// The rows on the page: a window of them, those that came since, and
+    /// all of them down to the one at `index`.
+    static func shown(of weights: [Int], drawn: Int, upTo index: Int?) -> Int {
+        max(drawn, rows(of: weights, from: 0, filling: window), index.map { $0 + 1 } ?? 0)
+    }
 
     /// The rows drawn once those after the first `from` fill `room` lines
     /// more: one more at least, while there is one.

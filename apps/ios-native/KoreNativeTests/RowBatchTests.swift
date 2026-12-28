@@ -10,6 +10,13 @@ final class RowBatchTests: XCTestCase {
         XCTAssertEqual(RowBatch.rows(of: weights, from: 59, filling: RowBatch.slice), 60)
     }
 
+    func testARowToScrollToIsDrawnWithThoseBeforeIt() {
+        let weights = Array(repeating: RowBatch.weight(lines: 0), count: 60)
+        XCTAssertEqual(RowBatch.shown(of: weights, drawn: 0, upTo: nil), 22)
+        XCTAssertEqual(RowBatch.shown(of: weights, drawn: 0, upTo: 50), 51)
+        XCTAssertEqual(RowBatch.shown(of: weights, drawn: 30, upTo: 3), 30, "none goes away")
+    }
+
     func testAShortListIsDrawnWhole() {
         XCTAssertEqual(RowBatch.rows(of: [3, 3, 3], from: 0, filling: RowBatch.window), 3)
         XCTAssertEqual(RowBatch.rows(of: [], from: 0, filling: RowBatch.window), 0)

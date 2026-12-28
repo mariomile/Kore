@@ -11,8 +11,8 @@ final class TaskListingTests: XCTestCase {
         TaskItem(notePath: note, offset: n, raw: "- [ ] " + text, text: text, noteTitle: "A", noteModified: Date())
     }
 
-    private func source(day: Date = Calendar.current.startOfDay(for: Date()), tasks: Int = 1) -> TaskListing.Source {
-        TaskListing.Source(store: ObjectIdentifier(self), tasks: tasks, notes: 1, filters: TaskFilters(), day: day, daily: "daily|yyyy-MM-dd")
+    private func source(day: Date = Calendar.current.startOfDay(for: Date()), tasks: Int = 1, person: TaskPerson = .everyone) -> TaskListing.Source {
+        TaskListing.Source(store: ObjectIdentifier(self), tasks: tasks, notes: 1, filters: TaskFilters(), person: person, day: day, daily: "daily|yyyy-MM-dd")
     }
 
     func testTypingTenCharactersGroupsNothingAgain() {
@@ -49,5 +49,22 @@ final class TaskListingTests: XCTestCase {
             XCTAssertEqual(right.groups(.init(view: .all, text: "beta"), in: listing).flatMap(\.tasks).map(\.text), ["beta"])
         }
         XCTAssertEqual(left.narrowings + right.narrowings, 2, "neither pane undoes the other's work")
+    }
+
+    func testTheListNarrowsToOnePersonAndNeverHidesAMatch() throws {
+        let day = TaskDates.iso.string(from: Date())
+        let note = "- [?] Proposal @ada ^t7k2m1\n" + (2...4).map { "- [ ] Report \($0) @bo [[\(day)]] ^t7k2m\($0)\n" }.joined() + "- [ ] bare\n"
+        let tasks = TaskText.extract(note, path: "Plan.md", title: "Plan", modified: Date(), openOnly: true)
+        let listing = TaskListing()
+        listing.update(source(), open: tasks, done: [], layout: layout, now: Date()) { [] }
+        XCTAssertEqual(listing.open, 4, "a bare checkbox is a checklist, not a task")
+        XCTAssertEqual(listing.people.agents, ["ada", "bo"])
+        let today = try XCTUnwrap(listing.byView[.today])
+        XCTAssertEqual(today.map(\.id), ["approve", "today"])
+        XCTAssertEqual(today.last?.folded.count, 3)
+        let found = TaskListing.narrowed(today, .init(view: .today, text: "report 3"))
+        XCTAssertEqual(found.flatMap(\.tasks).count, 1, "found though its row was folded")
+        listing.update(source(person: .you), open: tasks, done: [], layout: layout, now: Date()) { [] }
+        XCTAssertEqual(listing.open, 1, "what waits for an ok is the user's")
     }
 }

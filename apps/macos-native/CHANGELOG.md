@@ -11,7 +11,11 @@ the app.
 
 ## 0.2.61 (2026-12-28)
 
-> The sidebar, All notes and splits answer at once
+> Tasks you share with your agents
+
+### New
+- Tasks you share with your agents: every row says who has it, and a filter shows yours or an agent's. Open one to read what was said, then approve it, send it back or hand it over.
+- Tasks lists what has a person, a date or a priority, and what you write in a day. Old checkboxes stay in their notes, one filter away.
 
 ### Faster
 - The sidebar opens and closes without dropping frames.

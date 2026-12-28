@@ -751,8 +751,8 @@ struct Bench {
             UserDefaults.standard.set(holds, forKey: "KoreLiveScrollHold")
             CGWarpMouseCursorPosition(pointer)
             await settle()
-            // Said with the times: a page that never moved, a hover that never
-            // lit or a hold that never took would each read as a fast one.
+            // Said with the times: a hover that never lit or a hold that never
+            // took would read as a fast one.
             var steps = 0, travelled = 0.0, answered = 0, last = page.bounds.minY
             let lit = Tally()
             for sensor in Self.all(PointerSense.Sensor.self, in: window.contentView) {
@@ -764,7 +764,8 @@ struct Bench {
                 try? await Task.sleep(for: .milliseconds(8))
                 guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: steps / 40 % 2 == 0 ? -60 : 60, wheel2: 0, wheel3: 0) else { continue }
                 wheel.location = onPage
-                for field in [CGEventField.mouseEventWindowUnderMousePointer, .mouseEventWindowUnderMousePointerThatCanHandleThisEvent] {
+                // 51 has no public name: the window AppKit takes the event for.
+                for field in [CGEventField.mouseEventWindowUnderMousePointer, .mouseEventWindowUnderMousePointerThatCanHandleThisEvent, CGEventField(rawValue: 51)].compactMap(\.self) {
                     wheel.setIntegerValueField(field, value: Int64(window.windowNumber))
                 }
                 guard let event = NSEvent(cgEvent: wheel), event.window === window else {
@@ -776,7 +777,9 @@ struct Bench {
                 last = page.bounds.minY
                 if steps % 20 == 0, let content = window.contentView, content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) === page.documentView { answered += 1 }
             }
-            record("\(label)Wheel\(name)", watch.stop(), steps: steps)
+            let spent = watch.stop()
+            // No number for a page that stayed still: it would read as a fast one.
+            if travelled > 0 { record("\(label)Wheel\(name)", spent, steps: steps) }
             print("[kore-bench] \(label)Wheel\(name): moved \(Int(travelled)) pt, hover changed \(lit.count) times, the scroll view answered \(answered) of \(steps / 20), active \(NSApp.isActive), pointer at \(NSEvent.mouseLocation)")
         }
         await settle()

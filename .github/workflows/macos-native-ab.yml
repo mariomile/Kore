@@ -118,6 +118,8 @@ jobs:
             done
           done
           node ci/ab-compare.mjs ab/head ab/base | tee -a "$GITHUB_STEP_SUMMARY"
+          # Whether the wheel moved the pages at all: without it a row is missing.
+          grep -H "kore-bench.*heel" ab/head/*.log ab/base/*.log || true
       # The same run says where head's slow actions spend their time, so one
       # Mac run both judges a fix and points at the next.
       - name: Where the slow actions spend their time

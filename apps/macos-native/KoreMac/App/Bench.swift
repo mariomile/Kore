@@ -582,18 +582,21 @@ struct Bench {
         let long = "Long/Harbour log.md", session = session
         session.go(.note(long))
         await settle()
-        await scrolling("atRest\(state)") {}
+        await scrolling("noteAtRest\(state)") {}
+        await wheeling("note\(state)")
         for (name, value) in [("Cards", "cards"), ("List", "list")] {
             UserDefaults.standard.set(value, forKey: "kore.mac.notesLayout")
             await settle()
             for visit in ["First", "Again"] {
                 await scrolling("allNotes\(name)\(visit)\(state)") { session.go(.allNotes) }
+                if visit == "Again" { await wheeling("allNotes\(name)\(state)") }
                 await scrolling("noteAfter\(name)\(visit)\(state)") { session.go(.note(long)) }
             }
         }
         if let collectionKey {
             for visit in ["First", "Again"] {
                 await scrolling("type\(visit)\(state)") { session.go(.type(collectionKey)) }
+                if visit == "Again" { await wheeling("type\(state)") }
                 await scrolling("noteAfterType\(visit)\(state)") { session.go(.note(long)) }
             }
         }
@@ -614,33 +617,86 @@ struct Bench {
 
     /// `action`, then two seconds of the front page scrolled down and up.
     private mutating func scrolling(_ label: String, after action: () -> Void) async {
-        let watch = MainThreadWatch.shared, stalled = Tally(), told = watch.onStretch
-        watch.onStretch = { at, ms in
-            told?(at, ms)
-            if ms > SpeedRecorder.stall { stalled.ms += ms }
-        }
-        defer { watch.onStretch = told }
-        let start = CACurrentMediaTime(), cpu = Self.mainSeconds()
-        var steps = 0
+        let watch = StallWatch(), window = window
         action()
-        while CACurrentMediaTime() - start < 2 {
+        var steps = 0
+        while watch.seconds < 2 {
             try? await Task.sleep(for: .milliseconds(8))
-            let scrolls = Self.all(NSScrollView.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
-            guard let scroll = scrolls.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { continue }
+            guard let scroll = Self.longest(in: window) else { continue }
             let clip = scroll.contentView, end = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
             let to = clip.bounds.minY + (steps / 40 % 2 == 0 ? 60 : -60)
             clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(end, max(0, to))))
             scroll.reflectScrolledClipView(clip)
             steps += 1
         }
-        let seconds = CACurrentMediaTime() - start
-        record("\(label)Stall", stalled.ms / seconds)
-        record("\(label)Main", (Self.mainSeconds() - cpu) * 1000 / seconds)
-        print("[kore-bench] \(label): \(steps) steps in \((seconds * 1000).rounded()) ms")
+        record(label, watch.stop(), steps: steps)
         await settle()
     }
 
-    private final class Tally { var ms = 0.0 }
+    /// Two seconds of wheel events sent to the window as the system sends
+    /// them, once with the pointer resting on the page, where rows pass under
+    /// it, and once with it in the screen's corner.
+    private mutating func wheeling(_ label: String) async {
+        guard let page = Self.longest(in: window)?.contentView, let top = NSScreen.screens.first?.frame.maxY else { return }
+        let middle = window.convertPoint(toScreen: page.convert(NSPoint(x: page.bounds.midX, y: page.bounds.midY), to: nil))
+        let onPage = CGPoint(x: middle.x, y: top - middle.y)
+        for (name, pointer) in [("PointerOn", onPage), ("PointerAway", CGPoint(x: 1, y: top - 1))] {
+            CGWarpMouseCursorPosition(pointer)
+            await settle()
+            let watch = StallWatch()
+            var steps = 0
+            while watch.seconds < 2 {
+                try? await Task.sleep(for: .milliseconds(8))
+                guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: steps / 40 % 2 == 0 ? -60 : 60, wheel2: 0, wheel3: 0) else { continue }
+                wheel.location = onPage
+                for field in [CGEventField.mouseEventWindowUnderMousePointer, .mouseEventWindowUnderMousePointerThatCanHandleThisEvent] {
+                    wheel.setIntegerValueField(field, value: Int64(window.windowNumber))
+                }
+                guard let event = NSEvent(cgEvent: wheel), event.window === window else {
+                    print("[kore-bench] \(label): the wheel event has no window"); break
+                }
+                window.sendEvent(event)
+                steps += 1
+            }
+            let moved = page.bounds.minY
+            record("\(label)Wheel\(name)", watch.stop(), steps: steps)
+            print("[kore-bench] \(label)Wheel\(name): pointer at \(NSEvent.mouseLocation), page at \(moved)")
+        }
+        await settle()
+    }
+
+    private mutating func record(_ label: String, _ spent: (stall: Double, main: Double), steps: Int) {
+        record("\(label)Stall", spent.stall)
+        record("\(label)Main", spent.main)
+        print("[kore-bench] \(label): \(steps) steps")
+    }
+
+    /// The tallest scroll view on screen: the page's own.
+    private static func longest(in window: NSWindow) -> NSScrollView? {
+        all(NSScrollView.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
+            .max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
+    }
+
+    /// The main thread from now until `stop`, in milliseconds a second: turns
+    /// over `SpeedRecorder.stall`, and all of its own processor time.
+    @MainActor private final class StallWatch {
+        private let start = CACurrentMediaTime(), cpu = Bench.mainSeconds(), told = MainThreadWatch.shared.onStretch
+        private var stalled = 0.0
+
+        init() {
+            MainThreadWatch.shared.onStretch = { [weak self, told] at, ms in
+                told?(at, ms)
+                if ms > SpeedRecorder.stall { self?.stalled += ms }
+            }
+        }
+
+        var seconds: Double { CACurrentMediaTime() - start }
+
+        func stop() -> (stall: Double, main: Double) {
+            MainThreadWatch.shared.onStretch = told
+            return (stalled / seconds, (Bench.mainSeconds() - cpu) * 1000 / seconds)
+        }
+    }
 
     /// The pointer drawn over the note's lines: the main thread's work for one move.
     private mutating func pointing(_ state: String) async {
@@ -715,7 +771,7 @@ struct Bench {
         await settle()
     }
 
-    private static func mainSeconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e9 }
+    fileprivate static func mainSeconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e9 }
 
     /// ⌘K opened on a word: its own `search_results`, to the frame that has them.
     private mutating func quickSearch(_ metric: String) async {

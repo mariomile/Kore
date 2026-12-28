@@ -3,21 +3,24 @@
 //
 //   node scripts/native-ci-plan.mjs --name flows --app "<folders>" \
 //     --tests <test folder> --owner <branch> --smoke "<classes>" \
-//     [--full true] [--ask "<classes or Class/testName>"] [--since "<shas>"]
+//     [--full true] [--ask "<classes or Class/testName>"] [--since "<shas>"] \
+//     [--machines <how many share a full pass's flows>]
 //
-// Prints `owed=`, `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
+// Prints `owed=`, `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT, and
+// with --machines a `parts=` line, the job matrix (planParts). The change
 // is HEAD against the first --since commit under it; without one, or when a
 // force push dropped them, HEAD against the nearest version it was cut from:
 // the owner branch, or `<owner>-next`, the coming one, whose own changes its
 // full pass tests.
 
-import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
-import { parseArgs } from 'node:util'
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { parseArgs } from "node:util";
 
-const TEST_CLASS = /^(?:@MainActor )?(?:final )?class (\w+)\s*:\s*\w*TestCase\b/gm
-const TEST_METHOD = /\bfunc (test\w+)\(/g
+const TEST_CLASS =
+  /^(?:@MainActor )?(?:final )?class (\w+)\s*:\s*\w*TestCase\b/gm;
+const TEST_METHOD = /\bfunc (test\w+)\(/g;
 
 /**
  * The tests one run owes: the smoke classes, the ones asked for, every class
@@ -35,69 +38,132 @@ export function planTests({ full, message, changed, asked, smoke, files }) {
   const known = new Set(
     Object.values(files)
       .flatMap((classes) => Object.entries(classes))
-      .flatMap(([name, methods]) => [name, ...methods.map((method) => `${name}/${method}`)]),
-  )
-  const named = [...smoke, ...asked]
-  const unknown = named.filter((name) => !known.has(name))
-  if (unknown.length > 0) throw new Error(`no such test: ${unknown.join(', ')}`)
+      .flatMap(([name, methods]) => [
+        name,
+        ...methods.map((method) => `${name}/${method}`),
+      ]),
+  );
+  const named = [...smoke, ...asked];
+  const unknown = named.filter((name) => !known.has(name));
+  if (unknown.length > 0)
+    throw new Error(`no such test: ${unknown.join(", ")}`);
   const owed =
-    full || asked.length > 0 || !changed || changed.some((path) => path && !path.endsWith('.md'))
-  if (full || (owed && message.includes('[full]'))) return { owed, full: true, tests: [] }
+    full ||
+    asked.length > 0 ||
+    !changed ||
+    changed.some((path) => path && !path.endsWith(".md"));
+  if (full || (owed && message.includes("[full]")))
+    return { owed, full: true, tests: [] };
   const touched = (changed ?? [])
-    .filter((path) => path.endsWith('.swift'))
+    .filter((path) => path.endsWith(".swift"))
     .map((path) => basename(path))
     .flatMap((file) => {
-      const stem = basename(file, '.swift')
-      return [...Object.keys(files[file] ?? {}), `${stem}Tests`, `${stem}FlowUITests`]
+      const stem = basename(file, ".swift");
+      return [
+        ...Object.keys(files[file] ?? {}),
+        `${stem}Tests`,
+        `${stem}FlowUITests`,
+      ];
     })
-    .filter((name) => known.has(name))
+    .filter((name) => known.has(name));
   return {
     owed,
     full: false,
     tests: [...new Set([...named, ...touched])].sort(),
+  };
+}
+
+/**
+ * One matrix entry per Mac: `units` says it runs what is not a flow, `flows` is
+ * the tests xcodebuild runs there, none when empty. A scoped run is one Mac. A
+ * full pass is one for the units and `machines` that share the flows, so a Mac
+ * that freezes costs its own part. Classes go to the machine with the fewest
+ * test methods; the first one is told to run everything but the others' lists,
+ * so a class this script cannot see still runs, and none runs twice.
+ */
+export function planParts({ full, tests }, { target, files, machines }) {
+  const run = (names) => names.map((name) => `-only-testing:${target}/${name}`);
+  if (!full)
+    return [{ name: "scoped", units: true, flows: run(tests).join(" ") }];
+  const shares = Array.from({ length: machines }, () => ({
+    methods: 0,
+    classes: [],
+  }));
+  const classes = Object.values(files)
+    .flatMap((named) => Object.entries(named))
+    .sort(
+      ([one, mine], [other, theirs]) =>
+        theirs.length - mine.length || (one < other ? -1 : 1),
+    );
+  for (const [name, methods] of classes) {
+    const share = shares.reduce((least, next) =>
+      next.methods < least.methods ? next : least,
+    );
+    share.methods += methods.length;
+    share.classes.push(name);
   }
+  const [, ...others] = shares.map((share) => share.classes);
+  const rest = others.flat().map((name) => `-skip-testing:${target}/${name}`);
+  const flows = [[`-only-testing:${target}`, ...rest], ...others.map(run)];
+  return [
+    { name: "full, units", units: true, flows: "" },
+    ...flows.map((list, index) => ({
+      name: `full, flows ${index + 1}`,
+      units: false,
+      flows: list.join(" "),
+    })),
+  ];
 }
 
 function words(text) {
-  return text.split(/[\s,]+/).filter(Boolean)
+  return text.split(/[\s,]+/).filter(Boolean);
 }
 
 /** The test classes of one Swift source, each with its test methods. */
 export function testClasses(source) {
-  const starts = [...source.matchAll(TEST_CLASS)]
+  const starts = [...source.matchAll(TEST_CLASS)];
   return Object.fromEntries(
     starts
       .map((start, position) => {
-        const body = source.slice(start.index, starts[position + 1]?.index)
-        return [start[1], [...body.matchAll(TEST_METHOD)].map((match) => match[1])]
+        const body = source.slice(start.index, starts[position + 1]?.index);
+        return [
+          start[1],
+          [...body.matchAll(TEST_METHOD)].map((match) => match[1]),
+        ];
       })
-      .filter(([name]) => !name.endsWith('TestCase')),
-  )
+      .filter(([name]) => !name.endsWith("TestCase")),
+  );
 }
 
 function testFiles(folder) {
-  const names = readdirSync(folder).filter((name) => name.endsWith('.swift'))
+  const names = readdirSync(folder).filter((name) => name.endsWith(".swift"));
   return Object.fromEntries(
-    names.map((name) => [name, testClasses(readFileSync(join(folder, name), 'utf8'))]),
-  )
+    names.map((name) => [
+      name,
+      testClasses(readFileSync(join(folder, name), "utf8")),
+    ]),
+  );
 }
 
 function git(...args) {
-  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  return execFileSync("git", args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
 }
 
 /** The commit HEAD's change starts from, or null when HEAD is all there is to compare with. */
 export function changeBase(since, owner, run = git) {
   for (const commit of since) {
     try {
-      run('merge-base', '--is-ancestor', commit, 'HEAD')
-      return commit
+      run("merge-base", "--is-ancestor", commit, "HEAD");
+      return commit;
     } catch {
-      console.error(`${commit} is not under HEAD`)
+      console.error(`${commit} is not under HEAD`);
     }
   }
-  const base = nearestBase([`origin/${owner}`, `origin/${owner}-next`], run)
-  return base === run('rev-parse', 'HEAD') ? null : base
+  const base = nearestBase([`origin/${owner}`, `origin/${owner}-next`], run);
+  return base === run("rev-parse", "HEAD") ? null : base;
 }
 
 /**
@@ -105,42 +171,57 @@ export function changeBase(since, owner, run = git) {
  * count while another one does: against itself no change would show.
  */
 export function nearestBase(branches, run = git) {
-  const head = run('rev-parse', 'HEAD')
+  const head = run("rev-parse", "HEAD");
   const bases = branches
-    .filter((branch) => run('for-each-ref', `refs/remotes/${branch}`))
-    .map((branch) => run('merge-base', branch, 'HEAD'))
-  const left = bases.filter((base) => base !== head)
-  const distance = (base) => Number(run('rev-list', '--count', `${base}..HEAD`))
-  return (left.length > 0 ? left : bases).sort((one, other) => distance(one) - distance(other))[0]
+    .filter((branch) => run("for-each-ref", `refs/remotes/${branch}`))
+    .map((branch) => run("merge-base", branch, "HEAD"));
+  const left = bases.filter((base) => base !== head);
+  const distance = (base) =>
+    Number(run("rev-list", "--count", `${base}..HEAD`));
+  return (left.length > 0 ? left : bases).sort(
+    (one, other) => distance(one) - distance(other),
+  )[0];
 }
 
 function main() {
   const { values } = parseArgs({
     options: {
-      name: { type: 'string' },
-      app: { type: 'string' },
-      tests: { type: 'string' },
-      owner: { type: 'string' },
-      smoke: { type: 'string' },
-      full: { type: 'string', default: '' },
-      ask: { type: 'string', default: '' },
-      since: { type: 'string', default: '' },
+      name: { type: "string" },
+      app: { type: "string" },
+      tests: { type: "string" },
+      owner: { type: "string" },
+      smoke: { type: "string" },
+      full: { type: "string", default: "" },
+      ask: { type: "string", default: "" },
+      since: { type: "string", default: "" },
+      machines: { type: "string", default: "" },
     },
-  })
-  const base = changeBase(words(values.since), values.owner)
-  const folders = [...words(values.app), values.tests]
+  });
+  const base = changeBase(words(values.since), values.owner);
+  const folders = [...words(values.app), values.tests];
+  const files = testFiles(values.tests);
   const plan = planTests({
-    full: values.full === 'true',
-    message: git('log', '-1', '--format=%B'),
-    changed: base && git('diff', '--name-only', base, 'HEAD', '--', ...folders).split('\n'),
+    full: values.full === "true",
+    message: git("log", "-1", "--format=%B"),
+    changed:
+      base &&
+      git("diff", "--name-only", base, "HEAD", "--", ...folders).split("\n"),
     asked: words(values.ask),
     smoke: words(values.smoke),
-    files: testFiles(values.tests),
-  })
-  console.log(`owed=${plan.owed}`)
-  console.log(`full=${plan.full}`)
-  console.log(`scope=${plan.full ? 'full' : 'scoped'}`)
-  console.log(`${values.name}=${plan.tests.join(' ')}`)
+    files,
+  });
+  console.log(`owed=${plan.owed}`);
+  console.log(`full=${plan.full}`);
+  console.log(`scope=${plan.full ? "full" : "scoped"}`);
+  console.log(`${values.name}=${plan.tests.join(" ")}`);
+  if (!values.machines) return;
+  const target = basename(values.tests);
+  const parts = planParts(plan, {
+    target,
+    files,
+    machines: Number(values.machines),
+  });
+  console.log(`parts=${JSON.stringify(parts)}`);
 }
 
-if (process.argv[1] === import.meta.filename) main()
+if (process.argv[1] === import.meta.filename) main();

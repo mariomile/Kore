@@ -74,6 +74,8 @@ import XCTest
                 let name = "\(size), \(above.debugDescription)", view = try await editor(above + "\n\n\n^")
                 let empty = try caret(in: view, name), bar = try XCTUnwrap(view.smoothCaret)
                 XCTAssertFalse(bar.isHidden, "\(name): the bar shows")
+                // It glides there in 0.11 s: on a busy Mac it may have just set off.
+                for _ in 0..<20 where abs(bar.frame.midY - empty.midY) > 1 { try await LiveWindow.live(0.05) }
                 XCTAssertEqual(bar.frame.midY, empty.midY, accuracy: 1, "\(name): the bar on the empty line")
                 view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
                 try await LiveWindow.live(0.3)
@@ -81,6 +83,38 @@ import XCTest
                 XCTAssertEqual(bar.frame.midY, empty.midY, accuracy: 1, "\(name): the bar's row")
             }
         }
+    }
+
+    /// Under a callout, one time in sixteen the bar stood three rows too high
+    /// and stayed: its place was read before the lines above were laid out.
+    func testTheBarFindsItsRowUnderACalloutEveryTime() async throws {
+        for round in 0..<24 {
+            let view = try await editor("> [!note] T\n> b\n\n\n^"), bar = try XCTUnwrap(view.smoothCaret), window = view.window
+            let row = try XCTUnwrap(view.caretRect())
+            for _ in 0..<20 where abs(bar.frame.midY - row.midY) > 1 { try await LiveWindow.live(0.05) }
+            XCTAssertEqual(bar.frame.midY, row.midY, accuracy: 1, "round \(round)")
+            window?.orderOut(nil)
+            window?.contentView = NSView()
+        }
+    }
+
+    /// Sent off and called back before its first frame, on a busy Mac or by
+    /// two quick keys, the bar landed on the line it was called back from.
+    func testTheBarComesBackBeforeItsFirstFrame() async throws {
+        let view = try await editor("Tide^"), bar = MacSmoothCaret()
+        view.addSubview(bar)
+        let here = NSRect(x: 40, y: 180, width: 2, height: 20), there = here.offsetBy(dx: 0, dy: -72)
+        bar.move(to: here)
+        try await LiveWindow.live(0.2)
+        bar.move(to: there)
+        bar.move(to: here)
+        try await LiveWindow.live(0.4)
+        XCTAssertEqual(bar.frame, here, "called back while it glides")
+        bar.move(to: there)
+        bar.hide()
+        bar.move(to: here)
+        try await LiveWindow.live(0.4)
+        XCTAssertEqual(bar.frame, here, "hidden while it glides")
     }
 
     /// On an item or a quote with no words yet, where the first letter goes.

@@ -62,8 +62,11 @@ extension MacNoteTextView {
     }
 
     /// One undo step, whatever the number of edits. Each stands on the one
-    /// before it, so one the text view refuses is the last.
+    /// before it, so one the text view refuses is the last. An edit of Kore's
+    /// own, or one over a selection, ends the step of the letters typed before
+    /// it: AppKit would add it to that step and lose their Undo.
     private func carryOut(_ done: NoteKeys.Outcome, isTyped: Bool) {
+        if !isTyped || selectedRange().length > 0 { breakUndoCoalescing() }
         if done.edits.count > 1 { undoManager?.beginUndoGrouping() }
         defer { if done.edits.count > 1 { undoManager?.endUndoGrouping() } }
         var edits = done.edits[...], selection = done.selection
@@ -71,7 +74,6 @@ extension MacNoteTextView {
             // The word before it can be corrected: what comes after moves with
             // a longer or shorter word.
             let length = (string as NSString).length - first.range.length
-            if first.range.length > 0 { breakUndoCoalescing() }
             insertTextIgnoringPictures(first.text, replacementRange: first.range)
             let grown = (string as NSString).length - length - (first.text as NSString).length
             let moved = { (at: Int) in at >= first.range.location ? at + grown : at }

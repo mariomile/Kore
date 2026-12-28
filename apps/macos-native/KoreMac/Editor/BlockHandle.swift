@@ -303,6 +303,21 @@ extension EditorSession {
         return true
     }
 
+    /// A move written as `replacement` over `range`, one undo step: `land` puts
+    /// the caret where it goes, and Undo puts it back where it was.
+    func moving(_ range: NSRange, to replacement: String, land: () -> Void) -> Bool {
+        guard let view = textView else { return false }
+        var isMoved = false
+        view.breakUndoCoalescing()
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        view.keepingCaret {
+            isMoved = replace(range, with: replacement)
+            if isMoved { land() }
+        }
+        return isMoved
+    }
+
     /// Numbered lists around `location` count on by position again.
     func renumber(around location: Int) {
         guard let storage = textView?.textStorage else { return }
@@ -342,14 +357,16 @@ extension EditorSession {
             endDrag(in: view)
             guard let target, let move = BlockOps.relocate([block], to: target, in: text, piece: BlockOps.reindented), let landed = move.starts.first,
                   editStaysInZoom(move.edit.range) else { return }
-            onBlock(line) { view, _ in
-                guard self.replace(move.edit.range, with: move.edit.replacement) else { return }
-                MainActor.assumeIsolated { MacAppearance.knock(.alignment) }
-                view.setSelectedRange(NSRange(location: landed, length: 0))
-                self.renumber(around: landed)
-                // The list the block left counts on too.
-                let left = target > block.location ? block.location : NSMaxRange(block)
-                if left < (view.string as NSString).length { self.renumber(around: left) }
+            onBlock(line) { _, _ in
+                rest(at: block.location)
+                _ = moving(move.edit.range, to: move.edit.replacement) {
+                    MainActor.assumeIsolated { MacAppearance.knock(.alignment) }
+                    rest(at: landed)
+                    renumber(around: landed)
+                    // The list the block left counts on too.
+                    let left = target > block.location ? block.location : NSMaxRange(block)
+                    if left < (view.string as NSString).length { renumber(around: left) }
+                }
             }
             return
         }

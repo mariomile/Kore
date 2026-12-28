@@ -167,7 +167,7 @@ jobs:
     if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     # A push on the owner branch owes the flows of every merge since its last green one.
-    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 150 || 90 }}
+    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 190 || 90 }}
     defaults:
       run:
         working-directory: apps/macos-native
@@ -264,9 +264,9 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.plan.outputs.flows != 'AnimationUITests' }}
         # Ends before the job does: a job cut at its own limit loses its whole log.
         # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
-        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 115 || 69 }}
+        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 155 || 69 }}
         env:
-          KORE_TEST_MINUTES: ${{ needs.plan.outputs.full == 'true' && 112 || 66 }}
+          KORE_TEST_MINUTES: ${{ needs.plan.outputs.full == 'true' && 152 || 66 }}
         run: |
           # The agent of AgentLiveFlowUITests writes once the test types its word.
           python3 ci/flow-agent.py run "$PWD/ci-vault" &

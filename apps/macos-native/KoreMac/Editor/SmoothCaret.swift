@@ -14,7 +14,10 @@ final class MacSmoothCaret: NSView {
 
     /// Settings > Writing > Smooth caret animation.
     var glides = true
-    private var placed = false
+    /// Where it stands or is gliding to. Not `frame`: until the glide's first
+    /// frame that is still the place it left, and a caret that came straight
+    /// back there was taken as standing, and landed on the line it had left.
+    private var target: NSRect?
     /// Called when it may stand in the wrong place: its window came to the
     /// front or went behind, or AppKit moved its own caret (a line wrapped
     /// again, a picture loaded, the header grew).
@@ -68,15 +71,22 @@ final class MacSmoothCaret: NSView {
     /// Moves the bar to `rect`, gliding unless that is off, it is the first
     /// placement or Reduce Motion is on, then blinks as the system caret does.
     func move(to rect: NSRect) {
-        guard rect != frame || isHidden else { return }
-        let first = !placed || isHidden
-        placed = true
+        guard rect != target || isHidden else { return }
+        let first = target == nil || isHidden, isGliding = target != nil && target != frame
+        target = rect
         isHidden = false
         needsDisplay = true
         layer?.cornerRadius = rect.width / 2
         layer?.removeAnimation(forKey: "blink")
         layer?.opacity = 1
         if first || !glides || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            // A glide on its way would go on to where it was sent.
+            if isGliding {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0
+                    animator().frame = rect
+                }
+            }
             frame = rect
             blink()
             return

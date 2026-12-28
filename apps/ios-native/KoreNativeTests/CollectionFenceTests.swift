@@ -86,7 +86,7 @@ final class CollectionFenceTests: XCTestCase {
     func testLensRoundTrip() throws {
         let board = try XCTUnwrap(CollectionFence.parse("tag: project\nview: board\ngroup: status"))
         XCTAssertEqual(board.lens.group, "status")
-        XCTAssertNil(board.lens.tableGroup)
+        XCTAssertEqual(board.lens.tableGroup, "status", "one line for both, so a table keeps it")
         XCTAssertEqual(board.with(board.lens), board)
         let table = try XCTUnwrap(CollectionFence.parse("tag: project\ngroup: status"))
         XCTAssertEqual(table.lens.tableGroup, "status")

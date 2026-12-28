@@ -71,8 +71,9 @@ struct CollectionEmbedView: View {
     @State private var loaded = false
     @State private var all = false
 
-    /// The fence with the settings it draws with: its own, or its saved view's.
-    private var fence: CollectionFence { store.shown(written) }
+    /// The settings it draws with: the fence's own, or its saved view's.
+    private var lens: SavedView { store.lens(of: written) }
+    private var isDeleted: Bool { store.view(of: written) == .deleted }
 
     /// Rows a preview shows before "Show all".
     static let preview = 8
@@ -81,29 +82,29 @@ struct CollectionEmbedView: View {
     // MARK: What it shows
 
     var body: some View {
-        let source = store.selection(of: fence)
+        let source = store.selection(of: written)
         let notes = source.notes
         let properties = source.properties
-        let lens = fence.lens
+        let lens = lens, isDeleted = isDeleted
         let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
         let rows = TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
-        let shown = properties.filter { !fence.hidden.contains($0.key) }
+        let shown = properties.filter { lens.hidden?.contains($0.key) != true }
         VStack(alignment: .leading, spacing: Tokens.space2) {
             header(source, count: rows.count)
-            pills(properties)
+            if !isDeleted { pills(properties) }
             if source.isLost {
                 message("Saved view “\(source.title)” could not be found.")
-            } else if store.view(of: written) == .deleted {
+            } else if isDeleted {
                 message("This view was deleted.")
             } else if !loaded {
                 message("Loading view\u{2026}")
             } else if rows.isEmpty {
-                message(fence.filters.isEmpty ? "No notes yet." : "No notes match this view.")
+                message(lens.filters.isEmpty ? "No notes yet." : "No notes match this view.")
             } else {
-                switch fence.view {
+                switch lens.noteLayout {
                 case .board: board(rows, properties: properties, shown: shown)
                 case .calendar: calendar(rows, properties: properties)
-                case .timeline: timeline(rows, type: source.types.first, properties: properties)
+                case .timeline: timeline(rows, properties: properties)
                 case .grid: grid(rows, properties: properties, shown: shown)
                 default: table(rows, properties: properties, shown: shown)
                 }
@@ -159,8 +160,8 @@ struct CollectionEmbedView: View {
             .disabled(typeTag == nil)
             .accessibilityLabel("Open \(title)")
             Spacer(minLength: 0)
-            if let type {
-                iconButton("Sliders", label: "View options", lit: fence.lens.narrowed) { options(type) }
+            if let type, !isDeleted {
+                iconButton("Sliders", label: "View options", lit: lens.narrowed) { options(type) }
             }
             iconButton("Trash", label: "Remove view from note", lit: false) { change(written, nil) }
         }
@@ -169,7 +170,7 @@ struct CollectionEmbedView: View {
     /// The tag whose page the chevron opens: the type's. A reusable
     /// collection has no page of its own.
     private var typeTag: String? {
-        if case .tag(let tag) = fence.selection { tag } else { nil }
+        if case .tag(let tag) = written.selection { tag } else { nil }
     }
 
     private func iconButton(_ icon: String, label: String, lit: Bool, action: @escaping () -> Void) -> some View {
@@ -192,12 +193,10 @@ struct CollectionEmbedView: View {
         }
         return KoreSegmented(
             options: shapes.map { .init(value: $0, icon: $0.icon, label: $0.label) },
-            selection: Binding(get: { fence.view }, set: { layout in
-                guard fence.view != layout else { return }
+            selection: Binding(get: { lens.noteLayout }, set: { layout in
+                guard lens.noteLayout != layout else { return }
                 Haptics.selection()
-                var next = fence
-                next.view = layout
-                keep(next, for: FenceBox(written))
+                do { try change(FenceBox(written)) { $0.view = layout } } catch { Haptics.notify(.error) }
             }))
     }
 
@@ -225,22 +224,24 @@ struct CollectionEmbedView: View {
 
     private func options(_ type: NoteType) {
         let box = FenceBox(written)
-        let state = TypeViewState.fence(type: type, lens: fence.lens) { view in
-            keep(store.shown(box.fence).with(view), for: box)
+        let state = TypeViewState.fence(type: type, lens: lens) { edit in
+            try change(box, edit)
+            return store.lens(of: box.fence)
         }
-        present(AnyView(TypeViewOptionsSheet(type: type, state: state, layout: fence.view, failed: { _ in Haptics.notify(.error) }, embedded: true)))
+        present(AnyView(TypeViewOptionsSheet(type: type, state: state, layout: lens.noteLayout, failed: { _ in Haptics.notify(.error) }, embedded: true, savedIn: savedName)))
     }
 
-    /// Keeps the settings of `next` where the fence has them: its lines in
-    /// the note, or the saved view it shows.
-    private func keep(_ next: CollectionFence, for box: FenceBox) {
-        do {
-            guard let own = try store.keep(next, for: box.fence), own != box.fence else { return }
-            change(box.fence, own)
-            box.fence = own
-        } catch {
-            Haptics.notify(.error)
-        }
+    /// The saved view the block shows, by name.
+    private var savedName: String? {
+        if case .saved(let view) = store.view(of: written) { view.name } else { nil }
+    }
+
+    /// Changes the settings where the block keeps them: its lines in the
+    /// note, or the saved view it shows.
+    private func change(_ box: FenceBox, _ edit: (inout SavedView) throws -> Void) throws {
+        guard let own = try store.change(box.fence, edit), own != box.fence else { return }
+        change(box.fence, own)
+        box.fence = own
     }
 
     // MARK: Layouts
@@ -254,7 +255,7 @@ struct CollectionEmbedView: View {
     /// tap opening each, then a New row.
     private func table(_ rows: [TypeRow], properties: [SchemaProperty], shown: [SchemaProperty]) -> some View {
         let limit = all ? rows.count : Self.preview
-        let plot = TypeTablePlot(rows: rows, properties: properties, lens: fence.lens, hidden: Set(fence.hidden),
+        let plot = TypeTablePlot(rows: rows, properties: properties, lens: lens, hidden: Set(lens.hidden ?? []),
                                  folded: [], frozen: "", widths: TypeTablePlot.widths(shown, Array(rows.prefix(limit))))
         var room = limit
         // The first notes, each under its group's head.
@@ -320,12 +321,12 @@ struct CollectionEmbedView: View {
     }
 
     private var canAdd: Bool {
-        let source = store.selection(of: fence)
+        let source = store.selection(of: written)
         return source.definition != nil || !source.types.isEmpty
     }
 
     private func newNote() -> NoteSummary? {
-        let source = store.selection(of: fence)
+        let source = store.selection(of: written)
         if let definition = source.definition { return try? store.newNote(inCollection: definition.note) }
         return source.types.first.flatMap { store.newNote(of: $0) }
     }
@@ -364,7 +365,7 @@ struct CollectionEmbedView: View {
 
     @ViewBuilder private func board(_ rows: [TypeRow], properties: [SchemaProperty], shown: [SchemaProperty]) -> some View {
         let choices = TypeBoardLayout.groupable(properties)
-        if let property = choices.first(where: { $0.key == fence.group }) ?? choices.first {
+        if let property = choices.first(where: { $0.key == lens.group }) ?? choices.first {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: Tokens.space2) {
                     // A preview keeps the lanes that hold notes.
@@ -465,9 +466,11 @@ struct CollectionEmbedView: View {
     }
 
     /// The type page's timeline, edge to edge in the card.
-    @ViewBuilder private func timeline(_ rows: [TypeRow], type: NoteType?, properties: [SchemaProperty]) -> some View {
-        if let type, let fields = TypeTimelineLayout.fields(properties, start: fence.start, end: fence.end) {
-            TypeTimeline(type: type, rows: rows, fields: fields, open: openRow).padding(.horizontal, -Tokens.space3)
+    @ViewBuilder private func timeline(_ rows: [TypeRow], properties: [SchemaProperty]) -> some View {
+        if let fields = TypeTimelineLayout.fields(properties, start: lens.start, end: lens.end) {
+            TypeTimeline(rows: rows, fields: fields, zoom: lens.zoom ?? .month, setZoom: { zoom in
+                do { try change(FenceBox(written)) { $0.zoom = zoom } } catch { Haptics.notify(.error) }
+            }, open: openRow).padding(.horizontal, -Tokens.space3)
         } else {
             message("A timeline needs a date field.")
         }

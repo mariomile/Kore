@@ -20,7 +20,12 @@ final class TypeViewStateTests: XCTestCase {
     }
 
     private func state(_ saved: [SavedView] = []) -> TypeViewState {
-        TypeViewState(type: type(), saved: saved, defaults: defaults) { self.written.append($0) }
+        TypeViewState(type: type(), saved: saved, defaults: defaults) { edit in
+            var next = self.written.last ?? saved
+            try edit(&next)
+            self.written.append(next)
+            return next
+        }
     }
 
     func testLiveViewKeepsItsSortOnThisIPhoneAndWritesNothing() throws {
@@ -57,10 +62,14 @@ final class TypeViewStateTests: XCTestCase {
         let views = [SavedView(id: "a", name: "One", view: .table), SavedView(id: "b", name: "Two", view: .grid)]
         let page = state(views)
         XCTAssertEqual(page.current.id, "a")
+        var kept: String?
+        page.onShow = { kept = $0 }
         page.show("b")
-        XCTAssertEqual(TypeViewState.lastShown(of: "project"), "b", "back from a note")
-        TypeViewState.willOpen("project")
-        XCTAssertNil(TypeViewState.lastShown(of: "project"), "opened from the sidebar")
+        XCTAssertEqual(kept, "b", "for the pane to come back to")
+        XCTAssertEqual(TypeViewState(type: type(), saved: views, opening: "b", defaults: defaults) { _ in views }.current.id, "b")
+        page.open(on: nil)
+        XCTAssertEqual(page.current.id, "a", "opened from the sidebar")
+        XCTAssertEqual(state([]).current.id, SavedView.liveID)
     }
 
     func testAnotherOrderKeepsTheViewOnScreen() throws {

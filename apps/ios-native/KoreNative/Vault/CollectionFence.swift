@@ -108,28 +108,27 @@ struct CollectionFence: Equatable, Sendable {
             }
         }
         for key in hidden where Self.isKey(key) { lines.append("hide: \(key)") }
-        if view == .timeline {
-            if let start { lines.append("start: \(start)") }
-            if let end { lines.append("end: \(end)") }
-            if let zoom, zoom != .month { lines.append("zoom: \(zoom.rawValue)") }
-        }
+        if let start { lines.append("start: \(start)") }
+        if let end { lines.append("end: \(end)") }
+        if let zoom, zoom != .month { lines.append("zoom: \(zoom.rawValue)") }
         return (lines + unknown).joined(separator: "\n")
     }
 
     /// The whole fence, ready to put in a note.
     var block: String { "```collection\n\(body)\n```" }
 
-    /// The fence as a saved view, for the type page's options sheet.
+    /// The fence as a saved view. Its one `group:` is the board's lanes and
+    /// the table's groups alike, so another layout keeps it.
     var lens: SavedView {
         SavedView(id: "fence", name: "This view", view: view, sorts: sorts,
-                  group: view == .board ? group : nil, tableGroup: view == .board ? nil : group,
+                  group: group, tableGroup: group,
                   match: match, start: start, end: end, zoom: zoom, filters: filters, hidden: hidden)
     }
 
     /// The fence after the options sheet changed its view.
     func with(_ lens: SavedView) -> CollectionFence {
         var next = self
-        next.view = Self.layouts.contains(lens.view) ? lens.view : .table
+        next.view = lens.noteLayout
         next.sorts = lens.sorts
         next.group = lens.view == .board ? lens.group : lens.tableGroup
         next.match = lens.match
@@ -165,7 +164,7 @@ struct CollectionFence: Equatable, Sendable {
     filter: status = active
     sort: due desc
     ```
-    Only tag is needed. view is table (the default), board, grid (cards) or calendar. Repeat filter for more conditions: = is, ~ contains, > and <, "due is empty", "due is set" (all a checkbox takes: they say if it is there, not if it is ticked); match: any asks for one of them instead of all. hide: key leaves a column out. Look at the type first for its exact property keys and values. The same block can go in as many notes as the user wants.
+    Only tag is needed. view is table (the default), board, grid (cards), calendar or timeline. Repeat filter for more conditions: = is, ~ contains, > and <, "due is empty", "due is set" (all a checkbox takes: they say if it is there, not if it is ticked); match: any asks for one of them instead of all. hide: key leaves a column out. Look at the type first for its exact property keys and values. The same block can go in as many notes as the user wants.
     """
 
     // MARK: Lines

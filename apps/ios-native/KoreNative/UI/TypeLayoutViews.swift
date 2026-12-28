@@ -16,6 +16,7 @@ struct TypeArranged: View {
     var source: TypeSource?
     /// Leaves out the types that build on this one (TypeViewState.ownOnly).
     var ownOnly = false
+    let setZoom: (SavedView.Zoom) -> Void
     let open: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.writeFailed) private var writeFailed
@@ -38,7 +39,7 @@ struct TypeArranged: View {
                 }
             case .timeline:
                 if let fields = TypeTimelineLayout.fields(type.properties, start: lens.start, end: lens.end) {
-                    TypeTimeline(type: type, rows: rows, fields: fields, open: open)
+                    TypeTimeline(rows: rows, fields: fields, zoom: lens.zoom ?? .month, setZoom: setZoom, open: open)
                 }
             case .grid, .table, .list:
                 TypeGallery(type: shownType, rows: rows, noMatch: TypeSearch.words(query).isEmpty && lens.filters.isEmpty ? nil : TypeLens.noMatch(in: shownType.name, query: query), open: open)
@@ -511,8 +512,9 @@ struct TypeCalendar: View {
 struct TypeTimeline: View {
     let rows: [TypeRow]
     let fields: TypeTimelineLayout.Fields
+    let zoom: SavedView.Zoom
+    let setZoom: (SavedView.Zoom) -> Void
     let open: (NoteSummary) -> Void
-    @AppStorage private var zoom: SavedView.Zoom
     @State private var position = ScrollPosition(edge: .leading)
     @State private var offsetX: CGFloat = 0
     @State private var viewport: CGFloat = 0
@@ -521,13 +523,6 @@ struct TypeTimeline: View {
     static let rowHeight: CGFloat = 44
     static let headerHeight: CGFloat = 48
     static let barHeight: CGFloat = 32
-
-    init(type: NoteType, rows: [TypeRow], fields: TypeTimelineLayout.Fields, open: @escaping (NoteSummary) -> Void) {
-        self.rows = rows
-        self.fields = fields
-        self.open = open
-        _zoom = AppStorage(wrappedValue: .month, "kore.type.zoom.\(type.key)")
-    }
 
     private static let monthTitle: DateFormatter = {
         let f = DateFormatter()
@@ -608,7 +603,7 @@ struct TypeTimeline: View {
     private var zoomPicker: some View {
         KoreSegmented(
             options: SavedView.Zoom.allCases.map { .init(value: $0, title: $0.label, label: $0.label) },
-            selection: Binding(get: { zoom }, set: { Haptics.selection(); zoom = $0 }))
+            selection: Binding(get: { zoom }, set: { Haptics.selection(); setZoom($0) }))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Timeline zoom")
     }

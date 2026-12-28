@@ -59,61 +59,52 @@ final class TypeViewsStoreTests: XCTestCase {
     }
 
     func testABlockDrawsWithItsSavedView() throws {
-        let block = try fence("tag: project\nsaved: active\nview: board")
-        let shown = store.shown(block)
-        XCTAssertEqual(shown.view, .table, "a list is a table in a note")
-        XCTAssertEqual(shown.filters.map(\.text), ["Active"])
-        XCTAssertEqual(shown.saved, "active")
-        let own = try fence("tag: project\nview: board")
-        XCTAssertEqual(store.shown(own), own)
+        let lens = store.lens(of: try fence("tag: project\nsaved: active\nview: board"))
+        XCTAssertEqual(lens.noteLayout, .table, "a list is a table in a note")
+        XCTAssertEqual(lens.filters.map(\.text), ["Active"])
+        XCTAssertEqual(store.lens(of: try fence("tag: project\nview: board")).view, .board)
     }
 
     func testAChangeInOneBlockReachesEveryOther() throws {
         let block = try fence("tag: project\nsaved: active"), other = try fence("tag: project\nsaved: Active")
-        var next = store.shown(block)
-        next.sorts = [ViewSort(key: "status", ascending: true)]
-        XCTAssertNil(try store.keep(next, for: block), "the note stays as it is")
-        XCTAssertEqual(store.shown(other).sorts, next.sorts, "at once")
+        let sorts = [ViewSort(key: "status", ascending: true)]
+        XCTAssertNil(try store.change(block) { $0.sorts = sorts }, "the note stays as it is")
+        XCTAssertEqual(store.lens(of: other).sorts, sorts, "at once")
         let saved = store.vault.savedViews(of: try type)
-        XCTAssertEqual(saved.first?.sorts, next.sorts)
+        XCTAssertEqual(saved.first?.sorts, sorts)
         XCTAssertEqual(saved.first?.view, .list, "the layout nobody changed")
         XCTAssertNil(saved.first?.hidden, "nor the fields")
         XCTAssertEqual(saved.last, try type.views.last)
         XCTAssertTrue(try store.vault.read("tags/project.md").contains("owner: Lina\n"))
     }
 
-    func testHiddenFieldsAndTheBoardsLanesGoToTheView() throws {
+    func testAnotherLayoutKeepsWhatTheViewHadForTheOthers() throws {
         let block = try fence("tag: project\nsaved: lanes")
-        var next = store.shown(block)
-        next.hidden = ["status"]
-        XCTAssertNil(try store.keep(next, for: block))
+        _ = try store.change(block) { $0.tableGroup = "area"; $0.start = "begins"; $0.zoom = .quarter }
+        _ = try store.change(block) { $0.view = .timeline }
+        _ = try store.change(block) { $0.view = .table }
         let view = try XCTUnwrap(store.vault.savedViews(of: try type).last)
-        XCTAssertEqual(view.hidden, ["status"])
-        XCTAssertEqual(view.group, "status")
-        XCTAssertNil(view.tableGroup)
+        XCTAssertEqual([view.group, view.tableGroup, view.start], ["status", "area", "begins"])
+        XCTAssertEqual(view.zoom, .quarter)
     }
 
     func testABlockOfItsOwnIsWrittenInTheNote() throws {
-        let block = try fence("tag: project")
-        var next = block
-        next.view = .board
-        XCTAssertEqual(try store.keep(next, for: block), next)
+        let own = try XCTUnwrap(store.change(try fence("tag: project\ngroup: status")) { $0.view = .board })
+        XCTAssertEqual(own.body, "tag: project\nview: board\ngroup: status")
         XCTAssertEqual(store.vault.savedViews(of: try type).map(\.view), [.list, .board])
     }
 
-    func testADeletedViewSaysSoAndNothingIsLost() throws {
-        let block = try fence("tag: project\nsaved: gone\nview: board")
-        XCTAssertEqual(store.view(of: block), .deleted)
-        XCTAssertEqual(store.shown(block), block)
+    func testADeletedViewSaysSo() throws {
+        XCTAssertEqual(store.view(of: try fence("tag: project\nsaved: gone\nview: board")), .deleted)
     }
 
     /// The view changed on the other device meanwhile: only what changed here is written.
-    func testAChangeKeepsTheViewsWrittenMeanwhile() throws {
-        try write("tags/project.md", Self.project.replacingOccurrences(of: "name: By status", with: "name: Lanes"))
-        let block = try fence("tag: project\nsaved: active")
-        var next = store.shown(block)
-        next.filters = []
-        XCTAssertNil(try store.keep(next, for: block))
-        XCTAssertEqual(store.vault.savedViews(of: try type).map(\.name), ["Active", "Lanes"])
+    func testAChangeKeepsWhatWasWrittenMeanwhile() throws {
+        try write("tags/project.md", Self.project.replacingOccurrences(of: "text: Active", with: "text: Done").replacingOccurrences(of: "name: By status", with: "name: Lanes"))
+        XCTAssertNil(try store.change(try fence("tag: project\nsaved: active")) { $0.sorts = [ViewSort(key: "status", ascending: true)] })
+        let views = store.vault.savedViews(of: try type)
+        XCTAssertEqual(views.map(\.name), ["Active", "Lanes"])
+        XCTAssertEqual(views.first?.filters.map(\.text), ["Done"])
+        XCTAssertEqual(views.first?.sorts.count, 1)
     }
 }

@@ -31,7 +31,7 @@ struct TypeCollection: View {
         .onAppear {
             guard state == nil else { return }
             let store = store, type = type
-            state = TypeViewState(type: type, saved: store.vault.savedViews(of: type)) { try store.saveViews($0, of: type) }
+            state = TypeViewState(type: type, saved: store.vault.savedViews(of: type)) { try store.changeViews(of: type, $0) }
         }
         .onChange(of: store.revision) {
             state?.reload(store.vault.savedViews(of: type))
@@ -54,7 +54,7 @@ struct TypeCollection: View {
             case .table, .list:
                 TypeTable(type: type, layout: shown, query: query, lens: view, hidden: hidden, frozen: state.frozen, ownOnly: state.ownOnly, commands: commands, open: open)
             default:
-                TypeArranged(type: type, layout: shown, query: query, lens: view, hidden: hidden, ownOnly: state.ownOnly, open: open)
+                TypeArranged(type: type, layout: shown, query: query, lens: view, hidden: hidden, ownOnly: state.ownOnly, setZoom: { zoom in commands.change { $0.zoom = zoom } }, open: open)
             }
         }
         .animation(.koreSnappy, value: view)

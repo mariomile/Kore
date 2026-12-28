@@ -526,9 +526,24 @@ final class MacSession {
     func go(_ next: MacRoute) {
         guard next != route else { return }
         ActionSignpost.begin(next.signpost)
-        if case .type(let key) = next { TypeViewState.willOpen(key) }
+        shownViews[tabs[active].focus]?[next] = nil
         tabs[active].visit(next)
         if case .note(let path) = next { store?.recordOpen(path) }
+    }
+
+    /// A type's page, on one of its views.
+    func go(_ next: MacRoute, on view: String) {
+        go(next)
+        showView(view, on: next, in: nil)
+    }
+
+    /// The view each pane shows of a type, until the type is opened again.
+    private var shownViews: [MacPane.ID: [MacRoute: String]] = [:]
+
+    func shownView(on page: MacRoute, in pane: MacPane.ID?) -> String? { shownViews[pane ?? tabs[active].focus]?[page] }
+
+    func showView(_ view: String, on page: MacRoute, in pane: MacPane.ID?) {
+        shownViews[pane ?? tabs[active].focus, default: [:]][page] = view
     }
 
     var canGoBack: Bool { !tabs[active].back.isEmpty }

@@ -72,6 +72,9 @@ struct SavedView: Hashable, Identifiable, Sendable {
     /// The fields it leaves out; nil while nobody chose them for this view.
     var hidden: [String]?
 
+    /// How a note's block draws it: a list, the iPhone page's own, as a table.
+    var noteLayout: Layout { CollectionFence.layouts.contains(view) ? view : .table }
+
     /// The id of the one view a type without saved views shows.
     static let liveID = "__live"
 }
@@ -172,11 +175,9 @@ enum TypeViews {
             }
             if let g = v.group { lines.append("    group: \(quote(g))") }
             if let g = v.tableGroup { lines.append("    tableGroup: \(quote(g))") }
-            if v.view == .timeline {
-                if let s = v.start { lines.append("    start: \(quote(s))") }
-                if let e = v.end { lines.append("    end: \(quote(e))") }
-                if let z = v.zoom, z != .month { lines.append("    zoom: \(z.rawValue)") }
-            }
+            if let s = v.start { lines.append("    start: \(quote(s))") }
+            if let e = v.end { lines.append("    end: \(quote(e))") }
+            if let z = v.zoom, z != .month { lines.append("    zoom: \(z.rawValue)") }
             if !v.filters.isEmpty {
                 lines.append("    filters:")
                 for f in v.filters {
@@ -582,22 +583,5 @@ extension TypeLens {
     /// The day a value names, `YYYY-MM-DD` (a time after it is ignored).
     static func day(_ text: String) -> String? {
         CivilDay(stored: text) == nil ? nil : String(text.prefix(10))
-    }
-
-    /// The timeline's start and end fields (core's timelineFieldsOf).
-    static func timelineFields(_ properties: [SchemaProperty], start: String?, end: String?) -> (start: SchemaProperty, end: SchemaProperty?)? {
-        let dates = properties.filter { $0.type == "date" }
-        guard !dates.isEmpty else { return nil }
-        func named(_ p: SchemaProperty, _ pattern: String) -> Bool {
-            [p.key, p.name].contains { $0.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
-        }
-        let first = dates.first { $0.key == start }
-            ?? dates.first { named($0, #"^(?:start|starts|begin|from|inizio|dal|kickoff)\b"#) }
-            ?? dates[0]
-        var last = dates.first { $0.key == end }
-            ?? dates.first { $0.key != first.key && named($0, #"^(?:end|ends|finish|to|until|fine|al|due|deadline|scadenza)\b"#) }
-        if last == nil, let i = dates.firstIndex(where: { $0.key == first.key }), i + 1 < dates.count { last = dates[i + 1] }
-        if last?.key == first.key { last = nil }
-        return (first, last)
     }
 }

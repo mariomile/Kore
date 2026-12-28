@@ -45,8 +45,12 @@ final class DayCalendar {
     }
     #endif
 
-    /// Kore was just given the calendar, or refused it.
-    func accessChanged() { revision += 1 }
+    /// Has iOS ask for the calendar, with the store that reads it (as the
+    /// Mac's `MacDayEvents`). Throws when iOS could not ask.
+    func requestAccess() async throws {
+        defer { revision += 1 }
+        _ = try await store.requestFullAccessToEvents()
+    }
 
     /// The day's timed, not cancelled events, earliest first.
     func events(on day: Date) -> [EKEvent] {

@@ -4,8 +4,8 @@ import XCTest
 final class LayoutFaultsTests: XCTestCase {
     private let window = CGRect(x: 100, y: 0, width: 760, height: 480)
 
-    private func faults(_ nodes: LayoutNode...) -> [String] {
-        LayoutFaults.find(in: LayoutNode(frame: window, children: nodes), window: window)
+    private func faults(_ nodes: LayoutNode..., board: Bool = false) -> [String] {
+        LayoutFaults.find(in: LayoutNode(frame: window, children: nodes), window: window, board: board)
     }
 
     private func control(_ name: String, _ x: CGFloat, _ y: CGFloat = 10, width: CGFloat = 80, height: CGFloat = 28) -> LayoutNode {
@@ -40,5 +40,24 @@ final class LayoutFaultsTests: XCTestCase {
         let list = LayoutNode(kind: .scroller, frame: CGRect(x: 100, y: 100, width: 760, height: 200),
                               children: [control("Below", 200, 290), control("Beside", 300, 290), control("Lane", 840, 150)])
         XCTAssertEqual(faults(list, control("Over", 220, 300)), ["cut at the side | Lane"])
+    }
+
+    func testAStripThatScrollsSidewaysMayEndInAHalfShownPill() {
+        let strip = CGRect(x: 100, y: 50, width: 760, height: 44)
+        XCTAssertEqual(faults(LayoutNode(kind: .scroller, frame: strip, children: [control("All", 120, 58), control("Projects", 820, 58)])), [])
+    }
+
+    func testABoardWiderThanItsPageMayEndInAHalfShownLane() {
+        let page = CGRect(x: 100, y: 50, width: 760, height: 400)
+        let half = LayoutNode(kind: .scroller, frame: CGRect(x: 780, y: 60, width: 200, height: 380), children: [control("Card", 790, 70, width: 180)])
+        let lanes = LayoutNode(kind: .scroller, frame: page, children: [control("First", 120, 70), half, control("Later", 1000, 70)])
+        XCTAssertEqual(faults(lanes, board: true), [])
+        XCTAssertEqual(faults(lanes), ["cut at the side | Card"], "any other page is too wide")
+    }
+
+    func testAPageSpilledOverBothSidesIsStillCut() {
+        let page = CGRect(x: 100, y: 50, width: 760, height: 400)
+        let row = [control("One", 60, 70), control("Two", 840, 70), control("Three", 940, 70)]
+        XCTAssertEqual(faults(LayoutNode(kind: .scroller, frame: page, children: row), board: true), ["cut at the side | One", "cut at the side | Two"])
     }
 }

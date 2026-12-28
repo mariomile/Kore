@@ -125,34 +125,83 @@ final class AgentInkTests: XCTestCase {
     /// is at the table's corner, and beside the row once that is out of sight.
     func testARowFarDownATallTableWearsItsMark() throws {
         continueAfterFailure = false
-        let path = "Projects/Garden beds.md", row = "| Bed 50 | 300 | South wall |"
+        let row = "| Bed 50 | 300 | South wall |"
         let rows = (1...80).map { $0 == 50 ? row : "| Bed \($0) | \($0 * 6) | North wall |" }
-        let file = URL(fileURLWithPath: "\(vault)/\(path)")
-        try ("# Garden beds\n\n| Bed | Seedlings | Place |\n|---|---|---|\n" + rows.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: file) }
-        launch([["path": path, "agent": "ChatGPT", "why": "Moved a bed to the south wall", "minutesAgo": 20, "added": row]])
+        try openBeds("| Bed | Seedlings | Place |\n|---|---|---|\n" + rows.joined(separator: "\n"), added: row)
+        let frames = app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.map { "\($0.frame) hittable \($0.isHittable)" }
+        XCTAssertNotNil(seen, "the table's corner wears the agent's mark: \(frames)")
+        shot("agent-ink-tall-table-top")
+        for _ in 0..<2 { drag(-0.3 * height) }
+        for _ in 0..<20 where seen == nil { drag(-0.3 * height) }
+        // Low on the screen, where the bar comes.
+        drag(height - 130 - (try XCTUnwrap(seen, "the row wears the agent's mark on the screen").frame.midY))
+        shot("agent-ink-tall-table")
+        try openLowMark()
+        XCTAssertGreaterThan(try XCTUnwrap(seen).frame.minY, barTop - 120, "and the page moved no more than it had to")
+        XCTAssertTrue(app.staticTexts["agent-ink-who"].firstMatch.label.hasPrefix("ChatGPT"), "the bar says who")
+        shot("agent-ink-tall-table-open")
+    }
+
+    /// The note's last line, with nothing under it to scroll: the page makes
+    /// room for the bar, for its reason too, and takes it back with it.
+    func testTheBarLeavesTheLastLineOfANoteInSight() throws {
+        continueAfterFailure = false
+        let line = "Water the last bed at dusk."
+        try openBeds((1...40).map { "Bed \($0) is dug.\n\n" }.joined() + line, added: line)
+        for _ in 0..<20 where seen == nil { drag(-0.3 * height) }
+        for _ in 0..<2 { drag(-0.3 * height) }
+        let rest = try XCTUnwrap(seen, "the last line wears the agent's mark").frame.midY
+        drag(height - 130 - rest)
+        try openLowMark()
+        bar("why").tap()
+        p(0.8)
+        XCTAssertLessThan(try XCTUnwrap(seen).frame.maxY, barTop, "nor does its reason cover the line")
+        shot("agent-ink-last-line-why")
+        try XCTUnwrap(seen).tap()
+        XCTAssertTrue(bar("why").waitForNonExistence(timeout: 2), "a tap on the mark closes it")
+        drag(-0.3 * height)
+        XCTAssertEqual(try XCTUnwrap(seen).frame.midY, rest, accuracy: 2, "the page ends where it did")
+    }
+
+    // MARK: Marks far down a note
+
+    private var height: CGFloat { app.windows.firstMatch.frame.height }
+    private var barTop: CGFloat { app.otherElements["agent-ink-bar"].firstMatch.frame.minY }
+
+    /// The mark on the page. Its middle: at the page's edge, the mark's room
+    /// goes a point past it. The day behind has a mark too.
+    private var seen: XCUIElement? {
+        let page = 160...(height - 110)
+        return app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.first { page.contains($0.frame.midY) && $0.isHittable }
+    }
+
+    /// Opens a note "Garden beds" with a line in it by ChatGPT.
+    private func openBeds(_ text: String, added: String) throws {
+        let path = "Projects/Garden beds.md", file = URL(fileURLWithPath: "\(vault)/\(path)")
+        try "# Garden beds\n\n\(text)\n".write(to: file, atomically: true, encoding: .utf8)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        launch([["path": path, "agent": "ChatGPT", "why": "Moved a bed to the south wall", "minutesAgo": 20, "added": added]])
         XCTAssertTrue(mark.waitForExistence(timeout: 10))
         app.open(URL(string: "korenative://open?path=Projects/Garden%20beds.md")!)
         XCTAssertTrue(app.buttons["Note actions"].firstMatch.waitForExistence(timeout: 10), "the note opened")
         p(1)
-        let screen = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 160)
-        var seen: XCUIElement? { app.buttons.matching(identifier: "agent-ink-mark").allElementsBoundByIndex.first { screen.contains($0.frame) && $0.isHittable } }
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
-        func scroll() {
-            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
-            p(0.4)
-        }
-        XCTAssertNotNil(seen, "the table's corner wears the agent's mark")
-        shot("agent-ink-tall-table-top")
-        for _ in 0..<2 { scroll() }
-        for _ in 0..<20 where seen == nil { scroll() }
-        let found = try XCTUnwrap(seen, "the row wears the agent's mark on the screen")
-        shot("agent-ink-tall-table")
-        found.tap()
-        XCTAssertTrue(bar("keep").waitForExistence(timeout: 3), "a tap on it opens its bar")
-        XCTAssertTrue(app.staticTexts["agent-ink-who"].firstMatch.label.hasPrefix("ChatGPT"), "the bar says who")
+    }
+
+    /// Moves the page by `distance`, down where positive, and leaves it still.
+    private func drag(_ distance: CGFloat) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: distance > 0 ? 0.25 : 0.7))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow, thenHoldForDuration: 0.2)
         p(0.6)
-        shot("agent-ink-tall-table-open")
+    }
+
+    /// Taps a mark that stands where the bar comes, and finds it over the bar.
+    private func openLowMark() throws {
+        let low = try XCTUnwrap(seen, "the mark stands low on the screen"), stood = low.frame.maxY
+        low.tap()
+        XCTAssertTrue(bar("keep").waitForExistence(timeout: 3), "a tap on it opens its bar")
+        p(0.8)
+        XCTAssertGreaterThan(stood, barTop, "the line stood where the bar comes")
+        XCTAssertLessThan(try XCTUnwrap(seen).frame.maxY, barTop, "the bar leaves it in sight")
     }
 
     func testUndoOnTheMarkTakesTheLineOut() {

@@ -545,11 +545,6 @@ extension TypeLens {
         return withRank.map { $0.row } + rows.filter { order($0) == nil }
     }
 
-    /// A table's or timeline's groups: the lanes without the empty ones.
-    static func groups(_ rows: [TypeRow], by property: SchemaProperty) -> [TypeLane] {
-        lanes(rows, by: property).filter { !$0.rows.isEmpty }
-    }
-
     /// What a card moved from `from` to `to` writes (core's laneMove); nil
     /// when nothing changes. A multi-select swaps the one value.
     static func move(_ row: TypeRow, from: TypeLane, to: TypeLane, property: SchemaProperty) -> FrontmatterValue?? {
@@ -595,15 +590,6 @@ extension TypeLens {
             ?? dates.first { $0.key != first.key && named($0, #"^(?:end|ends|finish|to|until|fine|al|due|deadline|scadenza)\b"#) }
         if last == nil, let i = dates.firstIndex(where: { $0.key == first.key }), i + 1 < dates.count { last = dates[i + 1] }
         if last?.key == first.key { last = nil }
-        return (first, last)
-    }
-
-    /// A note's bar: its first and last day; nil when it has no date.
-    static func span(_ row: TypeRow, start: SchemaProperty, end: SchemaProperty?) -> (first: Date, last: Date)? {
-        let s = day(cell(row, start).text).flatMap(dayFormat.date(from:))
-        let e = end.flatMap { day(cell(row, $0).text) }.flatMap(dayFormat.date(from:))
-        guard let first = s ?? e else { return nil }
-        let last = (e.map { $0 >= first ? $0 : first }) ?? first
         return (first, last)
     }
 }

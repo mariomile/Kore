@@ -79,7 +79,7 @@ final class AgentModel {
             var last = Line()
             do {
                 try process.run()
-                for try await text in out.fileHandleForReading.bytes.lines {
+                for try await text in out.fileHandleForReading.bytes.wireLines {
                     guard let line = try? JSONDecoder().decode(Line.self, from: Data(text.utf8)) else { continue }
                     if let fraction = line.fraction { progress(fraction) }
                     last = line

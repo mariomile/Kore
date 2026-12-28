@@ -87,7 +87,6 @@ struct NewTabPicker: View {
 
 struct StripButton: View {
     let icon: String
-    var mirrored = false
     var size: CGFloat = 16
     /// The history arrows rest in the muted ink (Tauri's text-text-muted).
     var muted = false
@@ -101,7 +100,6 @@ struct StripButton: View {
     var body: some View {
         Button(action: action) {
             KoreIcon(name: icon, size: size)
-                .scaleEffect(x: mirrored ? -1 : 1)
                 .foregroundStyle(!enabled ? MacTokens.textMuted.opacity(0.5) : active ? MacTokens.accent : hovering ? MacTokens.text : muted ? MacTokens.textMuted : MacTokens.textSecondary)
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(active ? MacTokens.surfaceActive : hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))
@@ -155,26 +153,30 @@ private struct TabPill: View {
             // The page's mark (a split's own), or its number while ⌥⌘ is held; then
             // every pane's page in reading order.
             TabMark(tab: tab, index: index, active: active)
-            Text(title)
-                .font(MacTokens.row)
-                .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 0)
-            Button { session.close(tab.id) } label: {
-                KoreIcon(name: "Close", size: 12)
-                    .foregroundStyle(MacTokens.textMuted)
-                    .frame(width: 16, height: 16)
-                    .contentShape(Circle())
+            // A pinned tab is its icon alone.
+            if !tab.isPinned {
+                Text(title)
+                    .font(MacTokens.row)
+                    .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+                Button { session.close(tab.id) } label: {
+                    KoreIcon(name: "Close", size: 12)
+                        .foregroundStyle(MacTokens.textMuted)
+                        .frame(width: 16, height: 16)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.korePlain)
+                .opacity(active || hovering ? 1 : 0)
+                .help("Close tab  ⌘W")
+                .accessibilityLabel("Close tab")
             }
-            .buttonStyle(.korePlain)
-            .opacity(active || hovering ? 1 : 0)
-            .help("Close tab  ⌘W")
-            .accessibilityLabel("Close tab")
         }
-        .padding(.leading, MacTokens.space3)
-        .padding(.trailing, MacTokens.space2)
-        .frame(width: tab.isSplit ? 200 : 128, height: Self.height)
+        .padding(.leading, tab.isPinned ? 0 : MacTokens.space3)
+        .padding(.trailing, tab.isPinned ? 0 : MacTokens.space2)
+        .frame(width: tab.isPinned ? 32 : tab.isSplit ? 200 : 128, height: Self.height)
+        .help(tab.isPinned ? title : "")
         .background {
             if look.isGlass {
                 Color.clear
@@ -200,6 +202,7 @@ private struct TabPill: View {
         .accessibilityAddTraits(active ? .isSelected : [])
         .contentShape(shape)
         .onTapGesture { session.select(tab.id) }
+        .modifier(TabClicks(tab: tab.id))
         .onHover { hovering = $0 }
         // Dragged along the strip it takes another tab's place; onto a pane,
         // it opens there or beside (PaneArea).
@@ -217,6 +220,75 @@ private struct TabPill: View {
             return true
         }
         .contextMenu { MenuItems(items: MenuAction.tab(tab, in: session)) }
+    }
+}
+
+/// The clicks a tab takes besides the plain one, in the strip and in the
+/// sidebar: a double click pins it, the middle button closes it.
+struct TabClicks: ViewModifier {
+    let tab: MacTab.ID
+    @Environment(MacSession.self) private var session
+
+    func body(content: Content) -> some View {
+        content
+            .simultaneousGesture(TapGesture(count: 2).onEnded { withAnimation(MacTokens.snappy) { session.togglePin(tab) } })
+            .background(MiddleClick(covered: { session.keysAreCovered }) { session.close(tab) })
+    }
+}
+
+/// Hears the middle button over the tab it stands behind. It listens to the
+/// window's events and lies over nothing: a view over the tab, even one that
+/// lets every click through, takes the tab's place for VoiceOver.
+struct MiddleClick: NSViewRepresentable {
+    /// Whether a dialog or a card stands over the window.
+    let covered: () -> Bool
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> Listener { Listener() }
+    func updateNSView(_ view: Listener, context: Context) {
+        view.covered = covered
+        view.action = action
+    }
+
+    final class Listener: NSView {
+        var covered: () -> Bool = { false }
+        var action: () -> Void = {}
+        private var pressed = false
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            pressed = false
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] event in
+                guard let self, event.buttonNumber == 2 else { return event }
+                let lands = event.window === self.window && self.holds(self.convert(event.locationInWindow, from: nil))
+                return self.takes(down: event.type == .otherMouseDown, here: lands) ? nil : event
+            }
+        }
+
+        /// Inside its own edges, and scrolled into sight.
+        private func holds(_ point: NSPoint) -> Bool {
+            !isHiddenOrHasHiddenAncestor && bounds.contains(point) && visibleRect.contains(point)
+        }
+
+        /// One click is a press and a release on the same tab. Answers whether it is this one's.
+        func takes(down: Bool, here: Bool) -> Bool {
+            let mine = here && !covered()
+            if down {
+                pressed = mine
+                return mine
+            }
+            defer { pressed = false }
+            guard mine, pressed else { return false }
+            action()
+            return true
+        }
     }
 }
 

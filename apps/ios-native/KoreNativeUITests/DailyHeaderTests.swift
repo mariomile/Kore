@@ -2,9 +2,8 @@ import XCTest
 
 /// Device feedback 2026-12-09 (bench/feedback/2026-12-09, bench/screenshots/v30-*):
 /// the Daily header keeps the month clear of the Today pill, the day's
-/// title reads as Tauri's, and an X post card under Links draws its byline,
-/// its list and a fold chevron. Run on bench's synthetic vault with the X
-/// card note at daily/2026-12-08.md; nothing here writes to it.
+/// title reads as Tauri's, and a folded Links section takes no room. A saved
+/// post's card on a day is DailyScreenTests'.
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/DailyHeaderTests
@@ -12,6 +11,7 @@ final class DailyHeaderTests: XCTestCase {
     let app = XCUIApplication()
 
     private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
 
     private func launch(_ extra: [String] = []) {
         continueAfterFailure = false
@@ -49,7 +49,7 @@ final class DailyHeaderTests: XCTestCase {
         let weekday = (calendar.component(.weekday, from: .now) + 5) % 7
         let date = calendar.date(byAdding: .day, value: weekday >= 2 ? -2 : 2, to: .now)!
         let iso = date.localDay
-        try? FileManager.default.removeItem(atPath: (env["KORE_VAULT"] ?? "") + "/daily/\(iso).md")
+        try? FileManager.default.removeItem(atPath: "\(vault)/daily/\(iso).md")
         // Without the seeded bullet an empty day shows the placeholder, at a large text size.
         launch(["-editor.defaultBullet", "NO", "-editor.textSize", "21"])
         let day = app.buttons[date.formatted(date: .complete, time: .omitted)].firstMatch
@@ -110,14 +110,9 @@ final class DailyHeaderTests: XCTestCase {
     /// Gives today a note whose second line, under the finger at `heldLine`,
     /// is a task (or `held`), and puts the day's own note back after the test: where a
     /// vault's lines sit is not the tests' to guess. Returns the note's file.
-    private func seedToday(held: String = "- [ ] Send the Atlas brief") throws -> String {
-        let file = (env["KORE_VAULT"] ?? "") + "/daily/" + Date.now.localDay + ".md"
-        let own = try? String(contentsOfFile: file, encoding: .utf8)
-        addTeardownBlock {
-            if let own { try? own.write(toFile: file, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(atPath: file) }
-        }
-        try "## Morning\n\(held)\n- [ ] Book the dentist\n- [ ] Water the plants\n\n## Notes\nThe launch moved to Friday.\n"
-            .write(toFile: file, atomically: true, encoding: .utf8)
+    private func seedToday(held: String = "- [ ] Send the Atlas brief") -> String {
+        let file = "\(vault)/daily/\(Date.now.localDay).md"
+        put("## Morning\n\(held)\n- [ ] Book the dentist\n- [ ] Water the plants\n\n## Notes\nThe launch moved to Friday.\n", at: file)
         return file
     }
 
@@ -127,7 +122,7 @@ final class DailyHeaderTests: XCTestCase {
     /// Holding a block and dragging it down moves the block: it never pulls
     /// global search open (device feedback on 0.2.8).
     func testBlockDragDownDoesNotOpenSearch() throws {
-        let file = try seedToday()
+        let file = seedToday()
         launch()
         shot("daily-drag-seeded")
         // Past the line's end: a hold there lifts the block (a hold on a
@@ -150,14 +145,14 @@ final class DailyHeaderTests: XCTestCase {
 
     /// Holding a word opens the link lens; sliding down onto it never pulls
     /// global search open (the lens sits below the word).
-    func testWordHoldSlidingDownDoesNotOpenSearch() throws {
-        _ = try seedToday()
+    func testWordHoldSlidingDownDoesNotOpenSearch() {
+        _ = seedToday()
         assertHoldAndSlideKeepsSearchClosed("daily-hold-word")
     }
 
     /// The same on a link, whose hold is not a block's.
     func testLinkHoldSlidingDownDoesNotOpenSearch() throws {
-        let file = try seedToday(held: "Coffee with [[Ada Lovelace]] about [[Project Atlas]].")
+        let file = seedToday(held: "Coffee with [[Ada Lovelace]] about [[Project Atlas]].")
         let before = try String(contentsOfFile: file, encoding: .utf8)
         assertHoldAndSlideKeepsSearchClosed("daily-hold-link")
         XCTAssertEqual(try String(contentsOfFile: file, encoding: .utf8), before, "the finger held a block, not the link")
@@ -220,7 +215,7 @@ final class DailyHeaderTests: XCTestCase {
         return CGRect(x: x, y: CGFloat(top) / scale, width: 1, height: height)
     }
 
-    func testHeaderAndXCard() {
+    func testTodayPillStandsClearOfTheMonth() {
         launch()
         shot("v30-daily-today")
         let day = yesterday()
@@ -234,17 +229,36 @@ final class DailyHeaderTests: XCTestCase {
         XCTAssertTrue(month.exists)
         assertClear(today, month, "Today pill overlaps the month")
         shot("v30-daily-other")
-        app.swipeUp()
-        p(1)
-        shot("v30-daily-xcard")
     }
 
     /// The Links section folded (as a tap on its chevron leaves it).
     func testLinksFolded() {
-        let path = "daily/" + ISO8601DateFormatter.string(from: Calendar.current.date(byAdding: .day, value: -1, to: .now)!, timeZone: .current, formatOptions: [.withFullDate])
-        launch(["-kore.headingFolds", "{\"\(path).md\" = (\"2:[[Links]]:0\");}"])
+        let day = Calendar.current.date(byAdding: .day, value: -1, to: .now)!.localDay
+        // More lines than a short page's least height, under which the foot never rises.
+        put("## [[Links]]\n" + (1...12).map { "- Saved link \($0)\n" }.joined(), at: "\(vault)/daily/\(day).md")
+        // What stands under the day's text: it comes up when the text folds.
+        put("# Day plans\n\nSee [[\(day)]].\n", at: "\(vault)/Day plans.md")
+
+        launch()
+        let open = footOfYesterday()
+        shot("v30-links-open")
+        app.terminate()
+        launch(["-kore.headingFolds", "{\"daily/\(day).md\" = (\"2:[[Links]]:0\");}"])
+        let folded = footOfYesterday()
+        shot("v30-links-folded")
+        // Without the least height the lines would give back far more.
+        XCTAssertLessThan(folded, open - 120, "the folded links take no room")
+    }
+
+    /// Where the backlinks of yesterday's page start.
+    private func footOfYesterday() -> CGFloat {
         yesterday().tap()
         p(1.5)
-        shot("v30-links-folded")
+        // The pager keeps the days beside it alive: the one on screen.
+        let foots = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Incoming backlink'"))
+        XCTAssertTrue(foots.firstMatch.waitForExistence(timeout: 8), "yesterday's backlinks")
+        let shown = foots.allElementsBoundByIndex.first { app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        XCTAssertNotNil(shown, "yesterday's backlinks are on screen")
+        return shown?.frame.minY ?? 0
     }
 }

@@ -56,6 +56,19 @@ final class SaveShapeTests: XCTestCase {
         XCTAssertEqual(store.notes.map(\.path), ["B.md", "A.md"])
     }
 
+    /// A reusable collection's rules are no property, yet every note that
+    /// shows it shows them: each change counts, not only the first.
+    func testACollectionsRulesCount() async throws {
+        func view(_ rules: String) -> String { "---\nkoreCollection: true\nkore:\n  collection:\n    version: 1\n    sources:\n      tags: [book]\n\(rules)---\n# View\n" }
+        let store = try await store(["View.md": view("")])
+        store.didSave(path: "View.md", text: view(""))
+        for rules in ["      exclude:\n        - A.md\n", "      include:\n        - A.md\n", ""] {
+            let before = store.revision
+            store.didSave(path: "View.md", text: view(rules))
+            XCTAssertEqual(store.revision, before + 1, rules)
+        }
+    }
+
     /// Looking at the folder again and finding nothing new redraws no list.
     func testAListingWithNoNewsLeavesListsAlone() async throws {
         let first = try await store(["A.md": "---\naliases: [Ada]\n---\n# A\n", "B.md": "# B\n", "daily/2026-01-02.md": "# Day\n"])

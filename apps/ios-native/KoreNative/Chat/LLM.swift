@@ -87,7 +87,7 @@ enum LLM {
                         for try await byte in bytes { raw.append(byte); if raw.count > 16_384 { break } }
                         throw httpFailure(status, raw, provider: config.provider)
                     }
-                    for try await line in bytes.lines {
+                    for try await line in bytes.wireLines {
                         guard line.hasPrefix("data:") else { continue }
                         let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
                         if let delta = try LLMWire.textDelta(config.provider, payload: payload), !delta.isEmpty { continuation.yield(delta) }
@@ -126,7 +126,7 @@ enum LLM {
         guard let key = try? await credential(for: config), !isDemo(key) else { return }
         if config.provider == .chatgpt {
             let slugs = await ChatGPTAuth.models(token: key)
-            if !slugs.isEmpty { AIStore.shared.setLive(slugs.map { AIModelOption(id: $0, label: AICatalog.modelLabel(.chatgpt, $0), contextWindow: 0) }, for: config.id) }
+            if !slugs.isEmpty { AIStore.shared.setLive(slugs.map { AIModelOption(id: $0, label: AICatalog.modelLabel(.chatgpt, $0)) }, for: config.id) }
             return
         }
         guard (try? checkTransport(config, key: key)) != nil, let probe = modelsRequest(config, key: key),

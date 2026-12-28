@@ -30,7 +30,7 @@ struct ListLook {
         "0 1|- a\n·|  ```\n1|  let words = 1\n·|  ```\n1|  after",
     ]
 
-    /// From a mark to its words: 26 points on the iPhone, 27 on the Mac.
+    /// From a mark to its words: 26 points on the iPhone, 31 on the Mac.
     let step: CGFloat
     /// How far in its panel code is.
     let codeInset: CGFloat

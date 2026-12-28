@@ -96,17 +96,6 @@ final class CardFilesTests: XCTestCase {
         return Array(pixel[0..<3])
     }
 
-    func testNotesAndFilesMakeOneStreamInOrder() {
-        func note(_ title: String, _ time: TimeInterval) -> NoteSummary {
-            NoteSummary(path: title + ".md", title: title, preview: "", modified: Date(timeIntervalSince1970: time), folder: "")
-        }
-        func pdf(_ title: String, _ time: TimeInterval) -> VaultFile {
-            VaultFile(path: title + ".pdf", modified: Date(timeIntervalSince1970: time), bytes: 1)
-        }
-        XCTAssertEqual(CardItem.merged([note("c", 9), note("a", 2)], [pdf("b", 5), pdf("d", 1)], by: .newest).map(\.id), ["c.md", "b.pdf", "a.md", "d.pdf"])
-        XCTAssertEqual(CardItem.merged([note("a", 2), note("c", 9)], [pdf("b", 5)], by: .title).map(\.id), ["a.md", "b.pdf", "c.md"])
-    }
-
     func testATrashedFileKeepsItsKind() throws {
         try Data([1]).write(to: root.appendingPathComponent("Report.pdf"))
         XCTAssertEqual(try Vault(root: root).trash("Report.pdf"), ".trash/Report.pdf")

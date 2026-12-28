@@ -881,3 +881,4 @@ d7c1f5b26	none	fix(pages): the People page keeps every part of a row when its pa
 272065e1e	apps/ios-native/KoreNativeTests/LongNoteTests.swift#testANoteOpenedOnItsLastLineShowsIt	fix(ios): a note opened on a line is there at once, a page with no style of its own fits the phone
 4870b5d53	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title travels while the properties fold
 d8a6c3274	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title starts with the others
+313d3b9b9	apps/ios-native/KoreNativeTests/VaultIndexTests.swift#testAFileDeletedWhileTheAppIsOpenIsBuiltAgain	fix(native): notes keep their backlinks and Graph when the index file goes away

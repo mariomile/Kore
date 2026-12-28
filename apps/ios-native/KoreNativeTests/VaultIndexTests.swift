@@ -615,38 +615,66 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(titles(index), 50)
     }
 
+    private func delete(_ file: URL) {
+        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + suffix) }
+    }
+
     /// The index can be deleted while the app is open: by a cleaner, by hand,
     /// or by another copy of the app. The notes are all still there.
     func testAFileDeletedWhileTheAppIsOpenIsBuiltAgain() throws {
         try put("Hub.md", "# Hub\n")
-        try put("a.md", "About [[Hub]]\n")
+        try put("a.md", "About [[Hub]] and zebras\n")
         _ = vault.listNotes()
-        XCTAssertEqual(vault.linkSources(of: "Hub.md"), ["a.md"])
-        for suffix in ["", "-wal", "-shm"] {
-            try? FileManager.default.removeItem(atPath: VaultIndex.companion("sqlite", for: root).path + suffix)
+        let asked: [(String, () -> [String])] = [
+            ("sources", { self.vault.linkSources(of: "Hub.md") }),
+            ("backlinks", { self.vault.backlinks(to: "Hub.md").map(\.note.path) }),
+            ("graph", { self.vault.surroundings(of: "Hub.md")?.notes.keys.sorted() ?? [] }),
+            ("search", { self.vault.search("zebras").map(\.path) }),
+        ]
+        for (name, ask) in asked {
+            XCTAssertEqual(ask(), ["a.md"], name)
+            delete(VaultIndex.companion("sqlite", for: root))
+            XCTAssertEqual(ask(), ["a.md"], "\(name), deleted")
         }
-        XCTAssertEqual(vault.linkSources(of: "Hub.md"), ["a.md"])
-        XCTAssertEqual(vault.surroundings(of: "Hub.md")?.notes.keys.sorted(), ["a.md"])
-        XCTAssertEqual(vault.backlinks(to: "Hub.md").map(\.note.path), ["a.md"])
+    }
+
+    /// Two notes, an index of them that was read, then its file gone.
+    private func indexWithoutItsFile() throws -> (index: VaultIndex, file: URL) {
+        try put("Hub.md", "# Hub\n")
+        try put("a.md", "About [[Hub]]\n")
+        let file = root.appendingPathComponent(".index-test.sqlite")
+        let index = VaultIndex(root: root, file: file)
+        XCTAssertEqual(linking(index), ["a.md"])
+        delete(file)
+        return (index, file)
+    }
+
+    private func linking(_ index: VaultIndex) -> [String] {
+        index.rows("SELECT source_path FROM backlinks WHERE target_path = 'Hub.md' ORDER BY source_path", [], { $0.text(0) })
     }
 
     /// Another copy of the app made the file again: both go on with that one.
     func testAFileMadeAgainByAnotherCopyOfTheAppIsTheOneRead() throws {
-        try put("Hub.md", "# Hub\n")
-        try put("a.md", "About [[Hub]]\n")
-        let file = root.appendingPathComponent(".index-test.sqlite")
-        func linking(_ index: VaultIndex) -> [String] {
-            index.rows("SELECT source_path FROM backlinks WHERE target_path = 'Hub.md' ORDER BY source_path", [], { $0.text(0) })
-        }
-        let ours = VaultIndex(root: root, file: file)
-        XCTAssertEqual(linking(ours), ["a.md"])
-        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + suffix) }
+        let (ours, file) = try indexWithoutItsFile()
         let theirs = VaultIndex(root: root, file: file)
         XCTAssertEqual(linking(theirs), ["a.md"])
+        let made = try XCTUnwrap(WriteDesk.status(of: file)?.st_ino)
         try put("b.md", "[[Hub]] too\n")
         ours.wrote(["b.md"])
         XCTAssertEqual(linking(ours), ["a.md", "b.md"])
         XCTAssertEqual(linking(theirs), ["a.md", "b.md"])
+        XCTAssertEqual(WriteDesk.status(of: file)?.st_ino, made)
+    }
+
+    /// Another build of the app keeps other tables in the file it made: this
+    /// one goes on with what it has, or each would delete the other's in turn.
+    func testAFileMadeByAnotherBuildIsLeftToIt() throws {
+        let (ours, file) = try indexWithoutItsFile()
+        try SQLite(file, readOnly: false).script("CREATE TABLE other (word TEXT); PRAGMA user_version = 99")
+        try put("b.md", "[[Hub]] too\n")
+        ours.wrote(["b.md"])
+        XCTAssertEqual(linking(ours), ["a.md", "b.md"])
+        XCTAssertEqual(try SQLite(file, readOnly: true).rows("PRAGMA user_version", [], { $0.int(0) }), [99])
     }
 
     /// An index that cannot be made says so: "no tasks" would drop every reminder.

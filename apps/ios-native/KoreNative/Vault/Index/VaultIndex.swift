@@ -96,10 +96,18 @@ final class VaultIndex: @unchecked Sendable {
         /// The file is there and as this version writes it.
         var isOpened = false
         /// The file every connection above, and the writer, is on.
-        var opened: FileNumber?
+        var ours: FileNumber?
+        /// One another build of the app put in its place, with tables of its
+        /// own: left to it, or the two would delete each other's for ever.
+        var theirs: FileNumber?
         var observer: NSObjectProtocol?
 
         var isCurrent: Bool { pending.isEmpty && !needsListing }
+
+        /// Nothing is open on a file that `found` has taken the place of.
+        func holds(_ found: FileNumber?) -> Bool {
+            ours == nil || found == ours || (found != nil && found == theirs)
+        }
     }
 
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
@@ -201,7 +209,7 @@ final class VaultIndex: @unchecked Sendable {
     }
 
     private func catchUp(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) throws {
-        if isReplaced { letGo() }
+        followFile()
         // Taken before any file is read: a write from here on is read after.
         let (paths, isListing) = state.withLockUnchecked { state in
             defer { (state.pending, state.needsListing, state.isCatchingUp) = ([], false, true) }
@@ -221,36 +229,45 @@ final class VaultIndex: @unchecked Sendable {
     }
 
     /// Drops the file: the notes hold everything in it. On `queue`.
-    private func startOver() { letGo { Self.delete(file) } }
+    private func startOver() {
+        // One made again by another copy of the app is as good as new.
+        letGo(deleting: state.withLockUnchecked { $0.holds(FileNumber(file)) })
+    }
 
     /// Closes the file, for the next question to open or make it. On `queue`.
-    private func letGo(_ then: () -> Void = {}) {
+    private func letGo(deleting: Bool) {
         writer = nil
         // Closed, then deleted, in one hold of the lock: a question asked
         // meanwhile cannot open the old file again.
         state.withLockUnchecked {
-            ($0.reader, $0.searcher, $0.glancer, $0.opened, $0.needsListing, $0.isOpened) = (nil, nil, nil, nil, true, false)
-            then()
+            ($0.reader, $0.searcher, $0.glancer, $0.ours, $0.theirs, $0.needsListing, $0.isOpened) = (nil, nil, nil, nil, nil, true, false)
+            if deleting { Self.delete(file) }
         }
     }
 
-    /// The file was deleted, or made again by another copy of the app, while
-    /// this one had it open. What is still open is a file with no name, which
-    /// nobody else writes and the next launch never sees.
-    private var isReplaced: Bool {
-        state.withLockUnchecked { $0.opened.map { $0 != FileNumber(file) } ?? false }
+    /// Goes to the file in place when the one open was deleted, or made again
+    /// by another copy of the app: what is still open has no name, and the
+    /// next launch never sees it. On `queue`.
+    private func followFile() {
+        let found = FileNumber(file)
+        guard !state.withLockUnchecked({ $0.holds(found) }) else { return }
+        if found != nil, let db = try? SQLite(file, readOnly: true), let schema = try? Self.schema(of: db), ![0, Self.schema].contains(schema) {
+            state.withLockUnchecked { $0.theirs = found }
+        } else {
+            letGo(deleting: false)
+        }
     }
 
-    /// No file, or not the one this index opened.
     private struct Unreadable: Error {}
+    /// No file, or not the one the rest of the index is on.
+    private struct Replaced: Error {}
 
     /// Which file has a name now: one made again under it has another.
     private struct FileNumber: Equatable {
         private let disk: UInt64, number: UInt64
 
         init?(_ url: URL) {
-            var found = stat()
-            guard stat(url.path, &found) == 0 else { return nil }
+            guard let found = WriteDesk.status(of: url) else { return nil }
             (disk, number) = (UInt64(truncatingIfNeeded: found.st_dev), UInt64(found.st_ino))
         }
     }
@@ -445,23 +462,31 @@ final class VaultIndex: @unchecked Sendable {
             startOver()
             db = try create()
         }
+        // Gone again already: the next question starts afresh.
+        try state.withLockUnchecked { try hold(&$0) }
         writer = db
-        state.withLockUnchecked { $0.opened = FileNumber(file) }
         return db
     }
 
     private struct OtherSchema: Error {}
 
     private func create() throws -> SQLite {
-        let isNew = !FileManager.default.fileExists(atPath: file.path)
         let db = try SQLite(file, readOnly: false)
         try db.script("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL")
-        if isNew {
-            try db.script("BEGIN;" + Self.tables + "PRAGMA user_version = \(Self.schema); COMMIT")
-        } else if try db.rows("PRAGMA user_version", [], { $0.int(0) }).first != Int64(Self.schema) {
-            throw OtherSchema()
+        guard try Self.schema(of: db) != Self.schema else { return db }
+        // Two copies of the app may make it at once: the second to get here
+        // finds it made.
+        try db.script("BEGIN IMMEDIATE")
+        if try Self.schema(of: db) != Self.schema {
+            guard try db.rows("SELECT 1 FROM sqlite_master", [], { _ in }).isEmpty else { throw OtherSchema() }
+            try db.script(Self.tables + "PRAGMA user_version = \(Self.schema)")
         }
+        try db.script("COMMIT")
         return db
+    }
+
+    private static func schema(of db: SQLite) throws -> Int {
+        try db.rows("PRAGMA user_version", [], { Int($0.int(0)) }).first ?? 0
     }
 
     /// Kore's tables and views (crates/index-schema/migrations), without what
@@ -595,10 +620,7 @@ final class VaultIndex: @unchecked Sendable {
     private func repairing<T>(_ ask: () throws -> T) throws -> T {
         do { return try ask() } catch let error as SQLite.Failure where error.isDamage {
             queue.sync { startOver() }
-        } catch is Unreadable {
-            // Another question may have done it while this one waited.
-            queue.sync { if isReplaced { letGo() } }
-        }
+        } catch is Replaced { queue.sync { followFile() } }
         return try ask()
     }
 
@@ -623,12 +645,19 @@ final class VaultIndex: @unchecked Sendable {
 
     private func connection(_ which: WritableKeyPath<State, SQLite?>) throws -> SQLite {
         try state.withLockUnchecked { state in
-            guard let number = FileNumber(file), number == state.opened ?? number else { throw Unreadable() }
-            state.opened = number
+            try hold(&state)
             if let open = state[keyPath: which] { return open }
+            // The file in place is another build's.
+            guard state.theirs == nil else { throw Unreadable() }
             let db = try SQLite(file, readOnly: true)
             state[keyPath: which] = db
             return db
         }
+    }
+
+    /// Keeps every connection on one file.
+    private func hold(_ state: inout State) throws {
+        guard let found = FileNumber(file), state.holds(found) else { throw Replaced() }
+        state.ours = state.ours ?? found
     }
 }

@@ -11,6 +11,8 @@ private final class ScriptedProvider: @unchecked Sendable {
         /// The connection never opens.
         case unreachable
         case refuses(Int)
+        /// Never answers: only a stop ends it.
+        case waits
     }
 
     private let lock = NSLock()
@@ -33,6 +35,9 @@ private final class ScriptedProvider: @unchecked Sendable {
             case .lines(let lines): return (200, Self.stream(lines, nil))
             case .drops(let lines): return (200, Self.stream(lines, URLError(.networkConnectionLost)))
             case .unreachable: throw URLError(.timedOut)
+            case .waits:
+                try await Task.sleep(for: .seconds(60))
+                throw URLError(.timedOut)
             case .refuses(let status): return (status, Self.stream([#"{"error":{"message":"No \#(status)"}}"#], nil))
             }
         }
@@ -170,8 +175,12 @@ final class ChatReconnectTests: XCTestCase {
         cut.then([.lines([Self.says("Let me check.")] + Self.writes), .refuses(400)])
         try await retry()
         XCTAssertEqual(reply.text, half, "it said less, then failed")
+        // On its way when it is stopped: it can't take the next try's answer.
+        cut.then([.waits])
+        let asked = cut.asked.count
         chat.retry(vault: vault) { _ in }
         XCTAssertEqual(chat.progress.before, half)
+        for _ in 0..<500 where cut.asked.count == asked { try await Task.sleep(for: .milliseconds(10)) }
         chat.stop()
         XCTAssertEqual(reply.text, half, "stopped")
         cut.then([.lines([Self.says("Done."), Self.done])])
@@ -269,18 +278,12 @@ final class ChatReconnectTests: XCTestCase {
     /// A message sent while it answers stops that answer, and tells the model
     /// what it had saved: the same line isn't written twice.
     func testAMessageSentWhileItAnswersGoesOnFromWhatIsSaved() async throws {
-        let provider = ScriptedProvider([.lines(Self.writes), .lines([Self.says("Only that, then."), Self.done])])
-        chat.wire = ModelWire { request in
-            // The round after the write never answers.
-            if provider.asked.count == 1, !String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("Only the plan") {
-                try await Task.sleep(for: .seconds(60))
-            }
-            return try await provider.wire.send(request)
-        }
+        let provider = ScriptedProvider([.lines(Self.writes), .waits, .lines([Self.says("Only that, then."), Self.done])])
+        chat.wire = provider.wire
         chat.draft = "Add a line to the plan"
         chat.send(chat.draft, vault: vault) { _ in }
         XCTAssertEqual(chat.draft, "")
-        for _ in 0..<500 where reply.activity.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<500 where provider.asked.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
         chat.send("  ", vault: vault) { _ in }
         XCTAssertTrue(chat.streaming, "nothing to send stops nothing")
 
@@ -297,7 +300,7 @@ final class ChatReconnectTests: XCTestCase {
         chat.send(chat.draft, vault: vault) { _ in }
         XCTAssertEqual(chat.draft, "And after lunch", "the person's own words are still to send")
         try await answered()
-        XCTAssertTrue(provider.asked[1].contains("Added to Plan"), "the model hears what is saved")
+        XCTAssertTrue(provider.asked[2].contains("Added to Plan"), "the model hears what is saved")
         XCTAssertFalse(chat.current.messages[2].text.contains("Added to Plan"), "said to the model, not in the chat")
         XCTAssertEqual(plan.components(separatedBy: "Ship it").count, 2, "written once")
     }

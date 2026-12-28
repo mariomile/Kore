@@ -362,6 +362,29 @@ enum TypeLens {
         }
     }
 
+    /// The fields a note made in a view starts with, so that it shows there:
+    /// the one value each `is` filter asks for, and today for a date that has
+    /// to be set. With Match any over several filters, none of them.
+    static func starting(_ view: SavedView, _ properties: [SchemaProperty], today: Date = Date()) -> [String: FrontmatterValue] {
+        guard view.match == .all || view.filters.count == 1 else { return [:] }
+        var values: [String: FrontmatterValue] = [:]
+        for filter in view.filters where values[filter.key] == nil {
+            guard let property = properties.first(where: { $0.key == filter.key }) else { continue }
+            switch (filter.op, property.type) {
+            case (.is, "number"), (.is, "rating"): values[filter.key] = Double(filter.text).map(FrontmatterValue.number)
+            case (.is, "multiselect"): values[filter.key] = .list([filter.text])
+            case (.is, "relation"), (.is, "person"): values[filter.key] = .string("[[\(filter.text)]]")
+            case (.is, "relations"): values[filter.key] = .list(["[[\(filter.text)]]"])
+            // Kore keeps these itself, or their text is not what is stored.
+            case (_, "created"), (_, "updated"), (_, "reverse"), (_, "files"), (_, "checkbox"): continue
+            case (.is, _): values[filter.key] = .string(filter.text)
+            case (.notEmpty, "date"): values[filter.key] = .string(dayFormat.string(from: today))
+            default: continue
+            }
+        }
+        return values
+    }
+
     /// The label of a filter (core's filterLabel).
     static func label(_ filter: ViewFilter, properties: [SchemaProperty]) -> String {
         let name = properties.first { $0.key == filter.key }?.name ?? filter.key

@@ -18,6 +18,9 @@ struct CollectionFence: Equatable, Sendable {
     /// block then shows that view, and the lines under it only keep it
     /// readable by a Kore that doesn't know the word.
     var saved: String?
+    /// `name:`, what a view of the note's own is called: the view it was
+    /// taken from. Without one the block shows all the notes.
+    var name: String?
     var view: SavedView.Layout = .table
     var sorts: [ViewSort] = []
     /// The table's grouping, or the board's lanes.
@@ -70,6 +73,8 @@ struct CollectionFence: Equatable, Sendable {
                 if isKey(value), !fence.hidden.contains(value) { fence.hidden.append(value) }
             case "saved":
                 if !value.isEmpty { fence.saved = value }
+            case "name":
+                if !value.isEmpty { fence.name = value }
             case "start":
                 if isKey(value) { fence.start = value }
             case "end":
@@ -93,6 +98,7 @@ struct CollectionFence: Equatable, Sendable {
         case .definition(let reference): lines = ["collection: \(reference)"]
         }
         if let saved { lines.append("saved: \(saved)") }
+        if let name { lines.append("name: \(name)") }
         if view != .table { lines.append("view: \(view.rawValue)") }
         for sort in sorts { lines.append("sort: \(sort.key)\(sort.ascending ? "" : " desc")") }
         if let group { lines.append("group: \(group)") }
@@ -140,11 +146,49 @@ struct CollectionFence: Equatable, Sendable {
         return next
     }
 
-    /// The same notes with these settings of its own, no saved view.
-    func detached(as lens: SavedView) -> CollectionFence {
-        var next = with(lens)
+    /// The same notes with the settings of `view`, from now on only here.
+    func detached(as view: SavedView) -> CollectionFence {
+        var next = with(view)
         next.saved = nil
+        next.name = view.name.components(separatedBy: .newlines).joined(separator: " ")
         return next
+    }
+
+    /// The same notes through another of the type's views; all of them with nil.
+    func showing(_ view: SavedView?) -> CollectionFence {
+        var next = CollectionFence(selection: selection)
+        next.saved = view?.id
+        next.unknown = unknown
+        return next
+    }
+
+    /// The choice every type has beside its views: a plain table of its notes.
+    static let allNotes = "All notes"
+
+    /// The block has a view of its own, apart from the type's.
+    var isOnlyHere: Bool { saved == nil && (name != nil || !filters.isEmpty) }
+
+    /// What a block with settings of its own is called.
+    var ownName: String { name ?? (filters.isEmpty ? Self.allNotes : view.label) }
+
+    /// The collection blocks `text` holds, top to bottom.
+    static func all(in text: String) -> [CollectionFence] {
+        guard text.contains("```collection") else { return [] }
+        var fences: [CollectionFence] = [], open: (isCollection: Bool, body: [Substring])?
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let words = line.trimmingCharacters(in: .whitespaces)
+            if let block = open {
+                if words.hasPrefix("```") {
+                    if block.isCollection, let fence = parse(block.body.joined(separator: "\n")) { fences.append(fence) }
+                    open = nil
+                } else {
+                    open?.body.append(line)
+                }
+            } else if words.hasPrefix("```") {
+                open = (words == "```collection", [])
+            }
+        }
+        return fences
     }
 
     /// The saved view this fence names among `views`: by its id, else by its
@@ -164,7 +208,7 @@ struct CollectionFence: Equatable, Sendable {
     filter: status = active
     sort: due desc
     ```
-    Only tag is needed. view is table (the default), board, grid (cards), calendar or timeline. Repeat filter for more conditions: = is, ~ contains, > and <, "due is empty", "due is set" (all a checkbox takes: they say if it is there, not if it is ticked); match: any asks for one of them instead of all. hide: key leaves a column out. Look at the type first for its exact property keys and values. The same block can go in as many notes as the user wants.
+    Only tag is needed. view is table (the default), board, grid (cards), calendar or timeline. Repeat filter for more conditions: = is, ~ contains, > and <, "due is empty", "due is set" (all a checkbox takes: they say if it is there, not if it is ticked); match: any asks for one of them instead of all. hide: key leaves a column out. Look at the type first for its exact property keys and values. The same block can go in as many notes as the user wants. When the type already has a view that fits (its own note lists them under views:), write only tag and "saved: " with that view's id: the block then changes with the view, wherever it shows.
     """
 
     // MARK: Lines

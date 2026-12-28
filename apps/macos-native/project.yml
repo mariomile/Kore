@@ -166,6 +166,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/SlashCommand.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/SlashViews.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/Changelog.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/ReleaseTour.swift
@@ -564,6 +566,10 @@ targets:
       - path: ../ios-native/KoreNativeTests/CanvasLibraryTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/CollectionDefinitionTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SlashViewsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ViewGlanceTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/TypeViewsStoreTests.swift
         group: Shared

@@ -171,19 +171,15 @@ final class TypeViewState {
     /// A new view with this layout, keeping what the current one filters,
     /// sorts and groups by. The first one also saves the live view, so it
     /// stays a view to come back to.
-    func add(_ layout: SavedView.Layout) throws {
-        let base = current, live = live, id = Self.newID()
-        try changeSaved { views in
-            if views.isEmpty {
-                var seeded = live
-                seeded.id = Self.newID()
-                views.append(seeded)
-            }
-            views.append(SavedView(id: id, name: TypeViews.uniqueName(layout.label, among: views.map(\.name)),
-                                   view: layout, sorts: base.sorts, group: base.group, tableGroup: base.tableGroup,
-                                   match: base.match, filters: base.filters, hidden: base.hidden))
-        }
-        show(id)
+    @discardableResult
+    func add(_ layout: SavedView.Layout, named name: String? = nil) throws -> SavedView {
+        var view = current
+        view.name = name ?? layout.label
+        view.view = layout
+        let live = live
+        try changeSaved { view = $0.add(view, live: live) }
+        show(view.id)
+        return view
     }
 
     func rename(_ id: String, to name: String) throws {
@@ -198,16 +194,25 @@ final class TypeViewState {
         try changeSaved { try $0.change(id) { $0.view = layout } }
     }
 
-    /// Deletes a saved view; the last one stays. Deleting the one on screen
-    /// shows the first left.
-    func delete(_ id: String) throws {
-        guard saved.count > 1 else { return }
+    /// Deletes a saved view and returns it with its place, for `restore`; the
+    /// last one stays. Deleting the one on screen shows the first left.
+    @discardableResult
+    func delete(_ id: String) throws -> (view: SavedView, place: Int)? {
+        guard saved.count > 1, let place = saved.firstIndex(where: { $0.id == id }) else { return nil }
+        let view = saved[place]
         let wasShown = current.id == id
         try changeSaved { views in
             guard views.count > 1 else { return }
             views.removeAll { $0.id == id }
         }
         if wasShown, let first = saved.first { show(first.id) }
+        return (view, place)
+    }
+
+    /// Undoes `delete`, the view on screen again.
+    func restore(_ view: SavedView, at place: Int) throws {
+        try changeSaved { $0.restore(view, at: place) }
+        show(view.id)
     }
 
     /// Whether the views can take another order; a base's keep their file's.
@@ -230,8 +235,6 @@ final class TypeViewState {
         guard let from = source.first, saved.indices.contains(from) else { return }
         try move(saved[from].id, to: destination > from ? destination - 1 : destination)
     }
-
-    private static func newID() -> String { UUID().uuidString.lowercased() }
 }
 
 extension SavedView {

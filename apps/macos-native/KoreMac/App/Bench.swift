@@ -551,6 +551,7 @@ struct Bench {
     /// does. `…Main` is the main thread's own processor time.
     private mutating func reading() async {
         guard FileManager.default.fileExists(atPath: store.vault.url(for: "Long/Harbour log.md").path) else { return }
+        if UserDefaults.standard.bool(forKey: "KoreBenchProfile") { return await profileReading() }
         let walk = { @MainActor [window] in
             let t0 = CACurrentMediaTime(), count = window.contentView.map { Self.nodes(in: $0) } ?? 0
             print("[kore-bench] tree of \(count) nodes walked in \(((CACurrentMediaTime() - t0) * 1000).rounded()) ms")
@@ -571,6 +572,26 @@ struct Bench {
                 }
             }
         }
+    }
+
+    /// Where quick open's typing and a wheeled cards page spend the main
+    /// thread, under `sample`: their times in such a run are not to be read.
+    private mutating func profileReading() async {
+        let layout = UserDefaults.standard.string(forKey: "kore.mac.notesLayout")
+        defer { UserDefaults.standard.set(layout, forKey: "kore.mac.notesLayout") }
+        UserDefaults.standard.set("cards", forKey: "kore.mac.notesLayout")
+        session.go(.note("Long/Harbour log.md"))
+        await settle()
+        let typing = Self.startSample(seconds: 6)
+        try? await Task.sleep(for: .milliseconds(800))
+        for _ in 0..<2 { await typeInQuickOpen("profiled") }
+        Self.printMain(await Self.finish(typing), label: "quick open typed", minimum: 10)
+        session.go(.allNotes)
+        await settle()
+        let scrolling = Self.startSample(seconds: 5)
+        try? await Task.sleep(for: .milliseconds(800))
+        await wheeling("profiled")
+        Self.printMain(await Self.finish(scrolling), label: "all notes as cards, wheeled", minimum: 10)
     }
 
     /// A page scrolled the moment it is asked for, twice each: built, then
@@ -717,7 +738,9 @@ struct Bench {
     private static func nodes(in element: Any, depth: Int = 0) -> Int {
         guard depth < 60, let node = element as? NSAccessibilityProtocol else { return 0 }
         _ = (node.accessibilityRole(), node.accessibilityLabel(), node.accessibilityFrame(), node.accessibilityValue())
-        return 1 + (node.accessibilityChildren() ?? []).reduce(0) { $0 + nodes(in: $1, depth: depth + 1) }
+        var children = node.accessibilityChildren() ?? []
+        if children.isEmpty, let view = element as? NSView { children = view.subviews }
+        return 1 + children.reduce(0) { $0 + nodes(in: $1, depth: depth + 1) }
     }
 
     /// Top to bottom and back, 120 pt a step.

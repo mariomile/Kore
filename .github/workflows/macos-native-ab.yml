@@ -123,9 +123,12 @@ jobs:
       - name: Where the slow actions spend their time
         if: always()
         working-directory: apps/macos-native
+        env:
+          FOCUS: ${{ inputs.focus }}
         run: |
+          focus=(); [ "$FOCUS" != reading ] || focus=(-KoreBenchFocus reading)
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile.json" -KoreBenchProfile YES \
+          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile.json" -KoreBenchProfile YES ${focus[@]+"${focus[@]}"} \
               -KoreFullMotion YES -ApplePersistenceIgnoreState YES > ab/profile.log 2>&1 & echo $! > app.pid )
           for _ in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true

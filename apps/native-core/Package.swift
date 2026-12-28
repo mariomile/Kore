@@ -17,7 +17,6 @@ let appleOnly = [
     "Chat/TauriKeychain.swift",
     "EditorCore/HiddenMarker.swift",
     "EditorCore/TableCells.swift",
-    "EditorCore/TableStage.swift",
     "LivePages/LivePageCard.swift",
     "LivePages/LivePageHost.swift",
     "LivePages/LivePageSeat.swift",

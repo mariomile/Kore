@@ -586,6 +586,20 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(index.rows("SELECT title FROM notes", [], { $0.text(0) }), ["Alpha"])
     }
 
+    /// Two builds numbered their index 6 with other tables of tasks: the one
+    /// without a person on a task, and the one with the last word said on it.
+    func testAnIndexOfAnotherBuildIsMadeAgain() throws {
+        try put("a.md", "# Alpha\n\n- [ ] Call Ada @scout ^abc123\n")
+        let file = root.appendingPathComponent(".index-test.sqlite")
+        func tasks(_ index: VaultIndex) -> [String] { index.rows("SELECT text FROM tasks WHERE is_shared = 1", [], { $0.text(0) }) }
+        let fresh = autoreleasepool { tasks(VaultIndex(root: root, file: file)) }
+        XCTAssertEqual(fresh.count, 1)
+        for old in ["ALTER TABLE tasks DROP COLUMN last_comment; ALTER TABLE tasks DROP COLUMN is_shared;", ""] {
+            try autoreleasepool { try SQLite(file, readOnly: false).script(old + "UPDATE tasks SET text = 'old'; PRAGMA user_version = 6") }
+            autoreleasepool { XCTAssertEqual(tasks(VaultIndex(root: root, file: file)), fresh) }
+        }
+    }
+
     /// Damage past the first page shows only once something reads it.
     func testAFileDamagedInsideIsBuiltAgain() throws {
         for n in 0..<50 { try put("\(n).md", "# Note \(n)\n\nzebra \(n)\n") }

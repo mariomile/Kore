@@ -308,7 +308,7 @@ final class AgentInkMark: UIButton {
 
     /// An agent's logo in one ink, or the bot for one without.
     static func logo(_ agent: String, size: CGFloat) -> UIImage? {
-        guard let name = MemoryFormat.agentMark(agent.lowercased()), let mark = UIImage(named: name) else { return UIImage.kore("Bot", size: size) }
+        guard let name = AgentLook.mark(agent.lowercased()), let mark = UIImage(named: name) else { return UIImage.kore("Bot", size: size) }
         let fit = size / max(mark.size.width, mark.size.height)
         let drawn = CGSize(width: mark.size.width * fit, height: mark.size.height * fit)
         return UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: .preferred()).image { _ in

@@ -127,9 +127,6 @@ extension NoteEditor.Coordinator {
             return
         }
         moveCaret(to: textView.selectedRange.location, in: textView)
-        // A table wider than the page follows the caret, or the end that moved.
-        let edge = selection.movedEnd(since: lastSelection)
-        (textView as? NoteTextView)?.revealCell(at: edge, isCaret: selection.length == 0)
         updateSuggestions(in: textView)
         updateCapabilities(in: textView)
     }

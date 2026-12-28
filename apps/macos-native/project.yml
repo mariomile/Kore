@@ -95,11 +95,6 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TableCells.swift
         group: Shared
-      # A table wider than the page: how far it is scrolled, and its rows as they move.
-      - path: ../ios-native/KoreNative/EditorCore/TableScroll.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/TableStage.swift
-        group: Shared
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
         group: Shared
@@ -487,11 +482,6 @@ targets:
       # The random edits both editors are put through.
       - path: ../ios-native/KoreNativeTests/EditorFuzz.swift
         group: Shared
-      # The tables both editors have to show right.
-      - path: ../ios-native/KoreNativeTests/TableCorpus.swift
-        group: Shared
-      - path: ../ios-native/KoreNativeTests/TableShapesTests.swift
-        group: Shared
       # The rules both apps' type tables share.
       - path: ../ios-native/KoreNativeTests/OptionColorTests.swift
         group: Shared
@@ -576,6 +566,9 @@ targets:
       - path: ../ios-native/KoreNativeTests/CollectionDefinitionTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
+        group: Shared
+      # The tasks people and their agents share.
+      - path: ../ios-native/KoreNativeTests/SharedTaskTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

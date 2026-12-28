@@ -408,9 +408,13 @@ final class MacSession {
             await store.showStored()
             let checked = Task { await store.load() }
             if !store.loaded { await checked.value }
+            // Another vault opened meanwhile: this one is neither watched,
+            // synced nor backed up any more.
+            guard self.store === store else { return }
             resumeCloud()
             await checked.value
-            if self.store === store { linkLookup.prepare(store) }
+            guard self.store === store else { return }
+            linkLookup.prepare(store)
             watcher.start()
             // Granola, the shared runner (Readwise runs on Kore Cloud); the
             // Kore app writes it itself while it is open.

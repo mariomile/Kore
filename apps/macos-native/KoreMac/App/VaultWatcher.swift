@@ -24,6 +24,10 @@ final class VaultWatcher {
         root = store.vault.root.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
+    /// The stream holds this object's bare address, so it must stop first:
+    /// left running, macOS went on calling a watcher that was gone.
+    isolated deinit { stop() }
+
     func start() {
         guard stream == nil else { return }
         // Every "this note changed on disk" (this watcher, a Kore Cloud pull)

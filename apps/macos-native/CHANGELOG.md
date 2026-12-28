@@ -51,6 +51,7 @@ the app.
 - The ChatGPT chat answers also when all your attachments are in private notes.
 - Steps in the chat read in plain words, and a failed one says why when you point at it.
 - Kore Cloud updates by itself while Kore stays open, not only when you open it.
+- Kore no longer risks closing by itself after you open another vault while the first one is still loading.
 
 ## 0.2.60 (2026-12-27)
 

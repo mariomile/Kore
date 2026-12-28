@@ -26,12 +26,16 @@ final class NoteTableFlowUITests: KoreFlowTestCase {
         let original = (editor.value as? String) ?? ""
         XCTAssertTrue(original.contains("| December |"), "the note is the seeded one: \(original.debugDescription)")
         shot(app, "table-scroll-start-\(theme)")
+        let wordsAtStart = inks(in: editor)
         // Some row of the fifteen, near the page's right edge.
         let table = editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 320))
         table.scroll(byDeltaX: -4_000, deltaY: 0)
         shot(app, "table-scroll-moved-\(theme)")
         sleep(2)
         shot(app, "table-scroll-rest-\(theme)")
+        // As many numbers at the year's end as at its start.
+        let wordsAtRest = inks(in: editor)
+        XCTAssertGreaterThan(wordsAtRest, wordsAtStart * 7 / 10, "the scrolled table shows its words")
 
         // A click there writes in a month of the year's end: without the
         // scroll it would be one of the first six.

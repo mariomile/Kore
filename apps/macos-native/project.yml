@@ -492,6 +492,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/TableShapesTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/TableScrollTests.swift
+        group: Shared
       # The rules both apps' type tables share.
       - path: ../ios-native/KoreNativeTests/OptionColorTests.swift
         group: Shared
@@ -575,7 +577,12 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/CollectionDefinitionTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/TypeViewsStoreTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
+        group: Shared
+      # The tasks people and their agents share.
+      - path: ../ios-native/KoreNativeTests/SharedTaskTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

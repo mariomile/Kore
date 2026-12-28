@@ -73,6 +73,9 @@ export const savedCollectionViewSchema = z.preprocess(
     end: z.string().min(1).optional().catch(undefined),
     /** A timeline's zoom (absent = month); ignored by the other layouts. */
     zoom: z.enum(TIMELINE_ZOOMS).optional().catch(undefined),
+    /** The fields the view leaves out, as the Swift apps save them; kept here
+     * so a view changed in this app doesn't lose them. */
+    hidden: z.array(z.string().min(1)).optional().catch(undefined),
     filters: z
       .array(z.unknown())
       .catch([])
@@ -128,11 +131,9 @@ export function tagViewsToYaml(views: readonly SavedCollectionView[]): Record<st
       : { sorts: view.sorts.map((sort) => ({ key: sort.key, direction: sort.direction })) }),
     ...(view.group === null ? {} : { group: view.group }),
     ...(view.tableGroup === null ? {} : { tableGroup: view.tableGroup }),
-    ...(view.view !== 'timeline' || view.start === undefined ? {} : { start: view.start }),
-    ...(view.view !== 'timeline' || view.end === undefined ? {} : { end: view.end }),
-    ...(view.view !== 'timeline' || view.zoom === undefined || view.zoom === 'month'
-      ? {}
-      : { zoom: view.zoom }),
+    ...(view.start === undefined ? {} : { start: view.start }),
+    ...(view.end === undefined ? {} : { end: view.end }),
+    ...(view.zoom === undefined || view.zoom === 'month' ? {} : { zoom: view.zoom }),
     ...(view.filters.length === 0
       ? {}
       : {
@@ -143,5 +144,6 @@ export function tagViewsToYaml(views: readonly SavedCollectionView[]): Record<st
           })),
         }),
     ...(view.match === 'all' ? {} : { match: view.match }),
+    ...(view.hidden === undefined ? {} : { hidden: view.hidden }),
   }))
 }

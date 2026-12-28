@@ -30,8 +30,11 @@ import XCTest
     /// Paragraphs of every length, so that a narrower column gives more rows.
     /// The caret is at the note's end, far from what is read.
     private func page(paragraphs: Int) throws -> Page {
-        let words = (1...paragraphs).map { "Line \($0) of the harbour log" + String(repeating: ", tide after tide past the old sea wall", count: $0 % 7) + "." }
-        let text = "---\nstatus: active\n---\n# Harbour log\n" + words.joined(separator: "\n\n")
+        try page((1...paragraphs).map { "Line \($0) of the harbour log" + String(repeating: ", tide after tide past the old sea wall", count: $0 % 7) + "." })
+    }
+
+    private func page(_ paragraphs: [String]) throws -> Page {
+        let text = "---\nstatus: active\n---\n# Harbour log\n" + paragraphs.joined(separator: "\n\n")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-place-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let vault = Vault(root: root)
@@ -335,5 +338,134 @@ import XCTest
                 page.window.close()
             }
         }
+    }
+
+    // MARK: The caret
+
+    /// A log whose items grow from a few words to half a page: what TextKit
+    /// guesses for the lines out of sight is wrong by whole screens.
+    private var growingLog: [String] {
+        var lines: [String] = []
+        for section in 1...24 {
+            lines.append("## Watch \(section)")
+            for item in 1...8 {
+                let tides = String(repeating: ", tide after tide past the old sea wall", count: section * item % 19)
+                lines.append("- Item \(section).\(item) of the harbour log\(tides).")
+            }
+        }
+        return lines
+    }
+
+    /// Scrolls there as a hand does, a bit at a time.
+    private func glide(_ page: Page, to part: CGFloat) {
+        let end = part * (page.text.frame.height - page.clip.bounds.height), step: CGFloat = end > page.clip.bounds.minY ? 180 : -180
+        for offset in stride(from: page.clip.bounds.minY, to: end, by: step) {
+            scroll(page, to: offset)
+            wait(0.01)
+        }
+        wait(0.4)
+    }
+
+    /// The row the letter at `index` stands in, from the window's top.
+    private func height(of index: Int, on page: Page) throws -> CGFloat {
+        try XCTUnwrap(page.text.glyphRect(for: NSRange(location: index, length: 1))).midY - page.clip.bounds.minY
+    }
+
+    /// A letter of an item, somewhat under the middle of the window.
+    private func letter(on page: Page) throws -> Int {
+        let text = page.text.string as NSString
+        for down in stride(from: CGFloat(300), to: 560, by: 12) {
+            let point = NSPoint(x: page.text.textContainerOrigin.x + 160, y: page.clip.bounds.minY + down)
+            let index = page.text.characterIndexForInsertion(at: point), line = text.lineRange(for: NSRange(location: index, length: 0))
+            if text.substring(with: line).hasPrefix("- Item"), index < NSMaxRange(line) - 2, abs(try height(of: index, on: page) - down) < 6 { return index }
+        }
+        return try XCTUnwrap(nil, "a letter in sight")
+    }
+
+    private func putCaret(at index: Int, on page: Page) {
+        page.text.setSelectedRange(NSRange(location: index, length: 0))
+        wait(0.4)
+    }
+
+    /// The caret put low in a long note, far from the line it was on: the page
+    /// stays, and the caret and the words typed are where it was put. The text
+    /// went elsewhere by a screen, and the caret stood in the middle of nothing.
+    func testTheCaretLeavesALongNoteWhereItIs() throws {
+        let page = try page(growingLog)
+        putCaret(at: (page.text.string as NSString).range(of: "Item 1.2").location, on: page)
+        for part in [0.35, 0.6, 0.85, 0.5, 0.7, 0.2] {
+            glide(page, to: part)
+            let index = try letter(on: page), down = try height(of: index, on: page), scrolled = page.clip.bounds.minY
+            putCaret(at: index, on: page)
+            for moment in ["put there", "a letter typed"] {
+                if moment != "put there" { page.text.insertText("d", replacementRange: page.text.selectedRange()); wait(0.4) }
+                let letter = try height(of: index, on: page), caret = try XCTUnwrap(page.text.caretRect()).midY - page.clip.bounds.minY
+                print("[e2e] the caret at \(part), \(moment): \(down) down the window, its letter now \(letter), the caret \(caret), the page at \(page.clip.bounds.minY) from \(scrolled)")
+                XCTAssertEqual(letter, down, accuracy: 2, "\(part), \(moment): the words stay")
+                XCTAssertEqual(caret, down, accuracy: 8, "\(part), \(moment): the caret is by them")
+                XCTAssertEqual(page.clip.bounds.minY, scrolled, accuracy: 2, "\(part), \(moment): the page is not scrolled")
+            }
+            try expectWhole(page, "\(part)")
+        }
+    }
+
+    /// The keys go elsewhere (the chat, a search) while the caret is far above.
+    func testTheKeysLeaveALongNoteWhereItIs() throws {
+        let page = try page(growingLog)
+        putCaret(at: (page.text.string as NSString).range(of: "Item 1.2").location, on: page)
+        glide(page, to: 0.6)
+        let index = try letter(on: page), down = try height(of: index, on: page)
+        page.window.makeFirstResponder(nil)
+        wait(0.4)
+        XCTAssertEqual(try height(of: index, on: page), down, accuracy: 2, "the words stay")
+    }
+
+    /// All of the note is selected (⌘A) while its middle is being read: the
+    /// selection starts at the first line, far above.
+    func testAllOfALongNoteSelectedLeavesItWhereItIs() throws {
+        let page = try page(growingLog)
+        glide(page, to: 0.5)
+        putCaret(at: try letter(on: page), on: page)
+        let index = try letter(on: page), down = try height(of: index, on: page), scrolled = page.clip.bounds.minY
+        page.text.setSelectedRange(NSRange(location: 0, length: (page.text.string as NSString).length))
+        wait(0.4)
+        XCTAssertEqual(try height(of: index, on: page), down, accuracy: 2, "the words stay")
+        XCTAssertEqual(page.clip.bounds.minY, scrolled, accuracy: 2, "the page is not scrolled")
+    }
+
+    /// A line the caret left out of sight hides its Markdown once it is back in
+    /// sight, and the words being read stay as it takes fewer rows.
+    func testALineLeftOutOfSightHidesItsMarkdownOnceItIsBack() throws {
+        var lines = growingLog
+        lines.insert("- Marks" + String(repeating: ", **tide** after tide", count: 40) + ".", at: 100)
+        let page = try page(lines), marks = (page.text.string as NSString).range(of: "- Marks")
+        func rows() throws -> CGFloat {
+            let start = try XCTUnwrap(page.layout.location(page.layout.documentRange.location, offsetBy: marks.location))
+            page.layout.ensureLayout(for: NSTextRange(location: start))
+            return try XCTUnwrap(page.layout.textLayoutFragment(for: start)).layoutFragmentFrame.height
+        }
+        page.text.scrollRangeToVisible(marks)
+        wait(0.4)
+        let hidden = try rows()
+        putCaret(at: marks.location + 4, on: page)
+        XCTAssertGreaterThan(try rows(), hidden + 10, "the caret's line shows its Markdown")
+
+        glide(page, to: 0.9)
+        putCaret(at: try letter(on: page), on: page)
+        page.layout.ensureLayout(for: page.layout.documentRange)
+        wait(0.2)
+        var moved: [String] = [], steps = 0
+        while steps < 400, try XCTUnwrap(page.text.firstRectForLine(marks)).minY < page.clip.bounds.minY + 100 {
+            steps += 1
+            let index = page.text.characterIndexForInsertion(at: NSPoint(x: page.text.textContainerOrigin.x + 160, y: page.clip.bounds.midY))
+            let before = try height(of: index, on: page)
+            scroll(page, to: page.clip.bounds.minY - 60)
+            wait(0.03)
+            let step = try height(of: index, on: page) - before
+            if abs(step - 60) > 2 { moved.append("\(step) at \(page.clip.bounds.minY)") }
+        }
+        XCTAssertEqual(try rows(), hidden, accuracy: 1, "its Markdown is hidden again")
+        XCTAssertEqual(moved, [], "the words follow the scroll and nothing else")
+        try expectWhole(page, "back at the line")
     }
 }

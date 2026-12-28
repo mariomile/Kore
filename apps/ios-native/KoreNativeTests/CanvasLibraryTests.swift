@@ -29,6 +29,16 @@ final class CanvasLibraryTests: XCTestCase {
         XCTAssertEqual(entries.map(\.archived), [true, false, false, false])
     }
 
+    func testANewCanvasTakesAFreeName() {
+        let there = ["Maps/board.canvas", "Maps/Board 2.canvas", "Board.canvas"]
+        XCTAssertEqual(CanvasLibrary.newPath(" Board.canvas ", in: "Maps", existing: there), "Maps/Board 3.canvas")
+        XCTAssertEqual(CanvasLibrary.newPath("Plan", in: "", existing: there), "Plan.canvas")
+        XCTAssertNil(CanvasLibrary.problem("Plan"))
+        XCTAssertEqual(CanvasLibrary.problem(" .canvas"), "Enter a canvas name.")
+        XCTAssertEqual(CanvasLibrary.problem(".plan"), "Canvas names cannot start with a dot.")
+        XCTAssertEqual(CanvasLibrary.problem("a/b"), "Canvas names cannot contain /, \\, or :.")
+    }
+
     func testFolderNames() {
         XCTAssertEqual(CanvasLibrary.folder("Board.canvas"), "")
         XCTAssertEqual(CanvasLibrary.folderName("Board.canvas"), "Vault")

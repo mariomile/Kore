@@ -11,7 +11,7 @@ final class EmbedServices {
 
 /// What a live card loads: a diagram's or a formula's source, a snippet of HTML, or a page.
 struct WebSpec: Equatable {
-    enum Source: Equatable { case media(URL, video: Bool, title: String), mermaid(String), math(String), html(String), page(String), collection(CollectionFence), base(String, view: String?) }
+    enum Source: Equatable { case media(URL, video: Bool, title: String), mermaid(String), math(String), html(String), page(EmbedSyntax.Iframe), collection(CollectionFence), base(String, view: String?) }
     let key: String
     let source: Source
     let height: CGFloat
@@ -68,6 +68,8 @@ final class EmbedBlock: NSObject, DrawnCard {
     let kind: Kind
     let size: CGSize
     private let body: NSAttributedString?
+    /// What a live card shows until its page is ready.
+    private let waiting: EmbedBlock?
 
     private static let pad = Tokens.space3
     /// The body of an embedded note shows this much, then fades out.
@@ -77,8 +79,9 @@ final class EmbedBlock: NSObject, DrawnCard {
     private static let pdfStage: CGFloat = 200
     private static let pdfFooter: CGFloat = 60
 
-    init(_ kind: Kind, width: CGFloat) {
+    init(_ kind: Kind, width: CGFloat, waiting: EmbedBlock? = nil) {
         self.kind = kind
+        self.waiting = waiting
         let inner = width - Self.pad * 2
         var height = Self.pad * 2
         var body: NSAttributedString?
@@ -199,6 +202,7 @@ final class EmbedBlock: NSObject, DrawnCard {
 
     /// Draws the card with its top-left at `origin`.
     func draw(at origin: CGPoint, images: EditorImages? = nil, traits: UITraitCollection) {
+        if let waiting { return waiting.draw(at: origin, images: images, traits: traits) }
         let rect = CGRect(origin: origin, size: size)
         Tokens.surfaceHover.resolvedColor(with: traits).setFill()
         UIBezierPath(roundedRect: rect, cornerRadius: Tokens.radiusXl).fill()

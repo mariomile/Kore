@@ -46,6 +46,33 @@ enum CanvasLibrary {
         return folder.isEmpty ? "Vault" : (folder.split(separator: "/").last.map(String.init) ?? folder)
     }
 
+    // MARK: New canvas
+
+    /// Why a canvas can't carry `name` (validateNameSegment), nil when it can.
+    static func problem(_ name: String) -> String? {
+        let base = baseName(name)
+        if base.isEmpty { return "Enter a canvas name." }
+        if base.hasPrefix(".") { return "Canvas names cannot start with a dot." }
+        if base.contains(where: { "/\\:\0".contains($0) }) { return "Canvas names cannot contain /, \\, or :." }
+        return nil
+    }
+
+    /// The path of a new canvas named `name` in `folder`, numbered (`Name 2`)
+    /// past the files already there, whatever their capitals.
+    static func newPath(_ name: String, in folder: String, existing: some Sequence<String>) -> String {
+        let base = baseName(name), taken = Set(existing.map { $0.lowercased() })
+        let prefix = folder.isEmpty ? "" : folder + "/"
+        var path = prefix + base + ".canvas", n = 1
+        while taken.contains(path.lowercased()) { n += 1; path = prefix + "\(base) \(n).canvas" }
+        return path
+    }
+
+    private static func baseName(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacing(#/\.canvas$/#.ignoresCase(), with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // MARK: Thumbnail
 
     /// One card of a thumbnail, in canvas coordinates.

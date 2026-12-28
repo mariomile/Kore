@@ -369,7 +369,7 @@ final class NoteTextView: HistoryTextView {
             bring(caretRect(for: caret), animated: animated)
             return
         }
-        guard !styledAway || key != nil else { return }
+        guard !styledAway || key != .none else { return }
         // UIKit wants the caret in view, and it is screens away (an undo):
         // where is only a guess until the page is there.
         if abs(rect.midY - contentOffset.y) > 3 * bounds.height, let caret = selectedTextRange?.end, rect.intersects(caretRect(for: caret).insetBy(dx: -1, dy: -1)) {
@@ -521,8 +521,10 @@ final class NoteTextView: HistoryTextView {
     /// scroll to the caret is for it then, also when that pass styles lines:
     /// UIKit asks once, and a letter typed on a page still styling left the
     /// caret off the screen. The keyboard may write a pass later than it asks.
-    private enum Key { case coming, written }
-    private var key: Key?
+    /// `none` comes first: it is what the zeros this view starts with mean
+    /// (`ticks`), where an optional's would be its first case, a key at work.
+    private enum Key { case none, coming, written }
+    private var key = Key.none
 
     func keyComes() {
         key = .coming
@@ -531,12 +533,12 @@ final class NoteTextView: HistoryTextView {
 
     /// The text has changed: by the key, if one is at work.
     func textWritten() {
-        if key != nil { key = .written }
+        if key != .none { key = .written }
     }
 
     /// The editor has done what the key does, maybe nothing.
     func keyDone() {
-        if key == .coming { key = nil }
+        if key == .coming { key = .none }
     }
 
     /// The bottom of the paragraph that ends at `offset`, nil while it waits
@@ -623,7 +625,7 @@ final class NoteTextView: HistoryTextView {
         if !going { fill?.styleNear() }
         super.layoutSubviews()
         styledAway = false
-        if key == .written { key = nil }
+        if key == .written { key = .none }
         heightsChanged()
         holdLanding()
         placePlaceholder()
@@ -754,6 +756,8 @@ final class NoteTextView: HistoryTextView {
     /// Room kept under the footer after it shrank, and the page's length without it.
     private var footerHold: CGFloat = 0
     private var footerHoldBase: CGFloat = 0
+    /// Added below the page by `raise`.
+    private var raisedRoom: CGFloat = 0
 
     /// The header, the fields and the footer measured, and the text's width.
     private func measureChrome(width: CGFloat) {
@@ -1409,6 +1413,29 @@ final class NoteTextView: HistoryTextView {
         min(max(-adjustedContentInset.top, y), max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height))
     }
 
+    /// Scrolls until `band` of the page is over `top` on screen, or as much of
+    /// it as fits with its start in sight; nothing when it already is. A page
+    /// that ends too soon for that gets room below, until `giveRaisedRoomBack`.
+    func raise(_ band: ClosedRange<CGFloat>, above top: CGFloat) {
+        guard window != nil else { return }
+        let foot = convert(CGPoint(x: 0, y: top), from: nil).y
+        let hidden = min(band.upperBound - foot, band.lowerBound - contentOffset.y - adjustedContentInset.top)
+        guard hidden > 0 else { return }
+        let y = contentOffset.y + hidden, short = y - clamped(y)
+        if short > 0 {
+            raisedRoom += short
+            contentInset.bottom += short
+        }
+        setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    func giveRaisedRoomBack() {
+        guard raisedRoom > 0 else { return }
+        let room = raisedRoom
+        raisedRoom = 0
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : KoreTokensGen.Motion.glide.duration) { self.contentInset.bottom -= room }
+    }
+
     /// UIKit's own works the place out before it has laid the text there
     /// out, and stopped a line or more short far down a long note.
     override func scrollRangeToVisible(_ range: NSRange) {
@@ -1423,7 +1450,7 @@ final class NoteTextView: HistoryTextView {
     // MARK: Outline
 
     /// The note's section headings, read again when nobody is typing.
-    var sections: [OutlineEntry]?
+    var sections: [NoteHeading]?
 
     /// Told the name of the section on screen at every step of a scroll and as
     /// the note takes or leaves the caret; nil for none: the note has no

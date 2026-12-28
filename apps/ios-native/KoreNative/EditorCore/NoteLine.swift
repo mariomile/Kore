@@ -57,8 +57,8 @@ struct NoteLine {
     private static let pattern = try! NSRegularExpression(
         pattern: #"^((?:[ \t]*(?:> ?)+)?)([ \t]*)(?:([-*+] \#(TaskMarks.box) )|([-*+] )|(\d+\. ))"#)
     private static let quote = try! NSRegularExpression(pattern: #"^[ \t]*(?:> ?)*(> ?)"#)
-    private static let title = try! NSRegularExpression(pattern: #"^([ \t]*)(#{1,6} )"#)
-    private static let itemTitle = try! NSRegularExpression(pattern: "#{1,6} ")
+    private static let title = try! NSRegularExpression(pattern: #"^([ \t]*)("# + BlockModel.headingMarks + ")")
+    private static let itemTitle = try! NSRegularExpression(pattern: BlockModel.headingMarks)
 
     init(at offset: Int, in text: NSString) { self.init(BlockModel.line(at: offset, in: text), in: text) }
 
@@ -101,11 +101,18 @@ struct NoteLine {
         NoteLine(NSRange(location: 0, length: (mark as NSString).length), in: mark as NSString).listItem?.kind
     }
 
-    /// The marks of the title on `line`, nil when it has none: a look, before
-    /// the line is read.
-    static func heading(on line: NSRange, in text: NSString) -> NSRange? {
-        guard text.range(of: "# ", options: .literal, range: line).location != NSNotFound else { return nil }
-        return NoteLine(line, in: text).heading
+    /// The marks of the title on `line`, nil when it has none.
+    static func heading(on line: NSRange, in text: NSString) -> NSRange? { headed(line, in: text)?.heading }
+
+    /// `line` when it is a title: a look at what follows its first `#`,
+    /// before it is read.
+    static func headed(_ line: NSRange, in text: NSString) -> NoteLine? {
+        var after = text.range(of: "#", options: .literal, range: line).location
+        guard after != NSNotFound else { return nil }
+        while after < NSMaxRange(line), text.character(at: after) == 35 { after += 1 }
+        guard after < NSMaxRange(line), [32, 9, 0xA0].contains(text.character(at: after)) else { return nil }
+        let read = NoteLine(line, in: text)
+        return read.heading == nil ? nil : read
     }
 
     /// How high its title is, 1 to 6; nil when it is none.

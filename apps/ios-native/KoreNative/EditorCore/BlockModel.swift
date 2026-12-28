@@ -41,9 +41,19 @@ enum BlockModel {
 
     static func isItem(_ line: String) -> Bool { line.range(of: listPattern, options: .regularExpression) != nil }
     static func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// What a title starts with: one to six `#`, then a space, a tab or the
+    /// space that Option types.
+    static let headingMarks = "#{1,6}[ \\t\u{A0}]"
+
     /// Whether `line` starts as a title. Set in under no item it is plain text
     /// all the same: `NoteLine` tells.
-    static func isHeading(_ line: String) -> Bool { line.range(of: #"^[ \t]*#{1,6} "#, options: .regularExpression) != nil }
+    static func isHeading(_ line: String) -> Bool { line.range(of: "^[ \\t]*" + headingMarks, options: .regularExpression) != nil }
+
+    /// 1 to 6 when `words` start with a title's marks.
+    static func headingLevel(_ words: String) -> Int? {
+        words.range(of: "^" + headingMarks, options: .regularExpression).map { words[$0].utf16.count - 1 }
+    }
 
     /// The line holding `caret`; an empty range at the end on the empty
     /// last line after a final newline (lineRange would give the line above).
@@ -404,7 +414,7 @@ enum BlockModel {
     static func branch(at line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange {
         let head = NoteLine(line, in: text), fences = fences ?? self.fences(in: text)
         guard head.isTitle else { return block(at: line, in: text, fences: fences) }
-        let below = NoteHeadings.from(NSMaxRange(line), in: text, fences: fences).lazy.filter(\.isTitle)
+        let below = NoteHeading.lines(from: NSMaxRange(line), in: text, fences: fences).lazy.filter(\.isTitle)
         let end = sectionEnd(of: head, before: below, in: text, fences: fences)
         return NSRange(location: line.location, length: end - line.location)
     }

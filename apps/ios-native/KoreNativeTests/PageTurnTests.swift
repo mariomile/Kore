@@ -248,7 +248,7 @@ final class PageTurnTests: XCTestCase {
         for seed in 1...1_500 {
             var dice = SeededKeys(seed: UInt64(seed))
             let note = randomNote(&dice), text = note as NSString
-            for head in NoteHeadings.all(in: text, skipping: BlockModel.protectedRanges(text)) {
+            for head in NoteHeading.lines(in: text, skipping: BlockModel.protectedRanges(text)) {
                 guard case .edit(let range, let replacement) = PageBlocks.turned([], at: head.range.location, hidden: [], title: nil, in: text) else {
                     XCTFail("refused, seed \(seed):\n\(note)")
                     continue

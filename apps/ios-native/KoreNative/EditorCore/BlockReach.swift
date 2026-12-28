@@ -1,17 +1,18 @@
 import Foundation
 
-/// ⇧↑↓ over whole blocks: the selection grows away from its anchor block and
+/// ⇧↑↓ over whole blocks: the selection grows away from its anchor and
 /// shrinks back to it. Empty lines between blocks are passed, never a stop.
 enum BlockReach {
-    /// The selection after one press, and the block it reaches out from; nil
-    /// when there is nothing more that way. An `anchor` that is no longer at
-    /// one end of `selection` is dropped: the selection then grows, away from
-    /// the block at its other end.
-    static func step(from selection: NSRange, anchor: NSRange?, up: Bool, in text: NSString,
-                     block: (_ line: NSRange) -> NSRange?) -> (range: NSRange, anchor: NSRange)? {
+    /// The end of the selected blocks that stays while the other one moves.
+    enum Anchor { case top, bottom }
+
+    /// The selection after one press, and the end it reaches out from; nil
+    /// when there is nothing more that way. With no `anchor` it grows.
+    static func step(from selection: NSRange, anchor: Anchor?, up: Bool, in text: NSString,
+                     block: (_ line: NSRange) -> NSRange?) -> (range: NSRange, anchor: Anchor)? {
         let held = BlockModel.blocks(in: selection, of: text, block: block)
         guard let top = held.first, let bottom = held.last else { return nil }
-        let nearEnd = up ? top : bottom, farEnd = up ? bottom : top
+        let nearEnd: Anchor = up ? .top : .bottom, farEnd: Anchor = up ? .bottom : .top
         // The anchor is at the end the press moves toward: give a block back.
         if held.count > 1, anchor == nearEnd {
             let kept = up ? NSUnionRange(top, held[held.count - 2]) : NSUnionRange(held[1], bottom)

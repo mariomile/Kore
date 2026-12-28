@@ -25,7 +25,7 @@ extension MacMarkdownStyler {
     /// its level or higher. One in `folded` (by its line as typed) starts folded.
     static func headingFolds(in text: NSString, fences: [NSRange], folded: Set<String>, from start: Int = 0) -> [FoldSection] {
         let before = start > 0 ? NSRange(location: 0, length: start) : nil
-        let heads = NoteHeadings.all(in: text, skipping: (before, fences)).filter(\.isTitle)
+        let heads = NoteHeading.lines(in: text, skipping: (before, fences)).filter(\.isTitle)
         return heads.enumerated().map { index, head in
             let start = NSMaxRange(head.range), key = text.substring(with: trimmingNewline(head.range, text)).trimmingCharacters(in: .whitespaces)
             let end = BlockModel.sectionEnd(of: head, before: heads[(index + 1)...], in: text, fences: fences)

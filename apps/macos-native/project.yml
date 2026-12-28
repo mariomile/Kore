@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.58'
-    CURRENT_PROJECT_VERSION: '202612270205'
+    MARKETING_VERSION: '0.2.60'
+    CURRENT_PROJECT_VERSION: '202612271705'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -57,6 +57,9 @@ targets:
         # The iPhone's UIKit components: the Mac draws its own (UI/MacTokens).
         excludes: [KoreComponents.swift, KorePage.swift]
       - path: ../ios-native/KoreNative/Search
+        group: Shared
+      # Pages that read the vault: their door, their locks, their host.
+      - path: ../ios-native/KoreNative/LivePages
         group: Shared
       - path: ../ios-native/KoreNative/Sync
         group: Shared
@@ -109,11 +112,12 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteKeys.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/NoteHeading.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/ItemText.swift
         group: Shared
-      - path: ../ios-native/KoreNative/EditorCore/NoteHeadings.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/UnderItem.swift
         group: Shared
@@ -149,6 +153,8 @@ targets:
       # Which vault files play or draw in a note.
       - path: ../ios-native/KoreNative/UI/VaultMedia.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/VideoRatio.swift
+        group: Shared
       # Task states, comments and footnotes, read the same on both apps.
       - path: ../ios-native/KoreNative/UI/NoteMarks.swift
         group: Shared
@@ -156,6 +162,8 @@ targets:
         group: Shared
       # The pages of diagram and formula cards (Pele, KaTeX), both apps' own.
       - path: ../ios-native/KoreNative/UI/WebEmbedPage.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/HTMLCardFit.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/BlockZoomPath.swift
         group: Shared
@@ -182,12 +190,19 @@ targets:
       # Apple Contacts in the [[ suggestions (Tauri's link menu).
       - path: ../ios-native/KoreNative/UI/ContactSuggestions.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/AppleContacts.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/BasePage.swift
         group: Shared
       # The grid of cards and what is in them (each app's inks: CardStyle).
       - path: ../ios-native/KoreNative/UI/CardGrid.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/FileCardContent.swift
+        group: Shared
+      # The Graph around one note: its map and what its page knows.
+      - path: ../ios-native/KoreNative/UI/NearMapView.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/NearGraphModel.swift
         group: Shared
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
@@ -368,7 +383,16 @@ targets:
   KoreMacUITests:
     type: bundle.ui-testing
     platform: macOS
-    sources: [KoreMacUITests]
+    sources:
+      - KoreMacUITests
+      # The check that an animation loses no frame, shared with the iPhone.
+      - path: ../ios-native/KoreNativeUITests/MotionCheck.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/Speed/MotionLog.swift
+        group: Shared
+      # What a page owes a person: the same rules as the iPhone's sweep.
+      - path: ../ios-native/KoreNativeUITests/LayoutFaults.swift
+      - path: ../ios-native/KoreNativeUITests/LayoutWalk.swift
     dependencies:
       - target: KoreMac
     settings:
@@ -432,6 +456,17 @@ targets:
       - path: ../ios-native/KoreNativeTests/EditorStillness.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/SpellingTwinTests.swift
+        group: Shared
+      # The live pages behave the same on both apps, and so do their tests.
+      - path: ../ios-native/KoreNativeTests/LivePageTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LivePageHostTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LivePageCheckTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/LivePageActsTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PageToolsTests.swift
         group: Shared
       # Random edits, moves and faults on several devices, and writers at the same moment.
       - path: ../ios-native/KoreNativeTests/SyncFuzz.swift
@@ -516,6 +551,17 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatHistoryTests.swift
         group: Shared
+      # The notes to follow, the relations of a note and its map.
+      - path: ../ios-native/KoreNativeTests/FollowNotesTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/RelationTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/RelationSuggestionTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/NearMapTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/VaultToolsLinksTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/BacklinkSortTests.swift
         group: Shared
       # The day: what it holds, and undoing what an agent did.
@@ -533,6 +579,12 @@ targets:
       - path: ../ios-native/KoreNativeTests/SourceQuoteTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/FieldsOutsideTypeTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CanvasLibraryTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CollectionDefinitionTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

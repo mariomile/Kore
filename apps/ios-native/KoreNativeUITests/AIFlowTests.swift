@@ -22,6 +22,10 @@ final class AIFlowTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
+    override func tearDown() {
+        if (testRun?.failureCount ?? 0) > 0 { shot("failed-\(name.filter(\.isLetter).suffix(20))") }
+    }
+
     private func launch() {
         app.launchArguments = ["-KoreVaultPath", vaultPath, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
@@ -114,15 +118,7 @@ final class AIFlowTests: XCTestCase {
         app.open(URL(string: "korenative://open?path=Knowledge/Writing%20well.md")!)
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
         if allow.waitForExistence(timeout: 2) { allow.tap() }
-        let text = app.textViews.firstMatch
-        XCTAssertTrue(text.waitForExistence(timeout: 25))
-        text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)).doubleTap()
-        let ask = app.menuItems["Ask AI"]
-        if !ask.waitForExistence(timeout: 25) {
-            // The edit menu pages its items.
-            for _ in 0..<3 where !ask.exists { app.buttons["Show more items"].firstMatch.tap() }
-        }
-        XCTAssertTrue(ask.exists, "Ask AI is in the selection menu")
+        let ask = app.askAIInMenu()
         shot("selection-menu")
         ask.tap()
         let fix = app.buttons["ask-ai-prompt-built-in:fix-grammar"]

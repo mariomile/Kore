@@ -120,7 +120,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 switch block.kind {
                 case .collection(let fence):
                     guard let current = MacSession.current, let store = current.store else { return NSView() }
-                    return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
+                    return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions, onHeight: grow).environment(store).environment(current))
                 case .note(let embed):
                     guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
                     // The line keeps the room the card laid itself out in.
@@ -128,8 +128,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                     return NSHostingView(rootView: card.environment(store).environment(current))
                 case .diagram, .math:
                     return MacWebCard(block: block, edit: actions.edit, onHeight: grow)
-                case .html:
-                    return MacHTMLEmbedCard(block: block, edit: actions.edit, onShow: grow)
+                case .html, .page:
+                    return MacFrameCard(block: block, edit: actions.edit, onHeight: grow)
                 case .locked:
                     return NSHostingView(rootView: MacEmbedNotice.locked(edit: actions.edit))
                 case .media(let file, let kind, let name):
@@ -356,8 +356,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var find: NoteFind? { MainActor.assumeIsolated { MacSession.current?.noteFind.flatMap { $0.session === self ? $0 : nil } } }
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
-    /// The block ⇧↑↓ reach out from while blocks are selected (BlockReach).
-    var blockAnchor: NSRange?
+    /// The end ⇧↑↓ reach out from while blocks are selected (BlockReach).
+    var blockAnchor: BlockReach.Anchor?
     var header: NSView?
     var footer: NSView?
     /// The text column's width, which the header, the title's properties and
@@ -425,8 +425,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         styler.onFoldsToggled = { FoldMemory.write($0, for: path) }
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
-                guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }
-                return MacEmbedBlock.height(fence, rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
+                guard let store = MacSession.current?.store else { return MacEmbedBlock.height(rows: 1) }
+                return MacEmbedBlock.height(fence, rows: store.selection(of: fence).notes.count)
             }
         }
         // A rename, move or delete is about to take the file, or a folder it

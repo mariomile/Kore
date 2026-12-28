@@ -125,8 +125,8 @@ enum EmbedSyntax {
             return withoutBlockIds(blockLines(lines, at: at)).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let text = source as NSString
-        guard let found = NoteHeadings.first(named: heading, in: text) else { return nil }
-        let section = text.substring(with: BlockModel.branch(at: found.range, in: text))
+        guard let found = NoteHeading.named(heading, in: source) else { return nil }
+        let section = text.substring(with: BlockModel.branch(at: BlockModel.line(at: found.location, in: text), in: text))
         // Under an item its lines are set in: here they stand on their own.
         let inset = section.prefix { $0 == " " || $0 == "\t" }
         return withoutBlockIds(section.components(separatedBy: "\n").map { $0.hasPrefix(inset) ? String($0.dropFirst(inset.count)) : $0 })
@@ -190,6 +190,12 @@ enum EmbedSyntax {
         let url: String
         let title: String?
         let height: CGFloat?
+
+        /// What the frame calls itself, else its site.
+        var name: String { title ?? URL(string: url)?.host?.replacingOccurrences(of: "www.", with: "") ?? url }
+
+        /// The room its page takes in a `width` wide column: its own height, else 16:9.
+        func height(in width: CGFloat) -> CGFloat { height ?? (width * 9 / 16).rounded() }
     }
 
     static func iframe(_ line: String) -> Iframe? {
@@ -200,7 +206,7 @@ enum EmbedSyntax {
             guard let r = attrs.range(of: "\\b\(name)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", options: [.regularExpression, .caseInsensitive]) else { return nil }
             let found = String(attrs[r])
             let value = found.drop { $0 != "=" }.dropFirst().trimmingCharacters(in: .whitespaces).dropFirst().dropLast()
-            return value.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&quot;", with: "\"").trimmingCharacters(in: .whitespaces)
+            return value.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'").trimmingCharacters(in: .whitespaces)
         }
         guard let src = attribute("src"), let url = URL(string: src), url.scheme?.lowercased() == "https", url.host != nil else { return nil }
         let title = attribute("title").flatMap { $0.isEmpty ? nil : $0 }

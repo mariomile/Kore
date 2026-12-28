@@ -1,21 +1,5 @@
 import UIKit
 
-/// A note's sections as its outline lists them, for any note with one
-/// (as Tauri). The bar names the one on screen (`NoteBarTitle`).
-enum NoteOutline {
-    /// The note's section headings, those under an item too, less the title
-    /// (a first line `# Title`).
-    static func headings(in text: String) -> [OutlineEntry] {
-        let text = text as NSString, protected = BlockModel.protectedRanges(text)
-        let start = protected.frontmatter.map(NSMaxRange) ?? 0
-        let first = text.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: NSRange(location: start, length: text.length - start)).location
-        return NoteHeadings.all(in: text, skipping: protected).compactMap { heading in
-            guard let level = heading.level, level > 1 || heading.range.location != first else { return nil }
-            return OutlineEntry(level: level, text: NoteHeadings.words(of: heading, in: text), location: heading.range.location)
-        }
-    }
-}
-
 /// The jump list the bar's title and the note's menu open: a glass card that drops from under
 /// the bar. A tap outside, or a pick, folds it back.
 final class OutlinePanel: UIControl {
@@ -26,7 +10,7 @@ final class OutlinePanel: UIControl {
     private let now: Int?
     private var opened = CGSize.zero
 
-    init(entries: [OutlineEntry], now: Int?, onPick: @escaping (Int) -> Void) {
+    init(entries: [NoteHeading], now: Int?, onPick: @escaping (Int) -> Void) {
         self.now = now
         super.init(frame: .zero)
         accessibilityViewIsModal = true
@@ -92,7 +76,7 @@ final class OutlinePanel: UIControl {
         glass.alpha = 0
         glass.transform = folded
         let spring = KoreTokensGen.Motion.arrive
-        UIView.animate(springDuration: spring.duration, bounce: 1 - spring.damping) {
+        UIView.koreAnimate(springDuration: spring.duration, bounce: 1 - spring.damping) {
             self.glass.alpha = 1
             self.glass.transform = .identity
         }
@@ -100,13 +84,13 @@ final class OutlinePanel: UIControl {
     }
 
     private var folded: CGAffineTransform {
-        UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
+        ReduceMotion.isOn ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
     }
 
     func close() {
         isUserInteractionEnabled = false
         let spring = KoreTokensGen.Motion.leave
-        UIView.animate(springDuration: spring.duration, bounce: 1 - spring.damping) {
+        UIView.koreAnimate(springDuration: spring.duration, bounce: 1 - spring.damping) {
             self.glass.alpha = 0
             self.glass.transform = self.folded
         } completion: { _ in

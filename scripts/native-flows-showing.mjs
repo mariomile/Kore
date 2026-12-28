@@ -6,7 +6,7 @@ const RARE = 8
 
 /** The words a source shows or looks for: its string literals, without what is filled in. */
 function wordsShown(source) {
-  const literals = source.replace(/^\s*\/\/.*$/gm, '').matchAll(/"((?:[^"\\\n]|\\.)*)"/g)
+  const literals = source.replaceAll(/^\s*\/\/.*$/gm, '').matchAll(/"((?:[^"\\\n]|\\.)*)"/g)
   return new Set(
     [...literals]
       .flatMap((match) => match[1].split(/\\\([^)]*\)/))
@@ -35,7 +35,7 @@ export function flowsShowing(path, sources, flows, changed = []) {
     if (found.length > 0) return [...new Set(found)].sort()
     const types = ring.flatMap((file) => declared(sources[file] ?? ''))
     if (types.length === 0) return null
-    const uses = new RegExp(`\\b(${types.join('|')})\\b`)
+    const uses = new RegExp(String.raw`\b(${types.join('|')})\b`)
     const users = Object.keys(sources).filter((file) => !seen.has(file) && uses.test(sources[file]))
     const together = users.filter((file) => changed.includes(file))
     ring = together.length > 0 ? together : users

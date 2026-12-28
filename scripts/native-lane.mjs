@@ -126,7 +126,7 @@ export function chooseLane({
  */
 export function verdicts(log, target) {
   const said = new RegExp(
-    `Test Case '-\\[${target}\\.(\\w+) (\\w+)\\]' (started|passed|failed|skipped)`,
+    String.raw`Test Case '-\[${target}\.(\w+) (\w+)\]' (started|passed|failed|skipped)`,
     'g',
   )
   return new Map(
@@ -157,8 +157,17 @@ function git(...args) {
 function changesSince(base, folders) {
   // One diff for all: CI's clone has no old files, and fetches them once for each command.
   const diff = git(
-    ...['-c', 'core.quotePath=false', 'diff', '--no-renames', '--no-ext-diff', '-U0'],
-    ...['--src-prefix=a/', '--dst-prefix=b/', base, '--', ...folders],
+    '-c',
+    'core.quotePath=false',
+    'diff',
+    '--no-renames',
+    '--no-ext-diff',
+    '-U0',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
+    base,
+    '--',
+    ...folders,
   )
   return diff
     .split(/^diff --git a\//m)

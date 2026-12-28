@@ -257,7 +257,7 @@ final class ChatController {
         let pages = model.onDevice || model.host?.canEdit == false ? nil : pages
         let today = Date.now.formatted(date: .complete, time: .omitted)
         let memoryKit = !model.onDevice && VaultTools(vault: vault, allowPrivate: false).memory != nil
-        var system = ChatSettings.systemPrompt(today: today, onDevice: model.onDevice, memory: memoryKit)
+        var system = ChatSettings.systemPrompt(today: today, onDevice: model.onDevice, canEdit: model.host?.canEdit ?? true, memory: memoryKit)
         // The active personality's soul and the agents' shared memory
         // (agents/). The on-device model's small window keeps only its brief.
         let agent = model.onDevice ? [] : AgentProfiles.promptLines(vault: vault, profile: AgentProfiles.active(vault), canEdit: model.host?.canEdit ?? true, memoryKit: memoryKit)

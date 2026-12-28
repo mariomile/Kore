@@ -78,8 +78,17 @@ final class BasePage {
         if let state {
             state.reload(views)
         } else {
+            let shown = TypePageMemory.key("activeView", of: "base:" + path)
             let state = TypeViewState(type: NoteType(tag: "base", key: "base:" + path, icon: nil, folder: nil, summary: nil, properties: [], path: path),
-                                      saved: views) { [weak self] next in try self?.write(next) }
+                                      saved: views, opening: UserDefaults.standard.string(forKey: shown)) { [weak self] edit in
+                guard let self else { throw TypeViewsError.gone }
+                var next = self.state?.saved ?? views
+                try edit(&next)
+                try write(next)
+                return next
+            }
+            // Its order is the file's, so a base opens on the view last shown.
+            state.onShow = { UserDefaults.standard.set($0, forKey: shown) }
             state.onHidden = { [weak self] keys in self?.writeHidden(keys) }
             self.state = state
         }

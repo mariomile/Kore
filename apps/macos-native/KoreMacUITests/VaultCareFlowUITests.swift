@@ -9,7 +9,7 @@ final class VaultCareFlowUITests: KoreFlowTestCase {
         guard ProcessInfo.processInfo.environment["KORE_UITEST_SHELF"] != nil else { throw XCTSkip("only on CI: the recent vaults are this Mac's own") }
         let app = XCUIApplication()
         app.launchArguments = ["-kore.mac.vaultPath", "/nowhere/Studio Notes", "-ApplePersistenceIgnoreState", "YES",
-                               "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"] + extra
+                               "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"] + Self.knownWindow + extra
         app.launchEnvironment = environment
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")

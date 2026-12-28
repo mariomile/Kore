@@ -1248,8 +1248,9 @@ final class MacNoteTextView: NSTextView {
     /// moment, with its glyphs in this view. The card itself watches for the
     /// pointer leaving (LinkPeek).
     var onHover: ((Hover, LinkGlyphs) -> Void)?
-    /// The link under the pointer and its place: the next one may name the same note.
-    private var hovered: (link: Hover, run: NSRange?)?
+    /// The characters of the link under the pointer, not its target: the next
+    /// link may name the same note.
+    private var hovered: NSRange?
     private var hoverTimer: Timer?
     private var hoverArea: NSTrackingArea?
 
@@ -1274,10 +1275,10 @@ final class MacNoteTextView: NSTextView {
         let target = (attribute(.macLink, at: point) as? String).map(Hover.link)
             ?? (attribute(.macFootnote, at: point) as? String).map(Hover.footnote)
         let run = target.flatMap { linkRun(at: point, $0.key) }
-        guard target != hovered?.link || run != hovered?.run else { return }
+        guard run != hovered else { return }
         endHover()
-        guard let target else { return }
-        hovered = (target, run)
+        guard let target, let run else { return }
+        hovered = run
         let glyphs = linkGlyphs(at: point, target.key)
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.onHover?(target, glyphs) }

@@ -173,7 +173,7 @@ jobs:
         working-directory: apps/macos-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
-      FLOWS: SharedTaskFlowUITests
+      FLOWS: NoteTableFlowUITests AgentInkFlowUITests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,7 +214,6 @@ jobs:
             | tee build.log | grep -E "error:|warning: .*KoreMac|TEST BUILD (SUCCEEDED|FAILED)" || true
           grep -q "TEST BUILD SUCCEEDED" build.log
       - name: Unit tests
-        if: false
         run: |
           ci/watched-tests.py test.log "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
             xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \

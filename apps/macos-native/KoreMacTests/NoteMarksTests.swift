@@ -20,12 +20,12 @@ import XCTest
     // MARK: Tasks
 
     func testEachBoxMarkIsItsState() {
-        let cases: [(String, NoteMarks.TaskState)] = [("- [ ] a", .todo), ("- [x] a", .done), ("- [X] a", .done), ("- [/] a", .progress), ("- [-] a", .cancelled), ("- [>] a", .deferred), ("- [?] a", .waiting)]
+        let cases: [(String, NoteMarks.TaskState)] = [("- [ ] a", .todo), ("- [x] a", .done), ("- [X] a", .done), ("- [/] a", .progress), ("- [-] a", .cancelled), ("- [>] a", .deferred)]
         for (raw, state) in cases {
             XCTAssertEqual(ListItem.parse(raw)?.kind, .task(state), raw)
             XCTAssertEqual(ListItem.parse(raw)?.markerLength, 6, raw)
         }
-        XCTAssertEqual(ListItem.parse("- [!] a")?.kind, .bullet, "an unknown mark is a bullet's words")
+        XCTAssertEqual(ListItem.parse("- [?] a")?.kind, .bullet, "an unknown mark is a bullet's words")
     }
 
     func testAClickOnABoxClosesAnOpenTaskAndOpensAClosedOne() {

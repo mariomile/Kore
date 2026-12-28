@@ -90,9 +90,12 @@ import XCTest
         for (early, settled) in zip(shown, view.blockWashes) { XCTAssertEqual(early.minY, settled.minY, accuracy: 0.5) }
     }
 
-    func testATableWithNoRoomForItsColumnsHasNoGrid() throws {
+    /// It keeps its columns and slides under the page's edge.
+    func testATableWithNoRoomForItsColumnsScrolls() throws {
         let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60)).layout
-        XCTAssertTrue(layout.edges.isEmpty)
+        XCTAssertNotNil(layout.scroll)
+        XCTAssertEqual(layout.edges.count, 3)
+        XCTAssertGreaterThan(try XCTUnwrap(layout.edges.last), 60)
     }
 
     /// A7: no grid lines. Only the header row is marked for its surface

@@ -296,8 +296,6 @@ struct KorePill: View {
 struct KorePillLabel: View {
     let title: String
     var icon: String? = nil
-    /// A custom leading view (an avatar) in place of the icon.
-    var leading: AnyView? = nil
     var count: Int? = nil
     var kind: KorePill.Kind = .standard
     var menu = false
@@ -306,7 +304,7 @@ struct KorePillLabel: View {
 
     var body: some View {
         HStack(spacing: Tokens.space1 + 2) {
-            if let leading { leading } else if let icon { KoreIcon(name: icon, size: 18) }
+            if let icon { KoreIcon(name: icon, size: 18) }
             Text(title).lineLimit(1)
             if let count {
                 Text("\(count)").font(.kore(.secondary)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))

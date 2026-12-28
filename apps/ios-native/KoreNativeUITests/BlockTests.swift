@@ -349,6 +349,44 @@ final class BlockTests: XCTestCase {
         XCTAssertFalse(cells.count == 4 && cells[2].hasSuffix("zq "), "not at the row's end: \(row())")
     }
 
+    /// A table with more columns than the page follows the finger sideways, the
+    /// note's page stays, and a tap then writes in the column under it.
+    func testATableWiderThanThePageScrolls() {
+        let path = (env["KORE_VAULT"] ?? "") + "/Harvest table.md"
+        let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        let rows = (1...12).map { bed in "| bed \(bed) | " + months.indices.map { "\(112 + 97 * bed + 13 * $0).50" }.joined(separator: " | ") + " |" }
+        let note = "# Harvest table\n\n| Bed | \(months.joined(separator: " | ")) |\n|---|\(String(repeating: "---:|", count: 12))\n\(rows.joined(separator: "\n"))\n\nUnder the table\n"
+        try? note.write(toFile: path, atomically: true, encoding: .utf8)
+        open("Harvest table.md")
+        shot("v48-table-scroll-start")
+        // From left to right first: a table at its start does not let the page go back.
+        pt(120, 400).press(forDuration: 0.05, thenDragTo: pt(320, 400))
+        p(0.8)
+        shot("v48-table-scroll-stays")
+        for _ in 0..<4 { pt(330, 400).press(forDuration: 0.05, thenDragTo: pt(60, 400), withVelocity: .fast, thenHoldForDuration: 0) }
+        shot("v48-table-scroll-moved")
+        p(2)
+        shot("v48-table-scroll-end")
+        pt(330, 400).tap()
+        p(0.8)
+        app.typeText("zq")
+        shot("v48-table-scroll-editing")
+        let row = { ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").components(separatedBy: "\n").first { $0.contains("zq") } ?? "" }
+        for _ in 0..<20 where row().isEmpty { p(0.3) }
+        let column = row().components(separatedBy: "|").firstIndex { $0.contains("zq") } ?? 0
+        XCTAssertGreaterThan(column, 9, "the words went into the column under the finger: \(row())")
+    }
+
+    /// The tables an agent writes in other ways than ours show as tables.
+    func testEveryShapeOfTableIsOne() {
+        let note = "# Table shapes\n\nBed | Plant | Water\n--- | --- | ---\n1 | [[Table|The mint]] | daily\n2 | Sage | weekly\n\nWhat they cost:\n\n| Plant | Seen | Cost |\n|:---|:---:|---:|\n| Mint | yes | 4.50 |\n| Sage | no | 12.00 |\n\nWhat goes where:\n\n| Bed | Plants | Why |\n|---|---|---:|\n| 1 | mint<br>sage<br>thyme | they like the same water |\n| 2 | roses | the wall keeps the wind away from them all winter, and the morning sun reaches them first |\n\nUnder the tables.\n"
+        let path = (env["KORE_VAULT"] ?? "") + "/Table shapes.md"
+        try? note.write(toFile: path, atomically: true, encoding: .utf8)
+        open("Table shapes.md")
+        shot("v48-table-shapes")
+        XCTAssertEqual(try? String(contentsOfFile: path, encoding: .utf8), note, "opening it writes nothing")
+    }
+
     /// A bullet folds its children away (Mario 2026-12-20, Tauri's
     /// collapsed item): the file says so with `+ `, as Tauri and the Mac
     /// write it, and the fold is still there when the note opens again.

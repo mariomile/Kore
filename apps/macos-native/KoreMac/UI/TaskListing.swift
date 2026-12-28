@@ -13,7 +13,6 @@ final class TaskListing {
         let tasks: Int
         let notes: Int
         let filters: TaskFilters
-        let person: TaskPerson
         let day: Date
         let daily: String
     }
@@ -30,10 +29,7 @@ final class TaskListing {
 
     private(set) var source: Source?
     private(set) var byView: [TaskView: [TaskGroup]] = [:]
-    /// The open tasks the filters and the person let through.
     private(set) var open = 0
-    /// Whose tasks the lists can be narrowed to.
-    private(set) var people: [TaskPerson.Choice] = []
     /// The open tasks' tags, most used first, for the filter menu.
     private(set) var tags: [TasksPage.TagCount] = []
     /// How many times every view was grouped and the tags scanned.
@@ -48,11 +44,9 @@ final class TaskListing {
         // Show archived lists the ticked tasks with the open ones.
         let listed = openTasks + (source.filters.archived ? done : [])
         byView = Dictionary(uniqueKeysWithValues: TaskView.allCases.map { v in
-            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, person: source.person, pinned: pins))
+            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, pinned: pins))
         })
-        let countable = openTasks.filter { !$0.checked && (source.filters.checkboxes || $0.isListed) }
-        open = countable.count(where: source.person.shows)
-        people = TaskPerson.choices(in: countable, chosen: source.person)
+        open = openTasks.filter { !$0.checked }.count
         tags = TasksPage.tagCounts(openTasks)
     }
 
@@ -76,13 +70,12 @@ final class TaskListing {
     }
 
     /// Every word must match (`#tag` words are tags, the rest plain text),
-    /// with the priority and due filters. What matches is never folded away.
+    /// with the priority and due filters.
     nonisolated static func narrowed(_ all: [TaskGroup], _ narrowing: Narrowing) -> [TaskGroup] {
         let words = narrowing.text.trimmingCharacters(in: .whitespaces).split(separator: " ").map(String.init)
         return all.compactMap { group in
             var g = group
-            g.folded = []
-            g.tasks = (group.tasks + group.folded).filter { task in
+            g.tasks = group.tasks.filter { task in
                 words.allSatisfy { task.text.localizedStandardContains($0) } && TaskFilter.keep(task, priority: narrowing.priority, due: narrowing.due)
             }
             return g.tasks.isEmpty ? nil : g

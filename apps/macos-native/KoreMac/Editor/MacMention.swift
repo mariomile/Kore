@@ -14,8 +14,6 @@ final class MacMention: NSObject {
     static let lead: CGFloat = 4 + icon + gap
     /// Room between the words before the link and its pill.
     static let outside: CGFloat = 4
-    /// What the pill adds to the width of its words.
-    static let room = outside + lead + pad
 
     /// The site's icon (LinkLooks.favicon: never a letter on x.com).
     var favicon: String? { icons ? LinkLooks.favicon(for: href) : nil }

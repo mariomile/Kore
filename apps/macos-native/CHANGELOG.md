@@ -11,11 +11,15 @@ the app.
 
 ## 0.2.61 (2026-12-28)
 
-> Tasks you share with your agents
+> Tables read as tables, however wide they are
 
 ### New
-- Tasks you share with your agents: every row says who has it, and a filter shows yours or an agent's. Open one to read what was said, then approve it, send it back or hand it over.
-- Tasks lists what has a person, a date or a priority, and what you write in a day. Old checkboxes stay in their notes, one filter away.
+- A table with more columns than fit scrolls sideways, with its words whole: two fingers on the trackpad, or its bar. It follows the caret and Find.
+
+### Fixed
+- Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
+- Columns set to the center or to the right are drawn there.
+- Columns stay in line beside code, days, links and tags.
 
 ## 0.2.60 (2026-12-27)
 

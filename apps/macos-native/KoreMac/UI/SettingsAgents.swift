@@ -221,12 +221,13 @@ private struct RoutineRow: View {
         VStack(alignment: .leading, spacing: 0) {
             LabeledRow(routine.name, detail, tile: { SettingsTile(icon: "CalendarClock") }) {
                 HStack(spacing: MacTokens.space1) {
-                    if !routine.runs.isEmpty { StripButton(icon: "History", help: "Run history", active: showsHistory, action: toggleHistory) }
+                    if !routine.runs.isEmpty { StripButton(icon: "History", help: "Run history", active: showsHistory, action: toggleHistory).accessibilityIdentifier("automation.history.\(routine.name)") }
                     StripButton(icon: "Pencil", help: "Edit", action: edit).accessibilityIdentifier("automation.edit.\(routine.name)")
                     if running {
                         StripButton(icon: "Stop", help: "Stop") { Routines.shared.stop() }
                     } else {
                         StripButton(icon: "Play", help: "Run now") { Routines.shared.run(routine.id) }
+                            .accessibilityIdentifier("automation.run.\(routine.name)")
                     }
                     StripButton(icon: "Trash", help: "Delete") { Routines.shared.remove(routine.id) }
                         .accessibilityIdentifier("automation.delete.\(routine.name)")

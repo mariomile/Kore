@@ -1,0 +1,102 @@
+# Two builds of Kore Native for iPhone typing in one simulator: the dispatched
+# ref (head) and `base`, runs alternated so the machine's speed moves both
+# alike. For the typing tests (testAGT06), whose 8 ms are a real budget only on
+# a quiet Mac: read the change between the two, never a run's own milliseconds.
+name: iOS native A/B typing
+
+on:
+  push:
+    branches: [claude/project-thread-6s1t0d]
+    paths: ['.github/workflows/ios-native-ab.yml']
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Commit to compare against
+        required: true
+      runs:
+        description: Runs per build (alternated)
+        default: '8'
+
+concurrency:
+  group: ios-native-ab-${{ github.ref }}-${{ inputs.base }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ab:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      BASE: ${{ inputs.base || '55f86b94f' }}
+      RUNS: ${{ inputs.runs || '8' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Both type through head's test, which says its times when it passes too.
+      - name: Build head and base (Debug, as the gate does)
+        run: |
+          set -o pipefail
+          git worktree add ../base "$BASE"
+          tests=apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift
+          perl -pi -e 's/^(\s*)(XCTAssertLessThan\(p95, 8, .*)$/$1print("[typing] \\(row)|\\(p95)|\\(times.isEmpty ? -1 : times[times.count \/ 2])")\n$1$2/' "$tests"
+          grep -q '\[typing\]' "$tests"
+          cp "$tests" "../base/$tests"
+          for root in "$PWD" "$PWD/../base"; do
+            ( cd "$root/apps/ios-native"
+              ci/generate.sh
+              xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration Debug ENABLE_TESTABILITY=YES \
+                -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+                CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+                | tee build.log | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
+              grep -q "TEST BUILD SUCCEEDED" build.log )
+          done
+      - name: Boot one simulator
+        working-directory: apps/ios-native
+        run: ci/boot-simulator.sh
+      - name: Alternated runs in the same simulator
+        run: |
+          mkdir -p ab
+          run() {
+            local root=.
+            [ "$1" = head ] || root=../base
+            ( cd "$root/apps/ios-native"
+              xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration Debug \
+                -destination "id=$DEVICE" -derivedDataPath build \
+                -only-testing:KoreNativeTests/EditorUIRowsBTests/testAGT06_keystrokeWorkP95IsUnder8ms \
+                -only-testing:KoreNativeTests/EditorUIRowsBTests/testAGT06_keystrokeWorkP95IsUnder8msWithAHeadingFolded ) > "ab/$2-$1.log" 2>&1 || true
+            sed -nE "s/.*\[typing\] /$2|$1|/p" "ab/$2-$1.log" | tee -a ab/times
+            # Red over the budget is expected here, no times is not.
+            [ "$(grep -c '\[typing\]' "ab/$2-$1.log")" = 2 ] || { echo "::error::$1 run $2 wrote no times"; tail -40 "ab/$2-$1.log"; exit 1; }
+          }
+          # The first run after a boot is slow, whichever build it is.
+          run base 0; run head 0
+          for round in $(seq 1 "$RUNS"); do
+            # The order swaps every round: whoever runs second finds a warmer machine.
+            if [ $((round % 2)) = 1 ]; then run head "$round"; run base "$round"; else run base "$round"; run head "$round"; fi
+          done
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          from collections import defaultdict
+          from statistics import median
+          times = defaultdict(list)
+          for line in open("ab/times"):
+              round_, side, row, p95, middle = line.strip().split("|")
+              if round_ != "0":
+                  times[row, "p95", side].append(float(p95))
+                  times[row, "median", side].append(float(middle))
+          print("| keys, ms | base | head | change | best run, base | best run, head | each run, base | each run, head |")
+          print("|---|---|---|---|---|---|---|---|")
+          for row, kind in sorted({key[:2] for key in times}):
+              base, head = times[row, kind, "base"], times[row, kind, "head"]
+              each = [" ".join(f"{ms:.1f}" for ms in side) for side in (base, head)]
+              print(f"| {row} {kind} | {median(base):.2f} | {median(head):.2f} | {median(head) - median(base):+.2f} | {min(base):.2f} | {min(head):.2f} | {each[0]} | {each[1]} |")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: ios-native-ab
+          path: ab
+          if-no-files-found: ignore

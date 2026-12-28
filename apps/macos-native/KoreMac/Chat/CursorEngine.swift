@@ -21,7 +21,7 @@ struct CursorEngine: ChatEngine {
         logo: "MarkCursor",
         via: "your Cursor plan · read-only",
         // Cursor's own router: which models a plan has is Cursor's to say.
-        models: [AIModelOption(id: "auto", label: "Auto", contextWindow: 200_000, featured: true)],
+        models: [AIModelOption(id: "auto", label: "Auto", featured: true)],
         retired: ["default"],
         canEdit: false,
         installed: { installed },

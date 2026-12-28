@@ -25,7 +25,7 @@ final class XBookmarksFlowUITests: KoreFlowTestCase {
 
     func testConnectedShowsTheAccountAndItsActions() {
         let app = openX("connected")
-        XCTAssertTrue(app.staticTexts["@mariomiletta"].firstMatch.waitForExistence(timeout: 10), "the X account")
+        XCTAssertTrue(app.staticTexts["@korereader"].firstMatch.waitForExistence(timeout: 10), "the X account")
         XCTAssertTrue(app.buttons["Sync now"].firstMatch.exists && app.buttons["Disconnect"].firstMatch.exists)
         shot(app, "x-detail-connected")
     }

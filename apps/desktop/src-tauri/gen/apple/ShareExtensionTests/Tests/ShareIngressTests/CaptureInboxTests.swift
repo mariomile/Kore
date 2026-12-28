@@ -362,6 +362,22 @@ final class CaptureInboxTests: XCTestCase {
     private static let isoDatetimeWithOffsetPattern =
         #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$"#
 
+    func testRefusesOnceTheNotesMoveToTheNewKore() throws {
+        let container = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: container) }
+        XCTAssertFalse(CaptureInbox.hasMoved(container))
+
+        let handoff = container.appendingPathComponent("tauri-handoff", isDirectory: true)
+        try FileManager.default.createDirectory(at: handoff, withIntermediateDirectories: true)
+        XCTAssertTrue(CaptureInbox.hasMoved(container))
+
+        try FileManager.default.removeItem(at: handoff)
+        try Data("{}".utf8).write(to: container.appendingPathComponent("tauri-handoff-imported.json"))
+        XCTAssertTrue(CaptureInbox.hasMoved(container))
+    }
+
     private func encodeToObject<T: Encodable>(_ value: T) throws -> [String: Any] {
         let data = try JSONEncoder().encode(value)
         let object = try JSONSerialization.jsonObject(with: data)

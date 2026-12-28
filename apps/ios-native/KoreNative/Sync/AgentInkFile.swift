@@ -21,7 +21,7 @@ final class AgentInkFile: @unchecked Sendable {
     private struct Stored { let line: UUID, write: AgentWrite }
 
     init(of root: URL) {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let support = URL.applicationSupportDirectory
         let name = Data(root.standardizedFileURL.path.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_").suffix(80)
         url = support.appending(path: "AgentInk/\(name).jsonl")
         old = support.appending(path: "AgentInk/\(name).json")

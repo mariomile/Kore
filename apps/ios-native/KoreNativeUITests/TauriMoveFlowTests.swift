@@ -30,7 +30,8 @@ final class TauriMoveFlowTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-KoreStartURL", "korenative://open?path=notes/Diary.md"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Diary"].firstMatch.waitForExistence(timeout: 15) || app.textViews.firstMatch.waitForExistence(timeout: 5))
+        let diary = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Only on this iPhone.'")).firstMatch
+        XCTAssertTrue(diary.waitForExistence(timeout: 15), "the private note opens with its words")
         XCTAssertFalse(app.staticTexts["Bring in your old Kore"].exists)
         Thread.sleep(forTimeInterval: 1)
         shot("note")

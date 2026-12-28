@@ -112,6 +112,9 @@ private struct Columns: View {
         .koreDialog(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
         .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
+        .koreDialog(isPresented: Bindable(session).opensFromGitHub) { OpenFromGitHubDialog() }
+        .koreDialog(isPresented: Bindable(session).namesCanvas) { NewCanvasDialog() }
+        .koreDialog(item: Bindable(session).configuringCollection) { ConfigureCollectionDialog(note: $0) }
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .koreDialog(item: Bindable(session).replacing) { VaultReplaceSheet(seed: $0.seed) }
         .koreDialog(item: Bindable(session).approving) { AgentApprovalDialog(link: $0).id($0.id) }
@@ -290,6 +293,20 @@ struct KeptPage: Hashable {
     let tab: MacTab.ID
     let pane: MacPane.ID
     let route: MacRoute
+
+    /// Every part of the vault's map is one page, which goes from one to the
+    /// next by itself (`GraphPage`).
+    init(tab: MacTab.ID, pane: MacPane.ID, route: MacRoute) {
+        self.tab = tab
+        self.pane = pane
+        self.route = if case .graphPart = route { .graph } else { route }
+    }
+
+    /// Where its pane is: the page, or the part of the map the page has open.
+    @MainActor func place(in session: MacSession) -> MacRoute {
+        guard route == .graph, case .graphPart(let part) = session.route(in: pane) else { return route }
+        return .graphPart(part)
+    }
 }
 
 /// Whether a kept page is the one on screen. Pages read it to hold work
@@ -318,7 +335,8 @@ extension EnvironmentValues {
 /// (an accent change or a vault edit re-renders the pages on screen, not all
 /// the kept ones) nor in AppKit's layout and display, and a page change to a
 /// kept page puts its view back with its graph already built. The swap runs
-/// with layer actions off, so it is never animated. A split tab's panes are
+/// with layer actions off, so it is never animated. The one exception is a
+/// live page left moments ago (`PaneBox.staysInWindow`). A split tab's panes are
 /// tiled by `PaneArea`, each in a card of its own (`PaneBox.Shape`).
 private struct KeptPages: NSViewRepresentable {
     /// The current page of each pane of each kept tab, which always stay built.
@@ -432,8 +450,9 @@ private struct KeptPages: NSViewRepresentable {
             guard let hosts else { return nil }
             let tab = session.tabs[session.active]
             guard let pane = tab.pane(tab.focus), let peer = back ? pane.back.last : pane.forward.last,
-                  let current = hosts.front.first(where: { $0.pane == pane.id }).flatMap({ hosts.hosts[$0] }) else { return nil }
+                  let shown = hosts.front.first(where: { $0.pane == pane.id }), let current = hosts.hosts[shown] else { return nil }
             let key = KeptPage(tab: tab.id, pane: pane.id, route: peer)
+            guard key != shown else { return nil }
             // A page no pane kept is built now and joins the recent ones, so it outlives the swipe.
             if hosts.hosts[key] == nil { hosts.recent.insert(key, at: 0) }
             guard let next = hosts.host(key) else { return nil }
@@ -441,7 +460,7 @@ private struct KeptPages: NSViewRepresentable {
             next.visibility.split = tab.isSplit
             next.visibility.focused = true
             return SwipeStage.Pages(current: current.box, peer: next.box, peerVisibility: next.visibility,
-                                    peerWasOut: next.box.superview == nil)
+                                    peerWasOut: next.box.isOutOfSight)
         }
         SwipeStage.shared = hosts.stage
         return area
@@ -478,7 +497,10 @@ private struct KeptPages: NSViewRepresentable {
         // A landed swipe's boxes go back to their places once swapped below.
         defer { hosts.stage.settle(); CATransaction.commit() }
         let gone = hosts.clear(departures)
-        for host in gone { takeOut(host) }
+        for host in gone {
+            takeOut(host)
+            host.box.removeFromSuperview()
+        }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
@@ -492,7 +514,7 @@ private struct KeptPages: NSViewRepresentable {
         }
         for key in pages where hosts.hosts[key] == nil { _ = hosts.host(key) }
         let shown = Set(front)
-        for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil && !hosts.stage.holds(host.box) {
+        for (key, host) in hosts.hosts where !shown.contains(key) && !host.box.isOutOfSight && !hosts.stage.holds(host.box) {
             takeOut(host)
         }
         let split = tree != nil
@@ -510,8 +532,9 @@ private struct KeptPages: NSViewRepresentable {
             host.box.dimmed = split && key.pane != focus
             if host.visibility.split != isSplit { host.visibility.split = isSplit }
             if host.visibility.focused != (key.pane == focus) { host.visibility.focused = key.pane == focus }
-            if host.box.superview !== container {
-                container.addSubview(host.box)
+            if host.box.isOutOfSight {
+                host.box.isHidden = false
+                if host.box.superview !== container { container.addSubview(host.box) }
                 host.visibility.front = true
             }
         }
@@ -530,7 +553,7 @@ private struct KeptPages: NSViewRepresentable {
     private func takeOut(_ host: Coordinator.Host) {
         let window = host.box.window
         if host.box.keepKeys() { window?.makeFirstResponder(nil) }
-        host.box.removeFromSuperview()
+        host.box.leaveSight()
         host.visibility.front = false
         // Find ends with the page it is on; not during this view update.
         if let find = session.noteFind, find.session?.page === host.visibility {
@@ -567,8 +590,8 @@ struct PageView: View {
         case .day(let day): DailyView(day: day)
         case .allNotes: NotesPage(scope: .all)
         case .tasks: TasksPage()
-        case .graph: GraphPage()
-        case .localGraph(let path): LocalGraphPage(path: path).id(path)
+        case .graph, .graphPart: GraphPage()
+        case .localGraph(let path): NearGraphPage(path: path).id(path)
         case .similar(let path): SimilarNotesPage(path: path).id(path)
         case .chat: ChatPage()
         case .note(let path): NotePage(path: path).id(path)
@@ -583,7 +606,7 @@ struct PageView: View {
         case .trash: TrashPage()
         case .base(let path, let view):
             if path.isEmpty { BasesPage() } else { BaseDatabasePage(path: path, view: view).id(path) }
-        case .file(let path): FilePage(path: path).id(path)
+        case .file(let path): VaultFilePage(path: path).id(path)
         case .outside(let path): OutsidePage(path: path).id(path)
         case .library(let root, let path): LibraryFilePage(root: root, path: path).id(root + ":" + path)
         case .browser: BrowserPage()

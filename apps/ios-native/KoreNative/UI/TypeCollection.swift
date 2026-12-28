@@ -45,16 +45,16 @@ struct TypeCollection: View {
         let commands = TypeViewCommands(state, filter: { sheet = .options(.field($0.key)) }, failed: writeFailed)
         return VStack(alignment: .leading, spacing: 0) {
             TypeViewBar(
-                view: view, layout: shown, properties: type.properties, filters: view.filters.count,
+                view: view, layout: shown, properties: type.properties, filters: view.filters.count + (state.ownOnly ? 1 : 0),
                 viewsID: "type-views", optionsID: "type-options", commands: commands, sheet: $sheet)
                 .padding(.horizontal, Tokens.space4)
                 .padding(.top, Tokens.space2)
                 .padding(.bottom, Tokens.space2)
             switch shown {
             case .table, .list:
-                TypeTable(type: type, layout: shown, query: query, lens: view, hidden: hidden, frozen: state.frozen, commands: commands, open: open)
+                TypeTable(type: type, layout: shown, query: query, lens: view, hidden: hidden, frozen: state.frozen, ownOnly: state.ownOnly, commands: commands, open: open)
             default:
-                TypeArranged(type: type, layout: shown, query: query, lens: view, hidden: hidden, open: open)
+                TypeArranged(type: type, layout: shown, query: query, lens: view, hidden: hidden, ownOnly: state.ownOnly, open: open)
             }
         }
         .animation(.koreSnappy, value: view)

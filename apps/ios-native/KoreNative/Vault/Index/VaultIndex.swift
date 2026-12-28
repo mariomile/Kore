@@ -13,7 +13,7 @@ import os
 /// background; a question asked before that is done waits for it.
 final class VaultIndex: @unchecked Sendable {
     /// Raise when the tables change: the file starts over.
-    private static let schema = 5
+    private static let schema = 6
     /// Notes read and saved together. An interrupted first read resumes
     /// after the last batch.
     private static let batch = 256
@@ -36,7 +36,18 @@ final class VaultIndex: @unchecked Sendable {
     /// Deletes what was kept of a vault that left this device.
     static func forget(_ root: URL) {
         open.withLock { $0[place(root)] = nil }
-        delete(file(for: root))
+        let file = file(for: root)
+        delete(file)
+        let name = file.deletingPathExtension().lastPathComponent + ".", folder = file.deletingLastPathComponent()
+        for kept in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where kept.hasPrefix(name) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(kept))
+        }
+    }
+
+    /// A file of something else worked out from the vault's notes, beside the
+    /// index and, like it, this device's alone: it goes when the vault does.
+    static func companion(_ name: String, for root: URL) -> URL {
+        file(for: root).deletingPathExtension().appendingPathExtension(name)
     }
 
     /// One spelling for a path: iOS hands out its folders both with and
@@ -381,11 +392,10 @@ final class VaultIndex: @unchecked Sendable {
         return (notes, descriptions)
     }
 
-    /// The note at exactly `path`: a Mac's disk also answers to the name a
-    /// note had before its capitals changed.
+    /// The note the disk lists at exactly `path`, capitals included.
     private func file(at path: String) -> File? {
         let url = root.appendingPathComponent(path)
-        guard (try? url.resourceValues(forKeys: [.nameKey]))?.name?.precomposedStringWithCanonicalMapping == (path as NSString).lastPathComponent else { return nil }
+        guard url.nameOnDisk?.precomposedStringWithCanonicalMapping == (path as NSString).lastPathComponent else { return nil }
         return Self.file(url, path: path)
     }
 
@@ -447,10 +457,12 @@ final class VaultIndex: @unchecked Sendable {
         CREATE TABLE aliases (note_path TEXT NOT NULL, alias TEXT NOT NULL);
         CREATE INDEX aliases_note ON aliases(note_path);
         CREATE TABLE links (
-          source_path TEXT NOT NULL, kind TEXT NOT NULL, target_key TEXT NOT NULL, target_path_key TEXT, pos_from INTEGER NOT NULL);
+          source_path TEXT NOT NULL, kind TEXT NOT NULL, target_key TEXT NOT NULL, target_path_key TEXT, pos_from INTEGER NOT NULL,
+          relation TEXT);
         CREATE INDEX links_source ON links(source_path);
         CREATE INDEX links_target ON links(target_key);
         CREATE INDEX links_target_path ON links(target_path_key) WHERE target_path_key IS NOT NULL;
+        CREATE INDEX links_relation ON links(relation) WHERE relation IS NOT NULL;
         CREATE TABLE tags (note_path TEXT NOT NULL, tag TEXT NOT NULL, tag_key TEXT NOT NULL, member INTEGER NOT NULL);
         CREATE INDEX tags_note ON tags(note_path);
         CREATE INDEX tags_key ON tags(tag_key, note_path);
@@ -470,13 +482,13 @@ final class VaultIndex: @unchecked Sendable {
           WHERE winner.tier = (SELECT min(best.tier) FROM note_claims best WHERE best.key = winner.key)
             AND winner.note_path = (SELECT min(first.note_path) FROM note_claims first WHERE first.key = winner.key AND first.tier = winner.tier);
         CREATE VIEW backlinks AS
-          SELECT k.note_path AS target_path, l.source_path, l.pos_from
+          SELECT k.note_path AS target_path, l.source_path, l.pos_from, l.relation
           FROM links l JOIN note_keys k ON k.key = l.target_key
           JOIN notes source ON source.path = l.source_path AND source.kind != 'template'
           WHERE l.kind = 'wiki' AND l.target_key != '' AND (l.target_path_key IS NULL
             OR NOT EXISTS (SELECT 1 FROM notes t WHERE t.path_key = l.target_path_key AND t.kind != 'template'))
           UNION ALL
-          SELECT t.path, l.source_path, l.pos_from
+          SELECT t.path, l.source_path, l.pos_from, l.relation
           FROM links l JOIN notes t ON t.path_key = l.target_path_key AND t.kind != 'template'
           JOIN notes source ON source.path = l.source_path AND source.kind != 'template'
           WHERE l.target_path_key IS NOT NULL;
@@ -505,8 +517,8 @@ final class VaultIndex: @unchecked Sendable {
         for claim in note.claims { try db.run("INSERT OR IGNORE INTO note_claims VALUES (?, ?, ?)", path, .text(claim.key), .int(Int64(claim.tier))) }
         for alias in note.aliases { try db.run("INSERT INTO aliases VALUES (?, ?)", path, .text(alias)) }
         for link in note.links {
-            try db.run("INSERT INTO links VALUES (?, ?, ?, ?, ?)", path, .text(link.isWiki ? "wiki" : "markdown"), .text(link.key),
-                       .optional(link.pathKey), .int(Int64(link.from)))
+            try db.run("INSERT INTO links VALUES (?, ?, ?, ?, ?, ?)", path, .text(link.isWiki ? "wiki" : "markdown"), .text(link.key),
+                       .optional(link.pathKey), .int(Int64(link.from)), .optional(link.relation))
         }
         for tag in note.tags { try db.run("INSERT INTO tags VALUES (?, ?, ?, ?)", path, .text(tag.name), .text(tag.key), .int(tag.isMember ? 1 : 0)) }
         for property in note.properties { try db.run("INSERT INTO note_properties VALUES (?, ?, ?, ?)", path, .text(property.key), .text(property.value), .text(property.kind)) }
@@ -528,6 +540,18 @@ final class VaultIndex: @unchecked Sendable {
             return try connection(\.reader).rows(sql, values, read)
         }
     }
+
+    /// `current`, but while many notes are being read it answers from those
+    /// saved so far (`isReadingNotes`) rather than wait for the last.
+    func standing<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) throws -> [T] {
+        try repairing {
+            if !isReadingNotes { try settle() }
+            return try connection(\.reader).rows(sql, values, read)
+        }
+    }
+
+    /// Notes written since the index last read them.
+    var unsettled: Set<String> { state.withLockUnchecked { $0.pending } }
 
     /// `current`, for what may go without: none when it cannot be read.
     func rows<T>(_ sql: String, _ values: [SQLite.Value] = [], waits: Bool = true, _ read: (SQLite.Row) -> T) -> [T] {
@@ -561,6 +585,9 @@ final class VaultIndex: @unchecked Sendable {
             }
         } catch let error as SQLite.Failure where error.wasInterrupted { return nil }
     }
+
+    /// Many notes are being read: an answer asked for now will grow.
+    var isReadingNotes: Bool { state.withLockUnchecked { $0.isReading } }
 
     func cancelSearch() { state.withLockUnchecked { $0.searcher }?.interrupt() }
 

@@ -74,7 +74,7 @@ final class GitHubSyncState {
         try? FileManager.default.removeItem(at: root)
     }
 
-    private static let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    private static let root = URL.applicationSupportDirectory
         .appendingPathComponent("KoreGitHub", isDirectory: true)
 
     private static func digest(_ text: String) -> String {
@@ -142,7 +142,6 @@ actor GitHubSyncEngine {
         return GitHubAPI(token: token)
     }
 
-    var trackedCount: Int { state.count }
     var lastSyncedAt: Date? { state.lastSyncedAt }
 
     func takeDiskChanges() -> (changed: [String], removed: [String]) {

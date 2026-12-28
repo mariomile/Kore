@@ -38,7 +38,7 @@ final class VaultWatcher {
         waking = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                Task { await self.reconcile(force: true) }
+                Task { await self.reconcile() }
             }
         }
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
@@ -111,7 +111,7 @@ final class VaultWatcher {
             let listed = store.filed.map(\.path)
             Task {
                 await store.load()
-                await reconcile(force: true, listed: listed)
+                await reconcile(listed: listed)
                 Routines.shared.events.localChange()
             }
             return
@@ -151,8 +151,7 @@ final class VaultWatcher {
     /// caught up with the disk as it listed the notes. Only file dates are
     /// read (no text) and off the main thread. `listed`: the notes there were
     /// before the list was read again.
-    func reconcile(force: Bool = false, listed: [String] = []) async {
-        guard force else { return }
+    func reconcile(listed: [String] = []) async {
         let known = Dictionary(store.filed.map { ($0.path, $0.modified) }, uniquingKeysWith: { a, _ in a })
         let rootURL = store.vault.root
         let disk = await Task.detached(priority: .utility) { () -> [String: Date] in

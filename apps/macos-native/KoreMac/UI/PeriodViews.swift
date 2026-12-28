@@ -89,7 +89,7 @@ struct MacWeekHeader: View {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
                 Text(week.title)
                     .font(MacTokens.title)
-                    .kerning(-0.02 * MacTokens.textSubject)
+                    .kerning(-0.02 * MacTokens.titleSize)
                     .foregroundStyle(MacTokens.text)
                 Text(week.range).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
             }
@@ -161,6 +161,8 @@ struct MonthOverlay: View {
             if presented {
                 MonthZoom(origin: day, store: store) { session.showsMonth = false }
                     .compositingGroup()
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("month.page")
                     // Tauri's kore-month-zoom-in: the month grows out of the day, 1.12 to 1.
                     .transition(.scale(scale: 1.12).combined(with: .opacity))
             }
@@ -199,7 +201,7 @@ struct MonthZoom: View {
                 HStack(spacing: MacTokens.space3) {
                     Text(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "en_US"))))
                         .font(MacTokens.title)
-                        .kerning(-0.02 * MacTokens.textSubject)
+                        .kerning(-0.02 * MacTokens.titleSize)
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(MacTokens.text)
                     Spacer(minLength: 0)

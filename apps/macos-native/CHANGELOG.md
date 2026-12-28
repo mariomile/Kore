@@ -9,6 +9,40 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.61 (2026-12-28)
+
+> The sidebar, All notes and splits answer at once
+
+### Faster
+- The sidebar opens and closes without dropping frames.
+- All notes and a new split come up sooner.
+- Notes with many backlinks open and close their list without a stop.
+
+## 0.2.60 (2026-12-27)
+
+> Pages made of your notes, a Graph you can walk, and collections to use again
+
+### New
+- **[Sparkles] Live pages:** ask the chat for a page made of your notes, then correct it in words. It follows your notes as they change.
+- **[Graph] A Graph you can walk:** your vault in groups of linked notes. Click one to go in, or put a note at the centre and add, name or remove its links there.
+- **[TableView] Reusable collections:** define a collection once and show it in any note.
+- **[GithubMark] Open a vault from GitHub:** open a vault you keep in a GitHub repository. It stays in sync.
+- Notes and the chat are a step bigger at every text size. For the size you had, pick Small in Settings > Appearance.
+- Let a live page act, and you tick a task or change a property from it, with Undo. It asks you first, can't reach the internet and never sees a private note.
+- Share a live page as it stands: a PDF, a web page or an image.
+- Pin a tab from its right-click menu. "Close all" and "Close other tabs" leave it open.
+- Every page of Kore opens from the sidebar's ••• menu, ⌘K and ⌘P.
+- Select several notes in a reusable collection: set a property on all of them, or remove them together.
+- Types can build on other types: a note has the properties of both.
+- Allow and update the vault's memory kit from the Memory page.
+- An agent's personality can have a model of its own.
+- See and change a property's key.
+- Give a new canvas a name and a folder as you make it.
+
+### Fixed
+- A click right after the properties open or close no longer parts a line from the ones under it.
+- Exported HTML stands alone: tables, pictures and formatting are all in the file.
+
 ## 0.2.59 (2026-12-27)
 
 > Scrolling is smoother, and the text moves with the properties

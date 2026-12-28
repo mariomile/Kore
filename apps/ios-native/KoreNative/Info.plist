@@ -130,6 +130,8 @@
 	<string>Kore suggests people from your contacts when you link a note, and makes their note with their email and phone.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Kore listens when you tap the mic, to turn your voice into text.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Kore adds the image of a live page to your photos when you pick Save Image.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Kore shows your latest photos in the chat's + menu, so you can send one in a tap.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

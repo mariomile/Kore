@@ -22,6 +22,10 @@ final class AIFlowTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
+    override func tearDown() {
+        if (testRun?.failureCount ?? 0) > 0 { shot("failed-\(name.filter(\.isLetter).suffix(20))") }
+    }
+
     private func launch() {
         app.launchArguments = ["-KoreVaultPath", vaultPath, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
@@ -114,15 +118,7 @@ final class AIFlowTests: XCTestCase {
         app.open(URL(string: "korenative://open?path=Knowledge/Writing%20well.md")!)
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
         if allow.waitForExistence(timeout: 2) { allow.tap() }
-        let text = app.textViews.firstMatch
-        XCTAssertTrue(text.waitForExistence(timeout: 25))
-        text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)).doubleTap()
-        let ask = app.menuItems["Ask AI"]
-        if !ask.waitForExistence(timeout: 25) {
-            // The edit menu pages its items.
-            for _ in 0..<3 where !ask.exists { app.buttons["Show more items"].firstMatch.tap() }
-        }
-        XCTAssertTrue(ask.exists, "Ask AI is in the selection menu")
+        let ask = app.askAIInMenu()
         shot("selection-menu")
         ask.tap()
         let fix = app.buttons["ask-ai-prompt-built-in:fix-grammar"]
@@ -178,6 +174,12 @@ final class AIFlowTests: XCTestCase {
 
     // MARK: 4. Audio memo without one: on the iPhone
 
+    private func recordings() -> Set<String> {
+        Set(((try? FileManager.default.contentsOfDirectory(atPath: "\(vaultPath)/assets")) ?? []).filter { $0.hasSuffix(".m4a") })
+    }
+
+    /// A simulator has no speech model, so its words are not checked here: the
+    /// recording must be kept all the same.
     func test4_AudioMemoOnDevice() {
         launch()
         openAIPage()
@@ -190,8 +192,13 @@ final class AIFlowTests: XCTestCase {
         shot("page-after-remove")
         // Settings is a pushed page: back until the Daily gear shows.
         for _ in 0..<4 where !app.buttons["Settings"].firstMatch.isHittable { app.navigationBars.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
+        let before = recordings()
         recordMemo(tag: "on-device")
-        Thread.sleep(forTimeInterval: 6)
+        let deadline = Date().addingTimeInterval(10)
+        while recordings().subtracting(before).isEmpty, Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        let memo = recordings().subtracting(before).first
+        XCTAssertNotNil(memo, "the recording is in the vault")
+        XCTAssertGreaterThan((try? FileManager.default.attributesOfItem(atPath: "\(vaultPath)/assets/\(memo ?? "")")[.size] as? Int) ?? 0, 1000, "and holds sound")
         shot("memo-on-device-status")
     }
 

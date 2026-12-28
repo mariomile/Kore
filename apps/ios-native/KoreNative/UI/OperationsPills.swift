@@ -12,8 +12,6 @@ final class Operations {
         let id: Int
         let label: String
         let message: String?
-        /// Red for a failure, amber for a caveat.
-        let failed: Bool
 
         /// The pill's line: the label, then what went wrong.
         var text: String { Operations.line(label, message) }
@@ -29,19 +27,16 @@ final class Operations {
         return "\(label): \(message)"
     }
 
-    func fail(_ label: String, _ message: String? = nil) { add(label, message, failed: true) }
-    func warn(_ label: String, _ message: String? = nil) { add(label, message, failed: false) }
-
     func dismiss(_ id: Int) {
         withAnimation(.koreSnappy) { items.removeAll { $0.id == id } }
     }
 
-    private func add(_ label: String, _ message: String?, failed: Bool) {
-        let item = Item(id: nextID, label: label, message: message, failed: failed)
+    func fail(_ label: String, _ message: String? = nil) {
+        let item = Item(id: nextID, label: label, message: message)
         nextID += 1
         withAnimation(.koreSnappy) {
             // The same line again takes the place of the one still up.
-            items.removeAll { $0.text == item.text && $0.failed == failed }
+            items.removeAll { $0.text == item.text }
             items.append(item)
         }
         Task { [weak self] in
@@ -62,7 +57,7 @@ struct OperationsPills: View {
                 Button { operations.dismiss(item.id) } label: {
                     HStack(spacing: Tokens.space2) {
                         Circle()
-                            .fill(Color(token: item.failed ? Tokens.destructive : Tokens.warning))
+                            .fill(Color(token: Tokens.destructive))
                             .frame(width: 6, height: 6)
                         Text(item.text)
                             .font(.inter(13, .medium))

@@ -3,13 +3,22 @@ import UIKit
 /// What a key does: the typing rules, Delete, Return and Tab in lists, and the numbers that follow.
 extension NoteEditor.Coordinator {
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        textView.undoableKey(text, over: range) { leavesKey(range, text, in: textView) }
+        leaves(text, over: range, in: textView)
     }
 
     /// Words that come whole, pasted or dropped, written where the rules for
     /// keys and posts put them; false when they only go in at `range`.
     func takes(_ words: String, over range: NSRange, in view: UITextView) -> Bool {
-        !view.undoableKey(words, over: range) { leavesKey(range, words, in: view, isKey: false) }
+        !leaves(words, over: range, in: view, isKey: false)
+    }
+
+    /// `leavesKey`, for the Undo and for the page, which goes to the caret of what is typed.
+    private func leaves(_ text: String, over range: NSRange, in view: UITextView, isKey: Bool = true) -> Bool {
+        let page = view as? NoteTextView
+        page?.keyComes()
+        let isLeft = view.undoableKey(text, over: range) { leavesKey(range, text, in: view, isKey: isKey) }
+        if !isLeft { page?.keyDone() }
+        return isLeft
     }
 
     /// Before Undo or Redo writes `change`: when whole lines, a fence's marks
@@ -117,6 +126,7 @@ extension NoteEditor.Coordinator {
 
     func textViewDidChange(_ textView: UITextView) {
         textView.editorUndo?.textChanged()
+        (textView as? NoteTextView)?.textWritten()
         if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
         if diskChangeWaiting, textView.markedTextRange == nil { DispatchQueue.main.async { [weak self] in self?.diskChanged() } }
         web?.textChanged()

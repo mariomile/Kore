@@ -372,7 +372,13 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(row("Call Ada about Kore").exists, "a daily task that links the project joins it")
         shot("tasks-projects")
         XCTAssertTrue({ for _ in 0..<6 where !row("Garden").exists { app.swipeUp(); p(0.4) }; return row("Garden").exists }(), "a regular note is its own project")
-        for _ in 0..<6 where !row("Draft the Kore brief").isHittable { app.swipeDown(); p(0.4) }
+        // Back to the very top: the group's "+" and first row are tapped below, and must not stay
+        // under the view chips. Between the chips and the search field a "+" is hittable too.
+        let add = app.buttons["Add a task to Kore"].firstMatch
+        let chips = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Projects'")).firstMatch.frame
+        func isBack() -> Bool { add.isHittable && add.frame.minY > chips.maxY }
+        for _ in 0..<6 where !isBack() { app.swipeDown(); p(0.4) }
+        XCTAssertTrue(isBack(), "the first group's header is back in sight")
 
         // The row shows the due time; the sheet holds Complete, Convert, Delete.
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '09:30'")).firstMatch.exists, "the due time shows on the row")
@@ -390,7 +396,7 @@ final class SearchTests: XCTestCase {
         p(0.8)
 
         // "+" on a group header adds to that note.
-        app.buttons["Add a task to Kore"].firstMatch.tap()
+        add.tap()
         // The sheet first: typed too early, the words can go to the page's search field.
         XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 10), "the new task's sheet")
         p(0.6)

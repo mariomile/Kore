@@ -41,6 +41,19 @@ final class ChatFlowUITests: KoreFlowTestCase {
         sleep(4)
         XCTAssertFalse(element(app, "chat.empty").exists, "the conversation replaced the empty page")
         shot(app, "chat-split-reply")
+        // In a narrow pane the answer is a little longer than the page.
+        let question = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Attached: Project Atlas'")).firstMatch
+        XCTAssertTrue(question.exists, "the question")
+        let asked = question.frame
+        XCTAssertTrue(named(app, "Stop").waitForNonExistence(timeout: 40), "the answer ends")
+        for second in 1...4 {
+            sleep(1)
+            let status = element(app, "chat.status").frame, end = app.buttons["Copy reply"].firstMatch.frame
+            print("[e2e] split \(second): question \(question.frame), status \(status), end \(end), arrow \(element(app, "chat-scroll-to-end").exists)")
+        }
+        shot(app, "chat-split-answered")
+        XCTAssertEqual(question.frame.minY, asked.minY, accuracy: 2, "the page stayed where it was")
+        XCTAssertEqual(question.frame.maxX, asked.maxX, accuracy: 1, "nor did it move sideways")
 
         // Taking the note off empties the context.
         let close = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Leave Project Atlas out'")).firstMatch

@@ -151,6 +151,8 @@ struct ChatMessages: View {
                 .padding(.bottom, MacTokens.space6)
                 .frame(maxWidth: .infinity)
             }
+            // With a mouse a bar takes room: an answer that brought one moved the words.
+            .scrollIndicators(.never)
             .modifier(MacChatJumps(place: place, answering: chat.streaming, room: room, proxy: reader))
         }
         .environment(\.openURL, OpenURLAction { url in

@@ -176,7 +176,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         app.menuItems["Clear filters"].firstMatch.click()
     }
 
-    /// An answer about the note beside the chat shows its card, and the
+    /// An answer that read the note beside the chat shows its card, and the
     /// header's Notes in this chat lists it.
     func testAChatReplyShowsTheNotesItRead() {
         let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
@@ -188,10 +188,9 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         let field = element(app, "chat.composer")
         XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
         field.click()
-        field.typeText("What's still open?\r")
-        let card = element(app, "chat.note")
-        XCTAssertTrue(card.waitForExistence(timeout: 30), "the answer shows the note it was about")
-        XCTAssertTrue(card.label.hasPrefix("Project Atlas"), card.label)
+        field.typeText("What's still open, with the notes used?\r")
+        let card = app.buttons.matching(NSPredicate(format: "identifier == 'chat.note' AND label BEGINSWITH 'Project Atlas'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 30), "the answer shows the note it read")
         shot(app, "chat-sources")
         let button = element(app, "chat.notesButton")
         XCTAssertTrue(button.exists, "the header has Notes in this chat")

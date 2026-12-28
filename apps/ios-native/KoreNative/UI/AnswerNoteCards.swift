@@ -41,7 +41,8 @@ struct AnswerNoteCards: View {
             .scrollTargetLayout()
             .padding(.vertical, CardStyle.answerLift)
         }
-        .scrollIndicators(.hidden)
+        // Hidden still shows with a mouse, and pushes the cards up.
+        .scrollIndicators(.never)
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition($position)
         // The cards line up with the words and slide out to the page's edge.

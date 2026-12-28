@@ -19,6 +19,7 @@ words for the person using the app: what they can now do, what works better.
 - Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
 - Columns set to the center or to the right are drawn there.
 - Columns stay in line beside code, days, links and tags.
+- After a jump far down a long table, the mark of an agent's change stands beside its row at once.
 
 ## 0.3.56 (2026-12-28)
 

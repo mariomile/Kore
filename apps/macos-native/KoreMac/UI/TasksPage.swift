@@ -145,17 +145,14 @@ struct TasksPage: View {
                     }
                 }
             }
-            .padding(.leading, NotesTable.inset)
-            .padding(.trailing, NotesTable.trailing)
             .padding(.bottom, MacTokens.space8)
-            .frame(maxWidth: 880, alignment: .leading)
+            .pageColumn(816)
             // A ticked task leaves and the rows below close the gap. Only a
             // tick animates: the list loading on open (or a vault change)
             // lands at once, since animating it resolved every row's colours
             // frame by frame (the page's slowest first turn in the bench).
             .animation(desk.settling == 0 ? nil : MacTokens.snappy, value: store.tasksVersion)
             .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: store.revision) { await store.loadTasks() }
         // Ticked tasks load for Done or Show archived only, as on iPhone.

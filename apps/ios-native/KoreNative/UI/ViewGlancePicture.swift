@@ -23,7 +23,7 @@ struct ViewGlancePicture: View {
             .frame(height: Self.height, alignment: .topLeading)
             .background(look.ground)
             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(look.edge) }
+            .decoration { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(look.edge) }
             .accessibilityHidden(true)
     }
 

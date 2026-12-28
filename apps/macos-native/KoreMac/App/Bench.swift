@@ -560,7 +560,7 @@ struct Bench {
             if state != "Clean" { walk(); await settle() }
             let asking = state == "TreeAsked" ? Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated(walk) } : nil
             defer { asking?.invalidate() }
-            if state != "TreeOn" { await scrollRightAfter(state) }
+            if state == "Clean" { await scrollRightAfter(state) }
             for (name, path) in [("short", "Long/Short note.md"), ("long", "Long/Harbour log.md")] {
                 for open in [false, true] {
                     session.backlinksOpen = open
@@ -610,8 +610,11 @@ struct Bench {
         await settle()
         await scrolling("noteAtRest\(state)") {}
         await wheeling("note\(state)")
-        for (name, value) in [("Cards", "cards"), ("List", "list")] {
+        defer { UserDefaults.standard.removeObject(forKey: "KoreProbeCards") }
+        // "Even": the cards' columns asked at one width (CardColumns).
+        for (name, value) in [("Cards", "cards"), ("CardsEven", "cards"), ("List", "list")] {
             UserDefaults.standard.set(value, forKey: "kore.mac.notesLayout")
+            UserDefaults.standard.set(name == "CardsEven" ? "even" : "", forKey: "KoreProbeCards")
             await settle()
             for visit in ["First", "Again"] {
                 await scrolling("allNotes\(name)\(visit)\(state)") { session.go(.allNotes) }

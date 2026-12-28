@@ -67,6 +67,10 @@ struct DemoEngine: ChatEngine {
     That's the week.
     """
 
+    /// What the answer to a question that asks for the notes used reads, before
+    /// one that is no longer in the vault.
+    private static let used = ["Projects/Project Atlas.md", "People/Ada Lovelace.md", "Inbox/Ideas for the weekend.md", "Knowledge/Writing well.md"]
+
     private static let wrote = ["Projects/Project Atlas.md", "Projects/Garden.md", "Knowledge/Writing well.md", "Inbox/Recipes.md", "Inbox/Ideas for the weekend.md", "People/Ada Lovelace.md"]
 
     /// Harness only, `-KoreDemoTools YES`: runs the memory and collection tools
@@ -146,6 +150,14 @@ struct DemoEngine: ChatEngine {
                             try await Task.sleep(for: .seconds(1))
                             continuation.yield(.ended)
                         }
+                    }
+                    if question.localizedCaseInsensitiveContains("notes used") {
+                        for (name, input) in [("list_daily_notes", ["days": 1]), ("read_notes", ["paths": Self.used])] as [(String, [String: Any])] {
+                            continuation.yield(.began(name, input: input))
+                            continuation.report(try tools.run(name, input: input))
+                            continuation.yield(.ended)
+                        }
+                        continuation.yield(.activity(ToolActivity(tool: "read_notes", summary: "Read Old price list", paths: ["Inbox/Old price list.md"])))
                     }
                     if asksTable {
                         continuation.yield(.text("I'll count the notes of each type first."))

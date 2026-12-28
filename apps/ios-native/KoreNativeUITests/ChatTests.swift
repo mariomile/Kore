@@ -26,6 +26,8 @@ final class ChatTests: XCTestCase {
     }
 
     func testEmptyStateAndSteering() {
+        // On Daily the chat would be about the day.
+        app.buttons["Tasks"].firstMatch.tap()
         app.buttons["Chat"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.5)
         if app.keyboards.firstMatch.exists { app.buttons.matching(NSPredicate(format: "label == 'Summarize my week'")).firstMatch.tap() }
@@ -53,12 +55,48 @@ final class ChatTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Only the tasks"].exists, "the steering message joined the conversation")
         XCTAssertTrue(app.buttons["Send"].firstMatch.waitForExistence(timeout: 30), "the reply ends")
         Thread.sleep(forTimeInterval: 1)
-        let ends = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Get Friday'")).allElementsBoundByIndex
         let reply = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Reply…'")).firstMatch
         shot("chat-steered-end")
-        XCTAssertLessThanOrEqual(ends.last?.frame.maxY ?? .infinity, reply.frame.minY, "the page followed the reply to its last line")
+        let asked = app.staticTexts["Only the tasks"].frame, close = app.buttons["Close"].firstMatch.frame
+        XCTAssertGreaterThanOrEqual(asked.minY, close.maxY - 8, "the question is below the header")
+        XCTAssertLessThan(asked.minY, close.maxY + 90, "the question went to the top and stayed there")
+        // An answer longer than the page is read on by hand, or with ↓.
+        let latest = app.buttons["chat-scroll-to-end"].firstMatch
+        if latest.exists { latest.tap(); Thread.sleep(forTimeInterval: 1.2) }
+        XCTAssertFalse(latest.exists, "nothing further down")
+        let ends = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Get Friday'")).allElementsBoundByIndex
+        XCTAssertLessThanOrEqual(ends.last?.frame.maxY ?? .infinity, reply.frame.minY, "↓ shows the last line")
         let save = app.buttons.matching(NSPredicate(format: "label == 'Save reply as note'")).allElementsBoundByIndex
         XCTAssertLessThanOrEqual(save.last?.frame.maxY ?? .infinity, reply.frame.minY - 12, "the reply's buttons stand clear of the composer")
+    }
+
+    /// Words not sent are there when Chat opens again: in a new chat, and in
+    /// one with an answer.
+    func testWordsNotSentAreThereAgain() {
+        app.buttons["Tasks"].firstMatch.tap()
+        let field = app.descendants(matching: .any)["chat-composer"].firstMatch
+        func reopen() {
+            app.buttons["Close"].firstMatch.tap()
+            XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the chat closes")
+            app.buttons["Chat"].firstMatch.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 5), "the chat opens")
+        }
+        app.buttons["Chat"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer")
+        field.tap()
+        app.typeText("Plan my")
+        reopen()
+        XCTAssertEqual(field.value as? String, "Plan my")
+        field.tap()
+        app.typeText(" day")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Get Friday'")).firstMatch.waitForExistence(timeout: 20), "the answer")
+        field.tap()
+        app.typeText("And after")
+        reopen()
+        XCTAssertEqual(field.value as? String, "And after")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Get Friday'")).firstMatch.exists, "in the same chat")
+        shot("chat-words-kept")
     }
 
     /// The answer goes on while the user is in another app: back in Kore it is

@@ -87,9 +87,7 @@ struct NotePage: View {
                 }
             }
             .animation(MacTokens.smooth, value: session.historyPath == path)
-            .task(id: "\(path)#\(store.revision)") {
-                await links.load(summary, from: store, session: session)
-            }
+            .modifier(ReadsNoteLinks(note: summary, links: links))
             // SwiftUI can drop state changes during creation. Reuse the
             // editor's copy, including unsaved edits when a kept page returns.
             .onAppear {

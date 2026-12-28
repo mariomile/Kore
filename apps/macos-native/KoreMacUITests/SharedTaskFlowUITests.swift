@@ -4,6 +4,9 @@ import XCTest
 /// opened on the page. Every step is checked in the note's file.
 final class SharedTaskFlowUITests: KoreFlowTestCase {
     private static let vaultName = "KORE_UITEST_SHARED_TASKS_VAULT"
+    private var note: URL {
+        URL(fileURLWithPath: ProcessInfo.processInfo.environment[Self.vaultName] ?? "").appendingPathComponent("Projects/Atlas.md")
+    }
 
     private func open(dark: Bool = false) -> XCUIApplication {
         let app = launch(["-kore.mac.tasksView", "today", "-kore.tasks.person", "", "-kore.mac.theme", dark ? "dark" : "light"], vault: Self.vaultName)
@@ -17,11 +20,10 @@ final class SharedTaskFlowUITests: KoreFlowTestCase {
     }
 
     private func waitForNote(_ what: String, _ check: (String) -> Bool) {
-        let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment[Self.vaultName] ?? "").appendingPathComponent("Projects/Atlas.md")
         let end = Date().addingTimeInterval(15)
         var text = ""
         repeat {
-            text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+            text = (try? String(contentsOf: note, encoding: .utf8)) ?? ""
             if check(text) { return }
             usleep(300_000)
         } while Date() < end
@@ -70,7 +72,9 @@ final class SharedTaskFlowUITests: KoreFlowTestCase {
     /// Down selects, Space opens, ⌘Return approves: the agent gets it back for
     /// its last step, Undo asks again. Then it is sent back with a reason, and
     /// another agent's task takes a comment and changes hands.
-    func testATaskIsApprovedSentBackAndHandedOver() {
+    func testATaskIsApprovedSentBackAndHandedOver() throws {
+        let file = note, before = try String(contentsOf: file, encoding: .utf8)
+        addTeardownBlock { try? before.write(to: file, atomically: true, encoding: .utf8) }
         let app = open()
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.space, modifierFlags: [])

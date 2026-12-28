@@ -4,22 +4,22 @@ import { clientsWithPinnedVault, mcpClientConnection, mcpClientSetup } from './a
 describe('mcpClientSetup', () => {
   it('names no vault path, so the config follows the vault, and quotes the CLI for the shell', () => {
     const setup = mcpClientSetup({
-      cliPath: "/Applications/Mario's Kore.app/Contents/MacOS/kore",
+      cliPath: "/Applications/Marta's Kore.app/Contents/MacOS/kore",
       readOnly: true,
     })
     expect(JSON.parse(setup.configJson)).toEqual({
       mcpServers: {
         kore: {
-          command: "/Applications/Mario's Kore.app/Contents/MacOS/kore",
+          command: "/Applications/Marta's Kore.app/Contents/MacOS/kore",
           args: ['mcp', '--read-only'],
         },
       },
     })
     expect(setup.claudeCodeCommand).toBe(
-      String.raw`claude mcp add kore -- '/Applications/Mario'\''s Kore.app/Contents/MacOS/kore' mcp --read-only`,
+      String.raw`claude mcp add kore -- '/Applications/Marta'\''s Kore.app/Contents/MacOS/kore' mcp --read-only`,
     )
     expect(setup.codexCommand).toBe(
-      String.raw`codex mcp add kore -- '/Applications/Mario'\''s Kore.app/Contents/MacOS/kore' mcp --read-only`,
+      String.raw`codex mcp add kore -- '/Applications/Marta'\''s Kore.app/Contents/MacOS/kore' mcp --read-only`,
     )
   })
 })

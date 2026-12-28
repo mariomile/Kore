@@ -67,7 +67,7 @@
  * Only the top edge shows, under the status bar; the sides and foot sit on
  * the display's own edges, so nothing of the screen below peeks around the
  * card and its bottom corners take the display's radius exactly, the way
- * Craft's chat sheet does (Mario, 2026-12-06: an inset card with a gap at
+ * Craft's chat sheet does (an inset card with a gap at
  * its foot read as clipped by the screen). Face ID iPhones round their
  * display at 47–62pt; 60pt covers the newest, and a little too round on an
  * older one never clips. Above the keyboard the foot meets the keyboard's

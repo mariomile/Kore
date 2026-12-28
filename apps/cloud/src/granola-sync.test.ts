@@ -161,7 +161,7 @@ describe('Granola meetings', () => {
       path: 'Meetings/standup.md',
       source: `---\ngranola_id: ${uuid}\n---\n# Standup\n\nmine\n`,
       baseVersion: 0,
-      author: 'Mario',
+      author: 'Marta',
     })
     await connect()
     const status = await sync()
@@ -297,7 +297,7 @@ describe('Granola meetings', () => {
       path: `daily/${day}.md`,
       source: `# ${day}\n`,
       baseVersion: 0,
-      author: 'Mario',
+      author: 'Marta',
     })
     await connect()
     expect((await store.get(`daily/${day}.md`))?.source).toMatch(
@@ -317,7 +317,7 @@ describe('Granola meetings', () => {
       path: `daily/${day}.md`,
       source: `# ${day}\n`,
       baseVersion: 0,
-      author: 'Mario',
+      author: 'Marta',
     })
     await sync()
     const daily = (await store.get(`daily/${day}.md`))?.source ?? ''

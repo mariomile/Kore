@@ -50,7 +50,7 @@ function fakeX(bookmarks: Bookmark[], folders: Record<string, string[]> = {}) {
       })
     }
     if (url.pathname === '/2/users/me') {
-      return Response.json({ data: { id: 'me', name: 'Mario', username: 'mariomile' } })
+      return Response.json({ data: { id: 'me', name: 'Marta', username: 'martacolombo' } })
     }
     if (url.pathname === '/2/users/me/bookmarks/folders') {
       return Response.json({
@@ -203,7 +203,7 @@ describe('X bookmarks', () => {
     const status = await sync()
     expect(status).toMatchObject({
       connected: true,
-      username: 'mariomile',
+      username: 'martacolombo',
       backfilled: true,
       imported: 2,
       lastError: null,

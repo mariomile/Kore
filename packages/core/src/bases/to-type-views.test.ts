@@ -133,7 +133,7 @@ views:
         - 'kind == "work"'
         - priority > 2
         - '!due.isEmpty()'
-        - owner.contains("Mario")
+        - owner.contains("Marta")
     limit: 50
   - type: table
     name: Either
@@ -154,7 +154,7 @@ views:
         { key: 'kind', operator: 'is', text: 'work' },
         { key: 'priority', operator: 'gt', text: '2' },
         { key: 'due', operator: 'notEmpty', text: '' },
-        { key: 'owner', operator: 'contains', text: 'Mario' },
+        { key: 'owner', operator: 'contains', text: 'Marta' },
       ],
     })
     expect(plan.views[1]).toMatchObject({
@@ -172,12 +172,12 @@ views:
       convertBaseToTypeViews(
         'c.base',
         parseBaseFile(
-          'filters:\n  and:\n    - file.hasTag("task")\n    - file.inFolder("Captoo")\n',
+          'filters:\n  and:\n    - file.hasTag("task")\n    - file.inFolder("Canopy")\n',
         ),
       ),
     ).toEqual({
       kind: 'skipped',
-      reason: `it narrows #task with a rule a type's views can't hold (file.inFolder("Captoo"))`,
+      reason: `it narrows #task with a rule a type's views can't hold (file.inFolder("Canopy"))`,
     })
     expect(
       convertBaseToTypeViews(

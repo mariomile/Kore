@@ -4,10 +4,10 @@ import { LINK_LOOKS, type LinkLook } from '../markdown/link-look'
 
 /**
  * Whether pasting into a note also files what was pasted as a resource card
- * (`notes/resource-….md`) in its collection: Links, Images, PDFs or Files.
- * Off by default (Mario, 2026-11-10): a paste is just a paste until the user
- * opts a kind in. Deliberate captures (share sheet, extension, `kore
- * capture`) always save, since saving is their whole intent.
+ * (`notes/resource-….md`) in its collection: Links, Images, PDFs or Files. Off
+ * by default: a paste is just a paste until the user opts a kind in. Deliberate
+ * captures (share sheet, extension, `kore capture`) always save, since saving
+ * is their whole intent.
  */
 export const pasteCollectLinksSchema = z.boolean().catch(false)
 export const pasteCollectImagesSchema = z.boolean().catch(false)

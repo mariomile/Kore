@@ -41,7 +41,7 @@ function fakeCloudflare(routes: Record<string, unknown>): { fetch: Fetch; calls:
 const ACCOUNT = 'abcdef0123456789'
 
 const fresh = {
-  'GET /accounts?per_page=50': [{ id: ACCOUNT, name: 'Mario' }],
+  'GET /accounts?per_page=50': [{ id: ACCOUNT, name: 'Marta' }],
   [`GET /accounts/${ACCOUNT}/d1/database?name=kore`]: [],
   [`POST /accounts/${ACCOUNT}/d1/database`]: { uuid: 'db-1' },
   [`GET /accounts/${ACCOUNT}/storage/kv/namespaces?per_page=100`]: [],
@@ -152,7 +152,7 @@ describe('Kore Cloud setup', () => {
         buckets: [{ name: 'kore-files' }],
       },
       [`GET /accounts/${ACCOUNT}/workers/scripts`]: [{ id: 'kore-cloud' }],
-      [`GET /accounts/${ACCOUNT}/workers/subdomain`]: { subdomain: 'mario' },
+      [`GET /accounts/${ACCOUNT}/workers/subdomain`]: { subdomain: 'marta' },
     })
     const done = await provision(new Cloudflare('token', fetch), {
       bundle: 'export default {}',
@@ -162,7 +162,7 @@ describe('Kore Cloud setup', () => {
     })
     expect(done.created).toBe(false)
     expect(done.databaseId).toBe('db-old')
-    expect(done.url).toBe('https://kore-cloud.mario.workers.dev')
+    expect(done.url).toBe('https://kore-cloud.marta.workers.dev')
     expect(calls.some((call) => call.method === 'POST' && !call.path.endsWith('/subdomain'))).toBe(
       false,
     )

@@ -178,8 +178,8 @@ export const contextSidebarWidthSchema = sidebarWidthValueSchema(CONTEXT_SIDEBAR
  * the app; this key only records the arrangement the user dragged them into.
  */
 // There is no "open" shelf any more: it repeated the tab strip row for row.
-// `types` is its own shelf again (Mario, 2026-12-07: the sidebar shows what a
-// note is, Types, apart from what it is about, Tags).
+// `types` is its own shelf again (the sidebar shows what a note is, Types,
+// apart from what it is about, Tags).
 const sidebarSectionEnum = z.enum(['pinned', 'folders', 'types', 'tags', 'library'])
 
 export type SidebarSection = z.infer<typeof sidebarSectionEnum>
@@ -257,9 +257,9 @@ export const sidebarNavSchema = z
 
 /**
  * Whether the open tabs live in the workspace sidebar, as a Tabs shelf above
- * the others, instead of in the tab strip (Folio-style; Mario, 2026-11-24).
- * The tabs are only ever in one place: with the sidebar collapsed they go
- * back to the strip. Off by default.
+ * the others, instead of in the tab strip (Folio-style). The tabs are only ever
+ * in one place: with the sidebar collapsed they go back to the strip. Off by
+ * default.
  */
 export const sidebarTabsSchema = z.boolean().catch(false)
 

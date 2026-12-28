@@ -30,9 +30,9 @@ import { cardOf, fetchesFor } from './x-card'
 import type { XPage, XTweet } from './x-tweet'
 
 /**
- * X bookmarks into the vault (Mario, 2026-12-20/21): every post the owner
- * bookmarks on X becomes a note of the X type in `Input/X`, written by the
- * Worker so it lands with the Mac asleep.
+ * X bookmarks into the vault: every post the owner bookmarks on X becomes a
+ * note of the X type in `Input/X`, written by the Worker so it lands with the
+ * Mac asleep.
  *
  * - `POST /x/connect` with `{ clientId, clientSecret?, timeZone }` (owner or a
  *   paired device) returns the X sign-in URL; X sends the browser back to

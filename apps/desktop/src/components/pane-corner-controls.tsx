@@ -40,10 +40,9 @@ const CLEAR_CLASS = {
 
 /**
  * What a pane carries for itself in its card's corner: the split button, a
- * close button in a split, and the context rail opener while "Tabs in
- * sidebar" leaves no strip to hold it (Mario, 2026-12-12: "non ho modo di
- * aprire la right sidebar della nota"). With the strip on, the strip keeps
- * the rail toggle and the corner keeps the split controls.
+ * close button in a split, and the context rail opener while "Tabs in sidebar"
+ * leaves no strip to hold it. With the strip on, the strip keeps the rail
+ * toggle and the corner keeps the split controls.
  */
 export function usePaneCorner(paneId: string, nearestRail: boolean): PaneCorner {
   const stripless = useTabsInSidebar()

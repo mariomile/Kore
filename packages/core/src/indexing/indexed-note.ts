@@ -157,8 +157,8 @@ import {
  * `tasks.due_date` rows must be rederived.
  * 37 - in a vault that names files after titles (Obsidian), an H1 that
  * differs from the filename stem claims the alias tier, not the title tier,
- * so a `# Mario Miletta` CV header no longer steals `[[Mario Miletta]]` from
- * `Mario Miletta.md`.
+ * so a `# Marta Colombo` CV header no longer steals `[[Marta Colombo]]` from
+ * `Marta Colombo.md`.
  * 38 - `notes.preview` shows an aliased wiki link as its alias alone and drops
  * a leading title written with link syntax (`# [[Folder/Note|Note]]`), so a
  * card no longer opens with the raw path. Existing rows keep it until

@@ -32,8 +32,8 @@ each tagged with confidence and signed:
 
 ```markdown
 - The newsletter ships on Tuesdays. [certain] — assistant, 2026-09-10
-- Mario prefers Italian in chat, English in code. [certain] — codex, 2026-09-02
-- The Sordi launch may slip to October. [speculative] — assistant, 2026-09-08
+- Marta prefers Italian in chat, English in code. [certain] — codex, 2026-09-02
+- The Atlas launch may slip to October. [speculative] — assistant, 2026-09-08
 ```
 
 Confidence tags: `[certain]`, `[likely]`, `[speculative]`.

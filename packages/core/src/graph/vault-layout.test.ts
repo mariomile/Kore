@@ -29,7 +29,7 @@ afterEach(() => {
   setAttachmentIndex(null)
 })
 
-const MARIOVERSE = vaultLayoutFromObsidian({
+const HOMEVAULT = vaultLayoutFromObsidian({
   dailyNotes: JSON.stringify({
     folder: 'Journal/Daily',
     format: 'DD-MM-YYYY',
@@ -48,7 +48,7 @@ const OBSIDIAN_DEFAULTS = { ...DEFAULT_VAULT_LAYOUT, obsidian: true }
 
 describe('vaultLayoutFromObsidian', () => {
   it('adopts the daily-notes folder and format and the attachment folder', () => {
-    expect(MARIOVERSE).toEqual({
+    expect(HOMEVAULT).toEqual({
       dailyFolder: 'Journal/Daily',
       dailyFormat: 'DD-MM-YYYY',
       dailyTemplate: '_system/templates/Daily-Note.md',
@@ -223,7 +223,7 @@ describe('Periodic Notes', () => {
 
 describe('daily paths under an adopted layout', () => {
   it('builds and recognizes the vault’s own daily files', () => {
-    setVaultLayout(MARIOVERSE)
+    setVaultLayout(HOMEVAULT)
     expect(dailyPath('2026-10-09')).toBe('Journal/Daily/09-10-2026.md')
     expect(dateFromDailyPath('Journal/Daily/09-10-2026.md')).toBe('2026-10-09')
     expect(isDaily('Journal/Daily/09-10-2026.md')).toBe(true)
@@ -236,7 +236,7 @@ describe('daily paths under an adopted layout', () => {
   })
 
   it('treats the vault’s templates folder as templates', () => {
-    setVaultLayout(MARIOVERSE)
+    setVaultLayout(HOMEVAULT)
     expect(isTemplatePath('_system/templates/Person.md')).toBe(true)
     expect(isTemplatePath('templates/person.md')).toBe(false)
     expect(templatePath('Meeting')).toBe('_system/templates/Meeting.md')
@@ -257,7 +257,7 @@ describe('daily paths under an adopted layout', () => {
 
 describe('resolveAttachmentSource', () => {
   it('finds bare and partial Obsidian embeds anywhere in the vault', () => {
-    setVaultLayout(MARIOVERSE)
+    setVaultLayout(HOMEVAULT)
     setAttachmentIndex([
       'Resources/_attachments/Photo.png',
       'Knowledge/img/Photo.png',
@@ -284,7 +284,7 @@ describe('resolveAttachmentSource', () => {
 
 describe('new notes under an adopted layout', () => {
   it('lands title-named notes in the vault’s new-note folder', () => {
-    setVaultLayout(MARIOVERSE)
+    setVaultLayout(HOMEVAULT)
     expect(notePath(noteFileStemForTitle('Q3: plan / budget?'))).toBe('_inbox/Q3 plan budget.md')
     expect(collisionStem('Meeting Notes', 2)).toBe('Meeting Notes 2')
     const untitled = untitledNotePath()

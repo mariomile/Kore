@@ -8,7 +8,7 @@ import { taskContentDueDate, taskContentRepeat } from './task-repeat'
 const TODAY = '2026-11-08'
 const PROJECTS = [
   { path: 'Active/Projects/Kore/Kore.md', title: 'Kore' },
-  { path: 'Active/Projects/DeepAgent/DeepAgent.md', title: 'DeepAgent' },
+  { path: 'Active/Projects/DawnRiver/DawnRiver.md', title: 'DawnRiver' },
   { path: 'Active/Projects/Atlas Plan 2026/Atlas Plan 2026.md', title: 'Atlas Plan 2026' },
 ]
 

@@ -18,7 +18,7 @@ p,li{margin:0 0 6px;color:#333}.role{color:#555;margin:2px 0 14px}
 `
 }
 
-/** A job search folder as one really looks: a few notes, a pile of CVs and cases. */
+/** A job search folder: a few notes and a pile of files. */
 export const JOB_SEARCH_FILES: ReadonlyArray<readonly [string, string]> = [
   ['Projects/Job Search/Northwind case - analysis.xlsx', 'PK'.padEnd(255_000, ' ')],
   ['Projects/Job Search/Northwind case - Alex Rivera.pptx', 'PK'.padEnd(1_000_000, ' ')],

@@ -3,8 +3,8 @@ import { useSessionFlag } from '@/lib/use-session-flag'
 
 /**
  * Session-wide (all notes) expanded state, old Kore's `backlinks-expanded`.
- * Collapsed until the user opens it (Mario, 2026-12-13): a note opens on its
- * own text, with only the linking notes' titles beneath it.
+ * Collapsed until the user opens it: a note opens on its own text, with only
+ * the linking notes' titles beneath it.
  */
 const EXPANDED_STORAGE_KEY = 'kore.backlinks-expanded'
 

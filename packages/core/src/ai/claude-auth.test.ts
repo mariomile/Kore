@@ -47,7 +47,7 @@ describe('claudeLoginStatus', () => {
         '{',
         '  "loggedIn": true,',
         '  "authMethod": "claude.ai",',
-        '  "email": "mario@example.com",',
+        '  "email": "marta@example.com",',
         '  "subscriptionType": "max"',
         '}',
       ],
@@ -55,7 +55,7 @@ describe('claudeLoginStatus', () => {
     )
     await expect(claudeLoginStatus()).resolves.toEqual({
       loggedIn: true,
-      detail: 'Signed in as mario@example.com · Claude Max',
+      detail: 'Signed in as marta@example.com · Claude Max',
     })
     expect(runs[0]).toMatchObject({ binary: 'claude', args: ['auth', 'status', '--json'] })
   })

@@ -2,15 +2,15 @@
  * The mass-deletion guard (Plan 12 sync policy): a merge or push that would
  * delete much of the vault pauses for the user's yes instead of running. An
  * agent once pushed a commit holding only the two files it touched; merged
- * and pushed back unchecked, it deleted 10,359 notes on every device.
+ * and pushed back unchecked, it deleted most notes on every device.
  */
 import type { SyncDeletions } from './commands'
 
 /**
  * A merge or push that would delete at least this many files waits for the
  * user's yes, whatever the vault's size. It was 100 files or a quarter of the
- * vault until a device trickled 486 notes away in waves of 99 that each got
- * under it (December 2026); Mario set 20 for every app on 2026-12-15.
+ * vault until a device trickled hundreds of notes away in waves that each got
+ * under it; every app now stops at 20.
  */
 const MASS_DELETION_FILES = 20
 

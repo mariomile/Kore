@@ -69,18 +69,18 @@ describe('parseLinkPreview', () => {
 
   it('draws a LinkedIn post as LinkedIn, without the title chrome', () => {
     const page = `<html><head>
-      <meta property="og:title" content="Granola grew 4,600% from AI search | Mario Miletta posted on the topic | LinkedIn">
-      <meta property="og:description" content="Granola grew 4,600% from AI search in 7 months.">
+      <meta property="og:title" content="Sourdough sales grew 40% this winter | Marta Colombo posted on the topic | LinkedIn">
+      <meta property="og:description" content="Sourdough sales grew 40% this winter.">
       <meta property="og:site_name" content="LinkedIn">
       <meta property="og:image" content="https://media.licdn.com/post.jpg">
     </head><body></body></html>`
     expect(
-      parseLinkPreview(page, 'https://www.linkedin.com/posts/mario_activity-1-abc'),
+      parseLinkPreview(page, 'https://www.linkedin.com/posts/ada_activity-1-abc'),
     ).toMatchObject({
       kind: 'page',
       provider: 'linkedin',
       siteName: 'LinkedIn',
-      title: 'Granola grew 4,600% from AI search',
+      title: 'Sourdough sales grew 40% this winter',
       imageUrl: 'https://media.licdn.com/post.jpg',
     })
   })
@@ -89,30 +89,30 @@ describe('parseLinkPreview', () => {
 describe('parseXLinkPreview', () => {
   it('draws an X post as the post', () => {
     const json = JSON.stringify({
-      text: 'Congrats to the team @conductor_build https://t.co/xyz',
-      display_text_range: [0, 37],
+      text: 'Congrats to the team @lantern_build https://t.co/xyz',
+      display_text_range: [0, 35],
       created_at: '2026-11-05T09:30:00.000Z',
       favorite_count: 70,
       conversation_count: 28,
       retweet_count: 4,
       user: {
-        name: 'grim',
-        screen_name: 'grimcodes',
+        name: 'Ada',
+        screen_name: 'ada_marsh',
         profile_image_url_https: 'https://pbs.twimg.com/profile_images/1/a_normal.jpg',
       },
     })
-    expect(parseXLinkPreview(json, 'https://x.com/grimcodes/status/1')).toEqual({
+    expect(parseXLinkPreview(json, 'https://x.com/ada_marsh/status/1')).toEqual({
       kind: 'post',
-      url: 'https://x.com/grimcodes/status/1',
+      url: 'https://x.com/ada_marsh/status/1',
       siteName: 'x.com',
       provider: 'x',
       iconUrl: null,
       imageUrl: null,
-      authorName: 'grim',
-      authorHandle: 'grimcodes',
+      authorName: 'Ada',
+      authorHandle: 'ada_marsh',
       avatarUrl: 'https://pbs.twimg.com/profile_images/1/a_bigger.jpg',
       publishedAt: '2026-11-05T09:30:00.000Z',
-      text: 'Congrats to the team @conductor_build',
+      text: 'Congrats to the team @lantern_build',
       replies: 28,
       reposts: 4,
       likes: 70,

@@ -34,7 +34,7 @@ describe('hasTitleLine', () => {
   })
 
   it('is missing when the note opens with anything else', () => {
-    // The Granola note Mario hit: prose, then a `###` section.
+    // A Granola note: prose, then a `###` section.
     expect(hasTitleLine(doc(p('Progetto: x'), h(3, 'Riassunto')))).toBe(false)
     expect(hasTitleLine(doc(h(2, 'Section'), h(1, 'Late')))).toBe(false)
     expect(hasTitleLine(doc(p('intro'), h(1, 'Late')))).toBe(false)
@@ -87,9 +87,9 @@ describe('createInlineTitlePlugin', () => {
   })
 
   it('also draws the name above a title line that says something else', () => {
-    // A CV named `CV Adatum.md` that opens with `# Mario Miletta`.
-    let state = EditorState.create({ doc: doc(h(1, 'Mario Miletta'), p('cv')), plugins: [plugin] })
-    expect(titleLineText(state.doc)).toBe('Mario Miletta')
+    // A CV named `CV Adatum.md` that opens with `# Marta Colombo`.
+    let state = EditorState.create({ doc: doc(h(1, 'Marta Colombo'), p('cv')), plugins: [plugin] })
+    expect(titleLineText(state.doc)).toBe('Marta Colombo')
     const view = {
       get state() {
         return state
@@ -108,7 +108,7 @@ describe('createInlineTitlePlugin', () => {
     // Retitling stays put until the name changes: no flash per keystroke.
     state = state.apply(state.tr.insertText('X', 2))
     expect(decorations(state).find()).toHaveLength(1)
-    name.current = 'MXario Miletta'
+    name.current = 'MXarta Colombo'
     refreshInlineTitle(view)
     expect(decorations(state).find()).toEqual([])
     // A swapped-in document is judged afresh.

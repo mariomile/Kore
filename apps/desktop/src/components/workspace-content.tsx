@@ -142,9 +142,8 @@ const ContextRailSlot = memo(function ContextRailSlot({
 }): ReactElement | null {
   const { route } = useRouter()
   const contextTarget = useDailyContextTarget()
-  // Closed, the rail takes no room at all: its toggle stays at the right end
-  // of the last pane's tab band and the card runs to the window's gutter
-  // (Mario, 2026-12-11: "questo spazio non ha più senso").
+  // Closed, the rail takes no room at all: its toggle stays at the right end of
+  // the last pane's tab band and the card runs to the window's gutter.
   if (collapsed) {
     return null
   }
@@ -174,9 +173,8 @@ const WorkspaceFrame = memo(function WorkspaceFrame({
   // traffic lights cover its corner, so the first strip keeps the toggle,
   // padded clear of them.
   const trafficLights = useMacosTrafficLightInset()
-  // The rail is available on every route (Mario, 2026-11-17: "la right
-  // sidebar deve essere sempre disponibile"). It describes the page in front
-  // of you: the note, the day, the folder, the peeked row or the chat's context.
+  // The rail is available on every route. It describes the page in front of you:
+  // the note, the day, the folder, the peeked row or the chat's context.
   useEffect(() => {
     setContextRailAvailable(true)
     // A graph switch unmounts the frame, rail and all.

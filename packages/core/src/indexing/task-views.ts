@@ -21,7 +21,7 @@ import { compareTaskPriority, taskRawPriority } from './task-priority'
  *   still waiting for a date or a home.
  * - **Projects**: every task in a regular (non-daily) note, grouped by
  *   project, plus any task whose own line wiki-links a project (`+ [ ] call
- *   Andrea [[DeepAgent]]` jotted in a daily note counts under DeepAgent). A
+ *   Andrea [[DawnRiver]]` jotted in a daily note counts under DawnRiver). A
  *   project is a folder note (`Projects/Kore/Kore.md` gathers every note under
  *   `Projects/Kore/`), else the task's own note.
  * - **All**: the original bucketed list ({@link groupTasks}).

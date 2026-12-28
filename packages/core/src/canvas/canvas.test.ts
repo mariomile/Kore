@@ -11,7 +11,7 @@ const CANVAS = JSON.stringify({
       y: -50,
       width: 700,
       height: 400,
-      label: 'Captoo',
+      label: 'Canopy',
       color: '4',
     },
     { id: 'a', type: 'text', x: 0, y: 0, width: 200, height: 100, text: '# Idea\n- **bold**' },
@@ -45,7 +45,7 @@ describe('parseCanvasFile', () => {
       file: 'Notes/Kore.md',
       subpath: 'Roadmap',
     })
-    expect(canvas.nodes[0]).toMatchObject({ type: 'group', label: 'Captoo', color: '4' })
+    expect(canvas.nodes[0]).toMatchObject({ type: 'group', label: 'Canopy', color: '4' })
     expect(canvas.edges.map((edge) => edge.id)).toEqual(['e1', 'e2'])
     expect(canvas.edges[0]).toMatchObject({ fromArrow: false, toArrow: true, label: 'feeds' })
     expect(canvas.edges[1]).toMatchObject({ fromArrow: true, toArrow: false, color: '#ff0000' })

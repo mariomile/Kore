@@ -128,7 +128,7 @@ describe('parseSearchQuery — Obsidian operators', () => {
   it('parses phrases, exclusions, tag:, path:, file: and [prop:value]', () => {
     const parsed = parseSearchQuery(
       'roadmap "next quarter" -draft -"old plan" tag:#type/person -#archive path:CRM/ ' +
-        '-path:Journal file:Mario -file:copy [status:in progress] [rating]',
+        '-path:Journal file:Marta -file:copy [status:in progress] [rating]',
     )
     expect(parsed.text).toBe('roadmap')
     expect(parsed.filtered).toBe(true)
@@ -140,7 +140,7 @@ describe('parseSearchQuery — Obsidian operators', () => {
       excludedTags: ['archive'],
       paths: ['CRM/'],
       excludedPaths: ['Journal'],
-      files: ['Mario'],
+      files: ['Marta'],
       excludedFiles: ['copy'],
       properties: [
         { key: 'status', value: 'in progress' },

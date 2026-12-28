@@ -27,12 +27,11 @@ import { dropLease, deleteSetting, readSetting, saveSetting, takeLease } from '.
 import type { NoteStore, StoredNote } from './store'
 
 /**
- * Readwise highlights into the vault from Kore Cloud (Mario, 2026-12-21: "noi
- * dobbiamo usare la nostra integrazione con readwise"), so they land with the
- * Mac asleep and no Obsidian plugin running. The notes are exactly the app
- * connector's (`@kore/core/connectors/readwise`): one note of the Readwise
- * type per document, by default in `Input/Readwise/<Category>/<Title>.md`
- * (the folder, pattern, type and tags are the connector's settings, see
+ * Readwise highlights into the vault from Kore Cloud, so they land with the Mac
+ * asleep and no Obsidian plugin running. The notes are exactly the app
+ * connector's (`@kore/core/connectors/readwise`): one note of the Readwise type
+ * per document, by default in `Input/Readwise/<Category>/<Title>.md` (the
+ * folder, pattern, type and tags are the connector's settings, see
  * `./connector-settings`), new highlights added to its list, a file the
  * Obsidian plugin wrote adopted instead of copied.
  *

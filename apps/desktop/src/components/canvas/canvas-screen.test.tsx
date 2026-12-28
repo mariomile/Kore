@@ -66,7 +66,7 @@ const CANVAS = JSON.stringify({
       y: -40,
       width: 900,
       height: 400,
-      label: 'Captoo',
+      label: 'Canopy',
       color: '4',
     },
     { id: 't', type: 'text', x: 0, y: 0, width: 240, height: 120, text: 'Claim shaping' },
@@ -97,7 +97,7 @@ function Screen(): ReactNode {
 beforeEach(() => {
   mocks.readCanvasFile.mockReset().mockResolvedValue(CANVAS)
   mocks.listCanvasEntries.mockReset().mockResolvedValue([
-    { path: 'Captoo/Captoo.io Canvas.canvas', modifiedMs: Date.now(), archived: false },
+    { path: 'Canopy/Canopy.io Canvas.canvas', modifiedMs: Date.now(), archived: false },
     { path: 'System/archive/Vault Map.canvas', modifiedMs: 1, archived: true },
   ])
   mocks.createCanvasFile
@@ -159,8 +159,8 @@ async function renderScreen(initialRoute: Route) {
 
 describe('CanvasScreen', () => {
   it('draws groups, text and note cards, and labelled edges', async () => {
-    const view = await renderScreen({ kind: 'canvas', path: 'Captoo/Captoo.io Canvas.canvas' })
-    await expect.element(view.getByText('Captoo', { exact: true })).toBeInTheDocument()
+    const view = await renderScreen({ kind: 'canvas', path: 'Canopy/Canopy.io Canvas.canvas' })
+    await expect.element(view.getByText('Canopy', { exact: true })).toBeInTheDocument()
     await expect.element(view.getByText('Claim shaping')).toBeInTheDocument()
     await expect.element(view.getByText('Note body')).toBeInTheDocument()
     await expect.element(view.getByText('drives')).toBeInTheDocument()
@@ -173,7 +173,7 @@ describe('CanvasScreen', () => {
   })
 
   it('opens a linked canvas in Kore', async () => {
-    const view = await renderScreen({ kind: 'canvas', path: 'Captoo/Captoo.io Canvas.canvas' })
+    const view = await renderScreen({ kind: 'canvas', path: 'Canopy/Canopy.io Canvas.canvas' })
     await view.getByText('Vault Map').click()
     await expect
       .element(view.getByTestId('route'))
@@ -186,8 +186,8 @@ describe('CanvasScreen', () => {
     // The card draws the board itself: its group and its cards' first lines.
     await expect
       .poll(() => [...index.container.querySelectorAll('svg text')].map((text) => text.textContent))
-      .toEqual(expect.arrayContaining(['Captoo', expect.stringMatching(/^Claim/)]))
-    expect(index.container.textContent).not.toContain('Captoo/Captoo.io Canvas.canvas')
+      .toEqual(expect.arrayContaining(['Canopy', expect.stringMatching(/^Claim/)]))
+    expect(index.container.textContent).not.toContain('Canopy/Canopy.io Canvas.canvas')
     expect(index.getByRole('button', { name: 'Vault Map' }).query()).toBeNull()
     await index.getByRole('button', { name: /Archived/ }).click()
     await index.getByRole('button', { name: 'Vault Map' }).click()
@@ -198,10 +198,10 @@ describe('CanvasScreen', () => {
 
   it('opens a canvas from its card', async () => {
     const index = await renderScreen({ kind: 'canvas', path: null })
-    await index.getByRole('button', { name: 'Captoo.io Canvas' }).click()
+    await index.getByRole('button', { name: 'Canopy.io Canvas' }).click()
     await expect
       .element(index.getByTestId('route'))
-      .toHaveTextContent('"path":"Captoo/Captoo.io Canvas.canvas"')
+      .toHaveTextContent('"path":"Canopy/Canopy.io Canvas.canvas"')
   })
 
   it('makes a new canvas in the newest canvas’s folder and opens it', async () => {
@@ -209,20 +209,20 @@ describe('CanvasScreen', () => {
     await index.getByRole('button', { name: 'New canvas' }).click()
     await expect
       .element(index.getByRole('button', { name: 'Folder to save in' }))
-      .toHaveTextContent('Captoo')
+      .toHaveTextContent('Canopy')
     await index.getByRole('textbox', { name: 'Canvas name' }).fill('Roadmap')
     await index.getByRole('button', { name: 'Create' }).click()
-    expect(mocks.createCanvasFile).toHaveBeenCalledWith('Captoo', 'Roadmap', 1)
+    expect(mocks.createCanvasFile).toHaveBeenCalledWith('Canopy', 'Roadmap', 1)
     await expect
       .element(index.getByTestId('route'))
-      .toHaveTextContent('"path":"Captoo/Roadmap.canvas"')
+      .toHaveTextContent('"path":"Canopy/Roadmap.canvas"')
   })
 
   it('makes no canvas on the iPhone, where boards are views', async () => {
     mocks.mobile = true
     const index = await renderScreen({ kind: 'canvas', path: null })
     await expect
-      .element(index.getByRole('button', { name: 'Captoo.io Canvas' }))
+      .element(index.getByRole('button', { name: 'Canopy.io Canvas' }))
       .toBeInTheDocument()
     expect(index.getByRole('button', { name: 'New canvas' }).query()).toBeNull()
   })
@@ -234,7 +234,7 @@ describe('CanvasScreen', () => {
   })
 
   it('moves a card by dragging it, on the grid, and keeps the rest of the file', async () => {
-    const view = await renderScreen({ kind: 'canvas', path: 'Captoo/Captoo.io Canvas.canvas' })
+    const view = await renderScreen({ kind: 'canvas', path: 'Canopy/Canopy.io Canvas.canvas' })
     const card = await textCard(view)
     pointer(card, 'pointerdown', 100, 100)
     pointer(card, 'pointermove', 300, 220)
@@ -253,7 +253,7 @@ describe('CanvasScreen', () => {
   })
 
   it('removes the selected card with Backspace and brings it back with ⌘Z', async () => {
-    const view = await renderScreen({ kind: 'canvas', path: 'Captoo/Captoo.io Canvas.canvas' })
+    const view = await renderScreen({ kind: 'canvas', path: 'Canopy/Canopy.io Canvas.canvas' })
     const card = await textCard(view)
     pointer(card, 'pointerdown', 100, 100)
     pointer(card, 'pointerup', 100, 100)
@@ -277,7 +277,7 @@ describe('CanvasScreen', () => {
   })
 
   it('adds a text card, edits its text, and adds a picked note', async () => {
-    const view = await renderScreen({ kind: 'canvas', path: 'Captoo/Captoo.io Canvas.canvas' })
+    const view = await renderScreen({ kind: 'canvas', path: 'Canopy/Canopy.io Canvas.canvas' })
     await view.getByRole('button', { name: 'Add text card' }).click()
     const editor = view.getByRole('textbox', { name: 'Card text' })
     await expect.element(editor).toHaveFocus()
@@ -294,7 +294,7 @@ describe('CanvasScreen', () => {
   })
 
   it('colours and shapes the selected text card from its menu', async () => {
-    const view = await renderScreen({ kind: 'canvas', path: 'Captoo/Captoo.io Canvas.canvas' })
+    const view = await renderScreen({ kind: 'canvas', path: 'Canopy/Canopy.io Canvas.canvas' })
     const card = await textCard(view)
     pointer(card, 'pointerdown', 100, 100)
     pointer(card, 'pointerup', 100, 100)
@@ -312,8 +312,8 @@ describe('CanvasScreen', () => {
       expect(written().nodes.find((node) => node.id === 't')?.color).toBe('3')
     })
     // A group's menu has colours but no shapes.
-    pointer(view.getByText('Captoo', { exact: true }).element(), 'pointerdown', 50, 50)
-    pointer(view.getByText('Captoo', { exact: true }).element(), 'pointerup', 50, 50)
+    pointer(view.getByText('Canopy', { exact: true }).element(), 'pointerdown', 50, 50)
+    pointer(view.getByText('Canopy', { exact: true }).element(), 'pointerup', 50, 50)
     await expect
       .element(view.getByRole('radio', { name: 'Color 4' }))
       .toHaveAttribute('aria-checked', 'true')
@@ -321,7 +321,7 @@ describe('CanvasScreen', () => {
   })
 
   it('draws an arrow pulled from a card onto another', async () => {
-    const view = await renderScreen({ kind: 'canvas', path: 'Captoo/Captoo.io Canvas.canvas' })
+    const view = await renderScreen({ kind: 'canvas', path: 'Canopy/Canopy.io Canvas.canvas' })
     const card = await textCard(view)
     pointer(card, 'pointerdown', 100, 100)
     pointer(card, 'pointerup', 100, 100)
@@ -343,7 +343,7 @@ describe('CanvasScreen', () => {
   })
 
   it('selects an arrow and removes it with Backspace', async () => {
-    const view = await renderScreen({ kind: 'canvas', path: 'Captoo/Captoo.io Canvas.canvas' })
+    const view = await renderScreen({ kind: 'canvas', path: 'Canopy/Canopy.io Canvas.canvas' })
     await textCard(view)
     const hit = view.container.querySelector('[data-canvas-edge-id="e"]')!
     pointer(hit, 'pointerdown', 0, 0)
@@ -360,7 +360,7 @@ describe('CanvasScreen', () => {
   })
 
   it('adds a group and names it', async () => {
-    const view = await renderScreen({ kind: 'canvas', path: 'Captoo/Captoo.io Canvas.canvas' })
+    const view = await renderScreen({ kind: 'canvas', path: 'Canopy/Canopy.io Canvas.canvas' })
     await view.getByRole('button', { name: 'Add group' }).click()
     const name = view.getByRole('textbox', { name: 'Group name' })
     await expect.element(name).toHaveFocus()
@@ -373,7 +373,7 @@ describe('CanvasScreen', () => {
 
   it('stays a view on the iPhone', async () => {
     mocks.mobile = true
-    const view = await renderScreen({ kind: 'canvas', path: 'Captoo/Captoo.io Canvas.canvas' })
+    const view = await renderScreen({ kind: 'canvas', path: 'Canopy/Canopy.io Canvas.canvas' })
     const card = await textCard(view)
     pointer(card, 'pointerdown', 100, 100)
     pointer(card, 'pointermove', 300, 220)

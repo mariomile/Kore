@@ -7,9 +7,9 @@ import { SidebarIconSlot } from './sidebar-icon-slot'
 import { SIDEBAR_TREE_ITEM_CLASS, sidebarRowState } from './sidebar-row-style'
 
 /**
- * Recently deleted, at the sidebar's foot (Mario, 2026-12-13): what any
- * device deleted, kept by Kore Cloud. Without Kore Cloud there is nothing
- * kept across devices, so the row is not there.
+ * Recently deleted, at the sidebar's foot: what any device deleted, kept by
+ * Kore Cloud. Without Kore Cloud there is nothing kept across devices, so the
+ * row is not there.
  */
 export function SidebarTrashRow(): ReactElement | null {
   const { route, navigate } = useRouter()

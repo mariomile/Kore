@@ -13,16 +13,16 @@ function magic(snapshot: unknown): string {
 const POST = {
   id: '1854926130470043874',
   createdAt: '2026-11-05T09:30:00.000Z',
-  author: { name: 'grim', handle: 'grimcodes', avatar: 'https://pbs.twimg.com/a.jpg' },
+  author: { name: 'Ada', handle: 'ada_marsh', avatar: 'https://pbs.twimg.com/a.jpg' },
   body: [
     { type: 'text', text: 'Congrats to the team\nat ' },
-    { type: 'link', text: '@conductor_build', url: 'https://x.com/conductor_build' },
+    { type: 'link', text: '@lantern_build', url: 'https://x.com/lantern_build' },
     { type: 'text', text: ' -- shipping' },
   ],
   quote: {
     id: '2',
     createdAt: '2026-11-04T09:30:00.000Z',
-    author: { name: 'Conductor', handle: 'conductor_build' },
+    author: { name: 'Lantern', handle: 'lantern_build' },
     body: [{ type: 'text', text: 'Parallel agents' }],
   },
 }
@@ -30,7 +30,7 @@ const POST = {
 describe('embedSnapshotText', () => {
   it('reads an X post as its author and words, quote included', () => {
     expect(embedSnapshotText(magic({ kind: 'x-post', data: POST }))).toBe(
-      'grim @grimcodes Congrats to the team\nat @conductor_build -- shipping Conductor @conductor_build Parallel agents',
+      'Ada @ada_marsh Congrats to the team\nat @lantern_build -- shipping Lantern @lantern_build Parallel agents',
     )
   })
 
@@ -51,19 +51,19 @@ describe('embedSnapshotText', () => {
 })
 
 describe('parseNote with a saved post embed', () => {
-  const source = `Read this\n\n![](https://x.com/grimcodes/status/1854926130470043874)${magic({ kind: 'x-post', data: POST })}\n\nThen <!-- mine --> this\n`
+  const source = `Read this\n\n![](https://x.com/ada_marsh/status/1854926130470043874)${magic({ kind: 'x-post', data: POST })}\n\nThen <!-- mine --> this\n`
 
   it('reads the post words where the embed sits, not its JSON', () => {
     const { text } = parseNote({ path: 'notes/test.md', source })
     expect(text).toBe(
-      'Read this grim @grimcodes Congrats to the team at @conductor_build -- shipping Conductor @conductor_build Parallel agents Then <!-- mine --> this',
+      'Read this Ada @ada_marsh Congrats to the team at @lantern_build -- shipping Lantern @lantern_build Parallel agents Then <!-- mine --> this',
     )
   })
 })
 
 describe('inlineEmbedSnapshots', () => {
   it('swaps a saved X embed for a quote of its author and post', () => {
-    const source = `#link\n\n![](https://x.com/grimcodes/status/1)${magic({ kind: 'x-post', data: POST })}\n`
+    const source = `#link\n\n![](https://x.com/ada_marsh/status/1)${magic({ kind: 'x-post', data: POST })}\n`
     expect(
       inlineEmbedSnapshots(source)
         .replaceAll(/\n{3,}/g, '\n\n')
@@ -72,11 +72,11 @@ describe('inlineEmbedSnapshots', () => {
       [
         '#link',
         '',
-        '> **grim** @grimcodes',
+        '> **Ada** @ada_marsh',
         '> Congrats to the team',
-        '> at @conductor_build -- shipping',
+        '> at @lantern_build -- shipping',
         '>',
-        '> > **Conductor** @conductor_build',
+        '> > **Lantern** @lantern_build',
         '> > Parallel agents',
       ].join('\n'),
     )

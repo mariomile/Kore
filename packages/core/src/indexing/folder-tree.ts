@@ -325,7 +325,7 @@ export function noteFolderCrumbs(notePath: string): FolderCrumb[] {
 
 /**
  * The folder to show beside each note in a list whose name another note in
- * the same list shares (`Meetings` in `Captoo` and in `DeepAgent`): the last
+ * the same list shares (`Meetings` in `Canopy` and in `DawnRiver`): the last
  * folder of its path. Notes with a name of their own, and notes at the vault
  * root, get none, so a list only carries a hint where it tells notes apart.
  */

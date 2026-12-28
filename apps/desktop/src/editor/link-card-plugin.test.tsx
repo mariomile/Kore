@@ -27,7 +27,7 @@ const schema = new Schema({
   },
 })
 
-const URL_X = 'https://x.com/grimcodes/status/1'
+const URL_X = 'https://x.com/ada_marsh/status/1'
 const URL_PAGE = 'https://www.ycombinator.com/library'
 
 const PAGE: PageLinkPreview = {
@@ -55,8 +55,8 @@ const POST: LinkPreview = {
   provider: 'x',
   iconUrl: null,
   imageUrl: null,
-  authorName: 'grim',
-  authorHandle: 'grimcodes',
+  authorName: 'Ada',
+  authorHandle: 'ada_marsh',
   avatarUrl: null,
   publishedAt: '2026-11-05T09:30:00.000Z',
   text: 'Congrats to the team',
@@ -138,9 +138,9 @@ describe('link cards', () => {
     deliverLinkPreview(view, POST)
     const card = host.querySelector<HTMLElement>('.kore-link-card')
     expect(card?.dataset.provider).toBe('x')
-    expect(card?.querySelector('.kore-link-card-name')?.textContent).toBe('grim')
+    expect(card?.querySelector('.kore-link-card-name')?.textContent).toBe('Ada')
     expect(card?.querySelector('.kore-link-card-handle')?.textContent).toBe(
-      '@grimcodes · 5 Nov 2026',
+      '@ada_marsh · 5 Nov 2026',
     )
     expect(card?.querySelector('.kore-link-card-text')?.textContent).toBe('Congrats to the team')
     expect(card?.querySelector('.kore-link-card-site')?.textContent).toBe(

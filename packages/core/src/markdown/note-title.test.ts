@@ -106,8 +106,8 @@ describe('openingHeading', () => {
 
 describe('stripLeadingTagLine', () => {
   it('drops a leading line of tags the card already shows', () => {
-    expect(stripLeadingTagLine('#meeting\n\nScreen di 30 minuti', ['meeting'])).toBe(
-      '\nScreen di 30 minuti',
+    expect(stripLeadingTagLine('#meeting\n\nHalf an hour on the roof', ['meeting'])).toBe(
+      '\nHalf an hour on the roof',
     )
     expect(stripLeadingTagLine('\n#Meeting #job\nBody', ['meeting', 'job'])).toBe('Body')
   })

@@ -13,7 +13,7 @@ function marker(source: string, text: string) {
 const DAILY = [
   '## Tasks',
   '+ [ ] keep me',
-  '+ [ ] !! mandare la proposta [[DeepAgent]] [[2026-11-12]] @repeat(weekly)',
+  '+ [ ] !! mandare la proposta [[DawnRiver]] [[2026-11-12]] @repeat(weekly)',
   '  + [ ] scrivere i prezzi',
   '    - nota sotto',
   '+ [ ] after',
@@ -25,7 +25,7 @@ describe('cutTaskBlock', () => {
     const { source, block } = cutTaskBlock(DAILY, marker(DAILY, 'mandare la proposta'))
     expect(source).toBe(['## Tasks', '+ [ ] keep me', '+ [ ] after', ''].join('\n'))
     expect(block.lines).toEqual([
-      '+ [ ] !! mandare la proposta [[DeepAgent]] [[2026-11-12]] @repeat(weekly)',
+      '+ [ ] !! mandare la proposta [[DawnRiver]] [[2026-11-12]] @repeat(weekly)',
       '  + [ ] scrivere i prezzi',
       '    - nota sotto',
     ])
@@ -60,7 +60,7 @@ describe('cutTaskBlock', () => {
 
 describe('pasteTaskBlock', () => {
   const PROJECT = [
-    '# DeepAgent',
+    '# DawnRiver',
     '',
     '## Pricing',
     '+ [ ] tiers',
@@ -74,7 +74,7 @@ describe('pasteTaskBlock', () => {
   it('lands at the end of the named section', () => {
     expect(pasteTaskBlock(PROJECT, block, 'Pricing')).toBe(
       [
-        '# DeepAgent',
+        '# DawnRiver',
         '',
         '## Pricing',
         '+ [ ] tiers',

@@ -26,7 +26,7 @@ vi.mock('@/lib/kore-cloud-bundle', () => ({
 }))
 
 const ACCOUNT = 'abcdef0123456789'
-const WORKER = 'https://kore-cloud.mario.workers.dev'
+const WORKER = 'https://kore-cloud.marta.workers.dev'
 
 let secrets: Map<string, string>
 let pushed: string[]
@@ -48,7 +48,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     const path = url.pathname.replace('/client/v4', '') + url.search
     switch (`${method} ${path}`) {
       case 'GET /accounts?per_page=50':
-        return envelope([{ id: ACCOUNT, name: 'Mario' }])
+        return envelope([{ id: ACCOUNT, name: 'Marta' }])
       case `GET /accounts/${ACCOUNT}/d1/database?name=kore`:
       case `GET /accounts/${ACCOUNT}/storage/kv/namespaces?per_page=100`:
       case `GET /accounts/${ACCOUNT}/workers/scripts`:
@@ -58,7 +58,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
       case `POST /accounts/${ACCOUNT}/storage/kv/namespaces`:
         return envelope({ id: 'kv' })
       case `GET /accounts/${ACCOUNT}/workers/subdomain`:
-        return envelope({ subdomain: 'mario' })
+        return envelope({ subdomain: 'marta' })
       default:
         return envelope({})
     }
@@ -127,8 +127,8 @@ afterEach(() => {
 async function renderField(): Promise<void> {
   await render(
     <AgentsKoreCloudField
-      graphName="marioverse"
-      graphRoot="/vaults/marioverse"
+      graphName="homevault"
+      graphRoot="/vaults/homevault"
       generation={1}
       onOpenAgents={openAgents}
     />,
@@ -157,7 +157,7 @@ describe('AgentsKoreCloudField', () => {
     // Worker can be installed later without asking again.
     const stored = JSON.parse(secrets.get('kore-cloud') ?? '{}') as Record<string, string>
     expect(stored.url).toBe(WORKER)
-    expect(stored.vaultRoot).toBe('/vaults/marioverse')
+    expect(stored.vaultRoot).toBe('/vaults/homevault')
     expect(stored.ownerKey?.length).toBeGreaterThan(30)
     expect(stored.token).toBe('cf-token')
   })
@@ -170,7 +170,7 @@ describe('AgentsKoreCloudField', () => {
         ownerKey: 'owner-key-owner-key-owner-key-1',
         accountId: ACCOUNT,
         workerName: 'kore-cloud',
-        vaultRoot: '/vaults/marioverse',
+        vaultRoot: '/vaults/homevault',
       }),
     )
     await renderField()
@@ -187,7 +187,7 @@ describe('AgentsKoreCloudField', () => {
         ownerKey: 'owner-key-owner-key-owner-key-1',
         accountId: ACCOUNT,
         workerName: 'kore-cloud',
-        vaultRoot: '/vaults/marioverse',
+        vaultRoot: '/vaults/homevault',
       }),
     )
     cloudSync.workerRefresh = 'needs-token'

@@ -43,13 +43,13 @@ import { dropLease, takeLease } from './settings-row'
 import type { NoteStore, StoredNote } from './store'
 
 /**
- * Granola meetings into the vault from Kore Cloud (Mario, 2026-12-21: every
- * connector runs on Kore Cloud, so meetings land with the Mac asleep). The
- * notes are the app connector's (`@kore/core/connectors/granola`): one note
- * of the Granola type per meeting with its summary, written once and never
- * rewritten, so what the user adds stays theirs. A meeting already in the
- * vault (written by the app, the `granola-sync` plugin or an earlier run) is
- * found by its `granola_id` wherever it sits, never copied.
+ * Granola meetings into the vault from Kore Cloud (every connector runs on Kore
+ * Cloud, so meetings land with the Mac asleep). The notes are the app
+ * connector's (`@kore/core/connectors/granola`): one note of the Granola type
+ * per meeting with its summary, written once and never rewritten, so what the
+ * user adds stays theirs. A meeting already in the vault (written by the app,
+ * the `granola-sync` plugin or an earlier run) is found by its `granola_id`
+ * wherever it sits, never copied.
  *
  * - `POST /granola/connect` with `{ token, timeZone, settings? }` (owner or a
  *   paired device) checks the API key and keeps it; `settings` (the app's

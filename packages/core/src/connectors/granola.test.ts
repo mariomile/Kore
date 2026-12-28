@@ -104,7 +104,7 @@ describe('granolaConnector.fetchNotes', () => {
       if (url.includes('/notes/not_abc')) {
         return Response.json({
           ...meeting,
-          web_url: 'https://notes.granola.ai/d/5211b93d-d2a8-43ba-ac2f-50f9973af269',
+          web_url: 'https://notes.granola.ai/d/00000000-0000-4000-8000-000000000001',
         })
       }
       if (url.includes('cursor=next')) {
@@ -140,7 +140,7 @@ describe('granolaConnector.fetchNotes', () => {
     ).toEqual([['2026-10-08 Weekly sync roadmap', '2026-10']])
     expect(notes[0]?.merge('anything')).toBeNull()
     // The document UUID other Granola tools key the meeting by.
-    expect(notes[0]?.aliases).toEqual(['5211b93d-d2a8-43ba-ac2f-50f9973af269'])
+    expect(notes[0]?.aliases).toEqual(['00000000-0000-4000-8000-000000000001'])
   })
 
   it('skips a meeting Granola stopped serving and keeps syncing the rest', async () => {

@@ -6,10 +6,10 @@ import { formatRecencyLabel, formatTimeOfDay, type DateTimePrefs } from '@/lib/d
 import { cn } from '@/lib/utils'
 
 /**
- * A note's versions as one list, grouped by day, newest first (Mario,
- * 2026-12-13): who wrote each (this Mac, an iPhone, an agent), what it
- * changed, and when. The Mac's rail and the iPhone's Versions sheet both
- * draw it; `size` only scales the rows to the touch target.
+ * A note's versions as one list, grouped by day, newest first: who wrote each
+ * (this Mac, an iPhone, an agent), what it changed, and when. The Mac's rail
+ * and the iPhone's Versions sheet both draw it; `size` only scales the rows to
+ * the touch target.
  */
 
 /** The round tile naming who wrote a version: the device's glyph, or the agent's logo. */

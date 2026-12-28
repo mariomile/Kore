@@ -91,26 +91,25 @@ describe('parseNote — previewText', () => {
     expect(parsed.previewText).toBe(parsed.text)
   })
 
-  // The three cards from Mario's iPhone Notes grid (0.136.0) that showed raw
-  // Markdown, as the notes are written in the vault.
-  describe('real cards that showed Markdown', () => {
-    it('Eureka Labs: a rule and an empty section leave only the sentence', () => {
+  // Three shapes of note whose card once showed raw Markdown.
+  describe('cards that showed Markdown', () => {
+    it('Tidewater Labs: a rule and an empty section leave only the sentence', () => {
       const parsed = parseNote({
-        path: 'CRM/Companies/Eureka Labs.md',
-        source: '# Eureka Labs\n\nAndrej Karpathy\n\n---\n\n## Note\n',
+        path: 'CRM/Companies/Tidewater Labs.md',
+        source: '# Tidewater Labs\n\nAda Lovelace\n\n---\n\n## Note\n',
       })
-      expect(parsed.previewText).toBe('Andrej Karpathy')
-      expect(parsed.text).toBe('Eureka Labs Andrej Karpathy Note')
+      expect(parsed.previewText).toBe('Ada Lovelace')
+      expect(parsed.text).toBe('Tidewater Labs Ada Lovelace Note')
     })
 
-    it('EasyGen: the Info table never reaches the card', () => {
+    it('Brightloaf: the Info table never reaches the card', () => {
       const source = [
         '---',
         'tags: [company]',
         '---',
-        '# EasyGen',
+        '# Brightloaf',
         '',
-        'Azienda nel network di Mario.',
+        'A bakery that ships on Fridays.',
         '',
         '---',
         '',
@@ -125,11 +124,11 @@ describe('parseNote — previewText', () => {
         '## Note',
         '',
       ].join('\n')
-      const parsed = parseNote({ path: 'CRM/Companies/EasyGen.md', source })
-      expect(parsed.previewText).toBe('Azienda nel network di Mario.')
+      const parsed = parseNote({ path: 'CRM/Companies/Brightloaf.md', source })
+      expect(parsed.previewText).toBe('A bakery that ships on Fridays.')
       // Search keeps the cells as words, without pipes or dashes.
       expect(parsed.text).toBe(
-        'EasyGen Azienda nel network di Mario. Info Campo Valore Industry Stage Founded Note',
+        'Brightloaf A bakery that ships on Fridays. Info Campo Valore Industry Stage Founded Note',
       )
     })
 
@@ -204,7 +203,7 @@ describe('parseNote — previewText', () => {
   })
 
   it('keeps a tag or a colon inside a sentence', () => {
-    expect(preview('Talked about #kore with Mario.')).toBe('Talked about #kore with Mario.')
+    expect(preview('Talked about #kore with Marta.')).toBe('Talked about #kore with Marta.')
     expect(preview('Decision: ship it on Monday.')).toBe('Decision: ship it on Monday.')
     expect(preview('Type: #meeting about pricing')).toBe('Type: #meeting about pricing')
     expect(preview('- [[Atomic Habits]] #book\n- [[Kore]]')).toBe('Atomic Habits #book Kore')

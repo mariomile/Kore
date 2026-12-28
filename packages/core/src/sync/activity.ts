@@ -68,7 +68,7 @@ const BACKUP_ADDRESS = 'backup@kore.local'
 /** The address GitHub gives a person editing on github.com (bots end in `[bot]`). */
 const GITHUB_PERSON = /^(?!.*\[bot\]@)[^@]+@users\.noreply\.github\.com$/
 
-/** Letters and digits only, lowercased: "Mario Miletta" and "mariomiletta" match. */
+/** Letters and digits only, lowercased: "Marta Colombo" and "martacolombo" match. */
 function squash(name: string): string {
   return name.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, '')
 }

@@ -15,7 +15,7 @@ describe('linkKind', () => {
 
   it('does not call a deeper forge path a repository', () => {
     expect(linkKind('https://github.com/mariomile/Kore/pull/52')).toBe('link')
-    expect(linkKind('https://github.com/mariomile')).toBe('link')
+    expect(linkKind('https://github.com/ada')).toBe('link')
   })
 
   it('does not mistake a forge site section for an owner', () => {

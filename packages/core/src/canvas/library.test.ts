@@ -6,7 +6,7 @@ describe('isArchivedPath', () => {
   it('finds an archive folder at any depth, in any case', () => {
     expect(isArchivedPath('System/archive/Vault Map.canvas')).toBe(true)
     expect(isArchivedPath('Archived/Old.canvas')).toBe(true)
-    expect(isArchivedPath('Active/Projects/Captoo.canvas')).toBe(false)
+    expect(isArchivedPath('Active/Projects/Canopy.canvas')).toBe(false)
   })
 
   it('reads folders only, not the file name', () => {

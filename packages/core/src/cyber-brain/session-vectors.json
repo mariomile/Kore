@@ -5,8 +5,8 @@
       "name": "routines and an agent with an episode",
       "input": {
         "runs": [
-          "---\ndescription: Run records, November 2026.\n---\n# Runs 2026-11\n\n## 2026-11-30T21:40:00Z emily chiusura\n- agent: emily\n- skill: chiusura\n- by: routine\n- outcome: ok\n- summary: chiusura sera 30 nov: riga registro\n- write: System/bot-activity/log.md | (none) | - 2026-11-30 22:40 | Emily | finished\n",
-          "---\ndescription: Run records, December 2026.\n---\n# Runs 2026-12\n\n## 2026-12-02T04:11:04Z dream dream\n- agent: dream\n- skill: dream\n- by: schedule\n- outcome: ok\n- summary: dream: check 1 errore, 0 transit, descrizioni a 9 note CRM/People\n- write: CRM/People/Alice Rossini.md | (none) | description: Guides the Atlas work.\n- write: CRM/People/Alan Poe.md | (none) | description: Autore.\n\n## 2026-12-02T07:12:00Z knowledge-curator harvest\n- agent: knowledge-curator\n- skill: harvest giornaliero\n- by: schedule\n- outcome: ok\n- summary: harvest 2 dic: no di Contoso del 1 dic, mail ATL del 1 dic\n- write: Active/Projects/Atlas Plan 2026/Application Contoso.md | status: applied | status: rejected\n\n## 2026-12-02T07:40:00Z knowledge-curator log\n- agent: knowledge-curator\n- skill: log\n- by: schedule\n- outcome: ok\n- summary: riga registro del harvest\n- write: System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Knowledge curator | finished\n\n## 2026-12-02T09:30:00Z knowledge-curator remember\n- agent: knowledge-curator\n- skill: remember\n- outcome: ok\n- summary: stored fact: Home Plan review alle 9:30 -> Active/Projects/Home Plan.md\n- write: Active/Projects/Home Plan.md | (none) | - 2026-12-02: review alle 9:30\n\n## 2026-12-02T10:20:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: Kore Cloud 0.5 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - Kore Cloud 0.5\n\n## 2026-12-02T10:50:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: episodes need kit 0.3 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - episodes need kit 0.3\n\n## 2026-12-02T11:07:07Z claude-code episode\n- agent: claude-code\n- skill: episode\n- outcome: ok\n- summary: episode: Memory upgrade\n- episode: System/memory/episodes/2026/12/2026-12-02-1042-memory-upgrade.md\n"
+          "---\ndescription: Run records, November 2026.\n---\n# Runs 2026-11\n\n## 2026-11-30T21:40:00Z night-run wrap-up\n- agent: night-run\n- skill: wrap-up\n- by: routine\n- outcome: ok\n- summary: evening wrap-up: log line added\n- write: System/bot-activity/log.md | (none) | - 2026-11-30 22:40 | Night run | finished\n",
+          "---\ndescription: Run records, December 2026.\n---\n# Runs 2026-12\n\n## 2026-12-02T04:11:04Z dream dream\n- agent: dream\n- skill: dream\n- by: schedule\n- outcome: ok\n- summary: dream: check 1 error, 0 transit, 9 descriptions added\n- write: CRM/People/Alice Rossini.md | (none) | description: Guides the Atlas work.\n- write: CRM/People/Alan Poe.md | (none) | description: Author.\n\n## 2026-12-02T07:12:00Z gardener harvest\n- agent: gardener\n- skill: daily harvest\n- by: schedule\n- outcome: ok\n- summary: harvest 2 dec: two seed orders, one reply\n- write: Projects/Garden.md | status: planned | status: done\n\n## 2026-12-02T07:40:00Z gardener log\n- agent: gardener\n- skill: log\n- by: schedule\n- outcome: ok\n- summary: log line for the harvest\n- write: System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Gardener | finished\n\n## 2026-12-02T09:30:00Z gardener remember\n- agent: gardener\n- skill: remember\n- outcome: ok\n- summary: stored fact: Shed review at 9:30 -> Projects/Shed.md\n- write: Projects/Shed.md | (none) | - 2026-12-02: review at 9:30\n\n## 2026-12-02T10:20:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: Kore Cloud 0.5 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - Kore Cloud 0.5\n\n## 2026-12-02T10:50:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: episodes need kit 0.3 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - episodes need kit 0.3\n\n## 2026-12-02T11:07:07Z claude-code episode\n- agent: claude-code\n- skill: episode\n- outcome: ok\n- summary: episode: Memory upgrade\n- episode: System/memory/episodes/2026/12/2026-12-02-1042-memory-upgrade.md\n"
         ],
         "episodes": [
           {
@@ -17,49 +17,48 @@
       },
       "expected": [
         {
-          "agent": "knowledge-curator",
+          "agent": "gardener",
           "started": "2026-12-02T09:30:00Z",
           "ended": "2026-12-02T09:30:00Z",
-          "title": "Home Plan review alle 9:30",
-          "summary": "stored fact: Home Plan review alle 9:30 -> Active/Projects/Home Plan.md",
-          "runs": ["2026-12-02T09:30:00Z knowledge-curator remember"],
-          "writes": ["Active/Projects/Home Plan.md | (none) | - 2026-12-02: review alle 9:30"]
+          "title": "Shed review at 9:30",
+          "summary": "stored fact: Shed review at 9:30 -> Projects/Shed.md",
+          "runs": ["2026-12-02T09:30:00Z gardener remember"],
+          "writes": ["Projects/Shed.md | (none) | - 2026-12-02: review at 9:30"]
         },
         {
-          "agent": "knowledge-curator",
+          "agent": "gardener",
           "started": "2026-12-02T07:12:00Z",
           "ended": "2026-12-02T07:40:00Z",
-          "title": "harvest 2 dic · riga registro del harvest",
-          "summary": "harvest 2 dic: no di Contoso del 1 dic, mail ATL del 1 dic\nriga registro del harvest",
-          "runs": [
-            "2026-12-02T07:12:00Z knowledge-curator harvest",
-            "2026-12-02T07:40:00Z knowledge-curator log"
-          ],
+          "title": "harvest 2 dec · log line for the harvest",
+          "summary": "harvest 2 dec: two seed orders, one reply\nlog line for the harvest",
+          "runs": ["2026-12-02T07:12:00Z gardener harvest", "2026-12-02T07:40:00Z gardener log"],
           "writes": [
-            "Active/Projects/Atlas Plan 2026/Application Contoso.md | status: applied | status: rejected",
-            "System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Knowledge curator | finished"
+            "Projects/Garden.md | status: planned | status: done",
+            "System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Gardener | finished"
           ]
         },
         {
           "agent": "dream",
           "started": "2026-12-02T04:11:04Z",
           "ended": "2026-12-02T04:11:04Z",
-          "title": "check 1 errore, 0 transit, descrizioni a 9 note CRM/People",
-          "summary": "dream: check 1 errore, 0 transit, descrizioni a 9 note CRM/People",
+          "title": "check 1 error, 0 transit, 9 descriptions added",
+          "summary": "dream: check 1 error, 0 transit, 9 descriptions added",
           "runs": ["2026-12-02T04:11:04Z dream dream"],
           "writes": [
             "CRM/People/Alice Rossini.md | (none) | description: Guides the Atlas work.",
-            "CRM/People/Alan Poe.md | (none) | description: Autore."
+            "CRM/People/Alan Poe.md | (none) | description: Author."
           ]
         },
         {
-          "agent": "emily",
+          "agent": "night-run",
           "started": "2026-11-30T21:40:00Z",
           "ended": "2026-11-30T21:40:00Z",
-          "title": "chiusura sera 30 nov",
-          "summary": "chiusura sera 30 nov: riga registro",
-          "runs": ["2026-11-30T21:40:00Z emily chiusura"],
-          "writes": ["System/bot-activity/log.md | (none) | - 2026-11-30 22:40 | Emily | finished"]
+          "title": "evening wrap-up",
+          "summary": "evening wrap-up: log line added",
+          "runs": ["2026-11-30T21:40:00Z night-run wrap-up"],
+          "writes": [
+            "System/bot-activity/log.md | (none) | - 2026-11-30 22:40 | Night run | finished"
+          ]
         }
       ]
     },
@@ -102,7 +101,7 @@
       "name": "a shorter gap splits a session",
       "input": {
         "runs": [
-          "---\ndescription: Run records, December 2026.\n---\n# Runs 2026-12\n\n## 2026-12-02T04:11:04Z dream dream\n- agent: dream\n- skill: dream\n- by: schedule\n- outcome: ok\n- summary: dream: check 1 errore, 0 transit, descrizioni a 9 note CRM/People\n- write: CRM/People/Alice Rossini.md | (none) | description: Guides the Atlas work.\n- write: CRM/People/Alan Poe.md | (none) | description: Autore.\n\n## 2026-12-02T07:12:00Z knowledge-curator harvest\n- agent: knowledge-curator\n- skill: harvest giornaliero\n- by: schedule\n- outcome: ok\n- summary: harvest 2 dic: no di Contoso del 1 dic, mail ATL del 1 dic\n- write: Active/Projects/Atlas Plan 2026/Application Contoso.md | status: applied | status: rejected\n\n## 2026-12-02T07:40:00Z knowledge-curator log\n- agent: knowledge-curator\n- skill: log\n- by: schedule\n- outcome: ok\n- summary: riga registro del harvest\n- write: System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Knowledge curator | finished\n\n## 2026-12-02T09:30:00Z knowledge-curator remember\n- agent: knowledge-curator\n- skill: remember\n- outcome: ok\n- summary: stored fact: Home Plan review alle 9:30 -> Active/Projects/Home Plan.md\n- write: Active/Projects/Home Plan.md | (none) | - 2026-12-02: review alle 9:30\n\n## 2026-12-02T10:20:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: Kore Cloud 0.5 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - Kore Cloud 0.5\n\n## 2026-12-02T10:50:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: episodes need kit 0.3 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - episodes need kit 0.3\n\n## 2026-12-02T11:07:07Z claude-code episode\n- agent: claude-code\n- skill: episode\n- outcome: ok\n- summary: episode: Memory upgrade\n- episode: System/memory/episodes/2026/12/2026-12-02-1042-memory-upgrade.md\n"
+          "---\ndescription: Run records, December 2026.\n---\n# Runs 2026-12\n\n## 2026-12-02T04:11:04Z dream dream\n- agent: dream\n- skill: dream\n- by: schedule\n- outcome: ok\n- summary: dream: check 1 error, 0 transit, 9 descriptions added\n- write: CRM/People/Alice Rossini.md | (none) | description: Guides the Atlas work.\n- write: CRM/People/Alan Poe.md | (none) | description: Author.\n\n## 2026-12-02T07:12:00Z gardener harvest\n- agent: gardener\n- skill: daily harvest\n- by: schedule\n- outcome: ok\n- summary: harvest 2 dec: two seed orders, one reply\n- write: Projects/Garden.md | status: planned | status: done\n\n## 2026-12-02T07:40:00Z gardener log\n- agent: gardener\n- skill: log\n- by: schedule\n- outcome: ok\n- summary: log line for the harvest\n- write: System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Gardener | finished\n\n## 2026-12-02T09:30:00Z gardener remember\n- agent: gardener\n- skill: remember\n- outcome: ok\n- summary: stored fact: Shed review at 9:30 -> Projects/Shed.md\n- write: Projects/Shed.md | (none) | - 2026-12-02: review at 9:30\n\n## 2026-12-02T10:20:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: Kore Cloud 0.5 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - Kore Cloud 0.5\n\n## 2026-12-02T10:50:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: episodes need kit 0.3 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - episodes need kit 0.3\n\n## 2026-12-02T11:07:07Z claude-code episode\n- agent: claude-code\n- skill: episode\n- outcome: ok\n- summary: episode: Memory upgrade\n- episode: System/memory/episodes/2026/12/2026-12-02-1042-memory-upgrade.md\n"
         ],
         "gapMin": 20
       },
@@ -126,46 +125,44 @@
           "writes": ["Projects/Kore.md | (none) | - Kore Cloud 0.5"]
         },
         {
-          "agent": "knowledge-curator",
+          "agent": "gardener",
           "started": "2026-12-02T09:30:00Z",
           "ended": "2026-12-02T09:30:00Z",
-          "title": "Home Plan review alle 9:30",
-          "summary": "stored fact: Home Plan review alle 9:30 -> Active/Projects/Home Plan.md",
-          "runs": ["2026-12-02T09:30:00Z knowledge-curator remember"],
-          "writes": ["Active/Projects/Home Plan.md | (none) | - 2026-12-02: review alle 9:30"]
+          "title": "Shed review at 9:30",
+          "summary": "stored fact: Shed review at 9:30 -> Projects/Shed.md",
+          "runs": ["2026-12-02T09:30:00Z gardener remember"],
+          "writes": ["Projects/Shed.md | (none) | - 2026-12-02: review at 9:30"]
         },
         {
-          "agent": "knowledge-curator",
+          "agent": "gardener",
           "started": "2026-12-02T07:40:00Z",
           "ended": "2026-12-02T07:40:00Z",
-          "title": "riga registro del harvest",
-          "summary": "riga registro del harvest",
-          "runs": ["2026-12-02T07:40:00Z knowledge-curator log"],
+          "title": "log line for the harvest",
+          "summary": "log line for the harvest",
+          "runs": ["2026-12-02T07:40:00Z gardener log"],
           "writes": [
-            "System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Knowledge curator | finished"
+            "System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Gardener | finished"
           ]
         },
         {
-          "agent": "knowledge-curator",
+          "agent": "gardener",
           "started": "2026-12-02T07:12:00Z",
           "ended": "2026-12-02T07:12:00Z",
-          "title": "harvest 2 dic",
-          "summary": "harvest 2 dic: no di Contoso del 1 dic, mail ATL del 1 dic",
-          "runs": ["2026-12-02T07:12:00Z knowledge-curator harvest"],
-          "writes": [
-            "Active/Projects/Atlas Plan 2026/Application Contoso.md | status: applied | status: rejected"
-          ]
+          "title": "harvest 2 dec",
+          "summary": "harvest 2 dec: two seed orders, one reply",
+          "runs": ["2026-12-02T07:12:00Z gardener harvest"],
+          "writes": ["Projects/Garden.md | status: planned | status: done"]
         },
         {
           "agent": "dream",
           "started": "2026-12-02T04:11:04Z",
           "ended": "2026-12-02T04:11:04Z",
-          "title": "check 1 errore, 0 transit, descrizioni a 9 note CRM/People",
-          "summary": "dream: check 1 errore, 0 transit, descrizioni a 9 note CRM/People",
+          "title": "check 1 error, 0 transit, 9 descriptions added",
+          "summary": "dream: check 1 error, 0 transit, 9 descriptions added",
           "runs": ["2026-12-02T04:11:04Z dream dream"],
           "writes": [
             "CRM/People/Alice Rossini.md | (none) | description: Guides the Atlas work.",
-            "CRM/People/Alan Poe.md | (none) | description: Autore."
+            "CRM/People/Alan Poe.md | (none) | description: Author."
           ]
         }
       ]

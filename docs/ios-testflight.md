@@ -16,7 +16,7 @@ for `pnpm release:ios testflight`.
 
 1. **An App Store Connect app for `app.kore.ios`.** The iOS template already
    sets `PRODUCT_BUNDLE_IDENTIFIER` to `app.kore.ios` and `DEVELOPMENT_TEAM`
-   to `ZQG9377GFQ` (Mario's team). This is intentionally separate from the old Capacitor mobile
+   to `ZQG9377GFQ` (the publisher's team). This is intentionally separate from the old Capacitor mobile
    app (`app.reflect.ReflectMobile`), so TestFlight uploads from this repo do not
    replace the existing mobile app record. The release helper verifies the IPA
    bundle identifier before upload.

@@ -431,8 +431,8 @@ mod tests {
     #[test]
     fn keeps_content_words_in_both_languages() {
         assert_eq!(
-            content_terms("Chi lavora in DeepAgent e su che progetti, nel 2026?"),
-            vec!["lavora", "deepagent", "progetti", "2026"]
+            content_terms("Chi lavora in DawnRiver e su che progetti, nel 2026?"),
+            vec!["lavora", "dawnriver", "progetti", "2026"]
         );
         assert_eq!(
             content_terms("What did Ada say about pricing?"),

@@ -5,8 +5,7 @@
  * tags and `up:`/`related:` wiki links, ~880 dailies under
  * `Journal/Daily/DD-MM-YYYY.md`, long imported reading notes and meeting
  * notes, image embeds, and the `.md` sidecars an attachments folder collects.
- * Counts and proportions mirror a real 5,116-note vault measured on
- * 2026-10-09, so indexing, list, search and graph costs show up at the scale
+ * Counts and proportions mirror a large Obsidian vault, so indexing, list, search and graph costs show up at the scale
  * that vault hits. Same seed, same bytes.
  */
 

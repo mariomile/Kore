@@ -37,7 +37,7 @@ fn each_line_names_its_last_commit_and_unsaved_lines_name_none() {
         &repo,
         "notes/a.md",
         "one\ntwo\n",
-        ("Mario", "mario@example.com"),
+        ("Marta", "marta@example.com"),
         "Update a",
     );
     commit(
@@ -50,8 +50,8 @@ fn each_line_names_its_last_commit_and_unsaved_lines_name_none() {
 
     let blame = blame(dir.path(), "notes/a.md", "one\ntwo\nthree\nfour\n").unwrap();
 
-    assert_eq!(author_of(&blame, 1).unwrap().author_name, "Mario");
-    assert_eq!(author_of(&blame, 2).unwrap().author_name, "Mario");
+    assert_eq!(author_of(&blame, 1).unwrap().author_name, "Marta");
+    assert_eq!(author_of(&blame, 2).unwrap().author_name, "Marta");
     let agent = author_of(&blame, 3).unwrap();
     assert_eq!(agent.author_email, "grok@agents.kore");
     assert_eq!(
@@ -84,7 +84,7 @@ fn a_note_no_commit_holds_is_all_uncommitted() {
         &repo,
         "notes/old.md",
         "x\n",
-        ("Mario", "m@e.com"),
+        ("Marta", "m@e.com"),
         "Add old",
     );
     let blame_new = blame(dir.path(), "notes/new.md", "a\n").unwrap();
@@ -123,7 +123,7 @@ fn owners(blame: &Blame) -> Vec<Option<String>> {
 fn matches_libgit2_blame_across_edits_moves_and_unrelated_commits() {
     let dir = tempdir().unwrap();
     let repo = Repository::init(dir.path()).unwrap();
-    let me = ("Mario", "mario@example.com");
+    let me = ("Marta", "marta@example.com");
     let agent = ("Grok", "grok@agents.kore");
     let versions = [
         ("a\nb\nc\nd\ne\n", me),
@@ -233,7 +233,7 @@ fn assert_matches_libgit2(root: &Path, rel: &str, shown: &str) -> Blame {
 fn a_merge_that_took_one_side_follows_that_side() {
     let dir = tempdir().unwrap();
     let repo = Repository::init(dir.path()).unwrap();
-    let me = ("Mario", "mario@example.com");
+    let me = ("Marta", "marta@example.com");
     let agent = ("Grok", "grok@agents.kore");
     let base = commit_tree(
         &repo,
@@ -277,7 +277,7 @@ fn a_merge_that_took_one_side_follows_that_side() {
 fn a_merge_of_two_edits_names_each_side_and_its_own_lines() {
     let dir = tempdir().unwrap();
     let repo = Repository::init(dir.path()).unwrap();
-    let me = ("Mario", "mario@example.com");
+    let me = ("Marta", "marta@example.com");
     let agent = ("Grok", "grok@agents.kore");
     let host = ("Host", "host@example.com");
     let base = commit_tree(
@@ -323,9 +323,9 @@ fn a_merge_of_two_edits_names_each_side_and_its_own_lines() {
     );
 
     let blame = assert_matches_libgit2(dir.path(), "notes/a.md", merged);
-    assert_eq!(author_of(&blame, 1).unwrap().author_name, "Mario");
+    assert_eq!(author_of(&blame, 1).unwrap().author_name, "Marta");
     assert_eq!(author_of(&blame, 2).unwrap().author_name, "Grok");
-    assert_eq!(author_of(&blame, 4).unwrap().author_name, "Mario");
+    assert_eq!(author_of(&blame, 4).unwrap().author_name, "Marta");
     assert_eq!(author_of(&blame, 5).unwrap().author_name, "Host");
     assert_matches_libgit2(dir.path(), "notes/a.md", "a\nB\ntyped\nD\n");
 }
@@ -334,7 +334,7 @@ fn a_merge_of_two_edits_names_each_side_and_its_own_lines() {
 fn a_renamed_note_keeps_the_authors_of_its_old_path() {
     let dir = tempdir().unwrap();
     let repo = Repository::init(dir.path()).unwrap();
-    let me = ("Mario", "mario@example.com");
+    let me = ("Marta", "marta@example.com");
     let agent = ("Grok", "grok@agents.kore");
     let text = "one\ntwo\nthree\nfour\nfive\nsix\n";
     let first = commit_tree(
@@ -373,7 +373,7 @@ fn a_renamed_note_keeps_the_authors_of_its_old_path() {
     );
 
     let blame = assert_matches_libgit2(dir.path(), "notes/deep/new.md", moved);
-    assert_eq!(author_of(&blame, 1).unwrap().author_name, "Mario");
+    assert_eq!(author_of(&blame, 1).unwrap().author_name, "Marta");
     assert_eq!(author_of(&blame, 3).unwrap().author_name, "Grok");
     assert_eq!(blame.hunks.last().unwrap().commit, Some(third.to_string()));
 }
@@ -384,7 +384,7 @@ fn a_note_born_on_a_merged_branch_keeps_each_branch_edit() {
     // so the note is created and edited only off the first-parent line.
     let dir = tempdir().unwrap();
     let repo = Repository::init(dir.path()).unwrap();
-    let me = ("Mario", "mario@example.com");
+    let me = ("Marta", "marta@example.com");
     let agent = ("Grok", "grok@agents.kore");
     let note = "daily/today.md";
     let main = commit_tree(&repo, &[], &[("other.md", Some("o\n"))], me, "Update", true);
@@ -501,7 +501,7 @@ fn a_note_recreated_after_a_delete_starts_its_history_again() {
         &repo,
         "notes/a.md",
         "old\nline\n",
-        ("Mario", "m@e.com"),
+        ("Marta", "m@e.com"),
         "Add a",
     );
     let added = repo.head().unwrap().target().unwrap();
@@ -509,7 +509,7 @@ fn a_note_recreated_after_a_delete_starts_its_history_again() {
         &repo,
         &[added],
         &[("notes/a.md", None)],
-        ("Mario", "m@e.com"),
+        ("Marta", "m@e.com"),
         "Delete a",
         true,
     );

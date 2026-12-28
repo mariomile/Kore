@@ -17,11 +17,11 @@ import { useRouter } from '@/routing/router'
 import { useSettings } from '@/providers/settings-provider'
 
 /**
- * Recently deleted (Mario, 2026-12-13): the notes deleted on any device that
- * Kore Cloud still keeps, newest first, each with where it lived and who
- * deleted it. Restore brings it back into its folder on every device and
- * opens it. The Mac page and the iPhone screen both list it; `touch` keeps
- * Restore always visible, as a round button sized for the thumb.
+ * Recently deleted: the notes deleted on any device that Kore Cloud still
+ * keeps, newest first, each with where it lived and who deleted it. Restore
+ * brings it back into its folder on every device and opens it. The Mac page and
+ * the iPhone screen both list it; `touch` keeps Restore always visible, as a
+ * round button sized for the thumb.
  */
 
 /** The sentence that opens the page. */

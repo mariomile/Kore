@@ -12,9 +12,9 @@ const VALID_ID_RE = /^[\da-z-]+$/i
 const LINE_ID_RE = /(?:^|[ \t])\^([\da-z-]+)[ \t]*$/i
 const ID_ONLY_RE = /^[ \t]*\^[\da-z-]+[ \t]*$/i
 /**
- * What Kore hides: a marker of four or more characters (Mario, 2026-11-10).
- * A shorter `^word` at a line end, like `x ^2`, is more likely prose or math
- * than an id, so it stays visible; links to it still resolve.
+ * What Kore hides: a marker of four or more characters. A shorter `^word` at a
+ * line end, like `x ^2`, is more likely prose or math than an id, so it stays
+ * visible; links to it still resolve.
  */
 const HIDDEN_TAIL_RE = /(?:^|[ \t])\^[\da-z-]{4,}[ \t]*$/i
 const LIST_ITEM_RE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/

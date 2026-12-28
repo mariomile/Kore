@@ -51,9 +51,8 @@ function folderOf(path: string | null): string {
 }
 
 /**
- * What a pane opened empty shows (Mario, 2026-12-17: "un lanciatore"): a
- * search over the vault, the main pages one click away, and the notes edited
- * last. Whatever is picked opens in this pane.
+ * What a pane opened empty shows: a search over the vault, the main pages one
+ * click away, and the notes edited last. Whatever is picked opens in this pane.
  */
 export function PaneLauncher(): ReactElement {
   const { navigate } = useRouter()

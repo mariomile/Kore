@@ -3,19 +3,19 @@ import { urlFromQuery, wikiLinkForSelection } from './link-selection'
 
 describe('wikiLinkForSelection', () => {
   it('puts the selected text on the note as the link label', () => {
-    expect(wikiLinkForSelection('DeepAgent', 'the startup')).toBe('[[DeepAgent|the startup]]')
+    expect(wikiLinkForSelection('DawnRiver', 'the startup')).toBe('[[DawnRiver|the startup]]')
   })
 
   it('drops the label when the text already reads as the note name', () => {
-    expect(wikiLinkForSelection('DeepAgent', 'deepagent')).toBe('[[DeepAgent]]')
+    expect(wikiLinkForSelection('DawnRiver', 'dawnriver')).toBe('[[DawnRiver]]')
   })
 
   it('replaces the display part of a path address, keeping the path', () => {
-    expect(wikiLinkForSelection('Projects/Captoo/Captoo|Captoo', 'our AEO bet')).toBe(
-      '[[Projects/Captoo/Captoo|our AEO bet]]',
+    expect(wikiLinkForSelection('Projects/Canopy/Canopy|Canopy', 'our next bet')).toBe(
+      '[[Projects/Canopy/Canopy|our next bet]]',
     )
-    expect(wikiLinkForSelection('Projects/Captoo/Captoo|Captoo', 'Captoo')).toBe(
-      '[[Projects/Captoo/Captoo|Captoo]]',
+    expect(wikiLinkForSelection('Projects/Canopy/Canopy|Canopy', 'Canopy')).toBe(
+      '[[Projects/Canopy/Canopy|Canopy]]',
     )
   })
 
@@ -33,8 +33,8 @@ describe('urlFromQuery', () => {
   })
 
   it('reads everything else as a note search', () => {
-    expect(urlFromQuery('Captoo')).toBeNull()
-    expect(urlFromQuery('Captoo Sales Playbook')).toBeNull()
+    expect(urlFromQuery('Canopy')).toBeNull()
+    expect(urlFromQuery('Canopy Sales Playbook')).toBeNull()
     expect(urlFromQuery('v1.2')).toBeNull()
     expect(urlFromQuery('')).toBeNull()
   })

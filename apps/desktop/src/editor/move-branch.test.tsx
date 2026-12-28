@@ -10,7 +10,7 @@ import { moveBranchFromLastFocused } from './move-branch-opener'
 import { NoteEditor, type NoteEditorHandle } from './note-editor'
 
 const TODAY = ['# Today', '', '- Idee ^idee1', '  - voice agent', '- Call Luca', ''].join('\n')
-const DEEPAGENT = ['# DeepAgent', '', 'Notes.', ''].join('\n')
+const DAWNRIVER = ['# DawnRiver', '', 'Notes.', ''].join('\n')
 const OTHER = ['# Other', '', 'See [[Today#^idee1]] and [[Today#^call1]].', ''].join('\n')
 
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta' : 'Control'
@@ -28,7 +28,7 @@ function index(path: string): void {
 beforeEach(async () => {
   files = new Map([
     ['notes/today.md', TODAY],
-    ['notes/deepagent.md', DEEPAGENT],
+    ['notes/dawnriver.md', DAWNRIVER],
     ['notes/other.md', OTHER],
   ])
   failWrites = false
@@ -86,19 +86,19 @@ describe('move a branch to another note', () => {
     await userEvent.keyboard(`{${mod}>}{Shift>}m{/Shift}{/${mod}}`)
     const input = page.getByPlaceholder('Move to…')
     await expect.element(input).toBeVisible()
-    await userEvent.keyboard('Deep')
-    await expect.element(page.getByRole('option', { name: 'DeepAgent' })).toBeVisible()
+    await userEvent.keyboard('Dawn')
+    await expect.element(page.getByRole('option', { name: 'DawnRiver' })).toBeVisible()
     await userEvent.keyboard('{Enter}')
 
     await expect
-      .poll(() => files.get('notes/deepagent.md'))
-      .toBe('# DeepAgent\n\nNotes.\n\n- Idee ^idee1\n  - voice agent\n')
+      .poll(() => files.get('notes/dawnriver.md'))
+      .toBe('# DawnRiver\n\nNotes.\n\n- Idee ^idee1\n  - voice agent\n')
     expect(handle.getMarkdown()).not.toContain('voice agent')
     expect(handle.getMarkdown()).toContain('- Call Luca')
     // The link to the moved line follows it; the one to a line that stayed does not.
     await expect
       .poll(() => files.get('notes/other.md'))
-      .toBe('# Other\n\nSee [[DeepAgent#^idee1]] and [[Today#^call1]].\n')
+      .toBe('# Other\n\nSee [[DawnRiver#^idee1]] and [[Today#^call1]].\n')
   })
 
   it('never offers the note the branch is already in', async () => {
@@ -115,11 +115,11 @@ describe('move a branch to another note', () => {
     failWrites = true
     await pmRoot.getByText('Idee').click()
     await userEvent.keyboard(`{${mod}>}{Shift>}m{/Shift}{/${mod}}`)
-    await userEvent.keyboard('Deep')
-    await expect.element(page.getByRole('option', { name: 'DeepAgent' })).toBeVisible()
+    await userEvent.keyboard('Dawn')
+    await expect.element(page.getByRole('option', { name: 'DawnRiver' })).toBeVisible()
     await userEvent.keyboard('{Enter}')
     await expect.element(pmRoot.getByText('voice agent')).toBeVisible()
     expect(handle.getMarkdown()).toBe(TODAY)
-    expect(files.get('notes/deepagent.md')).toBe(DEEPAGENT)
+    expect(files.get('notes/dawnriver.md')).toBe(DAWNRIVER)
   })
 })

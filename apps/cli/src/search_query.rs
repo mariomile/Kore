@@ -469,7 +469,7 @@ mod tests {
     fn parses_the_obsidian_operators() {
         let parsed = parse_search_query(
             "roadmap \"next quarter\" -draft -\"old plan\" tag:#type/person -#archive path:CRM/ \
-             -path:Journal file:Mario -file:copy [status:in progress] [rating]",
+             -path:Journal file:Marta -file:copy [status:in progress] [rating]",
         );
         assert_eq!(parsed.text, "roadmap");
         assert!(parsed.filtered);
@@ -481,7 +481,7 @@ mod tests {
         assert_eq!(filters.excluded_tags, ["archive"]);
         assert_eq!(filters.paths, ["CRM/"]);
         assert_eq!(filters.excluded_paths, ["Journal"]);
-        assert_eq!(filters.files, ["Mario"]);
+        assert_eq!(filters.files, ["Marta"]);
         assert_eq!(filters.excluded_files, ["copy"]);
         assert_eq!(
             filters.properties,

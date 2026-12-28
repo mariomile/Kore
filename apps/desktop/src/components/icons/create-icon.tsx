@@ -19,9 +19,9 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'ref'> {
 
 /**
  * The stroke every glyph draws at on its 24px grid. Solar ships a `1.5`
- * hairline, which at the 14–16px the chrome renders icons at comes out under
- * a pixel and reads fainter than the label beside it; `2` gives the glyph the
- * same presence as the text (Mario, 2026-11-30: "darei più peso alle icone").
+ * hairline, which at the 14–16px the chrome renders icons at comes out under a
+ * pixel and reads fainter than the label beside it; `2` gives the glyph the
+ * same presence as the text.
  */
 export const ICON_STROKE_WIDTH = 2
 

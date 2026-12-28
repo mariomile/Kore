@@ -161,8 +161,8 @@ export function SidebarNav({ context, route, hasActivePinnedNote }: SidebarNavPr
   const { updateSettingsWith } = useSettings()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const visible = useVisibleSidebarNav()
-  // A row opens beside the focused page too, the way ⌘-click on a note does
-  // (Mario, 2026-12-11: the Chat in split). The note window has no panes.
+  // A row opens beside the focused page too, the way ⌘-click on a note does.
+  // The note window has no panes.
   const panes = useOptionalPanes()
   const openToSide = useMemo(
     () =>

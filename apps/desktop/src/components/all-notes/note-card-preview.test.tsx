@@ -80,10 +80,10 @@ describe('NoteCardPreview', () => {
   })
 
   it("drops a leading tag line the card's footer already shows", async () => {
-    readNote.mockResolvedValue('# Prep\n\n#meeting\n\nScreen di 30 minuti')
+    readNote.mockResolvedValue('# Prep\n\n#meeting\n\nHalf an hour on the roof')
     const view = await render(preview(1, ['meeting']))
 
-    await expect.element(view.getByText('Screen di 30 minuti')).toBeInTheDocument()
+    await expect.element(view.getByText('Half an hour on the roof')).toBeInTheDocument()
     expect(view.container.textContent).not.toContain('#meeting')
   })
 })

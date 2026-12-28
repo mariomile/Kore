@@ -92,8 +92,8 @@ describe('KoreCloudPairing', () => {
       }),
     )
     const icloud = {
-      root: '/private/var/mobile/Library/Mobile Documents/iCloud~app~kore/Documents/marioverse.ai',
-      name: 'marioverse.ai',
+      root: '/private/var/mobile/Library/Mobile Documents/iCloud~app~kore/Documents/homevault.ai',
+      name: 'homevault.ai',
       generation: 3,
     } as never
     await render(<KoreCloudPairing graph={icloud} />)

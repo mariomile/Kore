@@ -35,7 +35,7 @@ const vault = createBaseVault([
     tags: ['flow/live'],
     properties: { status: 'in-progress', priority: 2 },
   }),
-  row('Active/Projects/Captoo/Captoo.md', {
+  row('Active/Projects/Canopy/Canopy.md', {
     tags: ['type/project'],
     properties: { status: 'hold' },
     mtime: NOW - 30 * DAY,
@@ -119,10 +119,10 @@ views:
   it('filters, computes formulas and labels columns', () => {
     const result = runBaseView(definition, 0, vault, NOW)
     expect(result.columns.map((column) => column.label)).toEqual(['Name', 'Days idle'])
-    expect(result.rows.map((entry) => entry.title)).toEqual(['Captoo'])
-    expect(result.rows[0]!.cells.map((cell) => cell.text)).toEqual(['Captoo', '30'])
+    expect(result.rows.map((entry) => entry.title)).toEqual(['Canopy'])
+    expect(result.rows[0]!.cells.map((cell) => cell.text)).toEqual(['Canopy', '30'])
     expect(result.rows[0]!.cells[0]!.links).toEqual([
-      { path: 'Active/Projects/Captoo/Captoo.md', title: 'Captoo' },
+      { path: 'Active/Projects/Canopy/Canopy.md', title: 'Canopy' },
     ])
   })
 
@@ -134,7 +134,7 @@ views:
       result.groups?.map((group) => [group.key, group.rows.map((entry) => entry.title)]),
     ).toEqual([
       ['active', ['Kore']],
-      ['hold', ['Captoo']],
+      ['hold', ['Canopy']],
     ])
     expect(result.groupEditKey).toBe('status')
     expect(result.groups?.map((group) => group.dropValue)).toEqual(['active', 'hold'])
@@ -164,8 +164,8 @@ formulas:
       { kind: 'number', value: 2 },
       null,
     ])
-    const captoo = result.rows.find((entry) => entry.title === 'Captoo')!
-    expect(captoo.cells[2]!.edit).toEqual({ kind: 'text', value: '' })
+    const canopy = result.rows.find((entry) => entry.title === 'Canopy')!
+    expect(canopy.cells[2]!.edit).toEqual({ kind: 'text', value: '' })
   })
 })
 

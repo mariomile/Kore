@@ -88,7 +88,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue([
       note('Projects/Kore.md', { status: 'active' }),
-      note('Projects/Captoo.md', { status: 'hold' }),
+      note('Projects/Canopy.md', { status: 'hold' }),
     ])
   readBaseFile.mockReset().mockResolvedValue(BASE)
   listBaseFiles.mockReset().mockResolvedValue(['Home/Projects.base'])
@@ -146,11 +146,11 @@ describe('BaseViewContent', () => {
 
   it('drops an edit on Escape', async () => {
     const view = await renderView('Modifica')
-    await view.getByRole('button', { name: 'Edit status of Captoo' }).click()
-    await view.getByRole('textbox', { name: 'status of Captoo' }).fill('nope')
+    await view.getByRole('button', { name: 'Edit status of Canopy' }).click()
+    await view.getByRole('textbox', { name: 'status of Canopy' }).fill('nope')
     await userEvent.keyboard('{Escape}')
     await expect
-      .element(view.getByRole('button', { name: 'Edit status of Captoo' }))
+      .element(view.getByRole('button', { name: 'Edit status of Canopy' }))
       .toBeInTheDocument()
     expect(commitProperty).not.toHaveBeenCalled()
   })

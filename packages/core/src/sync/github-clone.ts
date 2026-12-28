@@ -36,7 +36,7 @@ export interface CloneGithubVaultOptions {
   /**
    * Download only recent history ({@link LIGHT_CLONE_DEPTH} commits). The
    * phone wants this: a long-lived vault's full history can run to gigabytes
-   * (Mario's was 1.5 GB) that the first open would have to download and keep,
+   * (one was 1.5 GB) that the first open would have to download and keep,
    * while sync itself only ever needs the newest commit. History views just
    * reach back less far.
    */

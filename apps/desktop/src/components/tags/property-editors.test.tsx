@@ -233,7 +233,7 @@ describe('PropertyValueEditor', () => {
   it('creates a new note from an untargeted relation into the collection named like the field', async () => {
     relationSuggestions.current = []
     vaultTags.current = ['meeting', 'Company']
-    createTypedNoteWithTitle.mockResolvedValue('notes/trade-republic.md')
+    createTypedNoteWithTitle.mockResolvedValue('notes/northwind-bank.md')
     getWikiAddressForPath.mockResolvedValue({ insertText: 'Northwind Bank' })
     const property: TagProperty = { name: 'Company', key: 'company', type: 'relation' }
     const view = await render(editor(property))
@@ -259,7 +259,7 @@ describe('PropertyValueEditor', () => {
     relationSuggestions.current = []
     vaultTags.current = ['Company']
     getTagType.mockResolvedValue({ properties: [], folder: 'CRM/Companies' })
-    createTypedNoteWithTitle.mockResolvedValue('CRM/Companies/trade-republic.md')
+    createTypedNoteWithTitle.mockResolvedValue('CRM/Companies/northwind-bank.md')
     getWikiAddressForPath.mockResolvedValue({ insertText: 'Northwind Bank' })
     const property: TagProperty = { name: 'Company', key: 'company', type: 'relation' }
     const view = await render(editor(property))
@@ -281,7 +281,7 @@ describe('PropertyValueEditor', () => {
   it('creates a plain note from an untargeted relation when no collection matches', async () => {
     relationSuggestions.current = []
     vaultTags.current = ['meeting']
-    createNoteWithTitle.mockResolvedValue('notes/trade-republic.md')
+    createNoteWithTitle.mockResolvedValue('notes/northwind-bank.md')
     getWikiAddressForPath.mockResolvedValue({ insertText: 'Northwind Bank' })
     const property: TagProperty = { name: 'Company', key: 'company', type: 'relation' }
     const view = await render(editor(property))

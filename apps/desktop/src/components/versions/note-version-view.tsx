@@ -16,13 +16,12 @@ import { useSettings } from '@/providers/settings-provider'
 import { versionMoment } from './versions-list'
 
 /**
- * An earlier version of a note, in the note's own pane (Mario, 2026-12-13):
- * its text as the page would show it, with what it changed against the
- * version before it (added words highlighted, removed ones struck), under a
- * floating pill that names it and offers Back to current and Restore. On the
- * iPhone that pill is a card at the bottom, under the thumb. Read-only:
- * restoring writes it back as a new version, so the text it replaces stays
- * in the history too.
+ * An earlier version of a note, in the note's own pane: its text as the page
+ * would show it, with what it changed against the version before it (added
+ * words highlighted, removed ones struck), under a floating pill that names it
+ * and offers Back to current and Restore. On the iPhone that pill is a card at
+ * the bottom, under the thumb. Read-only: restoring writes it back as a new
+ * version, so the text it replaces stays in the history too.
  */
 export function NoteVersionView({
   preview,

@@ -87,8 +87,8 @@ export function SidebarDisclosure({
 }: SidebarDisclosureProps): ReactElement {
   const [open, setOpen] = useState(() => readOpenState(storageKey))
   const [menuOpen, setMenuOpen] = useState(false)
-  // The filter field stays out of the way until asked for, and stays up
-  // while it holds a query (Mario, 2026-12-08: "non sempre visibile").
+  // The filter field stays out of the way until asked for, and stays up while
+  // it holds a query.
   const [searching, setSearching] = useState(false)
   const searchShown = search !== undefined && (searching || search.value !== '')
 

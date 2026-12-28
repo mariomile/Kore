@@ -12,9 +12,9 @@ import {
 afterEach(() => setBridge(null))
 
 const OLD =
-  '/private/var/mobile/Containers/Data/Application/1B2C3D4E-0000-4000-8000-000000000001/Documents/marioverse.ai'
+  '/private/var/mobile/Containers/Data/Application/1B2C3D4E-0000-4000-8000-000000000001/Documents/homevault.ai'
 const NEW =
-  '/var/mobile/Containers/Data/Application/9F8E7D6C-0000-4000-8000-000000000002/Documents/marioverse.ai'
+  '/var/mobile/Containers/Data/Application/9F8E7D6C-0000-4000-8000-000000000002/Documents/homevault.ai'
 
 /** A keychain holding only a paired device's secret; returns what was written. */
 function keychain(device: Record<string, string> | null): Map<string, string> {
@@ -53,12 +53,12 @@ describe('sameVaultRoot', () => {
   it('sees an iPhone vault the sandbox moved on update as the same vault', () => {
     expect(sameVaultRoot(OLD, NEW)).toBe(true)
     expect(vaultRootKey(NEW)).toBe(
-      '/var/mobile/Containers/Data/Application/*/Documents/marioverse.ai',
+      '/var/mobile/Containers/Data/Application/*/Documents/homevault.ai',
     )
   })
 
   it('still tells different vaults apart', () => {
-    expect(sameVaultRoot(OLD, NEW.replace('marioverse.ai', 'other'))).toBe(false)
+    expect(sameVaultRoot(OLD, NEW.replace('homevault.ai', 'other'))).toBe(false)
     expect(sameVaultRoot('/Users/me/Vaults/a', '/Users/me/Vaults/b')).toBe(false)
     expect(sameVaultRoot('/Users/me/Vaults/a', '/Users/me/Vaults/a')).toBe(true)
   })
@@ -86,7 +86,7 @@ describe('koreCloudCanSyncPhoneVault', () => {
   it('refuses a vault in iCloud Drive and allows one on the iPhone', () => {
     expect(
       koreCloudCanSyncPhoneVault(
-        '/private/var/mobile/Library/Mobile Documents/iCloud~app~kore/Documents/marioverse.ai',
+        '/private/var/mobile/Library/Mobile Documents/iCloud~app~kore/Documents/homevault.ai',
       ),
     ).toBe(false)
     expect(koreCloudCanSyncPhoneVault(NEW)).toBe(true)

@@ -63,40 +63,40 @@ beforeEach(() => {
 describe('useEditorAutocomplete', () => {
   it('tells same-name notes apart by their type and folder', async () => {
     const note = (path: string, insertText: string) => ({
-      target: 'Captoo',
+      target: 'Canopy',
       path,
-      title: 'Captoo',
+      title: 'Canopy',
       alias: null,
       date: null,
       insertText,
     })
     suggestWikiLinkTargets.mockResolvedValue({
       suggestions: [
-        note('Active/Projects/Captoo/Captoo.md', 'Active/Projects/Captoo/Captoo|Captoo'),
-        note('Inbox/Captoo.md', 'Inbox/Captoo|Captoo'),
-        note('Captoo.md', 'Captoo'),
+        note('Active/Projects/Canopy/Canopy.md', 'Active/Projects/Canopy/Canopy|Canopy'),
+        note('Inbox/Canopy.md', 'Inbox/Canopy|Canopy'),
+        note('Canopy.md', 'Canopy'),
       ],
-      claimedTargetKeys: ['captoo'],
+      claimedTargetKeys: ['canopy'],
       queryReadsAsDate: false,
     })
     listNoteTypeBadges.mockResolvedValue(
-      new Map([['Active/Projects/Captoo/Captoo.md', { tag: 'project', icon: '🚀' }]]),
+      new Map([['Active/Projects/Canopy/Canopy.md', { tag: 'project', icon: '🚀' }]]),
     )
     const { result } = await renderHook(() => useEditorAutocomplete())
-    const rows = await result.current.onWikilinkSearch('Captoo')
+    const rows = await result.current.onWikilinkSearch('Canopy')
     expect(rows.map(({ target, label, detail }) => ({ target, label, detail }))).toEqual([
       {
-        target: 'Active/Projects/Captoo/Captoo|Captoo',
-        label: 'Captoo',
-        detail: 'Project · Active › Projects › Captoo',
+        target: 'Active/Projects/Canopy/Canopy|Canopy',
+        label: 'Canopy',
+        detail: 'Project · Active › Projects › Canopy',
       },
-      { target: 'Inbox/Captoo|Captoo', label: 'Captoo', detail: 'Inbox' },
-      { target: 'Captoo', label: 'Captoo', detail: undefined },
+      { target: 'Inbox/Canopy|Canopy', label: 'Canopy', detail: 'Inbox' },
+      { target: 'Canopy', label: 'Canopy', detail: undefined },
     ])
     expect(listNoteTypeBadges).toHaveBeenCalledWith([
-      'Active/Projects/Captoo/Captoo.md',
-      'Inbox/Captoo.md',
-      'Captoo.md',
+      'Active/Projects/Canopy/Canopy.md',
+      'Inbox/Canopy.md',
+      'Canopy.md',
     ])
   })
 

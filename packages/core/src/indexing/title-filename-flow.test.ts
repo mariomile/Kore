@@ -10,20 +10,20 @@ describe('filename-first addressing in a title-named (Obsidian) vault', () => {
   it('opens and backlinks the note named by its file, not a note whose H1 says the same', async () => {
     setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, noteFileNames: 'title' })
     const database = openMigratedIndex()
-    const person = 'CRM/People/Mario Miletta.md'
+    const person = 'CRM/People/Marta Colombo.md'
     // Sorts before `CRM/`, so a first-path tie-break would hand it the name.
     const cv = 'Active/Jobs/CV Adatum.md'
     const daily = 'daily/2026-11-18.md'
-    applyProjection(database, project(cv, '# Mario Miletta\n\nHead of Product\n', 10))
-    applyProjection(database, project(person, '# Mario Miletta\n', 20))
+    applyProjection(database, project(cv, '# Marta Colombo\n\nHead of Product\n', 10))
+    applyProjection(database, project(person, '# Marta Colombo\n', 20))
     applyProjection(
       database,
-      project(daily, 'Call with [[Mario Miletta]] about [[CV Adatum]]\n', 30),
+      project(daily, 'Call with [[Marta Colombo]] about [[CV Adatum]]\n', 30),
     )
     connectIndex(database)
 
     try {
-      expect(await resolveWikiTarget('Mario Miletta')).toEqual({
+      expect(await resolveWikiTarget('Marta Colombo')).toEqual({
         kind: 'resolved',
         ref: person,
       })

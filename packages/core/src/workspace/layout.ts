@@ -138,9 +138,9 @@ export type OpenPageTab =
   | OpenLibraryTab
 
 /**
- * A tab holding several pages at once (Mario, 2026-12-17: "lo split è una
- * tab", Arc style). Its panes tile freely; each shows one page (null: the
- * launcher of a pane just opened) and keeps its own history while it lives.
+ * A tab holding several pages at once (Arc style). Its panes tile freely; each
+ * shows one page (null: the launcher of a pane just opened) and keeps its own
+ * history while it lives.
  */
 export interface OpenSplitTab {
   kind: 'split'

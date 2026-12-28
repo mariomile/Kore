@@ -985,7 +985,7 @@ mod tests {
             .arg(dir)
             .args([
                 "-c",
-                "user.name=Mario",
+                "user.name=Marta",
                 "-c",
                 "user.email=m@example.com",
                 "-c",
@@ -1217,7 +1217,7 @@ mod tests {
         let reply = call(
             &server,
             "record_decision",
-            json!({ "title": "One Captoo project", "decision": "Keep Captoo.io as the only Project\nThe rest stay notes." }),
+            json!({ "title": "One Canopy project", "decision": "Keep Canopy.io as the only Project\nThe rest stay notes." }),
         );
         assert_ne!(reply["result"]["isError"], true);
         let calls = recorder.calls.borrow();
@@ -1227,9 +1227,9 @@ mod tests {
                 "brain",
                 "decision",
                 "new",
-                "--title=One Captoo project",
-                "--description=Keep Captoo.io as the only Project",
-                "--decision=Keep Captoo.io as the only Project\nThe rest stay notes."
+                "--title=One Canopy project",
+                "--description=Keep Canopy.io as the only Project",
+                "--decision=Keep Canopy.io as the only Project\nThe rest stay notes."
             ]
         );
     }
@@ -1576,14 +1576,14 @@ mod tests {
         server.handle_as(
             &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
                 "name": "remember",
-                "arguments": { "fact": "Mario lives in\nRome", "previously": "Milan",
-                               "agent": "someone else", "note": "People/Mario" } } }),
+                "arguments": { "fact": "Marta lives in\nRome", "previously": "Milan",
+                               "agent": "someone else", "note": "People/Marta" } } }),
             &grok,
         );
         let calls = recorder.calls.borrow();
         let line = calls[0].0.last().unwrap();
-        assert_eq!(calls[0].0[..3], ["capture", "--to=People/Mario", "--"]);
-        assert!(line.starts_with("[likely] Mario lives in Rome (previously: Milan) — Grok bot, "));
+        assert_eq!(calls[0].0[..3], ["capture", "--to=People/Marta", "--"]);
+        assert!(line.starts_with("[likely] Marta lives in Rome (previously: Milan) — Grok bot, "));
 
         let reader = Caller {
             name: Some("ChatGPT".into()),

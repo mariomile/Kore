@@ -9,8 +9,8 @@ import { NoteEditor, type NoteEditorHandle } from './note-editor'
 const TODAY = ['# Today', '', 'Ship the startup pitch.', ''].join('\n')
 const FILES: Record<string, string> = {
   'notes/today.md': TODAY,
-  'Projects/Captoo/Captoo.md': ['---', 'tags: [company]', '---', '# Captoo', ''].join('\n'),
-  'Areas/Captoo.md': ['# Captoo', ''].join('\n'),
+  'Projects/Canopy/Canopy.md': ['---', 'tags: [company]', '---', '# Canopy', ''].join('\n'),
+  'Areas/Canopy.md': ['# Canopy', ''].join('\n'),
   'tags/company.md': ['---', 'kore: tag', 'icon: 🏢', '---', '# company', ''].join('\n'),
 }
 
@@ -90,14 +90,14 @@ describe('link the selected text', () => {
     await userEvent.keyboard(`{${mod}>}k{/${mod}}`)
     const input = page.getByPlaceholder('Search notes or paste a link')
     await expect.element(input).toHaveValue('startup')
-    await userEvent.keyboard('Captoo')
+    await userEvent.keyboard('Canopy')
     // Same-name notes read apart by type and folder.
-    await expect.element(page.getByText('Company · Projects › Captoo')).toBeVisible()
+    await expect.element(page.getByText('Company · Projects › Canopy')).toBeVisible()
     await expect.element(page.getByText('Areas', { exact: true })).toBeVisible()
-    await page.getByText('Company · Projects › Captoo').click()
+    await page.getByText('Company · Projects › Canopy').click()
     await expect
       .poll(() => handle.getMarkdown())
-      .toMatch(/Ship the \[\[Projects\/Captoo\/Captoo\|startup\]\] pitch\./)
+      .toMatch(/Ship the \[\[Projects\/Canopy\/Canopy\|startup\]\] pitch\./)
   })
 
   it('links the selection to a pasted web address', async () => {
@@ -181,7 +181,7 @@ describe('peek a linked note', () => {
   async function renderLinked(onWikiLinkPeek: (target: string, anchor: HTMLElement) => void) {
     await render(
       <NoteEditor
-        initialContent={'# Today\n\nAsk [[Captoo]] about timing.\n'}
+        initialContent={'# Today\n\nAsk [[Canopy]] about timing.\n'}
         onWikilinkSearch={async () => []}
         onWikiLinkPeek={onWikiLinkPeek}
       />,
@@ -197,7 +197,7 @@ describe('peek a linked note', () => {
     await userEvent.keyboard('{Alt>}')
     await userEvent.click(link)
     await userEvent.keyboard('{/Alt}')
-    expect(peek).toHaveBeenCalledWith('Captoo', expect.any(HTMLElement))
+    expect(peek).toHaveBeenCalledWith('Canopy', expect.any(HTMLElement))
   })
 
   it('a force click on a [[link]] peeks its note', async () => {
@@ -212,7 +212,7 @@ describe('peek a linked note', () => {
         clientY: box.top + box.height / 2,
       }),
     )
-    expect(peek).toHaveBeenCalledWith('Captoo', expect.any(HTMLElement))
+    expect(peek).toHaveBeenCalledWith('Canopy', expect.any(HTMLElement))
     await expect
       .element(page.getByPlaceholder('Search notes or paste a link'))
       .not.toBeInTheDocument()

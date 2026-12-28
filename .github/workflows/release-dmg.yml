@@ -6,7 +6,7 @@
 #
 # Two signing modes, picked by which secrets exist:
 #
-# - Developer ID (APPLE_CERTIFICATE set): the app is signed with Mario's
+# - Developer ID (APPLE_CERTIFICATE set): the app is signed with the owner's
 #   Developer ID Application certificate and notarized with the App Store
 #   Connect API key that TestFlight uses too. macOS then ties privacy
 #   permissions (calendar, contacts, microphone, notifications) to

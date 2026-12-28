@@ -18,20 +18,20 @@ import { NoteEditor, type NoteEditorHandle } from './note-editor'
  * page) and Plain `<url>`, from a card, a fence or a pill alike.
  */
 
-const CAPTOO: LinkPreview = {
+const CANOPY: LinkPreview = {
   kind: 'page',
-  url: 'https://captoo.io',
-  siteName: 'Captoo',
+  url: 'https://canopy.example',
+  siteName: 'Canopy',
   provider: null,
   imageUrl: null,
   iconUrl: null,
-  title: 'Captoo [beta]',
-  description: 'Be the answer AI gives.',
+  title: 'Canopy [beta]',
+  description: 'Plan which trees to plant and where.',
 }
 
 vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
-  loadLinkPreview: vi.fn(() => Promise.resolve(CAPTOO)),
+  loadLinkPreview: vi.fn(() => Promise.resolve(CANOPY)),
 }))
 
 vi.mock('./use-open-card-link', () => ({ useOpenCardLink: () => () => {} }))
@@ -42,7 +42,7 @@ function InstantCards(): null {
     () =>
       definePlugin(
         createLinkCardPlugin({
-          request: (_url, view) => queueMicrotask(() => deliverLinkPreview(view, CAPTOO)),
+          request: (_url, view) => queueMicrotask(() => deliverLinkPreview(view, CANOPY)),
           open: () => {},
         }),
       ),
@@ -84,19 +84,21 @@ async function choose(label: string): Promise<void> {
 
 describe('LinkLayoutMenu', () => {
   it('turns an embed fence into a preview, a card line, a mention and a plain link', async () => {
-    const handle = await renderNote('before\n\n```embed\nhttps://captoo.io\n```\n\nafter')
+    const handle = await renderNote('before\n\n```embed\nhttps://canopy.example\n```\n\nafter')
     await expect.element(page.getByRole('button', { name: 'Link appearance' })).toBeVisible()
 
     await choose('Preview')
-    await expect.poll(() => handle.getMarkdown()).toContain('https://captoo.io\nlayout: large')
+    await expect.poll(() => handle.getMarkdown()).toContain('https://canopy.example\nlayout: large')
 
     await choose('Card')
-    await expect.poll(() => handle.getMarkdown()).toBe('before\n\nhttps://captoo.io\n\nafter\n')
+    await expect
+      .poll(() => handle.getMarkdown())
+      .toBe('before\n\nhttps://canopy.example\n\nafter\n')
   })
 
   it('turns a pasted link card into a mention named after its page, then a plain link', async () => {
     const handle = await renderNote(
-      'before\n\nhttps://captoo.io\n\nafter',
+      'before\n\nhttps://canopy.example\n\nafter',
       <>
         <InstantCards />
         <LinkMentions enabled={false} />
@@ -107,26 +109,30 @@ describe('LinkLayoutMenu', () => {
     await choose('Mention')
     await expect
       .poll(() => handle.getMarkdown())
-      .toBe('before\n\n[Captoo \\[beta\\]](https://captoo.io)\n\nafter\n')
+      .toBe('before\n\n[Canopy \\[beta\\]](https://canopy.example)\n\nafter\n')
 
     await expect
       .poll(() => document.querySelector('.kore-mention')?.textContent)
-      .toBe('Captoo [beta]')
+      .toBe('Canopy [beta]')
     rightClick(document.querySelector('.kore-mention'))
     await expect.element(page.getByTestId('link-layout-menu')).toBeVisible()
     await page.getByRole('menuitemradio', { name: 'Plain link' }).click()
-    await expect.poll(() => handle.getMarkdown()).toBe('before\n\n<https://captoo.io>\n\nafter\n')
+    await expect
+      .poll(() => handle.getMarkdown())
+      .toBe('before\n\n<https://canopy.example>\n\nafter\n')
   })
 
   it('moves a mention out of its sentence onto a line of its own as a card', async () => {
     const handle = await renderNote(
-      'Pricing: [Captoo](https://captoo.io) rocks',
+      'Pricing: [Canopy](https://canopy.example) rocks',
       <LinkMentions enabled={false} />,
     )
-    await expect.poll(() => document.querySelector('.kore-mention')?.textContent).toBe('Captoo')
+    await expect.poll(() => document.querySelector('.kore-mention')?.textContent).toBe('Canopy')
     rightClick(document.querySelector('.kore-mention'))
     await expect.element(page.getByTestId('link-layout-menu')).toBeVisible()
     await page.getByRole('menuitemradio', { name: 'Card' }).click()
-    await expect.poll(() => handle.getMarkdown()).toBe('Pricing:\n\nhttps://captoo.io\n\nrocks\n')
+    await expect
+      .poll(() => handle.getMarkdown())
+      .toBe('Pricing:\n\nhttps://canopy.example\n\nrocks\n')
   })
 })

@@ -158,7 +158,7 @@ kore:
     version: 1
     sources:
       tags: [project, initiative]          # alternatives (union)
-      relation: { key: owner, target: "[[Mario]]" }   # constrains tag matches
+      relation: { key: owner, target: "[[Marta]]" }   # constrains tag matches
       include: ["[[Loose note]]"]          # added explicitly
       exclude: ["[[Archived]]"]            # removed last
     create:

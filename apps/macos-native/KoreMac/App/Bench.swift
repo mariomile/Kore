@@ -90,8 +90,9 @@ struct Bench {
         // `-KoreBenchProfile YES`, where its time goes too).
         // `-KoreBenchFocus map`: only the Graph: the whole vault moved, zoomed
         // and brought back, then typing in a note beside it.
-        // `-KoreBenchFocus reading`: only a long and a short note scrolled whole,
-        // and quick open typed over them, without and with an accessibility
+        // `-KoreBenchFocus reading`: only pages scrolled the moment they
+        // open, a long and a short note scrolled whole, the pointer over their
+        // lines and quick open typed over them, without and with an accessibility
         // client (ci/seed-long-note.py makes the notes).
         // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
         let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
@@ -558,6 +559,7 @@ struct Bench {
             if state != "Clean" { walk(); await settle() }
             let asking = state == "TreeAsked" ? Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated(walk) } : nil
             defer { asking?.invalidate() }
+            if state != "TreeOn" { await scrollRightAfter(state) }
             for (name, path) in [("short", "Long/Short note.md"), ("long", "Long/Harbour log.md")] {
                 for open in [false, true] {
                     session.backlinksOpen = open
@@ -569,6 +571,91 @@ struct Bench {
                 }
             }
         }
+    }
+
+    /// A page scrolled the moment it is asked for, twice each: built, then
+    /// kept. `…Stall` is the milliseconds a second spent in main-thread turns
+    /// too long for a frame to wait for (`MainThreadWatch`), `…Main` all of its work.
+    private mutating func scrollRightAfter(_ state: String) async {
+        let layout = UserDefaults.standard.string(forKey: "kore.mac.notesLayout")
+        defer { UserDefaults.standard.set(layout, forKey: "kore.mac.notesLayout") }
+        let long = "Long/Harbour log.md", session = session
+        session.go(.note(long))
+        await settle()
+        await scrolling("atRest\(state)") {}
+        for (name, value) in [("Cards", "cards"), ("List", "list")] {
+            UserDefaults.standard.set(value, forKey: "kore.mac.notesLayout")
+            await settle()
+            for visit in ["First", "Again"] {
+                await scrolling("allNotes\(name)\(visit)\(state)") { session.go(.allNotes) }
+                await scrolling("noteAfter\(name)\(visit)\(state)") { session.go(.note(long)) }
+            }
+        }
+        if let collectionKey {
+            for visit in ["First", "Again"] {
+                await scrolling("type\(visit)\(state)") { session.go(.type(collectionKey)) }
+                await scrolling("noteAfterType\(visit)\(state)") { session.go(.note(long)) }
+            }
+        }
+        UserDefaults.standard.set("cards", forKey: "kore.mac.notesLayout")
+        let note = session.tabs[session.active].id
+        session.newTab(.allNotes)
+        let cards = session.tabs[session.active].id
+        await settle()
+        for _ in 0..<2 {
+            await scrolling("tabToNote\(state)") { session.select(note) }
+            await scrolling("tabToCards\(state)") { session.select(cards) }
+        }
+        session.close(cards)
+        session.select(note)
+        await settle()
+        await pointing(state)
+    }
+
+    /// `action`, then two seconds of the front page scrolled down and up.
+    private mutating func scrolling(_ label: String, after action: () -> Void) async {
+        let watch = MainThreadWatch.shared, stalled = Tally(), told = watch.onStretch
+        watch.onStretch = { at, ms in
+            told?(at, ms)
+            if ms > SpeedRecorder.stall { stalled.ms += ms }
+        }
+        defer { watch.onStretch = told }
+        let start = CACurrentMediaTime(), cpu = Self.mainSeconds()
+        var steps = 0
+        action()
+        while CACurrentMediaTime() - start < 2 {
+            try? await Task.sleep(for: .milliseconds(8))
+            let scrolls = Self.all(NSScrollView.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
+            guard let scroll = scrolls.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { continue }
+            let clip = scroll.contentView, end = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
+            let to = clip.bounds.minY + (steps / 40 % 2 == 0 ? 60 : -60)
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(end, max(0, to))))
+            scroll.reflectScrolledClipView(clip)
+            steps += 1
+        }
+        let seconds = CACurrentMediaTime() - start
+        record("\(label)Stall", stalled.ms / seconds)
+        record("\(label)Main", (Self.mainSeconds() - cpu) * 1000 / seconds)
+        print("[kore-bench] \(label): \(steps) steps in \((seconds * 1000).rounded()) ms")
+        await settle()
+    }
+
+    private final class Tally { var ms = 0.0 }
+
+    /// The pointer drawn over the note's lines: the main thread's work for one move.
+    private mutating func pointing(_ state: String) async {
+        guard let text = visibleTextViews().first as? MacNoteTextView else { return }
+        let shown = text.visibleRect, cpu = Self.mainSeconds()
+        let moves = 200
+        for step in 0..<moves {
+            let place = NSPoint(x: shown.midX + CGFloat(step % 50) * 3, y: shown.minY + 40 + CGFloat(step) / CGFloat(moves) * (shown.height - 80))
+            guard let event = NSEvent.mouseEvent(with: .mouseMoved, location: text.convert(place, to: nil), modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+            text.mouseMoved(with: event)
+            await nextFrame()
+        }
+        record("pointerMove\(state)Main", (Self.mainSeconds() - cpu) * 1000 / Double(moves))
     }
 
     private static func nodes(in element: Any, depth: Int = 0) -> Int {

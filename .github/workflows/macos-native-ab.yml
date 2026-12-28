@@ -86,7 +86,7 @@ jobs:
           run() {
             ( "$1/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$2" -KoreBenchFocus "$FOCUS" \
                 -KoreBenchRounds 5 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > "$2.log" & echo $! > app.pid )
-            for _ in $(seq 1 400); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+            for _ in $(seq 1 700); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
             kill $(cat app.pid) 2>/dev/null || true
           }
           # The first launch reads the whole vault into the index and the search

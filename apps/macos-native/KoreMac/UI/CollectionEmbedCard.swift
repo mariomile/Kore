@@ -395,7 +395,7 @@ struct CollectionEmbedCard: View {
         let scrolls = MacEmbedBlock.scrolls(fence, rows: source.notes.count)
         let shown = scrolls ? rows : Array(rows.prefix(MacEmbedBlock.preview)), columns = EmbedColumns.fitting(visible, of: shown, in: room), over = finished(shown, properties)
         if rows.isEmpty {
-            message(source.notes.isEmpty ? "No notes yet" : TypeLens.noMatch(in: source.title, query: ""))
+            message(source.notes.isEmpty ? "No notes yet" : "No notes in this view")
         } else {
             EmbedColumns(columns: columns)
         }

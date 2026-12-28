@@ -40,7 +40,6 @@ struct TypeViewsSheet: View {
             .toolbar { SheetDoneButton(dismiss: dismiss) }
             .navigationDestination(for: Page.self) { page in
                 destination(page)
-                    .koreList()
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { SheetDoneButton(dismiss: dismiss) }
             }
@@ -102,6 +101,7 @@ struct TypeViewsSheet: View {
                 }
             } header: { SectionTitle(text: "Choose a layout") }
         }
+        .koreList()
         .navigationTitle("New view")
     }
 
@@ -195,6 +195,7 @@ private struct TypeViewEditPage: View {
                 }
             }
         }
+        .koreList()
         .navigationTitle(view?.name ?? "View")
     }
 }

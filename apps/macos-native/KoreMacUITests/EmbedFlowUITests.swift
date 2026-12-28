@@ -1,8 +1,8 @@
 import XCTest
 
 /// A collection embedded in a note (Tauri's embedded-collection.tsx) on the
-/// real app: its Layout menu turns the table into a board, written into the
-/// fence; Remove view from note takes the fence out; Undo puts each back.
+/// real app: its options turn the table into a board, written into the fence
+/// as they close; Remove from note takes the fence out; Undo puts it back.
 final class EmbedFlowUITests: KoreFlowTestCase {
     func testAnEmbeddedCollectionChangesLayoutAndLeavesTheNote() {
         // CI seeds "Embed flow": ```collection tag: project``` at its top (macos-native-proto.yml).
@@ -11,13 +11,10 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         quickOpen(app, "Embed flow")
 
         let editor = app.textViews.firstMatch
-        let layout = named(app, "Layout")
-        let found = layout.waitForExistence(timeout: 20)
+        XCTAssertTrue(named(app, "View options").waitForExistence(timeout: 20), "the embed shows its options")
         shot(app, "embed-table")
-        if !found { print("[e2e] embed tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("embed") || $0.contains("Layout") || $0.contains("Project Atlas") }.prefix(20).joined(separator: " | ")) }
-        XCTAssertTrue(found, "the embed shows its Layout menu")
         XCTAssertTrue(app.staticTexts["Status"].firstMatch.exists, "the table names its columns")
-        pick(app, "Board", from: layout)
+        choose(app, "Board")
         let written = NSPredicate(format: "value CONTAINS 'view: board'")
         wait(for: [expectation(for: written, evaluatedWith: editor)], timeout: 10)
         XCTAssertTrue(app.staticTexts["Planning"].waitForExistence(timeout: 10), "the board shows its lanes")
@@ -26,9 +23,7 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         undo(app)
         wait(for: [expectation(for: NSPredicate(format: "NOT (value CONTAINS 'view: board')"), evaluatedWith: editor)], timeout: 10)
 
-        let remove = named(app, "Remove view from note")
-        XCTAssertTrue(remove.waitForExistence(timeout: 10), "the embed offers Remove view from note")
-        remove.click()
+        pick(app, "Remove from note", from: element(app, "embed.collection").descendants(matching: .any).matching(NSPredicate(format: "label == 'More' OR title == 'More'")).firstMatch)
         wait(for: [expectation(for: NSPredicate(format: "NOT (value CONTAINS '```collection')"), evaluatedWith: editor)], timeout: 10)
         shot(app, "embed-removed")
         undo(app)
@@ -43,13 +38,13 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         let card = element(app, "embed.collection")
         XCTAssertTrue(card.waitForExistence(timeout: 20), "the embed is drawn")
         XCTAssertTrue(card.staticTexts["Packed"].firstMatch.waitForExistence(timeout: 10), "as the view's board")
-        XCTAssertTrue(named(app, "This view was deleted.").waitForExistence(timeout: 5), "the other names a view that is gone")
+        XCTAssertTrue(named(app, "This view was deleted").waitForExistence(timeout: 5), "the other names a view that is gone")
         shot(app, "embed-saved-view")
 
-        pick(app, "Grid", from: named(app, "Layout"))
+        choose(app, "Grid")
         XCTAssertTrue(comesTrue { noteText("tags/flowtrip.md").contains("name: By stage\n    view: grid") }, noteText("tags/flowtrip.md"))
         XCTAssertEqual(noteText(note), before, "the note stays as it was")
-        pick(app, "Board", from: named(app, "Layout"))
+        choose(app, "Board")
         XCTAssertTrue(comesTrue { noteText("tags/flowtrip.md").contains("name: By stage\n    view: board\n    group: stage") }, noteText("tags/flowtrip.md"))
     }
 
@@ -159,6 +154,16 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         if let name { shot(app, name) }
         search.typeText("\r")
         XCTAssertTrue(search.waitForNonExistence(timeout: 5), "a pick closes it")
+    }
+
+    /// A layout in the first block's options, which then close.
+    private func choose(_ app: XCUIApplication, _ layout: String) {
+        named(app, "View options").click()
+        let options = element(app, "view.options")
+        XCTAssertTrue(options.waitForExistence(timeout: 5), "the options open")
+        options.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", layout, layout)).firstMatch.click()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(options.waitForNonExistence(timeout: 5), "Escape closes them")
     }
 
     /// Edit > Undo, clicked: a typed ⌘Z doesn't reach the menus on the runner.

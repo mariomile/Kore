@@ -110,7 +110,7 @@ struct TemplatesControls: View {
 
     private func open(_ path: String) {
         IntentInbox.shared.openPath = path
-        closeSettings()
+        closeSettings?()
     }
 
     private func create(_ name: String) {

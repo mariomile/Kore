@@ -24,7 +24,6 @@ struct ChatJumps: ViewModifier {
     @State private var scrolled = false
     /// Below the first message's top: there is something to go back to.
     @State private var belowStart = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// How far from the end going up offers the way back to a message's start.
     private static let far: CGFloat = 240
@@ -82,10 +81,10 @@ struct ChatJumps: ViewModifier {
                     }
                     .buttonStyle(PressScaleStyle())
                     .padding(.top, Tokens.space1)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(ReduceMotion.isOn ? .opacity : .move(edge: .top).combined(with: .opacity))
                     .accessibilityIdentifier("chat-previous-message")
                 } }
-                .animation(.koreSnappy.reduced(reduceMotion), value: showPrevious)
+                .animation(.koreSnappy, value: showPrevious)
             }
     }
 
@@ -129,7 +128,7 @@ struct ChatJumps: ViewModifier {
         if top == lastJump, let index = ids.firstIndex(of: top), index > 0 { target = ids[index - 1] }
         lastJump = target
         Haptics.selection()
-        withAnimation(.koreSnappy.reduced(reduceMotion)) { proxy.scrollTo(target, anchor: .top) }
+        withAnimation(.koreSnappy) { proxy.scrollTo(target, anchor: .top) }
         hideSoon()
     }
 

@@ -74,7 +74,7 @@ final class GitHubSyncState {
         try? FileManager.default.removeItem(at: root)
     }
 
-    private static let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    private static let root = URL.applicationSupportDirectory
         .appendingPathComponent("KoreGitHub", isDirectory: true)
 
     private static func digest(_ text: String) -> String {

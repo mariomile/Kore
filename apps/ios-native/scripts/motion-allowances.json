@@ -3,10 +3,6 @@
     "count": 1,
     "why": "Stands still: the halo is a mask drawn once, and only the light behind it turns."
   },
-  "shadow UI/BlockDrag.swift": {
-    "count": 4,
-    "why": "To fix: the lifted block's shadow fades in and out; fade a shadow layer's opacity instead."
-  },
   "size UI/NoteCardPreview.swift": {
     "count": 1,
     "why": "Not motion: the cut is measured once, before the card shows."

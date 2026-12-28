@@ -13,14 +13,17 @@ struct ChatPage: View {
     @State private var showsChats = false
     @State private var showsNotes = false
     @State private var margins = ChatMargins.roomy
+    @Environment(\.paneID) private var pane
 
     var body: some View {
         let chat = session.chat
+        // The page a new chat was opened to change.
+        let subject = chat.current.page.map(store.pages.pinned)
         VStack(spacing: 0) {
             header(chat)
             if chat.isEmpty {
                 Spacer(minLength: 0)
-                column { ChatGreetingLine() }.padding(.bottom, MacTokens.space4)
+                column { ChatGreetingLine(page: subject) }.padding(.bottom, MacTokens.space4)
             } else {
                 ChatMessages(chat: chat, inset: NotesTable.inset, lead: margins.bubble)
             }
@@ -29,18 +32,20 @@ struct ChatPage: View {
                 .padding(.bottom, MacTokens.space3)
                 .layoutPriority(2)
             if chat.isEmpty {
-                column {
-                    ChatStarters(chat: chat) { words in
-                        OwnMcp.watchedChat { chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } }
-                    }
+                if subject == nil {
+                    column { ChatStarters(chat: chat) { chat.send($0, in: store) } }
+                        .layoutPriority(1)
                 }
-                .layoutPriority(1)
                 // Twice the room under the block: it sits a third of the way down.
                 Spacer(minLength: 0)
                 Spacer(minLength: 0)
             }
         }
         .onGeometryChange(for: ChatMargins.self) { ChatMargins(pane: $0.size.width) } action: { margins = $0 }
+        // A page just made stands beside the chat that made it.
+        .onChange(of: chat.freshPage) { _, page in
+            if let page, let pane { session.showFreshPage(page, besideChat: pane) }
+        }
     }
 
     private func column(@ViewBuilder _ content: () -> some View) -> some View {
@@ -125,6 +130,7 @@ struct ChatMessages: View {
 
     var body: some View {
         let place = ChatPlace(chat.current)
+        let cards = chat.current.pageCards, undo = chat.current.pageUndo?.id
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: MacTokens.space6) {
@@ -133,7 +139,10 @@ struct ChatMessages: View {
                             message: message,
                             lead: lead,
                             progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
-                            retry: { OwnMcp.watchedChat { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } } },
+                            isMakingPage: chat.isMakingPage && message.id == chat.current.messages.last?.id,
+                            pageCards: cards,
+                            pageUndo: chat.streaming ? nil : undo,
+                            retry: { OwnMcp.watchedChat { chat.retry(vault: store.vault, pages: store.pageTools) { store.noteChangedOnDisk($0) } } },
                             saveReply: {
                                 guard let path = chat.saveReply(message.id, vault: store.vault) else { return }
                                 store.noteChangedOnDisk(path)
@@ -142,6 +151,9 @@ struct ChatMessages: View {
                             undo: { note in
                                 if let problem = chat.undo(note, in: message, vault: store.vault) { session.notify(problem, failed: true) }
                                 for path in Set(note.lines.flatMap { ($0.changes ?? []).map(\.path) }) { store.noteChangedOnDisk(path) }
+                            },
+                            undoPage: { line in
+                                if let problem = chat.undo(line, in: message, vault: store.vault) { session.notify(problem, failed: true) }
                             }
                         )
                         .chatRoom(room, message.id, in: place)
@@ -180,6 +192,9 @@ struct ChatComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
+            if let page = chat.current.page, session.shows(page: page) {
+                MacPageChip(page: store.pages.pinned(page))
+            }
             if !chat.context.isEmpty {
                 ChatContextPills(chat: chat)
             }
@@ -309,7 +324,14 @@ struct ChatComposer: View {
         let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !chat.attached.isEmpty || hasAttachments else { return }
         draft = ""
-        OwnMcp.watchedChat { chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } }
+        chat.send(words, in: store)
+    }
+}
+
+extension ChatController {
+    /// Sends the person's `words` with all the open vault can do for the answer.
+    func send(_ words: String, in store: VaultStore) {
+        OwnMcp.watchedChat { send(words, vault: store.vault, pages: store.pageTools) { store.noteChangedOnDisk($0) } }
     }
 }
 
@@ -323,9 +345,14 @@ private struct ChatMessageView: View {
     let lead: CGFloat
     /// What the AI does now; nil once the answer has ended.
     let progress: ChatProgress?
+    let isMakingPage: Bool
+    /// The lines that carry a page's card, and the one with its Undo.
+    let pageCards: [UUID: String]
+    let pageUndo: UUID?
     let retry: () -> Void
     let saveReply: () -> Void
     let undo: (ActivityRuns.ChangedNote) -> Void
+    let undoPage: (ToolActivity) -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var copied = false
@@ -369,6 +396,11 @@ private struct ChatMessageView: View {
     private var answer: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             ChatStatusLine(message: message, progress: progress, style: status) { row($0) }
+            ForEach(ActivityRuns.pages(message.activity)) { line in
+                MacPageStep(line: line, undo: line.id == pageUndo ? { undoPage(line) } : nil)
+                if let page = pageCards[line.id] { ChatPageCard(path: page) }
+            }
+            if isMakingPage { ChatPageCardComing() }
             if let error = message.error { errorRow(error).arrives(live) }
             let words = progress?.whole ?? message.text
             if let before = progress?.before, !before.isEmpty {
@@ -528,7 +560,7 @@ struct MacMarkdownText: View {
         switch block {
         case .heading(let text, let level):
             Text(inline(text))
-                .font(MacTokens.font(level == 1 ? MacTokens.textLg : MacTokens.textBase, .semibold))
+                .font(MacTokens.font(size * (level == 1 ? 9 : 8) / 7, .semibold))
                 .foregroundStyle(MacTokens.text)
                 .padding(.top, MacTokens.space1)
         case .bullet(let text, let depth, let marker):
@@ -565,7 +597,7 @@ struct MacMarkdownText: View {
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(tint.opacity(0.09)))
         case .code(let text):
             ScrollView(.horizontal) {
-                Text(text).font(Font(MacTokens.mono(12.5))).foregroundStyle(MacTokens.text).padding(MacTokens.space3)
+                Text(text).font(Font(MacTokens.mono(size * 0.89))).foregroundStyle(MacTokens.text).padding(MacTokens.space3)
             }
             .scrollIndicators(.hidden)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
@@ -717,11 +749,11 @@ private struct CollectionPreview: View {
     let fence: CollectionFence
 
     var body: some View {
-        if let session = MacSession.current, let store = session.store {
-            let source = CollectionEmbedSource.resolve(fence, in: store, session: session)
+        if let store = MacSession.current?.store {
+            let source = store.selection(of: fence)
             VStack(alignment: .leading, spacing: MacTokens.space1) {
                 HStack(spacing: MacTokens.space2) {
-                    if let type = source.type { TypeGlyph(type: type, size: 16) } else { KoreIcon(name: "Sym-database", size: 16).foregroundStyle(MacTokens.textSecondary) }
+                    if let type = source.types.first { TypeGlyph(type: type, size: 16) } else { KoreIcon(name: "Sym-database", size: 16).foregroundStyle(MacTokens.textSecondary) }
                     Text(source.title).font(MacTokens.headline).foregroundStyle(MacTokens.text).lineLimit(1)
                     Text("\(source.notes.count)").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted).monospacedDigit()
                 }

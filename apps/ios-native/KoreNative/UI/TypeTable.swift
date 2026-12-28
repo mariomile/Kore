@@ -17,6 +17,8 @@ struct TypeTable: View {
     var frozen = TypeViewState.frozenTitle
     /// Rows from elsewhere (a base) in place of the type's notes.
     var source: TypeSource?
+    /// Leaves out the types that build on this one (TypeViewState.ownOnly).
+    var ownOnly = false
     /// What a column's menu changes in the view.
     let commands: TypeViewCommands
     let open: (NoteSummary) -> Void
@@ -45,8 +47,8 @@ struct TypeTable: View {
     }
 
     var body: some View {
-        let paths = pathsOnce(TypeRowsKey(type: type, lens: lens, values: [:], source: source, store: store)) {
-            (source?.notes ?? store.notes(ofType: type.key)).map(\.path)
+        let paths = pathsOnce(TypeRowsKey(type: type, lens: lens, values: [:], source: source, ownOnly: ownOnly, store: store)) {
+            (source?.notes ?? store.notes(ofType: type.key, ownOnly: ownOnly)).map(\.path)
         }
         Group {
             // Nothing before the fields are read: the table would be sorted,
@@ -74,8 +76,8 @@ struct TypeTable: View {
 
     @ViewBuilder private var rows: some View {
         let properties = type.properties
-        let rowsKey = TypeRowsKey(type: type, lens: lens, values: values, source: source, store: store)
-        let typeRows = keptOnce(rowsKey) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
+        let rowsKey = TypeRowsKey(type: type, lens: lens, values: values, source: source, ownOnly: ownOnly, store: store)
+        let typeRows = keptOnce(rowsKey) { TypeLens.kept(type: type, lens: lens, values: values, source: source, ownOnly: ownOnly, store: store) }
         // From every row, so the columns hold still while a search narrows them.
         let widths = layout == .list ? nil : widthsOnce(TypeTablePlot.WidthsKey(rows: rowsKey, textSize: textSize)) { TypeTablePlot.widths(properties, typeRows.kept) }
         // A search looks inside the folded groups too.

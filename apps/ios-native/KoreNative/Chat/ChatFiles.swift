@@ -1,6 +1,4 @@
 import Foundation
-import PDFKit
-import UniformTypeIdentifiers
 
 // Files in a chat besides photos: PDF, plain text, Markdown, CSV, JSON, the
 // same closed set as Kore's attachment-types.ts. Text files travel as an
@@ -55,15 +53,9 @@ struct ChatFile: Identifiable, Hashable, Sendable {
 
     /// The media type for a picked file, or nil when the chat can't carry it.
     /// The extension decides first, as Tauri's chatAttachmentMediaType.
-    static func mediaType(forName name: String, contentType: UTType? = nil) -> String? {
+    static func mediaType(forName name: String) -> String? {
         let ext = (name as NSString).pathExtension.lowercased()
-        if let kind = kinds.first(where: { $0.extensions.contains(ext) }) { return kind.mediaType }
-        guard let contentType else { return nil }
-        if contentType.conforms(to: .pdf) { return "application/pdf" }
-        if contentType.conforms(to: .json) { return "application/json" }
-        if contentType.conforms(to: .commaSeparatedText) { return "text/csv" }
-        if contentType == .plainText { return "text/plain" }
-        return nil
+        return kinds.first { $0.extensions.contains(ext) }?.mediaType
     }
 
     static func isText(_ mediaType: String) -> Bool { kinds.first { $0.mediaType == mediaType }?.isText ?? false }
@@ -77,18 +69,6 @@ struct ChatFile: Identifiable, Hashable, Sendable {
         kinds.first { $0.mediaType == mediaType }?.extensions[0] ?? "dat"
     }
 
-    /// What the file importer offers besides photos.
-    static var pickerTypes: [UTType] {
-        [.image, .pdf, .plainText, .json, .commaSeparatedText]
-            + ["net.daringfireball.markdown", "public.markdown"].compactMap { UTType($0) }
-            + [UTType(filenameExtension: "md")].compactMap { $0 }
-    }
-
-    /// Whether a picked file is a photo (it keeps the photo path).
-    static func isImage(_ url: URL) -> Bool {
-        (UTType(filenameExtension: url.pathExtension) ?? .data).conforms(to: .image)
-    }
-
     var kindLabel: String { Self.kindLabel(mediaType) }
 
     init(name: String, mediaType: String, data: Data) {
@@ -98,25 +78,11 @@ struct ChatFile: Identifiable, Hashable, Sendable {
     }
 
     /// A named file's bytes, checked against the supported kinds and the size limit.
-    init(name: String, data: Data, contentType: UTType? = nil) throws {
-        guard let mediaType = Self.mediaType(forName: name, contentType: contentType) else { throw ChatFileError.unsupported(name) }
+    /// `mediaType` is for a file whose name doesn't tell its kind.
+    init(name: String, data: Data, as mediaType: String? = nil) throws {
+        guard let mediaType = Self.mediaType(forName: name) ?? mediaType else { throw ChatFileError.unsupported(name) }
         guard data.count <= Self.maxBytes else { throw ChatFileError.tooLarge(name) }
         self.init(name: name, mediaType: mediaType, data: data)
-    }
-
-    /// Reads a picked file, off the main thread. Throws a sentence for the user.
-    static func make(file url: URL) async throws -> ChatFile {
-        try await Task.detached(priority: .userInitiated) {
-            let name = url.lastPathComponent
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
-            guard mediaType(forName: name, contentType: type) != nil else { throw ChatFileError.unsupported(name) }
-            // Refuse a huge file before reading it into memory.
-            if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxBytes { throw ChatFileError.tooLarge(name) }
-            guard let data = try? Data(contentsOf: url) else { throw ChatFileError.unreadable(name) }
-            return try ChatFile(name: name, data: data, contentType: type)
-        }.value
     }
 
     // MARK: What the model reads
@@ -141,19 +107,13 @@ struct ChatFile: Identifiable, Hashable, Sendable {
         lines.append("</attached-file>")
         return lines.joined(separator: "\n")
     }
-
-    /// The text PDFKit reads out of a PDF; nil for a scan or a broken file.
-    static func pdfText(_ data: Data) -> String? {
-        guard let text = PDFDocument(data: data)?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        return text
-    }
 }
 
 /// The attached files, as their own folder under Application Support next to
 /// the chats (never in the vault), as ChatImages. A message keeps only refs.
 enum ChatFiles {
     static let folder: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = URL.applicationSupportDirectory
         return base.appendingPathComponent("Chats/Files", isDirectory: true)
     }()
 
@@ -227,7 +187,7 @@ enum ChatFileParts {
                     parts.append(.pdf(name: ref.name, data: data))
                 } else if pdf {
                     parts.append(.text("(attached PDF \(ref.name), left out of this request: too many large files)"))
-                } else if let text = ChatFile.pdfText(data) {
+                } else if let text = AttachmentReading.pdfText(data) {
                     parts.append(.text(ChatFile.attachedBlock(name: ref.name, text: text, limit: textLimit)))
                 } else {
                     parts.append(.text("(attached PDF \(ref.name): no readable text, it may be a scan)"))

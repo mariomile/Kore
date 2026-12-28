@@ -170,7 +170,7 @@ struct SourceNote: Codable, Equatable, Sendable {
     /// file is named by it.
     static func wikiLink(to path: String, title: String) -> String {
         let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let label = title.replacing(/[\[\]|\s]+/, with: " ").trimmingCharacters(in: .whitespaces)
+        let label = LinkText.label(title)
         return label == stem || label.isEmpty ? "[[\(stem)]]" : "[[\(stem)|\(label)]]"
     }
 

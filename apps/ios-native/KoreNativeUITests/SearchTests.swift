@@ -372,10 +372,13 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(row("Call Ada about Kore").exists, "a daily task that links the project joins it")
         shot("tasks-projects")
         XCTAssertTrue({ for _ in 0..<6 where !row("Garden").exists { app.swipeUp(); p(0.4) }; return row("Garden").exists }(), "a regular note is its own project")
-        // Back to the very top: the group's own "+" is tapped below, and must not stay under the view chips.
+        // Back to the very top: the group's "+" and first row are tapped below, and must not stay
+        // under the view chips. Between the chips and the search field a "+" is hittable too.
         let add = app.buttons["Add a task to Kore"].firstMatch
-        for _ in 0..<6 where !add.isHittable { app.swipeDown(); p(0.4) }
-        XCTAssertTrue(add.isHittable, "the first group's header is back in sight")
+        let chips = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Projects'")).firstMatch.frame
+        func isBack() -> Bool { add.isHittable && add.frame.minY > chips.maxY }
+        for _ in 0..<6 where !isBack() { app.swipeDown(); p(0.4) }
+        XCTAssertTrue(isBack(), "the first group's header is back in sight")
 
         // The row shows the due time; the sheet holds Complete, Convert, Delete.
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '09:30'")).firstMatch.exists, "the due time shows on the row")

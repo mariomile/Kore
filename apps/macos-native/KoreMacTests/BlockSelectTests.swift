@@ -57,88 +57,51 @@ final class BlockSelectTests: XCTestCase {
         XCTAssertEqual(view.string, "# Title\n\nOne\n\nTwo\n\nThree\n")
     }
 
-    /// ⌥⌘P on selected blocks: one page named after the heading among them,
-    /// the others in it, the caret past its card; one Undo.
-    func testSelectedBlocksGoIntoOnePageNamedAfterTheHeading() throws {
-        let trip = "# Title\n\nBefore\n\nRome first\n\n## Trip\n\n- Hotel\n  - Two nights\n\nAfter\n"
-        let (session, view) = try editor(trip, selecting: "Rome first\n\n## Trip\n\n- Hotel\n  - Two nights\n")
-        session.togglePage()
-        let made = view.string.replacingOccurrences(of: #"\^page-[a-z0-9]{6}"#, with: "^page-ID", options: .regularExpression)
-        XCTAssertEqual(made.debugDescription, "# Title\n\nBefore\n\n- Trip ^page-ID\n\n  Rome first\n\n  - Hotel\n    - Two nights\n\nAfter\n".debugDescription)
-        XCTAssertEqual(session.styler.pages.count, 1, "a closed page")
-        XCTAssertFalse(session.blockMode)
-        XCTAssertEqual(view.selectedRange(), NSRange(location: (view.string as NSString).range(of: "After").location, length: 0))
-        view.undoManager?.undo()
-        assertText(of: view, trip, "one undo step")
-    }
-
-    /// The handle's verbs take every selected block when its own is one of them.
-    func testTheHandlesVerbsTakeTheSelectedBlocks() throws {
-        for (grip, blocks) in [("Two", 2), ("Four", 1)] {
-            let (session, _) = try editor(selecting: "Two\n\nThree\n")
-            XCTAssertEqual(session.blocks(at: (note as NSString).range(of: grip).location).count, blocks, grip)
-            editors?.close()
-        }
-    }
-
-    /// The handle's menu on one of the selected blocks acts on them all, which
-    /// stay selected, in one undo step.
-    func testTheHandlesMenuActsOnEverySelectedBlock() throws {
-        let day = CivilDay(.now).stored
-        let picks: [(menu: [String], after: String, selected: String?)] = [
-            (["Turn into", "To-do"], "One\n\n- [ ] Two\n\n- [ ] Three\n\nFour\n", "- [ ] Two\n\n- [ ] Three\n"),
-            (["Turn into", "Heading 2"], "One\n\n## Two\n\n## Three\n\nFour\n", "## Two\n\n## Three\n"),
-            (["Turn into", "Quote"], "One\n\n> Two\n\n> Three\n\nFour\n", "> Two\n\n> Three\n"),
-            (["Turn into", "Code"], "One\n\n```\nTwo\n\nThree\n```\n\nFour\n", "```\nTwo\n\nThree\n```\n"),
-            (["Date", "Today"], "One\n\n- [ ] Two [[\(day)]]\n\n- [ ] Three [[\(day)]]\n\nFour\n", "- [ ] Two [[\(day)]]\n\n- [ ] Three [[\(day)]]\n"),
-            (["Move up"], "Two\n\nThree\n\nOne\n\nFour\n", "Two\n\nThree\n"),
-            (["Move down"], "One\n\nFour\n\nTwo\n\nThree\n", "Two\n\nThree\n"),
-            (["Delete"], "One\n\nFour\n", nil),
-        ]
-        for (path, after, selected) in picks {
-            let (session, view) = try editor(selecting: "Two\n\nThree\n")
-            try pick(path, at: "Three", session, view)
-            assertText(of: view, "# Title\n\n" + after, path.joined(separator: " > "))
-            if let selected {
-                XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()).debugDescription, selected.debugDescription, path.joined(separator: " > "))
-                XCTAssertTrue(session.blockMode, path.joined(separator: " > "))
+    /// Blocks taken with ⇧↑ or ⇧↓ from a caret go back with the other one, the
+    /// block the caret was in stays; also once they moved together.
+    func testShiftArrowsGiveBackTheBlockTheyTook() throws {
+        let up = #selector(NSResponder.moveUpAndModifySelection(_:)), down = #selector(NSResponder.moveDownAndModifySelection(_:))
+        for (takes, gives, taken) in [(up, down, "One\n\nTwo\n"), (down, up, "Two\n\nThree\n")] {
+            for moves in [false, true] {
+                let (session, view) = try editor(selecting: "Two\n")
+                func picked() -> String { (view.string as NSString).substring(with: view.selectedRange()) }
+                session.blockMode = false
+                view.setSelectedRange(NSRange(location: (note as NSString).range(of: "Two").location + 1, length: 0))
+                view.doCommand(by: takes)
+                XCTAssertEqual(picked(), taken, "one press, over the line out of sight: \(takes)")
+                if moves { XCTAssertTrue(session.moveSelectedBlocks(up: takes == down)) }
+                view.doCommand(by: gives)
+                XCTAssertEqual(picked(), "Two\n", "\(takes), then \(gives), moved: \(moves)")
+                XCTAssertTrue(session.blockMode, "the block stays picked")
+                editors?.close()
             }
-            view.undoManager?.undo()
-            assertText(of: view, note, path.joined(separator: " > ") + ", one undo step")
-            editors?.close()
         }
     }
 
-    /// What is for one block alone isn't offered for several.
-    func testTheMenuOfSeveralBlocksLeavesOutWhatIsForOne() throws {
-        let (session, view) = try editor(selecting: "Two\n\nThree\n")
-        func titles(_ words: String) throws -> [String] { try XCTUnwrap(session.blockMenu(at: (view.string as NSString).range(of: words).location)?.menu.items.map(\.title)) }
-        XCTAssertFalse(try titles("Two").contains { ["Copy link", "Zoom in"].contains($0) })
-        XCTAssertTrue(try titles("Four").contains("Copy link"))
+    /// From a block's first letter ⇧↓ takes its words, then it and the next
+    /// one whole, though the end that moves rests before the third.
+    func testShiftDownFromTheFirstLetterTakesWholeBlocks() throws {
+        let (session, view) = try editor(selecting: "Two\n")
+        session.blockMode = false
+        view.setSelectedRange(NSRange(location: (note as NSString).range(of: "Two").location, length: 0))
+        let down = #selector(NSResponder.moveDownAndModifySelection(_:)), up = #selector(NSResponder.moveUpAndModifySelection(_:))
+        view.doCommand(by: down)
+        XCTAssertFalse(session.blockMode, "one block is still text")
+        view.doCommand(by: down)
+        XCTAssertEqual(session.selectedBlocks().map { (view.string as NSString).substring(with: $0) }, ["Two\n", "Three\n"])
+        view.doCommand(by: up)
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "Two\n")
     }
 
-    /// Picks the item at `path` in the menu of the block of `words`.
-    private func pick(_ path: [String], at words: String, _ session: EditorSession, _ view: MacNoteTextView) throws {
-        var menu = try XCTUnwrap(session.blockMenu(at: (view.string as NSString).range(of: words).location)?.menu)
-        for name in path.dropLast() { menu = try XCTUnwrap(menu.items.first { $0.title == name }?.submenu, name) }
-        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { $0.title == path.last }, path.last ?? ""))
-    }
-
-    /// Text on a page, open or closed: its mark goes, its lines come out, and
-    /// the note shows them all.
-    func testAPageTurnedIntoTextLeavesNothingOfThePage() throws {
-        let trip = "# Title\n\n- Trip ^page-ab12cd\n  - Hotel\n\nAfter\n", at = (trip as NSString).range(of: "- Trip").location
-        for isOpen in [false, true] {
-            let (session, view) = try editor(trip, selecting: "After\n")
-            session.blockMode = false
-            if isOpen { session.openPage(at: at) }
-            try pick(["Turn into", "Text"], at: "- Trip", session, view)
-            assertText(of: view, "# Title\n\nTrip\n- Hotel\n\nAfter\n", "open: \(isOpen)")
-            XCTAssertNil(session.styler.zoom, "open: \(isOpen)")
-            view.undoManager?.undo()
-            assertText(of: view, trip, "open: \(isOpen), one undo step")
-            editors?.close()
-        }
+    /// The same when another key took the blocks, here all to the note's end.
+    func testShiftUpGivesBackWhatShiftCommandDownTook() throws {
+        let (session, view) = try editor(selecting: "Two\n")
+        session.blockMode = false
+        view.setSelectedRange(NSRange(location: (note as NSString).range(of: "Two").location + 1, length: 0))
+        view.doCommand(by: #selector(NSResponder.moveToEndOfDocumentAndModifySelection(_:)))
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "Two\n\nThree\n\nFour\n")
+        view.doCommand(by: #selector(NSResponder.moveUpAndModifySelection(_:)))
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "Two\n\nThree\n")
     }
 
     private let list = "# Title\n\nWords\n\n- one\n  - under\n- two\n\n## Then\n\n1. three\n2. four\n"

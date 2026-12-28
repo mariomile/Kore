@@ -23,8 +23,7 @@ struct NoteScan {
         while i < length {
             let start = i
             let first = c[i]
-            // A `#` counts under an indent too: a title in an item's text.
-            var marks = Self.firstWord(c, length, i) == 35 || first == 96 && Self.run(c, length, i) || first == 45 && Self.run(c, length, i) // # ``` ---
+            var marks = first == 35 || first == 96 && Self.run(c, length, i) || first == 45 && Self.run(c, length, i) // # ``` ---
             if !hasListItem { hasListItem = Self.startsItem(c, length, i) }
             while i < length {
                 let unit = c[i]
@@ -48,13 +47,6 @@ struct NoteScan {
 
     /// The same lines after an edit that added or took none of them.
     mutating func move(_ moved: (NSRange) -> NSRange) { lines = lines.map(moved) }
-
-    /// The first character of a line that is no space, 0 on a blank one.
-    private static func firstWord(_ c: UnsafeMutablePointer<unichar>, _ length: Int, _ start: Int) -> unichar {
-        var i = start
-        while i < length, c[i] == 32 || c[i] == 9 { i += 1 }
-        return i < length ? c[i] : 0
-    }
 
     private static func run(_ c: UnsafeMutablePointer<unichar>, _ length: Int, _ i: Int) -> Bool {
         i + 2 < length && c[i + 1] == c[i] && c[i + 2] == c[i]

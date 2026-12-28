@@ -21,7 +21,7 @@ extension EditorSession {
         let offset: Int? = switch spot {
         case .fragment(let fragment): BlockIds.offset(of: fragment, in: view.string)
         // The note may be shorter than when it was quoted.
-        case .offset(let offset): min(offset, (view.string as NSString).length)
+        case .offset(let offset): min(max(0, offset), (view.string as NSString).length)
         }
         guard let offset else { NSSound.beep(); return }
         reveal(offset)
@@ -50,10 +50,15 @@ extension EditorSession {
     /// A caret landing inside a hidden `^id` stops at the line's visible end;
     /// a step right from there goes on to the next line.
     func stepAroundId(from old: NSRange, to new: NSRange) -> NSRange {
-        guard !caretRulesOff, new.length == 0, case let text = (textView?.string ?? "") as NSString,
-              let tail = styler.hiddenIdTail(at: new.location, in: text) else { return new }
-        let shown = styler.zoom ?? NSRange(location: 0, length: text.length)
-        return NSRange(location: BlockIds.step(over: tail, from: old, to: new.location, within: shown, in: text), length: 0)
+        guard !caretRulesOff, new.length == 0, let view = textView,
+              let tail = styler.hiddenIdTail(at: new.location, in: view.string as NSString),
+              new.location > tail.location, new.location <= NSMaxRange(tail) else { return new }
+        let text = view.string as NSString
+        if old.length == 0, old.location == tail.location, new.location == tail.location + 1 {
+            let next = NSMaxRange(text.lineRange(for: NSRange(location: tail.location, length: 0)))
+            return NSRange(location: next > NSMaxRange(tail) ? next : tail.location, length: 0)
+        }
+        return NSRange(location: tail.location, length: 0)
     }
 
     /// Gives the line at `line` an id when it has none (only that line

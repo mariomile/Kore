@@ -124,13 +124,25 @@ enum EmbedSyntax {
             guard let at = lines.firstIndex(where: { blockId($0) == id }) else { return nil }
             return withoutBlockIds(blockLines(lines, at: at)).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let text = source as NSString
-        guard let found = NoteHeadings.first(named: heading, in: text) else { return nil }
-        let section = text.substring(with: BlockModel.branch(at: found.range, in: text))
-        // Under an item its lines are set in: here they stand on their own.
-        let inset = section.prefix { $0 == " " || $0 == "\t" }
-        return withoutBlockIds(section.components(separatedBy: "\n").map { $0.hasPrefix(inset) ? String($0.dropFirst(inset.count)) : $0 })
-            .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let wanted = fold(heading)
+        var start: Int?, level = 0, fenced = false
+        for (i, line) in lines.enumerated() {
+            if line.hasPrefix("```") { fenced.toggle() }
+            guard !fenced, let m = line.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) else { continue }
+            let l = line[m].count
+            if let s = start {
+                if l <= level { return withoutBlockIds(Array(lines[s..<i])).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
+            } else if fold(String(line.dropFirst(l + 1))) == wanted {
+                start = i
+                level = l
+            }
+        }
+        guard let start else { return nil }
+        return withoutBlockIds(Array(lines[start...])).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func fold(_ s: String) -> String {
+        s.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     /// The `^id` a line ends with.
@@ -190,6 +202,12 @@ enum EmbedSyntax {
         let url: String
         let title: String?
         let height: CGFloat?
+
+        /// What the frame calls itself, else its site.
+        var name: String { title ?? URL(string: url)?.host?.replacingOccurrences(of: "www.", with: "") ?? url }
+
+        /// The room its page takes in a `width` wide column: its own height, else 16:9.
+        func height(in width: CGFloat) -> CGFloat { height ?? (width * 9 / 16).rounded() }
     }
 
     static func iframe(_ line: String) -> Iframe? {
@@ -200,7 +218,7 @@ enum EmbedSyntax {
             guard let r = attrs.range(of: "\\b\(name)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", options: [.regularExpression, .caseInsensitive]) else { return nil }
             let found = String(attrs[r])
             let value = found.drop { $0 != "=" }.dropFirst().trimmingCharacters(in: .whitespaces).dropFirst().dropLast()
-            return value.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&quot;", with: "\"").trimmingCharacters(in: .whitespaces)
+            return value.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'").trimmingCharacters(in: .whitespaces)
         }
         guard let src = attribute("src"), let url = URL(string: src), url.scheme?.lowercased() == "https", url.host != nil else { return nil }
         let title = attribute("title").flatMap { $0.isEmpty ? nil : $0 }
@@ -243,18 +261,18 @@ enum EmbedSyntax {
         return "page-" + String((0..<6).map { _ in chars.randomElement()! })
     }
 
-    /// The card's title: the first line without its list marker, task box, a title's marks and id, as plain words.
+    /// The card's title: the first line without its list marker, task box and id, as plain words.
     static func pageTitle(_ line: String) -> String {
-        // The marks first: with no name, the space before the id is theirs.
-        let words = line.replacingOccurrences(of: #"^\s*(([-*+]|\d+\.) (\#(TaskMarks.box) )?)?(#{1,6} )?"#, with: "", options: .regularExpression)
-        return plain(words.replacingOccurrences(of: #"(?:^|\s+)\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression))
+        var text = line.replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"^\s*([-*+]|\d+\.) (\#(TaskMarks.box) )?"#, with: "", options: .regularExpression)
+        return plain(text)
     }
 
     /// Two lines of what the children say: text only, joined by a middle dot.
     static func pagePreview(_ children: [String]) -> String {
         let text = children
-            .map { $0.replacingOccurrences(of: #"^\s*>\s?|^\s*(([-*+]|\d+[.)])\s+(\#(TaskMarks.box)\s+)?)?(#{1,6}\s+)?"#, with: "", options: .regularExpression) }
-            .map { plain($0.replacingOccurrences(of: #"(?:^|\s+)\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)) }
+            .map { $0.replacingOccurrences(of: #"^\s*([-*+]|\d+[.)])\s+(\#(TaskMarks.box)\s+)?|^\s*#{1,6}\s+|^\s*>\s?"#, with: "", options: .regularExpression) }
+            .map { plain($0.replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)) }
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
         return text.count <= 140 ? text : String(text.prefix(140)).trimmingCharacters(in: .whitespaces) + "…"

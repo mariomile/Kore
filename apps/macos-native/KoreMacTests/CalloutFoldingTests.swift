@@ -43,7 +43,7 @@ import XCTest
     }
 
     func testEqualCalloutsFoldOnTheirOwn() throws {
-        styler.toggledFolds = ["callout:note:Same:1"]
+        styler.toggledCallouts = ["callout:note:Same:1"]
         let storage = styled()
         XCTAssertTrue(hidden(storage, "First body"))
         XCTAssertFalse(hidden(storage, "Second body"))
@@ -64,12 +64,12 @@ import XCTest
         XCTAssertFalse(hidden(storage, "Two."))
         storage.replaceCharacters(in: NSRange(location: 9, length: 0), with: "-")
         XCTAssertTrue(hidden(storage, "Two."), "the sign folds it")
-        styler.toggledFolds = ["callout:note:Trip:0"]
+        styler.toggledCallouts = ["callout:note:Trip:0"]
         styler.restyleAll(storage)
         XCTAssertFalse(hidden(storage, "Two."))
         storage.replaceCharacters(in: (storage.string as NSString).range(of: "Trip"), with: "Travel")
         XCTAssertFalse(hidden(storage, "Two."), "a new title leaves it open")
-        XCTAssertEqual(styler.toggledFolds, ["callout:note:Travel:0"])
+        XCTAssertEqual(styler.toggledCallouts, ["callout:note:Travel:0"])
         storage.replaceCharacters(in: NSRange(location: 9, length: 1), with: "")
         XCTAssertNil(block(storage, "Travel")?.isShut, "without the sign it no longer folds")
     }
@@ -92,24 +92,24 @@ import XCTest
     /// before the note's start.
     func testDeletingTheFirstOfTwoKeepsTheSecond() {
         let storage = styled("# Trip\n\n> [!note]- Packing\n> Tickets\n\n> [!tip]- Plan\n> Leave\n")
-        styler.toggledFolds = ["callout:note:Packing:0"]
+        styler.toggledCallouts = ["callout:note:Packing:0"]
         let text = storage.string as NSString
         let from = text.range(of: "> [!note]").location
         storage.replaceCharacters(in: NSRange(location: from, length: text.range(of: "> [!tip]").location - from), with: "")
         XCTAssertEqual(styler.calloutFolds.map(\.key), ["callout:tip:Plan:0"])
         XCTAssertTrue(hidden(storage, "Leave"))
-        XCTAssertEqual(styler.toggledFolds, ["callout:note:Packing:0"], "an undo finds the first as it was left")
+        XCTAssertEqual(styler.toggledCallouts, ["callout:note:Packing:0"], "an undo finds the first as it was left")
     }
 
     /// A block moved past another (one edit over both) takes its fold along.
     func testMovingACalloutKeepsEachFold() {
         let first = "> [!note]- A\n> aaa\n", second = "> [!tip]- B\n> bbb\n"
         let storage = styled(first + "\n" + second)
-        styler.toggledFolds = ["callout:note:A:0"]
+        styler.toggledCallouts = ["callout:note:A:0"]
         storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: second + "\n" + first)
         XCTAssertFalse(hidden(storage, "aaa"))
         XCTAssertTrue(hidden(storage, "bbb"))
-        XCTAssertEqual(styler.toggledFolds, ["callout:note:A:0"])
+        XCTAssertEqual(styler.toggledCallouts, ["callout:note:A:0"])
     }
 
     /// Another device's shorter copy of the note replaces the text whole.

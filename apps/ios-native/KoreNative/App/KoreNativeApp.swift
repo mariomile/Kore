@@ -23,16 +23,17 @@ struct KoreNativeApp: App {
     @State private var showsWhatsNew = false
     @State private var showCapture = false
     @State private var showChat = false
-    /// The sync pill's tap: Settings, on Sync.
-    @State private var showSyncSettings = false
+    /// Settings, opened on one of its pages: the sync pill's tap, or search.
+    @State private var settingsPage: SettingsPage?
     /// Global search, opened by pulling down from the top of a root screen.
     @State private var showSearch = false
     /// What a `kore://search?q=` link opens the search with.
     @State private var searchSeed = ""
-    /// A chat picked from the Chat button's long-press menu.
-    @State private var chatToOpen: UUID?
-    @State private var chatAskAbout: String?
-    @State private var chatDraft: String?
+    /// What Chat opens on, set just before it does.
+    @State private var chatArrival = ChatArrival.new
+    /// The chat or Settings page picked in search: each shows over the app, so
+    /// it waits for search to be gone.
+    @State private var pageAfterSearch: SearchPage?
     @State private var recentChats: [(id: UUID, title: String)] = []
     /// The capture sheet's Task with nothing typed: a new task once it closes.
     @State private var newTaskAsked = false
@@ -48,7 +49,6 @@ struct KoreNativeApp: App {
     @State private var keyboard = KeyboardWatch()
     /// The tab bar slides away while you scroll down a page.
     @State private var bar = BarVisibility.shared
-    @State private var blocks = BlockSelectionModel.shared
     /// Settings, Appearance: the theme's scheme and the rebuild that repaints the pages.
     @State private var appearance = AppearanceSignal.shared
 
@@ -61,18 +61,6 @@ struct KoreNativeApp: App {
     /// Kore Cloud sync, idle until this iPhone is connected.
     private var cloud: KoreCloudSync { session.cloud }
     private var github: GitHubSync { session.github }
-
-    /// The page fades into the app surface under the bar.
-    private var barFade: some View {
-        LinearGradient(stops: [.init(color: Color(token: Tokens.surfaceApp).opacity(0), location: 0),
-                               .init(color: Color(token: Tokens.surfaceApp).opacity(0.9), location: 0.5),
-                               .init(color: Color(token: Tokens.surfaceApp), location: 1)],
-                       startPoint: .top, endPoint: .bottom)
-            .frame(height: KoreTabBar.clearance + Tokens.space6)
-            .ignoresSafeArea(edges: .bottom)
-            .opacity(bar.hidden || bar.button?.fadesPage == false ? 0 : 1)
-            .allowsHitTesting(false)
-    }
 
     init() {
         SpeedRecorder.shared.launched()
@@ -103,16 +91,8 @@ struct KoreNativeApp: App {
             // The chat grows out of the Chat button and shrinks back into it.
             NamespaceReader { chatZoom in
                 routed(pages(chatZoom: chatZoom)
-                    // A voice memo in progress: a pill above the tab bar.
                     .overlay(alignment: .bottom) {
-                        if !keyboard.visible, !blocks.active {
-                            VStack(spacing: Tokens.space2) {
-                                OperationsPills()
-                                FirstReadPill(progress: store.firstReadShown)
-                                AudioMemoPill()
-                            }
-                            .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
-                        }
+                        PagesPills(keyboard: keyboard) { FirstReadPill(progress: store.firstReadShown) }
                     }
                     // A held tab's recents, over everything (TabHold).
                     .overlay { TabHoldOverlay() }
@@ -121,7 +101,7 @@ struct KoreNativeApp: App {
                     .id(appearance.revision)
                     // Another vault: every screen and sheet is rebuilt on it.
                     .id(session.generation)
-                    .animation(.koreSnappy, value: keyboard.visible)
+                    .movesWithKeyboard(keyboard)
                     .onAppear { PerfBench.stamp("root_appear"); PerfBench.launchMark("launch_first_frame") }
                     // Under the keyboard too: while it slides away nothing behind
                     // the pages may show through.
@@ -152,14 +132,14 @@ struct KoreNativeApp: App {
                         ChatScreen(openNote: { path in
                             showChat = false
                             openNote(at: path)
-                        }, conversation: $chatToOpen, askAbout: $chatAskAbout, draftRequest: $chatDraft)
+                        }, arrival: $chatArrival)
                         .environment(store)
                         .environment(cloud)
                         .environment(github)
                         .coverSurface()
                         .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
                     }
-                    .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
+                    .sheet(item: $settingsPage) { SettingsSheet(start: $0) }
                     // After an update: a toast, and What's new from its button.
                     .overlay(alignment: .bottom) {
                         if let announcement, session.phase == .ready {
@@ -179,7 +159,7 @@ struct KoreNativeApp: App {
                     .overlay(alignment: .bottom) {
                         if let notice = inbox.notice {
                             GlassToast(text: notice, icon: "Info")
-                                .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
+                                .tabBarRoom(keyboard)
                                 .id(notice)
                                 .task(id: notice) {
                                     try? await Task.sleep(for: .seconds(4))
@@ -191,10 +171,14 @@ struct KoreNativeApp: App {
                     .sheet(isPresented: $showsWhatsNew) { WhatsNewView() }
                     .fullScreenCover(isPresented: $showSearch, onDismiss: {
                         // Cancelled, or taken down by another sheet: the field goes back.
-                        PullSearch.shared.putBack(.koreSnappy.reduced(UIAccessibility.isReduceMotionEnabled))
+                        PullSearch.shared.putBack(.koreSnappy)
+                        if let page = pageAfterSearch { pageAfterSearch = nil; open(page) }
                     }) {
-                        GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, closed: { coverSearch(false) })
+                        GlobalSearchSheet(seed: $searchSeed, open: { openNote(at: $0.path) }, openPage: pick, openFile: { route in
+                            tabs.open(.all, NavigationPath([route]))
+                        }, closed: { coverSearch(false) })
                         .environment(store)
+                        .environment(cloud)
                     }
                     .sheet(item: $pairLink) { link in
                         NavigationStack { SyncPage(link: link.url) }
@@ -312,14 +296,6 @@ struct KoreNativeApp: App {
         }
     }
 
-    /// The front page's own button, in the tab bar's place.
-    private func pageButton(_ button: PageButton) -> some View {
-        PageButtonBar(button: button)
-            .frame(maxWidth: .infinity)
-            .background(alignment: .bottom) { barFade }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-    }
-
     /// Kore's layout: three stacks kept alive under one floating bar,
     /// so each tab keeps its place, as in the Kore iPhone app.
     /// The size class lives in a view's environment, never the App's.
@@ -330,17 +306,11 @@ struct KoreNativeApp: App {
                 // there, beside the pages rather than over them.
                 HStack(spacing: 0) {
                     tabBar(vertical: true, chatZoom: chatZoom)
-                    // The rail stays: selected blocks get their bar
-                    // under the page, no wider than an iPhone's.
+                    // The rail stays: selected blocks' bar and a page's
+                    // own button stand under the page.
                     stacks
                         .safeAreaBar(edge: .bottom, spacing: 0) {
-                            if blocks.active {
-                                BlockActionBar()
-                                    .panelWidth(upTo: 480)
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                            } else if !keyboard.visible, let button = bar.button {
-                                pageButton(button)
-                            }
+                            RailBar(keyboard: keyboard)
                         }
                 }
             } else {
@@ -349,25 +319,9 @@ struct KoreNativeApp: App {
                 // lines read through it and nothing jumps when it
                 // slides away while you scroll down.
                 stacks
-                    .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
+                    .tabBarRoom(keyboard)
                     .safeAreaBar(edge: .bottom, spacing: 0) {
-                        // Selected blocks: their action bar takes the tab bar's place.
-                        if blocks.active {
-                            BlockActionBar()
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                        } else if !keyboard.visible, let button = bar.button {
-                            pageButton(button)
-                        } else if !keyboard.visible, !FocusMode.shared.active {
-                            tabBar(vertical: false, chatZoom: chatZoom)
-                                .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space6 : 0)
-                                .opacity(bar.hidden ? 0 : 1)
-                                .allowsHitTesting(!bar.hidden)
-                                // The page fades into the app surface
-                                // under the bar (the editor is UIKit
-                                // and gets no scroll edge effect), so
-                                // a line never reads through the glass.
-                                .background(alignment: .bottom) { barFade }
-                        }
+                        PagesBar(keyboard: keyboard) { tabBar(vertical: false, chatZoom: chatZoom) }
                     }
             }
         }
@@ -418,6 +372,10 @@ struct KoreNativeApp: App {
                 guard tag != nil else { return }
                 tabs.open(.all)
             }
+            // A task to open there: just captured, or waiting for an ok.
+            .onChange(of: inbox.editTask) { _, task in
+                if task != nil { tabs.open(.tasks) }
+            }
             // A "New Note" Shortcut opened the app: land on a fresh note.
             .onChange(of: inbox.newNote) { _, pending in
                 guard pending, store.loaded else { return }
@@ -427,21 +385,9 @@ struct KoreNativeApp: App {
                 store.heardChangeOnDisk(note)
             }
             // A backlink from a daily note, a day of a weekly note: Daily at that date.
-            // About this note's "Ask about this note": Chat, focused on it.
-            .onReceive(NotificationCenter.default.publisher(for: .koreAskAboutNote)) { note in
-                guard let path = note.object as? String else { return }
-                chatToOpen = nil
-                chatAskAbout = path
-                chatDraft = nil
-                showChat = true
-            }
-            // A type's "Suggest with AI": a new chat with the request drafted.
-            .onReceive(NotificationCenter.default.publisher(for: .koreDraftInChat)) { note in
-                guard let request = note.object as? String else { return }
-                chatToOpen = nil
-                chatAskAbout = nil
-                chatDraft = request
-                showChat = true
+            // "Ask about this note", "Ask to change it", a type's "Suggest with AI".
+            .onReceive(NotificationCenter.default.publisher(for: ChatArrival.asked)) { note in
+                if let arrival = note.object as? ChatArrival { openChat(arrival) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .koreOpenDay)) { note in
                 guard let day = note.object as? Date else { return }
@@ -471,10 +417,10 @@ struct KoreNativeApp: App {
     }
 
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
-        KoreTabBar(tab: $tabs.tab, reselect: popToRoot, doubleTap: doubleTap, chat: { chatToOpen = nil; chatAskAbout = nil; chatDraft = nil; showChat = true }, new: { showCapture = true },
+        KoreTabBar(tab: $tabs.tab, reselect: popToRoot, doubleTap: doubleTap, chat: { openChat(.new) }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
-                       QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; chatDraft = nil; showChat = true }
-                   }, vertical: vertical, chatZoom: chatZoom, openSync: { showSyncSettings = true })
+                       QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { openChat(.conversation(chat.id)) }
+                   }, vertical: vertical, chatZoom: chatZoom, openSync: { settingsPage = .sync })
             .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
 
@@ -509,9 +455,7 @@ struct KoreNativeApp: App {
 
     /// Search by meaning: embeds new and changed notes in the background.
     private func indexMeanings() {
-        let notes = store.notes, root = store.vault.root
-        // Tauri's semantic.excludeFolders stays out, as on the Mac.
-        Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
+        Task(priority: .utility) { await store.readForMeaning() }
     }
 
     private func fillSourceNotes() {
@@ -535,8 +479,33 @@ struct KoreNativeApp: App {
 
     /// Global search on `query`, or empty.
     private func search(_ query: String) {
+        pageAfterSearch = nil
         searchSeed = query
         coverSearch(true)
+    }
+
+    /// A page picked in search. One of a tab opens under it as it fades.
+    private func pick(_ page: SearchPage) {
+        switch page {
+        case .chat, .settingsPage: pageAfterSearch = page
+        default:
+            pageAfterSearch = nil
+            open(page)
+        }
+    }
+
+    private func open(_ page: SearchPage) {
+        switch page {
+        case .daily: tabs.openToday()
+        case .allNotes: tabs.open(.all, NavigationPath([NoteListScreen.Place()]))
+        case .tasks: tabs.open(.tasks)
+        case .canvases: tabs.open(.all, NavigationPath([FileRoute.canvases]))
+        case .memory: tabs.open(.all, NavigationPath([FileRoute.memory]))
+        case .recentlyDeleted: tabs.open(.all, NavigationPath([FileRoute.recentlyDeleted]))
+        case .settings: tabs.open(.daily, NavigationPath([SettingsRoute()]))
+        case .settingsPage(let page): settingsPage = page
+        case .chat: openChat(.new)
+        }
     }
 
     /// Search moves in and out by itself (`GlobalSearchSheet`): its cover only appears.
@@ -627,8 +596,18 @@ struct KoreNativeApp: App {
         if !tabs.popToRoot(item), item == .all { NotificationCenter.default.post(name: .koreNotesHome, object: nil) }
     }
 
-    /// Opens a note by its vault path on the All notes tab, as a tap would.
+    private func openChat(_ arrival: ChatArrival) {
+        chatArrival = arrival
+        showChat = true
+    }
+
+    /// Opens a note or a live page by its vault path on the All notes tab, as
+    /// a tap would.
     private func openNote(at target: String) {
+        if let page = FileRoute.page(at: target, in: store) {
+            tabs.open(.all, NavigationPath([page]))
+            return
+        }
         guard let note = store.note(at: target) ?? store.vault.summary(of: target) else { return }
         Perf.shared.begin("note_open")
         tabs.open(.all, NavigationPath([note]))
@@ -643,7 +622,7 @@ struct KoreNativeApp: App {
             showChat = false
             showSearch = false
             if let path, path.hasSuffix(".md") { return openNote(at: path) }
-            let route = path.flatMap { FileRoute.opens($0) ? FileRoute.of($0) : nil }
+            let route = path.flatMap { FileRoute.opens($0) ? FileRoute.of($0) : FileRoute.page(at: $0, in: store) }
             tabs.open(.all, NavigationPath([route ?? .outside(grant)]))
         }
     }
@@ -695,19 +674,18 @@ struct KoreNativeApp: App {
             Perf.shared.begin("today_open")
             tabs.tab = .daily
         case "settings":
-            tabs.open(.daily, NavigationPath([SettingsRoute()]))
+            open(SearchPage.settings)
         case "tasks":
             Perf.shared.begin("tasks_open")
             tabs.tab = .tasks
         case "all":
             tabs.open(.all)
         case "canvases":
-            tabs.open(.all, NavigationPath([FileRoute.canvases]))
+            open(SearchPage.canvases)
         case "deleted":
-            tabs.open(.all, NavigationPath([FileRoute.recentlyDeleted]))
+            open(SearchPage.recentlyDeleted)
         case "chat":
-            chatDraft = nil
-            showChat = true
+            openChat(.new)
         case "pair":
             // The same link twice (a double tap) must not restart a claim
             // whose one-time code is already spent.

@@ -203,7 +203,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             let prefix = String(lineText[box])
             let mark = NSRange(location: line.location + (prefix as NSString).length - 3, length: 1)
             let done = editor.setDone(mark, in: view)
-            view.animateTurn(at: line.location)
+            view.animateTick(at: line.location)
             if done { Haptics.impact(.light) } else { Haptics.notify(.success) }
             editor.blocksEdited()
             return
@@ -367,17 +367,15 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             return String(line[m].dropFirst(2).dropLast(2))
         }
         let post = starts.count == 1 ? PostBlock.at(starts[0], in: text) : nil
+        let width = { (line: String) in line.prefix { $0 == " " || $0 == "\t" }.count }
         // One item nests under the one above, words go into it; several blocks,
         // or words that hold items, move what has a level, whatever is among them.
         let item = starts.count == 1 && BlockModel.isItem(lines[0]) ? text.lineRange(for: NSRange(location: starts[0], length: 0)) : nil
-        let canStep = { step in
-            item.map { BlockOps.canStep(blockAt: $0, by: step, in: text, fences: editor.fences) }
-                ?? BlockOps.canStep(self.covered, by: step, in: text, fences: editor.fences)
-        }
+        let canStep = { BlockOps.canStep(self.covered, by: $0, in: text, fences: editor.fences) }
         return .init(count: starts.count,
                      kind: kind,
-                     canIndent: canStep(1),
-                     canOutdent: canStep(-1),
+                     canIndent: item.map { BlockModel.canIndent($0, in: text) } ?? canStep(1),
+                     canOutdent: item.map { _ in width(lines[0]) > 0 } ?? canStep(-1),
                      canMoveUp: starts.first.map { editor.canMoveBlock(at: $0, up: true) } ?? false,
                      canMoveDown: starts.last.map { editor.canMoveBlock(at: $0, up: false) } ?? false,
                      isPage: starts.count == 1 && lines.first.map { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil } == true,
@@ -396,7 +394,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     /// What the block starting at `start` is; nil for a table or another card.
     private func kind(at start: Int, in text: NSString) -> BlockKind? {
-        BlockOps.kind(at: start, in: text, fences: editor?.fences ?? [])
+        let kind = BlockKind.of(text.substring(with: text.lineRange(for: NSRange(location: start, length: 0))))
+        return kind == .callout || kind == .code || editor?.wholeBlock(at: start) == nil ? kind : nil
     }
 
     /// The text gives the rings their room on the right while blocks are
@@ -605,8 +604,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             mark.frame = frame
             mark.ringCenter = CGPoint(x: view.bounds.width - Self.ringInset - frame.minX, y: frame.height / 2)
             view.bringSubviewToFront(mark)
-            let label = whole != nil ? Self.spoken(words) : RichText.plain(words).trimmingCharacters(in: CharacterSet(charactersIn: "-*+•☐☑ "))
-            mark.accessibilityLabel = !label.isEmpty ? label : words.contains(where: \.isLetter) ? words : "Empty block"
+            mark.words = {
+                let label = whole != nil ? Self.spoken(words) : RichText.plain(words).trimmingCharacters(in: CharacterSet(charactersIn: "-*+•☐☑ "))
+                return !label.isEmpty ? label : words.contains(where: \.isLetter) ? words : "Empty block"
+            }
             mark.on = selected.contains { NSLocationInRange(line.location, $0) }
         }
         for (start, mark) in marks where !seen.contains(start) {
@@ -668,7 +669,22 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func setKind(_ kind: BlockKind) {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString
-        let edits = BlockOps.turned(editor.blockRanges(at: starts), into: kind, in: text, fences: editor.fences)
+        let blocks = starts.map { editor.blockRange(at: $0) }
+        let edits: [BlockOps.Edit]
+        switch kind {
+        case .callout: edits = BlockOps.callouts(from: blocks, in: text)
+        case .code: edits = BlockOps.fenced(from: blocks, in: text)
+        case .numbered: edits = BlockOps.numbered(blocks, in: text)
+        default:
+            edits = starts.compactMap { start -> BlockOps.Edit? in
+                switch self.kind(at: start, in: text) {
+                case nil: nil
+                // Code opens back into its lines as they are, so only as text.
+                case .code: kind == .text ? editor.wholeBlock(at: start).map { BlockOps.unfenced($0, in: text) } : nil
+                default: BlockOps.turned(NSRange(location: start, length: 0), into: kind.prefix ?? "", keepIndent: kind == .text || kind.isItem, in: text)
+                }
+            }
+        }
         switch kind {
         case .callout, .code:
             if edits.isEmpty, state(in: view).kind != kind {
@@ -678,7 +694,6 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             let stays = { (now: BlockKind?) in now == nil || now == .code && kind != .text }
             if starts.contains(where: { stays(self.kind(at: $0, in: text)) }) { IntentInbox.shared.notice = Self.atomsStay }
         }
-        editor.leavePage(changedBy: edits)
         // A fence that comes or goes changes how every line after it reads.
         let isFence = edits.contains { $0.replacement.contains("```") || text.substring(with: $0.range).contains("```") }
         for edit in edits.reversed() {
@@ -737,17 +752,13 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func indent(_ step: Int) {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString, unit = BlockModel.indentUnit(text)
-        // What a title folded shut hides goes with it, and is picked no more than before.
-        let shut = editor.shut
-        let steps = BlockOps.steps(of: covered, by: step, unit: unit, in: text, fences: editor.fences, shut: shut)
-        let picked = steps.blocks.map(\.location).filter { start in !shut.contains { $0.location < start && start < NSMaxRange($0) } }
-        guard let whole = BlockOps.merged(steps.edits, in: text) else { return }
+        let (moving, edits) = BlockOps.steps(of: covered, by: step, unit: unit, in: text, fences: editor.fences)
+        guard let whole = BlockOps.merged(edits, in: text) else { return }
         view.keepingPlace {
             view.edit(whole.range, whole.replacement)
             // Items that nested under selected words are in their block: they
-            // are picked again, for when they come out of it. So is all that
-            // came out with a block: a step in puts everything back.
-            starts = BlockOps.moved(Set(starts + picked).sorted(), by: steps.edits)
+            // are picked again, for when they come out of it.
+            starts = BlockOps.moved(Set(starts + moving.map(\.location)).sorted(), by: edits)
             renumber(in: view, after: .shifted)
             editor.blocksEdited()
         }
@@ -827,13 +838,11 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         editor.zoomBlock(at: start)
     }
 
-    /// Turn into: Page, one for all the selected blocks. A table or a code
-    /// block can go in one, but is none by itself.
+    /// Turn into: Page, for the one selected block.
     func makePage() {
-        guard let editor, let start = starts.first, starts.count > 1 || !staysAsIs(start) else { return }
-        let blocks = editor.blockRanges(at: starts)
+        guard let editor, starts.count == 1, let start = starts.first, !staysAsIs(start) else { return }
         clear()
-        editor.makePage(of: blocks)
+        editor.makePage(at: start)
     }
 
     func askAI() {
@@ -903,10 +912,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         // A table's border stands a little outside its first and last rows' letters.
         } else if range.location < text.length, let card = part(range.location), card.grid, card.first {
             top += Tokens.space2
-        // A closed page is all on its title's line.
-        } else if let row = head as? MarkerFragment, row.page?.closed == true, let card = row.blockFrame {
-            return CGRect(x: 0, y: top + card.minY - Tokens.space1, width: view.bounds.width, height: card.height + 2 * Tokens.space1)
-        // A card (an embedded note) is drawn in room reserved above its line.
+        // A card (a page, an embedded note) is drawn in room reserved above its line.
         } else if range.location >= text.length || view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) == nil,
            let line = head.ownLines.first {
             top += line.typographicBounds.minY + (line.lettersDrop ?? 0)

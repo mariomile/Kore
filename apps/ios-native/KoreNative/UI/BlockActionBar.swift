@@ -160,10 +160,10 @@ private struct TurnIntoSheet: View {
                 tile("Code block", .code, icon: "Code", disabled: state.hasPage)
             }
             // What holds other blocks: a callout around them, a page of this
-            // note they all go into (a page's lines are the page).
+            // note (one block at a time; a page's lines are the page).
             HStack(spacing: Tokens.space2) {
                 tile("Callout", .callout, icon: SlashCommand.callout("note").icon, disabled: state.hasPage)
-                BlockSheetWide(title: "Page", icon: "Note", pressed: state.isPage, disabled: state.count == 1 && (state.kind == .callout || state.kind == .code)) {
+                BlockSheetWide(title: "Page", icon: "Note", pressed: state.isPage, disabled: state.count != 1 || state.kind == .callout || state.kind == .code) {
                     Haptics.selection()
                     model.owner?.makePage()
                     dismiss()
@@ -336,7 +336,7 @@ private struct BlockDateSheet: View {
                 row("Today", days: 0)
                 row("Tomorrow", days: 1)
                 row("In a week", days: 7)
-                Button { withAnimation(.smooth) { picking = true } } label: {
+                Button { withAnimation(.smooth.reduced(ReduceMotion.isOn)) { picking = true } } label: {
                     HStack(spacing: Tokens.space3) {
                         KoreIcon(name: "Calendar", size: 18)
                             .foregroundStyle(Color(token: Tokens.text))

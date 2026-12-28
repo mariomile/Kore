@@ -186,7 +186,7 @@ final class NoteTextView: HistoryTextView {
     /// What takes touches in this view beside its text.
     private var overText: [UIView] { pageViews + (laidOver ?? []) }
     /// The agents' marks and the shade an open one brings. Optional, as every
-    /// stored property here (`turns`).
+    /// stored property here (`ticks`).
     var laidOver: [UIView]?
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -369,7 +369,7 @@ final class NoteTextView: HistoryTextView {
             bring(caretRect(for: caret), animated: animated)
             return
         }
-        guard !styledAway || key != nil else { return }
+        guard !styledAway || key != .none else { return }
         // UIKit wants the caret in view, and it is screens away (an undo):
         // where is only a guess until the page is there.
         if abs(rect.midY - contentOffset.y) > 3 * bounds.height, let caret = selectedTextRange?.end, rect.intersects(caretRect(for: caret).insetBy(dx: -1, dy: -1)) {
@@ -521,8 +521,10 @@ final class NoteTextView: HistoryTextView {
     /// scroll to the caret is for it then, also when that pass styles lines:
     /// UIKit asks once, and a letter typed on a page still styling left the
     /// caret off the screen. The keyboard may write a pass later than it asks.
-    private enum Key { case coming, written }
-    private var key: Key?
+    /// `none` comes first: it is what the zeros this view starts with mean
+    /// (`ticks`), where an optional's would be its first case, a key at work.
+    private enum Key { case none, coming, written }
+    private var key = Key.none
 
     func keyComes() {
         key = .coming
@@ -531,12 +533,12 @@ final class NoteTextView: HistoryTextView {
 
     /// The text has changed: by the key, if one is at work.
     func textWritten() {
-        if key != nil { key = .written }
+        if key != .none { key = .written }
     }
 
     /// The editor has done what the key does, maybe nothing.
     func keyDone() {
-        if key == .coming { key = nil }
+        if key == .coming { key = .none }
     }
 
     /// The bottom of the paragraph that ends at `offset`, nil while it waits
@@ -623,7 +625,7 @@ final class NoteTextView: HistoryTextView {
         if !going { fill?.styleNear() }
         super.layoutSubviews()
         styledAway = false
-        if key == .written { key = nil }
+        if key == .written { key = .none }
         heightsChanged()
         holdLanding()
         placePlaceholder()
@@ -754,6 +756,8 @@ final class NoteTextView: HistoryTextView {
     /// Room kept under the footer after it shrank, and the page's length without it.
     private var footerHold: CGFloat = 0
     private var footerHoldBase: CGFloat = 0
+    /// Added below the page by `raise`.
+    private var raisedRoom: CGFloat = 0
 
     /// The header, the fields and the footer measured, and the text's width.
     private func measureChrome(width: CGFloat) {
@@ -881,7 +885,7 @@ final class NoteTextView: HistoryTextView {
     // MARK: Folding a section (`PageFold`)
 
     var foldStart: PageFoldStart?
-    /// Made on first use: a stored value would be left zeroed (see `turns`).
+    /// Made on first use: a stored value would be left zeroed (see `ticks`).
     lazy var foldMotion = FoldMotion()
     /// The lines leaving past the screen's foot while a section opens.
     var foldTail: UIView?
@@ -1409,6 +1413,29 @@ final class NoteTextView: HistoryTextView {
         min(max(-adjustedContentInset.top, y), max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height))
     }
 
+    /// Scrolls until `band` of the page is over `top` on screen, or as much of
+    /// it as fits with its start in sight; nothing when it already is. A page
+    /// that ends too soon for that gets room below, until `giveRaisedRoomBack`.
+    func raise(_ band: ClosedRange<CGFloat>, above top: CGFloat) {
+        guard window != nil else { return }
+        let foot = convert(CGPoint(x: 0, y: top), from: nil).y
+        let hidden = min(band.upperBound - foot, band.lowerBound - contentOffset.y - adjustedContentInset.top)
+        guard hidden > 0 else { return }
+        let y = contentOffset.y + hidden, short = y - clamped(y)
+        if short > 0 {
+            raisedRoom += short
+            contentInset.bottom += short
+        }
+        setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    func giveRaisedRoomBack() {
+        guard raisedRoom > 0 else { return }
+        let room = raisedRoom
+        raisedRoom = 0
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : KoreTokensGen.Motion.glide.duration) { self.contentInset.bottom -= room }
+    }
+
     /// UIKit's own works the place out before it has laid the text there
     /// out, and stopped a line or more short far down a long note.
     override func scrollRangeToVisible(_ range: NSRange) {
@@ -1423,7 +1450,7 @@ final class NoteTextView: HistoryTextView {
     // MARK: Outline
 
     /// The note's section headings, read again when nobody is typing.
-    var sections: [OutlineEntry]?
+    var sections: [NoteHeading]?
 
     /// Told the name of the section on screen at every step of a scroll and as
     /// the note takes or leaves the caret; nil for none: the note has no
@@ -1503,31 +1530,30 @@ final class NoteTextView: HistoryTextView {
         if there { hold(location) }
     }
 
-    // MARK: Ticks and folds that turn
+    // MARK: Task ticks
 
-    /// When each task just ticked and each fold just turned (keyed by where
-    /// its paragraph starts) was; its `MarkerFragment` draws the box's spring,
-    /// the strike's sweep and the arrow's swing from this, redrawn every frame
-    /// for half a second. Optional, as every stored property here:
-    /// `init(usingTextLayoutManager:)` leaves them zeroed, without running
-    /// Swift's initial values.
-    private var turns: [Int: CFTimeInterval]?
-    private var turnLink: CADisplayLink?
+    /// When each just-ticked task's paragraph (keyed by where it starts) was
+    /// ticked; its `MarkerFragment` draws the box's spring and the strike's
+    /// sweep from this, redrawn every frame for half a second. Optional, as
+    /// every stored property here: `init(usingTextLayoutManager:)` leaves
+    /// them zeroed, without running Swift's initial values.
+    private var ticks: [Int: CFTimeInterval]?
+    private var tickLink: CADisplayLink?
 
-    func animateTurn(at offset: Int) {
+    func animateTick(at offset: Int) {
         guard !UIAccessibility.isReduceMotionEnabled else { return }
-        turns = (turns ?? [:]).merging([offset: CACurrentMediaTime()]) { $1 }
-        guard turnLink == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(stepTurns))
+        ticks = (ticks ?? [:]).merging([offset: CACurrentMediaTime()]) { $1 }
+        guard tickLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(stepTicks))
         link.add(to: .main, forMode: .common)
-        turnLink = link
+        tickLink = link
     }
 
-    /// Seconds since the paragraph starting at `location` was ticked or turned, while it animates.
-    func turnAge(at location: NSTextLocation) -> CFTimeInterval? {
-        guard let turns, let content = textLayoutManager?.textContentManager else { return nil }
+    /// Seconds since the paragraph starting at `location` was ticked, while it animates.
+    func tickAge(at location: NSTextLocation) -> CFTimeInterval? {
+        guard let ticks, let content = textLayoutManager?.textContentManager else { return nil }
         let offset = content.offset(from: content.documentRange.location, to: location)
-        return turns[offset].map { CACurrentMediaTime() - $0 }
+        return ticks[offset].map { CACurrentMediaTime() - $0 }
     }
 
     /// Draws the lines on screen again where they are (a picture arrived in
@@ -1540,20 +1566,20 @@ final class NoteTextView: HistoryTextView {
         subviews.filter { !overText.contains($0) }.forEach(draw)
     }
 
-    @objc private func stepTurns() {
+    @objc private func stepTicks() {
         guard let layout = textLayoutManager, let content = layout.textContentManager else { return }
         let now = CACurrentMediaTime()
-        for (offset, start) in turns ?? [:] {
+        for (offset, start) in ticks ?? [:] {
             // The last frame draws the task at rest.
-            if now - start > 0.5 { turns?[offset] = nil }
+            if now - start > 0.5 { ticks?[offset] = nil }
             guard let from = content.location(content.documentRange.location, offsetBy: offset),
                   let to = content.location(from, offsetBy: 1) else { continue }
             layout.invalidateLayout(for: NSTextRange(location: from, end: to) ?? NSTextRange(location: from))
         }
-        if turns?.isEmpty != false {
-            turns = nil
-            turnLink?.invalidate()
-            turnLink = nil
+        if ticks?.isEmpty != false {
+            ticks = nil
+            tickLink?.invalidate()
+            tickLink = nil
         }
         layout.textViewportLayoutController.layoutViewport()
     }

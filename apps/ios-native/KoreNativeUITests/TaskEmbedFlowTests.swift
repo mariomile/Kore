@@ -24,7 +24,7 @@ final class TaskEmbedFlowTests: XCTestCase {
     func testRowsReadAsWordsAndEditingKeepsTheSnapshot() throws {
         try? FileManager.default.removeItem(at: vault)
         try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
-        try "# Launch\n\n- [ ] Build a bar like \(post)\n- [ ] Watch \(video)\n- [ ] Drop this column ![[Pasted image 20260712181836.png]], then give the buttons room.\n- [ ] \(post)\n"
+        try "# Launch\n\n- [ ] Build a bar like \(post) ^em0001\n- [ ] Watch \(video) ^em0002\n- [ ] Drop this column ![[Pasted image 20260712181836.png]], then give the buttons room. ^em0003\n- [ ] \(post) ^em0004\n"
             .write(to: note, atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", vault.path, "-list.openOnFolders", "NO", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
@@ -53,6 +53,6 @@ final class TaskEmbedFlowTests: XCTestCase {
         XCTAssertFalse(shown.exists, "the field hides the stored data")
         save.tap()
         Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertTrue(try String(contentsOf: note, encoding: .utf8).contains("- [ ] Build a bar like \(post)\n"), "saving kept the snapshot")
+        XCTAssertTrue(try String(contentsOf: note, encoding: .utf8).contains("- [ ] Build a bar like \(post) ^em0001\n"), "saving kept the snapshot")
     }
 }

@@ -138,8 +138,8 @@ struct CanvasCardView: View, Equatable {
             .split(separator: "\n", omittingEmptySubsequences: false).prefix(20)
             .map { line in
                 if line.hasPrefix("```") { inCode.toggle() }
-                guard !inCode, let heading = line.firstMatch(of: /^(\s*(?:(?:[-*+]|\d+\.) (?:\[.\] )?)?)#{1,6}\s+(.+)$/) else { return String(line) }
-                return "\(heading.1)**\(heading.2.replacing("**", with: ""))**"
+                guard !inCode, let heading = line.firstMatch(of: /^#{1,6}\s+(.+)$/) else { return String(line) }
+                return "**\(heading.1.replacing("**", with: ""))**"
             }
             .joined(separator: "\n")
     }

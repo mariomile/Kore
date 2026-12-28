@@ -36,6 +36,10 @@ final class AgentIndex {
 
     func attach(_ store: VaultStore) {
         root = store.vault.root
+        // `kore` takes a folder for a vault by its `.kore/`. Made with the first
+        // index, it came too late for what a page asks `kore` as a new vault opens
+        // (whether the memory kit has an update).
+        try? FileManager.default.createDirectory(at: store.vault.root.appending(path: ".kore"), withIntermediateDirectories: true)
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         // Writes from other apps and Kore Cloud; this app's own saves and
         // removals come through `changed()` from the store's local changes.

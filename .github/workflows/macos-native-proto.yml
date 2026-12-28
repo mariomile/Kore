@@ -26,6 +26,7 @@ on:
         'scripts/native-ci-plan.mjs',
         'scripts/native-ci-since.sh',
         'scripts/whats-new.py',
+        'scripts/native-motion*.mjs',
         '.github/workflows/macos-native-proto.yml',
       ]
   workflow_dispatch:
@@ -94,6 +95,10 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: No new motion of a blur, a shadow or a size
+        run: |
+          node --test scripts/native-motion.test.mjs
+          node scripts/native-motion.mjs apps/macos-native/KoreMac
       # Content too wide for its panel or page keeps its start.
       - name: Leading edges
         run: |
@@ -109,6 +114,21 @@ jobs:
         run: |
           node --test scripts/check-native-pointer.test.mjs
           node scripts/check-native-pointer.mjs apps/macos-native/KoreMac apps/ios-native/KoreNative/Design
+      # Faults that came back in another file: days, lost writes, late answers.
+      - name: Swift rules
+        run: |
+          node --test scripts/check-native-rules.test.mjs
+          node scripts/check-native-rules.mjs
+      # A type left out of its app, or a file in it twice, fails only on a Mac.
+      - name: Files of each target
+        run: |
+          node --test scripts/check-native-targets.test.mjs
+          node scripts/check-native-targets.mjs
+      # Each bug fixed so far names what would stop it today (scripts/past-bugs).
+      - name: Past bugs keep their check
+        run: |
+          node --test scripts/check-past-bugs.test.mjs
+          node scripts/check-past-bugs.mjs
       # Each What's new picture belongs to a highlight, light and dark, on the stage.
       - name: What's new pictures
         run: |
@@ -153,7 +173,7 @@ jobs:
         working-directory: apps/macos-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
-      FLOWS: NestedTitlesFlowUITests NestedNumbersFlowUITests BlockFlowUITests PageFlowUITests DailyFlowUITests TypingFlowUITests ChatFlowUITests CaretFlowUITests NoteTableFlowUITests NoteFieldsFlowUITests PropertyRowsFlowUITests NoteMarksFlowUITests
+      FLOWS: SharedTaskFlowUITests MissingFlowsUITests DialogKeysFlowUITests TaskEmbedFlowUITests PagesParityFlowUITests/testTasksByViewLayoutAndFilter
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -240,7 +260,8 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ci/seed-flows.py "$PWD/ci-vault"
       - name: End-to-end flows (real app)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        # AnimationUITests alone has nothing to run here: its own step, below, builds Release.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.plan.outputs.flows != 'AnimationUITests' }}
         # Ends before the job does: a job cut at its own limit loses its whole log.
         # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
         timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 115 || 103 }}
@@ -258,9 +279,14 @@ jobs:
           cursor=$!
           # The Kore Cloud of AgentApprovalFlowUITests (KORE_UITEST_CLOUD, ci/seed-flows.py).
           python3 ../ios-native/ci/flow-cloud.py 8791 &
-          cloud=$!; trap 'kill $agent $capture $cursor $cloud 2>/dev/null || true' EXIT
+          cloud=$!
+          # A model and two web pages (KORE_UITEST_WEB): OwnAgentsFlowUITests, PagesParityFlowUITests.
+          python3 ci/flow-web.py 8792 &
+          web=$!; trap 'kill $agent $capture $cursor $cloud $web 2>/dev/null || true' EXIT
           only=(-only-testing:KoreMacUITests)
           [ "$FULL" = true ] || only=($(printf -- '-only-testing:KoreMacUITests/%s ' $FLOWS))
+          # Its times mean nothing on a Debug build: the step below has it.
+          only+=(-skip-testing:KoreMacUITests/AnimationUITests)
           ci/watched-tests.py e2e.log "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" -- \
             xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build "${only[@]}" \
@@ -276,6 +302,22 @@ jobs:
             apps/macos-native/test.log
             apps/macos-native/e2e.log
           if-no-files-found: ignore
+      - name: Animations not judged in this run
+        if: ${{ !contains(env.FLOWS, 'AnimationUITests') }}
+        run: |
+          echo '::notice::Animations not judged here. Ask for the flow AnimationUITests, which builds Release.'
+      - name: Animations, on a Release build
+        # A red flow above says nothing about the animations.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(env.FLOWS, 'AnimationUITests') }}
+        run: |
+          set -o pipefail
+          xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath build-release ENABLE_TESTABILITY=YES \
+            -only-testing:KoreMacUITests/AnimationUITests \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            | tee animations.log | grep -E "error:|\[motion\]|\[e2e\]|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" animations.log && grep -qE "Executed [1-9]" animations.log
       - name: End-to-end screenshots
         if: always()
         run: |

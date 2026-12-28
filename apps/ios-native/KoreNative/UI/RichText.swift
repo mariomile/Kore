@@ -7,6 +7,7 @@ import UIKit
 private typealias RichFont = UIFont
 typealias RichBoard = UIPasteboard
 #endif
+import ImageIO
 import UniformTypeIdentifiers
 
 /// Rich text in and out of a note, which is Markdown on disk.
@@ -372,10 +373,37 @@ enum RichText {
         """
     }
 
-    /// The exported file's name: the title, what a path can't hold as dashes.
-    static func pageFileName(_ title: String) -> String {
-        let safe = title.replacingOccurrences(of: #"[\\/:]"#, with: "-", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-        return (safe.isEmpty ? "note" : safe) + ".html"
+    /// The page of a note kept in `folder`, the vault's pictures inside it; a
+    /// picture on the web stays a link to it, as on any page.
+    static func page(_ markdown: String, title: String, palette: KoreTokensGen.Palette, vault: Vault, folder: String) -> String {
+        page(markdown, title: title, palette: palette) { source in
+            ImageEmbed.isWeb(source) ? source : vault.attachmentURL(source, beside: folder).flatMap(dataURI)
+        }
+    }
+
+    /// A picture to carry inside a page: upright, at most 2048 px a side, a
+    /// JPEG, or a PNG when it has transparency. Drawings (SVG) go as they
+    /// are. Nil when the file is no picture.
+    static func dataURI(_ url: URL) -> String? {
+        autoreleasepool {
+            if UTType(filenameExtension: url.pathExtension) == .svg {
+                return (try? Data(contentsOf: url)).map { "data:image/svg+xml;base64," + $0.base64EncodedString() }
+            }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 2048,
+            ]
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+            let kind: UTType = properties?[kCGImagePropertyHasAlpha] as? Bool == true ? .png : .jpeg
+            let out = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(out, kind.identifier as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else { return nil }
+            return "data:\(kind == .png ? "image/png" : "image/jpeg");base64," + (out as Data).base64EncodedString()
+        }
     }
 
     /// The lines a page draws: tables and rules as such, a callout's
@@ -467,7 +495,7 @@ enum RichText {
         th, td { padding: 0.4rem 0.8rem; border: 1px solid \(ink(palette.border)); text-align: start; }
         hr { border: none; border-top: 1px solid \(ink(palette.rule)); margin: 2rem 0; }
         button { position: fixed; right: 1.25rem; bottom: 1.25rem; padding: 0.5rem 0.9rem; border: none; border-radius: 999px; background: \(ink(palette.accentFill)); color: \(ink(palette.textOnBrand)); font: inherit; font-size: 0.85rem; cursor: pointer; }
-        @media print { body, main { background: none; } main { max-width: none; min-height: 0; padding: 0; } button { display: none; } }
+        @media print { body, main { background: none; } body, a, blockquote, mark { color: black; } main { max-width: none; min-height: 0; padding: 0; } button { display: none; } }
         """
     }
 
@@ -485,12 +513,12 @@ enum RichText {
             let line = String(raw.dropFirst(indent.count))
             if let m = line.firstMatch(of: #/^(#{1,6}) (.*)$/#) {
                 out.append(Line(kind: .heading(m.1.count), depth: 0, text: String(m.2)))
-            } else if let m = line.firstMatch(of: #/^[-*+] \[([ xX\/>-])\] (.*)$/#) {
-                out.append(Line(kind: .task(TaskMarks.isClosed(String(m.1))), depth: depth, text: itemWords(m.2)))
+            } else if let m = line.firstMatch(of: #/^[-*+] \[([ xX\/?>-])\] (.*)$/#) {
+                out.append(Line(kind: .task(TaskMarks.isClosed(String(m.1))), depth: depth, text: String(m.2)))
             } else if let m = line.firstMatch(of: #/^[-*+] (.*)$/#) {
-                out.append(Line(kind: .bullet, depth: depth, text: itemWords(m.1)))
+                out.append(Line(kind: .bullet, depth: depth, text: String(m.1)))
             } else if let m = line.firstMatch(of: #/^(\d+)[.)] (.*)$/#) {
-                out.append(Line(kind: .number(Int(m.1) ?? 1), depth: depth, text: itemWords(m.2)))
+                out.append(Line(kind: .number(Int(m.1) ?? 1), depth: depth, text: String(m.2)))
             } else if let m = line.firstMatch(of: #/^> ?(.*)$/#) {
                 out.append(Line(kind: .quote, depth: 0, text: String(m.1)))
             } else if !(line.isEmpty && out.last.map({ if case .text = $0.kind { $0.text.isEmpty } else { false } }) == true) {
@@ -499,12 +527,6 @@ enum RichText {
         }
         while let last = out.last, case .text = last.kind, last.text.isEmpty { out.removeLast() }
         return out
-    }
-
-    /// An item's words; those of one that is a title (`- ## a`) in bold.
-    private static func itemWords(_ text: Substring) -> String {
-        guard let title = text.firstMatch(of: #/^#{1,6} (.*)$/#)?.1 else { return String(text) }
-        return title.isEmpty || title.contains("*") ? String(title) : "**\(title)**"
     }
 
     /// Inline marks as HTML tags, or dropped for clean text.

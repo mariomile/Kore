@@ -2,45 +2,39 @@ import AppKit
 
 /// Pages inside a note on the Mac (Tauri's page-block-plugin.ts and
 /// page-block-commands.ts): ⌥⌘P or `/page` turns the caret's block into one,
-/// a click on its card zooms into it, the arrow after its title opens it
-/// where it is, and what is written there stays under it. The rules are the
-/// shared `PageBlocks` and `ZoomedItem`; `MacPageCard` draws the card.
+/// a click on its card zooms into it, and what is written there stays under
+/// it. The rules are the shared `PageBlocks` and `ZoomedItem`; `MacPageCard`
+/// draws the card.
 extension EditorSession {
     // MARK: Making and opening
 
-    /// Makes one page of the selected blocks when there are several (and the
-    /// one at `location`, when given, is among them). Else turns the block at
-    /// `location` (the caret's) into a page, or a page back into words.
-    /// One undo step; says why when it can't.
+    /// Turns the block at `location` (the caret's) into a page, or a page
+    /// back into a block, one undo step. Says why when it can't.
     func togglePage(at location: Int? = nil) {
         guard let view = textView, let storage = view.textStorage, view.isEditable else { return }
         let text = storage.string as NSString
-        switch PageBlocks.turned(location.map(blocks(at:)) ?? selectedBlocks(), at: location ?? view.selectedRange().location, hidden: styler.hiddenSections(in: text),
-                                 title: styler.noteTitle(in: text), in: text) {
+        let at = location ?? view.selectedRange().location
+        switch PageBlocks.toggled(at: at, in: text) {
         case .refused(let why):
             MainActor.assumeIsolated { MacSession.current?.notify(why, failed: true) }
         case .edit(let range, let replacement):
+            guard editStaysInZoom(range) else { NSSound.beep(); return }
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
-            leavePage(changedBy: [(range, replacement)])
-            let (edit, caret) = PageBlocks.landing((range, replacement), open: styler.openPages, in: text)
-            guard editStaysInZoom(edit.range) else { NSSound.beep(); return }
-            blockMode = false
-            guard replace(edit.range, with: edit.replacement) else { return }
-            placeCaret(caret)
+            guard replace(range, with: replacement) else { return }
+            renumber(around: range.location)
+            let line = BlockModel.line(at: range.location, in: storage.string as NSString)
+            if let card = styler.pages.first(where: { $0.line == line }), NSMaxRange(card.block) == storage.length, !storage.string.hasSuffix("\n") {
+                // A page that ends the note leaves a line to go on writing on.
+                replace(NSRange(location: storage.length, length: 0), with: "\n")
+            }
+            placeCaret(NSMaxRange(MacMarkdownStyler.trimmingNewline(line, storage.string as NSString)))
         }
     }
 
-    /// `edits` are about to change the open page's own line: the note shows
-    /// what holds it first.
-    func leavePage(changedBy edits: [BlockOps.Edit]) {
-        guard let view = textView, PageBlocks.touchesOpen(styler.zoom, edits, in: view.string as NSString) else { return }
-        zoom(in: false)
-    }
-
-    /// Shows the page whose card is at `location` alone, its title ready to type at.
+    /// Shows the closed page at `location` alone, its title ready to type at.
     func openPage(at location: Int) {
-        guard let view = textView, let page = styler.pages.first(where: { NSLocationInRange(location, $0.card) }) else { return }
+        guard let view = textView, let page = styler.pages.first(where: { NSLocationInRange(location, $0.block) }) else { return }
         zoom(into: page)
         let text = view.string as NSString
         guard let item = styler.zoomedItem(in: text) else { return }
@@ -51,30 +45,25 @@ extension EditorSession {
         zoom(into: BlockZoomPath.zoomRange(in: (textView?.string ?? "") as NSString, at: page.line.location) ?? page.block, focus: focus)
     }
 
-    /// Opens the page whose card hides the text at `location`, if one does.
+    /// Opens the closed page that hides the text at `location`, if one does.
     func openPage(hiding location: Int, focus: Bool = false) {
         let text = (textView?.string ?? "") as NSString
-        let titled = styler.pages.first { $0.isOpen && NSLocationInRange(location, $0.line) }
-        guard let page = titled ?? PageBlocks.hiding(location, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), open: styler.openPages) else { return }
+        guard let page = PageBlocks.hiding(location, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom) else { return }
         zoom(into: page, focus: focus)
     }
 
-    /// Opens the page titled at `location` where it is, or closes it; `open`
-    /// nil turns it. A view state: no edit, no undo step.
-    func foldPage(at location: Int, open: Bool?) {
-        guard let view = textView, let storage = view.textStorage,
-              let page = styler.pages.first(where: { NSLocationInRange(location, $0.line) }), page.body.length > 0,
-              (open ?? !page.isOpen) != page.isOpen else { return }
-        styler.turn(page, in: storage)
-        // A caret that was in a page now closed goes on under its card.
-        let selection = view.selectedRange(), kept = aroundPages(from: NSRange(), to: selection)
-        if kept != selection { view.setSelectedRange(kept) }
-        foldChanged(under: page.line)
+    /// The page on `line` made an ordinary bullet, for a change of kind that
+    /// a page cannot carry. The line as it is after.
+    func unmarkPage(_ line: NSRange) -> NSRange {
+        guard let text = textView?.string as NSString?, EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil,
+              case .edit(let range, let replacement) = PageBlocks.toggled(at: line.location, in: text), replace(range, with: replacement) else { return line }
+        return BlockModel.line(at: line.location, in: (textView?.string ?? "") as NSString)
     }
 
     /// Whether `line` is the title of the page being read: it stays one.
     func isOpenPageTitle(_ line: NSRange, in text: NSString) -> Bool {
-        styler.isZoomedTitle(line, in: text) && PageBlocks.isTitle(line, in: text)
+        styler.isZoomedTitle(line, in: text)
+            && EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil
     }
 
     // MARK: The caret
@@ -118,8 +107,6 @@ extension EditorSession {
         // A step left from a line's first letter goes to the line above.
         if words > here.location, old.length == 0, old.location == words, at == words - 1 { at = here.location - 1 }
         at = PageBlocks.stepped(at, from: old.location, over: styler.pages, within: shown(of: text), in: text)
-        // With no line over or under a card, it is selected.
-        if let alone = PageBlocks.card(at: at, among: styler.pages, in: text) { return alone.block }
         let line = BlockModel.line(at: at, in: text)
         let first = styler.zoomedItem(in: text).map { $0.root == line ? $0.title(in: text).location : line.location + $0.lead(of: line, in: text) }
         return NSRange(location: max(at, first ?? at), length: 0)
@@ -169,13 +156,6 @@ extension EditorSession {
     }
 }
 
-extension MacMarkdownStyler {
-    /// The innermost page open where it is around a caret at `location`.
-    func openPage(around location: Int, in text: NSString) -> PageBlocks.Page? {
-        pages.last { $0.isOpen && $0.block.holds(caret: location, in: text) }
-    }
-}
-
 // MARK: The cards in the text view
 
 extension MacNoteTextView {
@@ -184,9 +164,11 @@ extension MacNoteTextView {
 
     /// The page card drawn under `point`.
     func pageCard(at point: NSPoint) -> MacPageFragment? {
-        guard styler?.pages.isEmpty == false, let (fragment, local) = drawnFragment(at: point),
-              let card = fragment as? MacPageFragment, card.box?.contains(local) == true else { return nil }
-        return card
+        let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        guard styler?.pages.isEmpty == false, let fragment = textLayoutManager?.textLayoutFragment(for: local) as? MacPageFragment,
+              let box = fragment.box?.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY),
+              box.contains(local) else { return nil }
+        return fragment
     }
 
     /// Draws the card whose page starts at `start` again (its pressed tone).
@@ -261,7 +243,7 @@ extension MacNoteTextView {
         return true
     }
 
-    /// Return on a selected page opens it, as on a selected picture.
+    /// Return on a selected card opens it, as on a selected picture.
     func openSelectedPage() -> Bool {
         guard let page = styler?.pages.first(where: { $0.block == selectedRange() }) else { return false }
         session?.openPage(at: page.line.location)
@@ -271,15 +253,28 @@ extension MacNoteTextView {
     /// Each page card on screen, a link named by its title and valued by what
     /// it says, for VoiceOver and UI tests: it is drawn, not text.
     func drawnPages() -> [NSAccessibilityElement] {
-        guard let styler, !styler.pages.isEmpty else { return [] }
+        guard let styler, !styler.pages.isEmpty, let manager = textLayoutManager, let window,
+              let viewport = manager.textViewportLayoutController.viewportRange else { return [] }
         let text = string as NSString
-        return drawnControls(pageElements) { fragment, start in
-            guard let drawn = fragment as? MacPageFragment, let card = drawn.card, let box = drawn.box,
-                  let page = styler.pages.first(where: { $0.line.location == start }) else { return nil }
-            return DrawnControl(frame: box, role: .link, label: "Open " + card.title, value: PageBlocks.preview(of: page.body, in: text), identifier: "editor.page") { [weak self] in
-                self?.session?.openPage(at: start)
-            }
+        var found: [NSAccessibilityElement] = []
+        manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
+            guard fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
+            guard let drawn = fragment as? MacPageFragment, let card = drawn.card, let box = drawn.box, let start = drawn.lineStart,
+                  let page = styler.pages.first(where: { $0.line.location == start }) else { return true }
+            let origin = fragment.layoutFragmentFrame.origin
+            let rect = box.offsetBy(dx: origin.x + self.textContainerOrigin.x, dy: origin.y + self.textContainerOrigin.y)
+            let element = self.pageElements.next { MacPageElement() }
+            element.open = { [weak self] in self?.session?.openPage(at: start) }
+            element.setAccessibilityRole(.link)
+            element.setAccessibilityLabel("Open " + card.title)
+            element.setAccessibilityValue(PageBlocks.preview(of: page, in: text))
+            element.setAccessibilityFrame(window.convertToScreen(self.convert(rect, to: nil)))
+            element.setAccessibilityParent(self)
+            element.setAccessibilityIdentifier("editor.page")
+            found.append(element)
+            return true
         }
+        return found
     }
 
     /// Under a zoomed item with nothing in it: how to start (block-zoom's leaf hint).
@@ -303,4 +298,14 @@ extension MacNoteTextView {
 /// Muted words over the page that never take a click from it.
 final class LeafHint: NSTextField {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// A drawn page card for VoiceOver and UI tests: pressing it opens the page.
+final class MacPageElement: NSAccessibilityElement {
+    var open: (() -> Void)?
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityPerformPress() -> Bool {
+        open?()
+        return open != nil
+    }
 }

@@ -3,8 +3,7 @@ import AppKit
 /// What folds in a note, one rule for all of it and the iPhone's: a section's
 /// lines stay in the file, out of sight, and show while the caret is in them,
 /// so nobody types where nothing is drawn. Headings and bullets are here;
-/// callouts, which say in the file how they start, in MacCalloutFolds;
-/// pages, which start closed, in MacPages.
+/// callouts, which say in the file how they start, in MacCalloutFolds.
 extension MacMarkdownStyler {
     /// Every line after `start` that has `sign` in it, code skipped. It looks
     /// for the sign, not at every line: this runs on each key in a note with folds.
@@ -24,12 +23,14 @@ extension MacMarkdownStyler {
     /// Each heading's section: the lines after it up to the next heading of
     /// its level or higher. One in `folded` (by its line as typed) starts folded.
     static func headingFolds(in text: NSString, fences: [NSRange], folded: Set<String>, from start: Int = 0) -> [FoldSection] {
-        let before = start > 0 ? NSRange(location: 0, length: start) : nil
-        let heads = NoteHeadings.all(in: text, skipping: (before, fences)).filter(\.isTitle)
+        let heads = lines(with: "#", in: text, fences: fences, from: start).compactMap { line -> (line: NSRange, raw: String, level: Int)? in
+            let raw = text.substring(with: trimmingNewline(line, text)).trimmingCharacters(in: .whitespaces)
+            return BlockModel.headingLevel(raw).map { (line, raw, $0) }
+        }
         return heads.enumerated().map { index, head in
-            let start = NSMaxRange(head.range), key = text.substring(with: trimmingNewline(head.range, text)).trimmingCharacters(in: .whitespaces)
-            let end = BlockModel.sectionEnd(of: head, before: heads[(index + 1)...], in: text, fences: fences)
-            return FoldSection(line: head.range, body: NSRange(location: start, length: end - start), key: key, startsFolded: folded.contains(key))
+            let start = NSMaxRange(head.line)
+            let end = heads[(index + 1)...].first { $0.level <= head.level }?.line.location ?? text.length
+            return FoldSection(line: head.line, body: NSRange(location: start, length: end - start), key: head.raw, startsFolded: folded.contains(head.raw))
         }
     }
 
@@ -48,20 +49,9 @@ extension MacMarkdownStyler {
     /// The note's headings with their sections. The title has none: folding
     /// it would hide the note (Mario 2026-12-15).
     private func headings(in text: NSString) -> [FoldSection] {
-        let title = noteTitle(in: text)?.location
+        let title = titleFromFirstHeading ? Self.titleLine(text, after: frontmatter)?.location : nil
         return Self.headingFolds(in: text, fences: fences, folded: foldedHeadings, from: frontmatter.map(NSMaxRange) ?? 0)
             .filter { $0.line.location != title }
-    }
-
-    /// The heading that is the note's title, or nil.
-    func noteTitle(in text: NSString) -> NSRange? { titleFromFirstHeading ? Self.titleLine(text, after: frontmatter) : nil }
-
-    /// The lines out of sight under each folded heading and bullet.
-    func hiddenSections(in text: NSString) -> [NSRange] { folds.filter { isShut($0, in: text) }.map(\.body) }
-
-    /// The headings' sections folded shut, each from its heading on.
-    func shut(in text: NSString) -> [NSRange] {
-        foldedHeadings.isEmpty ? [] : headings(in: text).filter(\.startsFolded).map(\.whole)
     }
 
     /// The headings and bullets folded now, worked out from the text.
@@ -70,17 +60,9 @@ extension MacMarkdownStyler {
             + Self.bulletFolds(in: text, fences: fences, from: frontmatter.map(NSMaxRange) ?? 0)
     }
 
-    /// Whether the heading on `line` has anything under it.
-    func hasSection(_ line: NSRange, in text: NSString) -> Bool {
-        let start = NSMaxRange(line)
-        guard start < text.length else { return false }
-        let next = NoteLine(at: start, in: text)
-        return BlockModel.sectionEnd(of: NoteLine(line, in: text), before: next.isTitle ? [next] : [], in: text, fences: fences) > start
-    }
-
     /// The heading whose section `location` is in, or on.
     func heading(over location: Int, in text: NSString) -> FoldSection? {
-        headings(in: text).last { $0.whole.holds(caret: location, in: text) }
+        headings(in: text).last { $0.line.location <= location }
     }
 
     // MARK: Out of sight
@@ -92,7 +74,7 @@ extension MacMarkdownStyler {
 
     /// Out of sight now: folded, without the caret in its body.
     func isShut(_ fold: FoldSection, in text: NSString) -> Bool {
-        fold.isFolded(toggledFolds) && canFold(fold, in: text) && !(caret.map { fold.body.holds(caret: $0, in: text) } ?? false)
+        fold.isFolded(toggledCallouts) && canFold(fold, in: text) && !(caret.map { fold.body.holds(caret: $0, in: text) } ?? false)
     }
 
     /// Whether the heading or bullet on `line` has its lines out of sight.
@@ -112,7 +94,7 @@ extension MacMarkdownStyler {
     func folds(turnedByCaretFrom old: Int?, to new: Int?, in text: NSString) -> [FoldSection] {
         (folds + calloutFolds).filter { fold in
             func holds(_ caret: Int?) -> Bool { caret.map { fold.body.holds(caret: $0, in: text) } ?? false }
-            return fold.isFolded(toggledFolds) && holds(old) != holds(new)
+            return fold.isFolded(toggledCallouts) && holds(old) != holds(new)
         }
     }
 
@@ -151,46 +133,19 @@ extension MacMarkdownStyler {
 }
 
 extension EditorSession {
-    /// The fold keys, a bullet's dot and the arrows of `text` turn this note's folds.
-    func takeFolds(from text: MacNoteTextView) {
-        text.onFold = { [weak self, weak text] open in
-            guard let self, let text else { return }
-            fold(at: text.selectedRange().location, open: open)
-        }
-        text.onToggleBullet = { [weak self, weak text] start in
-            guard let self, let text else { return false }
-            let string = text.string as NSString
-            return foldBullet(line: string.paragraphRange(for: NSRange(location: min(start, string.length), length: 0)), open: nil)
-        }
-        text.onToggleFold = { [weak self] start in self?.fold(at: start, open: nil) }
-    }
-
-    /// Folds or opens what stands at `location` (⌥⌘[ and ⌥⌘]): the page or the
-    /// bullet with lines under it on its line, else the callout it is in,
-    /// else the closer of the heading over it and the page it is in.
+    /// Folds or opens what stands at `location`: its bullet with lines under
+    /// it, else the callout it is in, else the heading over it (⌥⌘[ and ⌥⌘]).
     func fold(at location: Int, open: Bool?) {
         guard let view = textView else { return }
         let text = view.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(location, text.length), length: 0))
-        if PageBlocks.isTitle(line, in: text) { return foldPage(at: location, open: open) }
         if foldBullet(line: line, open: open) || foldCallout(at: location, open: open) { return }
-        // The keys that closed a page left the caret under its card.
-        if open == true, !styler.isShut(under: line, in: text),
-           let page = PageBlocks.beside(location, forward: false, among: styler.pages, in: text) ?? PageBlocks.beside(location, forward: true, among: styler.pages, in: text), !page.isOpen {
-            return foldPage(at: page.line.location, open: true)
-        }
-        let heading = styler.heading(over: location, in: text)
-        if let page = styler.openPage(around: location, in: text), heading.map({ $0.line.location < page.line.location }) ?? true {
-            return foldPage(at: page.line.location, open: open)
-        }
-        if let heading { fold(heading, open: open) }
+        foldHeading(over: location, open: open)
     }
 
-    /// What is hidden under `line` changed, not the text: its arrow, what lies
-    /// over the page and Find follow.
-    func foldChanged(under line: NSRange) {
+    /// What is hidden changed, not the text: what lies over it and Find follow.
+    func foldsChanged() {
         MainActor.assumeIsolated { find?.noteChanged() }
-        textView?.turnArrow(at: line.location)
         textView?.placeEmbedsSoon()
         textView?.layoutColumnSoon()
     }
@@ -209,19 +164,31 @@ extension EditorSession {
         let left = !opening && leave(NSRange(location: NSMaxRange(line), length: NSMaxRange(block) - NSMaxRange(line)), under: line)
         guard let edit = MacMarkdownStyler.bulletFoldEdit(line, text, open: opening) else {
             // Folded already, it showed for the caret alone.
-            if left { foldChanged(under: line) }
+            if left { foldsChanged() }
             return left
         }
         let selection = view.selectedRange()
         guard replace(edit.range, with: edit.marker) else { return false }
         view.setSelectedRange(selection)
-        foldChanged(under: line)
+        foldsChanged()
         return true
     }
 
-    private func fold(_ fold: FoldSection, open: Bool?) {
+    /// Opens every folded bullet over `location`: what was just nested under
+    /// one stays in sight (Tauri's withVisibleSelection).
+    func openBullets(over location: Int) {
+        guard let view = textView else { return }
+        let text = view.string as NSString
+        for fold in styler.folds where fold.body.holds(caret: location, in: text) {
+            guard let edit = MacMarkdownStyler.bulletFoldEdit(fold.line, text, open: true) else { continue }
+            replace(edit.range, with: edit.marker)
+        }
+    }
+
+    private func foldHeading(over location: Int, open: Bool?) {
         guard let view = textView, let storage = view.textStorage else { return }
         let text = storage.string as NSString
+        guard let fold = styler.heading(over: location, in: text) else { return }
         if open ?? styler.isShut(under: fold.line, in: text) {
             styler.foldedHeadings.remove(fold.key)
         } else {
@@ -229,7 +196,7 @@ extension EditorSession {
             styler.foldedHeadings.insert(fold.key)
         }
         storage.beginEditing(); styler.restyleAll(storage); storage.endEditing()
-        foldChanged(under: fold.line)
+        foldsChanged()
     }
 
     /// The caret goes from `body`, about to fold, to the end of its title on

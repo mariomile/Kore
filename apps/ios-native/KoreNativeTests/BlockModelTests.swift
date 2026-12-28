@@ -151,10 +151,11 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(moved, "Top\nBottom\n| A |\n|---|\n| 1 |\n")
     }
 
+    /// Words right under a table would be a row of it: an empty line keeps them apart.
     func testMoveFromInsideTableMovesTheTable() {
         let text = "Top\n| A |\n|---|\n| 1 |\n"
         let t = text as NSString
-        XCTAssertEqual(apply(BlockOps.move(at: t.range(of: "| 1").location, up: true, in: t), to: text), "| A |\n|---|\n| 1 |\nTop\n")
+        XCTAssertEqual(apply(BlockOps.move(at: t.range(of: "| 1").location, up: true, in: t), to: text), "| A |\n|---|\n| 1 |\n\nTop\n")
     }
 
     func testLooseListItemsSwapAndKeepTheirGap() {
@@ -305,19 +306,6 @@ final class BlockModelTests: XCTestCase {
     func testBranchIgnoresHashInCode() {
         let text = "## A\n```\n# not a heading\n```\ntail\n## B\n" as NSString
         XCTAssertEqual(text.substring(with: BlockModel.branch(at: line(text, "## A"), in: text)), "## A\n```\n# not a heading\n```\ntail\n")
-    }
-
-    /// A title under an item has a section of its own, never past the item's
-    /// end, and ends none of those outside it.
-    func testATitleUnderAnItemEndsWithIt() {
-        let text = "## T\n- ## A\n  words\n\n  ### B\n\n  > quote\n\n  #### C\n\n  ### D\n\n    - E\n\n- F\n\n  # G\n\n## U\n" as NSString
-        for (head, section) in [
-            ("## T", "## T\n- ## A\n  words\n\n  ### B\n\n  > quote\n\n  #### C\n\n  ### D\n\n    - E\n\n- F\n\n  # G\n\n"),
-            ("- ## A", "- ## A\n  words\n\n  ### B\n\n  > quote\n\n  #### C\n\n  ### D\n\n    - E\n"),
-            ("  ### B", "  ### B\n\n  > quote\n\n  #### C\n\n"), ("  #### C", "  #### C\n\n"), ("  ### D", "  ### D\n\n    - E\n"), ("  # G", "  # G\n"),
-        ] {
-            XCTAssertEqual(text.substring(with: BlockModel.branch(at: line(text, head), in: text)), section)
-        }
     }
 
     func testDateMakesATodoDueThatDay() {

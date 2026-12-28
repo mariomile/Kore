@@ -48,8 +48,15 @@ extension FileManager {
 }
 
 extension URL {
-    static var applicationSupportDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    /// One per process: `swift test --parallel` runs each test in its own, and
+    /// one shared by them all let a test erase what another had just written.
+    static let applicationSupportDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("Application Support \(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+
+    /// Linux's `nameKey` is the name asked for, so the folder is read.
+    var nameOnDisk: String? {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: deletingLastPathComponent().path)) ?? []
+        return names.first { $0 == lastPathComponent } ?? names.first { $0.lowercased() == lastPathComponent.lowercased() }
     }
 
     // A bookmark is the path itself, and every folder is open to read.

@@ -9,8 +9,6 @@ import UIKit
     func blockRanges(at locations: [Int]) -> [NSRange]
     /// The note's code blocks.
     var fences: [NSRange] { get }
-    /// The sections folded shut, each from its title on.
-    var shut: [NSRange] { get }
     /// The table, code block, post card or callout `location` is anywhere in.
     func wholeBlock(at location: Int) -> NSRange?
     func canMoveBlock(at location: Int, up: Bool) -> Bool
@@ -24,10 +22,8 @@ import UIKit
     func notes(matching query: String) -> [NoteSummary]
     /// Zooms the page into the block at `location` (a page opens).
     func zoomBlock(at location: Int)
-    /// Makes one page of `blocks`, in text order (a bullet ending in `^page-…`).
-    func makePage(of blocks: [NSRange])
-    /// `edits` are about to change the open page's own line: it closes first.
-    func leavePage(changedBy edits: [BlockOps.Edit])
+    /// Turns the block at `location` into a page (a bullet ending in `^page-…`).
+    func makePage(at location: Int)
     /// Asks the AI about the text of the blocks starting at `starts`.
     func askAI(blocks starts: [Int])
     /// No line is the caret's while blocks are selected: its Markdown hides.
@@ -77,13 +73,13 @@ final class BlockSelectionModel {
         if let owner, owner !== selector { owner.clear() }
         owner = state.count > 0 ? selector : nil
         if owner == nil { sheet = nil }
-        withAnimation(.smooth(duration: 0.3)) { self.state = state }
+        withAnimation(.smooth(duration: 0.3).reduced(ReduceMotion.isOn)) { self.state = state }
     }
 
     func release(_ selector: BlockSelector) {
         guard owner === selector else { return }
         owner = nil
         sheet = nil
-        withAnimation(.smooth(duration: 0.3)) { state = State() }
+        withAnimation(.smooth(duration: 0.3).reduced(ReduceMotion.isOn)) { state = State() }
     }
 }

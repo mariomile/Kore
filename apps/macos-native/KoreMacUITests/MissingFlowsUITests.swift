@@ -4,20 +4,6 @@ import XCTest
 /// an unlinked mention linked from the note's foot, a task moved to a
 /// project's section, and the notes a chat reply read.
 final class MissingFlowsUITests: KoreFlowTestCase {
-    private var vault: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "") }
-
-    /// Waits until the note on disk passes `check` (the app writes, the runner reads).
-    private func waitForFile(_ rel: String, timeout: TimeInterval = 15, _ check: (String) -> Bool) -> String {
-        let end = Date().addingTimeInterval(timeout)
-        var text = ""
-        repeat {
-            text = (try? String(contentsOf: vault.appendingPathComponent(rel), encoding: .utf8)) ?? ""
-            if check(text) { return text }
-            usleep(300_000)
-        } while Date() < end
-        return text
-    }
-
     /// Lighthouseflow is named in Harbor flow's prose: the row shows under the
     /// backlinks, Link writes `[[Lighthouseflow|lighthouseflow]]` and the row goes.
     func testAnUnlinkedMentionLinksFromTheNotesFoot() {
@@ -102,8 +88,8 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         shot(app, "task-edit-in-place")
         app.typeText(" twice")
         app.typeKey(.downArrow, modifierFlags: [])
-        let edited = waitForFile("Keyflow errands.md") { $0.contains("- [ ] Fold the keyflowmap twice\n") }
-        XCTAssertTrue(edited.contains("- [ ] Fold the keyflowmap twice\n"), "moving on keeps the words typed: \(edited)")
+        let edited = waitForFile("Keyflow errands.md") { $0.contains("- [ ] Fold the keyflowmap twice ^kf0001\n") }
+        XCTAssertTrue(edited.contains("- [ ] Fold the keyflowmap twice ^kf0001\n"), "moving on keeps the words typed: \(edited)")
 
         XCUIElement.perform(withKeyModifiers: .command) { task("keyflowmap").click() }
         XCTAssertTrue(app.staticTexts["2 selected"].firstMatch.waitForExistence(timeout: 10), "the selection's bar counts both")
@@ -117,9 +103,9 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         XCTAssertTrue(section.waitForExistence(timeout: 10), "the project's sections follow")
         section.click()
         let target = waitForFile("Moveflow/Moveflow.md") { $0.contains("keyflowlamp") }
-        XCTAssertTrue(target.contains("- [ ] Fold the keyflowmap twice\n- [ ] Charge the keyflowlamp\n"), "both land together, in order: \(target)")
+        XCTAssertTrue(target.contains("- [ ] Fold the keyflowmap twice ^kf0001\n- [ ] Charge the keyflowlamp ^kf0002\n"), "both land together, in order: \(target)")
         let source = waitForFile("Keyflow errands.md") { !$0.contains("keyflowlamp") }
-        XCTAssertEqual(source, "# Keyflow errands\n\n- [ ] Water the keyflowplant\n", "both left their note, the third stayed")
+        XCTAssertEqual(source, "# Keyflow errands\n\n- [ ] Water the keyflowplant ^kf0003\n", "both left their note, the third stayed")
 
         let undo = element(app, "notice.undo")
         XCTAssertTrue(undo.waitForExistence(timeout: 5), "the notice offers Undo")
@@ -158,7 +144,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         app.typeText("\r")
         sleep(1)
         app.typeKey(.downArrow, modifierFlags: [])
-        let line = "- [ ] Read the linkflowchart [[Harbor flow]] #linkflowtag\n- [ ] File the linkflowmemo\n"
+        let line = "- [ ] Read the linkflowchart [[Harbor flow]] #linkflowtag ^lf0001\n- [ ] File the linkflowmemo ^lf0002\n"
         let text = waitForFile("Linkflow errands.md") { $0.contains(line) }
         XCTAssertTrue(text.contains(line), "the row keeps the link and the tag: \(text)")
 
@@ -229,7 +215,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         sleep(1)
         menu(app, "Today")
         XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "back on the day")
-        let days = try FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent("daily").path)
+        let days = try FileManager.default.contentsOfDirectory(atPath: testVault.appendingPathComponent("daily").path)
         let stamp = DateFormatter()
         stamp.locale = Locale(identifier: "en_US_POSIX")
         stamp.dateFormat = "yyyy-MM-dd"

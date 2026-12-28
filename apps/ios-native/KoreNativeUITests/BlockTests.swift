@@ -195,47 +195,6 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(waitForFile { $0.contains("\nCall Anna\nPlain paragraph here") && !$0.contains("```") }, "Text opens it back: \(file)")
     }
 
-    /// Turn into: Page on several blocks makes one page, named after the
-    /// heading among them, and Text on that page leaves no trace of it.
-    func testSeveralBlocksBecomeOnePageAndTextAgain() {
-        try? "# Blocks\n\n- First idea\n- Second idea\n\n## Trip plan\n\nRome first\n\nAfter the page\n"
-            .write(toFile: (env["KORE_VAULT"] ?? "") + "/Blocks.md", atomically: true, encoding: .utf8)
-        app.launch()
-        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10))
-        open("Blocks.md")
-        swipe(row: 2, left: true)
-        let turn = app.buttons["Turn into"].firstMatch
-        XCTAssertTrue(turn.waitForExistence(timeout: 4), "the action bar is there")
-        for words in ["Trip plan", "Rome first"] {
-            let mark = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'block-mark' AND label CONTAINS %@", words)).firstMatch
-            XCTAssertTrue(mark.waitForExistence(timeout: 4), words)
-            pt(200, mark.frame.midY).tap()
-            p(0.6)
-        }
-        XCTAssertTrue(app.buttons["Done, 3 blocks selected"].firstMatch.exists, "three blocks")
-        shot("page-many-selected")
-        turn.tap()
-        let page = app.buttons["Page"].firstMatch
-        XCTAssertTrue(page.waitForExistence(timeout: 4))
-        p(0.8)
-        shot("page-many-sheet")
-        XCTAssertTrue(page.isEnabled, "several blocks can be a page")
-        page.tap()
-        XCTAssertTrue(waitForFile { $0.range(of: #"- First idea\n- Trip plan \^page-\w{6}\n  - Second idea\n\n  Rome first\n\nAfter the page"#, options: .regularExpression) != nil }, "one page: \(file)")
-        p(1)
-        shot("page-many-made")
-        swipe(row: 2, left: true)
-        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "a swipe takes the page")
-        turn.tap()
-        p(1)
-        app.buttons["Text"].firstMatch.tap()
-        XCTAssertTrue(waitForFile { $0.contains("Trip plan\n") && !$0.contains("^page-") && $0.contains("\n- Second idea\n\nRome first\n") }, "words again, no mark: \(file)")
-        p(0.8)
-        app.buttons["Done, 1 block selected"].firstMatch.tap()
-        p(1)
-        shot("page-many-text-again")
-    }
-
     /// A tap on a selected block deselects it; a second swipe does too.
     func testTapAndSwipeDeselect() {
         swipe(row: 2, left: true)

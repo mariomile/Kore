@@ -16,6 +16,15 @@ enum BlockZoomPath {
         }
     }
 
+    private static let heading = #"^#{1,6}(?= )"#
+    private static let listItem = #"^\s*([-*+]|\d+\.) "#
+
+    private static func level(_ line: String) -> Int? {
+        line.range(of: heading, options: .regularExpression).map { line[$0].count }
+    }
+
+    private static func indent(_ line: String) -> Int { line.prefix { $0 == " " || $0 == "\t" }.count }
+
     /// The lines a zoom into the block at `location` shows: a heading's
     /// section, else its block (BlockModel.zoomRange).
     static func zoomRange(in text: NSString, at location: Int) -> NSRange? {
@@ -25,45 +34,54 @@ enum BlockZoomPath {
     /// A crumb's words: the line without its markers, ids, links and tags.
     static func title(_ line: String) -> String {
         var title = EmbedSyntax.pageTitle(line.trimmingCharacters(in: .newlines))
+        if let m = title.range(of: #"^#{1,6} "#, options: .regularExpression) { title = String(title[m.upperBound...]) }
         title = title.replacingOccurrences(of: #"(^|\s)#\p{L}[\p{L}\p{N}/_-]*"#, with: "$1", options: .regularExpression)
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
         return title.isEmpty ? "Untitled" : title
     }
 
-    /// The note, then the titles and list items that hold the block that
-    /// starts at `start`, outermost first. The first crumb is the note's `# `
-    /// title, or "Note".
+    /// The note, the headings and then the list items above the block that
+    /// starts at `start`. The first crumb is the note's `# ` title, or "Note".
     static func crumbs(in text: NSString, above start: Int, titleLine: NSRange?) -> [Crumb] {
-        let note = Crumb(title: titleLine.map { title(text.substring(with: $0)) } ?? "Note", range: nil)
-        let (frontmatter, fences) = BlockModel.protectedRanges(text)
-        let target = NoteLine(at: min(start, max(0, text.length - 1)), in: text)
-        var path: [Crumb] = []
-        // What holds the block, line by line up: how far in it is, and how
-        // high a title has to be to hold it too.
-        var width = BlockModel.width(of: text.substring(with: target.range))
-        var level = target.isTitle ? target.level ?? 7 : 7
-        var cursor = target.range.location
-        let top = frontmatter.map(NSMaxRange) ?? 0
-        while cursor > top, width > 0 || level > 1 {
-            var line = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
-            let fence = fences.last { NSLocationInRange(line.location, $0) }
-            if let fence { line = text.lineRange(for: NSRange(location: fence.location, length: 0)) }
-            cursor = line.location
+        var out = [Crumb(title: titleLine.map { title(text.substring(with: $0)) } ?? "Note", range: nil)]
+        let target = text.lineRange(for: NSRange(location: min(start, max(0, text.length - 1)), length: 0))
+        let targetText = text.substring(with: target)
+        // Forward scan: headings and list items before the block, fences skipped.
+        var headings: [(line: NSRange, level: Int)] = []
+        var items: [(line: NSRange, indent: Int)] = []
+        var fenced = false
+        var location = 0
+        while location < target.location {
+            let line = text.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(line)
             let raw = text.substring(with: line)
-            guard line.location != titleLine?.location, !BlockModel.isBlank(raw) else { continue }
-            let inset = BlockModel.width(of: raw), isItem = fence == nil && BlockModel.isItem(raw)
-            guard inset < width || inset == width && !isItem else { continue }
-            var holds = isItem
-            if isItem {
-                level = 7
-            } else if fence == nil, BlockModel.isHeading(raw), let height = NoteLine(line, in: text).level, height < level {
-                level = height
-                holds = true
+            if raw.hasPrefix("```") { fenced.toggle(); continue }
+            guard !fenced else { continue }
+            if let l = level(raw) {
+                if line.location != titleLine?.location { headings.append((line, l)) }
+            } else if raw.range(of: listItem, options: .regularExpression) != nil {
+                items.append((line, indent(raw)))
             }
-            width = inset
-            if holds { path.insert(Crumb(title: title(raw), range: zoomRange(in: text, at: line.location)), at: 0) }
         }
-        return [note] + path
+        var current = level(targetText) ?? 7
+        var enclosing: [Crumb] = []
+        for h in headings.reversed() where h.level < current {
+            enclosing.insert(Crumb(title: title(text.substring(with: h.line)), range: zoomRange(in: text, at: h.line.location)), at: 0)
+            current = h.level
+        }
+        out += enclosing
+        if targetText.range(of: listItem, options: .regularExpression) != nil {
+            var width = indent(targetText)
+            var parents: [Crumb] = []
+            // The nearest heading above bounds the list.
+            let floor = headings.last.map { NSMaxRange($0.line) } ?? 0
+            for item in items.reversed() where item.line.location >= floor && item.indent < width {
+                parents.insert(Crumb(title: title(text.substring(with: item.line)), range: zoomRange(in: text, at: item.line.location)), at: 0)
+                width = item.indent
+            }
+            out += parents
+        }
+        return out
     }
 }

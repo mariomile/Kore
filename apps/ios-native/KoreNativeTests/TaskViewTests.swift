@@ -1,8 +1,7 @@
 import XCTest
 @testable import Kore_Native
 
-// Tasks: the Projects view (task-views.ts), due times (task-due.ts) and
-// their reminders.
+// Tasks: the Projects view (task-views.ts), due times (task-due.ts).
 
 final class TaskViewTests: XCTestCase {
     private let layout = DailyLayout.load(root: URL(fileURLWithPath: "/nonexistent-kore-vault"))
@@ -77,11 +76,6 @@ final class TaskViewTests: XCTestCase {
         XCTAssertEqual(TaskDates.settingDue(nil, in: set), "- [ ] call Ada")
     }
 
-    func testReminderBody() {
-        XCTAssertEqual(TaskReminders.body(words: "Call Ada", time: "15:00"), "Call Ada · 15:00")
-        XCTAssertEqual(TaskReminders.body(words: "  ", time: "15:00"), "Open task at 15:00")
-    }
-
     // MARK: Views
 
     func testTodayHoldsOverdueAndDailyCaptures() {
@@ -110,6 +104,16 @@ final class TaskViewTests: XCTestCase {
         var ticked = linking
         ticked.checked = true
         XCTAssertFalse(board.lists(ticked), "no ticked tasks were asked for")
+    }
+
+    func testABoardCountsWhatOnePersonHas() {
+        let note = "- [?] Proposal @ada ^t7k2m9\n- [ ] Report @bo ^t7k2m8\n- [ ] Call the bank ^t7k2m7\n- [ ] milk\n"
+        let open = TaskText.extract(note, path: "Plan.md", title: "Plan", modified: now, openOnly: true)
+        func board(_ person: TaskPerson) -> TaskBoard {
+            TaskBoard.make(TaskBoard.Source(tasks: 1, notes: 1, layout: 0, day: now, person: person), open: open, done: nil, layout: layout, paths: ["Plan.md"]) { _ in nil }
+        }
+        XCTAssertEqual(board(.everyone).people.map { "\($0.person.title) \($0.count)" }, ["Everyone 3", "You 2", "Agents 2", "ada 1", "bo 1"])
+        XCTAssertEqual(board(.agent("bo")).counts[.all], 1)
     }
 
     func testPriorityIsOneOrTwoBangsBeforeASpaceOrTheEnd() {

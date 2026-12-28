@@ -92,13 +92,17 @@ struct AgentsGroup: View {
 struct MemoryGroup: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.closeSettings) private var close
+    @Environment(\.openNote) private var openNote
 
     var body: some View {
+        let memory = KoreRow(glyph: "Notebook", title: "Memory", subtitle: "Facts, open loops and sessions your AIs save on their own.", accessory: .chevron)
         KoreSection(label: "What they know about you", footer: "Kept as notes in your vault. Your AIs read them and keep them current.") {
             KoreButtonRow(row: KoreRow(glyph: "User", title: "About you", subtitle: "Who you are and how you work. Your AIs keep it current.", accessory: .chevron)) { openAboutYou() }
                 .accessibilityIdentifier("about-you")
-            KoreLinkRow(row: KoreRow(glyph: "Book", title: "Memory", subtitle: "Facts, open loops and sessions your AIs save on their own.", accessory: .chevron)) {
-                MemoryScreen()
+            if openNote.onTab {
+                KoreButtonRow(row: memory) { openNote.route(.memory) }
+            } else {
+                KoreLinkRow(row: memory) { MemoryScreen() }
             }
         }
     }
@@ -110,7 +114,7 @@ struct MemoryGroup: View {
             try? store.vault.append("# About you\n\nWhat your agents know about you — name, role, preferences, how you like to work. Agents keep this current; edit it any time.", to: path)
         }
         IntentInbox.shared.openPath = path
-        close()
+        close?()
     }
 }
 
@@ -190,24 +194,14 @@ struct AgentGlyph: View {
     var ink = Tokens.text
     @Environment(\.colorScheme) private var scheme
 
-    private var mark: String? {
-        if agent.hasPrefix("claude") { return "MarkClaude" }
-        if agent == "codex" || agent.hasPrefix("chatgpt") || agent.hasPrefix("openai") { return "MarkOpenAI" }
-        if agent.hasPrefix("grok") { return "MarkGrok" }
-        if agent.hasPrefix("gemini") { return "MarkGemini" }
-        if agent.hasPrefix("cursor") { return "MarkCursor" }
-        return nil
-    }
-
     var body: some View {
         Group {
-            if agent.hasPrefix("kore") {
-                // The mark is light on dark: it inverts on a light page.
-                Image("MarkKore").resizable().scaledToFit().frame(width: size * 0.84, height: size * 0.84)
-                    .inverted(if: scheme == .light)
-            } else if let mark {
-                Image(mark).resizable().scaledToFit().frame(width: size, height: size)
+            if let mark = AgentLook.mark(agent) {
+                // Kore's mark is light on dark: it inverts on a light page.
+                let side = size * (mark == "MarkKore" ? 0.84 : 1)
+                Image(mark).resizable().scaledToFit().frame(width: side, height: side)
                     .foregroundStyle(Color(token: ink))
+                    .inverted(if: mark == "MarkKore" && scheme == .light)
             } else {
                 KoreIcon(name: "Bot", size: size).foregroundStyle(Color(token: Tokens.textSecondary))
             }
@@ -222,4 +216,3 @@ private extension View {
         if on { colorInvert() } else { self }
     }
 }
-

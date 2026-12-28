@@ -20,10 +20,11 @@ extension EditorSession {
         guard let view = textView, new.length > 0 else { blockMode = false; return new }
         let text = view.string as NSString
         guard let first = block(at: new.location, in: text), let last = block(at: NSMaxRange(new) - 1, in: text) else {
-            // An arrow resting on an empty line on its way to the next block
-            // keeps the blocks picked so far in their cards.
-            blockMode = blockMode && holdsWholeBlocks(new, in: text)
-            return new
+            // An end resting on an empty line: more than one block goes whole
+            // all the same, and one picked before keeps its card.
+            guard let held = blocksBetweenEmptyLines(new, in: text), let top = held.first, let bottom = held.last,
+                  held.count > 1 || (blockMode && NSUnionRange(top, new) == new) else { blockMode = false; return new }
+            return pick(NSUnionRange(new, NSUnionRange(top, bottom)), from: new)
         }
         if first == last || NSLocationInRange(NSMaxRange(new) - 1, first) {
             // Still the one block: text, unless it is the whole block Esc
@@ -31,18 +32,28 @@ extension EditorSession {
             blockMode = (blockMode && new == first) || styler.pages.contains { $0.block == new }
             return new
         }
-        blockMode = true
-        return NSUnionRange(first, last)
+        return pick(NSUnionRange(first, last), from: new)
     }
 
-    /// Whether `range` is whole blocks and empty lines, nothing else at its
-    /// ends: no part of a block, no title, no frontmatter.
-    private func holdsWholeBlocks(_ range: NSRange, in text: NSString) -> Bool {
+    /// The blocks that a selection reaching `range` takes whole. When a key or
+    /// the pointer extends it, the end already selected is the one that stays,
+    /// which ⇧↑↓ reach out from.
+    private func pick(_ blocks: NSRange, from range: NSRange) -> NSRange {
+        blockMode = true
+        guard let view = textView, view.arrow?.extends == true || view.isPressing else { return blocks }
+        let before = view.selectedRange(), kept = before.location...NSMaxRange(before)
+        let staysAtTop = kept.contains(range.location), staysAtBottom = kept.contains(NSMaxRange(range))
+        if staysAtTop != staysAtBottom { blockAnchor = staysAtTop ? .top : .bottom }
+        return blocks
+    }
+
+    /// The blocks `range` touches when each of its ends is in one or on an
+    /// empty line; nil when one is in the title or the frontmatter.
+    private func blocksBetweenEmptyLines(_ range: NSRange, in text: NSString) -> [NSRange]? {
         let endsClean = [range.location, NSMaxRange(range) - 1].allSatisfy { end in
             block(at: end, in: text) != nil || BlockModel.isBlank(text.substring(with: text.lineRange(for: NSRange(location: end, length: 0))))
         }
-        let covered = blocks(in: range, of: text)
-        return endsClean && !covered.isEmpty && covered.allSatisfy { NSIntersectionRange($0, range) == $0 }
+        return endsClean ? blocks(in: range, of: text) : nil
     }
 
     private func blocks(in range: NSRange, of text: NSString) -> [NSRange] {
@@ -78,7 +89,6 @@ extension EditorSession {
             // A zoom steps out first; a text selection collapses as usual.
             guard sel.length == 0, styler.zoom == nil, let block = block(at: sel.location, in: text) else { return false }
             blockMode = true
-            blockAnchor = block
             view.setSelectedRange(block)
             return true
         case #selector(NSResponder.moveUpAndModifySelection(_:)), #selector(NSResponder.moveDownAndModifySelection(_:)):
@@ -107,26 +117,26 @@ extension EditorSession {
         guard step < 0 || blocks.count != 1 || !BlockModel.isItem(text.substring(with: line)) || BlockModel.canIndent(line, in: text) else { NSSound.beep(); return }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
-        guard let kept = nest(blocks, by: step, keeping: view.selectedRange(), isWhole: true) else { NSSound.beep(); return }
+        guard let kept = nest(blocks, by: step, keeping: view.selectedRange()) else { NSSound.beep(); return }
         blockMode = true
         view.setSelectedRange(kept)
     }
 
-    /// Where the selected blocks go past the block above or below; nil when they stay.
-    func placeForSelected(up: Bool, in text: NSString) -> Int? {
-        guard let selection = textView?.selectedRange(),
-              let place = BlockReach.place(past: selection, up: up, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return nil }
-        // Under the first line of what is read alone, never over it.
-        return styler.zoom.map { place > $0.location && place <= NSMaxRange($0) } == false ? nil : place
-    }
-
     /// ⌥⇧↑↓ on selected blocks: they move together past the block above or
     /// below, one undo step, and stay selected.
-    @discardableResult func moveSelectedBlocks(up: Bool) -> Bool {
+    func moveSelectedBlocks(up: Bool) -> Bool {
         guard let view = textView else { return false }
         let text = view.string as NSString
         let sel = view.selectedRange()
-        guard let target = placeForSelected(up: up, in: text), let move = BlockOps.relocate([sel], to: target, in: text), let landed = move.starts.first,
+        let target: Int
+        if up {
+            guard let above = BlockReach.closest(to: sel.location, up: true, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return false }
+            target = text.lineRange(for: NSRange(location: above.location, length: 0)).location
+        } else {
+            guard let below = BlockReach.closest(to: NSMaxRange(sel), up: false, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return false }
+            target = NSMaxRange(below)
+        }
+        guard let move = BlockOps.relocate([sel], to: target, in: text), let landed = move.starts.first,
               editStaysInZoom(move.edit.range) else { return false }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
@@ -187,6 +197,41 @@ extension EditorSession {
     func selectedBlocks() -> [NSRange] {
         guard blockMode, let view = textView else { return [] }
         return blocks(in: view.selectedRange(), of: view.string as NSString)
+    }
+}
+
+/// ⇧↑↓ over whole blocks: the selection grows away from its anchor and
+/// shrinks back to it. Empty lines between blocks are passed, never a stop.
+enum BlockReach {
+    /// The end of the selected blocks that stays while the other one moves.
+    enum Anchor { case top, bottom }
+
+    /// The selection after one press, and the end it reaches out from; nil
+    /// when there is nothing more that way. With no `anchor` it grows.
+    static func step(from selection: NSRange, anchor: Anchor?, up: Bool, in text: NSString,
+                     block: (_ line: NSRange) -> NSRange?) -> (range: NSRange, anchor: Anchor)? {
+        let held = BlockModel.blocks(in: selection, of: text, block: block)
+        guard let top = held.first, let bottom = held.last else { return nil }
+        let nearEnd: Anchor = up ? .top : .bottom, farEnd: Anchor = up ? .bottom : .top
+        // The anchor is at the end the press moves toward: give a block back.
+        if held.count > 1, anchor == nearEnd {
+            let kept = up ? NSUnionRange(top, held[held.count - 2]) : NSUnionRange(held[1], bottom)
+            return (kept, nearEnd)
+        }
+        guard let beyond = closest(to: up ? top.location : NSMaxRange(bottom), up: up, in: text, block: block) else { return nil }
+        return (NSUnionRange(beyond, NSUnionRange(top, bottom)), farEnd)
+    }
+
+    /// The closest block above or below `edge`, over empty lines only.
+    static func closest(to edge: Int, up: Bool, in text: NSString, block: (NSRange) -> NSRange?) -> NSRange? {
+        var at = edge
+        while up ? (at > 0) : (at < text.length) {
+            let line = text.lineRange(for: NSRange(location: up ? at - 1 : at, length: 0))
+            if let found = block(line) { return found }
+            guard BlockModel.isBlank(text.substring(with: line)) else { return nil }
+            at = up ? line.location : NSMaxRange(line)
+        }
+        return nil
     }
 }
 

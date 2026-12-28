@@ -20,7 +20,8 @@ extension NoteEditor.Coordinator {
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return }
         let location = min(view.selectedRange.location, text.length - 1)
-        let range = NoteLine(at: location, in: text).isTitle
+        let head = text.substring(with: text.lineRange(for: NSRange(location: location, length: 0)))
+        let range = head.range(of: #"^#{1,6} "#, options: .regularExpression) != nil
             ? BlockZoomPath.zoomRange(in: text, at: location)
             : blockRange(at: location)
         guard let range, range.length > 0 else { return }
@@ -33,7 +34,7 @@ extension NoteEditor.Coordinator {
         top?.present(host, animated: true)
     }
 
-    /// Folds or unfolds a heading's section or a page, remembered for this note,
+    /// Folds or unfolds a heading's section, remembered for this note,
     /// or a bullet, written in the file as Tauri and the Mac write it.
     func toggleFold(_ key: String, in view: UITextView) {
         if key == HeadingFolds.properties {
@@ -60,18 +61,9 @@ extension NoteEditor.Coordinator {
             textViewDidChange(view)
             return
         }
-        let text = view.textStorage.string as NSString
-        guard let section = styler.sections(text).first(where: { $0.key == key }) else { return }
-        // What shows turns: a folded one is open while the caret is in it.
-        let shutting = !styler.isShut(section)
-        section.fold(shutting, in: &styler.folded)
+        if styler.folded.contains(key) { styler.folded.remove(key) } else { styler.folded.insert(key) }
         FoldMemory.write(styler.folded, for: path)
         Haptics.selection()
-        (view as? NoteTextView)?.animateTurn(at: section.line.location)
-        // The caret inside waits at the title's end.
-        if shutting, section.body.holds(caret: view.selectedRange.location, in: text) {
-            view.selectedRange = NSRange(location: NSMaxRange(section.line) - 1, length: 0)
-        }
         view.textStorage.beginEditing()
         styler.restyleAll(view.textStorage)
         view.textStorage.endEditing()
@@ -127,23 +119,24 @@ extension NoteEditor.Coordinator {
         case .zoomOut: zoomUp(); return
         case .moveBranch: moveBranchOfCaret(in: view); return
         case .foldHeading: foldHeadingAtCaret(in: view); return
-        case .makePage: togglePage(in: view); blocksEdited(); return
+        case .makePage: makePage(at: view.selectedRange.location); return
         case .format(let kind): format(kind, in: view); return
         case .link: linkSelection(in: view); return
         case .wikiLink: insertWikiLink(in: view); return
         case .heading(let level): setBlockPrefix(level == 0 ? "" : String(repeating: "#", count: level) + " ", in: view)
-        case .bullets: itemMark(view) == "- " ? setItemMark("", in: view) : setBlockPrefix("- ", in: view)
+        case .bullets: setBlockPrefix(lineParts(view).marker.hasPrefix("- ") && !lineParts(view).marker.contains("[") ? "" : "- ", in: view)
         case .numbers: Haptics.selection(); press(.numbered, in: view); updateCapabilities(in: view); return
         case .checklist: cycleTask(in: view)
         case .toggleDone:
-            guard let mark = itemMark(view), mark.contains("[") else { cycleTask(in: view); break }
+            let parts = lineParts(view)
+            guard parts.marker.contains("[") else { cycleTask(in: view); break }
             let before = view.textStorage.string
-            setItemMark(TaskMarks.closed(in: mark) ? "- [ ] " : "- [x] ", in: view)
+            setBlockPrefix(!TaskMarks.closed(in: parts.marker) ? "- [x] " : "- [ ] ", in: view)
             addOccurrences(since: before, in: view)
         case .circleTask:
             guard !isProtected(view.selectedRange.location, in: view) else { Haptics.notify(.warning); return }
             let before = view.textStorage.string
-            if let mark = itemMark(view) { setItemMark(TypingRules.circled(mark), in: view) } else { setBlockPrefix(TypingRules.circled(""), in: view) }
+            setBlockPrefix(TypingRules.circled(lineParts(view).marker), in: view)
             addOccurrences(since: before, in: view)
         case .indent: Haptics.selection(); indentSelection(by: 1, in: view); return
         case .outdent: Haptics.selection(); indentSelection(by: -1, in: view); return
@@ -157,7 +150,7 @@ extension NoteEditor.Coordinator {
 
     /// Wraps or unwraps the selection's Markdown, as one undoable edit.
     func format(_ kind: InlineFormat, in view: UITextView) {
-        guard let edit = kind.toggle(in: view.textStorage.string as NSString, selection: view.selectedRange, open: styler.openPages) else { return Haptics.notify(.warning) }
+        guard let edit = kind.toggle(in: view.textStorage.string as NSString, selection: view.selectedRange, zoom: styler.zoom) else { return Haptics.notify(.warning) }
         commit(edit, in: view)
     }
 
@@ -220,7 +213,7 @@ extension NoteEditor.Coordinator {
     /// frontmatter or code fence, and not a link to this note's own name.
     func linkable(_ range: NSRange, in view: UITextView) -> Bool {
         let text = view.textStorage.string as NSString
-        guard let words = WordsToLink(in: text, selection: range, open: styler.openPages), words.label == text.substring(with: range) else { return false }
+        guard let words = WordsToLink(in: text, selection: range, zoom: styler.zoom), words.label == text.substring(with: range) else { return false }
         var isTag = false
         view.textStorage.enumerateAttribute(.koreTag, in: range) { value, _, stop in if value != nil { isTag = true; stop.pointee = true } }
         return !isTag
@@ -237,11 +230,11 @@ extension NoteEditor.Coordinator {
     func link(_ range: NSRange, words: String, to note: NoteSummary?, in view: UITextView) {
         let text = view.textStorage.string as NSString
         guard NSMaxRange(range) <= text.length, text.substring(with: range) == words,
-              let held = WordsToLink(in: text, selection: range, open: styler.openPages) else { return }
+              let held = WordsToLink(in: text, selection: range, zoom: styler.zoom) else { return }
         let markdown: String
         if let note {
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-            markdown = NotePickerRows.wikiLink(stem: stem, title: note.title, text: words)
+            markdown = LinkText.wikiLink(stem: stem, text: words)
         } else {
             guard let created = try? tools.createLinkedNote(titled: words) else { return Haptics.notify(.error) }
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
@@ -257,7 +250,7 @@ extension NoteEditor.Coordinator {
     /// The Link sheet over the selected words: each line and cell of them links
     /// to the pick, only while the selection still holds the same words.
     private func presentLinkSheet(in view: UITextView) {
-        guard let words = WordsToLink(in: view.textStorage.string as NSString, selection: view.selectedRange, open: styler.openPages) else { return Haptics.notify(.warning) }
+        guard let words = WordsToLink(in: view.textStorage.string as NSString, selection: view.selectedRange, zoom: styler.zoom) else { return Haptics.notify(.warning) }
         let write: ((String) -> String) -> Void = { [weak self, weak view] link in
             guard let self, let view else { return }
             guard let edit = words.edit(in: view.textStorage.string as NSString, link) else { return Haptics.notify(.warning) }
@@ -269,9 +262,9 @@ extension NoteEditor.Coordinator {
             typeOf: { [weak self] in self?.typeOf($0) },
             pickNote: { note in
                 let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-                write { NotePickerRows.wikiLink(stem: stem, title: note.title, text: $0) }
+                write { LinkText.wikiLink(stem: stem, text: $0) }
             },
-            pickURL: { url in write { NotePickerRows.webLink(url: url, text: $0) } })
+            pickURL: { url in write { LinkText.webLink(url: url, text: $0) } })
         let host = UIHostingController(rootView: sheet.repaintsWithAppearance())
         host.modalPresentationStyle = .pageSheet
         var top = view.window?.rootViewController
@@ -297,21 +290,34 @@ extension NoteEditor.Coordinator {
         insert((needsSpace ? " " : "") + trigger + (trigger == "[[" ? "]]" : ""), caretAfter: (needsSpace ? 1 : 0) + (trigger as NSString).length, in: view)
     }
 
-    /// The mark of the item on the caret's line (`- `, `1. `, `- [ ] `), nil on any other line.
-    private func itemMark(_ view: UITextView) -> String? {
+    /// The caret line's indent, its block marker and the rest of its text.
+    private func lineParts(_ view: UITextView) -> (line: NSRange, indent: String, marker: String, body: String) {
         let text = view.textStorage.string as NSString
-        guard let item = NoteLine(caretLine(text, view.selectedRange.location), in: text).item, item.kind != .quote else { return nil }
-        return text.substring(with: item.own)
+        let line = caretLine(text, view.selectedRange.location)
+        var lineText = line.length > 0 ? text.substring(with: line) : ""
+        if lineText.hasSuffix("\n") { lineText.removeLast() }
+        let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
+        let rest = String(lineText.dropFirst(indent.count))
+        var marker = ""
+        if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
+            marker = String(rest[m])
+        }
+        return (line, indent, marker, String(rest.dropFirst(marker.count)))
     }
 
     /// Plain, then bullet, then numbered, then plain again.
     private func cycleList(in view: UITextView) {
-        if let mark = itemMark(view), !mark.contains("[") { press(.numbered, in: view) } else { setBlockPrefix("- ", in: view) }
+        if lineParts(view).marker.range(of: #"^([-*+]|\d+\.) $"#, options: .regularExpression) != nil {
+            press(.numbered, in: view)
+        } else {
+            setBlockPrefix("- ", in: view)
+        }
     }
 
     /// A to-do, and back to the text it was.
     private func cycleTask(in view: UITextView) {
-        itemMark(view)?.contains("[") == true ? setItemMark("", in: view) : setBlockPrefix("- [ ] ", in: view)
+        let marker = lineParts(view).marker
+        setBlockPrefix(marker.contains("[") ? "" : "- [ ] ", in: view)
     }
 
     /// Indent and Outdent do what Tab and Shift-Tab do; words set in on their
@@ -360,7 +366,7 @@ extension NoteEditor.Coordinator {
         if FormatBar.Target(view.selectedRange, in: text) == .lines {
             let lines = text.lineRange(for: view.selectedRange), fences = self.fences
             let canStep = { step in
-                BlockOps.canShift(lines, by: step, in: text, fences: fences)
+                BlockOps.canShift(lines, by: step, in: text, fences: fences) || ItemText.canStep(lines, back: step < 0, in: text, fences: fences)
             }
             bar.update(.init(outdent: canStep(-1), indent: canStep(1), moveUp: false, moveDown: false))
             return
@@ -369,7 +375,7 @@ extension NoteEditor.Coordinator {
         guard line.length > 0 else { bar.update(.init(outdent: false, indent: false, moveUp: false, moveDown: false)); return }
         let lineText = text.substring(with: line)
         let lead = lineText.prefix { $0 == " " || $0 == "\t" }
-        bar.update(.init(outdent: !lead.isEmpty, indent: BlockOps.canStep(blockAt: line, by: 1, in: text, fences: fences),
+        bar.update(.init(outdent: !lead.isEmpty, indent: BlockModel.canIndent(line, in: text) || ItemText.canStep(line, back: false, in: text, fences: fences),
                          moveUp: BlockModel.sibling(of: line, up: true, in: text, fences: styler.fences(in: text)) != nil,
                          moveDown: BlockModel.sibling(of: line, up: false, in: text, fences: styler.fences(in: text)) != nil))
     }

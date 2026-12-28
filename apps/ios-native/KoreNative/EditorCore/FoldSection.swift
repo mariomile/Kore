@@ -7,21 +7,15 @@ struct FoldSection: Equatable {
     var line: NSRange
     /// The lines under it, which fold away.
     var body: NSRange
-    /// What a fold is remembered by: its words, counted among equal ones above
-    /// it, or a page's id.
+    /// Its words, counted among equal ones above it: what a fold is remembered by.
     let key: String
-    /// A `> [!kind]-` callout and a page: folded until a press opens it.
+    /// A `> [!kind]-` callout: folded until a press opens it.
     var startsFolded = false
 
     var whole: NSRange { NSUnionRange(line, body) }
 
     /// Folded now: a remembered press flips how it starts.
     func isFolded(_ toggled: Set<String>) -> Bool { toggled.contains(key) != startsFolded }
-
-    /// Folds it, or opens it, in what is remembered.
-    func fold(_ shut: Bool, in toggled: inout Set<String>) {
-        if isFolded(toggled) != shut { toggled.formSymmetricDifference([key]) }
-    }
 
     /// The callouts with a fold sign after their kind (`> [!note]-` starts
     /// folded, `> [!note]+` open, as in Obsidian and Tauri) whose first line

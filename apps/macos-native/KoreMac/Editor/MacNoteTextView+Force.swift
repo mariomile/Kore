@@ -9,7 +9,7 @@ extension MacNoteTextView {
     override func mouseUp(with event: NSEvent) {
         if let page = pressedPage {
             pressedPage = nil
-            if pageCard(at: convert(event.locationInWindow, from: nil))?.paragraphStart == page { session?.openPage(at: page) }
+            if pageCard(at: convert(event.locationInWindow, from: nil))?.lineStart == page { session?.openPage(at: page) }
             return
         }
         if let press = pressedPost {
@@ -17,9 +17,23 @@ extension MacNoteTextView {
             releasePost(press, event)
             return
         }
-        if let target = pressedLink {
+        if let press = pressedLink {
             pressedLink = nil
-            if !forceTaken { onLink?(target) }
+            guard !forceTaken else { return }
+            let up = event.timestamp
+            let released = CACurrentMediaTime()
+            onLink?(press.target)
+            let routed = CACurrentMediaTime()
+            // The navigation timer starts inside go(), after resolution.
+            // Keep the hold separate so a long press is not a slow lookup.
+            ActionSignpost.afterCommit {
+                let committed = CACurrentMediaTime()
+                Perf.shared.record("link.hit", ms: (press.hit - press.received) * 1000)
+                Perf.shared.record("link.hold", ms: max(0, up - press.down) * 1000)
+                Perf.shared.record("link.queue", ms: max(0, released - up) * 1000)
+                Perf.shared.record("link.route", ms: (routed - released) * 1000)
+                Perf.shared.record("link.releaseToCommit", ms: (committed - up) * 1000)
+            }
             return
         }
         if let tag = pressedTag {

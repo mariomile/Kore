@@ -28,8 +28,6 @@ final class WebEmbeds: NSObject {
 
     /// Does what a tap on the drawn card of the paragraph at the offset does.
     var press: ((EmbedBlock.Tap, Int) -> Void)?
-    /// Opens or closes the fold with this key.
-    var turn: ((String) -> Void)?
     /// True while blocks are being selected: their marks speak for the cards.
     var isSelecting: () -> Bool = { false }
 
@@ -38,7 +36,7 @@ final class WebEmbeds: NSObject {
     private var buttons: [Int: DrawnCardButton] = [:]
     /// The live and pressable cards of the text on screen and around it (`searched`),
     /// found again when the text changes or the page scrolls past them.
-    private var specs: [(location: Int, card: any DrawnCard)] = []
+    private var specs: [(location: Int, block: EmbedBlock)] = []
     private var searched: NSRange?
 
     func textChanged() { searched = nil }
@@ -56,26 +54,27 @@ final class WebEmbeds: NSObject {
         if near != searched {
             searched = near
             specs = []
-            for key in [NSAttributedString.Key.koreBlock, .korePage] {
-                host.textStorage.enumerateAttribute(key, in: near) { value, range, _ in
-                    if let card = value as? any DrawnCard, (card as? EmbedBlock)?.web != nil || card.spoken != nil { self.specs.append((range.location, card)) }
-                }
+            host.textStorage.enumerateAttribute(.koreBlock, in: near) { value, range, _ in
+                if let block = value as? EmbedBlock, block.web != nil || block.tap != nil { self.specs.append((range.location, block)) }
             }
         }
         var live: Set<String> = []
         var pressable: Set<Int> = []
         let selecting = isSelecting()
         let visible = CGRect(x: 0, y: host.contentOffset.y - host.bounds.height, width: host.bounds.width, height: host.bounds.height * 3)
-        for (location, drawn) in specs {
+        for (location, block) in specs {
             guard let start = content.location(content.documentRange.location, offsetBy: location),
-                  let fragment = layout.textLayoutFragment(for: start) as? MarkerFragment, let place = fragment.blockFrame else { continue }
+                  let fragment = layout.textLayoutFragment(for: start) else { continue }
             let origin = fragment.layoutFragmentFrame.origin
-            let frame = place.offsetBy(dx: host.textContainerInset.left + origin.x, dy: host.textContainerInset.top + origin.y)
+            let frame = CGRect(
+                x: host.textContainerInset.left + host.textContainer.lineFragmentPadding,
+                y: host.textContainerInset.top + origin.y + Tokens.space1,
+                width: block.size.width, height: block.size.height)
             guard frame.intersects(visible) else { continue }
-            guard let spec = (drawn as? EmbedBlock)?.web else {
+            guard let spec = block.web else {
                 guard !selecting else { continue }
                 pressable.insert(location)
-                cover(drawn, fold: fragment.fold, at: location, frame: frame, in: host)
+                cover(block, at: location, frame: frame, in: host)
                 continue
             }
             live.insert(spec.key)
@@ -98,24 +97,18 @@ final class WebEmbeds: NSObject {
     }
 
     /// Puts the drawn card's button over it.
-    private func cover(_ card: any DrawnCard, fold: FoldMark?, at location: Int, frame: CGRect, in host: NoteTextView) {
+    private func cover(_ block: EmbedBlock, at location: Int, frame: CGRect, in host: NoteTextView) {
         let button = buttons[location] ?? DrawnCardButton()
         if button.superview == nil {
             buttons[location] = button
             host.addSubview(button)
         }
         if button.frame != frame { button.frame = frame }
-        guard button.card !== card else { return }
-        button.card = card
+        guard button.block !== block else { return }
+        button.block = block
         button.onPress = { [weak self] in
-            guard let tap = card.tap else { return }
+            guard let tap = block.tap else { return }
             self?.press?(tap, location)
-        }
-        button.accessibilityCustomActions = fold.map { fold in
-            [UIAccessibilityCustomAction(name: fold.folded ? "Expand page" : "Collapse page") { [weak self] _ in
-                self?.turn?(fold.key)
-                return true
-            }]
         }
     }
 
@@ -153,21 +146,35 @@ final class WebEmbeds: NSObject {
         } else {
             let web = WebCard(spec: spec)
             web.onHeight = measured
+            if web.holdsState { web.onHeight = { [weak self, weak web] _, _ in web.map { self?.resize($0, measured) } } }
             card = web
         }
         cards[spec.key] = card
         return card
     }
+
+    /// A widget may change height at any time, above what is being read too.
+    /// The page can't hold its place under a finger: there it waits for the
+    /// scroll to end.
+    private func resize(_ card: WebCard, _ measured: @escaping (String, CGFloat) -> Void) {
+        guard let host, let height = card.fittedHeight else { return }
+        guard host.isScrolling else { return host.keepingPlace { measured(card.spec.key, height) } }
+        guard card.frame.maxY <= host.contentOffset.y + host.adjustedContentInset.top else { return measured(card.spec.key, height) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak card] in card.map { self?.resize($0, measured) } }
+    }
+
+    /// Show starts the embed over: its page is measured again.
+    static func forget(_ key: String) { heights[key] = nil }
 }
 
 /// What VoiceOver, Voice Control and Switch Control press on a card that is
 /// only drawn. A finger's tap goes through it to the page, as with `BlockMark`.
 final class DrawnCardButton: UIView {
     var onPress: (() -> Void)?
-    var card: (any DrawnCard)? {
+    var block: EmbedBlock? {
         didSet {
-            accessibilityLabel = card?.spoken?.label
-            accessibilityValue = card?.spoken?.value
+            accessibilityLabel = block?.spoken?.label
+            accessibilityValue = block?.spoken?.value
         }
     }
 
@@ -199,6 +206,9 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
     let spec: WebSpec
     var onHeight: ((String, CGFloat) -> Void)?
     private let web: WKWebView
+    /// An HTML embed's: the card is as tall as the markup.
+    private var sizer: HTMLCardSizer?
+    private(set) var fittedHeight: CGFloat?
     /// Markup the person chose to run: a reload would start it over.
     var holdsState: Bool { if case .html = spec.source { true } else { false } }
 
@@ -214,15 +224,38 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         web.isOpaque = false
         web.backgroundColor = .clear
         web.scrollView.backgroundColor = .clear
-        // The card is as tall as its content; the page scrolls, not the card.
+        // The card is as tall as its content; the page scrolls, not the card
+        // (but for an HTML embed longer than its card may be, `fitted`).
         web.scrollView.isScrollEnabled = false
         web.scrollView.bounces = false
         web.navigationDelegate = self
         web.frame = bounds
-        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(web)
-        web.configuration.userContentController.add(WebEmbedPage.WeakMessages(self), name: WebEmbedPage.sizeHandler)
+        if case .html = spec.source {
+            // Out of sight, over the drawn row, until it is measured.
+            web.alpha = 0
+            web.scrollView.contentInsetAdjustmentBehavior = .never
+            sizer = HTMLCardSizer(web, viewport: { [weak self] in self?.window?.bounds.height }) { [weak self] in self?.fitted($0, scrolls: $1) }
+        } else {
+            web.configuration.userContentController.add(WebEmbedPage.WeakMessages(self), name: WebEmbedPage.sizeHandler)
+        }
         load()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        web.frame = sizer?.pageFrame(in: bounds) ?? bounds
+    }
+
+    private func fitted(_ height: CGFloat, scrolls: Bool) {
+        let isNew = scrolls && !web.scrollView.isScrollEnabled
+        web.scrollView.isScrollEnabled = scrolls
+        web.alpha = 1
+        fittedHeight = height
+        setNeedsLayout()
+        onHeight?(spec.key, height)
+        // The bar shows for a moment that there is more under the edge.
+        if isNew { web.scrollView.flashScrollIndicators() }
     }
 
     @available(*, unavailable)
@@ -252,8 +285,8 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
 
     private func load() {
         switch spec.source {
-        case .page(let address):
-            if let url = URL(string: address) { web.load(URLRequest(url: url)) }
+        case .page(let frame):
+            web.loadHTMLString(WebEmbedPage.frame(url: frame.url, title: frame.name), baseURL: WebEmbedPage.videoOrigin)
         case .html(let html):
             web.loadHTMLString(WebEmbedPage.html(html, fontSize: 15, text: Self.hex(Tokens.text, traitCollection)), baseURL: nil)
         case .mermaid(let source):

@@ -30,11 +30,11 @@ extension MacMarkdownStyler {
     /// it, stays as it was left under its new key. One whose title line went
     /// whole (deleted, moved) has nothing left at its place to match.
     private func keepToggles(from old: [FoldSection]) {
-        guard !toggledFolds.isEmpty else { return }
+        guard !toggledCallouts.isEmpty else { return }
         let now = Dictionary(calloutFolds.map { ($0.line.location, $0.key) }, uniquingKeysWith: { first, _ in first })
         let kept = old.filter { $0.line.length > 0 }.compactMap { fold in now[fold.line.location].map { (was: fold.key, key: $0) } }
-        toggledFolds = toggledFolds.subtracting(kept.flatMap { [$0.was, $0.key] })
-            .union(kept.filter { toggledFolds.contains($0.was) }.map(\.key))
+        toggledCallouts = toggledCallouts.subtracting(kept.flatMap { [$0.was, $0.key] })
+            .union(kept.filter { toggledCallouts.contains($0.was) }.map(\.key))
     }
 }
 
@@ -50,10 +50,58 @@ extension EditorSession {
         guard let fold = styler.calloutFold(at: location, in: text) else { return false }
         let isShut = styler.isShut(fold, in: text), shutting = open.map { !$0 } ?? !isShut
         guard shutting != isShut else { return false }
-        fold.fold(shutting, in: &styler.toggledFolds)
+        if fold.isFolded(styler.toggledCallouts) != shutting { styler.toggledCallouts.formSymmetricDifference([fold.key]) }
         if shutting { leave(fold.body, under: fold.line) }
         styler.restyle(fold.whole, in: storage)
-        foldChanged(under: fold.line)
+        foldsChanged()
         return true
+    }
+}
+
+extension MacMarkerFragment {
+    /// On the title of a callout with a fold sign: whether it is shut.
+    var isShut: Bool? {
+        guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0 else { return nil }
+        return (string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock)?.isShut
+    }
+
+    /// The chevron's place, just after the title's last word (24 pt, as on
+    /// the iPhone), in this fragment's coordinates.
+    var chevronFrame: CGRect? {
+        guard isShut != nil, let line = ownLines.last else { return nil }
+        let size = MacBlock.iconWidth
+        let x = lastWordEnd(of: line) + MacTokens.space2
+        return CGRect(x: x, y: capMiddle(of: line) - size / 2, width: size, height: size)
+    }
+
+    func drawChevron(at point: CGPoint, in context: CGContext) {
+        guard let isShut, let frame = chevronFrame else { return }
+        var ink = NSColor.gray
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            ink = MacTokens.ns(.textMuted).usingColorSpace(.sRGB) ?? ink
+        }
+        let size = MacBlock.iconSize
+        drawIcon(KoreIcon.asset(isShut ? "ChevronRight" : "ChevronDown", size: size),
+                 in: CGRect(x: point.x + frame.midX - size / 2, y: point.y + frame.midY - size / 2, width: size, height: size),
+                 ink: ink, context: context)
+    }
+}
+
+extension MacNoteTextView {
+    /// The start of the callout whose chevron is under `point`.
+    func calloutChevron(at point: NSPoint) -> Int? {
+        guard let (fragment, local) = markerFragment(at: point), fragment.chevronFrame?.contains(local) == true else { return nil }
+        return fragment.paragraphStart
+    }
+
+    /// Each callout's chevron on screen, a button for VoiceOver and UI tests,
+    /// named as in Tauri.
+    func drawnCalloutChevrons() -> [NSAccessibilityElement] {
+        drawnControls(chevronElements) { fragment, start in
+            guard let isShut = fragment.isShut, let frame = fragment.chevronFrame else { return nil }
+            return DrawnControl(frame: frame, role: .button, label: isShut ? "Expand callout" : "Collapse callout") { [weak self] in
+                self?.onToggleCallout?(start)
+            }
+        }
     }
 }

@@ -11,10 +11,8 @@ schemes="$1"; shift
 # given), RankTests (native-search.yml), TauriMoveFlowTests
 # (ios-native-handoff.yml, it reads what TauriMoveSeed leaves),
 # testSharedPostLands (ios-native-share.yml, the share sheet saves its post).
-# testAgentsAndMemory needs a vault with a memory (bench/add-memory.py): it
-# runs on the Mac before a release. TourTests films the app for the overview
-# and checks nothing.
-own=" TourTests CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands AgentsTests/testAgentsAndMemory "
+# TourTests films the app for the overview and checks nothing.
+own=" TourTests CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands "
 # AnimationTests and TypeTableSpeedTests hold every motion to a 120 Hz frame,
 # which only a Release build can meet: the workflow's `release` input, or the Mac's speed gate.
 [ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests TypeTableSpeedTests "
@@ -26,7 +24,8 @@ page="PageTests"
 daily="DailyParityTests"
 scroll="EditorParityTests EditorScrollTests"
 naming="NamingTests"
-vaults="types search page daily scroll naming"
+memory="MemoryFlowTests"
+vaults="types search page daily scroll naming memory"
 # Flows that get the phone and a vault to themselves: each test of VaultTests
 # and FirstReadLinkTests starts from a new install, and SyncTests deletes notes.
 tests() { sed -nE "s|^ +func (test[A-Za-z0-9_]*)\(.*|$1/\1|p" "KoreNativeUITests/$1.swift"; }
@@ -94,7 +93,8 @@ for scheme in $schemes; do
     xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
     xcrun simctl keychain "$DEVICE" reset
     xcrun simctl install "$DEVICE" "$app"
-    xcrun simctl privacy "$DEVICE" grant microphone app.kore.native.proto
+    # Contacts asks on a screen of its own, which no flow can press.
+    for data in microphone contacts; do xcrun simctl privacy "$DEVICE" grant "$data" app.kore.native.proto; done
     xcrun simctl ui "$DEVICE" appearance "$scheme"
     TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" TEST_RUNNER_KORE_FLOW_CLOUD="http://127.0.0.1:$cloud" \
     TEST_RUNNER_KORE_GITHUB="http://127.0.0.1:$github" \

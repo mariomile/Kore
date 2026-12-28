@@ -800,7 +800,7 @@ struct NoteListScreen: View {
             SearchPill(placeholder: "Search \(type.name.lowercased())", text: $typeQuery, focused: $typeSearchFocused)
                 .padding(.horizontal, Tokens.space4)
                 .padding(.bottom, Tokens.space4)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(ReduceMotion.isOn ? .opacity : .opacity.combined(with: .move(edge: .top)))
         }
     }
 

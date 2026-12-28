@@ -86,8 +86,18 @@
     "apps/macos-native/KoreMac/UI/SidebarNav.swift": 1,
     "apps/macos-native/KoreMac/UI/SyncCloudSection.swift": 1
   },
+  "skipped-default": {
+    "apps/ios-native/KoreNative/UI/NoteChrome.swift": 7
+  },
+  "page-wide-selection": {
+    "apps/ios-native/KoreNative/UI/NoteEditor.swift": 1,
+    "apps/ios-native/KoreNative/UI/OutsideScreen.swift": 1
+  },
   "bare-list": {
     "apps/ios-native/KoreNative/UI/PerfSheet.swift": 1,
     "apps/ios-native/KoreNative/UI/TypeViewSheets.swift": 6
+  },
+  "unmeasured-column": {
+    "apps/macos-native/KoreMac/Editor/BlockZoom.swift": 1
   }
 }

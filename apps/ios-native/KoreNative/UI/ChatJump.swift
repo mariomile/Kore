@@ -1,18 +1,15 @@
 import SwiftUI
 
 /// Getting around a long chat (UX pass 2026-12-20, from the Claude app):
-/// scrolling back up through a reply brings a "Previous message" pill that
-/// jumps to the top of the message on screen, then to the one before it;
-/// away from the end, a round ↓ goes back to the latest line.
+/// ChatFollow with its ↓, and scrolling back up through a reply brings a
+/// "Previous message" pill that jumps to the top of the message on screen,
+/// then to the one before it.
 struct ChatJumps: ViewModifier {
-    /// The transcript's messages, top to bottom.
-    let ids: [UUID]
+    let place: ChatPlace
+    let answering: Bool
+    let room: ChatRoom
     let proxy: ScrollViewProxy
-    /// The view at the very end of the transcript.
-    let end: String
 
-    @State private var visible: [UUID] = []
-    @State private var farFromEnd = false
     @State private var showPrevious = false
     @State private var lastJump: UUID?
     @State private var hide: Task<Void, Never>?
@@ -21,30 +18,27 @@ struct ChatJumps: ViewModifier {
     /// come on screen, and each correction moves the offset and the distance
     /// from the end by up to a page, either way, mid-drag.
     @State private var goingUp = false
-    /// The page moves under the finger or its flick, not for a jump, the
-    /// keyboard or a growing reply.
+    /// The page moves under the finger or its flick, not for a jump or the
+    /// keyboard.
     @State private var scrolling = false
-    /// The page keeps to the reply's last line, until the finger goes back up.
-    /// The scroll view's own anchor lets go when the reply grows while the
-    /// page is still on its way to a message just sent.
-    @State private var following = true
     @State private var scrolled = false
     /// Below the first message's top: there is something to go back to.
     @State private var belowStart = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// How far from the end the ↓ shows: more than a short reply's height.
-    private static let downAfter: CGFloat = 240
+    /// How far from the end going up offers the way back to a message's start.
+    private static let far: CGFloat = 240
+
+    private var ids: [UUID] { place.messages }
 
     private struct Place: Equatable {
-        var atEnd: Bool
-        var farFromEnd: Bool
         var scrolled: Bool
         var belowStart: Bool
+        var farFromEnd: Bool
     }
 
     func body(content: Content) -> some View {
         content
+            .modifier(ChatFollow(place: place, answering: answering, room: room, proxy: proxy, button: latest))
             .gesture(VerticalPan(turned: turned))
             .onScrollPhaseChange { _, phase in
                 scrolling = phase == .tracking || phase == .interacting || phase == .decelerating
@@ -59,28 +53,15 @@ struct ChatJumps: ViewModifier {
                     if showPrevious { hideSoon() }
                 }
             }
-            .onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.01) { visible = $0 }
-            .onScrollGeometryChange(for: Place.self) { geo in
-                // What is left below the visible part. The keyboard and the
-                // composer are insets, not text still to read.
-                let below = geo.contentSize.height - geo.visibleRect.maxY
-                return Place(atEnd: below <= Tokens.space6, farFromEnd: below > Self.downAfter,
-                             scrolled: geo.contentOffset.y > 1, belowStart: geo.contentOffset.y > Tokens.space6)
-            } action: { _, place in
-                // Down there again by hand: the page follows once more.
-                if place.atEnd, scrolling, !goingUp { following = true }
-                farFromEnd = place.farFromEnd
-                scrolled = place.scrolled
-                belowStart = place.belowStart
+            .onScrollGeometryChange(for: Place.self) { geometry in
+                Place(scrolled: geometry.contentOffset.y > 1, belowStart: geometry.contentOffset.y > Tokens.space6,
+                      farFromEnd: geometry.contentSize.height - geometry.visibleRect.maxY > Self.far)
+            } action: { _, now in
+                scrolled = now.scrolled
+                belowStart = now.belowStart
                 offerPrevious()
             }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
-                if following, !scrolling { proxy.scrollTo(end, anchor: .bottom) }
-            }
-            .onChange(of: ids.count) { _, _ in
-                following = true
-                withAnimation(.koreSnappy.reduced(reduceMotion)) { proxy.scrollTo(end, anchor: .bottom) }
-            }
+            .onChange(of: place) { lastJump = nil }
             // Lines leave softly under the header, never cut across.
             .overlay(alignment: .top) { ScrollEdgeFade(edge: .top, shown: scrolled) }
             .overlay(alignment: .top) {
@@ -105,55 +86,50 @@ struct ChatJumps: ViewModifier {
                 } }
                 .animation(.koreSnappy, value: showPrevious)
             }
-            .overlay(alignment: .bottom) {
-                ZStack { if farFromEnd {
-                    Button(action: toEnd) {
-                        KoreIcon(name: "ArrowDown", size: 18)
-                            .foregroundStyle(Color(token: Tokens.text))
-                            .frame(width: KoreLayout.target, height: KoreLayout.target)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .padding(.bottom, Tokens.space3)
-                    .transition(.scale(scale: reduceMotion ? 1 : 0.8).combined(with: .opacity))
-                    .accessibilityLabel("Latest message")
-                    .accessibilityIdentifier("chat-scroll-to-end")
-                } }
-                .animation(.koreSnappy, value: farFromEnd)
-            }
+    }
+
+    private func latest(_ down: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.selection()
+            showPrevious = false
+            lastJump = nil
+            down()
+        } label: {
+            KoreIcon(name: "ArrowDown", size: 18)
+                .foregroundStyle(Color(token: Tokens.text))
+                .frame(width: KoreLayout.target, height: KoreLayout.target)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .glassEffect(.regular.interactive(), in: .circle)
+        .padding(.bottom, Tokens.space3)
+        .accessibilityLabel("Latest message")
+        .accessibilityIdentifier("chat-scroll-to-end")
+        .frame(maxWidth: .infinity)
+        .background(alignment: .bottom) { ScrollEdgeFade(edge: .bottom, height: KoreLayout.target + Tokens.space8) }
     }
 
     /// The finger set off up the page, or turned back down it.
     private func turned(up: Bool) {
         goingUp = up
-        if up { following = false; offerPrevious() } else { showPrevious = false }
+        if up { offerPrevious() } else { showPrevious = false }
     }
 
     /// Going up, away from the end and the start: the pill offers the way
     /// back to where the message began.
     private func offerPrevious() {
-        if goingUp, scrolling, farFromEnd, belowStart, ids.count > 1 { showPrevious = true }
+        if goingUp, scrolling, room.hidden > Self.far, belowStart, ids.count > 1 { showPrevious = true }
     }
 
     /// The top of the message on screen; once there, the one before it.
     private func previous() {
-        guard let top = ids.first(where: visible.contains) else { return }
-        following = false
+        guard let top = ids.first(where: room.visible.contains) else { return }
         var target = top
         if top == lastJump, let index = ids.firstIndex(of: top), index > 0 { target = ids[index - 1] }
         lastJump = target
         Haptics.selection()
         withAnimation(.koreSnappy) { proxy.scrollTo(target, anchor: .top) }
         hideSoon()
-    }
-
-    private func toEnd() {
-        Haptics.selection()
-        showPrevious = false
-        lastJump = nil
-        following = true
-        withAnimation(.koreSnappy) { proxy.scrollTo(end, anchor: .bottom) }
     }
 
     /// How long the pill stays once the scrolling up stops. UI tests on a

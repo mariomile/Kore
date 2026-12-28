@@ -199,6 +199,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/FileCardContent.swift
         group: Shared
+      # The cards of the notes an answer used (each app's surface: AnswerCardSurface).
+      - path: ../ios-native/KoreNative/UI/AnswerNoteCards.swift
+        group: Shared
       # The Graph around one note: its map and what its page knows.
       - path: ../ios-native/KoreNative/UI/NearMapView.swift
         group: Shared
@@ -534,6 +537,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/ReplyLinksTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatStatusTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatRoomTests.swift
         group: Shared
       # And finding a note: the days a list is split into, filters by name, folders.
       - path: ../ios-native/KoreNativeTests/DayGroupsTests.swift

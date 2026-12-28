@@ -155,6 +155,30 @@ final class ChatReconnectTests: XCTestCase {
         XCTAssertEqual(plan.components(separatedBy: "Ship it").count, 2)
     }
 
+    /// A retry that gets to no answer leaves the longer of the two tries.
+    func testARetryWithoutAnAnswerLosesNothing() async throws {
+        let half = "Half an answer about the plan", cut = ScriptedProvider(Array(repeating: .drops([Self.says("Half an answer about the plan")]), count: 4))
+        try await ask(cut)
+        XCTAssertEqual(reply.text, half)
+        cut.then([.refuses(401)])
+        try await retry()
+        XCTAssertNotNil(reply.error)
+        XCTAssertEqual(reply.text, half, "refused")
+        cut.then([.lines([Self.done])])
+        try await retry()
+        XCTAssertEqual(reply.text, half, "an empty answer")
+        cut.then([.lines([Self.says("Let me check.")] + Self.writes), .refuses(400)])
+        try await retry()
+        XCTAssertEqual(reply.text, half, "it said less, then failed")
+        chat.retry(vault: vault) { _ in }
+        XCTAssertEqual(chat.progress.before, half)
+        chat.stop()
+        XCTAssertEqual(reply.text, half, "stopped")
+        cut.then([.lines([Self.says("Done."), Self.done])])
+        try await retry()
+        XCTAssertEqual(reply.text, "Done.", "a whole answer takes its place, however short")
+    }
+
     func testRetryWithoutTheStepsTellsWhatIsSaved() async throws {
         let provider = ScriptedProvider([.lines(Self.writes), .refuses(400)])
         try await ask(provider)

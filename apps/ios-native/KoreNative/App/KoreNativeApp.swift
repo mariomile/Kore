@@ -31,6 +31,8 @@ struct KoreNativeApp: App {
     @State private var searchSeed = ""
     /// What Chat opens on, set just before it does.
     @State private var chatArrival = ChatArrival.new
+    /// The note on screen when Chat was opened: it rides the chat.
+    @State private var chatNote: String?
     /// The chat or Settings page picked in search: each shows over the app, so
     /// it waits for search to be gone.
     @State private var pageAfterSearch: SearchPage?
@@ -132,7 +134,7 @@ struct KoreNativeApp: App {
                         ChatScreen(openNote: { path in
                             showChat = false
                             openNote(at: path)
-                        }, arrival: $chatArrival)
+                        }, arrival: $chatArrival, note: $chatNote)
                         .environment(store)
                         .environment(cloud)
                         .environment(github)
@@ -596,8 +598,10 @@ struct KoreNativeApp: App {
         if !tabs.popToRoot(item), item == .all { NotificationCenter.default.post(name: .koreNotesHome, object: nil) }
     }
 
+    /// Chat, over the note on screen: it goes along as what the chat is about.
     private func openChat(_ arrival: ChatArrival) {
         chatArrival = arrival
+        chatNote = tabs.note
         showChat = true
     }
 

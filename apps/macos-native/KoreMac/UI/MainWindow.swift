@@ -280,6 +280,7 @@ private struct TabPages: View {
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
             .onChange(of: session.route) { session.agents.routeChanged() }
+            .background { ChatOpenNotes() }
     }
 }
 

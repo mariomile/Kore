@@ -1,6 +1,5 @@
 {
   "twin-keys": {
-    "apps/ios-native/KoreNative/App/TabPages.swift": 1,
     "apps/ios-native/KoreNative/Connectors/ConnectorFixtures.swift": 1,
     "apps/ios-native/KoreNative/Search/FilteredSearch.swift": 1,
     "apps/ios-native/KoreNative/Sync/ConnectorShape.swift": 1,

@@ -8,7 +8,8 @@
 //! and commit. Kore adds three things and nothing else: only the kit's
 //! write commands pass ([`kore_kit_script::check_kit_args`]), the run
 //! record is signed with the calling agent's name, and the script runs only
-//! once the user allowed its current content (`kore brain trust`).
+//! once the user allowed its current content (`kore brain trust`; `kore
+//! brain untrust` takes that back).
 //!
 //! `kore brain` alone (or `kore brain status`) reports whether the kit is on,
 //! whether its script is allowed and which kit Kore ships; `kore brain
@@ -21,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use kore_kit_script::{
     agent_slug, bundled, check_kit_args, check_kit_target, detect, keep_trust_after_upgrade, trust,
-    trust_state, untrusted_message, Kit, TrustState,
+    trust_state, untrust, untrusted_message, Kit, TrustState,
 };
 use serde_json::json;
 
@@ -45,6 +46,7 @@ pub fn run(graph: &Graph, json: bool, args: &[String]) -> Result<(), CliError> {
     match args.first().map(String::as_str) {
         None | Some("status") => status(&graph.root, &kit, json),
         Some("trust") => allow(&graph.root, &kit, json, &args[1..]),
+        Some("untrust") => disallow(&graph.root, &kit, json, &args[1..]),
         Some("upgrade") => upgrade(&graph.root, &kit, json),
         Some(_) => write(&graph.root, &kit, json, args),
     }
@@ -108,6 +110,19 @@ fn allow(root: &Path, kit: &Kit, json: bool, args: &[String]) -> Result<(), CliE
         println!("allowed {} ({})", kit.script, &state.digest()[..12]);
     }
     Ok(())
+}
+
+/// Take the permission back: no memory is written until the script is allowed
+/// again.
+fn disallow(root: &Path, kit: &Kit, json: bool, args: &[String]) -> Result<(), CliError> {
+    if let Some(arg) = args.first() {
+        return Err(CliError::Usage(format!(
+            "`kore brain untrust` takes no `{arg}`"
+        )));
+    }
+    untrust(root)
+        .map_err(|err| CliError::runtime(format!("could not take the permission back: {err}")))?;
+    status(root, kit, json)
 }
 
 /// Bring the vault's kit to the one Kore ships, with the kit's own `upgrade`
@@ -433,6 +448,11 @@ mod tests {
         let secret = write(root, &kit, false, &strings(&["remember", "--text=secret"]))
             .expect_err("kit refusal");
         assert_eq!(secret.to_string(), "looks like a secret");
+
+        disallow(root, &kit, false, &[]).expect("untrust");
+        let taken_back = write(root, &kit, false, &args).expect_err("no longer allowed");
+        assert!(taken_back.to_string().contains("no longer allowed"));
+        allow(root, &kit, false, &shown).expect("allow again");
 
         // Editing the script takes the permission back.
         std::fs::write(root.join("System/scripts/brain.mjs"), "console.log(1)\n").expect("edit");

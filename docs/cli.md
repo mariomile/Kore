@@ -43,7 +43,7 @@ kore set <note> k=v…       # write frontmatter properties typed by the tag sch
 kore tag <note> <tag>      # add a trailing #tag line (untag removes it)
 kore done <text>           # tick a task off by its text (--undo reopens)
 kore mcp                   # serve the graph to MCP clients over stdio (--read-only, --memory-only, --http <addr>)
-kore brain                 # write memory through the vault's cyber-brain script (status, trust, remember, loop, decision)
+kore brain                 # write memory through the vault's cyber-brain script (status, trust, untrust, remember, loop, decision)
 kore index                 # build or refresh the index without the app (Node 22+, --rebuild, --embed)
 kore model                 # the model semantic search runs on (--download fetches it once, ~330 MB)
 kore sources               # pull Readwise highlights and Granola meetings without the app (--only, --since)
@@ -668,7 +668,7 @@ the vault has no contract, and a `CLAUDE.md` that imports it (`@AGENTS.md`)
 when `AGENTS.md` exists and `CLAUDE.md` does not. It never overwrites a
 file; `--json` reports `{ "written": [...] }`.
 
-### `kore brain [status | trust | upgrade | <kit command> --option=value…] [--json]`
+### `kore brain [status | trust | untrust | upgrade | <kit command> --option=value…] [--json]`
 
 Memory writes through the vault's own cyber-brain kit (Plan 35), for a
 vault whose `AGENTS.md` frontmatter declares `cyber_brain:`. The arguments
@@ -685,7 +685,8 @@ scripts folder in `.kore/kit-trust.json`, and any edit, including one
 that arrives by sync, takes the permission back. `kore brain` alone
 reports the kit, whether its script is `trusted`, `new` or `changed`, and
 the version Kore ships (`bundled`). `trust --digest=<hex>` allows only the
-content the user was shown. `upgrade` installs the shipped kit: it rewrites
+content the user was shown; `untrust` takes the permission back, and nothing
+is written until the next `trust`. `upgrade` installs the shipped kit: it rewrites
 the kit's scripts, skills and its part of `AGENTS.md`, and keeps your notes.
 Node 18 or newer must be installed; without it nothing is written.
 

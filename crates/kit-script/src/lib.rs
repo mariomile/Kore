@@ -564,12 +564,20 @@ pub fn keep_trust_after_upgrade(root: &Path, kit: &Kit, was_trusted: bool) -> io
     Ok(())
 }
 
+/// Take the permission back: the script waits until it is allowed again.
+pub fn untrust(root: &Path) -> io::Result<()> {
+    match fs::remove_file(root.join(TRUST_PATH)) {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
+}
+
 /// Whether the kit may run as it is on disk now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrustState {
     /// The scripts match what the user allowed.
     Trusted { digest: String },
-    /// Never allowed on this machine.
+    /// Not allowed on this machine: never, or no more.
     New { digest: String },
     /// Allowed once, and the scripts changed since.
     Changed { digest: String },
@@ -610,7 +618,7 @@ pub fn trust_state(root: &Path, kit: &Kit) -> io::Result<TrustState> {
 pub fn untrusted_message(state: &TrustState) -> String {
     let what = match state {
         TrustState::Trusted { .. } => return String::new(),
-        TrustState::New { .. } => "is new on this Mac",
+        TrustState::New { .. } => "is new on this Mac, or no longer allowed",
         TrustState::Changed { .. } => "changed since you last allowed it",
     };
     format!(
@@ -752,6 +760,24 @@ mod tests {
         fs::write(dir.path().join("System/scripts/core.mjs"), "export {}\n").expect("core");
         let kit = detect(dir.path()).expect("kit");
         (dir, kit)
+    }
+
+    #[test]
+    fn a_permission_taken_back_waits_for_a_new_yes() {
+        let (dir, kit) = vault();
+        let root = dir.path();
+        untrust(root).expect("nothing to take back");
+        let digest = trust_state(root, &kit).expect("state").digest().to_string();
+        trust(root, &digest).expect("trust");
+        untrust(root).expect("untrust");
+        assert_eq!(
+            trust_state(root, &kit).expect("state"),
+            TrustState::New {
+                digest: digest.clone()
+            }
+        );
+        trust(root, &digest).expect("trust again");
+        assert!(trust_state(root, &kit).expect("state").is_trusted());
     }
 
     #[test]

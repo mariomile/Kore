@@ -73,7 +73,6 @@ final class ChatTests: XCTestCase {
     /// Words not sent are there when Chat opens again: in a new chat, and in
     /// one with an answer.
     func testWordsNotSentAreThereAgain() {
-        try? FileManager.default.removeItem(atPath: "/tmp/kore-caret-trace.txt")
         app.buttons["Tasks"].firstMatch.tap()
         let field = app.descendants(matching: .any)["chat-composer"].firstMatch
         func reopen() {
@@ -90,8 +89,6 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "Plan my")
         field.tap()
         app.typeText(" day")
-        Thread.sleep(forTimeInterval: 1.5)
-        print("[e2e] caret trace, field: '\(field.value as? String ?? "nil")'\n\((try? String(contentsOfFile: "/tmp/kore-caret-trace.txt", encoding: .utf8)) ?? "no file")")
         XCTAssertEqual(field.value as? String, "Plan my day", "typing goes on after the kept words")
         app.buttons["Send"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Get Friday'")).firstMatch.waitForExistence(timeout: 20), "the answer")

@@ -45,7 +45,7 @@ final class ChatFlowUITests: KoreFlowTestCase {
         let question = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Attached: Project Atlas'")).firstMatch
         XCTAssertTrue(question.exists, "the question")
         let asked = question.frame
-        XCTAssertTrue(named(app, "Stop").waitForNonExistence(timeout: 40), "the answer ends")
+        XCTAssertTrue(self.named(app, "Stop").waitForNonExistence(timeout: 40), "the answer ends")
         for second in 1...4 {
             sleep(1)
             let status = element(app, "chat.status").frame, end = app.buttons["Copy reply"].firstMatch.frame

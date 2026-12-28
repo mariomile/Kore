@@ -64,9 +64,6 @@ final class VaultStore {
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
-    /// The last pin change on its way to the file, and how many were made (`updatePins`).
-    @ObservationIgnored var pinWrite: Task<Void, Never>?
-    @ObservationIgnored var pinEdits = 0
     /// The vault's live pages, by the name each gives itself.
     @ObservationIgnored let pages: LivePageShelf
     /// The fields the person hid from the notes' properties.

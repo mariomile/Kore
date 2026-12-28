@@ -57,6 +57,8 @@ struct NoteListScreen: View {
     @State private var editingType: NoteType?
     /// The type asked about before it is removed.
     @State private var removing: TypeRemoval?
+    /// The type this page was on until it was removed.
+    @State private var goneType: String?
     /// A write from the page that failed, said at the bottom.
     /// Settings, Notes: the tab opens on the folders instead of the home.
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
@@ -401,7 +403,8 @@ struct NoteListScreen: View {
         }
         .asksName($naming)
         .asksTrash($trashing)
-        .removesType($removing, turned: turned)
+        .removesType($removing)
+        .onChange(of: store.types.map(\.key)) { _, types in withAnimation(.koreSnappy) { follow(types) } }
         .environment(\.writeFailed) { message in Operations.shared.fail(message) }
         .sheet(item: $editingType) { type in
             TypeSettingsSheet(tag: type.tag, saved: {
@@ -780,20 +783,24 @@ struct NoteListScreen: View {
 
     private func askToRemove(_ type: NoteType) { removing = store.removal(of: type) }
 
-    /// The page of a removed type becomes its tag's; Undo turns it back.
-    private func turned(_ type: NoteType, isGone: Bool) {
-        if isGone, typeKey == type.key {
+    /// The page of a type that is gone becomes its tag's, however it went;
+    /// once the type is back (Undo) so is its page.
+    private func follow(_ types: [String]) {
+        if let key = typeKey, !types.contains(key) {
             typeSearching = false
             typeQuery = ""
             typeKey = nil
-            tags = [type.key]
-            pageTag = type.key
+            goneType = key
+            tags = [key]
+            pageTag = key
             // Known already: the page never shows every note while it reads.
-            tagged = Set(store.notes(ofType: type.key, ownOnly: true).map(\.path))
-        } else if !isGone, pageTag == type.key {
+            tagged = Set(store.notes(ofType: key, ownOnly: true).map(\.path))
+        } else if let key = goneType, types.contains(key) {
+            goneType = nil
+            guard pageTag == key else { return }
             tags = []
             pageTag = nil
-            typeKey = type.key
+            typeKey = key
         }
     }
 

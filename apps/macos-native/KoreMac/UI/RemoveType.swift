@@ -11,18 +11,18 @@ extension FileActions {
         })
     }
 
+    /// The type's page follows by itself (TypePage); a tab on the definition's
+    /// note closes, and comes back with it.
     private static func told(_ removed: RemovedType, store: VaultStore, session: MacSession) {
-        let type = removed.type
-        let page = MacRoute.type(type.key), tagPage = MacRoute.tag(type.key)
         let before = session.openTabs
-        session.leave([type.path])
-        session.replace(page, with: tagPage)
+        session.leave([removed.type.path])
         let after = session.openTabs
-        offerBack("Removed the \(type.name) type", named: "Remove Type", in: session) {
-            guard await store.putBack(removed) else { return session.notify(removed.stuck, failed: true) }
-            let isBack = session.comeBack(to: before, from: after)
-            if !isBack { session.replace(tagPage, with: page) }
-            if !isBack || before == after { session.notify("Put back the \(type.name) type") }
+        offerBack("Removed the \(removed.type.name) type", named: "Remove Type", in: session) {
+            if await store.putBack(removed) {
+                _ = session.comeBack(to: before, from: after)
+            } else {
+                session.notify(removed.stuck, failed: true)
+            }
         }
     }
 }

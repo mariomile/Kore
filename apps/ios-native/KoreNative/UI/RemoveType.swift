@@ -2,16 +2,14 @@ import SwiftUI
 
 extension View {
     /// "Remove type…": asks once, moves the type's definition to Trash and
-    /// says so, with Undo. `turned` hears of the type once it is gone, and
-    /// again once it is back, so a page on it can follow.
-    func removesType(_ asked: Binding<TypeRemoval?>, turned: @escaping (NoteType, _ isGone: Bool) -> Void) -> some View {
-        modifier(RemovesType(asked: asked, turned: turned))
+    /// says so, with Undo.
+    func removesType(_ asked: Binding<TypeRemoval?>) -> some View {
+        modifier(RemovesType(asked: asked))
     }
 }
 
 private struct RemovesType: ViewModifier {
     @Binding var asked: TypeRemoval?
-    let turned: (NoteType, Bool) -> Void
     @Environment(VaultStore.self) private var store
     @State private var notice: PropertyNotice?
 
@@ -27,7 +25,6 @@ private struct RemovesType: ViewModifier {
         Task {
             do {
                 let removed = try await store.remove(type)
-                withAnimation(.koreSnappy) { turned(type, true) }
                 notice = PropertyNotice(text: "Removed the \(type.name) type", icon: "Trash") { putBack(removed) }
             } catch {
                 Operations.shared.fail("Removing the \(type.name) type", error.localizedDescription)
@@ -37,11 +34,7 @@ private struct RemovesType: ViewModifier {
 
     private func putBack(_ removed: RemovedType) {
         Task {
-            if await store.putBack(removed) {
-                withAnimation(.koreSnappy) { turned(removed.type, false) }
-            } else {
-                Operations.shared.fail(removed.stuck)
-            }
+            if await !store.putBack(removed) { Operations.shared.fail(removed.stuck) }
         }
     }
 }

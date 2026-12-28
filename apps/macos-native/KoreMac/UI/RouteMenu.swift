@@ -15,15 +15,15 @@ struct RouteMenu: ViewModifier {
     }
 
     private var actions: [MenuAction] {
-        var own: [MenuAction] = []
+        var own: [MenuAction] = [], remove: [MenuAction] = []
         if case .type(let key) = route {
             own.append(.button("Edit type…", icon: "Pencil") { session.editingType = EditingType(tag: key) })
             if let type = store.type(key) {
-                own.append(.button("Remove type…", icon: "Trash", destructive: true) { FileActions.removeType(type, store: store, session: session) })
+                remove.append(.button("Remove type…", icon: "Trash", destructive: true) { FileActions.removeType(type, store: store, session: session) })
             }
         }
         if let unpin { own.append(.button("Unpin", icon: "PinOff", unpin)) }
-        return MenuAction.groups(MenuAction.open(route, in: session), own, MenuAction.file(of: route, in: session))
+        return MenuAction.groups(MenuAction.open(route, in: session), own, MenuAction.file(of: route, in: session), remove)
     }
 }
 

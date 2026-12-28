@@ -47,13 +47,20 @@ final class TypeRemovalTests: XCTestCase {
             + "The Client type stops getting properties from it; the values in your notes stay. The Projects folder and the Project template stay.")
     }
 
+    /// A type with no fields of its own still passes down those it takes.
+    @MainActor func testTheFieldsATypePassesDownCountToo() async throws {
+        try "---\nkore: tag\nextends: client\n---\n".write(to: root.appendingPathComponent("tags/tender.md"), atomically: true, encoding: .utf8)
+        let store = await loaded()
+        XCTAssertEqual(store.removal(of: try XCTUnwrap(store.type("client"))).building, ["Tender"])
+    }
+
     @MainActor func testTheQuestionNamesOnlyWhatExists() async throws {
         let store = await loaded()
         let asked = store.removal(of: try XCTUnwrap(store.type("recipe")))
         XCTAssertEqual(asked.message(), "No notes use it. The type goes to Trash with its views, its settings and the text in its note.")
         let one = store.removal(of: try XCTUnwrap(store.type("client")))
         XCTAssertEqual(one.message(connector: "Granola"),
-                       "Your 1 note stays as it is and keeps the #client tag. The type goes to Trash with its views and settings. Granola is on and makes it again with its next note.")
+                       "Your 1 note stays as it is and keeps the #client tag. The type goes to Trash with its views and settings. Granola is on and keeps adding notes with the #client tag.")
     }
 
     @MainActor func testRemovingTakesOnlyTheDefinitionAndUndoPutsItAllBack() async throws {
@@ -67,16 +74,13 @@ final class TypeRemovalTests: XCTestCase {
         XCTAssertEqual(text(removed.trashed), project, "the definition waits in the trash")
         XCTAssertEqual(text("Work/Projects/atlas.md"), note, "a note of the type is not touched")
         XCTAssertNotNil(text("templates/Project.md"))
-        XCTAssertEqual(store.pins.map(\.id), ["folder:notes", "folder:Work"])
+        XCTAssertEqual(store.shownPins.map(\.id), ["folder:notes", "folder:Work"])
 
         let back = await store.putBack(removed)
         XCTAssertTrue(back)
         XCTAssertEqual(text("tags/project.md"), project)
         XCTAssertEqual(store.type("project"), type)
-        XCTAssertEqual(store.pins.map(\.id), ["folder:notes", "type:project", "folder:Work"])
-        XCTAssertEqual(store.pins[1].label, "Mine")
-        await store.pinWrite?.value
-        XCTAssertEqual(VaultPin.load(root: root), store.pins, "every device reads them so")
+        XCTAssertEqual(store.shownPins.map(\.id), ["folder:notes", "type:project", "folder:Work"], "its pin is back in its place")
     }
 
     /// Made again meanwhile (a connector's next note): the new one stays.
@@ -89,7 +93,6 @@ final class TypeRemovalTests: XCTestCase {
         XCTAssertFalse(back)
         XCTAssertEqual(text("tags/project.md"), again)
         XCTAssertNotNil(text(removed.trashed), "the old one is still in the trash")
-        await store.pinWrite?.value
     }
 
     /// Move to Trash on the definition's own note ends the type too.
@@ -98,14 +101,5 @@ final class TypeRemovalTests: XCTestCase {
         _ = try await store.trash(try XCTUnwrap(store.vault.summary(of: "tags/client.md")))
         for _ in 0..<100 where store.type("client") != nil { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertNil(store.type("client"))
-    }
-
-    func testAPinGoesBackAmongPinsThatChanged() {
-        let pin = { (name: String) in VaultPin(kind: .folder, target: name) }
-        let type = VaultPin(kind: .type, target: "project")
-        let order = ["folder:A", "folder:B", "type:project", "folder:C"]
-        XCTAssertEqual(VaultPin.placed(type, in: [pin("C"), pin("A")], orderedAs: order).map(\.id), ["folder:C", "folder:A", "type:project"])
-        XCTAssertEqual(VaultPin.placed(type, in: [pin("C"), pin("D")], orderedAs: order).map(\.id), ["type:project", "folder:C", "folder:D"])
-        XCTAssertEqual(VaultPin.placed(type, in: [type, pin("A")], orderedAs: order).map(\.id), ["type:project", "folder:A"])
     }
 }

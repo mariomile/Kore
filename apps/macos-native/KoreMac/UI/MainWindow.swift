@@ -576,7 +576,7 @@ private struct TypePage: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        if let type = store.type(key) { CollectionPage(type: type).id(key) } else { NotesPage(scope: .type(key)) }
+        if let type = store.type(key) { CollectionPage(type: type).id(key) } else { NotesPage(scope: .tag(key)) }
     }
 }
 

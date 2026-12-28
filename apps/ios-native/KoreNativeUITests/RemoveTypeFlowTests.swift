@@ -52,12 +52,10 @@ final class RemoveTypeFlowTests: KoreFlowTestCase {
         XCTAssertFalse(labelled("Groceries").exists, "and no others")
         shot("remove-type-done")
         XCTAssertEqual(read("Ferries/Morning ferry.md"), morning, "a note is not touched")
-        XCTAssertEqual(read(".kore.json")?.contains("\"type\""), false, "its pin is gone")
 
         undo.tap()
         wait("Undo puts the definition back as it was") { read("tags/ferry.md") == ferry }
         XCTAssertTrue(settings.waitForExistence(timeout: 8), "the page is the type's again")
-        wait("and its pin") { read(".kore.json")?.contains("\"type\"") == true }
         shot("remove-type-undone")
     }
 

@@ -12,6 +12,8 @@ struct CollectionTools: View {
     @Binding var searching: Bool
     /// Import and Export CSV (a type's page; a base has none).
     var csv: CSVActions? = nil
+    /// An Obsidian base stands in for a type here: there is none to edit or remove.
+    var isBase = false
     /// Icons alone, for a page too narrow for the words.
     var compact = false
     let create: () -> Void
@@ -169,7 +171,9 @@ struct CollectionTools: View {
                     }))
                 }
             }
-            Button { session.editingType = EditingType(tag: type.tag) } label: { Label("Edit the type", image: "Settings").menuIcon() }
+            if !isBase {
+                Button { session.editingType = EditingType(tag: type.tag) } label: { Label("Edit the type", image: "Settings").menuIcon() }
+            }
             if let csv {
                 Divider()
                 Button { csv.importFile() } label: { Label("Import CSV", image: "Inbox").menuIcon() }
@@ -181,8 +185,10 @@ struct CollectionTools: View {
                     do { try state.delete(view.id) } catch { session.notify("Could not delete the view", failed: true) }
                 }
             }
-            Divider()
-            Button(role: .destructive) { FileActions.removeType(type, store: store, session: session) } label: { Label("Remove type…", image: "Trash").menuIcon() }
+            if !isBase {
+                Divider()
+                Button(role: .destructive) { FileActions.removeType(type, store: store, session: session) } label: { Label("Remove type…", image: "Trash").menuIcon() }
+            }
         } label: {
             ToolLabel(icon: "MoreHorizontal", title: "More", value: nil, compact: true)
         }

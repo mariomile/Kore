@@ -29,6 +29,10 @@ the app.
 - The window is named after the note in front.
 - The ChatGPT chat answers also when all your attachments are in private notes.
 
+### Faster
+- The sidebar opens and closes without dropping frames.
+- All notes and a new split come up sooner.
+
 ## 0.2.60 (2026-12-27)
 
 > Pages made of your notes, a Graph you can walk, and collections to use again

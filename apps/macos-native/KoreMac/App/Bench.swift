@@ -99,6 +99,9 @@ struct Bench {
         // where its time goes too).
         // `-KoreBenchFocus outside`: only another app's writes while a hub note
         // is open and Kore idle (ci/seed-hub-note.py makes the hub).
+        // `-KoreBenchFocus lists`: only All notes as cards and Tasks scrolled
+        // at a hand's speed, over rows never shown and back (ci/seed-tasks.py
+        // makes the tasks), then with parts of a row left out (`RowProbe`).
         // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
         let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
         switch focus {
@@ -108,6 +111,7 @@ struct Bench {
         case "reading": return await reading()
         case "quick": return await quickOpen()
         case "outside": return await outsideWrites()
+        case "lists": return await lists()
         case "hub": return await hub(profiled: UserDefaults.standard.bool(forKey: "KoreBenchProfile"))
         default: break
         }
@@ -724,6 +728,72 @@ struct Bench {
         session.select(note)
         await settle()
         await pointing(state)
+    }
+
+    /// All notes as cards and every open task, each in a new tab for each
+    /// round so no page is kept from the one before.
+    private mutating func lists() async {
+        let defaults = UserDefaults.standard
+        let kept = ["kore.mac.notesLayout", "kore.mac.tasksView", "kore.mac.tasksLayout"].map { ($0, defaults.object(forKey: $0)) }
+        defer { for (key, value) in kept { defaults.set(value, forKey: key) } }
+        defaults.set("cards", forKey: "kore.mac.notesLayout")
+        defaults.set(TaskView.all.rawValue, forKey: "kore.mac.tasksView")
+        defaults.set("list", forKey: "kore.mac.tasksLayout")
+        if defaults.bool(forKey: "KoreBenchProfile") {
+            for (name, route) in [("cards", MacRoute.allNotes), ("tasks", .tasks)] { await sweep(name, route, profiled: true) }
+            return
+        }
+        for off in [[], ["menu"], ["drag"], ["pointer"], ["words"], ["surface"], ["fresh"], ["menu", "drag", "pointer", "words", "surface", "fresh"]] {
+            RowProbe.off = Set(off)
+            await sweep("cards\(Self.label(off))", .allNotes)
+        }
+        for off in [[], ["menu", "dialog", "popover", "pointer"]] {
+            RowProbe.off = Set(off)
+            await sweep("tasks\(Self.label(off))", .tasks)
+        }
+        RowProbe.off = []
+    }
+
+    private static func label(_ off: [String]) -> String {
+        off.isEmpty ? "" : "No" + (off.count > 1 ? "Extras" : off[0].capitalized)
+    }
+
+    /// Three seconds down rows never shown, then the same way back up: 40 pt
+    /// every 8 ms, a quick scroll of the hand.
+    private mutating func sweep(_ label: String, _ route: MacRoute, profiled: Bool = false) async {
+        session.newTab(route)
+        let tab = session.tabs[session.active].id
+        // The looks of the cards further down are read by now, as in real use.
+        try? await Task.sleep(for: .seconds(5))
+        defer { session.close(tab) }
+        for (way, step) in [("New", 40.0), ("Seen", -40.0)] {
+            guard let scroll = Self.longest(in: window) else { return }
+            let clip = scroll.contentView, from = clip.bounds.minY
+            let sampler = profiled ? Self.startSample(seconds: 5) : nil
+            if profiled { try? await Task.sleep(for: .milliseconds(800)) }
+            RowProbe.built = 0
+            let watch = StallWatch()
+            var steps = 0
+            while watch.seconds < 3 {
+                try? await Task.sleep(for: .milliseconds(8))
+                let end = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(end, max(0, clip.bounds.minY + step))))
+                scroll.reflectScrolledClipView(clip)
+                steps += 1
+            }
+            let travelled = abs(clip.bounds.minY - from), spent = watch.stop()
+            // The way is not the same for a slow page and a fast one: the cost
+            // of a screenful (1,000 pt) is what compares them.
+            if travelled > 0 {
+                record("\(label)\(way)", spent, steps: steps)
+                record("\(label)\(way)MainPerScreen", spent.main * watch.seconds / travelled * 1000)
+                record("\(label)\(way)Stalls", Double(watch.stalls))
+                record("\(label)\(way)Longest", watch.longest)
+            }
+            print("[kore-bench] \(label)\(way): moved \(Int(travelled)) pt, \(RowProbe.built) row bodies drawn")
+            if let sampler { Self.printMain(await Self.finish(sampler), label: "\(label) \(way)", minimum: 8) }
+            await settle()
+        }
     }
 
     /// `action`, then two seconds of the front page scrolled down and up.
@@ -1499,5 +1569,18 @@ struct Bench {
     static func percentile(_ values: [Double], _ fraction: Double) -> Double {
         let sorted = values.sorted()
         return sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * fraction))]
+    }
+}
+
+/// The parts of a card or a task row a round of the `lists` bench leaves out,
+/// and how many times rows were drawn: what each part costs.
+@MainActor enum RowProbe {
+    static var off: Set<String> = []
+    static var built = 0
+}
+
+extension View {
+    @ViewBuilder func probed<Added: View>(_ part: String, @ViewBuilder _ add: (Self) -> Added) -> some View {
+        if RowProbe.off.contains(part) { self } else { add(self) }
     }
 }

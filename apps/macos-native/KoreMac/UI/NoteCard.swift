@@ -12,6 +12,7 @@ struct NoteCard<Chips: View>: View {
     @State private var hovering = false
 
     var body: some View {
+        let _ = RowProbe.built += 1
         NoteLookReader(note: note) { look in
             Button { session.openPath(note.path) } label: {
                 VStack(alignment: .leading, spacing: 0) {
@@ -31,7 +32,7 @@ struct NoteCard<Chips: View>: View {
                         }
                         chips
                         if let look, !look.preview.blocks.isEmpty {
-                            CardBody(look: look).padding(.top, 10)
+                            if !RowProbe.off.contains("words") { CardBody(look: look).padding(.top, 10) } else { Color.clear.frame(height: 190) }
                         }
                         HStack(spacing: 6) {
                             TagChips(tags: store.noteTags[note.path] ?? [])
@@ -45,13 +46,13 @@ struct NoteCard<Chips: View>: View {
                     }
                     .padding(MacTokens.space4)
                 }
-                .modifier(GridCardSurface(hovering: $hovering))
+                .probed("surface") { $0.modifier(GridCardSurface(hovering: $hovering)) }
             }
             .buttonStyle(KorePress(scale: 0.99))
-            .onPointer { hovering = $0 }
-            .contextMenu { NoteMenu(note: note) }
+            .probed("pointer") { $0.onPointer { hovering = $0 } }
+            .probed("menu") { $0.contextMenu { NoteMenu(note: note) } }
             // Onto a folder card, a folder tile or a sidebar folder: moves it there.
-            .draggable(NoteDrag(path: note.path)) { Text(note.displayTitle).font(MacTokens.row).padding(MacTokens.space2) }
+            .probed("drag") { $0.draggable(NoteDrag(path: note.path)) { Text(note.displayTitle).font(MacTokens.row).padding(MacTokens.space2) } }
             .accessibilityIdentifier("note.card")
         }
     }

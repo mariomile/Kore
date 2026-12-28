@@ -502,6 +502,7 @@ struct TaskRow: View {
     @State private var inDialog = false
 
     var body: some View {
+        let _ = RowProbe.built += 1
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
             Button { desk.tick(task) } label: {
                 TaskMark(state: done ? .done : task.state).contentShape(Circle())
@@ -544,12 +545,14 @@ struct TaskRow: View {
                 .padding(.horizontal, -MacTokens.space2)
         }
         .contentShape(Rectangle())
-        .onPointer { hovering = $0 }
+        .probed("pointer") { $0.onPointer { hovering = $0 } }
         .onTapGesture { if !editing, !opened { desk.click(task.id, flags: NSEvent.modifierFlags) } }
-        .contextMenu { TaskMenu(task: task, edit: { desk.clear(); inDialog = true }, desk: desk) }
-        .koreDialog(isPresented: $inDialog) { TaskEditor(task: task) { inDialog = false } }
-        .popover(isPresented: Binding(get: { desk.panel?.row == task.id }, set: { if !$0 { desk.panel = nil } }), arrowEdge: .bottom) {
-            if let panel = desk.panel { popover(panel).environment(store).environment(session) }
+        .probed("menu") { $0.contextMenu { TaskMenu(task: task, edit: { desk.clear(); inDialog = true }, desk: desk) } }
+        .probed("dialog") { $0.koreDialog(isPresented: $inDialog) { TaskEditor(task: task) { inDialog = false } } }
+        .probed("popover") {
+            $0.popover(isPresented: Binding(get: { desk.panel?.row == task.id }, set: { if !$0 { desk.panel = nil } }), arrowEdge: .bottom) {
+                if let panel = desk.panel { popover(panel).environment(store).environment(session) }
+            }
         }
     }
 

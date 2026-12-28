@@ -90,12 +90,16 @@ struct Bench {
         // `-KoreBenchProfile YES`, where its time goes too).
         // `-KoreBenchFocus map`: only the Graph: the whole vault moved, zoomed
         // and brought back, then typing in a note beside it.
+        // `-KoreBenchFocus reading`: only a long and a short note scrolled whole,
+        // and quick open typed over them, without and with an accessibility
+        // client (ci/seed-long-note.py makes the notes).
         // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
         let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
         switch focus {
         case "store": return await storeWork(profiled: true)
         case "ink": return await ink()
         case "map": return await map()
+        case "reading": return await reading()
         case "hub": return await hub(profiled: UserDefaults.standard.bool(forKey: "KoreBenchProfile"))
         default: break
         }
@@ -539,6 +543,92 @@ struct Bench {
         record("inkHistoryBlock", await longestBlock(for: 20) { ink.setHistory(week, ownerMs: 0) })
         ink.open(store.vault.root)
     }
+
+    /// Scrolling a note and typing over it in quick open: first with no
+    /// accessibility client, then once the window's tree was asked for, then
+    /// with a client that asks every second, as a launcher or a screen reader
+    /// does. `…Main` is the main thread's own processor time.
+    private mutating func reading() async {
+        guard FileManager.default.fileExists(atPath: store.vault.url(for: "Long/Harbour log.md").path) else { return }
+        let walk = { @MainActor [window] in
+            let t0 = CACurrentMediaTime(), count = window.contentView.map { Self.nodes(in: $0) } ?? 0
+            print("[kore-bench] tree of \(count) nodes walked in \(((CACurrentMediaTime() - t0) * 1000).rounded()) ms")
+        }
+        for state in ["Clean", "TreeOn", "TreeAsked"] {
+            if state != "Clean" { walk(); await settle() }
+            let asking = state == "TreeAsked" ? Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated(walk) } : nil
+            defer { asking?.invalidate() }
+            for (name, path) in [("short", "Long/Short note.md"), ("long", "Long/Harbour log.md")] {
+                for open in [false, true] {
+                    session.backlinksOpen = open
+                    _ = await timeToShow(snippet(of: path)) { session.go(.note(path)) }
+                    await settle()
+                    let label = "\(name)\(open ? "BacklinksOpen" : "")\(state)"
+                    await readThrough(label)
+                    if !open { await typeInQuickOpen(label) }
+                }
+            }
+        }
+    }
+
+    private static func nodes(in element: Any, depth: Int = 0) -> Int {
+        guard depth < 60, let node = element as? NSAccessibilityProtocol else { return 0 }
+        _ = (node.accessibilityRole(), node.accessibilityLabel(), node.accessibilityFrame(), node.accessibilityValue())
+        return 1 + (node.accessibilityChildren() ?? []).reduce(0) { $0 + nodes(in: $1, depth: depth + 1) }
+    }
+
+    /// Top to bottom and back, 120 pt a step.
+    private mutating func readThrough(_ label: String) async {
+        guard let text = visibleTextViews().first as? MacNoteTextView, let scroll = text.enclosingScrollView else { return }
+        let clip = scroll.contentView, told = text.onColumnWidth
+        var columns = 0, heights = 0, height = text.frame.height
+        text.onColumnWidth = { width in columns += 1; told?(width) }
+        defer { text.onColumnWidth = told }
+        for down in [true, false] {
+            var frames: [Double] = []
+            let cpu = Self.mainSeconds()
+            while frames.count < 400 {
+                let end = max(0, text.frame.height - clip.bounds.height), from = clip.bounds.minY
+                let to = min(end, max(0, from + (down ? 120 : -120)))
+                guard abs(to - from) > 0.5 else { break }
+                let t0 = CACurrentMediaTime()
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: to))
+                scroll.reflectScrolledClipView(clip)
+                await nextFrame()
+                frames.append((CACurrentMediaTime() - t0) * 1000)
+                try? await Task.sleep(for: .milliseconds(8))
+                if abs(text.frame.height - height) > 0.5 { heights += 1; height = text.frame.height }
+            }
+            record("\(label)ScrollP95", Self.percentile(frames, 0.95))
+            record("\(label)ScrollMain", (Self.mainSeconds() - cpu) * 1000 / Double(max(1, frames.count)))
+            print("[kore-bench] \(label) \(down ? "down" : "up"): \(frames.count) steps, \(columns) column layouts, \(heights) new heights")
+        }
+    }
+
+    /// Eight letters typed in quick open's own field, as the keyboard does.
+    private mutating func typeInQuickOpen(_ label: String) async {
+        session.showsQuickOpen = true
+        await settle()
+        guard let editor = window.firstResponder as? NSTextView, !(editor is MacNoteTextView) else {
+            print("[kore-bench] \(label): quick open's field has no keyboard"); session.showsQuickOpen = false; return
+        }
+        var keys: [Double] = []
+        let cpu = Self.mainSeconds()
+        for letter in "harbour " {
+            let t0 = CACurrentMediaTime()
+            editor.insertText(String(letter), replacementRange: editor.selectedRange())
+            await nextFrame()
+            keys.append((CACurrentMediaTime() - t0) * 1000)
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+        record("\(label)QuickKey", Self.median(keys))
+        record("\(label)QuickKeyP95", Self.percentile(keys, 0.95))
+        record("\(label)QuickKeyMain", (Self.mainSeconds() - cpu) * 1000 / Double(keys.count))
+        session.showsQuickOpen = false
+        await settle()
+    }
+
+    private static func mainSeconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e9 }
 
     /// ⌘K opened on a word: its own `search_results`, to the frame that has them.
     private mutating func quickSearch(_ metric: String) async {

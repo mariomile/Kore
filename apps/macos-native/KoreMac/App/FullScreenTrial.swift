@@ -82,14 +82,15 @@ final class FullScreenTrial {
 
     // MARK: The run by itself
 
-    private var out: URL? {
+    private func out(_ name: String) -> URL? {
         let arguments = ProcessInfo.processInfo.arguments
-        guard let flag = arguments.firstIndex(of: "-KoreTrialRun"), flag + 1 < arguments.count else { return nil }
+        guard let flag = arguments.firstIndex(of: name), flag + 1 < arguments.count else { return nil }
         return URL(fileURLWithPath: arguments[flag + 1])
     }
 
     func runIfAsked() async {
-        guard let out, let window = await mainWindow() else { return }
+        if let out = out("-KoreTrialHand") { return await runByHand(out) }
+        guard let out = out("-KoreTrialRun"), let window = await mainWindow() else { return }
         var lines = ["start\tend\twindow\tparts\tsteps\tpoints\tmain%\tactive\tscreen"]
         func write() { try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8) }
         NSApp.activate()
@@ -119,6 +120,85 @@ final class FullScreenTrial {
         lines.append("done")
         write()
         NSApp.terminate(nil)
+    }
+
+    // MARK: The run with a person's fingers
+
+    /// Full screen by itself, then a person scrolls with the trackpad while the
+    /// parts change under it, a sound at each change. Rows as in the run above:
+    /// "steps" is how often the page moved, "gap" the longest wait in ms between
+    /// two moves less than half a second apart.
+    private func runByHand(_ out: URL) async {
+        guard let window = await mainWindow() else { return }
+        var lines = ["start\tend\twindow\tparts\tsteps\tpoints\tmain%\tactive\tscreen\tgap"]
+        func write() { try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8) }
+        NSApp.activate()
+        if let screen = NSScreen.screens.max(by: { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond }) {
+            window.setFrame(screen.visibleFrame.insetBy(dx: 60, dy: 30), display: true)
+        }
+        try? await Task.sleep(for: .seconds(2))
+        parts = []
+        guard await enter(true, window), let text = MacSession.find(MacNoteTextView.self, in: window.contentView),
+              let clip = text.enclosingScrollView?.contentView else { lines.append("no full screen"); write(); NSApp.terminate(nil); return }
+        window.makeFirstResponder(text)
+        let moves = Moves(clip)
+        for _ in 0..<1800 where moves.count < 5 { try? await Task.sleep(for: .milliseconds(100)) }
+        guard moves.count >= 5 else { lines.append("nobody scrolled"); write(); NSApp.terminate(nil); return }
+        let all = Set(Part.allCases)
+        for turn in [[], all, []] + Part.allCases.map({ Set([$0]) }) + [all, []] {
+            parts = turn
+            place(over: window)
+            let place = min(400, (text.string as NSString).length)
+            text.setSelectedRange(NSRange(location: max(0, place - 40), length: 0))
+            text.setSelectedRange(NSRange(location: place, length: 0))
+            NSSound(named: "Tink")?.play()
+            moves.reset()
+            let began = Date(), clock = CACurrentMediaTime(), busy = Self.mainSeconds()
+            try? await Task.sleep(for: .seconds(6))
+            let main = Int((Self.mainSeconds() - busy) / (CACurrentMediaTime() - clock) * 100)
+            lines.append(row(from: began, window, full: true, steps: "\(moves.count)", points: moves.points, main: main) + "\t\(Int(moves.gap * 1000))")
+            write()
+        }
+        NSSound(named: "Glass")?.play()
+        parts = all
+        _ = await enter(false, window)
+        lines.append("done")
+        write()
+        NSApp.terminate(nil)
+    }
+
+    /// How a page moved: each new place of its clip view.
+    @MainActor private final class Moves {
+        private(set) var count = 0
+        private(set) var points = 0.0
+        private(set) var gap = 0.0
+        private var last: (y: CGFloat, at: CFTimeInterval)
+
+        init(_ clip: NSClipView) {
+            last = (clip.bounds.minY, CACurrentMediaTime())
+            clip.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { [weak self, weak clip] _ in
+                MainActor.assumeIsolated { if let clip { self?.moved(to: clip.bounds.minY) } }
+            }
+        }
+
+        func reset() { (count, points, gap) = (0, 0, 0) }
+
+        private func moved(to y: CGFloat) {
+            guard y != last.y else { return }
+            let now = CACurrentMediaTime()
+            count += 1
+            points += abs(y - last.y)
+            if now - last.at < 0.5 { gap = max(gap, now - last.at) }
+            last = (y, now)
+        }
+    }
+
+    private func row(from began: Date, _ window: NSWindow, full: Bool, steps: String, points: Double, main: Int) -> String {
+        let time = { (date: Date) in String(format: "%.3f", date.timeIntervalSince1970) }
+        let names = parts.isEmpty ? "none" : parts.count == Part.allCases.count ? "all" : parts.map(\.rawValue).sorted().joined(separator: "+")
+        return [time(began), time(Date()), full ? "full" : "window", names, steps, "\(Int(points))", "\(main)", "\(NSApp.isActive)",
+                "\(Int(window.screen?.frame.width ?? 0))@\(window.screen?.maximumFramesPerSecond ?? 0)"].joined(separator: "\t")
     }
 
     private func mainWindow() async -> NSWindow? {
@@ -176,10 +256,7 @@ final class FullScreenTrial {
             last = clip.bounds.minY
         }
         let seconds = CACurrentMediaTime() - clock, main = Int((Self.mainSeconds() - busy) / seconds * 100)
-        let time = { (date: Date) in String(format: "%.3f", date.timeIntervalSince1970) }
-        let names = parts.isEmpty ? "none" : parts.count == Part.allCases.count ? "all" : parts.map(\.rawValue).sorted().joined(separator: "+")
-        return [time(began), time(Date()), full ? "full" : "window", names, "\(steps)\(moves ? "" : " by hand")", "\(Int(travelled))", "\(main)", "\(NSApp.isActive)",
-                "\(Int(window.screen?.frame.width ?? 0))@\(window.screen?.maximumFramesPerSecond ?? 0)"].joined(separator: "\t")
+        return row(from: began, window, full: full, steps: "\(steps)\(moves ? "" : " by hand")", points: travelled, main: main)
     }
 
     /// The main thread's time on a processor so far.

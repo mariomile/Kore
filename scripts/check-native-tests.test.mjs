@@ -24,7 +24,7 @@ test('the list of tests off the Mac names only those', () => {
 
 test('a test asked for by a name nobody has is found', () => {
   const targets = { AppTests: { SaveTests: ['testSave'] } }
-  const asked = `xcodebuild test -only-testing:AppTests/SaveTests \\
+  const asked = String.raw`xcodebuild test -only-testing:AppTests/SaveTests \
     -skip-testing:AppTests/SaveTests/testSave -only-testing:"AppTests/$name" -only-testing:AppTests`
   assert.deepEqual(goneTests(asked, targets), [])
   assert.deepEqual(

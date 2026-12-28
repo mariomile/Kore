@@ -1,9 +1,17 @@
 import Foundation
 
 /// A page of the sidebar's top row. The names are the ones Tauri's settings
-/// store (`sidebarNav`); Canvases is Kore Native's own (Mario 2026-12-20).
+/// store (`sidebarNav`); Canvases and the ones after Memory are Kore Native's own.
 enum SidebarPage: String, CaseIterable {
-    case daily, allNotes, tasks, chat, graph, canvases, memory
+    case daily, allNotes, tasks, chat, graph, canvases, memory, bases, insights, activity, browser
+
+    /// It waits in the ••• until the person puts it in the row.
+    var startsInMore: Bool {
+        switch self {
+        case .bases, .insights, .activity, .browser: true
+        case .daily, .allNotes, .tasks, .chat, .graph, .canvases, .memory: false
+        }
+    }
 
     var title: String {
         switch self {
@@ -14,6 +22,10 @@ enum SidebarPage: String, CaseIterable {
         case .graph: "Graph"
         case .canvases: "Canvases"
         case .memory: "Memory"
+        case .bases: "Bases"
+        case .insights: "Insights"
+        case .activity: "Activity"
+        case .browser: "Browser"
         }
     }
 }
@@ -41,37 +53,56 @@ enum SidebarItem: Hashable {
         case .section(let section): section.rawValue
         }
     }
-
-    var title: String {
-        switch self {
-        case .page(let page): page.title
-        case .section(let section): section.title
-        }
-    }
 }
 
 /// How the person arranged the sidebar (schema-editor.ts): the order of its
 /// pages and shelves, always complete, and what they hid. A hidden item
-/// keeps its place in the order and comes back there.
+/// keeps its place in the order and comes back there; a hidden page is in
+/// the row's •••.
 struct SidebarLayout: Equatable {
     private(set) var pages: [SidebarPage]
     private(set) var sections: [SidebarSection]
     private(set) var hidden: [SidebarItem]
+    /// The pages that start in the ••• and were put in the row.
+    private(set) var added: [SidebarPage]
 
     /// From the stored ids. Unknown and repeated ones drop, and what a list
     /// doesn't name joins beside its neighbours. The Library starts hidden:
     /// it lists every agent's folder, clutter to anyone not browsing skills.
-    init(pages: [String]? = nil, sections: [String]? = nil, hidden: [String]? = nil) {
+    init(pages: [String]? = nil, sections: [String]? = nil, hidden: [String]? = nil, added: [String]? = nil) {
         self.pages = Self.complete((pages ?? []).compactMap(SidebarPage.init))
         self.sections = Self.complete((sections ?? []).compactMap(SidebarSection.init))
         self.hidden = Self.unique((hidden ?? [SidebarSection.library.rawValue]).compactMap(SidebarItem.init))
+        self.added = Self.unique((added ?? []).compactMap(SidebarPage.init).filter(\.startsInMore))
     }
 
-    var shownPages: [SidebarPage] { pages.filter { !hidden.contains(.page($0)) } }
+    var shownPages: [SidebarPage] { pages.filter { $0.startsInMore ? added.contains($0) : !hidden.contains(.page($0)) } }
     var shownSections: [SidebarSection] { sections.filter { !hidden.contains(.section($0)) } }
+    var hiddenSections: [SidebarSection] {
+        hidden.compactMap { if case .section(let section) = $0 { section } else { nil } }
+    }
 
-    mutating func hide(_ item: SidebarItem) { if !hidden.contains(item) { hidden.append(item) } }
-    mutating func show(_ item: SidebarItem) { hidden.removeAll { $0 == item } }
+    mutating func hide(_ section: SidebarSection) { hide(.section(section)) }
+    mutating func show(_ section: SidebarSection) { hidden.removeAll { $0 == .section(section) } }
+
+    /// Takes a page out of the row, into the •••.
+    mutating func hide(_ page: SidebarPage) {
+        if page.startsInMore { added.removeAll { $0 == page } } else { hide(.page(page)) }
+    }
+
+    private mutating func hide(_ item: SidebarItem) { if !hidden.contains(item) { hidden.append(item) } }
+
+    /// Puts a page in the row, which has buttons for `room` of the pages
+    /// `available` in this vault: in its own place, or in the last one when
+    /// that is past the row's end. Returns the page it pushed into the •••.
+    mutating func show(_ page: SidebarPage, room: Int, available: [SidebarPage]) -> SidebarPage? {
+        func row() -> [SidebarPage] { Array(shownPages.filter(available.contains).prefix(room)) }
+        let before = row()
+        if page.startsInMore { if !added.contains(page) { added.append(page) } } else { hidden.removeAll { $0 == .page(page) } }
+        if !row().contains(page), let last = before.last { move(page, onto: last) }
+        let after = row()
+        return before.first { !after.contains($0) }
+    }
 
     /// A drop: `page` takes `target`'s place.
     mutating func move(_ page: SidebarPage, onto target: SidebarPage) { Self.move(page, onto: target, in: &pages) }

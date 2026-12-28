@@ -27,7 +27,7 @@ struct ChatStatusLine<Row: View>: View {
     private static var gap: CGFloat { CGFloat(KoreTokensGen.Space.s2) }
 
     var body: some View {
-        let steps = progress == nil ? ActivityRuns.steps(message.activity) : message.activity
+        let steps = progress == nil ? ActivityRuns.steps(message.activity) : message.activity.filter { $0.page == nil }
         // The end shows at once; a phrase waits for the one before it.
         if let status = progress.map({ phrase.shown ?? $0.now.status(name: name) }) ?? finished {
             VStack(alignment: .leading, spacing: 0) {

@@ -64,8 +64,6 @@ final class MacImages: @unchecked Sendable {
         thumbs.totalCostLimit = 64 * 1024 * 1024
     }
 
-    static let extensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tif", "tiff", "bmp", "avif"]
-
     /// The file's own size in points (pixels, turned upright), nil when it is not an image.
     func size(_ url: URL) -> CGSize? {
         if let known = sizes.object(forKey: url as NSURL) { return known.sizeValue }

@@ -45,6 +45,8 @@ final class FolderPagesTests: XCTestCase {
         XCTAssertTrue(app.buttons["capture-folder"].label.contains("Videos"))
         app.buttons["capture-send"].tap()
         XCTAssertTrue(app.staticTexts["Folder pages check"].firstMatch.waitForExistence(timeout: 5))
+        let note = (env["KORE_VAULT"] ?? "/nonexistent") + "/Input/Videos/Folder pages check.md"
+        XCTAssertTrue(FileManager.default.fileExists(atPath: note), "the note is in the folder picked")
     }
 
     func testSearchFindsAFolderAtAnyDepth() {

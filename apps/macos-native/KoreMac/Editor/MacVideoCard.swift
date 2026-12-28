@@ -238,7 +238,7 @@ private final class MacVideoPoster: NSButton {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let embed else { return }
-        embed.draw(at: .zero, images: embed.images)
+        embed.draw(at: .zero)
     }
 
     override func highlight(_ flag: Bool) {

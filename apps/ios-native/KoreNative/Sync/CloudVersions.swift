@@ -40,18 +40,6 @@ struct CloudLiveVersion: Decodable, Sendable {
 struct CloudNoteHistory: Decodable, Sendable {
     let live: CloudLiveVersion?
     let versions: [CloudKeptVersion]
-
-    init(live: CloudLiveVersion?, versions: [CloudKeptVersion]) {
-        self.live = live
-        self.versions = versions
-    }
-
-    private enum CodingKeys: String, CodingKey { case live, versions }
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        live = try c.decodeIfPresent(CloudLiveVersion.self, forKey: .live)
-        versions = try c.decode([CloudKeptVersion].self, forKey: .versions)
-    }
 }
 
 extension CloudClient {

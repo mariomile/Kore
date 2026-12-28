@@ -135,8 +135,7 @@ final class GitBackup {
             let message = Self.message(changes)
             guard let commit = git(identity + ["commit", "-q", "-m", message], in: root), commit.code == 0 else { return .failed("Git could not commit.") }
         }
-        let auth = token.map { ["GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
-                                "GIT_CONFIG_VALUE_0": "AUTHORIZATION: basic " + Data("x-access-token:\($0)".utf8).base64EncodedString()] } ?? [:]
+        let auth = token.map(auth) ?? [:]
         let fetched = git(["fetch", "-q", "origin"], in: root, env: auth, timeout: 60)
         // A lapsed sign-in is not a network problem: it never mends itself.
         if let fetched, fetched.code != 0, refused(fetched.err) { return .failed(signInAgain) }
@@ -338,7 +337,7 @@ final class GitBackup {
     /// one yet, on the repository's default branch) and backs up at once.
     func connect(_ repo: GitHubRepoRef, branch: String) async throws {
         guard let root else { throw GitHubError.other("Open a vault first.") }
-        let url = "https://github.com/\(repo.owner)/\(repo.name).git"
+        let url = Self.url(of: repo)
         let failure: String? = await Task.detached {
             if !FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path) {
                 guard Self.git(["init", "-q", "-b", branch], in: root)?.code == 0 else { return "Git could not start a repository in this vault." }
@@ -353,6 +352,14 @@ final class GitBackup {
         state = .idle
         await cycle()
     }
+
+    /// The environment that sends `token` to GitHub, and nowhere else.
+    nonisolated static func auth(_ token: String) -> [String: String] {
+        ["GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+         "GIT_CONFIG_VALUE_0": "AUTHORIZATION: basic " + Data("x-access-token:\(token)".utf8).base64EncodedString()]
+    }
+
+    nonisolated static func url(of repo: GitHubRepoRef) -> String { "https://github.com/\(repo.owner)/\(repo.name).git" }
 
     struct Result: Sendable { let code: Int32; let out: String; let err: String }
 

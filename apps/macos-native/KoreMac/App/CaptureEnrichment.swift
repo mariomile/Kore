@@ -13,7 +13,7 @@ import Foundation
 /// then the day, then the note's final status.
 enum CaptureEnrichment {
     struct Outcome: Equatable {
-        var pending = 0, enriched = 0, skipped = 0
+        var enriched = 0, skipped = 0
         /// Every note a pass wrote, for the open views to read again.
         var changed: Set<String> = []
     }
@@ -48,7 +48,6 @@ enum CaptureEnrichment {
     static func run(_ vault: Vault, sources: Sources, isStale: () async -> Bool = { false }) async -> Outcome {
         let pass = Pass(vault: vault, sources: sources)
         let captures = pendingCaptures(in: vault)
-        pass.outcome.pending = captures.count
         guard !captures.isEmpty else { return pass.outcome }
         var hasCredential = false
         if let provider = sources.provider { hasCredential = await sources.hasCredential(provider) }

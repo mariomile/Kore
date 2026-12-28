@@ -3,7 +3,7 @@ import Foundation
 /// A frontmatter value, typed as the `yaml` package types it.
 /// `Sendable` is written out: inferred for a type that holds itself, it fails
 /// some builds with "circular reference", depending on how files are batched.
-enum FrontmatterNode: Equatable, Sendable {
+enum FrontmatterNode: Hashable, Sendable {
     case null
     case bool(Bool)
     case number(Double)
@@ -20,6 +20,19 @@ enum FrontmatterNode: Equatable, Sendable {
         case (.list(let x), .list(let y)): x == y
         case (.map(let x), .map(let y)): x.count == y.count && zip(x, y).allSatisfy { $0.key == $1.key && $0.value == $1.value }
         default: false
+        }
+    }
+
+    func hash(into hasher: inout Hasher) {
+        switch self {
+        case .null: hasher.combine(0)
+        case .bool(let value): hasher.combine(value)
+        case .number(let value): hasher.combine(value)
+        case .string(let text): hasher.combine(text)
+        case .list(let items): hasher.combine(items)
+        case .map(let entries):
+            hasher.combine(entries.count)
+            for (key, value) in entries { hasher.combine(key); hasher.combine(value) }
         }
     }
 
@@ -172,7 +185,7 @@ private struct Reader {
         var items: [FrontmatterNode] = []
         while !atEnd, self.column(pos) == column, next == 45, isGap(pos + 1) {
             pos += 1
-            items.append(try entry(column, isSequence: true))
+            items.append(try entry(column))
             try skipToContent()
             if !atEnd, self.column(pos) > column { throw Invalid() }
         }
@@ -180,7 +193,7 @@ private struct Reader {
     }
 
     /// The value after a `-`, which may open a collection on the same line.
-    private mutating func entry(_ column: Int, isSequence: Bool) throws -> FrontmatterNode {
+    private mutating func entry(_ column: Int) throws -> FrontmatterNode {
         var i = pos
         while Self.isBlank(char(i)) { i += 1 }
         if isLineEnd(i) || (char(i) == 35 && i > pos) {

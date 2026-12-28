@@ -546,6 +546,22 @@ final class PaneBox: NSView {
         didSet { if sliding != oldValue { needsDisplay = true } }
     }
 
+    /// A live page runs in here. WebKit holds the main thread, when a web view
+    /// comes back to a window, until the page has drawn: out of sight it
+    /// waits hidden in the window, for as long as the page is kept.
+    var staysInWindow = false {
+        didSet {
+            guard !staysInWindow, isHidden else { return }
+            removeFromSuperview()
+            isHidden = false
+        }
+    }
+    var isOutOfSight: Bool { superview == nil || isHidden }
+
+    func leaveSight() {
+        if staysInWindow { isHidden = true } else { removeFromSuperview() }
+    }
+
     init(content: NSView, pane: MacPane.ID) {
         self.pane = pane
         super.init(frame: .zero)
@@ -623,7 +639,7 @@ struct PaneRoot: View {
             // A file outside the vault has a line of its own, with the corner in it.
             if visibility.split, !page.route.isOutside {
                 HStack(spacing: MacTokens.space2) {
-                    PaneTitle(route: page.route, about: about)
+                    PaneTitle(route: page.place(in: session), about: about)
                     SplitPaneCorner(pane: page.pane, route: page.route)
                 }
                 .padding(.horizontal, MacTokens.space3)
@@ -742,7 +758,7 @@ struct PaneCorner: View {
     /// a page with a title and tools there is taller than a note's.
     static func bar(of route: MacRoute) -> CGFloat {
         switch route {
-        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .outside, .graph, .memory, .canvases, .canvas, .trash, .base("", _): MacTokens.pageBar
+        case .allNotes, .folder, .tag, .tasks, .activity, .insights, .browser, .file, .outside, .graph, .graphPart, .localGraph, .memory, .canvases, .canvas, .trash, .base("", _): MacTokens.pageBar
         default: MacTokens.titleBar
         }
     }

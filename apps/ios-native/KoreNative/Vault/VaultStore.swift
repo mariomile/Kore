@@ -64,6 +64,8 @@ final class VaultStore {
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
+    /// The vault's live pages, by the name each gives itself.
+    @ObservationIgnored let pages: LivePageShelf
     /// The fields the person hid from the notes' properties.
     var hiddenFields = HiddenNoteFields()
     /// When this device last opened each note (Tauri's `kore.noteOpens`):
@@ -102,6 +104,7 @@ final class VaultStore {
     init(vault: Vault, id: String) {
         self.vault = vault
         vaultID = id
+        pages = LivePageShelf(root: vault.root, vault: id)
         let stored = Self.opensDefaults.dictionary(forKey: opensKey) as? [String: Double] ?? [:]
         opens = stored.mapValues { Date(timeIntervalSince1970: $0) }
     }
@@ -327,7 +330,7 @@ final class VaultStore {
 
     /// A write made here to `path`: the open editor and the lists pick it up
     /// the way they pick up a Shortcut's write.
-    private func wrote(_ path: String) {
+    func wrote(_ path: String) {
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChanged(path)
     }
@@ -743,7 +746,8 @@ final class VaultStore {
         if opens.keys.contains(where: { $0.hasPrefix(prefix) }) {
             saveOpens(Dictionary(opens.map { key, at in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, at) }, uniquingKeysWith: max))
         }
-        if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
+        if pins.contains(where: { $0.kind != .type && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
+        SubfolderPages.moved(folder, to: destination)
         revision += 1
         onLocalChange?(nil)
         let gone = prefix
@@ -771,6 +775,7 @@ final class VaultStore {
         forget { $0.hasPrefix(prefix) }
         notes.removeAll { $0.path.hasPrefix(prefix) }
         conflicts.removeAll { $0.path.hasPrefix(prefix) }
+        SubfolderPages.moved(folder, to: nil)
         revision += 1
         onLocalChange?(nil)
         Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
@@ -823,11 +828,6 @@ final class VaultStore {
         return note
     }
 
-    /// The notes of the type `key` and of the tags nested under it.
-    func members(of key: String) -> [String] {
-        noteTags.keys.filter { isMember($0, of: key) }
-    }
-
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
     /// `values` are fields it starts with (a board lane's, a calendar day's).
     func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil, values: [String: FrontmatterValue] = [:]) -> NoteSummary? {
@@ -859,6 +859,8 @@ final class VaultStore {
         guard let path = try? vault.createLinkedNote(titled: title) else { return nil }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
+        // Pages that show links to it as missing read them again.
+        revision += 1
         onLocalChange?([path])
         return note
     }
@@ -909,6 +911,12 @@ final class VaultStore {
             for (note, _) in rows { await NoteSearchIndex.update(note) }
         }
         TodayWidgetSync.refresh(vault)
+    }
+
+    /// `koreNoteChangedOnDisk` arrived: the note's row follows, unless the list
+    /// already holds the change (sync puts its batch there itself).
+    func heardChangeOnDisk(_ note: Notification) {
+        if let path = note.object as? String, note.userInfo?["listed"] == nil { noteChangedOnDisk(path) }
     }
 
     /// A note written outside the editors (a Shortcut): treat it as a save.

@@ -4,7 +4,7 @@ import SwiftUI
 /// The Settings pages, in the Mac sidebar's order and clusters
 /// (mobile/settings-home.tsx). Vault has no row: the card above the list is
 /// its way in.
-enum SettingsPage: Hashable, Identifiable {
+enum SettingsPage: Hashable, Identifiable, CaseIterable {
     case vault, sync, ai, agents, connected, appearance, writing, about
 
     var id: Self { self }
@@ -196,10 +196,6 @@ enum SettingsSection: CaseIterable {
         }
     }
 
-    /// Its controls are shown inside the results, as Tauri's Settings does for
-    /// every matching group, not only on its page.
-    var showsInline: Bool { true }
-
     /// What Tauri adds to a section's words: the open vault's name, the
     /// providers, the prompts, the repository, the version (`dynamicLabels`).
     static func matching(_ query: String, labels: [SettingsSection: [String]] = [:]) -> [SettingsSection] {
@@ -210,7 +206,7 @@ enum SettingsSection: CaseIterable {
     /// The sections drawn in place. Sync's page is one set of controls for both
     /// of its sections, so it shows once.
     static func inline(_ results: [SettingsSection]) -> [SettingsSection] {
-        results.filter { $0.showsInline && !($0 == .backup && results.contains(.status)) }
+        results.filter { !($0 == .backup && results.contains(.status)) }
     }
 }
 
@@ -386,23 +382,7 @@ struct SettingsSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 120)
                 .listRowBackground(Color.clear)
         } else {
-            // Sections whose controls are here show them in place (Tauri
-            // shows every matching group); the others open their page.
-            let opening = results.filter { !$0.showsInline }
-            if !opening.isEmpty {
-                Section {
-                    ForEach(opening, id: \.self) { section in
-                        NavigationLink(value: section.page) {
-                            Label { Text(section.title) } icon: {
-                                KoreIcon(name: section.page.icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                            }
-                            .badge(Text(section.page.title))
-                            .frame(minHeight: KoreLayout.rowSingle)
-                        }
-                    }
-                }
-                .listRowSeparator(.hidden)
-            }
+            // Every matching section shows its controls in place, as in Tauri.
             ForEach(SettingsSection.inline(results), id: \.self) { section in
                 switch section {
                 case .status, .backup: hosted { SyncControls() }

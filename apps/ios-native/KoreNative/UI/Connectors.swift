@@ -61,8 +61,7 @@ struct CalendarGroup: View {
 
     var body: some View {
         KoreSection(label: "Calendar", footer: "Today's meetings appear on the daily note. One tap creates a meeting note. Access stays on this device.") {
-            KoreToggleRow(title: "Show today's meetings", isOn: $calendarOn)
-                .onChange(of: calendarOn) { _, on in if on { askForCalendar() } }
+            KoreToggleRow(title: "Show today's meetings", isOn: shown)
             if calendarOn, access != .fullAccess, access != .notDetermined {
                 KoreButtonRow(row: KoreRow(title: "Open Settings", trailingView: AnyView(
                     KoreIcon(name: "ExternalLink", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
@@ -74,12 +73,22 @@ struct CalendarGroup: View {
         .onChange(of: scenePhase) { _, _ in access = EKEventStore.authorizationStatus(for: .event) }
     }
 
+    /// Off until Kore has asked: on by default, it said meetings were shown
+    /// while iOS had never been asked, and nothing here asked it.
+    private var shown: Binding<Bool> {
+        Binding { calendarOn && access != .notDetermined } set: { on in
+            calendarOn = on
+            if on { askForCalendar() }
+        }
+    }
+
     private func askForCalendar() {
         guard access == .notDetermined else { return }
         Task {
-            _ = try? await EKEventStore().requestFullAccessToEvents()
+            do { try await DayCalendar.shared.requestAccess() } catch {
+                Operations.shared.fail("Asking for the calendar", error.localizedDescription)
+            }
             access = EKEventStore.authorizationStatus(for: .event)
-            DayCalendar.shared.accessChanged()
         }
     }
 }
@@ -295,10 +304,8 @@ private struct ConnectedGroups: View {
         if sync.running.contains(id) { return "Syncing…" }
         switch sync.outcome[id] {
         case let .failed(message)?: return message
-        case let .synced(created, updated)?:
-            if created == 0, updated == 0 { return "Up to date" }
-            return [created > 0 ? "\(created) new \(created == 1 ? "note" : "notes")" : nil, updated > 0 ? "\(updated) updated" : nil]
-                .compactMap { $0 }.joined(separator: ", ")
+        case let .synced(created)?:
+            return created == 0 ? "Up to date" : "\(created) new \(created == 1 ? "note" : "notes")"
         case nil: break
         }
         if let last = s.lastSyncedAt { return "Last synced \(DatePrefs.dateTime(last))" }

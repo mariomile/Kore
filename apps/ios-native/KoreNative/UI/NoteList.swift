@@ -23,8 +23,7 @@ struct NoteListScreen: View {
         self.entry = entry
         parentZoom = zoom
         if let entry {
-            _home = State(initialValue: entry.home)
-            _segment = State(initialValue: entry.segment)
+            _home = State(initialValue: false)
             _folder = State(initialValue: entry.folder)
             _typeKey = State(initialValue: entry.typeKey)
             _tags = State(initialValue: entry.tags)
@@ -92,11 +91,9 @@ struct NoteListScreen: View {
     /// Folders open in the tree.
     @State private var expanded: Set<String> = []
     @State private var expandedTags: Set<String> = []
-    /// Folders whose subfolders' notes stay off their page, one per line
-    /// (the default lists them, as Kore's folder page does).
     /// Folders whose page also lists their subfolders' notes (Kore's
     /// `folderPagesWithSubfolders`). The old opt-out key is ignored.
-    @AppStorage("kore.folder.withSubfolders") private var withSubfolders = ""
+    @AppStorage(SubfolderPages.key) private var withSubfolders = ""
     @State private var typeSearching = false
     @State private var typeQuery = ""
     @FocusState private var typeSearchFocused: Bool
@@ -168,8 +165,6 @@ struct NoteListScreen: View {
     }
 
     struct Place: Hashable {
-        var home = false
-        var segment = Segment.notes
         var folder: String?
         var typeKey: String?
         var tags: [String] = []
@@ -463,8 +458,8 @@ struct NoteListScreen: View {
         path.append(place)
     }
 
-    private func go(segment toSegment: Segment = .notes, folder toFolder: String? = nil, type toType: String? = nil) {
-        go(Place(segment: toSegment, folder: toFolder, typeKey: toType))
+    private func go(folder toFolder: String? = nil, type toType: String? = nil) {
+        go(Place(folder: toFolder, typeKey: toType))
     }
 
     private func go(_ route: FileRoute) {
@@ -510,7 +505,7 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space1)
         .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
+        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, memory: { go(FileRoute.memory) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
             .equatable()
     }
 
@@ -518,6 +513,7 @@ struct NoteListScreen: View {
         switch pin.kind {
         case .folder: go(folder: pin.target)
         case .type: go(type: pin.target)
+        case .page: go(FileRoute.page(pin.target))
         }
     }
 
@@ -578,6 +574,7 @@ struct NoteListScreen: View {
             if let pending = ParsedSearchQuery.pendingTag(in: query) {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
             }
+            LivePageRows(pages: foundPages) { go(FileRoute.page($0)) }
             items(notes, files)
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
@@ -663,8 +660,8 @@ struct NoteListScreen: View {
         // Tauri's folder page (mobile/screens/folder.tsx): back, the path
         // and its count, list or grid, •••. No search, sort or filter row;
         // the subfolders lead, A to Z, then the folder's own notes.
-        topBar(back: true, title: folderTitle(current, count: notes.count)) {
-            pinMenu(VaultPin(kind: .folder, target: current), extra: true)
+        topBar(title: folderTitle(current, count: notes.count)) {
+            pinMenu(VaultPin(kind: .folder, target: current))
         }
         .padding(.bottom, Tokens.space3)
         HStack {
@@ -706,7 +703,7 @@ struct NoteListScreen: View {
                 .padding(.top, typeSearching ? Tokens.space2 : 0)
             TypeCollection(type: type, zoom: zoomID, query: typeQuery, open: openRow, openFolder: { go(folder: $0) })
         } else {
-            topBar(back: true) { EmptyView() }
+            topBar { EmptyView() }
             EmptyState(title: "No such type", icon: "Sym-widget", message: "Its definition note is gone.")
                 .padding(.top, 80)
         }
@@ -808,16 +805,14 @@ struct NoteListScreen: View {
     }
 
     /// The page's ••• menu: pin or unpin, and the folder's own actions.
-    private func pinMenu(_ pin: VaultPin, extra: Bool) -> some View {
+    private func pinMenu(_ pin: VaultPin) -> some View {
         let pinned = store.pins.contains { $0.id == pin.id }
         return Menu {
             PinMenuButton(pinned: pinned) {
                 Haptics.impact(.light)
                 store.togglePin(pin)
             }
-            if extra {
-                Button { folderActions = true } label: { MenuLabel("Folder actions…", icon: "Folder") }
-            }
+            Button { folderActions = true } label: { MenuLabel("Folder actions…", icon: "Folder") }
         } label: {
             glassLabel("MoreHorizontal")
         }
@@ -836,11 +831,9 @@ struct NoteListScreen: View {
     }
 
     /// Glass back on the left, the title, the page's round buttons on the right.
-    private func topBar<Trailing: View>(back showsBack: Bool, title: (some View)? = Optional<EmptyView>.none, @ViewBuilder trailing: () -> Trailing) -> some View {
+    private func topBar<Trailing: View>(title: (some View)? = Optional<EmptyView>.none, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: Tokens.space3) {
-            if showsBack {
-                KoreIconButton(icon: "ChevronLeft", label: "Back") { back() }
-            }
+            KoreIconButton(icon: "ChevronLeft", label: "Back") { back() }
             if let title { title }
             Spacer(minLength: 0)
             trailing()
@@ -879,11 +872,7 @@ struct NoteListScreen: View {
         Task {
             do {
                 try await store.moveFolder(current, to: destination)
-                // The folder keeps its subfolders setting under its new name.
-                let included = includeSubfolders.wrappedValue
-                includeSubfolders.wrappedValue = true
                 withAnimation(.koreSnappy) { folder = destination }
-                includeSubfolders.wrappedValue = included
             } catch {
                 Operations.shared.fail("Moving folder", error.localizedDescription)
             }
@@ -908,17 +897,16 @@ struct NoteListScreen: View {
         }
     }
 
-    /// Whether the folder page also lists the notes of its subfolders. Off
-    /// unless turned on for that folder: a folder shows its subfolders as
-    /// cards and its own notes, and a subfolder's notes appear once it is
-    /// opened. Remembered per folder.
+    /// Whether the folder page also lists the notes of its subfolders. Off,
+    /// a folder shows its subfolders as cards and its own notes, and a
+    /// subfolder's notes appear once it is opened.
     private var includeSubfolders: Binding<Bool> {
         Binding(
-            get: { withSubfolders.split(separator: "\n").contains { String($0) == folder } },
+            get: { folder.map { SubfolderPages.folders(in: withSubfolders).contains($0) } ?? false },
             set: { include in
-                var included = Set(withSubfolders.split(separator: "\n").map(String.init))
+                var included = SubfolderPages.folders(in: withSubfolders)
                 if let folder { if include { included.insert(folder) } else { included.remove(folder) } }
-                withSubfolders = included.sorted().joined(separator: "\n")
+                withSubfolders = SubfolderPages.stored(included)
             }
         )
     }
@@ -1035,9 +1023,20 @@ struct NoteListScreen: View {
         }
     }
 
-    /// A board or a base has its own screen; the rest opens in Quick Look.
+    /// A board, a base or a live page has its own screen; the rest opens in Quick Look.
     private func open(_ file: VaultFile) {
-        if file.kind == .canvas || file.kind == .base { go(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
+        if file.kind == .canvas || file.kind == .base {
+            go(FileRoute.of(file.path))
+        } else if let page = FileRoute.page(at: file.path, in: store) {
+            go(page)
+        } else {
+            preview = store.vault.url(for: file.path)
+        }
+    }
+
+    /// The live pages named by the words searched in the whole vault.
+    private var foundPages: [LivePageEntry] {
+        folder == nil && filterCount == 0 && searching ? store.pages.named(searchText(query)) : []
     }
 
     /// Close in meaning and not already among the matches; they join the
@@ -1198,7 +1197,7 @@ struct NoteListScreen: View {
             let below = answer != nil || (!folder.isEmpty && includeSubfolders.wrappedValue)
             notes = notes.filter { below ? folder.isEmpty || $0.folder == folder || $0.folder.hasPrefix(folder + "/") : $0.folder == folder }
         }
-        if let ofType { notes = notes.filter { ofType.isEmpty ? store.types(of: $0.path).isEmpty : store.isMember($0.path, of: ofType) } }
+        if let ofType { notes = ofType.isEmpty ? notes.filter { store.types(of: $0.path).isEmpty } : store.notes(notes, ofType: ofType) }
         if let tagged { notes = notes.filter { tagged.contains($0.path) } }
         if let withProperty { notes = notes.filter { withProperty.contains($0.path) } }
         if let linked { notes = notes.filter { linked.contains($0.path) } }
@@ -1287,7 +1286,7 @@ struct NoteListScreen: View {
         guard notes.isEmpty, files.isEmpty else { return nil }
         if answer != nil {
             // No word matches, but notes close in meaning: those show instead.
-            guard relatedShown.isEmpty else { return nil }
+            guard relatedShown.isEmpty, foundPages.isEmpty else { return nil }
             return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))

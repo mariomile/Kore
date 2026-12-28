@@ -81,4 +81,16 @@ final class DayDigestTests: XCTestCase {
             XCTAssertFalse(NoteText.asksPrompt(text as NSString), text)
         }
     }
+
+    /// Each half names what it needs: the month when it changes, the year when it does.
+    func testAWeeksDatesNameEveryMonthAndYearInThem() throws {
+        func range(_ day: String) throws -> String {
+            IsoWeek(date: try XCTUnwrap(CivilDay(stored: day)?.start())).range
+        }
+        for (day, words) in [("2026-12-09", ["7", "13", "2026"]), ("2026-10-01", ["28", "4", "2026"]), ("2026-12-31", ["28", "3", "2026", "2027"])] {
+            let range = try range(day)
+            let numbers = range.split { !$0.isNumber }.map(String.init)
+            XCTAssertEqual(numbers.sorted(), words.sorted(), range)
+        }
+    }
 }

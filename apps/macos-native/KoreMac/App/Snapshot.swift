@@ -27,10 +27,9 @@ extension MacSession {
         var pages: [(String, MacRoute)] = [("today", .today), ("all", .allNotes), ("tasks", .tasks), ("graph", .graph), ("chat", .chat)]
         if let note { pages.append(("note", .note(note))) }
         if let folder = store?.notes.first(where: { !$0.folder.isEmpty })?.folder.split(separator: "/").first { pages.append(("folder", .folder(String(folder)))) }
-        // A type's collection in its table view (the CI vault's `project`). Its other
-        // views are pictured by the type flows: a page keeps its view while it lives.
+        // A type's collection on its first view, a table (the CI vault's `project`).
+        // Its other views are pictured by the type flows.
         if store?.type("project") != nil {
-            UserDefaults.standard.set("all", forKey: "kore.type.activeView.project")
             pages += [("type", .type("project")), ("graph", .graph)]
         }
         // The boards (the CI vault's Boards/Launch.canvas).
@@ -398,7 +397,7 @@ extension MacSession {
                     }
                     if let (target, rect) = found {
                         LinkPeek.shared.holdOpen = true
-                        LinkPeek.shared.show(target, at: rect, in: text)
+                        LinkPeek.shared.show(target, at: LinkGlyphs(pointed: rect, rows: [rect]), in: text)
                         try? await Task.sleep(for: .milliseconds(900))
                         Self.capture(region: window.frame, to: dir.appendingPathComponent("\(mode)-linkpeek.png"))
                         LinkPeek.shared.holdOpen = false

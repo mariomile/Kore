@@ -40,8 +40,8 @@ final class PageBlocksTests: XCTestCase {
     }
 
     func testAPageTurnsBackIntoItsBlock() {
-        XCTAssertEqual(toggled("- Tr|ip ^page-abc123\n  - Hotel\n"), "- Trip\n  - Hotel\n")
-        XCTAssertEqual(toggled("- |^page-abc123"), "- ")
+        XCTAssertEqual(toggled("- Tr|ip ^page-abc123\n  - Hotel\n"), "Trip\n- Hotel\n", "its lines come out with it")
+        XCTAssertEqual(toggled("- |^page-abc123"), "")
     }
 
     func testTheItemAroundAnIndentedParagraphIsThePage() {
@@ -73,13 +73,48 @@ final class PageBlocksTests: XCTestCase {
     func testACardIsThePageBeingClosedNotTheOneBeingRead() {
         let pages = PageBlocks.all(in: trip)
         XCTAssertEqual(pages.map { trip.substring(with: $0.block) }, ["- Trip ^page-abc123\n  - Hotel\n  - Food ^page-def456\n    - Lunch\n", "  - Food ^page-def456\n    - Lunch\n"])
-        XCTAssertEqual(PageBlocks.closed(pages, zoom: nil), [pages[0]], "a page inside a card has no card")
-        XCTAssertEqual(PageBlocks.closed(pages, zoom: pages[0].block), [pages[1]])
-        XCTAssertEqual(PageBlocks.closed(pages, zoom: pages[1].block), [], "both are being read")
-        XCTAssertEqual(PageBlocks.hiding(at("Lunch", in: trip), pages: pages, zoom: nil), pages[1])
-        XCTAssertEqual(PageBlocks.hiding(at("Hotel", in: trip), pages: pages, zoom: nil), pages[0])
-        XCTAssertNil(PageBlocks.hiding(at("Hotel", in: trip), pages: pages, zoom: pages[0].block))
-        XCTAssertNil(PageBlocks.hiding(at("After", in: trip), pages: pages, zoom: nil))
+        XCTAssertEqual(PageBlocks.closed(pages, open: .init()), [pages[0]], "a page inside a card has no card")
+        XCTAssertEqual(PageBlocks.closed(pages, open: .init(zoom: pages[0].block)), [pages[1]])
+        XCTAssertEqual(PageBlocks.closed(pages, open: .init(zoom: pages[1].block)), [], "both are being read")
+        XCTAssertEqual(PageBlocks.hiding(at("Lunch", in: trip), pages: pages, open: .init()), pages[1])
+        XCTAssertEqual(PageBlocks.hiding(at("Hotel", in: trip), pages: pages, open: .init()), pages[0])
+        XCTAssertNil(PageBlocks.hiding(at("Hotel", in: trip), pages: pages, open: .init(zoom: pages[0].block)))
+        XCTAssertNil(PageBlocks.hiding(at("After", in: trip), pages: pages, open: .init()))
+    }
+
+    func testAPageOpenWhereItIsIsNoCard() {
+        let pages = PageBlocks.all(in: trip), outer = PageBlocks.Open(inPlace: [pages[0].id])
+        XCTAssertEqual(PageBlocks.closed(pages, open: outer), [pages[1]], "the page inside it is a card")
+        XCTAssertEqual(PageBlocks.closed(pages, open: .init(inPlace: [pages[1].id])), [pages[0]], "closed with all it holds")
+        XCTAssertEqual(PageBlocks.closed(pages, open: .init(inPlace: Set(pages.map(\.id)))), [])
+        XCTAssertNil(PageBlocks.hiding(at("Hotel", in: trip), pages: pages, open: outer))
+        XCTAssertEqual(PageBlocks.hiding(at("Lunch", in: trip), pages: pages, open: outer), pages[1])
+    }
+
+    /// On the Mac the title of an open page is drawn as the card's is: the
+    /// caret steps over it, and what is picked or deleted with it is all of it.
+    func testTheTitleOfAPageOpenWhereItIsIsACardOfItsOwnLine() {
+        let pages = PageBlocks.all(in: trip), cards = PageBlocks.cards(pages, open: .init(inPlace: [pages[0].id]))
+        XCTAssertEqual(cards.map { trip.substring(with: $0.card) }, ["- Trip ^page-abc123\n", "  - Food ^page-def456\n    - Lunch\n"])
+        XCTAssertEqual(cards.map(\.isOpen), [true, false])
+        let whole = NSRange(location: 0, length: trip.length)
+        XCTAssertEqual(PageBlocks.stepped(at("Trip", in: trip), from: 0, over: cards, within: whole, in: trip), NSMaxRange(pages[0].line), "into the page")
+        XCTAssertEqual(PageBlocks.stepped(at("Trip", in: trip), from: at("Hotel", in: trip), over: cards, within: whole, in: trip), 6, "out of it")
+        let inside = NSRange(location: at("Hotel", in: trip), length: 5)
+        XCTAssertEqual(PageBlocks.widened(inside, over: cards), inside)
+        XCTAssertEqual(PageBlocks.widened(NSRange(location: 0, length: 9), over: cards), NSRange(location: 0, length: NSMaxRange(pages[0].block)))
+        XCTAssertNil(PageBlocks.beside(at("Hotel", in: trip), forward: false, among: cards, in: trip), "in the page")
+        XCTAssertEqual(PageBlocks.beside(6, forward: true, among: cards, in: trip), cards[0])
+        let empty = "- Empty ^page-abc123\nNext" as NSString
+        XCTAssertEqual(PageBlocks.cards(PageBlocks.all(in: empty), open: .init(inPlace: ["page-abc123"])).map(\.isOpen), [false], "nothing to open")
+    }
+
+    func testAPageFoldsFromTheStartAndAnEmptyOneNever() throws {
+        let fold = try XCTUnwrap(PageBlocks.all(in: trip)[0].fold)
+        XCTAssertEqual(trip.substring(with: fold.body), "  - Hotel\n  - Food ^page-def456\n    - Lunch\n")
+        XCTAssertTrue(fold.isFolded([]))
+        XCTAssertFalse(fold.isFolded(["page-abc123"]))
+        XCTAssertNil(PageBlocks.all(in: "- Empty ^page-abc123\nNext")[0].fold)
     }
 
     func testCodeAndWordsAreNoPages() {
@@ -90,7 +125,7 @@ final class PageBlocksTests: XCTestCase {
 
     /// The caret moved from `old` to `new`, as `|` in the note.
     private func stepped(_ text: NSString, from old: String, to new: String, zoom: NSRange? = nil) -> String {
-        let cards = PageBlocks.closed(PageBlocks.all(in: text), zoom: zoom)
+        let cards = PageBlocks.closed(PageBlocks.all(in: text), open: .init(zoom: zoom))
         let caret = PageBlocks.stepped(at(new, in: text), from: at(old, in: text), over: cards, within: zoom ?? NSRange(location: 0, length: text.length), in: text)
         let line = text.substring(with: BlockModel.line(at: caret, in: text)) as NSString
         return line.replacingCharacters(in: NSRange(location: caret - BlockModel.line(at: caret, in: text).location, length: 0), with: "|").trimmingCharacters(in: .newlines)
@@ -123,14 +158,14 @@ final class PageBlocksTests: XCTestCase {
     }
 
     func testASelectionTakesACardWhole() {
-        let cards = PageBlocks.closed(PageBlocks.all(in: trip), zoom: nil)
+        let cards = PageBlocks.closed(PageBlocks.all(in: trip), open: .init())
         let range = NSRange(location: 2, length: at("Hotel", in: trip) - 2)
         XCTAssertEqual(trip.substring(with: PageBlocks.widened(range, over: cards)), "fore\n- Trip ^page-abc123\n  - Hotel\n  - Food ^page-def456\n    - Lunch\n")
         XCTAssertEqual(PageBlocks.widened(NSRange(location: 0, length: 6), over: cards), NSRange(location: 0, length: 6))
     }
 
     func testBackspaceAndDeleteNextToACardMeetTheCard() {
-        let cards = PageBlocks.closed(PageBlocks.all(in: trip), zoom: nil)
+        let cards = PageBlocks.closed(PageBlocks.all(in: trip), open: .init())
         let after = at("After", in: trip)
         XCTAssertEqual(PageBlocks.beside(after, forward: false, among: cards, in: trip), cards[0])
         XCTAssertNil(PageBlocks.beside(after + 1, forward: false, among: cards, in: trip))
@@ -174,7 +209,18 @@ final class PageBlocksTests: XCTestCase {
         let page = PageBlocks.all(in: note)[0]
         XCTAssertEqual(PageBlocks.rows(of: page, in: note, fences: BlockModel.fences(in: note)).map(\.text), ["Food", "let day = 1 let two = 2", "map.png", "-"])
         XCTAssertEqual(PageBlocks.rows(of: PageBlocks.all(in: "- Empty ^page-abc123\n")[0], in: "- Empty ^page-abc123\n", fences: []), [])
-        XCTAssertEqual(PageBlocks.preview(of: PageBlocks.all(in: trip)[0], in: trip), "Hotel · Food · Lunch")
+        XCTAssertEqual(PageBlocks.preview(of: PageBlocks.all(in: trip)[0].body, in: trip), "Hotel · Food · Lunch")
+    }
+
+    // MARK: Name
+
+    /// With no name, nothing of its marks reads as one.
+    func testAPageWithNoNameHasNone() {
+        for mark in ["- ", "  - ", "1. ", "- [ ] ", "- ## ", "- [x] # "] {
+            XCTAssertEqual(EmbedSyntax.pageTitle("\(mark)^page-ef34ab"), "", mark)
+            XCTAssertEqual(EmbedSyntax.pageTitle("\(mark)Trip ^page-ef34ab"), "Trip", mark)
+        }
+        XCTAssertEqual(EmbedSyntax.pageTitle("Trip"), "Trip")
     }
 
     // MARK: Copies

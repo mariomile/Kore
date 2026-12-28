@@ -209,33 +209,6 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         return true
     }
 
-    /// A list item takes the depth of where it lands, as Tauri's block move
-    /// (block-move.test.ts, "nests an item dropped among another item's
-    /// children"): set before a list item it becomes that item's sibling;
-    /// among lines that are no list it stands at the margin. Its own
-    /// children keep their depth under it.
-    static func reindented(_ piece: String, next: String?, previous: String?) -> String {
-        guard listIndent(piece) != nil else { return piece }
-        let lead = { (line: String) in String(line.prefix { $0 == " " || $0 == "\t" }) }
-        let own = lead(piece)
-        let target: String
-        if let next, listIndent(next) != nil {
-            target = lead(next)
-        } else if let previous, listIndent(previous) != nil {
-            return piece
-        } else {
-            target = ""
-        }
-        guard target != own else { return piece }
-        return piece.components(separatedBy: "\n").map { line in
-            line.hasPrefix(own) && !line.isEmpty ? target + line.dropFirst(own.count) : line
-        }.joined(separator: "\n")
-    }
-
-    private static func listIndent(_ line: String) -> Int? {
-        BlockModel.isItem(line) ? BlockModel.width(of: line) : nil
-    }
-
     // MARK: Lift, follow, drop
 
     private func lift(at y: CGFloat, in view: UITextView) {
@@ -539,7 +512,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let last = stay.last else { return }
         let target = slot < stay.count ? units[stay[slot]].range.location : NSMaxRange(units[last].range)
         let blocks = carried.isEmpty ? [units[held].range] : carried
-        guard let move = BlockOps.relocate(blocks, to: target, in: text, piece: Self.reindented) else { return }
+        guard let move = BlockOps.relocate(blocks, to: target, in: text, piece: BlockOps.reindented) else { return }
         let editing = view.isFirstResponder
         view.edit(move.edit.range, move.edit.replacement)
         if carried.isEmpty, editing, let start = move.starts.first {

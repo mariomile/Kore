@@ -88,7 +88,6 @@ private struct LivePage: View {
         }
         .animation(MacTokens.snappy, value: seat?.failure)
         .animation(MacTokens.smooth, value: seat?.question)
-        .navigationTitle(manifest.name)
         .onGeometryChange(for: Int.self) { Int($0.size.width) } action: { width = $0; seat?.seen(visibility.front, width: $0) }
         .onChange(of: file.html) { seat?.change(html: file.html, manifest: manifest) }
         .onChange(of: theme) { seat?.follow(theme) }

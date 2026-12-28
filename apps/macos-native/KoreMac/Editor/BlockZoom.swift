@@ -66,7 +66,7 @@ extension EditorSession {
         if let range, !NSLocationInRange(selection.location, range) {
             let line = (storage.string as NSString).lineRange(for: NSRange(location: range.location, length: 0))
             view.setSelectedRange(NSRange(location: NSMaxRange(MacMarkdownStyler.trimmingNewline(line, storage.string as NSString)), length: 0))
-        } else if selection.length == 0 || styler.pages.contains(where: { NSIntersectionRange($0.block, selection).length > 0 }) {
+        } else if selection.length == 0 || styler.pages.contains(where: { NSIntersectionRange($0.card, selection).length > 0 }) {
             // Stepping out of a page closes it: the caret stands past its card,
             // and words selected in it are let go, out of sight as they are.
             placeCaret(NSMaxRange(selection))

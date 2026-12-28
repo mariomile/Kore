@@ -11,14 +11,46 @@ the app.
 
 ## 0.2.61 (2026-12-28)
 
-> Tasks you share with your agents
+> Tasks you share with your agents, and headings that indent under a bullet
 
 ### New
 - Tasks you share with your agents: every row says who has it, and a filter shows yours or an agent's. Open one to read what was said, then approve it, send it back or hand it over.
 - Tasks lists what has a person, a date or a priority, and what you write in a day. Old checkboxes stay in their notes, one filter away.
+- Headings, words, quotes, tables and pictures indent under a bullet, a number or a task, and come out again. A bullet with a heading opens and closes with all it holds.
+- A page opens where it is, in its note. Pick several blocks and Page puts them all into one.
+- Headings have an arrow that opens and closes them.
+- The chat's answer appears whole, with cards of the notes it read under it, and the page stays still while you read.
+- A chat opened on a note is about that note. Take it off with one click.
+- Write while the chat answers: Return sends, Esc stops the answer.
+- Ask the chat for a live list of notes and it puts one in the note you are writing.
+- The X and Readwise types show their real logos wherever a type has an icon. Any type can pick them, and Remove icon brings the logo back.
+- Chat keeps what you were writing. Leave a chat halfway through a message and it's still there when you come back.
+- A type opens on its first view, and going back from a note returns to the view you were on.
+- Fields you hide in a saved view stay hidden on every device.
+- A list of notes inside a note can be a timeline.
+
+### Faster
+- The sidebar opens and closes without dropping frames.
+- All notes and a new split come up sooner.
+- Search and notes you go back to open with a shorter pause.
 
 ### Fixed
+- A link's preview now shows every time you rest the pointer on it, and a link's first letters answer the pointer and a click too.
+- Activity, Insights, Bases and Tasks stand in the middle of a wide window, like your notes.
+- Version history fits a narrow window or split: its versions open from the date over the note.
+- In a narrow pane, the Graph shows its words whole.
+- Pressing Up from an empty line under a long callout or paragraph now puts the cursor on its last row, not at the end of the row above.
+- Drag the handle of one of several selected blocks, and they all come along, in the note, into another one or onto a day.
+- Items moved together stay the only ones selected when their numbers change.
+- After you move an item of a list, the next letter goes in its words, and Undo puts the caret back where it was.
+- Type a number or a task's box in a bullet, then Undo: no typed letter stays behind.
+- The bar for selected words stands right under them, and is never cut at the window's edge.
+- The window is named after the note in front.
 - Daily notes left open overnight shows the new day in the morning, and never changes day while you write.
+- The chat no longer stops when many connectors are on.
+- The ChatGPT chat answers also when all your attachments are in private notes.
+- Steps in the chat read in plain words, and a failed one says why when you point at it.
+- Kore Cloud updates by itself while Kore stays open, not only when you open it.
 
 ## 0.2.60 (2026-12-27)
 

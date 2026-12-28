@@ -34,6 +34,43 @@ import XCTest
 
     private static func find(_ view: NSView) -> MacNoteTextView? { (view as? MacNoteTextView) ?? view.subviews.lazy.compactMap(find).first }
 
+    /// A short note's editor under its outline, which reads `note`.
+    private func outlined(_ note: PageText) async throws -> (window: NSWindow, view: MacNoteTextView) {
+        try FileManager.default.createDirectory(at: vault.root, withIntermediateDirectories: true)
+        let path = "Harbour.md", handle = EditorHandle()
+        try "# Harbour\n\nBoats".write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        let editor = MacEditor(path: path, vault: vault, header: EmptyView(), handle: handle)
+            .overlay { OutlineFromText(note: note, path: path, title: "Harbour", handle: handle) }
+        let window = LiveWindow.make(editor, size: NSSize(width: 900, height: 600), in: self)
+        try await LiveWindow.live(0.3)
+        return (window, try XCTUnwrap(window.contentView.flatMap(Self.find)))
+    }
+
+    func testOnlyAMovingOutlineAsksForReadingOffsets() async throws {
+        let note = PageText(), view = try await outlined(note).view
+        XCTAssertNil(view.onReadingOffset)
+        note.read("# Harbour\n\n## Tide\n\n## Weather")
+        try await LiveWindow.live(0.4)
+        XCTAssertNotNil(view.onReadingOffset)
+        note.read("# Harbour\n\n## Weather")
+        try await LiveWindow.live(0.6)
+        XCTAssertNil(view.onReadingOffset)
+    }
+
+    /// Another tab and back: the page's view leaves the window and returns.
+    func testAKeptPagesOutlineStillFollowsWhenItReturns() async throws {
+        let note = PageText(), (window, view) = try await outlined(note)
+        note.read("# Harbour\n\n## Tide\n\n## Weather")
+        try await LiveWindow.live(0.4)
+        let page = window.contentView
+        window.contentView = NSView()
+        try await LiveWindow.live(0.3)
+        XCTAssertNil(view.onReadingOffset, "a page out of sight reads no place")
+        window.contentView = page
+        try await LiveWindow.live(0.3)
+        XCTAssertNotNil(view.onReadingOffset)
+    }
+
     func testASectionIsAsTallAsAutoLayoutWouldMakeIt() async throws {
         let words = String(repeating: "The boats went out before the light came up. ", count: 12)
         let text = try await page(3, foot: VStack(alignment: .leading) { Text(words).lineSpacing(3.3); ProbeRow().frame(height: 21) })

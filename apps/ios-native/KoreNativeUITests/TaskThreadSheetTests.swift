@@ -127,6 +127,7 @@ final class TaskThreadSheetTests: XCTestCase {
         waitForNote("the comment is under its task") { $0.contains("Ask for delivery times too") && $0.contains("- [/] Compare three suppliers") }
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hand over'")).firstMatch.tap()
         app.buttons["Grace"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Grace will see this when it next checks its tasks."].waitForExistence(timeout: 5), "handing over starts nobody, and says so")
         shot("hand-over")
         say("Linus is away")
         waitForNote("Grace has it") { $0.contains("- [ ] Compare three suppliers @grace") && $0.contains("Linus is away") }

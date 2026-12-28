@@ -1,7 +1,7 @@
 import Foundation
 
 /// How a reply's tool lines are shown: what it read and looked up folds into
-/// one line over the answer ("Read Roadmap and Q4 Plan"), and each note it
+/// one line over the answer ("Read 2 notes"), and each note it
 /// changed gets a row under the answer, one Undo away (#860).
 enum ActivityRuns {
     /// The tools that change a note directly (Kore's proposal cards).
@@ -62,25 +62,20 @@ enum ActivityRuns {
         store.note(at: path)?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
-    /// The folded line's title: the notes it read by name ("Read Roadmap, Q4
-    /// Plan and 2 more"), else "Worked · 3 steps".
-    static func title(_ steps: [ToolActivity], name: (String) -> String) -> String {
-        var seen = Set<String>()
-        let read = steps.filter { $0.tool == "read_notes" && !$0.failed }.flatMap(\.paths).filter { seen.insert($0).inserted }
-        switch read.count {
-        case 0: return "Worked \u{00B7} \(steps.count) \(steps.count == 1 ? "step" : "steps")"
-        case 1: return "Read \(name(read[0]))"
-        case 2: return "Read \(name(read[0])) and \(name(read[1]))"
-        default: return "Read \(name(read[0])), \(name(read[1])) and \(read.count - 2) more"
-        }
+    /// The folded line's title: how many notes it read ("Read 3 notes", their
+    /// cards are under the answer), else "Worked · 3 steps".
+    static func title(_ steps: [ToolActivity]) -> String {
+        let read = AnswerNote.opened(in: steps).count
+        guard read == 0 else { return "Read \(ContextSources.count(read))" }
+        return "Worked \u{00B7} \(steps.count) \(steps.count == 1 ? "step" : "steps")"
     }
 
     /// The line over a finished answer: what it read, or how long it thought.
     /// One that failed before a word has only its error to show.
-    static func finished(_ message: ChatMessage, name: (String) -> String) -> String? {
+    static func finished(_ message: ChatMessage) -> String? {
         let steps = steps(message.activity)
         guard steps.isEmpty else {
-            return [title(steps, name: name), failedNote(steps.count(where: \.failed))].compactMap(\.self).joined(separator: " ")
+            return [title(steps), failedNote(steps.count(where: \.failed))].compactMap(\.self).joined(separator: " ")
         }
         guard message.error == nil || !message.text.isEmpty else { return nil }
         return message.thinking?.durationMs.map(ChatThinking.label)
@@ -93,14 +88,14 @@ enum ActivityRuns {
 
     /// A failed call's quiet row: "Couldn’t search".
     static func failedLabel(_ tool: String) -> String {
-        "Couldn\u{2019}t " + (phrases[tool] ?? fallback(tool))
+        "Couldn\u{2019}t " + (phrases[tool] ?? ToolActivity.connector(tool).map { "use \($0.name)" } ?? fallback(tool))
     }
 
     /// Every tool Kore has words for.
     static var tools: [String] { phrases.keys.sorted() }
 
     private static func fallback(_ tool: String) -> String {
-        let words = tool.replacing(#/[_-]+/#, with: " ").trimmingCharacters(in: .whitespaces)
+        let words = ToolActivity.words(tool)
         return words.isEmpty ? "tool" : words
     }
 

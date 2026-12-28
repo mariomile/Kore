@@ -63,6 +63,11 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Arrivalflow return.md").write_text("# Arrivalflow return\n\nLeft here.")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
+# A type's saved view in a note, and a block of a view its type lost.
+(root / "Saved view embed.md").write_text("# Saved view embed\n\n```collection\ntag: flowtrip\nsaved: stages\n```\n\nAfter the view.\n\n```collection\ntag: flowtrip\nsaved: lost\n```\n\nThe end.\n")
+(root / "tags" / "flowtrip.md").write_text("---\nkore: tag\nproperties:\n  - key: stage\n    name: Stage\n    type: select\n    options: [Packed, Away]\nviews:\n  - id: every\n    name: Every trip\n    view: table\n  - id: stages\n    name: By stage\n    view: board\n    group: stage\n---\n")
+(root / "Fjordflow.md").write_text("---\ntags: [flowtrip]\nstage: Packed\n---\n# Fjordflow\n")
+(root / "Duneflow.md").write_text("---\ntags: [flowtrip]\nstage: Away\n---\n# Duneflow\n")
 # An HTML fence 60 tall that a click opens to 1,560 (WebEmbedFlowUITests).
 (root / "HTML height flow.md").write_text("# HTML height flow\n\n```embed\n<style>*{margin:0}summary{height:60px;line-height:60px}li{height:50px}ul{padding:0 16px}</style><details><summary>Next days</summary><ul>" + "".join(f"<li>Day {day}</li>" for day in range(1, 31)) + "</ul></details>\n```\n\n" + "".join(f"Line {line} under the widget.\n\n" for line in range(1, 41)))
 # An HTML fence that gets shorter by itself, above another one (WebEmbedFlowUITests).
@@ -164,6 +169,9 @@ for theme in ("light", "dark"):
 (root / "Numbers flow.md").write_text("# Numbers flow\n\n- Numbersflow plan")
 answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tickets**", "Two for the train.", "**3. Keys**", "Under the pot."])
 (root / "Answer flow.md").write_text(f"# Answer flow\n\n- Answerflow plan\n  - **1. Pack**\n\n{answer}\n- After it\n")
+# Titles, words and quotes to take under the bullet above them (NestedTitlesFlowUITests).
+parts = ["- Titlesflow plan", "## Before you leave", "Two bags and a map.", "### 1. Boots", "> Waxed the night before.", "### 2. Tickets", "> Two for the train."]
+(root / "Titles flow.md").write_text("# Titles flow\n\n" + "\n\n".join(parts) + "\n")
 # Callouts with a fold sign (BlockFlowUITests): one starts shut, one open with a title of two lines.
 (root / "Callout fold flow.md").write_text("# Callout fold flow\n\n> [!note]- Foldflow packing\n> - Tickets\n> - Charger\n\n> [!tip]+ Foldflow plan for the three days in the mountains, with the huts, the trains and the two evenings in town\n> Leave before eight.\n\nAfter them.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
@@ -171,6 +179,9 @@ answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tic
 (root / "Peek target.md").write_text("# Peek target\n\nThe peeked note.\n")
 links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Peek flow.md").write_text("# Peek flow\n\n" + links + "\n")
+# One link as long as its row, with room under it (LinkPeekFlowUITests).
+(root / "Hover target.md").write_text("# Hover target\n\nThe hovered note.\n")
+(root / "Hover flow.md").write_text("# Hover flow\n\n[[Hover target|A link as long as the row it stands in, so that the pointer finds it at once, and then some]]\n\nHoverflow words.\n")
 (root / "Swipe flow alpha.md").write_text("# Swipe flow alpha\n\nSwipeflow alpha body.\n")
 (root / "Swipe flow beta.md").write_text("# Swipe flow beta\n\nSwipeflow beta body.\n")
 # Missing Tauri flows (MissingFlowsUITests): a note named in another's prose,
@@ -239,6 +250,11 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 (root / "Page guard flow.md").write_text("# Page guard flow\n\n- Guard page ^page-gu4rd1\n  - First thing\n  - Hidden marmalade\n\nAfter the card.\n")
 (root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\n" + "".join(f"Paragraph {n} is about lemons, which are not what the flow looks for.\n\n" for n in range(1, 101)) + "A tangerine in sight.\n\n- Second page ^page-f0und2\n  - Another tangerine\n\nAfter.\n")
 (root / "Page key flow.md").write_text("# Page key flow\n\nStart here.\n")
+(root / "Page make flow.md").write_text("# Page make flow\n\nStart here.\n")
+(root / "Page gather flow.md").write_text("# Page gather flow\n\nStart here.\n\n## Gather plan\n\n- Gather hotel\n  - Two nights\n\nGather last")
+for theme in ("light", "dark"):
+    (root / f"Page place flow {theme}.md").write_text(f"# Page place flow {theme}\n\nStart here.\n\n- Place bullet\n- Place plan ^page-pl4ce1\n  - Book the flights\n  - [ ] Renew the insurance\n  - Lisbon first, then Porto\n\nAfter the page.")
+(root / "Page handle flow.md").write_text("# Page handle flow\n\nHandle first\n\nHandle second\n\nHandle third")
 (root / "Page move target.md").write_text("# Page move target\n\nLanding here.\n")
 # The caret on a line with a mark and no words (CaretFlowUITests).
 for theme in ("light", "dark"):
@@ -326,6 +342,14 @@ for name in ("shared-tasks", "shared-tasks-changed"):
 rank = root.parent / "rank-vault"
 subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
 flow_env("KORE_UITEST_RANK_VAULT", rank)
+# The types X and Readwise, no icon in their notes (TypeFlowUITests): a vault of its own,
+# so no other flow finds two more types.
+logos = root.parent / "logo-vault"
+(logos / "tags").mkdir(parents=True, exist_ok=True)
+for tag, title in (("x", "Lantern post"), ("readwise", "Lantern book")):
+    (logos / "tags" / f"{tag}.md").write_text("---\nkore: tag\n---\n")
+    (logos / f"{title}.md").write_text(f"---\ntags: [{tag}]\n---\n# {title}\nA few words.\n")
+flow_env("KORE_UITEST_LOGO_VAULT", logos)
 # A page saved from Chrome (CaptureFlowUITests): the note that sets ci/flow-capture.py off.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
 # Kore in Cursor (CursorFlowUITests): the note, and the config ci/flow-cursor.py reads.

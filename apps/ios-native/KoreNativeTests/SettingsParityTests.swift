@@ -2,7 +2,7 @@ import XCTest
 @testable import Kore_Native
 
 /// Note templates on disk (create, rename, delete) and the Date & time,
-/// Tasks and Automations settings in Kore's own format.
+/// Tasks settings in Kore's own format.
 final class TemplateFilesTests: XCTestCase {
     private var root: URL!
     private var vault: Vault!
@@ -202,96 +202,6 @@ final class DateTimeSettingsTests: XCTestCase {
         XCTAssertEqual(NoteTemplates.dayLabel(day), "Tue, 9th June, 2026")
         DatePrefs.timeFormat = .h24
         XCTAssertEqual(DatePrefs.time(day), "20:22")
-    }
-}
-
-final class AutomationsSettingsTests: XCTestCase {
-    private var saved: UserDefaults!
-    private var suite: UserDefaults!
-
-    override func setUp() {
-        saved = AgentRoutineStore.defaults
-        suite = UserDefaults(suiteName: "routines-\(UUID().uuidString)")
-        AgentRoutineStore.defaults = suite
-    }
-
-    override func tearDown() { AgentRoutineStore.defaults = saved }
-
-    func testRoutinesRoundTripInKoresDocumentShape() throws {
-        let routine = AgentRoutine.instantiate(AgentRoutine.memoryCurator, graphRoot: "/vault", now: Date(timeIntervalSince1970: 1_800_000_000))
-        AgentRoutineStore.save([routine])
-        XCTAssertEqual(AgentRoutineStore.load(), [routine])
-        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(suite.data(forKey: "agentRoutines"))) as? [[String: Any]]).first
-        XCTAssertEqual(Set(json?.keys ?? [:].keys), ["id", "graphRoot", "name", "agentSlug", "prompt", "script", "schedule", "enabled", "lastRunMs", "lastChangedPaths", "runs", "consecutiveFailures", "retryAtMs", "retryContext"])
-        XCTAssertEqual(json?["schedule"] as? [String: AnyHashable], ["kind": "weekly", "weekday": 0, "time": "18:00"])
-        XCTAssertEqual(json?["lastRunMs"] as? Double, 1_800_000_000_000)
-        XCTAssertTrue(json?["agentSlug"] is NSNull)
-    }
-
-    func testReadsAnEntryTheMacWroteAndDropsTheMalformedOnes() {
-        let document = """
-        [{"id":"a","graphRoot":"/v","name":"Brief","agentSlug":null,"prompt":"Do it","script":"git log","schedule":{"kind":"daily","time":"08:00"},"enabled":true,"lastRunMs":1,"lastChangedPaths":["a.md"],"runs":[{"startedMs":2,"status":"ok","error":null,"changedPaths":[]}],"consecutiveFailures":1,"retryAtMs":null,"retryContext":null},
-         {"id":"b","name":"Books","prompt":"p","schedule":{"kind":"event","event":"row-updated","tag":"books"}},
-         {"id":"c","name":"Bad time","prompt":"p","schedule":{"kind":"daily","time":"25:00"}},
-         {"id":"d","name":"","prompt":"p","schedule":{"kind":"daily","time":"08:00"}},
-         "nonsense"]
-        """
-        suite.set(Data(document.utf8), forKey: "agentRoutines")
-        let routines = AgentRoutineStore.load()
-        XCTAssertEqual(routines.map(\.id), ["a", "b"])
-        XCTAssertEqual(routines[0].script, "git log")
-        XCTAssertEqual(routines[0].runs.first?.status, "ok")
-        XCTAssertEqual(routines[1].schedule, .event(event: .rowUpdated, tag: "books"))
-        // The schema's catch defaults.
-        XCTAssertTrue(routines[1].enabled)
-        XCTAssertNil(routines[1].graphRoot)
-        XCTAssertEqual(routines[1].consecutiveFailures, 0)
-    }
-
-    func testScheduleLabels() {
-        let make = { (schedule: AgentRoutine.Schedule) in AgentRoutine.make(name: "x", prompt: "y", agentSlug: nil, script: nil, schedule: schedule, graphRoot: nil) }
-        XCTAssertEqual(make(.daily(time: "08:00")).scheduleLabel, "Daily at 08:00")
-        XCTAssertEqual(make(.weekly(weekday: 0, time: "18:00")).scheduleLabel, "Sundays at 18:00")
-        XCTAssertEqual(make(.event(event: .rowCreated, tag: "books")).scheduleLabel, "When a #books row is created")
-        XCTAssertEqual(make(.event(event: .rowUpdated, tag: "books")).scheduleLabel, "When a #books row is updated")
-    }
-
-    func testTheDraftBuildsAndEditsRoutines() throws {
-        var draft = RoutineDraft()
-        XCTAssertFalse(draft.valid)
-        draft.name = " Morning brief "
-        draft.prompt = "Summarise"
-        XCTAssertTrue(draft.valid)
-        let made = try XCTUnwrap(draft.routine(graphRoot: "/v"))
-        XCTAssertEqual(made.name, "Morning brief")
-        XCTAssertEqual(made.schedule, .daily(time: "08:00"))
-        XCTAssertEqual(made.graphRoot, "/v")
-        XCTAssertTrue(made.enabled)
-        var edit = RoutineDraft(editing: made)
-        edit.kind = .event
-        XCTAssertFalse(edit.valid, "an event schedule needs a type")
-        edit.tag = "books"
-        var done = made
-        done.lastRunMs = 5
-        done.runs = [.init(startedMs: 5, status: "ok", error: nil, changedPaths: [])]
-        edit = RoutineDraft(editing: done)
-        edit.name = "Renamed"
-        let saved = try XCTUnwrap(edit.routine(graphRoot: "/v"))
-        XCTAssertEqual(saved.id, made.id)
-        XCTAssertEqual(saved.name, "Renamed")
-        XCTAssertEqual(saved.runs.count, 1, "the run history rides along")
-    }
-
-    func testLastRunLabel() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        var routine = AgentRoutine.make(name: "x", prompt: "y", agentSlug: nil, script: nil, schedule: .daily(time: "08:00"), graphRoot: nil, now: now)
-        XCTAssertEqual(routine.lastRunLabel(now: now), "ran today")
-        routine.lastRunMs = nil
-        XCTAssertEqual(routine.lastRunLabel(now: now), "never run")
-        routine.lastRunMs = (now.timeIntervalSince1970 - 86_400 * 1.5) * 1000
-        XCTAssertEqual(routine.lastRunLabel(now: now), "ran yesterday")
-        routine.lastRunMs = (now.timeIntervalSince1970 - 86_400 * 4.5) * 1000
-        XCTAssertEqual(routine.lastRunLabel(now: now), "ran 4 days ago")
     }
 }
 

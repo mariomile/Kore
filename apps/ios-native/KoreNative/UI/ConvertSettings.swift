@@ -4,8 +4,8 @@ import SwiftUI
 // obsidian-import-mapping.tsx): a read-only preview of converting an Obsidian
 // vault to Kore's own layout (dailies, attachments, templates). Shown only for
 // vaults with Obsidian settings. Converting writes a new copy of the vault in
-// a folder the Mac app picks, so on the iPhone, as in Kore's iPhone app, the
-// preview is here and the conversion says it is in the Mac app.
+// a folder the Mac app picks, so the iPhone has the preview and says where the
+// conversion is.
 
 struct ConvertControls: View {
     @Environment(VaultStore.self) private var store
@@ -22,7 +22,7 @@ struct ConvertControls: View {
         if running { return "Reading every note in the vault…" }
         guard let source else { return "Preview what converting this vault to Kore’s layout would change. The preview reads every note and writes nothing." }
         let notes = source.notes.count - (plan?.excluded.filter { VaultPath.isNote($0) }.count ?? 0)
-        return "Preview of \(notes.formatted()) \(notes == 1 ? "note" : "notes"). Check which folder plays which role; the preview follows your changes. Nothing has been written."
+        return "Preview of \(notes.formatted()) \(notes == 1 ? "note" : "notes"). Check which folder plays which role; the preview follows your changes. Nothing has been written: you convert to a copy in the Mac app."
     }
 
     var body: some View {
@@ -33,10 +33,6 @@ struct ConvertControls: View {
             if let source, let plan {
                 mappingRows(source)
                 report(plan)
-                KoreRow(title: "Convert to a copy…", subtitle: "Converting is available in the Mac app.")
-                    .padding(.horizontal, Tokens.rowPadding)
-                    .opacity(0.5)
-                    .accessibilityElement(children: .combine)
             }
         }
     }

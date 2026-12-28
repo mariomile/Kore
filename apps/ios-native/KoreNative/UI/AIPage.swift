@@ -22,7 +22,6 @@ struct AIPage: View {
             Group {
                 AIGroup(part: .answers)
                 AIGroup(part: .prompts)
-                AIGroup(part: .automations)
                 AIGroup(part: .audio)
             }
             .listRowSeparator(.hidden)
@@ -59,7 +58,7 @@ struct AISettingsSheet: View {
 /// place: who answers with the personalities and your instructions (`ai`), the
 /// prompts, and the voice memos.
 struct AIGroup: View {
-    enum Part { case answers, prompts, automations, audio }
+    enum Part { case answers, prompts, audio }
     let part: Part
 
     @State private var store = AIStore.shared
@@ -80,7 +79,6 @@ struct AIGroup: View {
                 personalities
                 ownInstructions
             case .prompts: prompts
-            case .automations: automations
             case .audio: audioMemos
             }
         }
@@ -227,17 +225,6 @@ struct AIGroup: View {
             .accessibilityIdentifier("ai-add-prompt")
         } header: { SectionTitle(text: "Prompts") } footer: {
             Text("Prompts run on text you select in a note, after the built-in set. They stay on this device and aren’t synced.").font(.kore(.secondary))
-        }
-    }
-
-    // MARK: Automations
-
-    /// The Automations card of cards, in a clear list row on the card margin.
-    @ViewBuilder private var automations: some View {
-        Section {
-            AutomationsControls()
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
         }
     }
 

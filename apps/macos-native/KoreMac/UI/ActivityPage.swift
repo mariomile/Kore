@@ -17,14 +17,16 @@ struct ActivityPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitle("Activity")
-                .padding(.leading, NotesTable.inset)
+                .padding(.leading, MacTokens.space3)
                 .frame(height: MacTokens.pageBar)
             if let model, model.isLoaded || model.failure != nil {
                 filters(model)
                 content(model)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // The sessions and the open one's lines, side by side in one column.
+        .pageColumn(990)
+        .frame(maxHeight: .infinity, alignment: .top)
         .task(id: Reading(front: visibility.front, isOwner: model?.filter == .owner, revision: store.revision)) { await read() }
     }
 
@@ -54,8 +56,7 @@ struct ActivityPage: View {
             ForEach(model.agents, id: \.key) { chip($0.label, .agent($0.key), model, author: $0) }
             chip(ActivityAuthor.owner.label, .owner, model, author: .owner)
         }
-        .padding(.leading, NotesTable.inset)
-        .padding(.trailing, MacTokens.space6)
+        .padding(.leading, MacTokens.space3)
         .padding(.bottom, MacTokens.space4)
     }
 
@@ -88,7 +89,6 @@ struct ActivityPage: View {
                     if !narrow || selected == nil {
                         list(days, narrow ? nil : shown.id, model)
                             .frame(width: narrow ? nil : min(326, max(240, geo.size.width * 0.32)))
-                            .frame(maxWidth: narrow ? 520 : nil, alignment: .leading)
                     }
                     if !narrow || selected != nil {
                         ActivitySessionDetail(session: shown, model: model, working: working, said: said.flatMap { $0.session == shown.id ? $0.words : nil },
@@ -108,8 +108,6 @@ struct ActivityPage: View {
                 .focused($hasKeys)
                 .focusEffectDisabled()
             }
-            .padding(.leading, NotesTable.inset - MacTokens.space3)
-            .padding(.trailing, MacTokens.space6)
             .onAppear { hasKeys = visibility.front }
         } else if let failure = model.failure {
             EmptyState(icon: "CloudOff", title: "Activity can’t be read now", detail: failure, action: ("Try again", { Task { await model.refresh() } }))
@@ -294,7 +292,6 @@ private struct ActivitySessionDetail: View {
                     .padding(.top, MacTokens.space4)
                 }
                 .padding(.bottom, MacTokens.space8)
-                .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.never)

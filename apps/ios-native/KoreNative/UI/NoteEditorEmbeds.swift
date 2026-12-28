@@ -193,7 +193,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     }
 
     private func refusePage(_ why: String) {
-        IntentInbox.shared.notice = why
+        IntentInbox.shared.tell(why)
         Haptics.notify(.error)
     }
 

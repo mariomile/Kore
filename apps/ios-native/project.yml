@@ -175,6 +175,7 @@ targets:
         excludes:
           [
             VaultStore.swift,
+            FileMoves.swift,
             OutsideAdd.swift,
             OutsideFile.swift,
             OutsideWatch.swift,
@@ -294,6 +295,7 @@ targets:
         excludes:
           [
             VaultStore.swift,
+            FileMoves.swift,
             OutsideAdd.swift,
             OutsideFile.swift,
             OutsideWatch.swift,

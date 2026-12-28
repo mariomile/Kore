@@ -26,22 +26,22 @@ const MOST_LINES = 400
 const MOST_FLOWS = 40
 
 const TESTS_AND_CI =
-  /\/(KoreMacUITests|KoreMacTests|KoreNativeUITests|KoreNativeTests|bench)\/|\/ci\/(?!bundle-|master-source|generate)|\/(CHANGELOG|README)\.md$/
-const VERSION_LINE = /^\s*(MARKETING_VERSION|CURRENT_PROJECT_VERSION):/
+  /\/(?:KoreMacUITests|KoreMacTests|KoreNativeUITests|KoreNativeTests|bench)\/|\/ci\/(?!bundle-|master-source|generate)|\/(?:CHANGELOG|README)\.md$/
+const VERSION_LINE = /^\s*(?:MARKETING_VERSION|CURRENT_PROJECT_VERSION):/
 const PICTURE = /\.imageset\/|\/WhatsNew\//
 /** The editor, sync, and the doors every note goes through. */
-const SENSITIVE_PLACE = /\/(Editor|EditorCore|Sync|Move|Index)\//
+const SENSITIVE_PLACE = /\/(?:Editor|EditorCore|Sync|Move|Index)\//
 const SENSITIVE_FILE = new RegExp(
   [
     'Sync|Cloud|Write|Save|Store|Session|Watch|Frontmatter|Rename|Respelling|Conversion|Move|Caret',
-    '^Vault(Files|Path)?$|^(NotePage|NoteScreen|NoteEdit|NoteText|NoteFiles|MarkdownStyler|ImageAtoms|OwnLines|EmbedSyntax|InlineFormat)',
-    '^(Editor[A-Z]|Block[A-Z]|Selection|Table|SlashCommand|TypingRules)',
+    '^Vault(?:Files|Path)?$|^(?:NotePage|NoteScreen|NoteEdit|NoteText|NoteFiles|MarkdownStyler|ImageAtoms|OwnLines|EmbedSyntax|InlineFormat)',
+    '^(?:Editor[A-Z]|Block[A-Z]|Selection|Table|SlashCommand|TypingRules)',
   ].join('|'),
 )
 const TEXT_VIEW =
-  /\b(NSTextView|UITextView|NSTextStorage|NSTextLayoutManager|NSTextContentStorage|NSTextLayoutFragment|NSLayoutManager)\b/
+  /\b(?:NSTextView|UITextView|NSTextStorage|NSTextLayoutManager|NSTextContentStorage|NSTextLayoutFragment|NSLayoutManager)\b/
 const WRITES =
-  /\.write\(to|\b(removeItem|moveItem|copyItem|replaceItem\w*|trashItem|createFile|sqlite3_\w+)\(/
+  /\.write\(to|\b(?:removeItem|moveItem|copyItem|replaceItem\w*|trashItem|createFile|sqlite3_\w+)\(/
 
 /** A picture's file in its set: the app finds it by that name in any catalog. */
 function picture(path) {

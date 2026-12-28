@@ -52,6 +52,10 @@ _Avoid_: Database, smart folder
 A presentation of a tag's notes or a collection (table, board, calendar, gallery, timeline, or list) with its own sort, grouping, and filters.
 _Avoid_: Layout, lens
 
+**Live page**:
+A page an agent made from the user's notes, kept as an HTML file in the vault and opened inside Kore. It reads the notes each time it opens, and changes one only when the user presses something in it.
+_Avoid_: Artifact, custom page, dashboard
+
 **Mention**:
 An inline `#tag` written inside prose. It appears in the tag's mentions without assigning the tag or its properties to the note.
 _Avoid_: Inline tag, body tag

@@ -145,7 +145,7 @@ const APPLE_CLASS =
 function isNilAtZero(type, classes) {
   return (
     type.includes('->') ||
-    /^(?:\[|any )|^(?:String|Set<.*>)$/.test(type) ||
+    /^(?:\[|\(?any )|^(?:String|AnyCancellable|(?:Array|Set|Dictionary|Task)<.*>)$/.test(type) ||
     APPLE_CLASS.test(type) ||
     classes.has(type)
   )
@@ -327,6 +327,38 @@ export const RULES = {
     homes: [],
     instead:
       "Foundation's `lines` also cuts at U+2028, inside a JSON string: read `.wireLines` (Chat/WireLines.swift).",
+  },
+  'page-wide-selection': {
+    find: matches(/^[ \t]*@State (?:private )?var \w+ = BlockSelectionModel\.shared\b/gm),
+    homes: ['BlockActionBar.swift', 'BlockHoldMenu.swift', 'NoteBarTitle.swift', 'FocusMode.swift'],
+    instead:
+      'A whole page that reads the selection is drawn again for every block selected: read it in the small view that shows it, as `WhileSelecting` does.',
+  },
+  'moving-transition': {
+    find: matches(
+      /\.transition\((?!\s*[^\n]*(?:ReduceMotion\.isOn|reduceMotion))\s*[^\n]*(?:\.move\(edge|\.offset\(|\.push\(|\.slide\b)/g,
+    ),
+    homes: [],
+    instead:
+      'With Reduce Motion on nothing slides: `.transition(ReduceMotion.isOn ? .opacity : …)`, on the Mac `MacTokens.reduceMotion`.',
+  },
+  'eager-share': {
+    find: matches(/\bShareLink\(item: \w+(?:\.\w+)+\(/g),
+    homes: [],
+    instead:
+      'The item is worked out each time the menu is drawn: give a `Transferable` that reads it when it is shared, as `NoteWords` does.',
+  },
+  'tab-environment': {
+    find: matches(/\.environment\(\\\.\w+, tabs?(?:\.tab)? [=!]=/g),
+    homes: [],
+    instead:
+      'A value of the environment that changes with the tab runs every page again: pass the `TabFront` of the tab, which tells only who asks.',
+  },
+  'unmeasured-column': {
+    find: matches(/\bColumnHost\(rootView: (?!ColumnFrame\()/g),
+    homes: [],
+    instead:
+      'Lines that wrap are measured as one long line: give the view its width with `ColumnFrame(column: session.columnWidth, content: …)`.',
   },
   'nameless-icon': {
     find: namelessIcons,

@@ -12,6 +12,7 @@ struct ChatPage: View {
     @Environment(\.pageVisibility) private var visibility
     @State private var showsChats = false
     @State private var showsNotes = false
+    @State private var margins = ChatMargins.roomy
 
     var body: some View {
         let chat = session.chat
@@ -21,7 +22,7 @@ struct ChatPage: View {
                 Spacer(minLength: 0)
                 column { ChatGreetingLine() }.padding(.bottom, MacTokens.space4)
             } else {
-                ChatMessages(chat: chat, inset: NotesTable.inset)
+                ChatMessages(chat: chat, inset: NotesTable.inset, lead: margins.bubble)
             }
             // One composer for both, so its draft and focus survive the first send.
             column { ChatComposer(chat: chat) }
@@ -39,12 +40,13 @@ struct ChatPage: View {
                 Spacer(minLength: 0)
             }
         }
+        .onGeometryChange(for: ChatMargins.self) { ChatMargins(pane: $0.size.width) } action: { margins = $0 }
     }
 
     private func column(@ViewBuilder _ content: () -> some View) -> some View {
         content()
             .panelWidth(upTo: MacTokens.readingWidth + 32)
-            .padding(.horizontal, MacTokens.space6)
+            .padding(.horizontal, margins.composer)
     }
 
     // MARK: Header (☰ title … sliders)
@@ -115,6 +117,8 @@ struct ChatPage: View {
 struct ChatMessages: View {
     let chat: ChatController
     var inset: CGFloat
+    /// The room kept before the person's bubble.
+    let lead: CGFloat
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var room = ChatRoom(top: MacTokens.space4, gap: MacTokens.space6, tail: MacTokens.space6 * 2 + 1)
@@ -127,6 +131,7 @@ struct ChatMessages: View {
                     ForEach(chat.current.messages) { message in
                         ChatMessageView(
                             message: message,
+                            lead: lead,
                             progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
                             retry: { OwnMcp.watchedChat { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } } },
                             saveReply: {
@@ -223,7 +228,8 @@ struct ChatComposer: View {
                         focused = true
                     }
                 }
-                ChatModelChip(chat: chat)
+                // First in line for the room, before the spacer takes half of it.
+                ChatModelChip(chat: chat).layoutPriority(1)
                 Spacer(minLength: 0)
                 sendButton
             }
@@ -313,6 +319,8 @@ struct ChatComposer: View {
 /// text on the page, then cards of the notes it used and the notes it changed.
 private struct ChatMessageView: View {
     let message: ChatMessage
+    /// The room kept before the person's bubble.
+    let lead: CGFloat
     /// What the AI does now; nil once the answer has ended.
     let progress: ChatProgress?
     let retry: () -> Void
@@ -340,7 +348,7 @@ private struct ChatMessageView: View {
                 MacSentAttachments(message: message)
                 if !message.text.isEmpty { userBubble }
             }
-            .padding(.leading, 96)
+            .padding(.leading, lead)
             .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             answer

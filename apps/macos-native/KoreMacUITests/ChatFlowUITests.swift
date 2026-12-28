@@ -41,6 +41,13 @@ final class ChatFlowUITests: KoreFlowTestCase {
         sleep(4)
         XCTAssertFalse(element(app, "chat.empty").exists, "the conversation replaced the empty page")
         shot(app, "chat-split-reply")
+        // One more pane: the question still reads as a line, not a word on each.
+        menu(app, "Split Right")
+        sleep(1)
+        shot(app, "chat-narrowest")
+        let asked = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'What' AND value ENDSWITH 'still open?'"))
+            .allElementsBoundByIndex.map(\.frame.width)
+        XCTAssertGreaterThan(asked.min() ?? 0, 60, "the bubble keeps room for its words: \(asked)")
         // In a narrow pane the answer is a little longer than the page.
         let question = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Attached: Project Atlas'")).firstMatch
         XCTAssertTrue(question.exists, "the question")

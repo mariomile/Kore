@@ -227,6 +227,9 @@ async function applyToNote(
   if (note === null) {
     return { path, moved: false, linksLeft: 0 }
   }
+  if (spec.isItemNote?.(note.source) === false) {
+    return { path: note.path, moved: false, linksLeft: 0 }
+  }
   const data = parseFrontmatter(splitFrontmatter(note.source).raw).data as Record<string, unknown>
   const look = writerLook([to, ...looks], note.path, data)
   if (look === undefined) {

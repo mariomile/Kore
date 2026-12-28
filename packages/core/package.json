@@ -30,6 +30,7 @@
     "./x/post-card": "./src/x/post-card.ts",
     "./connectors/readwise": "./src/connectors/readwise.ts",
     "./connectors/granola": "./src/connectors/granola.ts",
+    "./connectors/http": "./src/connectors/http.ts",
     "./connectors/daily-link-line": "./src/connectors/daily-link-line.ts",
     "./connectors/owns": "./src/connectors/owns.ts",
     "./connectors/note-shape": "./src/connectors/note-shape.ts",

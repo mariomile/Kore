@@ -13,9 +13,12 @@ words for the person using the app: what they can now do, what works better.
 ## 0.3.57 (2026-12-28)
 
 ### New
+- Tasks you share with your agents: every row says who has it, and a filter shows yours or an agent's. Open one to read what was said, then approve it, send it back or hand it over.
+- Tasks lists what has a person, a date or a priority, and what you write in a day. Old checkboxes stay in their notes, one filter away.
 - With a block selected, slide your finger along the circles and every block it passes is selected. Slide back and it lets them go; near the edge the page scrolls by itself.
 
 ### Fixed
+- After a jump far down a long table, the mark of an agent's change stands beside its row at once.
 - A block you carry to the foot of the page scrolls it before your finger reaches the bar.
 
 ## 0.3.56 (2026-12-28)

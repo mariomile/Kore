@@ -93,14 +93,14 @@ enum ActivityRuns {
 
     /// A failed call's quiet row: "Couldn’t search".
     static func failedLabel(_ tool: String) -> String {
-        "Couldn\u{2019}t " + (phrases[tool] ?? fallback(tool))
+        "Couldn\u{2019}t " + (phrases[tool] ?? ToolActivity.connector(tool).map { "use \($0.name)" } ?? fallback(tool))
     }
 
     /// Every tool Kore has words for.
     static var tools: [String] { phrases.keys.sorted() }
 
     private static func fallback(_ tool: String) -> String {
-        let words = tool.replacing(#/[_-]+/#, with: " ").trimmingCharacters(in: .whitespaces)
+        let words = ToolActivity.words(tool)
         return words.isEmpty ? "tool" : words
     }
 

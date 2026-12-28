@@ -906,22 +906,24 @@ final class EditorUIRowsBTests: XCTestCase {
     }
 
     func testPCK14_escapeClosesTheSlashMenuAndTheSlashStaysText() {
-        let h = EditorHarness("|")
-        defer { h.tearDown() }
-        func menu() -> SlashMenu? { h.window.subviews.compactMap { $0 as? SlashMenu }.first { $0.alpha > 0 } }
-        h.type("/todo")
-        EditorHarness.spin(0.4)
-        XCTAssertNotNil(menu(), "PCK-14: the slash menu opens")
-        guard let command = h.view.keyCommands?.first(where: { $0.input == UIKeyCommand.inputEscape }), let action = command.action else {
-            return XCTFail("PCK-14: no Escape key command while the menu is open")
+        withBullet(false) {
+            let h = EditorHarness("|")
+            defer { h.tearDown() }
+            func menu() -> SlashMenu? { h.window.subviews.compactMap { $0 as? SlashMenu }.first { $0.alpha > 0 } }
+            h.type("/todo")
+            EditorHarness.spin(0.4)
+            XCTAssertNotNil(menu(), "PCK-14: the slash menu opens")
+            guard let command = h.view.keyCommands?.first(where: { $0.input == UIKeyCommand.inputEscape }), let action = command.action else {
+                return XCTFail("PCK-14: no Escape key command while the menu is open")
+            }
+            h.view.perform(action, with: command)
+            EditorHarness.spin(0.4)
+            XCTAssertNil(menu(), "PCK-14: Escape closes the menu")
+            h.type(" list")
+            EditorHarness.spin(0.4)
+            XCTAssertEqual(h.text, "/todo list", "PCK-14: what was typed stays, and typing goes on after it")
+            XCTAssertNil(menu(), "PCK-14: the menu stays closed for this slash")
         }
-        h.view.perform(action, with: command)
-        EditorHarness.spin(0.4)
-        XCTAssertNil(menu(), "PCK-14: Escape closes the menu")
-        h.type(" list")
-        EditorHarness.spin(0.4)
-        XCTAssertEqual(h.text, "/todo list", "PCK-14: what was typed stays, and typing goes on after it")
-        XCTAssertNil(menu(), "PCK-14: the menu stays closed for this slash")
     }
 
     func testPCK19_aLinkQueryWithNoMatchOffersANewNoteChip() {

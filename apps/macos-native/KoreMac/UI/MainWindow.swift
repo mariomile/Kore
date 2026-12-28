@@ -50,7 +50,7 @@ private struct Columns: View {
                                 .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
                                 .padding(.bottom, MacTokens.space5)
                                 .id(bar.id)
-                                .transition(.opacity.combined(with: .offset(y: 8)))
+                                .transition(MacTokens.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
                         } else if let notice = session.notice {
                             NoticePill(notice: notice)
                                 .padding(.bottom, MacTokens.space5)
@@ -576,7 +576,7 @@ private struct TypePage: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        if let type = store.type(key) { CollectionPage(type: type).id(key) } else { NotesPage(scope: .type(key)) }
+        if let type = store.type(key) { CollectionPage(type: type, route: .type(key)).id(key) } else { NotesPage(scope: .type(key)) }
     }
 }
 
@@ -589,7 +589,7 @@ private struct FolderPage: View {
     var body: some View {
         if let type = store.type(homedIn: folder) {
             VStack(spacing: 0) {
-                CollectionPage(type: type).id(type.key)
+                CollectionPage(type: type, route: .folder(folder)).id(type.key)
                 FolderFilesBar(folder: folder)
             }
         } else { NotesPage(scope: .folder(folder)) }

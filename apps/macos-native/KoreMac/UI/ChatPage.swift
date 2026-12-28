@@ -187,8 +187,6 @@ struct ChatComposer: View {
     @Environment(MacSession.self) private var session
     @State private var picking = false
     @State private var importing = false
-    /// Times words came into the field without being typed there.
-    @State private var arrivals = 0
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -208,7 +206,6 @@ struct ChatComposer: View {
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(1...10)
                 .focused($focused)
-                .typesOn(after: chat.draft, arrivals: arrivals)
                 .accessibilityIdentifier("chat.composer")
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.vertical, 6)
@@ -270,12 +267,10 @@ struct ChatComposer: View {
             return true
         }
         .onAppear { focused = true }
-        .onChange(of: chat.current.id) { arrivals += 1 }
         // Words drafted for the person to read and send (Suggest with AI).
         .onChange(of: session.chatDraft, initial: true) { _, words in
             guard let words else { return }
             chat.suggest(words)
-            arrivals += 1
             session.chatDraft = nil
             focused = true
         }

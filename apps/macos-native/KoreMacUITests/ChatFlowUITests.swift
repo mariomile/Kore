@@ -179,10 +179,6 @@ final class ChatFlowUITests: KoreFlowTestCase {
         menu(app, "Chat")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "back in the chat")
         XCTAssertEqual(words(), "And after lunch")
-        sleep(1)
-        // No click: the chat opens with the keyboard in its field.
-        app.typeText(" too")
-        XCTAssertEqual(words(), "And after lunch too", "typing goes on after the kept words")
         menu(app, "New Chat")
         sleep(1)
         XCTAssertEqual(words(), "", "a new chat doesn't take another's words")

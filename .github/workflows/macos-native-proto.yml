@@ -56,7 +56,7 @@ on:
 # apart too, or a push would replace the one that waits. On a feature branch
 # the newest run is the only one that matters.
 concurrency:
-  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || inputs.full && '-full' || '' }}-${{ github.run_id }}
+  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || inputs.full && '-full' || '' }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' || contains(github.event.head_commit.message, '[dmg]') }}
 
 permissions:
@@ -172,13 +172,13 @@ jobs:
     if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     # A push on the owner branch owes the flows of every merge since its last green one.
-    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 190 || 150 }}
+    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 190 || 90 }}
     defaults:
       run:
         working-directory: apps/macos-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
-      FLOWS: "ChatFlowUITests/testWritingWhileItAnswersAndLeavingWithWordsNotSent TypingFlowUITests/testTheChatComposerTakesTheKeyboard"
+      FLOWS: ${{ needs.plan.outputs.flows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -219,9 +219,8 @@ jobs:
             | tee build.log | grep -E "error:|warning: .*KoreMac|TEST BUILD (SUCCEEDED|FAILED)" || true
           grep -q "TEST BUILD SUCCEEDED" build.log
       - name: Unit tests
-        if: false
         run: |
-          ci/watched-tests.py test.log "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
+          ci/watched-tests.py test.log "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
             xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
@@ -270,9 +269,9 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.plan.outputs.flows != 'AnimationUITests' }}
         # Ends before the job does: a job cut at its own limit loses its whole log.
         # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
-        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 155 || 103 }}
+        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 155 || 69 }}
         env:
-          KORE_TEST_MINUTES: ${{ needs.plan.outputs.full == 'true' && 152 || 100 }}
+          KORE_TEST_MINUTES: ${{ needs.plan.outputs.full == 'true' && 152 || 66 }}
         run: |
           # The agent of AgentLiveFlowUITests writes once the test types its word.
           python3 ci/flow-agent.py run "$PWD/ci-vault" &
@@ -309,12 +308,12 @@ jobs:
             apps/macos-native/e2e.log
           if-no-files-found: ignore
       - name: Animations not judged in this run
-        if: ${{ !contains(env.FLOWS, 'AnimationUITests') }}
+        if: ${{ !contains(needs.plan.outputs.flows, 'AnimationUITests') }}
         run: |
           echo '::notice::Animations not judged here. Ask for the flow AnimationUITests, which builds Release.'
       - name: Animations, on a Release build
         # A red flow above says nothing about the animations.
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(env.FLOWS, 'AnimationUITests') }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(needs.plan.outputs.flows, 'AnimationUITests') }}
         run: |
           set -o pipefail
           xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \

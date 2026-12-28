@@ -28,18 +28,11 @@ const TEST_METHOD = /\bfunc (test\w+)\(/g
  * test. `changed` is null when no commit tells what changed: that run is owed.
  *
  * `files` maps each test file's name to its classes, and each class to its
- * test methods. Throws on a class or a method that does not exist: xcodebuild
- * would run nothing for it and still pass.
+ * test methods. Throws on a class or a method that does not exist.
  */
 export function planTests({ full, message, changed, asked, smoke, files }) {
-  const known = new Set(
-    Object.values(files)
-      .flatMap((classes) => Object.entries(classes))
-      .flatMap(([name, methods]) => [name, ...methods.map((method) => `${name}/${method}`)]),
-  )
   const named = [...smoke, ...asked]
-  const unknown = named.filter((name) => !known.has(name))
-  if (unknown.length > 0) throw new Error(`no such test: ${unknown.join(', ')}`)
+  const known = checkNames(named, files)
   const owed =
     full || asked.length > 0 || !changed || changed.some((path) => path && !path.endsWith('.md'))
   if (full || (owed && message.includes('[full]'))) return { owed, full: true, tests: [] }
@@ -63,17 +56,39 @@ export function words(text) {
   return text.split(/[\s,]+/).filter(Boolean)
 }
 
-/** The test classes of one Swift source, each with its test methods. */
-export function testClasses(source) {
+/** The test classes of one Swift source, each with its own part of the text. */
+export function classBodies(source) {
   const starts = [...source.matchAll(TEST_CLASS)]
   return Object.fromEntries(
     starts
-      .map((start, position) => {
-        const body = source.slice(start.index, starts[position + 1]?.index)
-        return [start[1], [...body.matchAll(TEST_METHOD)].map((match) => match[1])]
-      })
+      .map((start, position) => [start[1], source.slice(start.index, starts[position + 1]?.index)])
       .filter(([name]) => !name.endsWith('TestCase')),
   )
+}
+
+/** The test classes of one Swift source, each with its test methods. */
+export function testClasses(source) {
+  return Object.fromEntries(
+    Object.entries(classBodies(source)).map(([name, body]) => [
+      name,
+      [...body.matchAll(TEST_METHOD)].map((match) => match[1]),
+    ]),
+  )
+}
+
+/** Every test of `files` as "Class/testName", class by class. */
+export function testNames(files) {
+  return Object.values(files)
+    .flatMap((classes) => Object.entries(classes))
+    .flatMap(([name, methods]) => methods.map((method) => `${name}/${method}`))
+}
+
+/** Throws on a class or a test that does not exist: xcodebuild would run nothing for it and still pass. */
+export function checkNames(names, files) {
+  const known = new Set([...Object.values(files).flatMap(Object.keys), ...testNames(files)])
+  const unknown = names.filter((name) => !known.has(name))
+  if (unknown.length > 0) throw new Error(`no such test: ${unknown.join(', ')}`)
+  return known
 }
 
 /** Each test file of a folder with its classes. */

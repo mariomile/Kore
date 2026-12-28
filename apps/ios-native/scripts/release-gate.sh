@@ -37,6 +37,8 @@ heavy="$repo/scripts/heavy"
 
 cd "$here"
 open_stages
+# Until this ends green no quick gate may count from an older pass.
+rm -f "$here/build-gate.full"
 xcodegen -q
 # The design system: tokens fresh from the CSS, raw sizes never above the baseline.
 node "$here/scripts/gen-tokens.mjs" --check
@@ -58,7 +60,7 @@ for half in testRandomEditSequences testRandomEditSequencesSecondHalf; do
   # A gate that goes on after a restart finds its simulator off.
   xcrun simctl bootstatus "$udid" -b > /dev/null
   echo "gate: editor fuzz ($half)"
-  "$heavy" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
+  "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
     -derivedDataPath build-chk "-only-testing:KoreNativeTests/EditorFuzzTests/$half" > "$work/fuzz-$half.log" 2>&1 \
     || { grep "error:" "$work/fuzz-$half.log" | head -5 | cut -c1-600; echo "gate: editor fuzz FAILED ($work/fuzz-$half.log)" >&2; exit 1; }
   grep -E "Executed [1-9][0-9]* test" "$work/fuzz-$half.log" | tail -1 | grep . || { echo "gate: editor fuzz ran no test ($work/fuzz-$half.log)" >&2; exit 1; }
@@ -99,4 +101,5 @@ xcrun simctl shutdown "$udid" 2>/dev/null || true
 "$here/scripts/gate-stamp.sh" > "$here/build-gate.stamp"
 # What a quick gate counts a small change from (scripts/quick-gate.sh).
 git rev-parse HEAD > "$here/build-gate.full"
+close_stages
 echo "gate: green. Shots in $work/shots"

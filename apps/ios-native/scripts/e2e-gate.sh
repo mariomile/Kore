@@ -70,4 +70,5 @@ if [ $red -ne 0 ]; then
   exit 1
 fi
 "$here/scripts/gate-stamp.sh" > "$here/build-e2e.stamp"
+close_stages
 echo "e2e: green. Shots in $work/shots"

@@ -3,11 +3,11 @@
 // pass that goes on from what it already proved.
 //
 //   node scripts/native-lane.mjs (--logs <folder> | --green <sha>) --name flows --app "<folders>" \
-//     --tests <test folder> --smoke "<classes>"
+//     --tests <test folder> --smoke "<classes>" [--apart "<classes>"]
 //
 // <folder> holds the log of each earlier full pass under HEAD as <sha>.log
-// (scripts/native-full-passes.sh); --green names a commit whose full pass was
-// green, for an app whose gate keeps no log. A change always counts from a full pass,
+// (scripts/native-full-passes.sh); --green names a commit whose gate was
+// green, so nothing is left to prove. A change always counts from a full pass,
 // never from a fast one, so small changes add up until they need the next.
 // Prints `scope=fast` with the flows it owes, or `scope=full`.
 
@@ -16,29 +16,26 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { testClasses, testFiles, words } from './native-ci-plan.mjs'
+import { checkNames, classBodies, testFiles, testNames, words } from './native-ci-plan.mjs'
+import { flowsShowing } from './native-flows-showing.mjs'
 
 /** Beyond these a change is a big one, whatever it touches. */
 const MOST_FILES = 12
 const MOST_LINES = 400
 /** A change that so many flow classes show is no small one. */
 const MOST_FLOWS = 40
-/** Words more classes than these name say nothing about one page. */
-const RARE = 8
-/** Judged on a Release build of its own, never in a full pass. */
-const APART = new Set(['AnimationUITests', 'AnimationTests', 'TypeTableSpeedTests'])
 
 const TESTS_AND_CI =
-  /\/(KoreMacUITests|KoreMacTests|KoreNativeUITests|KoreNativeTests|ci|bench)\/|\.md$/
+  /\/(KoreMacUITests|KoreMacTests|KoreNativeUITests|KoreNativeTests|bench)\/|\/ci\/(?!bundle-|master-source|generate)|\/(CHANGELOG|README)\.md$/
 const VERSION_LINE = /^\s*(MARKETING_VERSION|CURRENT_PROJECT_VERSION):/
-const PICTURE = /\/(Resources\/\w+\.xcassets|WhatsNew)\//
+const PICTURE = /\.imageset\/|\/WhatsNew\//
 /** The editor, sync, and the doors every note goes through. */
-const SENSITIVE_PLACE = /\/(Editor|EditorCore|Sync|Move)\//
+const SENSITIVE_PLACE = /\/(Editor|EditorCore|Sync|Move|Index)\//
 const SENSITIVE_FILE = new RegExp(
   [
-    '^(VaultWatcher|MacSession|VaultSession|MarkdownStyler|ImageAtoms|OwnLines|EmbedSyntax|InlineFormat|TableEdit)$',
-    '^(NoteEditor|Editor[A-Z]|Block[A-Z]|Selection|TableCells|SlashCommand)',
-    'Caret',
+    'Sync|Cloud|Write|Save|Store|Session|Watch|Frontmatter|Rename|Respelling|Conversion|Move|Caret',
+    '^Vault(Files|Path)?$|^(NotePage|NoteScreen|NoteEdit|NoteText|NoteFiles|MarkdownStyler|ImageAtoms|OwnLines|EmbedSyntax|InlineFormat)',
+    '^(Editor[A-Z]|Block[A-Z]|Selection|Table|SlashCommand|TypingRules)',
   ].join('|'),
 )
 const TEXT_VIEW =
@@ -46,30 +43,49 @@ const TEXT_VIEW =
 const WRITES =
   /\.write\(to|\b(removeItem|moveItem|copyItem|replaceItem\w*|trashItem|createFile|sqlite3_\w+)\(/
 
+/** A picture's file in its set: the app finds it by that name in any catalog. */
+function picture(path) {
+  return path.split('/').slice(-2).join('/')
+}
+
 /** Why a changed file keeps the full pass, or null. */
-function risk({ path, lines, source }) {
-  if (SENSITIVE_PLACE.test(path) || SENSITIVE_FILE.test(basename(path, '.swift')))
-    return 'the editor or sync'
+function risk({ path, source, gone }) {
+  if (SENSITIVE_PLACE.test(path) || SENSITIVE_FILE.test(basename(path, '.swift'))) {
+    return 'the editor, sync or the vault'
+  }
+  if (gone) return 'it went away'
   if (!path.endsWith('.swift')) return PICTURE.test(path) ? null : 'how the app is built'
   if (TEXT_VIEW.test(source)) return 'a text view'
-  const written = path.includes('/Vault/') ? source : lines.join('\n')
-  return WRITES.test(written) ? 'files on disk' : null
+  return WRITES.test(source) ? 'files on disk' : null
 }
 
 /**
  * The tests a release owes after a full pass that proved `passed`
- * ("Class/testName"). Each change is `{ path, lines, source }`: the lines that
- * came or went, and the whole file. `showing` gives the flow classes that show
- * a file, or null when none does. Answers `{ full: true, why }` for the full
+ * ("Class/testName"); what is `red` in the newest pass that ran it is owed even if
+ * an older one proved it. Each change is `{ path, lines, source, gone }`: the
+ * lines that came or went, the whole file, and whether it was deleted. `showing` gives the flow classes that show
+ * a file, or null when none does; `apart` are the classes with a run of their
+ * own. Answers `{ full: true, why }` for the full
  * pass, else `{ full: false, why, tests }`.
  */
-export function chooseLane({ changes, passed, files, smoke, showing }) {
+export function chooseLane({
+  changes,
+  passed,
+  red = new Set(),
+  files,
+  smoke,
+  showing,
+  apart = [],
+}) {
+  checkNames([...smoke, ...apart], files)
   const app = changes.filter(
     ({ path, lines }) =>
       !TESTS_AND_CI.test(path) &&
       !(path.endsWith('project.yml') && lines.every((line) => VERSION_LINE.test(line))),
   )
+  const kept = new Set(app.filter((one) => !one.gone).map((one) => picture(one.path)))
   for (const one of app) {
+    if (one.gone && PICTURE.test(one.path) && kept.has(picture(one.path))) continue
     const reason = risk(one)
     if (reason) return { full: true, why: `${basename(one.path)}: ${reason}` }
   }
@@ -93,9 +109,9 @@ export function chooseLane({ changes, passed, files, smoke, showing }) {
   if (classes.size > MOST_FLOWS) {
     return { full: true, why: `a wide change: ${classes.size} flow classes show it` }
   }
-  const unproved = [...everyTest(files)].filter((name) => {
+  const unproved = testNames(files).filter((name) => {
     const [owner] = name.split('/')
-    return !passed.has(name) && !classes.has(owner) && !APART.has(owner)
+    return (red.has(name) || !passed.has(name)) && !classes.has(owner) && !apart.includes(owner)
   })
   return {
     full: false,
@@ -104,71 +120,33 @@ export function chooseLane({ changes, passed, files, smoke, showing }) {
   }
 }
 
-function everyTest(files) {
-  return new Set(
-    Object.values(files)
-      .flatMap((held) => Object.entries(held))
-      .flatMap(([name, methods]) => methods.map((method) => `${name}/${method}`)),
-  )
-}
-
-/** The words a source shows or looks for: its string literals, without what is filled in. */
-function wordsShown(source) {
-  const literals = source.replace(/^\s*\/\/.*$/gm, '').matchAll(/"((?:[^"\\\n]|\\.)*)"/g)
-  return new Set(
-    [...literals]
-      .flatMap((match) => match[1].split(/\\\([^)]*\)/))
-      .map((piece) => piece.trim())
-      .filter((piece) => piece.length >= 5 && /[a-z]/i.test(piece)),
-  )
-}
-
 /**
- * The flow classes that show a source file: those that name words it shows.
- * A file with none asks the files that use its types, ring by ring: those that
- * changed with it when there are some, as a model changes with its page. Null
- * when no flow is found. `sources` and `flows` map a name to its Swift text.
+ * The last word of a log on each test of a target, as "Class/testName": passed,
+ * failed, skipped, or started when the run ended inside it.
  */
-export function flowsShowing(path, sources, flows, changed = []) {
-  const looked = Object.entries(flows)
-    .filter(([name]) => !APART.has(name))
-    .map(([name, source]) => [name, wordsShown(source)])
-  const named = (word) => looked.filter(([, shown]) => shown.has(word)).map(([name]) => name)
-  const seen = new Set([path])
-  let ring = [path]
-  while (ring.length > 0) {
-    const found = ring
-      .flatMap((file) => [...wordsShown(sources[file] ?? '')])
-      .map(named)
-      .filter((classes) => classes.length <= RARE)
-      .flat()
-    if (found.length > 0) return [...new Set(found)].sort()
-    const types = ring.flatMap((file) => declared(sources[file] ?? ''))
-    if (types.length === 0) return null
-    const uses = new RegExp(`\\b(${types.join('|')})\\b`)
-    const users = Object.keys(sources).filter((file) => !seen.has(file) && uses.test(sources[file]))
-    const together = users.filter((file) => changed.includes(file))
-    ring = together.length > 0 ? together : users
-    for (const file of ring) seen.add(file)
-  }
-  return null
-}
-
-function declared(source) {
-  return [...source.matchAll(/^\s*(?:[\w@]+ )*(?:struct|class|enum|actor|protocol) (\w+)/gm)].map(
-    (match) => match[1],
-  )
-}
-
-/** The tests of a target a log shows green or skipped on purpose, as "Class/testName". */
-export function passedTests(log, target) {
-  const last = new Map()
-  const verdict = new RegExp(
-    `Test Case '-\\[${target}\\.(\\w+) (\\w+)\\]' (passed|failed|skipped)`,
+export function verdicts(log, target) {
+  const said = new RegExp(
+    `Test Case '-\\[${target}\\.(\\w+) (\\w+)\\]' (started|passed|failed|skipped)`,
     'g',
   )
-  for (const [, name, method, word] of log.matchAll(verdict)) last.set(`${name}/${method}`, word)
-  return new Set([...last].filter(([, word]) => word !== 'failed').map(([name]) => name))
+  return new Map(
+    [...log.matchAll(said)].map(([, name, method, word]) => [`${name}/${method}`, word]),
+  )
+}
+
+/** The tests a pass proved: green, or skipped on purpose. */
+export function proved(pass) {
+  return new Set([...pass].filter(([, word]) => isGreen(word)).map(([name]) => name))
+}
+
+/** The tests not green in the newest of `passes` that ran them, newest first. */
+export function redTests(passes) {
+  const newest = new Map(passes.toReversed().flatMap((pass) => [...pass]))
+  return new Set([...newest].filter(([, word]) => !isGreen(word)).map(([name]) => name))
+}
+
+function isGreen(word) {
+  return word === 'passed' || word === 'skipped'
 }
 
 function git(...args) {
@@ -179,25 +157,21 @@ function git(...args) {
 function changesSince(base, folders) {
   // One diff for all: CI's clone has no old files, and fetches them once for each command.
   const diff = git(
-    '-c',
-    'core.quotePath=false',
-    'diff',
-    '--no-renames',
-    '-U0',
-    base,
-    '--',
-    ...folders,
+    ...['-c', 'core.quotePath=false', 'diff', '--no-renames', '--no-ext-diff', '-U0'],
+    ...['--src-prefix=a/', '--dst-prefix=b/', base, '--', ...folders],
   )
   return diff
     .split(/^diff --git a\//m)
     .slice(1)
     .map((part) => {
       const path = part.slice(0, part.indexOf(' b/'))
+      const gone = !existsSync(path)
       const lines = part.split('\n').filter((line) => /^[-+](?!\+\+ |-- )/.test(line))
       return {
         path,
         lines: lines.map((line) => line.slice(1)),
-        source: textAt(base, path) + (existsSync(path) ? readFileSync(path, 'utf8') : ''),
+        source: textAt(base, path) + (gone ? '' : readFileSync(path, 'utf8')),
+        gone,
       }
     })
 }
@@ -221,6 +195,21 @@ function swiftUnder(folders) {
   return Object.fromEntries(paths.map((path) => [path, readFileSync(path, 'utf8')]))
 }
 
+/** The full passes a folder holds, the one nearest to HEAD first. */
+function passesIn(folder, target) {
+  return readdirSync(folder)
+    .filter((name) => name.endsWith('.log'))
+    .map((name) => {
+      const base = basename(name, '.log')
+      return {
+        base,
+        said: verdicts(readFileSync(join(folder, name), 'utf8'), target),
+        behind: Number(git('rev-list', '--count', `${base}..HEAD`)),
+      }
+    })
+    .sort((one, other) => one.behind - other.behind)
+}
+
 function main() {
   const { values } = parseArgs({
     options: {
@@ -230,6 +219,7 @@ function main() {
       app: { type: 'string' },
       tests: { type: 'string' },
       smoke: { type: 'string' },
+      apart: { type: 'string', default: '' },
     },
   })
   const folders = words(values.app)
@@ -237,24 +227,21 @@ function main() {
   const sources = Object.fromEntries(
     Object.entries(swiftUnder(folders)).filter(([path]) => !TESTS_AND_CI.test(path)),
   )
-  const flows = Object.assign({}, ...Object.values(swiftUnder([values.tests])).map(classSources))
+  const flows = Object.assign({}, ...Object.values(swiftUnder([values.tests])).map(classBodies))
+  const apart = words(values.apart).filter((name) => !name.includes('/'))
+  for (const name of apart) delete flows[name]
   const passes = values.green
-    ? [{ base: values.green, passed: everyTest(files) }]
-    : readdirSync(values.logs)
-        .filter((name) => name.endsWith('.log'))
-        .map((name) => ({
-          base: basename(name, '.log'),
-          passed: passedTests(
-            readFileSync(join(values.logs, name), 'utf8'),
-            basename(values.tests),
-          ),
-        }))
-  const lanes = passes.map(({ base, passed }) => {
+    ? [{ base: values.green, said: new Map(testNames(files).map((name) => [name, 'passed'])) }]
+    : passesIn(values.logs, basename(values.tests))
+  const red = redTests(passes.map(({ said }) => said))
+  const lanes = passes.map(({ base, said }) => {
     const lane = chooseLane({
       changes: changesSince(base, [...folders, values.tests]),
-      passed,
+      passed: proved(said),
+      red,
       files,
       smoke: words(values.smoke),
+      apart,
       showing: (path, changed) => flowsShowing(path, sources, flows, changed),
     })
     console.error(`since ${base}: ${lane.full ? 'full' : 'fast'}, ${lane.why}`)
@@ -267,15 +254,6 @@ function main() {
   console.log(`full=${!best}`)
   console.log(`scope=${best ? 'fast' : 'full'}`)
   console.log(`${values.name}=${best ? best.tests.join(' ') : ''}`)
-}
-
-/** Each test class of one file with its own part of the text. */
-function classSources(source) {
-  const names = Object.keys(testClasses(source))
-  const starts = names.map((name) => source.search(new RegExp(`class ${name}\\b`)))
-  return Object.fromEntries(
-    names.map((name, position) => [name, source.slice(starts[position], starts[position + 1])]),
-  )
 }
 
 if (process.argv[1] === import.meta.filename) main()

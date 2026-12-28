@@ -3,9 +3,11 @@
 # vaults, once per appearance. Screenshots land in shots/.
 #
 #   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
+#   ci/flows.sh apart   # prints the flows that never run here
 set -euo pipefail
 cd "$(dirname "$0")/.."
 schemes="$1"; shift
+build="${BUILD:-build}"
 # Flows that need more than a fresh vault run in their own workflow:
 # CloudSafetyFlowTests (native-sync-safety.yml, it empties the vault it is
 # given), RankTests (native-search.yml), TauriMoveFlowTests
@@ -15,7 +17,6 @@ schemes="$1"; shift
 own=" TourTests CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands "
 # AnimationTests and TypeTableSpeedTests hold every motion to a 120 Hz frame,
 # which only a Release build can meet: the workflow's `release` input, or the Mac's speed gate.
-build="${BUILD:-build}"
 [ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests TypeTableSpeedTests "
 # Flows written for a vault of their own: the classes that open bench/make-<name>-vault.py's.
 # Every other class opens ci/make-vault.py's.
@@ -61,6 +62,8 @@ selected() {
   done
 }
 
+# shellcheck disable=SC2086
+[ "$schemes" != apart ] || { echo $own; exit; }
 mkdir -p shots
 app=$(find "$build/Build/Products" -name "Kore Native.app" -maxdepth 3 | head -1)
 # The Kore Cloud AgentApprovalFlowTests talks to, and the GitHub of SyncTests and VaultTests.

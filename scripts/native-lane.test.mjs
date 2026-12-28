@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { chooseLane, flowsShowing, passedTests } from './native-lane.mjs'
+import { chooseLane, proved, redTests, verdicts } from './native-lane.mjs'
 
 const files = {
   'DailyFlowUITests.swift': { DailyFlowUITests: ['testWrite', 'testSave'] },
@@ -68,8 +68,16 @@ test('the editor, sync and what writes the vault keep the full pass', () => {
     }),
     change('apps/macos-native/KoreMac/UI/Field.swift', { source: 'class Field: NSTextView {}' }),
     change('apps/macos-native/KoreMac/UI/Export.swift', {
-      lines: ['try files.removeItem(at: url)'],
+      source: 'try files.removeItem(at: url)',
     }),
+    change('apps/ios-native/KoreNative/App/BackgroundSync.swift'),
+    change('apps/ios-native/KoreNative/Vault/NoteWrites.swift'),
+    {
+      ...change('apps/ios-native/KoreNative/Resources/Icons.xcassets/Sym-x.imageset/x.svg'),
+      gone: true,
+    },
+    change('apps/macos-native/ci/bundle-cli.sh'),
+    change('skills/graph/SKILL.md'),
     change('apps/macos-native/project.yml', { lines: ['    SWIFT_VERSION: 6'] }),
   ]
   for (const one of risky) {
@@ -95,36 +103,21 @@ test('a version number, notes and CI files are no change of the app', () => {
   assert.deepEqual(lane({ changes }).tests, ['DailyFlowUITests'])
 })
 
+test('a picture that only moved to another catalog is no loss', () => {
+  const from = 'apps/ios-native/KoreNative/Resources/Icons.xcassets/Sym-x.imageset/x.svg'
+  const changes = [{ ...change(from), gone: true }, change(from.replace('Icons.', 'Logos.'))]
+  assert.equal(lane({ changes }).full, false)
+})
+
 test('a page no flow shows keeps the full pass', () => {
   const answer = lane({ changes: [change('KoreMac/UI/Odd.swift')], showing: () => null })
   assert.equal(answer.full, true)
 })
 
-test('a flow shows a page when both name the same rare words', () => {
-  const flows = {
-    GraphFlowUITests: 'app.buttons["Zoom the graph"].tap()',
-    TagFlowUITests: 'app.buttons["Rename tag"].tap()',
-  }
-  const sources = {
-    'UI/GraphPage.swift': 'struct GraphPage { Button("Zoom the graph") GraphInk() }',
-    'UI/GraphInk.swift': 'struct GraphInk { let width = 2 }',
-    'UI/Lonely.swift': 'struct Lonely {}',
-  }
-  assert.deepEqual(flowsShowing('UI/GraphPage.swift', sources, flows), ['GraphFlowUITests'])
-  assert.deepEqual(flowsShowing('UI/GraphInk.swift', sources, flows), ['GraphFlowUITests'])
-  assert.equal(flowsShowing('UI/Lonely.swift', sources, flows), null)
-})
-
-test('a model that changes with its page is shown by the flows of that page', () => {
-  const flows = { GraphFlowUITests: '"Zoom the graph"', TagFlowUITests: '"Rename tag"' }
-  const sources = {
-    'Vault/Kind.swift': 'struct Kind {}',
-    'UI/GraphPage.swift': 'let kind: Kind; Button("Zoom the graph")',
-    'UI/TagPage.swift': 'let kind: Kind; Button("Rename tag")',
-  }
-  const shown = (changed) => flowsShowing('Vault/Kind.swift', sources, flows, changed)
-  assert.deepEqual(shown([]), ['GraphFlowUITests', 'TagFlowUITests'])
-  assert.deepEqual(shown(['Vault/Kind.swift', 'UI/TagPage.swift']), ['TagFlowUITests'])
+test('a flow with a run of its own is never owed, and a name no flow has is refused', () => {
+  const passed = new Set([...everything].filter((name) => !name.startsWith('TagFlow')))
+  assert.deepEqual(lane({ passed, apart: ['TagFlowUITests'] }).tests, ['DailyFlowUITests'])
+  assert.throws(() => lane({ smoke: ['GoneFlowUITests'] }), /GoneFlowUITests/)
 })
 
 test('a log tells which flows passed, and a later red takes it back', () => {
@@ -135,5 +128,24 @@ test('a log tells which flows passed, and a later red takes it back', () => {
     "Test Case '-[KoreMacUITests.GraphFlowUITests testZooms]' started.",
     "Test Case '-[KoreMacTests.TagTreeTests testSort]' passed (0.1 seconds).",
   ].join('\n')
-  assert.deepEqual([...passedTests(log, 'KoreMacUITests')], ['TagFlowUITests/testRename'])
+  const said = verdicts(log, 'KoreMacUITests')
+  assert.deepEqual([...proved(said)], ['TagFlowUITests/testRename'])
+  assert.deepEqual(
+    [...redTests([said])],
+    ['GraphFlowUITests/testOpens', 'GraphFlowUITests/testZooms'],
+  )
+})
+
+test('a red of the newest pass is owed, though an older pass was green', () => {
+  const older = new Map([
+    ['TagFlowUITests/testRename', 'passed'],
+    ['GraphFlowUITests/testOpens', 'failed'],
+  ])
+  const newer = new Map([
+    ['TagFlowUITests/testRename', 'failed'],
+    ['GraphFlowUITests/testOpens', 'passed'],
+  ])
+  const red = redTests([newer, older])
+  assert.deepEqual([...red], ['TagFlowUITests/testRename'])
+  assert.deepEqual(lane({ red }).tests, ['DailyFlowUITests', 'TagFlowUITests/testRename'])
 })

@@ -29,6 +29,7 @@ on:
         'apps/ios-native/KoreNativeTests/**',
         'scripts/native-ci-plan.mjs',
         'scripts/native-ci-since.sh',
+        'scripts/native-flows-showing.mjs',
         'scripts/native-full-passes.sh',
         'scripts/native-lane.mjs',
         'scripts/whats-new.py',
@@ -163,15 +164,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          node --test scripts/native-ci-plan.test.mjs scripts/native-lane.test.mjs
+          node --test scripts/native-ci-plan.test.mjs scripts/native-flows-showing.test.mjs scripts/native-lane.test.mjs
           since=$(scripts/native-ci-since.sh macos-native-proto.yml)
           [ "$AGAIN" != true ] || since=$(git rev-parse HEAD)
           # What the Mac app is built from: its folder and the iPhone app's files its project names.
           shared=$(sed -n 's|^ *- path: \.\./ios-native/|apps/ios-native/|p' apps/macos-native/project.yml)
           if [ "$RELEASE" = true ] && [ "$FULL" != true ]; then
             scripts/native-full-passes.sh macos-native-proto.yml 'mac (full)' "$RUNNER_TEMP/passes"
-            node scripts/native-lane.mjs --logs "$RUNNER_TEMP/passes" --name flows --app "apps/macos-native $shared" \
-              --tests apps/macos-native/KoreMacUITests --smoke "$RELEASE_FLOWS" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+            node scripts/native-lane.mjs --logs "$RUNNER_TEMP/passes" --name flows --app "apps/macos-native skills $shared" \
+              --tests apps/macos-native/KoreMacUITests --smoke "$RELEASE_FLOWS $ASK" --apart AnimationUITests | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
             exit
           fi
           node scripts/native-ci-plan.mjs --name flows --app "apps/macos-native $shared" \

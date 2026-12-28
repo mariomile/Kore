@@ -16,15 +16,15 @@ for page in 1 2 3; do
   while read -r run sha; do
     [ "$saved" -lt "$most" ] || break 2
     [ -n "$run" ] && git merge-base --is-ancestor "$sha" HEAD 2>/dev/null || continue
-    # Two passes on one commit: what either proved is proved.
     ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=all&per_page=100" \
-      --jq ".jobs[] | select(.name == \"$job\" and .conclusion != \"skipped\") | .id")
+      --jq ".jobs[] | select(.name == \"$job\" and .conclusion != \"skipped\") | .id" | sort -rn)
     for id in $ids; do
       # A job cut at its own limit has no log: nothing it did is known.
       log=$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" | grep "Test Case '" || true)
       [ -n "$log" ] || continue
-      [ -f "$folder/$sha.log" ] || saved=$((saved + 1))
-      printf '%s\n' "$log" >> "$folder/$sha.log"
+      [ -f "$folder/$sha.log" ] && log+=$'\n'$(cat "$folder/$sha.log") || saved=$((saved + 1))
+      # Newest last: on each test the last word counts.
+      printf '%s\n' "$log" > "$folder/$sha.log"
     done
   done <<< "$runs"
 done

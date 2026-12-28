@@ -3,7 +3,7 @@
 // says so on a line of its own: `No test: <why>`.
 //
 //   git diff --unified=0 <base> <head> | TITLE=… BODY=… node scripts/check-fix-guard.mjs
-import { readFileSync } from 'node:fs'
+import { text } from 'node:stream/consumers'
 
 const PRODUCT =
   /^(?:apps|packages|crates|plugins)\/.*\.(?:swift|tsx?|css|rs|mjs|json|ya?ml|toml|plist)$/
@@ -42,7 +42,9 @@ export function missingGuard({ title, body, diff }) {
 
 if (process.argv[1] === import.meta.filename) {
   const { TITLE = '', BODY = '' } = process.env
-  const reason = missingGuard({ title: TITLE, body: BODY, diff: readFileSync(0, 'utf8') })
+  // Read as a stream: readFileSync(0, 'utf8') crashed node 24.24 on the runner
+  // while it took in a diff of 2.7 MB.
+  const reason = missingGuard({ title: TITLE, body: BODY, diff: await text(process.stdin) })
   if (reason !== null) {
     console.error(`::error::${reason}`)
     process.exitCode = 1

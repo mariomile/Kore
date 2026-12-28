@@ -16,7 +16,7 @@ final class ObsidianFlowTests: KoreFlowTestCase {
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch)
         tap(app.buttons["Folders"].firstMatch)
         tap(app.staticTexts["Boards"].firstMatch)
-        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Projects.base'")).firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "identifier == 'file.card' AND label CONTAINS 'Projects'")).firstMatch)
         let words = { (text: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
         XCTAssertTrue(words("Every project").waitForExistence(timeout: 10), "the base opens on its view")
         XCTAssertTrue(words("Harbour wall").waitForExistence(timeout: 10), "with the note its filter picks")

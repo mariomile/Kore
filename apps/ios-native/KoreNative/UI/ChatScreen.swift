@@ -471,7 +471,6 @@ struct ChatScreen: View {
                 .foregroundStyle(Color(token: Tokens.text))
                 .lineLimit(1...6)
                 .focused($composing)
-                .typesOn(after: chat.draft)
                 .submitLabel(.send)
                 .onSubmit { send(chat.draft) }
                 .accessibilityIdentifier("chat-composer")

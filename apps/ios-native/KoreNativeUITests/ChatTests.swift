@@ -89,7 +89,6 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "Plan my")
         field.tap()
         app.typeText(" day")
-        XCTAssertEqual(field.value as? String, "Plan my day", "typing goes on after the kept words")
         app.buttons["Send"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Get Friday'")).firstMatch.waitForExistence(timeout: 20), "the answer")
         field.tap()

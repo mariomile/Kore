@@ -6,17 +6,13 @@ import Observation
 /// stay there while the answer is on its way and once it is whole.
 @Observable
 final class ChatRoom {
-    /// The part of a chat's scroll view in sight.
-    struct Page: Equatable {
-        /// The scroll view, composer and keyboard included.
+    /// A chat's scroll view as it stands.
+    struct Sight: Equatable {
+        /// The scroll view, bars and keyboard included.
         var container = CGSize.zero
-        /// What the composer and the keyboard leave of it.
-        var height: CGFloat = 0
-    }
-
-    /// The height of all the messages, and how much of them is over the page.
-    struct Scroll: Equatable {
-        var content: CGFloat = 0, above: CGFloat = 0
+        /// What is in sight of it, the height of all the messages, and how
+        /// much of them is still below.
+        var page: CGFloat = 0, content: CGFloat = 0, below: CGFloat = 0
     }
 
     /// The bare space over a question at the top, between it and its answer,
@@ -27,54 +23,47 @@ final class ChatRoom {
     /// The heights of the last question and its answer.
     @ObservationIgnored var questionHeight: CGFloat = 0 { didSet { settle() } }
     @ObservationIgnored var answerHeight: CGFloat = 0 { didSet { settle() } }
-    @ObservationIgnored var scroll = Scroll() { didSet { settle() } }
-    @ObservationIgnored private(set) var page = Page()
+    @ObservationIgnored private(set) var sight = Sight()
     /// The messages on screen.
     @ObservationIgnored var visible: [UUID] = []
+    /// The page with no keyboard over it.
+    @ObservationIgnored private var page: CGFloat = 0
 
-    /// The least height of the answer that keeps its question at the top,
-    /// whatever comes and goes over the end of the page.
+    /// The least height of the answer that keeps its question at the top.
     private(set) var least: CGFloat = 0
     /// Some of the last answer is still below.
     private(set) var covered = false
-    /// So much is still below that going up offers the way back to a message's start.
-    private(set) var far = false
 
     init(top: CGFloat, gap: CGFloat, tail: CGFloat) { (self.top, self.gap, self.tail) = (top, gap, tail) }
 
-    func see(_ now: Page) {
-        page = now
+    /// The scroll view changed. The keyboard takes from the page only for a
+    /// moment; a turned or resized one is another page.
+    func see(_ now: Sight) {
+        page = now.container == sight.container ? max(page, now.page) : now.page
+        sight = now
         settle()
     }
 
     /// How much of the answer is hidden below: the bare room under it is
     /// nothing to read.
-    private var hidden: CGFloat { scroll.content - scroll.above - page.height - tail - max(0, least - answerHeight) }
+    var hidden: CGFloat { sight.below - tail - max(0, least - answerHeight) }
 
     /// Where on the page, from 0 to 1, a question's own point goes for its top
     /// to stand under the bare space.
-    var questionAnchor: CGFloat { page.height - questionHeight > top ? top / (page.height - questionHeight) : 0 }
-
-    /// Where on the page, from 0 to 1, the answer's own point goes for its text
-    /// to end over the composer; nil with no bare room under it.
-    var endAnchor: CGFloat? {
-        guard least > answerHeight, least > page.height else { return nil }
-        return min(1, max(0, (answerHeight + tail - page.height) / (least - page.height)))
-    }
+    var questionAnchor: CGFloat { sight.page - questionHeight > top ? top / (sight.page - questionHeight) : 0 }
 
     /// Where ↓ goes first: the start of an answer not reached yet, with its
     /// question over it unless that would fill the page.
     func start(of answer: UUID?) -> UUID? {
         guard let question, let answer, !visible.contains(answer) else { return nil }
-        return questionHeight < page.height / 2 ? question : answer
+        return questionHeight < sight.page / 2 ? question : answer
     }
 
     private func settle() {
-        let least = question == nil ? 0 : max(0, page.container.height - top - questionHeight - gap - tail)
+        let least = question == nil ? 0 : max(0, page - top - questionHeight - gap - tail)
         if least != self.least { self.least = least }
-        let covered = hidden > 0, far = scroll.content - scroll.above - page.container.height > 240
+        let covered = hidden > 0
         if covered != self.covered { self.covered = covered }
-        if far != self.far { self.far = far }
     }
 }
 

@@ -33,6 +33,9 @@ the app.
 - The sidebar opens and closes without dropping frames.
 - All notes and a new split come up sooner.
 
+### Fixed
+- Daily notes left open overnight shows the new day in the morning, and never changes day while you write.
+
 ## 0.2.60 (2026-12-27)
 
 > Pages made of your notes, a Graph you can walk, and collections to use again

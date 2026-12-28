@@ -532,6 +532,7 @@ for name, words in (("one", "On to [[Chainflow two]]."), ("two", "On to [[Chainf
 (shelf / "night-ferries.csv").write_text("Title,Harbour,Seats\nNight ferry,Kestrel quay,40\nLate ferry,Gull quay,25\n")
 today, tomorrow = (datetime.date.today() + datetime.timedelta(days=days) for days in (0, 1))
 (root / "Dockflow tasks.md").write_text(f"# Dockflow tasks\n\n- [ ] Paint the dockflowhull #dockflow [[{today}]]\n- [ ] Rig the dockflowmast #dockflow [[{tomorrow}]]\n- [x] Order the dockflowrope #dockflow ^dk0001\n")
+(root / "Sailflow tasks.md").write_text(f"# Sailflow tasks\n\n- [ ] !! Patch the sailflowjib #sailflow [[{today}]]\n- [ ] ! Oil the sailflowboom #sailflow\n- [ ] Scrape the sailflowkeel #sailflow @ada\n")
 # What Kore Cloud keeps (CloudKeepsFlowUITests): a note with an earlier version, and a vault kept in Obsidian.
 (root / "Versionflow brief.md").write_text("# Versionflow brief\n\nWhat the team agreed.\n")
 obsidian = root.parent / "obsidian-vault"

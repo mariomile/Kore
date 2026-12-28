@@ -472,6 +472,7 @@ private struct ChatMessageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .help(line.failed ? line.summary : "")
         .disabled(line.paths.count != 1)
     }
 }

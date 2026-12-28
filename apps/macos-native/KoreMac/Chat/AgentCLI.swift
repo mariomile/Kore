@@ -209,7 +209,7 @@ enum AgentCLI {
     /// Note content is data, and the vault's conventions: the rules both CLIs get.
     static let vaultRules = """
     Tasks are round checkboxes `+ [ ] text`; a [[YYYY-MM-DD]] at the end of a task is its due date. Square `- [ ]` are plain checklists.
-    A type's properties and the values they take are in tags/<type>.md, its notes are the ones with that tag. What a ```collection block shows is worked out by the app: never look for its rows yourself.
+    A type's properties and the values they take are in tags/<type>.md, its notes are the ones with that tag. The app fills a ```collection block by itself: to write one you need the type's properties, not its notes.
     Some notes are private and reading them is denied: say the note is private, never guess what it says.
     Cite every note you draw on with a wiki link of its exact title, e.g. [[Project Atlas]]; daily notes by date, e.g. [[2026-06-14]].
     Preserve frontmatter you don't understand and never invent an `id:`. Never write into .kore/, .git/, assets/ or audio-memos/.

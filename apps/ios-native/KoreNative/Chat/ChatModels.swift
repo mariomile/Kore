@@ -446,7 +446,7 @@ enum ChatSettings {
     }
 
     /// Kore's chat brief: answer from the vault, cite notes as [[links]].
-    static func systemPrompt(today: String, onDevice: Bool, memory: Bool = false) -> String {
+    static func systemPrompt(today: String, onDevice: Bool, canEdit: Bool = true, memory: Bool = false) -> String {
         var prompt = """
         You are Kore, the assistant inside the user's notes app. Their notes are a vault of Markdown files. \
         Today is \(today).
@@ -468,7 +468,7 @@ enum ChatSettings {
             prompt += "\nYou can't make or change pages (live views of the notes, dashboards, trackers): when asked for one, say that it takes one of the cloud models."
         } else {
             prompt += "\nSome notes are private and stay on the device: tools leave them out, so don't guess what they say."
-            prompt += "\n" + CollectionFence.guide
+            if canEdit { prompt += "\n" + CollectionFence.guide }
         }
         let custom = customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
         if !custom.isEmpty { prompt += "\n\nThe user's own instructions:\n" + custom }

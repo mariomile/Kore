@@ -151,6 +151,11 @@ final class AgentInputTests: XCTestCase {
         XCTAssertEqual(grep.map { ActivityRuns.failedLabel($0.tool) }, ["Couldn\u{2019}t search"])
     }
 
+    func testOnlyAChatThatCanEditIsToldToWriteACollectionBlock() {
+        XCTAssertTrue(ChatSettings.systemPrompt(today: "", onDevice: false).contains(CollectionFence.guide))
+        XCTAssertFalse(ChatSettings.systemPrompt(today: "", onDevice: false, canEdit: false).contains(CollectionFence.guide))
+    }
+
     func testKoreAnswersForEachFileClaudeCodeAsksAbout() throws {
         for own in [false, true] {
             let lines = ClaudeCodeLines(root: "/v", privatePaths: ["Secret.md"], allowOwnTools: own)

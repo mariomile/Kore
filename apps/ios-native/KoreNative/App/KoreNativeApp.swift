@@ -256,6 +256,7 @@ struct KoreNativeApp: App {
                     lastSeenDay = Calendar.current.startOfDay(for: .now)
                     Perf.shared.dropRunning()
                     SpeedRecorder.shared.flush()
+                    ChatDrafts.shared.flush()
                 }
                 guard launchedGeneration == session.generation else { return }
                 if phase == .active { startAgentFeed() } else { AgentActivityFeed.shared.stop() }

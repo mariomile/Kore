@@ -180,12 +180,11 @@ struct ChatMessages: View {
 }
 
 /// The composer pill (chat-composer.tsx): "+" adds a note, Return sends,
-/// the round button sends or stops; the model sits under it.
+/// the round button sends or stops, Esc stops too; the model sits under it.
 struct ChatComposer: View {
-    let chat: ChatController
+    @Bindable var chat: ChatController
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
-    @State private var draft = ""
     @State private var picking = false
     @State private var importing = false
     @FocusState private var focused: Bool
@@ -201,7 +200,7 @@ struct ChatComposer: View {
             if hasAttachments {
                 MacComposerAttachments(chat: chat)
             }
-            TextField("", text: $draft, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted), axis: .vertical)
+            TextField("", text: $chat.draft, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(MacTokens.font(MacAppearance.chatSize))
                 .foregroundStyle(MacTokens.text)
@@ -211,9 +210,10 @@ struct ChatComposer: View {
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.vertical, 6)
                 .onSubmit(send)
-                .onChange(of: draft) { _, new in
+                .onKeyPress(.escape, action: stop)
+                .onChange(of: chat.draft) { _, new in
                     // "@" opens the note picker, as Tauri's mention menu does.
-                    if new.hasSuffix("@") { draft.removeLast(); picking = true }
+                    if new.hasSuffix("@") { chat.draft.removeLast(); picking = true }
                 }
             HStack(spacing: MacTokens.space2) {
                 // Tauri's chat-context-menu.tsx: upload files, or mention a note.
@@ -270,7 +270,7 @@ struct ChatComposer: View {
         // Words drafted for the person to read and send (Suggest with AI).
         .onChange(of: session.chatDraft, initial: true) { _, words in
             guard let words else { return }
-            draft = words
+            chat.suggest(words)
             session.chatDraft = nil
             focused = true
         }
@@ -303,7 +303,7 @@ struct ChatComposer: View {
     }
 
     private var sendButton: some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attached.isEmpty && !hasAttachments
+        let empty = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attached.isEmpty && !hasAttachments
         let idle = empty && !chat.streaming
         return Button {
             if chat.streaming { chat.stop() } else { send() }
@@ -320,11 +320,15 @@ struct ChatComposer: View {
     }
 
     private func send() {
-        guard !chat.streaming else { return }
-        let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty || !chat.attached.isEmpty || hasAttachments else { return }
-        draft = ""
-        chat.send(words, in: store)
+        chat.send(chat.draft, in: store)
+    }
+
+    /// Esc stops the answer on its way; the words in the field stay.
+    private func stop() -> KeyPress.Result {
+        // A word being composed (Japanese, an accent) keeps its keys.
+        guard chat.streaming, (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
+        chat.stop()
+        return .handled
     }
 }
 

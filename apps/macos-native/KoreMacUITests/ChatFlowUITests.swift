@@ -152,6 +152,38 @@ final class ChatFlowUITests: KoreFlowTestCase {
         XCTAssertFalse(latest.exists, "at the end ↓ leaves")
     }
 
+    /// Return sends while an answer is on its way, Esc stops it, and words not
+    /// sent are still there after another page.
+    func testWritingWhileItAnswersAndLeavingWithWordsNotSent() {
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        menu(app, "Chat")
+        let field = element(app, "chat.composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
+        func words() -> String { field.value as? String ?? "" }
+        field.click()
+        field.typeText("Plan my day, slowly\r")
+        XCTAssertTrue(named(app, "Stop").waitForExistence(timeout: 5), "the answer is on its way")
+        field.typeText("Only the tasks, slowly\r")
+        XCTAssertTrue(named(app, "Only the tasks, slowly").waitForExistence(timeout: 5), "Return sent it")
+        XCTAssertEqual(words(), "", "and emptied the field")
+        XCTAssertTrue(named(app, "Stop").exists, "the new answer is on its way")
+
+        field.typeText("And after lunch")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(named(app, "Stop").waitForNonExistence(timeout: 3), "Esc stopped it")
+        XCTAssertEqual(words(), "And after lunch", "the words stay")
+        shot(app, "chat-stopped-with-words")
+
+        quickOpen(app, "Project Atlas")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "another page")
+        menu(app, "Chat")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "back in the chat")
+        XCTAssertEqual(words(), "And after lunch")
+        menu(app, "New Chat")
+        sleep(1)
+        XCTAssertEqual(words(), "", "a new chat doesn't take another's words")
+    }
+
     /// A note and a picture an answer points at are a card and a picture,
     /// and a picture on the web stays a link.
     func testAnAnswerShowsItsNoteAndItsPicture() {

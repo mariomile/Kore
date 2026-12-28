@@ -17,7 +17,6 @@ struct ChatScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var chat = ChatController()
     @State private var dictation = Dictation()
-    @State private var draft = ""
     /// The chats beside this one: open, and mounted until the page is back over them.
     @State private var showChats = false
     @State private var chatsMounted = false
@@ -119,19 +118,21 @@ struct ChatScreen: View {
                 composing = true
             case .page(let page, let words):
                 chat.ask(about: page)
-                if let words { draft = words } else { composing = true }
+                if let words { chat.suggest(words) } else { composing = true }
             case .draft(let request):
                 // No keyboard: the request is there to read and send, and focus
                 // taken while the cover zooms in leaves the composer under it.
                 chat.newChat()
-                draft = request
+                chat.suggest(request)
             }
         }
         .sheet(isPresented: $pickingNote) {
             ChatFocusSheet(initial: chat.context) { chat.focus(on: $0) }
         }
+        // Another chat: what is said there is not this one's.
+        .onChange(of: chat.current.id) { dictation.stop() }
         .onChange(of: dictation.text) { _, words in
-            if dictation.listening { draft = words }
+            if dictation.listening { chat.draft = words }
         }
         .environment(\.openURL, OpenURLAction { url in
             let vault = store.vault
@@ -335,7 +336,7 @@ struct ChatScreen: View {
                 ForEach(shown) { prompt in
                     suggestionRow(prompt.label, icon: "Sparkles") {
                         Haptics.impact(.light)
-                        draft = prompt.body
+                        chat.suggest(prompt.body)
                         composing = true
                     }
                 }
@@ -397,7 +398,7 @@ struct ChatScreen: View {
 
     /// A typed message while a reply streams redirects it (Kore's steering).
     private var steering: Bool {
-        chat.streaming && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attachedImages.isEmpty && chat.attachedFiles.isEmpty
+        chat.streaming && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var composer: some View {
@@ -465,13 +466,13 @@ struct ChatScreen: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            TextField(dictation.listening ? "Listening…" : chat.isEmpty ? "Ask your notes anything…" : "Reply…", text: $draft, axis: .vertical)
+            TextField(dictation.listening ? "Listening…" : chat.isEmpty ? "Ask your notes anything…" : "Reply…", text: $chat.draft, axis: .vertical)
                 .font(.kore(.body))
                 .foregroundStyle(Color(token: Tokens.text))
                 .lineLimit(1...6)
                 .focused($composing)
                 .submitLabel(.send)
-                .onSubmit { send(draft) }
+                .onSubmit { send(chat.draft) }
                 .accessibilityIdentifier("chat-composer")
                 .padding(.horizontal, Tokens.space1)
                 .padding(.top, Tokens.space1)
@@ -600,9 +601,9 @@ struct ChatScreen: View {
     }
 
     private var sendButton: some View {
-        let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty || !chat.attachedFiles.isEmpty
+        let canSend = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty || !chat.attachedFiles.isEmpty
         return Button {
-            if chat.streaming, !steering { chat.stop() } else { send(draft) }
+            if chat.streaming, !steering { chat.stop() } else { send(chat.draft) }
         } label: {
             KoreIcon(name: chat.streaming && !steering ? "Stop" : "ArrowUp", size: 22)
                 .foregroundStyle(Color(token: Tokens.surface))
@@ -625,16 +626,11 @@ struct ChatScreen: View {
 
     private func send(_ text: String) {
         dictation.stop()
-        // New words steer: they stop the reply that is on its way.
-        if steering { chat.stop() }
-        guard !chat.streaming else { return }
         chat.send(text, vault: store.vault, pages: store.pageTools, onWrite: wrote)
-        draft = ""
     }
 
     private func newChat() {
         dictation.stop()
-        draft = ""
         withAnimation(.koreSnappy) {
             chat.newChat()
         }

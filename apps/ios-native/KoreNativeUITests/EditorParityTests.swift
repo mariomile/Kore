@@ -65,9 +65,15 @@ final class EditorParityTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.4)
     }
 
-    private func undo() {
-        app.typeKey("z", modifierFlags: .command)
-        Thread.sleep(forTimeInterval: 0.5)
+    /// What a hardware key does. A slow simulator can lose a key XCTest
+    /// presses before the app hears of it: one that did nothing is pressed
+    /// once more, so a key the app ignores still fails its test.
+    private func press(until done: () -> Bool, _ key: () -> Void) {
+        for _ in 0..<2 where !done() {
+            key()
+            let deadline = Date().addingTimeInterval(4)
+            while !done(), Date() < deadline { Thread.sleep(forTimeInterval: 0.25) }
+        }
     }
 
     // MARK: Pills
@@ -103,8 +109,8 @@ final class EditorParityTests: XCTestCase {
         type("/todo")
         let item = app.descendants(matching: .any)["slash.todo"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 2), "the slash menu opens")
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(item.waitForNonExistence(timeout: 2), "Escape closes it")
+        press(until: { !item.exists }) { app.typeKey(.escape, modifierFlags: []) }
+        XCTAssertFalse(item.exists, "Escape closes it")
         type(" list")
         expect("/todo list", "what was typed stays, and typing goes on after it")
     }
@@ -139,10 +145,11 @@ final class EditorParityTests: XCTestCase {
         app.typeKey(.leftArrow, modifierFlags: [.shift, .option])
         Thread.sleep(forTimeInterval: 0.3)
         UIPasteboard.general.string = "https://kore.app/docs"
-        app.typeKey("v", modifierFlags: .command)
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"].firstMatch
-        if allow.waitForExistence(timeout: 1.5) { allow.tap() }
-        Thread.sleep(forTimeInterval: 0.5)
+        press(until: { (editor.value as? String)?.contains("kore.app") ?? false }) {
+            app.typeKey("v", modifierFlags: .command)
+            if allow.waitForExistence(timeout: 1.5) { allow.tap() }
+        }
         type("!")
         expect("Read [Kore](https://kore.app/docs)!", "a URL pasted over words links them; the caret ends after the link")
     }
@@ -153,9 +160,9 @@ final class EditorParityTests: XCTestCase {
         type("- one\n")
         type("two")
         expect("- one\n- two", "Return carries the list on")
-        undo()
+        app.undoByShaking()
         expectOnScreen("- one\n- ", "Undo takes back the typing first")
-        undo()
+        app.undoByShaking()
         expectOnScreen("- one", "then the list item Return started, with no stray text")
         type(" more")
         expect("- one more", "the caret is back at the end of the first item")

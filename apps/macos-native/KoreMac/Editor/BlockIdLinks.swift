@@ -21,7 +21,7 @@ extension EditorSession {
         let offset: Int? = switch spot {
         case .fragment(let fragment): BlockIds.offset(of: fragment, in: view.string)
         // The note may be shorter than when it was quoted.
-        case .offset(let offset): min(offset, (view.string as NSString).length)
+        case .offset(let offset): min(max(0, offset), (view.string as NSString).length)
         }
         guard let offset else { NSSound.beep(); return }
         reveal(offset)

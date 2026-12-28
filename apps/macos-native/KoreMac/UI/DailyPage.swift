@@ -60,7 +60,7 @@ struct DayHeader: View {
             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
                 Text(Self.label(day))
                     .font(MacTokens.title)
-                    .kerning(-0.02 * MacTokens.textSubject)
+                    .kerning(-0.02 * MacTokens.titleSize)
                     .foregroundStyle(isToday ? MacTokens.accent : MacTokens.text)
                 // A grey accent can't tell today's title from another day's.
                 if isToday, MacTokens.isNeutral {

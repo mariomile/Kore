@@ -24,7 +24,7 @@ final class LastGapsFlowUITests: KoreBlockFlowTestCase {
         let note = editor(app, holding: "Before the tag")
         start(of: "#tagclick", app, in: note).click()
         XCTAssertTrue(note.waitForNonExistence(timeout: 10), "off a day the click leaves the note at once")
-        XCTAssertTrue(named(app, "Tag click flow").waitForExistence(timeout: 10), "for the tag's page, which lists it")
+        XCTAssertTrue(comesTrue { self.onPage(app, "Tag click flow") != nil }, "for the tag's page, which lists it")
         shot(app, "tag-page")
     }
 
@@ -131,17 +131,6 @@ final class LastGapsFlowUITests: KoreBlockFlowTestCase {
     // MARK: Helpers
 
     private var vault: String { ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "" }
-
-    private func editor(_ app: XCUIApplication, holding words: String) -> XCUIElement {
-        let editor = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", words)).firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: 20), "the note with \(words) opens")
-        return editor
-    }
-
-    /// Inside the first word of the line holding `words`: just right of its handle.
-    private func start(of words: String, _ app: XCUIApplication, in editor: XCUIElement) -> XCUICoordinate {
-        grip(app, on: words, in: editor).coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 24, dy: 0))
-    }
 
     /// Picks `title` in the menu open now, pictured first. Where macOS 27
     /// keeps the menu out of the app's elements, `typed` selects it.

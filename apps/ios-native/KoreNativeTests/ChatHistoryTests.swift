@@ -45,6 +45,19 @@ final class ChatHistoryTests: XCTestCase {
         XCTAssertNil(ChatHistory().conversation(id))
     }
 
+    func testAChatBroughtBackAsKoreClosedOutlivesTheNextLaunch() throws {
+        let history = ChatHistory()
+        let kept = saved("Kept", in: history), gone = saved("Gone", in: history)
+        let chat = try XCTUnwrap(history.conversation(kept))
+        history.delete(kept)
+        history.delete(gone)
+        // Undo had written its file, not yet taken away the one set aside.
+        try ChatHistory.store(chat)
+        ChatHistory.finishDeletions()
+        XCTAssertEqual(ChatHistory().conversation(kept)?.title, "Kept")
+        XCTAssertNil(ChatHistory().conversation(gone))
+    }
+
     func testTheOpenChatKeepsItsNewNameAndPin() {
         let chat = ChatController()
         let id = saved("Old name", in: chat.history)

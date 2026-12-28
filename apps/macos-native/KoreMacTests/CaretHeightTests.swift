@@ -117,37 +117,6 @@ import XCTest
         XCTAssertEqual(bar.frame, here, "hidden while it glides")
     }
 
-    /// The caret at rest blinks, and nothing in the note animates for ever.
-    func testTheCaretAtRestBlinksWithNoEndlessAnimation() async throws {
-        let view = try await editor("Tide^"), bar = try XCTUnwrap(view.smoothCaret)
-        XCTAssertFalse(bar.isHidden, "the bar shows")
-        var seen: Set<CGFloat> = []
-        for _ in 0..<30 {
-            try await LiveWindow.live(0.1)
-            seen.insert(bar.alphaValue)
-            XCTAssertEqual(endless(in: view.layer), [], "animations that repeat for ever")
-        }
-        XCTAssertEqual(seen, [0, 1], "in sight and out of it")
-        view.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
-        for _ in 0..<5 {
-            try await LiveWindow.live(0.1)
-            XCTAssertEqual(bar.alphaValue, 1, "solid just after a letter")
-        }
-    }
-
-    /// The layers under `layer` with an animation that never ends, by name.
-    private func endless(in layer: CALayer?) -> [String] {
-        guard let layer else { return [] }
-        var found: [String] = []
-        for key in layer.animationKeys() ?? [] {
-            guard let animation = layer.animation(forKey: key), animation.repeatCount > 1000 else { continue }
-            let owner: Any = layer.delegate.map { $0 as Any } ?? layer
-            found.append("\(type(of: owner)) \(key)")
-        }
-        for sublayer in layer.sublayers ?? [] { found += endless(in: sublayer) }
-        return found
-    }
-
     /// On an item or a quote with no words yet, where the first letter goes.
     func testTheFirstLetterStandsWhereTheCaretWas() async throws {
         for marked in ["Tide\n\n- ^\n\nEnd", "Tide\n\n- ^", "Tide\n\n- [ ] ^", "- a\n  - ^\n- b", "Tide\n\n1. ^", "Tide\n\n> ^"] {

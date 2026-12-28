@@ -3,13 +3,11 @@ import XCTest
 /// Tasks shared with agents: whose they are, and what the user does with one
 /// opened on the page. Every step is checked in the note's file.
 final class SharedTaskFlowUITests: KoreFlowTestCase {
-    private static let vaultName = "KORE_UITEST_SHARED_TASKS_VAULT"
-    private var note: URL {
-        URL(fileURLWithPath: ProcessInfo.processInfo.environment[Self.vaultName] ?? "").appendingPathComponent("Projects/Atlas.md")
-    }
+    /// The flow that changes the tasks has a vault of its own.
+    private static let changed = "KORE_UITEST_SHARED_TASKS_CHANGED_VAULT"
 
-    private func open(dark: Bool = false) -> XCUIApplication {
-        let app = launch(["-kore.mac.tasksView", "today", "-kore.tasks.person", "", "-kore.mac.theme", dark ? "dark" : "light"], vault: Self.vaultName)
+    private func open(_ vault: String = "KORE_UITEST_SHARED_TASKS_VAULT", dark: Bool = false) -> XCUIApplication {
+        let app = launch(["-kore.mac.tasksView", "today", "-kore.mac.theme", dark ? "dark" : "light"], vault: vault)
         menu(app, "Tasks")
         XCTAssertTrue(words(app, "Send the proposal to Lume").waitForExistence(timeout: 30), "Today lists what waits for an ok")
         return app
@@ -20,6 +18,7 @@ final class SharedTaskFlowUITests: KoreFlowTestCase {
     }
 
     private func waitForNote(_ what: String, _ check: (String) -> Bool) {
+        let note = URL(fileURLWithPath: ProcessInfo.processInfo.environment[Self.changed] ?? "").appendingPathComponent("Projects/Atlas.md")
         let end = Date().addingTimeInterval(15)
         var text = ""
         repeat {
@@ -43,6 +42,17 @@ final class SharedTaskFlowUITests: KoreFlowTestCase {
         button.click()
     }
 
+    /// Picks whose tasks the page shows; a row reads "Linus, 1". The choice is
+    /// kept, so it can't be among the launch arguments, which would win over it.
+    private func choose(_ app: XCUIApplication, _ person: String, shot name: String? = nil) {
+        element(app, "tasks.person").click()
+        let row = app.descendants(matching: .any).matching(identifier: "picker.row").matching(NSPredicate(format: "label CONTAINS %@", person)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "\(person) can be chosen")
+        sleep(1)
+        if let name { shot(app, name) }
+        row.click()
+    }
+
     func testTodayShowsWhoHasWhat() {
         for dark in [false, true] {
             let app = open(dark: dark), look = dark ? "dark" : "light"
@@ -57,14 +67,11 @@ final class SharedTaskFlowUITests: KoreFlowTestCase {
             app.typeKey(.escape, modifierFlags: [])
             element(app, "tasks.fold").click()
             XCTAssertTrue(words(app, "Check the invoices").waitForExistence(timeout: 5))
-            element(app, "tasks.person").click()
-            let linus = app.descendants(matching: .any).matching(identifier: "picker.row").matching(NSPredicate(format: "label == 'Linus'")).firstMatch
-            XCTAssertTrue(linus.waitForExistence(timeout: 5), "each agent can be chosen")
-            sleep(1)
-            shot(app, "shared-tasks-people-\(look)")
-            linus.click()
+            choose(app, "Linus", shot: "shared-tasks-people-\(look)")
             XCTAssertTrue(words(app, "Send the proposal to Lume").waitForNonExistence(timeout: 5), "only Linus's tasks are left")
             XCTAssertTrue(words(app, "Compare three suppliers").exists)
+            choose(app, "Everyone")
+            XCTAssertTrue(words(app, "Send the proposal to Lume").waitForExistence(timeout: 5), "everyone's tasks are back")
             app.terminate()
         }
     }
@@ -72,10 +79,8 @@ final class SharedTaskFlowUITests: KoreFlowTestCase {
     /// Down selects, Space opens, ⌘Return approves: the agent gets it back for
     /// its last step, Undo asks again. Then it is sent back with a reason, and
     /// another agent's task takes a comment and changes hands.
-    func testATaskIsApprovedSentBackAndHandedOver() throws {
-        let file = note, before = try String(contentsOf: file, encoding: .utf8)
-        addTeardownBlock { try? before.write(to: file, atomically: true, encoding: .utf8) }
-        let app = open()
+    func testATaskIsApprovedSentBackAndHandedOver() {
+        let app = open(Self.changed)
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.space, modifierFlags: [])
         XCTAssertTrue(element(app, "tasks.line").waitForExistence(timeout: 10), "Space opens the selected task")

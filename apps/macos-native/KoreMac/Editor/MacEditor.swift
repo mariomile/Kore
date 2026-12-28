@@ -195,11 +195,11 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.promptAttributes = { [weak session] in session?.styler.baseAttributes ?? [:] }
         text.onLink = { target in session.onLink(target) }
         text.onTag = { [weak session] tag, point in session?.clickTag(tag, at: point) }
-        text.onHover = { [weak text] hover, rect in
+        text.onHover = { [weak text] hover, glyphs in
             guard let text else { return }
             switch hover {
-            case .link(let target): LinkPeek.shared.show(target, at: rect, in: text)
-            case .footnote(let id): LinkPeek.shared.show(footnote: id, at: rect, in: text)
+            case .link(let target): LinkPeek.shared.show(target, at: glyphs, in: text)
+            case .footnote(let id): LinkPeek.shared.show(footnote: id, at: glyphs, in: text)
             }
         }
         text.onForceLink = { [weak text] target, rect in

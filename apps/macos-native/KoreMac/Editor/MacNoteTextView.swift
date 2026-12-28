@@ -1245,10 +1245,11 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// A `[[link]]` or a footnote's number the pointer has rested on for a
-    /// moment, with its glyphs' rect in this view. The card itself watches
-    /// for the pointer leaving (LinkPeek).
-    var onHover: ((Hover, NSRect) -> Void)?
-    private var hovered: Hover?
+    /// moment, with its glyphs in this view. The card itself watches for the
+    /// pointer leaving (LinkPeek).
+    var onHover: ((Hover, LinkGlyphs) -> Void)?
+    /// The link under the pointer and its place: the next one may name the same note.
+    private var hovered: (link: Hover, run: NSRange?)?
     private var hoverTimer: Timer?
     private var hoverArea: NSTrackingArea?
 
@@ -1272,13 +1273,14 @@ final class MacNoteTextView: NSTextView {
         onPointer?(point)
         let target = (attribute(.macLink, at: point) as? String).map(Hover.link)
             ?? (attribute(.macFootnote, at: point) as? String).map(Hover.footnote)
-        guard target != hovered else { return }
+        let run = target.flatMap { linkRun(at: point, $0.key) }
+        guard target != hovered?.link || run != hovered?.run else { return }
         endHover()
         guard let target else { return }
-        hovered = target
-        let rect = linkRect(at: point, target.key)
+        hovered = (target, run)
+        let glyphs = linkGlyphs(at: point, target.key)
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.onHover?(target, rect) }
+            MainActor.assumeIsolated { self?.onHover?(target, glyphs) }
         }
     }
 
@@ -1305,31 +1307,44 @@ final class MacNoteTextView: NSTextView {
     /// Calls off the hover card due for the link under the pointer.
     func dropHoverCard() { endHover() }
 
-    /// The glyphs under `point` of its link (or of `key`'s run), in view coordinates.
-    func linkRect(at point: NSPoint, _ key: NSAttributedString.Key = .macLink) -> NSRect {
-        let index = insertion(at: point)
-        guard let storage = textStorage, storage.length > 0 else { return NSRect(origin: point, size: .zero) }
+    /// The link (or `key`'s run) under `point`, by its characters.
+    private func linkRun(at point: NSPoint, _ key: NSAttributedString.Key) -> NSRange? {
+        guard let storage = textStorage, storage.length > 0 else { return nil }
         var range = NSRange()
-        let at = min(max(0, index), storage.length - 1)
+        let at = min(max(0, insertion(at: point)), storage.length - 1)
         guard storage.attribute(key, at: at, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil
               || (at > 0 && storage.attribute(key, at: at - 1, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil)
-        else { return NSRect(origin: point, size: .zero) }
-        return glyphRect(for: range) ?? NSRect(origin: point, size: .zero)
+        else { return nil }
+        return range
     }
 
-    /// The first line of `range` in view coordinates. `firstRect(forCharacterRange:)`
-    /// ignores the header-shifted `textContainerOrigin`, so it lands above the text.
-    func glyphRect(for range: NSRange) -> NSRect? {
-        if let inCells = cellRect(for: range) { return inCells }
+    /// The glyphs under `point` of its link (or of `key`'s run), in view coordinates.
+    func linkGlyphs(at point: NSPoint, _ key: NSAttributedString.Key = .macLink) -> LinkGlyphs {
+        let rows = linkRun(at: point, key).map { glyphRects(for: $0) } ?? []
+        let pointed = rows.first { $0.insetBy(dx: -2, dy: -2).contains(point) } ?? rows.first
+        return LinkGlyphs(pointed: pointed ?? NSRect(origin: point, size: .zero), rows: rows)
+    }
+
+    /// The first line of `range` in view coordinates.
+    func glyphRect(for range: NSRange) -> NSRect? { glyphRects(for: range, first: 1).first }
+
+    /// The lines of `range` in view coordinates, or the first few of them.
+    /// `firstRect(forCharacterRange:)` ignores the header-shifted
+    /// `textContainerOrigin`, so it lands above the text.
+    private func glyphRects(for range: NSRange, first limit: Int = .max) -> [NSRect] {
+        let inCells = cellRects(for: range)
+        if !inCells.isEmpty { return inCells }
         guard let tlm = textLayoutManager, let content = tlm.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location),
               let end = content.location(start, offsetBy: range.length),
-              let textRange = NSTextRange(location: start, end: end) else { return nil }
-        var first: NSRect?
+              let textRange = NSTextRange(location: start, end: end) else { return [] }
+        var lines: [NSRect] = []
+        let origin = textContainerOrigin
         tlm.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, frame, _, _ in
-            first = frame; return false
+            lines.append(frame.offsetBy(dx: origin.x, dy: origin.y))
+            return lines.count < limit
         }
-        return first?.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        return lines
     }
 
     override func mouseDown(with event: NSEvent) {

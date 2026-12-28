@@ -7,33 +7,21 @@ extension MacNoteTextView {
     /// is off one. Up and down keep their `column`, which such a line, with no
     /// words, would lose, and so would a table's row: the room between its
     /// cells hangs on a hidden pipe, and AppKit steps over it to the next cell.
+    /// The caret stands downstream: AppKit's default draws one at the start of
+    /// a row that wrapped at the end of the row above.
     func passUnseenLines(from before: NSRange, column: CGFloat?) {
         let back = selectedRange().location <= before.location
         var last = before
         while selectedRange() != last, let line = unseenLine(at: selectedRange()), !waysOut(of: line).isEmpty {
             last = selectedRange()
             let edge = back ? line.location - 1 : NSMaxRange(line)
-            setSelectedRange(NSRange(location: column.map { place(at: $0, edge) } ?? edge, length: 0))
+            setSelectedRange(NSRange(location: column.map { place(at: $0, edge) } ?? edge, length: 0), affinity: .downstream, stillSelecting: false)
         }
         let text = string as NSString, caret = selectedRange(), line = text.lineRange(for: caret)
         guard let column, caret.length == 0, line != text.lineRange(for: before), styler?.marks == .hide,
               inFence?(caret.location) != true, EditorSyntax.table(text, line) != nil else { return }
-        setSelectedRange(NSRange(location: place(at: column, back ? MacMarkdownStyler.trimmingNewline(line, text).upperBound : line.location), length: 0))
-    }
-
-    /// Up from under a line that wraps, at `before`, goes on its last row. That
-    /// row's start is also the end of the one above, where a caret with the
-    /// wrong affinity is drawn.
-    func standOnLastRow(from before: NSRange) {
-        guard let arrow, !arrow.extends, let column = arrow.column, selectedRange().length == 0 else { return }
-        let text = string as NSString, caret = selectedRange().location, line = text.lineRange(for: selectedRange())
-        guard NSMaxRange(line) <= before.location, let manager = textLayoutManager, let content = manager.textContentManager,
-              let start = content.location(content.documentRange.location, offsetBy: line.location),
-              let rows = manager.textLayoutFragment(for: start)?.textLineFragments, rows.count > 1, let last = rows.last else { return }
-        let first = line.location + last.characterRange.location
-        guard caret < first || caret == first && selectionAffinity == .upstream else { return }
-        let end = MacMarkdownStyler.trimmingNewline(line, text).upperBound
-        setSelectedRange(NSRange(location: place(at: column, end), length: 0), affinity: .downstream, stillSelecting: false)
+        let edge = back ? MacMarkdownStyler.trimmingNewline(line, text).upperBound : line.location
+        setSelectedRange(NSRange(location: place(at: column, edge), length: 0), affinity: .downstream, stillSelecting: false)
     }
 
     /// The column up and down keep from the caret at `caret`: its own, or the

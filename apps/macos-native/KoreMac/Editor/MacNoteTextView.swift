@@ -1923,10 +1923,7 @@ final class MacNoteTextView: NSTextView {
         defer { arrow = nil }
         if takeMarks(toDelete: name) { return }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
-        if name.hasPrefix("move") {
-            passUnseenLines(from: before, column: column)
-            standOnLastRow(from: before)
-        }
+        if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
         if let column { arrowColumn = (extends ? movingEnd ?? selectedRange().location : selectedRange().location, column) }
     }
 

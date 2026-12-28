@@ -691,8 +691,10 @@ import XCTest
                 let manager = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(manager.textContentManager)
                 let line = (view.string as NSString).lineRange(for: NSRange(location: end, length: 0))
                 let fragment = try XCTUnwrap(manager.textLayoutFragment(for: XCTUnwrap(content.location(content.documentRange.location, offsetBy: line.location))), step)
-                let row = try XCTUnwrap(fragment.textLineFragments.last), start = line.location + row.characterRange.location
-                XCTAssertGreaterThan(fragment.textLineFragments.count, 1, "the line wraps, \(step)")
+                // A note's empty last line is one more row of the line above it.
+                let rows = fragment.textLineFragments.filter { line.location + $0.characterRange.location < end }
+                let row = try XCTUnwrap(rows.last, step), start = line.location + row.characterRange.location
+                XCTAssertGreaterThan(rows.count, 1, "the line wraps, \(step)")
                 let caret = view.selectedRange().location, to = try XCTUnwrap(view.caretRect(), step)
                 let origin = CGPoint(x: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX, y: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
                 let drawn = row.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)

@@ -7,18 +7,21 @@ extension MacNoteTextView {
     /// is off one. Up and down keep their `column`, which such a line, with no
     /// words, would lose, and so would a table's row: the room between its
     /// cells hangs on a hidden pipe, and AppKit steps over it to the next cell.
+    /// The caret stands downstream: AppKit's default draws one at the start of
+    /// a row that wrapped at the end of the row above.
     func passUnseenLines(from before: NSRange, column: CGFloat?) {
         let back = selectedRange().location <= before.location
         var last = before
         while selectedRange() != last, let line = unseenLine(at: selectedRange()), !waysOut(of: line).isEmpty {
             last = selectedRange()
             let edge = back ? line.location - 1 : NSMaxRange(line)
-            setSelectedRange(NSRange(location: column.map { place(at: $0, edge) } ?? edge, length: 0))
+            setSelectedRange(NSRange(location: column.map { place(at: $0, edge) } ?? edge, length: 0), affinity: .downstream, stillSelecting: false)
         }
         let text = string as NSString, caret = selectedRange(), line = text.lineRange(for: caret)
         guard let column, caret.length == 0, line != text.lineRange(for: before), styler?.marks == .hide,
               inFence?(caret.location) != true, EditorSyntax.table(text, line) != nil else { return }
-        setSelectedRange(NSRange(location: place(at: column, back ? MacMarkdownStyler.trimmingNewline(line, text).upperBound : line.location), length: 0))
+        let edge = back ? MacMarkdownStyler.trimmingNewline(line, text).upperBound : line.location
+        setSelectedRange(NSRange(location: place(at: column, edge), length: 0), affinity: .downstream, stillSelecting: false)
     }
 
     /// The column up and down keep from the caret at `caret`: its own, or the

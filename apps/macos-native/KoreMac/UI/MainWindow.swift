@@ -50,7 +50,7 @@ private struct Columns: View {
                                 .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
                                 .padding(.bottom, MacTokens.space5)
                                 .id(bar.id)
-                                .transition(.opacity.combined(with: .offset(y: 8)))
+                                .transition(MacTokens.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
                         } else if let notice = session.notice {
                             NoticePill(notice: notice)
                                 .padding(.bottom, MacTokens.space5)

@@ -374,6 +374,10 @@ struct KoreNativeApp: App {
                 guard tag != nil else { return }
                 tabs.open(.all)
             }
+            // A task to open there: just captured, or waiting for an ok.
+            .onChange(of: inbox.editTask) { _, task in
+                if task != nil { tabs.open(.tasks) }
+            }
             // A "New Note" Shortcut opened the app: land on a fresh note.
             .onChange(of: inbox.newNote) { _, pending in
                 guard pending, store.loaded else { return }
@@ -419,7 +423,7 @@ struct KoreNativeApp: App {
                    quick: quickItems, recentChats: recentChats.map { chat in
                        QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { openChat(.conversation(chat.id)) }
                    }, vertical: vertical, chatZoom: chatZoom, openSync: { settingsPage = .sync })
-            .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
+            .transition(ReduceMotion.isOn ? .opacity : .move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
 
     /// Holding a tab: Daily offers the last six days, All notes the notes

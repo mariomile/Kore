@@ -215,12 +215,12 @@ final class ChatReconnectTests: XCTestCase {
 
     /// A step that read a note the chat may no longer show can't go back.
     func testRetryLeavesOutWhatANoteMadePrivateSaid() async throws {
-        _ = try vault.save("# Plan\n- [ ] Call the plumber\n", to: "Plan.md", base: "# Plan\n")
+        _ = try vault.save("# Plan\n- [ ] Call the plumber [[2026-07-06]]\n", to: "Plan.md", base: "# Plan\n")
         let lists = [Self.event(["type": "response.output_item.done", "item": ["type": "function_call", "call_id": "c1", "name": "list_tasks", "arguments": "{}"]]), Self.done]
         let provider = ScriptedProvider([.lines(lists), .refuses(429), .lines([Self.says("Done."), Self.done])])
         try await ask(provider)
         XCTAssertTrue(provider.asked[1].contains("plumber"))
-        _ = try vault.save("---\nprivate: true\n---\n# Plan\n- [ ] Call the plumber\n", to: "Plan.md", base: "# Plan\n- [ ] Call the plumber\n")
+        _ = try vault.save("---\nprivate: true\n---\n# Plan\n- [ ] Call the plumber [[2026-07-06]]\n", to: "Plan.md", base: "# Plan\n- [ ] Call the plumber [[2026-07-06]]\n")
         try await retry()
         XCTAssertEqual(reply.text, "Done.")
         XCTAssertFalse(provider.asked.last!.contains("plumber"))

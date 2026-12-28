@@ -182,11 +182,7 @@ final class ChatFlowUITests: KoreFlowTestCase {
         sleep(1)
         // No click: the chat opens with the keyboard in its field.
         app.typeText(" too")
-        let typed = words()
-        app.typeKey("z", modifierFlags: .command)
-        sleep(1)
-        print("[e2e] typed back: '\(typed)', after Undo: '\(words())'")
-        XCTAssertEqual(typed, "And after lunch too", "typing goes on after the kept words")
+        XCTAssertEqual(words(), "And after lunch too", "typing goes on after the kept words")
         menu(app, "New Chat")
         sleep(1)
         XCTAssertEqual(words(), "", "a new chat doesn't take another's words")

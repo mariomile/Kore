@@ -57,6 +57,33 @@ import XCTest
         XCTAssertNil(view.onReadingOffset)
     }
 
+    func testOutlineFollowsItsEditorAndRevealsOnlyInItsPane() async throws {
+        try FileManager.default.createDirectory(at: vault.root, withIntermediateDirectories: true)
+        let path = "Harbour.md", text = "# Harbour\n\n## Tide\n\n## Weather"
+        try text.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        let left = EditorHandle(), right = EditorHandle()
+        var readings: [Int] = []
+        left.onReadingOffset = { readings.append($0) }
+        let panes = HStack {
+            MacEditor(path: path, vault: vault, header: EmptyView(), handle: left)
+            MacEditor(path: path, vault: vault, header: EmptyView(), handle: right)
+        }
+        let window = LiveWindow.make(panes, size: NSSize(width: 900, height: 600), in: self)
+        try await LiveWindow.live(0.3)
+        let editor = try XCTUnwrap(left.session?.textView)
+        let other = try XCTUnwrap(right.session?.textView)
+        XCTAssertTrue(editor.window === window)
+        XCTAssertFalse(readings.isEmpty)
+        XCTAssertNil(other.onReadingOffset)
+        let previous = other.selectedRange()
+        let heading = (text as NSString).range(of: "## Weather")
+        left.reveal(heading.location)
+        XCTAssertTrue(NSLocationInRange(editor.selectedRange().location, heading))
+        XCTAssertEqual(other.selectedRange(), previous)
+        left.onReadingOffset = nil
+        XCTAssertNil(editor.onReadingOffset)
+    }
+
     /// Another tab and back: the page's view leaves the window and returns.
     func testAKeptPagesOutlineStillFollowsWhenItReturns() async throws {
         let note = PageText(), (window, view) = try await outlined(note)

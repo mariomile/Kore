@@ -150,15 +150,15 @@ mod tests {
 
     #[test]
     fn a_property_change_is_logged_with_its_keys_and_never_undone_by_halves() {
-        let args = json!({ "note": "ATL", "set": { "description": "Pilot", "stage": "won" }, "unset": ["old"] });
+        let args = json!({ "note": "Acme", "set": { "description": "Pilot", "stage": "won" }, "unset": ["old"] });
         assert_eq!(
-            argv("set_properties", args, json!({ "path": "CRM/ATL.md" })).unwrap(),
+            argv("set_properties", args, json!({ "path": "CRM/Acme.md" })).unwrap(),
             [
                 "brain",
                 "log",
                 "--skill=set_properties",
-                "--summary=set_properties: CRM/ATL.md",
-                "--write=CRM/ATL.md | (properties) | (description, stage, old)"
+                "--summary=set_properties: CRM/Acme.md",
+                "--write=CRM/Acme.md | (properties) | (description, stage, old)"
             ]
         );
     }

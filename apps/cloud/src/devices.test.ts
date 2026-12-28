@@ -14,8 +14,8 @@ describe('DeviceRegistry', () => {
     const clock = { now: Date.UTC(2026, 10, 29, 18) }
     const devices = await registry(clock)
     const { code } = await devices.startPairing()
-    const claimed = await devices.claim(code, "Mario's iPhone", 'iphone')
-    expect(claimed?.device).toMatchObject({ name: "Mario's iPhone", kind: 'iphone' })
+    const claimed = await devices.claim(code, "Marta's iPhone", 'iphone')
+    expect(claimed?.device).toMatchObject({ name: "Marta's iPhone", kind: 'iphone' })
     expect(await devices.claim(code, 'Thief', 'iphone')).toBeNull()
     expect((await devices.authenticate(claimed?.key ?? null))?.id).toBe(claimed?.device.id)
     expect(await devices.authenticate('not-a-key')).toBeNull()

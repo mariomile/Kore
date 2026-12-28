@@ -214,11 +214,11 @@ describe('move_note', () => {
     [
       'the new name would end the property',
       { 'a/Plan.md': '# A\n', 'l.md': "---\nup: '[[Plan]]'\nstatus: on\n---\n" },
-      ['a/Plan.md', "a/Mario's plan.md"],
+      ['a/Plan.md', "a/Marta's plan.md"],
     ],
     [
       'the new name would end a property with an apostrophe before the link',
-      { 'a/Plan.md': '# A\n', 'l.md': '---\nup: "Mario\'s [[Plan]]"\n---\n' },
+      { 'a/Plan.md': '# A\n', 'l.md': '---\nup: "Marta\'s [[Plan]]"\n---\n' },
       ['a/Plan.md', 'a/The "big" plan.md'],
     ],
   ])(

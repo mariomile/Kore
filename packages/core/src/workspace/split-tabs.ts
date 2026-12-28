@@ -21,10 +21,10 @@ import {
 } from './pane-tree'
 
 /**
- * The workspace's tab list with split tabs in it (Mario, 2026-12-17: "lo
- * split è una tab"), as pure operations: each returns a new list and leaves
- * the input alone, or returns the input itself when nothing changes. Two
- * rules hold after every one of them, so no caller has to restore them:
+ * The workspace's tab list with split tabs in it, as pure operations: each
+ * returns a new list and leaves the input alone, or returns the input itself
+ * when nothing changes. Two rules hold after every one of them, so no caller
+ * has to restore them:
  *
  * - A page is in one place only: a pane that starts showing a page takes it
  *   out of the list, where it was a tab of its own.

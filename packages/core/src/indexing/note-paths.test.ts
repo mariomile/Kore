@@ -147,7 +147,7 @@ describe('titleFilePathForRetitle', () => {
     await expect(
       titleFilePathForRetitle(
         'Job Search/CV Acme.md',
-        { from: 'Mario Rossi', to: 'Mario R.' },
+        { from: 'Marta Rossi', to: 'Marta R.' },
         free,
       ),
     ).resolves.toBeNull()

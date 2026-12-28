@@ -48,12 +48,12 @@ import {
 export * from './panes-context'
 
 /**
- * The workspace's panes (free tiling, Mario 2026-12-17). The window shows one
- * tab at a time in its main pane; a split is a tab too (Arc style), whose
- * panes tile freely, each showing one page with its own history. The layout
- * itself is the graph's persisted tab list (`@kore/core` split-tabs keeps its
- * rules); the live stores behind each pane (router history, focused daily
- * day) are created here and live as long as their pane does.
+ * The workspace's panes (free tiling). The window shows one tab at a time in
+ * its main pane; a split is a tab too (Arc style), whose panes tile freely,
+ * each showing one page with its own history. The layout itself is the graph's
+ * persisted tab list (`@kore/core` split-tabs keeps its rules); the live stores
+ * behind each pane (router history, focused daily day) are created here and
+ * live as long as their pane does.
  *
  * One rule holds across every gesture: a page is on screen in one place
  * only. Each pane's router asks this provider before it arrives anywhere,

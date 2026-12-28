@@ -118,20 +118,20 @@ export function seedGraphFiles(): Record<string, string> {
     ].join('\n'),
     // Structure-heavy notes (a rule, an empty section, a table, a property
     // line): their cards must preview prose only, never Markdown syntax.
-    'notes/eureka-labs.md': [
-      `# Eureka Labs`,
+    'notes/tidewater-labs.md': [
+      `# Tidewater Labs`,
       ``,
-      `Andrej Karpathy`,
+      `Ada Lovelace`,
       ``,
       `---`,
       ``,
       `## Note`,
       ``,
     ].join('\n'),
-    'notes/easygen.md': [
-      `# EasyGen`,
+    'notes/brightloaf.md': [
+      `# Brightloaf`,
       ``,
-      `Azienda nel network di Mario.`,
+      `A bakery that ships on Fridays.`,
       ``,
       `---`,
       ``,

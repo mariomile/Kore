@@ -64,10 +64,9 @@ export async function folderMap(db: D1Database, now: string): Promise<FolderCoun
 /**
  * How long a held mass deletion keeps holding every other deletion of the
  * same table, counted from the last push it held back. The hour window alone
- * let a device that kept retrying put ~99 deletions through each hour
- * (2026-12-09..11: 486 real notes in five waves): once a wipe is held, it
- * stays held until the user confirms or a full day passes with no deletion
- * pushed at all.
+ * let a device that kept retrying put ~99 deletions through each hour:
+ * once a wipe is held, it stays held until the user confirms or a full day
+ * passes with no deletion pushed at all.
  */
 export const HOLD_MS = 24 * 60 * 60_000
 

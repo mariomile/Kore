@@ -53,7 +53,7 @@ describe('operations store', () => {
   it('a done operation with an action lingers so the action can be clicked', async () => {
     const { result } = await renderHook(() => useOperations())
     await act(() => {
-      startOperation('Moved to DeepAgent', { action: { label: 'Open', run: () => {} } }).done()
+      startOperation('Moved to DawnRiver', { action: { label: 'Open', run: () => {} } }).done()
     })
     await act(() => vi.advanceTimersByTime(1200))
     expect(result.current).toHaveLength(1)

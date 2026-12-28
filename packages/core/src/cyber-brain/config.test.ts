@@ -6,10 +6,10 @@ vi.mock('../graph/commands', () => ({ readNote }))
 const { kitIsOlder, kitWritesEpisodes, loadCyberBrainConfig, parseCyberBrainConfig } =
   await import('./config')
 
-/** The frontmatter of a real cyber-brain AGENTS.md (marioverse.ai, 2026-11-09). */
-const MARIOVERSE = `---
+/** The frontmatter of a cyber-brain AGENTS.md. */
+const HOMEVAULT = `---
 cyber_brain: "0.1"
-owner: "Mario"
+owner: "Marta"
 language: "it"
 writers: "direct"
 git: true
@@ -37,10 +37,10 @@ beforeEach(() => {
 })
 
 describe('parseCyberBrainConfig', () => {
-  it('reads a real configuration', () => {
-    expect(parseCyberBrainConfig(MARIOVERSE)).toEqual({
+  it('reads a full configuration', () => {
+    expect(parseCyberBrainConfig(HOMEVAULT)).toEqual({
       version: '0.1',
-      owner: 'Mario',
+      owner: 'Marta',
       language: 'it',
       writers: 'direct',
       git: true,
@@ -130,7 +130,7 @@ describe('kitWritesEpisodes', () => {
 
 describe('loadCyberBrainConfig', () => {
   it('reads the vault AGENTS.md', async () => {
-    readNote.mockResolvedValue(MARIOVERSE)
+    readNote.mockResolvedValue(HOMEVAULT)
     expect((await loadCyberBrainConfig())?.version).toBe('0.1')
     expect(readNote).toHaveBeenCalledWith('AGENTS.md')
   })

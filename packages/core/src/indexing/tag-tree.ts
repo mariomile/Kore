@@ -111,7 +111,7 @@ export type TypeShelfEntry = TagTreeNode
  * `typeKeys`) and remaining unconfigured tags in one pass (TDR 0005
  * Amendment I):
  * - Every configured tag is hoisted into `types`, sorted by display name,
- *   with no children: a type has no subtypes (Mario, 2026-12-08). Its
+ *   with no children: a type has no subtypes. Its
  *   unconfigured sub-tags (`#book/sci-fi` under the `#book` type) move to
  *   `tags` as top-level rows named by their full path (`book/sci-fi`), so
  *   each still appears exactly once. A configured tag no note carries yet

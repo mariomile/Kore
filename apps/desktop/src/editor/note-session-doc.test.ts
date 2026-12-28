@@ -3,9 +3,9 @@ import { splitDoc } from './note-session-doc'
 
 describe('splitDoc', () => {
   it('keeps the blank lines after the frontmatter out of the editor body', () => {
-    const content = '---\nup: "[[Captoo.io]]"\n---\n\n# Testbook\n\nBody'
+    const content = '---\nup: "[[Canopy.io]]"\n---\n\n# Seed list\n\nBody'
     const doc = splitDoc(content)
-    expect(doc.body).toBe('# Testbook\n\nBody')
+    expect(doc.body).toBe('# Seed list\n\nBody')
     expect(doc.header + doc.body).toBe(content)
   })
 

@@ -371,8 +371,8 @@ describe('NotePropertiesHeader', () => {
 
   it('shows a long text value in full and edits it in place', async () => {
     const long =
-      'Documento unico per la Product Deep Dive del 27 nov con contesto della call, ' +
-      'walkthrough sui 4 pilastri, seconda storia, follow-up, domande da fare e cose da non dire'
+      'Appunti unici per la gita in montagna di giugno con il percorso del sentiero, ' +
+      'la lista delle provviste, i rifugi aperti, gli orari dei treni e le cose da non dimenticare'
     data.values = { description: { value: long, valueType: 'string', valueNumber: null } }
     const view = await render(<Subject />)
     const header = view.getByRole('region', { name: 'Properties' })

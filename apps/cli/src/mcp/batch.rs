@@ -376,9 +376,9 @@ mod tests {
             .arg(dir)
             .args([
                 "-c",
-                "user.name=Mario",
+                "user.name=Marta",
                 "-c",
-                "user.email=mario@example.com",
+                "user.email=marta@example.com",
                 "-c",
                 "commit.gpgsign=false",
             ])

@@ -4,11 +4,10 @@ The app draws from a single icon family: [Solar](https://www.figma.com/community
 `-linear` set — a 24×24 grid and rounded terminals — drawn at a 2px stroke
 (`ICON_STROKE_WIDTH`) instead of Solar's 1.5 hairline. At the 14–16px the UI
 renders icons at, the hairline comes out under a pixel and reads fainter than
-the label beside it; 2 gives the glyph the same presence as the text (Mario,
-2026-11-30).
+the label beside it; 2 gives the glyph the same presence as the text.
 
 On iPhone the glyphs render larger (24pt in the tab bar), where a stroke that
-scales with the glyph came out too heavy (Mario, 2026-12-02). There every icon
+scales with the glyph came out too heavy. There every icon
 draws a non-scaling `--icon-stroke` (1.5pt, `styles/index.css`) at any size,
 the way SF Symbols hold one weight.
 

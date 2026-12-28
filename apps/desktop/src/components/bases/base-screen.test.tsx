@@ -120,7 +120,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue([
       note('Projects/Kore.md', { status: 'active' }),
-      note('Projects/Captoo.md', { status: 'hold' }),
+      note('Projects/Canopy.md', { status: 'hold' }),
     ])
   file.text = BASE
   readBaseFile.mockReset().mockImplementation(async () => file.text)
@@ -162,7 +162,7 @@ describe('BaseScreen', () => {
     await view.getByRole('tab', { name: /Attivi/ }).click()
     await expect.element(view.getByTestId('route')).toHaveTextContent('"view":"Attivi"')
     await expect.element(view.getByText('Kore', { exact: true })).toBeInTheDocument()
-    await expect.element(view.getByText('Captoo', { exact: true })).not.toBeInTheDocument()
+    await expect.element(view.getByText('Canopy', { exact: true })).not.toBeInTheDocument()
   })
 
   it('writes a hidden column into the base file and drops it at once', async () => {

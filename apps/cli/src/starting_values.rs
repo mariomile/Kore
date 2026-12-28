@@ -52,10 +52,10 @@ fn now_text() -> String {
     format!("{} {:02}:{:02}", now.date(), now.hour(), now.minute())
 }
 
-/// One past the highest number any note of `tags` (and of the tags that
-/// build on them, private definitions included) holds under `key`, or 1, as `nextNumbers` counts it:
-/// private notes included, so a number is never handed out twice (Mario,
-/// 2026-11-09). Only the number leaves the index, never a note's content.
+/// One past the highest number any note of `tags` (and of the tags that build on them, private
+/// definitions included) holds under `key`, or 1, as `nextNumbers` counts it: private notes
+/// included, so a number is never handed out twice. Only the number leaves the index, never a
+/// note's content.
 fn next_number(conn: &Connection, tags: &[String], key: &str) -> Result<f64, CliError> {
     let mut binds = Binds::default();
     let key_bind = binds.text(key);

@@ -42,9 +42,9 @@ const FOLLOW_RESISTANCE = 0.3
 export const FOLLOW_MAX_PX = 88
 
 /**
- * The way a selecting swipe travels along x: right to left (Mario,
- * 2026-11-18). Every direction-dependent check derives from this sign, so the
- * gesture flips in one place.
+ * The way a selecting swipe travels along x: right to left. Every
+ * direction-dependent check derives from this sign, so the gesture flips in one
+ * place.
  */
 export const SELECT_DIRECTION = -1
 

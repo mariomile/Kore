@@ -14,15 +14,15 @@ import { sameFile } from './spelling'
 import type { NoteStore, StoredNote } from './store'
 
 /**
- * "Apply to N notes" (Mario, 2026-12-21: settings shape the notes written
- * from then on, and a button updates the old ones too: folder, name, type,
- * properties, never the text). `POST /<source>/apply` starts a job over
- * every note the source wrote (its table), which goes on in batches of
- * {@link APPLY_PER_RUN}: one right away, then one per call or cron run,
- * under the source's sync lease so a sync never writes a note being moved.
- * Each note gets its frontmatter rewritten from the look that wrote it
- * (`reshapeNoteFrontmatter`) and is moved where the current folder and
- * pattern put it, links to it following; the body is never touched.
+ * "Apply to N notes" (settings shape the notes written from then on, and a
+ * button updates the old ones too: folder, name, type, properties, never the
+ * text). `POST /<source>/apply` starts a job over every note the source wrote
+ * (its table), which goes on in batches of {@link APPLY_PER_RUN}: one right
+ * away, then one per call or cron run, under the source's sync lease so a sync
+ * never writes a note being moved. Each note gets its frontmatter rewritten
+ * from the look that wrote it (`reshapeNoteFrontmatter`) and is moved where the
+ * current folder and pattern put it, links to it following; the body is never
+ * touched.
  */
 
 /** Notes one batch updates: each is a read, a write and a move. */

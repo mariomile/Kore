@@ -57,7 +57,7 @@ function commit(
 
 const PAGE: ActivityPage = {
   commits: [
-    commit('c3', 0, 'Mario', 'notes/Plan.md'),
+    commit('c3', 0, 'Marta', 'notes/Plan.md'),
     commit('c2', 10, 'Grok bot', 'notes/Inbox.md', 'Grok bot'),
     commit('c1', 15, 'Grok bot', 'notes/Ideas.md', 'Grok bot'),
   ],

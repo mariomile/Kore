@@ -22,9 +22,9 @@ import { useGraph } from '@/providers/graph-provider'
 
 /**
  * Kore Cloud's Versions and Recently deleted, for the Mac rail, the iPhone
- * sheet and the trash page alike (Mario, 2026-12-13): the queries, and the
- * one way a kept text comes back (written to disk like any edit, so sync
- * sends it on, with its reason so Kore Cloud keeps what it replaces).
+ * sheet and the trash page alike: the queries, and the one way a kept text
+ * comes back (written to disk like any edit, so sync sends it on, with its
+ * reason so Kore Cloud keeps what it replaces).
  */
 
 /** How many kept texts the Versions list loads. */

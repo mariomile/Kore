@@ -86,7 +86,7 @@ interface ShowMenuProps {
  * The Notes page's one Show pill: everything, notes only, the notes with no
  * type, one type's notes, or one kind of the vault's loose files. One choice,
  * one list: it replaced the Inbox/#tag chips and the separate File type pill,
- * which could contradict each other (Mario, 2026-12-08).
+ * which could contradict each other.
  */
 export function ShowMenu({ shown, noTypeCount, onShow }: ShowMenuProps): ReactElement {
   const { types } = useTypeShelves()

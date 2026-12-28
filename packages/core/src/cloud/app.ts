@@ -93,12 +93,12 @@ export function isICloudRoot(root: string): boolean {
 }
 
 /**
- * Whether Kore Cloud may sync a phone's vault at `root`. On an iPhone it
- * keeps its vault on the iPhone, never in iCloud Drive (Mario, 2026-12-13):
- * iOS takes notes it thinks you won't open off the phone, a sync that finds
- * a note missing takes it for a deletion, and two syncs writing one folder
- * fight over it. Between 9 and 11 December that took 486 notes out of a
- * vault. Kore Cloud already carries every note to every device.
+ * Whether Kore Cloud may sync a phone's vault at `root`. On an iPhone it keeps
+ * its vault on the iPhone, never in iCloud Drive: iOS takes notes it thinks you
+ * won't open off the phone, a sync that finds a note missing takes it for a
+ * deletion, and two syncs writing one folder fight over it. Together
+ * they can take hundreds of notes out of a vault. Kore Cloud already carries
+ * every note to every device.
  */
 export function koreCloudCanSyncPhoneVault(root: string): boolean {
   return !isICloudRoot(root)

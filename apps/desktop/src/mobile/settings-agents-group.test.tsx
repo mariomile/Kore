@@ -6,13 +6,13 @@ import { setBridge } from '@kore/core'
 import { MobileAgentsGroup } from './settings-agents-group'
 
 vi.mock('@/providers/graph-provider', () => ({
-  useGraph: () => ({ graph: { root: '/vaults/marioverse', name: 'marioverse', generation: 1 } }),
+  useGraph: () => ({ graph: { root: '/vaults/homevault', name: 'homevault', generation: 1 } }),
 }))
 vi.mock('@/lib/provider-fetch', () => ({
   providerFetch: async () => Response.json({ agents: [] }),
 }))
 
-const WORKER = 'https://kore-cloud.mario.workers.dev'
+const WORKER = 'https://kore-cloud.marta.workers.dev'
 
 describe('MobileAgentsGroup', () => {
   afterEach(() => {
@@ -28,7 +28,7 @@ describe('MobileAgentsGroup', () => {
                 url: WORKER,
                 key: 'phone-key',
                 deviceId: 'd1',
-                vaultRoot: '/vaults/marioverse',
+                vaultRoot: '/vaults/homevault',
               })
             : null
         }

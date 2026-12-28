@@ -88,9 +88,8 @@ export function WorkspaceTabsStrip({
   )
 
   // The tabs live in the sidebar's Tabs shelf: the bar has nothing left to
-  // carry (the sidebar's top row holds its toggle and arrows, the note its
-  // own breadcrumb), so it goes and the page takes its height back (Mario,
-  // 2026-12-11: "voglio recuperare lo spazio sopra").
+  // carry (the sidebar's top row holds its toggle and arrows, the note its own
+  // breadcrumb), so it goes and the page takes its height back.
   if (tabsInSidebar) {
     return null
   }

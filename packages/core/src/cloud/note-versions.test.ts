@@ -11,7 +11,7 @@ import {
 
 const phone: KoreCloudDevice = {
   id: 'p1',
-  name: 'Mario’s iPhone',
+  name: 'Marta’s iPhone',
   kind: 'iphone',
   createdAt: '2026-12-01T10:00:00Z',
   lastSeenAt: '2026-12-13T10:00:00Z',

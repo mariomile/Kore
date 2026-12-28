@@ -23,8 +23,8 @@ describe('mergeNoteText', () => {
   })
 
   it('merges two different properties edited on two devices', () => {
-    const base = lines('---', 'status: draft', 'owner: Mario', '---', 'Body')
-    const ours = lines('---', 'status: done', 'owner: Mario', '---', 'Body')
+    const base = lines('---', 'status: draft', 'owner: Marta', '---', 'Body')
+    const ours = lines('---', 'status: done', 'owner: Marta', '---', 'Body')
     const theirs = lines('---', 'status: draft', 'owner: Sara', '---', 'Body')
     expect(mergeNoteText(base, ours, theirs, 'theirs')).toBe(
       lines('---', 'status: done', 'owner: Sara', '---', 'Body'),

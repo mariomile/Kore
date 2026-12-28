@@ -100,8 +100,8 @@ describe('MobileCellEditorDrawer date property', () => {
 describe('MobileCellEditorDrawer text property', () => {
   const tldr: TagProperty = { name: 'tldr', key: 'tldr', type: 'text' }
   const long =
-    'Venerdì 27 nov, 14:30-15:30 ora di Roma, Google Meet. Walkthrough di 40-60 minuti, ' +
-    'senza slide. Storia principale e seconda storia, poi il ponte con il team.'
+    'Sabato 12 giugno, 8:30-15:30, stazione dei treni. Camminata di 4-5 ore nel bosco, ' +
+    'senza guida. Pranzo al rifugio e bagno nel lago, poi il ritorno in treno.'
 
   it('edits long text in a field that grows to show all of it', async () => {
     const { onCommit, onClose } = await mount(dateValue(long), tldr)

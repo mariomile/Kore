@@ -14,10 +14,10 @@ const NOTE = [
   '',
   'Intro paragraph',
   '',
-  '- DeepAgent #work',
+  '- DawnRiver #work',
   '  - call with [[Luca]]',
   '  - pricing #pricing',
-  '- Buildrs',
+  '- Bramble',
   '',
   '### Calls',
   '',
@@ -72,10 +72,10 @@ describe('BlockZoom', () => {
   it('zooms a list item to its branch, keeps tags live, and never rewrites the note', async () => {
     const onTagClick = vi.fn()
     const handle = await renderNote(onTagClick)
-    await pmRoot.getByText('DeepAgent').click()
+    await pmRoot.getByText('DawnRiver').click()
     await userEvent.keyboard(zoomIn)
 
-    await expect.element(pmRoot.getByText('Buildrs')).not.toBeVisible()
+    await expect.element(pmRoot.getByText('Bramble')).not.toBeVisible()
     await expect.element(pmRoot.getByText('Intro paragraph')).not.toBeVisible()
     await expect.element(pmRoot.getByText('call with')).toBeVisible()
     await expect.element(breadcrumb.getByRole('button', { name: 'Work' })).toBeVisible()
@@ -101,13 +101,13 @@ describe('BlockZoom', () => {
 
   it('opens a first child on Enter at the end of the zoomed item', async () => {
     const handle = await renderNote()
-    await pmRoot.getByText('DeepAgent').click()
+    await pmRoot.getByText('DawnRiver').click()
     await userEvent.keyboard(zoomIn)
-    await pmRoot.getByText('DeepAgent').click()
+    await pmRoot.getByText('DawnRiver').click()
     await userEvent.keyboard('{End}{Enter}idea')
     await expect
       .poll(() => handle.getMarkdown())
-      .toBe(NOTE.replace('- DeepAgent #work\n', '- DeepAgent #work\n  - idea\n'))
+      .toBe(NOTE.replace('- DawnRiver #work\n', '- DawnRiver #work\n  - idea\n'))
     await expect.element(pmRoot.getByText('idea')).toBeVisible()
   })
 
@@ -138,7 +138,7 @@ describe('BlockZoom', () => {
     const handle = await renderNote()
     await pmRoot.getByText('Intro paragraph').click()
     await userEvent.keyboard(zoomIn)
-    await expect.element(pmRoot.getByText('DeepAgent')).not.toBeVisible()
+    await expect.element(pmRoot.getByText('DawnRiver')).not.toBeVisible()
     await userEvent.keyboard('{End}{Enter}Second line')
     await expect.element(pmRoot.getByText('Second line')).toBeVisible()
     await expect
@@ -148,7 +148,7 @@ describe('BlockZoom', () => {
 
   it('refuses edits that would move content out of view', async () => {
     const handle = await renderNote()
-    await pmRoot.getByText('DeepAgent').click()
+    await pmRoot.getByText('DawnRiver').click()
     await userEvent.keyboard(zoomIn)
 
     // Outdenting a direct child would make it a hidden sibling.
@@ -163,9 +163,9 @@ describe('BlockZoom', () => {
     // Select-all and delete stays inside the branch.
     await userEvent.keyboard(`{${mod}>}a{/${mod}}{Backspace}`)
     await userEvent.keyboard(zoomOut)
-    await expect.element(pmRoot.getByText('Buildrs')).toBeVisible()
+    await expect.element(pmRoot.getByText('Bramble')).toBeVisible()
     await expect.element(pmRoot.getByText('Intro paragraph')).toBeVisible()
-    expect(handle.getMarkdown()).toContain('- Buildrs\n')
+    expect(handle.getMarkdown()).toContain('- Bramble\n')
     expect(handle.getMarkdown()).not.toContain('call with')
   })
 
@@ -181,7 +181,7 @@ describe('BlockZoom', () => {
 
   it('ends the zoom when the note is reloaded from disk', async () => {
     const handle = await renderNote()
-    await pmRoot.getByText('DeepAgent').click()
+    await pmRoot.getByText('DawnRiver').click()
     await userEvent.keyboard(zoomIn)
     await expect.element(breadcrumb).toBeVisible()
     handle.setMarkdown(NOTE.replace('Groceries', 'Groceries and wine'))
@@ -201,14 +201,14 @@ describe('BlockZoom', () => {
 
   it('splits the zoomed line into a first child on a mid-line Enter', async () => {
     const handle = await renderNote()
-    await pmRoot.getByText('DeepAgent').click()
+    await pmRoot.getByText('DawnRiver').click()
     await userEvent.keyboard(zoomIn)
-    await pmRoot.getByText('DeepAgent').click()
-    await placeCaret('DeepAgent', 4)
+    await pmRoot.getByText('DawnRiver').click()
+    await placeCaret('DawnRiver', 4)
     await userEvent.keyboard('{Enter}')
     await expect
       .poll(() => handle.getMarkdown())
-      .toBe(NOTE.replace('- DeepAgent #work\n', '- Deep\n  - Agent #work\n'))
+      .toBe(NOTE.replace('- DawnRiver #work\n', '- Dawn\n  - River #work\n'))
   })
 
   it('zooms with a modifier-click on a bullet', async () => {
@@ -217,7 +217,7 @@ describe('BlockZoom', () => {
       .locate('.prosemirror-flat-list > .list-marker')
       .first()
       .click({ modifiers: [mod] })
-    await expect.element(pmRoot.getByText('Buildrs')).not.toBeVisible()
+    await expect.element(pmRoot.getByText('Bramble')).not.toBeVisible()
     await expect.element(pmRoot.getByText('call with')).toBeVisible()
     expect(handle.getMarkdown()).toBe(NOTE)
   })
@@ -229,10 +229,10 @@ describe('BlockZoom', () => {
       handle.setMarkdown(`${NOTE}- [ ] Call back\n`)
       await page.locate('.prosemirror-flat-list[data-list-kind="task"] > .list-marker').click()
       await expect.poll(() => handle.getMarkdown()).toContain('- [x] Call back')
-      await expect.element(pmRoot.getByText('Buildrs')).toBeVisible()
+      await expect.element(pmRoot.getByText('Bramble')).toBeVisible()
 
       await page.locate('.prosemirror-flat-list > .list-marker').first().click()
-      await expect.element(pmRoot.getByText('Buildrs')).not.toBeVisible()
+      await expect.element(pmRoot.getByText('Bramble')).not.toBeVisible()
       await expect.element(pmRoot.getByText('call with')).toBeVisible()
     } finally {
       setPlatformSurface({ touchEditor: false })
@@ -251,10 +251,10 @@ describe('BlockZoom', () => {
 
   it('hides the block handle on the zoomed item, not on its children', async () => {
     await renderNote()
-    await pmRoot.getByText('DeepAgent').click()
+    await pmRoot.getByText('DawnRiver').click()
     await userEvent.keyboard(zoomIn)
     const host = pmRoot.element().parentElement
-    await pmRoot.getByText('DeepAgent').hover()
+    await pmRoot.getByText('DawnRiver').hover()
     await vi.waitFor(() => expect(host?.hasAttribute('data-zoom-over-root')).toBe(true))
     await pmRoot.getByText('call with').hover()
     await vi.waitFor(() => expect(host?.hasAttribute('data-zoom-over-root')).toBe(false))
@@ -274,13 +274,13 @@ describe('BlockZoom', () => {
 
   it('hints how to start children under a zoomed leaf, until there is one', async () => {
     const handle = await renderNote()
-    await pmRoot.getByText('Buildrs').click()
+    await pmRoot.getByText('Bramble').click()
     await userEvent.keyboard(zoomIn)
     const hint = pmRoot.getByText('Press Enter at the end of the line to add a sub-item')
     await expect.element(hint).toBeVisible()
     await userEvent.keyboard('{End}{Enter}first')
     await expect.element(hint).not.toBeInTheDocument()
-    await expect.poll(() => handle.getMarkdown()).toContain('- Buildrs\n  - first\n')
+    await expect.poll(() => handle.getMarkdown()).toContain('- Bramble\n  - first\n')
   })
 
   it('zooms out until a range selected outside it shows (a Find match)', async () => {
@@ -294,8 +294,8 @@ describe('BlockZoom', () => {
     await expect.element(pmRoot.getByText(/^pricing/)).not.toBeVisible()
     handle.setSelection({ type: 'text', anchor: head - 8, head })
     await expect.element(pmRoot.getByText(/^pricing/)).toBeVisible()
-    // One level up is enough: the DeepAgent branch, not the whole note.
-    await expect.element(pmRoot.getByText('Buildrs')).not.toBeVisible()
+    // One level up is enough: the DawnRiver branch, not the whole note.
+    await expect.element(pmRoot.getByText('Bramble')).not.toBeVisible()
     await expect
       .element(breadcrumb.getByRole('button', { name: 'Work', exact: true }))
       .toBeVisible()

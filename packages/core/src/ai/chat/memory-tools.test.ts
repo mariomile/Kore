@@ -14,7 +14,7 @@ describe('buildMemoryTools', () => {
     const tools = buildMemoryTools({ memoryWriteFn })
 
     const output = await tools.remember.execute?.(
-      { text: 'Mario lives in Rome', source: 'chat' },
+      { text: 'Marta lives in Rome', source: 'chat' },
       OPTIONS,
     )
 
@@ -22,7 +22,7 @@ describe('buildMemoryTools', () => {
     expect(memoryWriteFn).toHaveBeenCalledWith({
       kind: 'remember',
       memory: 'fact',
-      text: 'Mario lives in Rome',
+      text: 'Marta lives in Rome',
       source: 'chat',
     })
   })

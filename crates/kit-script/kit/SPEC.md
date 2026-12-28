@@ -271,7 +271,7 @@ ended: 2026-11-27T14:30:11Z
 duration_min: 18
 by: user | schedule | <agent>
 touched:                     # content notes the session wrote or edited
-  - "[[ElevenLabs]]"
+  - "[[Garden shed]]"
 runs:                        # the session's earlier run records, by name (4.5)
   - "2026-11-27T14:20:41Z claude-code remember"
 ---

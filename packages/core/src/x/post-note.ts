@@ -14,7 +14,7 @@ import { TAG_DEFINITION_MARKER, tagDefinitionPath } from '../tags/tag-type'
  * The X type: one note per X post in `Input/X`, typed `#X`, so the folder is
  * the type's table. The bookmark sync (Kore Cloud) and the share sheet write
  * the same note, built here, and the type page that gives the table its
- * columns (Mario, 2026-12-20/21). Names are Italian, as he approved them.
+ * columns. The type's property names are Italian.
  */
 
 /** The type's tag, written on every post note. */

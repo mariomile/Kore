@@ -11,11 +11,10 @@ interface ExpandingSearchProps {
 }
 
 /**
- * A toolbar search that is a round icon button until it is used, so a
- * title, view tabs and controls share one row (Mario, 2026-12-06): the
- * Tasks bar and a type's table. It opens into the filled pill on click and
- * stays open while it holds a query; emptied and left, it folds back to the
- * icon. Esc clears and folds.
+ * A toolbar search that is a round icon button until it is used, so a title,
+ * view tabs and controls share one row: the Tasks bar and a type's table. It
+ * opens into the filled pill on click and stays open while it holds a query;
+ * emptied and left, it folds back to the icon. Esc clears and folds.
  */
 export function ExpandingSearch({
   value,

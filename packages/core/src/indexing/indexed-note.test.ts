@@ -548,21 +548,21 @@ describe('projectNoteClaims (via buildIndexedNote)', () => {
     it('demotes an H1 that differs from the filename to the alias tier', () => {
       setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, noteFileNames: 'title' })
       // A CV whose header is the owner's name must not claim the person note's name.
-      expect(claimsOf('Jobs/CV Adatum.md', '# Mario Miletta\n\nHead of Product')).toEqual([
-        { key: 'mario miletta', tier: CLAIM_TIER.alias },
+      expect(claimsOf('Jobs/CV Adatum.md', '# Marta Colombo\n\nHead of Product')).toEqual([
+        { key: 'marta colombo', tier: CLAIM_TIER.alias },
         { key: 'cv adatum', tier: CLAIM_TIER.basename },
       ])
-      expect(claimsOf('CRM/People/Mario Miletta.md', '# Mario Miletta')).toEqual([
-        { key: 'mario miletta', tier: CLAIM_TIER.title },
+      expect(claimsOf('CRM/People/Marta Colombo.md', '# Marta Colombo')).toEqual([
+        { key: 'marta colombo', tier: CLAIM_TIER.title },
       ])
     })
 
     it('titles a note by its filename when its H1 says something else', () => {
       setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, noteFileNames: 'title' })
       const titleOf = (path: string, source: string) => parseNote({ path, source }).title
-      expect(titleOf('Jobs/CV Adatum.md', '# Mario Miletta\n\nHead of Product')).toBe('CV Adatum')
-      expect(titleOf('CRM/People/Mario Miletta.md', '# mario miletta')).toBe('mario miletta')
-      expect(titleOf('Jobs/CV Adatum.md', '---\ntitle: Adatum CV\n---\n# Mario Miletta')).toBe(
+      expect(titleOf('Jobs/CV Adatum.md', '# Marta Colombo\n\nHead of Product')).toBe('CV Adatum')
+      expect(titleOf('CRM/People/Marta Colombo.md', '# marta colombo')).toBe('marta colombo')
+      expect(titleOf('Jobs/CV Adatum.md', '---\ntitle: Adatum CV\n---\n# Marta Colombo')).toBe(
         'Adatum CV',
       )
       expect(titleOf('daily/2026-12-07.md', '# Monday')).toBe('Monday')

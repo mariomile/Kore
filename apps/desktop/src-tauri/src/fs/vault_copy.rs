@@ -331,7 +331,7 @@ mod tests {
         let tree = repo
             .find_tree(index.write_tree().expect("tree"))
             .expect("tree");
-        let who = git2::Signature::now("Mario", "mario@example.com").expect("sig");
+        let who = git2::Signature::now("Marta", "marta@example.com").expect("sig");
         let base = repo
             .commit(Some("HEAD"), &who, &who, "vault sync", &tree, &[])
             .expect("commit");

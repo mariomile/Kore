@@ -17,7 +17,7 @@ describe('buildFolderTree', () => {
   it('nests notes under their folders, folders first, alphabetical with counts', () => {
     const tree = buildFolderTree([
       { path: 'Active/Projects/Kore/Roadmap.md', title: 'Roadmap' },
-      { path: 'Active/Projects/Captoo/Pitch.md', title: 'Pitch' },
+      { path: 'Active/Projects/Canopy/Pitch.md', title: 'Pitch' },
       { path: 'Active/Projects/Kore/Bugs.md', title: 'bugs' },
       { path: 'Active/Weekly.md', title: 'Weekly' },
       { path: 'Inbox.md', title: 'Inbox' },
@@ -34,7 +34,7 @@ describe('buildFolderTree', () => {
     expect(active?.notes.map((note) => note.title)).toEqual(['Weekly'])
     const projects = active?.folders[0]
     expect(projects?.folders.map((folder) => [folder.path, folder.noteCount])).toEqual([
-      ['Active/Projects/Captoo', 1],
+      ['Active/Projects/Canopy', 1],
       ['Active/Projects/Kore', 2],
     ])
     expect(projects?.folders[1]?.notes.map((note) => note.title)).toEqual(['bugs', 'Roadmap'])
@@ -138,13 +138,13 @@ describe('folderTreeAffectedBy', () => {
 describe('sameNameFolderHints', () => {
   it('names the folder only of notes that share a name with another', () => {
     const hints = sameNameFolderHints([
-      { path: 'Captoo/Meetings.md', title: 'Meetings' },
-      { path: 'DeepAgent/meetings.md', title: 'meetings' },
-      { path: 'Captoo/Roadmap.md', title: 'Roadmap' },
+      { path: 'Canopy/Meetings.md', title: 'Meetings' },
+      { path: 'DawnRiver/meetings.md', title: 'meetings' },
+      { path: 'Canopy/Roadmap.md', title: 'Roadmap' },
     ])
     expect([...hints]).toEqual([
-      ['Captoo/Meetings.md', 'Captoo'],
-      ['DeepAgent/meetings.md', 'DeepAgent'],
+      ['Canopy/Meetings.md', 'Canopy'],
+      ['DawnRiver/meetings.md', 'DawnRiver'],
     ])
   })
 })

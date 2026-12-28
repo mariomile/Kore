@@ -32,7 +32,7 @@ describe('live channel client', () => {
     const changes = vi.fn()
     const states: boolean[] = []
     const close = openLiveChannel({
-      url: 'https://kore-cloud.mario.workers.dev/',
+      url: 'https://kore-cloud.marta.workers.dev/',
       key: 'owner',
       onChange: changes,
       onConnected: (connected) => {
@@ -45,7 +45,7 @@ describe('live channel client', () => {
       },
     })
     const first = sockets[0]!
-    expect(first.url).toBe('wss://kore-cloud.mario.workers.dev/sync/live')
+    expect(first.url).toBe('wss://kore-cloud.marta.workers.dev/sync/live')
     expect(first.protocols).toEqual([LIVE_PROTOCOL, 'owner'])
     first.emit('open')
     first.emit('message', '{"seq":4}')

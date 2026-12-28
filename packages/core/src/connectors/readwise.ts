@@ -25,8 +25,8 @@ import type { Connector, ConnectorFetchInput, ConnectorNote } from './types'
  * and deletions the user made stay untouched.
  *
  * The note is the Readwise type (`#Readwise`), written the way the Obsidian
- * plugin wrote the ~700 notes already in Mario's vault, so old and new rows
- * of the type carry the same columns and the same body (Mario, 2026-12-21):
+ * plugin wrote the notes already in a vault, so old and new rows of
+ * the type carry the same columns and the same body:
  * `category`, `author` as a `[[link]]`, `cover`, `url`, `last_highlighted`,
  * then the cover image and `## Highlights`. A later highlight joins the end
  * of that list, with no dated heading.

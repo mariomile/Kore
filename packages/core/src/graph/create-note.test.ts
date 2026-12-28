@@ -164,9 +164,9 @@ describe('createTypedNoteWithTitle', () => {
   it('births the note with its type in the frontmatter, never as a body #tag line', async () => {
     const invoke = bindBridge()
 
-    const path = await createTypedNoteWithTitle('DeepAgent', 'company', {}, 7)
+    const path = await createTypedNoteWithTitle('DawnRiver', 'company', {}, 7)
 
-    expect(path).toBe('notes/deepagent.md')
+    expect(path).toBe('notes/dawnriver.md')
     const writes = invoke.mock.calls.filter(
       ([command]) => command === 'note_create' || command === 'note_write',
     )
@@ -176,7 +176,7 @@ describe('createTypedNoteWithTitle', () => {
     const args = writes[0]?.[1] as { contents: string; generation: number }
     expect(args.generation).toBe(7)
     expect(args.contents).toMatch(
-      /^---\nid: [0-9a-z]{26}\ntags:\n {2}- company\n---\n# DeepAgent\n$/,
+      /^---\nid: [0-9a-z]{26}\ntags:\n {2}- company\n---\n# DawnRiver\n$/,
     )
     expect(args.contents).not.toContain('#company')
   })
@@ -185,7 +185,7 @@ describe('createTypedNoteWithTitle', () => {
     const invoke = bindBridge()
 
     await createTypedNoteWithTitle(
-      'DeepAgent',
+      'DawnRiver',
       'company',
       { created: '2026-11-12', industry: 'AI', id: 'nope', tags: ['other'] },
       7,
@@ -194,7 +194,7 @@ describe('createTypedNoteWithTitle', () => {
     const write = invoke.mock.calls.find(([command]) => command === 'note_create')
     const contents = (write?.[1] as { contents: string } | undefined)?.contents
     expect(contents).toMatch(
-      /^---\nid: [0-9a-z]{26}\ncreated: 2026-11-12\nindustry: AI\ntags:\n {2}- company\n---\n# DeepAgent\n$/,
+      /^---\nid: [0-9a-z]{26}\ncreated: 2026-11-12\nindustry: AI\ntags:\n {2}- company\n---\n# DawnRiver\n$/,
     )
   })
 })

@@ -58,17 +58,17 @@ it('hands a Markdown link to a vault file to the note-link handler', async () =>
     <ChatAssistantPart
       part={{
         kind: 'text',
-        text: 'Resta [Captoo.io](Active/Projects/Captoo.io.md) e la [scheda CRM](/Users/m/vault/CRM/Captoo.md).',
+        text: 'Resta [Canopy.io](Active/Projects/Canopy.io.md) e la [scheda CRM](/Users/m/vault/CRM/Canopy.md).',
       }}
       status="done"
       onWikiLinkClick={vi.fn()}
       onNoteLinkClick={openNoteLink}
     />,
   )
-  await view.getByRole('link', { name: /Captoo\.io/ }).click()
+  await view.getByRole('link', { name: /Canopy\.io/ }).click()
   await view.getByRole('link', { name: /scheda CRM/ }).click()
   expect(openNoteLink.mock.calls).toEqual([
-    [{ href: 'Active/Projects/Captoo.io.md', openInSplit: false }],
-    [{ href: '/Users/m/vault/CRM/Captoo.md', openInSplit: false }],
+    [{ href: 'Active/Projects/Canopy.io.md', openInSplit: false }],
+    [{ href: '/Users/m/vault/CRM/Canopy.md', openInSplit: false }],
   ])
 })

@@ -25,8 +25,8 @@ interface FolderPathTitleProps {
 
 /**
  * A folder page's location as one line: `Input / Readwise / Articles`. It is
- * the page's bar title, not a block of its own (Mario, 2026-12-06: the big
- * path with an icon "prende troppo spazio"), so it sits at the bar size on
+ * the page's bar title, not a block of its own (a big path
+ * with an icon takes too much room), so it sits at the bar size on
  * the same row as the page's controls and never wraps. No folder glyph: the
  * place already says it is a folder. Only tone and weight tell the parts
  * apart: parents muted and each opening its own folder page, a quiet `/`

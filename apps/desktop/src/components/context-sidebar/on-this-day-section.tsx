@@ -11,9 +11,9 @@ interface OnThisDaySectionProps {
 
 /**
  * "On this day" in the daily context sidebar: notes created that day and the
- * same day in earlier years. Renders nothing when the vault has nothing for
- * the day, like Similar notes: an empty box would only advertise a gap.
- * Starts closed (Mario, 2026-12-13), like the iPhone section.
+ * same day in earlier years. Renders nothing when the vault has nothing for the
+ * day, like Similar notes: an empty box would only advertise a gap. Starts
+ * closed, like the iPhone section.
  */
 export function OnThisDaySection({ date }: OnThisDaySectionProps): ReactElement | null {
   const onThisDay = useOnThisDay(date)

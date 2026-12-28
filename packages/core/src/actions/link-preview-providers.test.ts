@@ -9,7 +9,7 @@ import {
 
 describe('xPostId', () => {
   it('reads the post id from x.com and twitter.com links', () => {
-    expect(xPostId('https://x.com/grimcodes/status/1854926130470043874')).toBe(
+    expect(xPostId('https://x.com/ada_marsh/status/1854926130470043874')).toBe(
       '1854926130470043874',
     )
     expect(xPostId('https://twitter.com/jack/status/20?s=20')).toBe('20')
@@ -18,7 +18,7 @@ describe('xPostId', () => {
   })
 
   it('ignores profiles, other sites and non-web links', () => {
-    expect(xPostId('https://x.com/grimcodes')).toBe(null)
+    expect(xPostId('https://x.com/ada_marsh')).toBe(null)
     expect(xPostId('https://example.com/a/status/1')).toBe(null)
     expect(xPostId('not a url')).toBe(null)
   })

@@ -10,16 +10,16 @@ const fetchJson = vi.mocked(captureOEmbedFetch)
 const TWEET = {
   __typename: 'Tweet',
   id_str: '1854926130470043874',
-  text: 'Congrats to the team @conductor_build',
+  text: 'Congrats to the team @lantern_build',
   created_at: '2026-11-05T09:30:00.000Z',
   favorite_count: 70,
   conversation_count: 28,
-  display_text_range: [0, 37],
+  display_text_range: [0, 35],
   entities: { hashtags: [], urls: [], user_mentions: [], symbols: [] },
   user: {
     id_str: '1',
-    name: 'grim',
-    screen_name: 'grimcodes',
+    name: 'Ada',
+    screen_name: 'ada_marsh',
     profile_image_url_https: 'https://pbs.twimg.com/profile_images/1/a_normal.jpg',
     verified: false,
     is_blue_verified: false,
@@ -42,14 +42,14 @@ beforeEach(() => {
 describe('resolveXPostEmbed', () => {
   it('reads the post from X through the bounded Rust fetch', async () => {
     fetchJson.mockResolvedValue(JSON.stringify(TWEET))
-    const post = await resolveXPostEmbed('https://x.com/grimcodes/status/1854926130470043874')
+    const post = await resolveXPostEmbed('https://x.com/ada_marsh/status/1854926130470043874')
     expect(fetchJson).toHaveBeenCalledWith(
       expect.stringMatching(
         /^https:\/\/cdn\.syndication\.twimg\.com\/tweet-result\?id=1854926130470043874&/,
       ),
     )
     expect(post?.id).toBe('1854926130470043874')
-    expect(JSON.stringify(post)).toContain('grimcodes')
+    expect(JSON.stringify(post)).toContain('ada_marsh')
   })
 
   it('is unavailable for a deleted post, a failed fetch, or a non-post link', async () => {
@@ -81,12 +81,12 @@ describe('resolveXPostEmbed for a long post', () => {
     edit_control: { ...TWEET.edit_control, edit_tweet_ids: ['21'] },
     note_tweet: { id: 'note-21' },
   }
-  const WHOLE = 'Congrats to the team @conductor_build, and here is the rest of the long post.'
+  const WHOLE = 'Congrats to the team @lantern_build, and here is the rest of the long post.'
 
   it('reads the whole text instead of the cut one', async () => {
     fetchJson.mockResolvedValueOnce(JSON.stringify(LONG))
     fetchJson.mockResolvedValueOnce(JSON.stringify({ tweet: { id: '21', text: WHOLE } }))
-    const post = await resolveXPostEmbed('https://x.com/grimcodes/status/21')
+    const post = await resolveXPostEmbed('https://x.com/ada_marsh/status/21')
     expect(fetchJson).toHaveBeenLastCalledWith('https://api.fxtwitter.com/status/21')
     expect(post?.body).toEqual([{ type: 'text', text: WHOLE }])
     expect(post?.truncated).toBe(undefined)
@@ -95,7 +95,7 @@ describe('resolveXPostEmbed for a long post', () => {
   it('keeps the cut post when the whole text cannot be read', async () => {
     fetchJson.mockResolvedValueOnce(JSON.stringify({ ...LONG, id_str: '22' }))
     fetchJson.mockRejectedValueOnce(new Error('offline'))
-    const post = await resolveXPostEmbed('https://x.com/grimcodes/status/22')
+    const post = await resolveXPostEmbed('https://x.com/ada_marsh/status/22')
     expect(post?.truncated).toBe(true)
     expect(JSON.stringify(post?.body)).toContain('Congrats')
   })
@@ -108,7 +108,7 @@ describe('resolveXPostEmbed for a long post', () => {
         edit_control: { ...TWEET.edit_control, edit_tweet_ids: ['23'] },
       }),
     )
-    await resolveXPostEmbed('https://x.com/grimcodes/status/23')
+    await resolveXPostEmbed('https://x.com/ada_marsh/status/23')
     expect(fetchJson).toHaveBeenCalledTimes(1)
   })
 })

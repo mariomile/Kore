@@ -172,7 +172,7 @@ fn semantic_search_ranks_by_meaning_and_keeps_private_notes_out() {
             "the quick brown fox jumps over the lazy dog",
         ),
         ("notes/vault.md", "kore vault memory agent search"),
-        ("notes/mario.md", "cosa so di mario progetto roma"),
+        ("notes/marta.md", "cosa so di marta progetto roma"),
     ];
     for (path, text) in texts {
         fixture.write_note(path, &format!("# {path}\n{text}\n"));
@@ -226,11 +226,11 @@ fn semantic_search_ranks_by_meaning_and_keeps_private_notes_out() {
     assert!(results.iter().all(|hit| hit["path"] != "notes/secret.md"));
 
     // Hybrid: the note both legs find ranks first.
-    let output = kore_env(&fixture, &["search", "cosa so di mario", "--json"], &envs);
+    let output = kore_env(&fixture, &["search", "cosa so di marta", "--json"], &envs);
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     let value = json(&output);
     assert_eq!(value["mode"], "hybrid");
-    assert_eq!(value["results"][0]["path"], "notes/mario.md");
+    assert_eq!(value["results"][0]["path"], "notes/marta.md");
 
     // Filters constrain the semantic leg too.
     let output = kore_env(

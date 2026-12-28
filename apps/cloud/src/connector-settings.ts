@@ -14,11 +14,9 @@ import type { NoteStore } from './store'
 
 /**
  * How a source Kore Cloud syncs writes its notes, one block of settings that
- * every connector shares (Mario, 2026-12-21: "impostazioni che permettono di
- * modificare e plasmare come vogliamo gestire tutti i connettori... ogni
- * utente"): the folder, the file-name pattern inside it, the type the notes
- * are, extra tags, and the note's shape (which properties under which key,
- * which body sections in which order). Kept apart from the account, so a
+ * every connector shares: the folder, the file-name pattern inside it, the type
+ * the notes are, extra tags, and the note's shape (which properties under which
+ * key, which body sections in which order). Kept apart from the account, so a
  * disconnect keeps them. A change shapes the notes written from then on.
  */
 

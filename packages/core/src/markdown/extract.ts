@@ -473,8 +473,8 @@ export function authoredTitleOfSource(source: string): string | null {
  * Is the file name this note's name, rather than the H1 it opens with? Only
  * in a vault that names files after titles (`noteFileNames: 'title'`, an
  * Obsidian vault), as Obsidian does: there an H1 that differs from the file
- * name is a heading in the text (eight CVs that all open with `# Mario
- * Miletta`, a hundred meeting notes under `# Granola Notes`), not a name.
+ * name is a heading in the text (eight CVs that all open with `# Marta
+ * Colombo`, a hundred meeting notes under `# Granola Notes`), not a name.
  * An explicit frontmatter `title:` still names the note, and so does the H1
  * of a daily note or of a ⌘N note still on its placeholder file name.
  */

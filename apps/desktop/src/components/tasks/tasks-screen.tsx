@@ -372,7 +372,7 @@ export function TasksScreen(): ReactElement {
       aria-label="Tasks"
       className="flex h-full min-h-0 flex-col outline-none"
     >
-      {/* One bar: title, views and controls share a row (Mario, 2026-12-06).
+      {/* One bar: title, views and controls share a row.
           It only wraps for the transient selection actions or a narrow pane. */}
       <header className="clear-pane-corner flex min-h-14 flex-none flex-wrap items-center gap-x-1 gap-y-2 py-2.5 pr-7 pl-12">
         <h1 className="app-bar-title mr-3 text-text">Tasks</h1>

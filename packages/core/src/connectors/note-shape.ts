@@ -4,14 +4,12 @@ import { wikilinkTarget } from '../markdown/block-ids'
 import { splitFrontmatter, upsertFrontmatter } from '../markdown/frontmatter'
 
 /**
- * How a connector's notes look, as each user shapes them (Mario,
- * 2026-12-21: "impostazioni che permettono di modificare e plasmare come
- * vogliamo gestire tutti i connettori"): which of the source's fields become
- * properties and under which key, and which body sections the note holds in
- * which order. The connector says what it offers ({@link NoteShapeSpec});
- * the user's choice is a {@link NoteShape}. The defaults are the notes the
- * connector wrote before there was a choice, so a user who changes nothing
- * gets exactly those.
+ * How a connector's notes look, as each user shapes them: which of the source's
+ * fields become properties and under which key, and which body sections the
+ * note holds in which order. The connector says what it offers
+ * ({@link NoteShapeSpec}); the user's choice is a {@link NoteShape}. The
+ * defaults are the notes the connector wrote before there was a choice, so a user who
+ * changes nothing gets exactly those.
  */
 
 /** What one connector offers to shape. */
@@ -251,15 +249,14 @@ function reshapedTags(tags: readonly string[], from: NoteLook, to: NoteLook): st
 }
 
 /**
- * A note the connector wrote under `from`, rewritten as `to` would have
- * written it, for "Apply to N notes" (Mario, 2026-12-21: settings apply to
- * new notes, and a button updates the old ones, never their text): the type
- * and extra tags swapped, properties renamed or dropped. The body is never
- * touched, nor a property the user added. A property `from` didn't write
- * can't be filled in here (only the source knows it). Frontmatter that
- * doesn't read as a mapping is left as it is (the note can still move).
- * When a new key is already taken by something else in the note, the
- * rewrite is refused: `null`.
+ * A note the connector wrote under `from`, rewritten as `to` would have written
+ * it, for "Apply to N notes" (settings apply to new notes, and a button updates
+ * the old ones, never their text): the type and extra tags swapped, properties
+ * renamed or dropped. The body is never touched, nor a property the user added.
+ * A property `from` didn't write can't be filled in here (only the source knows
+ * it). Frontmatter that doesn't read as a mapping is left as it is (the note
+ * can still move). When a new key is already taken by something else in the
+ * note, the rewrite is refused: `null`.
  */
 export function reshapeNoteFrontmatter(
   source: string,

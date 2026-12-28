@@ -45,7 +45,7 @@ describe('textblockLines', () => {
 })
 
 describe('lineAuthorDecorations', () => {
-  const owner: LineAuthor = { kind: 'owner', name: 'Mario', timeMs: 1, commit: 'c1' }
+  const owner: LineAuthor = { kind: 'owner', name: 'Marta', timeMs: 1, commit: 'c1' }
   const grok: LineAuthor = { kind: 'agent', name: 'Grok', timeMs: 5, commit: 'c5' }
   const host: LineAuthor = { kind: 'host', name: 'Kore host', timeMs: 3, commit: 'c3' }
 

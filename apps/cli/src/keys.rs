@@ -92,8 +92,8 @@ mod tests {
     #[test]
     fn folds_graph_paths_like_the_ts_indexer() {
         assert_eq!(
-            fold_graph_path("CRM/People/Mario.md"),
-            "crm/people/mario.md"
+            fold_graph_path("CRM/People/Marta.md"),
+            "crm/people/marta.md"
         );
         assert_eq!(fold_graph_path(" Ä/B.md"), " Ä/b.md");
         assert_eq!(fold_graph_path("Cafe\u{301}.md"), "caf\u{e9}.md");

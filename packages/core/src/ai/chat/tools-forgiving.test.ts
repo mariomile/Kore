@@ -47,16 +47,16 @@ describe('record_decision', () => {
     const tools = buildMemoryTools({ memoryWriteFn })
     await tools.record_decision.execute?.(
       {
-        title: 'One Captoo project',
-        decision: 'Keep Captoo.io as the only Project\nThe rest stay notes.',
+        title: 'One Canopy project',
+        decision: 'Keep Canopy.io as the only Project\nThe rest stay notes.',
       },
       { toolCallId: 'call-1', messages: [], context: {} },
     )
     expect(memoryWriteFn).toHaveBeenCalledWith({
       kind: 'decision',
-      title: 'One Captoo project',
-      description: 'Keep Captoo.io as the only Project',
-      decision: 'Keep Captoo.io as the only Project\nThe rest stay notes.',
+      title: 'One Canopy project',
+      description: 'Keep Canopy.io as the only Project',
+      decision: 'Keep Canopy.io as the only Project\nThe rest stay notes.',
     })
   })
 

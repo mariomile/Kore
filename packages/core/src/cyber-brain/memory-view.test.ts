@@ -23,7 +23,7 @@ const config = {
 const LOOPS = `# Loops
 
 ## loop-alice
-- title: Risentire Alice per Arcaplanet
+- title: Call Alice about the greenhouse
 - opened: 2026-11-10
 - resurface: 2026-11-13
 - status: open
@@ -55,8 +55,8 @@ description: Run log
 - skill: remember
 - by: user
 - outcome: ok
-- summary: stored fact: Alice segue il pricing
-- write: CRM/People/Alice.md | (none) | - Alice segue il pricing [source: chat; since: 2026-11-10]
+- summary: stored fact: Alice runs the greenhouse
+- write: CRM/People/Alice.md | (none) | - Alice runs the greenhouse [source: chat; since: 2026-11-10]
 - commit: 0ff9c38
 
 ## 2026-11-10T10:00:00Z claude-code loop
@@ -64,10 +64,10 @@ description: Run log
 - summary: opened loop-bob
 `
 
-// Written by `brain.mjs episode` (kit 0.3), unedited.
-const EPISODE_PATH = 'System/memory/episodes/2026/11/2026-11-27-1706-elevenlabs-product-case.md'
+// In the shape `brain.mjs episode` (kit 0.3) writes.
+const EPISODE_PATH = 'System/memory/episodes/2026/11/2026-11-27-1706-garden-shed-plan.md'
 const EPISODE = `---
-description: ElevenLabs product case. What claude-code did in this session and what it learned.
+description: Garden shed plan. What claude-code did in this session and what it learned.
 type: episode
 agent: claude-code
 date: 2026-11-27
@@ -80,14 +80,14 @@ touched:
 runs:
   - "2026-11-27T17:06:25Z claude-code remember"
 ---
-# ElevenLabs product case
+# Garden shed plan
 
-Read the brief, outlined the case. Agreed to lead with latency.
+Read the plan, listed the timber. Agreed to start with the roof.
 
 ## Learned
 
 - Sara prefers a written doc over slides -> [[Sara Bianchi]]
-- Round two is due 4 Dec (waiting for dream)
+- The roof is due 4 Dec (waiting for dream)
 `
 
 const EPISODE_RUNS = `# Runs 2026-11
@@ -106,11 +106,11 @@ const EPISODE_RUNS = `# Runs 2026-11
 ## 2026-11-27T17:24:10Z claude-code episode
 - agent: claude-code
 - skill: episode
-- summary: episode: ElevenLabs product case (2 facts, 1 run)
+- summary: episode: Garden shed plan (2 facts, 1 run)
 - episode: ${EPISODE_PATH}
-- write: ${EPISODE_PATH} | (new file) | # ElevenLabs product case
-- write: CRM/People/Sara Bianchi.md | (none) | - Sara prefers a written doc over slides [source: [[2026-11-27-1706-elevenlabs-product-case]]; since: 2026-11-27]
-- write: System/memory/inbox/claude-code/2026-11-27.md | (none) | - [fact] Round two is due 4 Dec -> ? [source: [[2026-11-27-1706-elevenlabs-product-case]]; since: 2026-11-27]
+- write: ${EPISODE_PATH} | (new file) | # Garden shed plan
+- write: CRM/People/Sara Bianchi.md | (none) | - Sara prefers a written doc over slides [source: [[2026-11-27-1706-garden-shed-plan]]; since: 2026-11-27]
+- write: System/memory/inbox/claude-code/2026-11-27.md | (none) | - [fact] The roof is due 4 Dec -> ? [source: [[2026-11-27-1706-garden-shed-plan]]; since: 2026-11-27]
 `
 
 beforeEach(() => {
@@ -123,7 +123,7 @@ describe('kit file parsers', () => {
     const loops = parseMemoryLoops(LOOPS)
     expect(loops.map((loop) => loop.id)).toEqual(['loop-alice', 'loop-old', 'loop-bob'])
     expect(loops[0]).toMatchObject({
-      title: 'Risentire Alice per Arcaplanet',
+      title: 'Call Alice about the greenhouse',
       resurface: '2026-11-13',
     })
   })
@@ -135,7 +135,7 @@ describe('kit file parsers', () => {
     expect(runs[0]!.writes[0]).toEqual({
       path: 'CRM/People/Alice.md',
       before: '(none)',
-      after: '- Alice segue il pricing [source: chat; since: 2026-11-10]',
+      after: '- Alice runs the greenhouse [source: chat; since: 2026-11-10]',
     })
     expect(runs[1]).toMatchObject({ agent: 'claude-code', skill: 'loop', commit: null })
   })
@@ -153,8 +153,8 @@ describe('kit file parsers', () => {
   it('reads an episode the kit wrote', () => {
     expect(parseMemoryEpisode(EPISODE_PATH, EPISODE)).toEqual({
       path: EPISODE_PATH,
-      title: 'ElevenLabs product case',
-      summary: 'Read the brief, outlined the case. Agreed to lead with latency.',
+      title: 'Garden shed plan',
+      summary: 'Read the plan, listed the timber. Agreed to start with the roof.',
       agent: 'claude-code',
       started: '2026-11-27T17:06:25Z',
       ended: '2026-11-27T17:24:10Z',
@@ -162,7 +162,7 @@ describe('kit file parsers', () => {
       touched: ['Sara Bianchi'],
       learned: [
         { text: 'Sara prefers a written doc over slides', note: 'Sara Bianchi', queued: false },
-        { text: 'Round two is due 4 Dec', note: null, queued: true },
+        { text: 'The roof is due 4 Dec', note: null, queued: true },
       ],
       runKeys: ['2026-11-27T17:06:25Z claude-code remember'],
     })
@@ -178,8 +178,8 @@ describe('kit file parsers', () => {
     const entry = episodeEntry(episode, parseMemoryRuns(EPISODE_RUNS), 'System')
     expect(entry.writes.map((write) => write.after)).toEqual([
       '- Sara leads design [source: call; since: 2026-11-27]',
-      '- Sara prefers a written doc over slides [source: [[2026-11-27-1706-elevenlabs-product-case]]; since: 2026-11-27]',
-      '- [fact] Round two is due 4 Dec -> ? [source: [[2026-11-27-1706-elevenlabs-product-case]]; since: 2026-11-27]',
+      '- Sara prefers a written doc over slides [source: [[2026-11-27-1706-garden-shed-plan]]; since: 2026-11-27]',
+      '- [fact] The roof is due 4 Dec -> ? [source: [[2026-11-27-1706-garden-shed-plan]]; since: 2026-11-27]',
     ])
   })
 })
@@ -218,8 +218,8 @@ describe('loadMemoryOverview', () => {
       { path: 'System/memory/exclusions.md' },
       { path: 'System/memory/inbox/z-agent/2026-01-01.md' },
       { path: 'System/memory/inbox/chatgpt/2026-11-21.md' },
-      { path: 'System/memory/decisions/2026-11-07-vault-migrato.md' },
-      { path: 'System/memory/decisions/2026-11-10-memoria-via-kore-mcp.md' },
+      { path: 'System/memory/decisions/2026-11-07-vault-moved.md' },
+      { path: 'System/memory/decisions/2026-11-10-memory-through-kore-mcp.md' },
       { path: 'System/memory/decisions/secret.md' },
       { path: 'System/memory/decisions/archive/old.md' },
       { path: 'System/runs/2026-10.md' },
@@ -238,9 +238,9 @@ describe('loadMemoryOverview', () => {
       if (path.endsWith('2026-11.md')) return RUNS
       if (path.endsWith('2026-10.md')) return '# Runs 2026-10\n'
       if (path.endsWith('secret.md')) return '---\nsensitivity: private\n---\n# Secret\n'
-      if (path.includes('memoria'))
-        return '---\ndescription: Come arriva la memoria\n---\n# Memoria via kore mcp\n'
-      return '# Vault migrato a cyber-brain\n'
+      if (path.includes('memory-through'))
+        return '---\ndescription: How memory arrives\n---\n# Memory through kore mcp\n'
+      return '# Vault moved to cyber-brain\n'
     })
     const overview = await loadMemoryOverview(config)
     expect(overview.now).toEqual({ path: 'System/identity/NOW.md', body: 'Shipping Kore memory.' })
@@ -274,12 +274,12 @@ describe('loadMemoryOverview', () => {
     expect(overview.openLoops.map((loop) => loop.id)).toEqual(['loop-alice', 'loop-bob'])
     expect(overview.closedLoops).toBe(1)
     expect(overview.decisions.map((decision) => decision.title)).toEqual([
-      'Memoria via kore mcp',
-      'Vault migrato a cyber-brain',
+      'Memory through kore mcp',
+      'Vault moved to cyber-brain',
     ])
     expect(overview.decisions[0]).toMatchObject({
       date: '2026-11-10',
-      description: 'Come arriva la memoria',
+      description: 'How memory arrives',
     })
     expect(overview.runs.map((run) => run.agent)).toEqual(['claude-code', 'kore-chat'])
     // No episode was written, so each agent's runs make one session (SPEC 4.6.1).
@@ -287,7 +287,7 @@ describe('loadMemoryOverview', () => {
       overview.episodes.map((episode) => [episode.recorded, episode.agent, episode.title]),
     ).toEqual([
       ['runs', 'claude-code', 'Opened loop-bob'],
-      ['runs', 'kore-chat', 'Alice segue il pricing'],
+      ['runs', 'kore-chat', 'Alice runs the greenhouse'],
     ])
   })
 
@@ -304,10 +304,7 @@ describe('loadMemoryOverview', () => {
       return EPISODE_RUNS
     })
     const overview = await loadMemoryOverview(config)
-    expect(overview.episodes.map((episode) => episode.title)).toEqual([
-      'ElevenLabs product case',
-      'Older',
-    ])
+    expect(overview.episodes.map((episode) => episode.title)).toEqual(['Garden shed plan', 'Older'])
     expect(overview.episodes[0]!.writes).toHaveLength(3)
     expect(overview.episodes[1]).toMatchObject({ agent: 'codex', summary: 'Done.', writes: [] })
   })
@@ -330,29 +327,29 @@ describe('sessionEntry', () => {
   it('shows a session from runs with the notes it changed and none of the kit logs', () => {
     const entry = sessionEntry(
       {
-        agent: 'emily',
+        agent: 'night-run',
         started: '2026-12-02T07:12:00Z',
         ended: '2026-12-02T07:40:00Z',
-        title: 'harvest 2 dic · riga registro',
-        summary: 'harvest 2 dic: two mails\nriga registro',
-        runs: ['2026-12-02T07:12:00Z emily harvest', '2026-12-02T07:40:00Z emily log'],
+        title: 'harvest 2 dec · log line',
+        summary: 'harvest 2 dec: two seed orders\nlog line',
+        runs: ['2026-12-02T07:12:00Z night-run harvest', '2026-12-02T07:40:00Z night-run log'],
         writes: [
-          'Active/Projects/Contoso.md | status: applied | status: rejected',
-          'System/bot-activity/log.md | (none) | - 08:40 Emily finished',
+          'Active/Projects/Garden.md | status: planned | status: done',
+          'System/bot-activity/log.md | (none) | - 08:40 Night run finished',
           'System/archive/2026-12.md | (none) | - old line',
         ],
       },
       'System',
     )
     expect(entry).toMatchObject({
-      path: 'runs:emily:2026-12-02T07:12:00Z',
+      path: 'runs:night-run:2026-12-02T07:12:00Z',
       recorded: 'runs',
       durationMin: 28,
-      touched: ['Contoso'],
+      touched: ['Garden'],
       learned: [],
     })
     expect(entry.writes.map((write) => write.path)).toEqual([
-      'Active/Projects/Contoso.md',
+      'Active/Projects/Garden.md',
       'System/bot-activity/log.md',
     ])
   })

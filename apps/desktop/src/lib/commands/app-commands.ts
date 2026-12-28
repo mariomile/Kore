@@ -378,7 +378,7 @@ const APP_COMMANDS: AppCommand[] = [
     run: (context) => context.focusPane('down'),
   },
   {
-    // ⌘D is Today, so the split keys sit on the backslash (Mario, 2026-12-17).
+    // ⌘D is Today, so the split keys sit on the backslash.
     id: 'pane.splitRight',
     title: 'Split right',
     keywords: ['split', 'pane', 'column', 'side by side', 'new pane'],

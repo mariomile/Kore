@@ -94,7 +94,7 @@ export function postDate(iso: string | null): string | null {
   return Number.isNaN(time) ? null : dateFormat.format(time)
 }
 
-/** `https://www.captoo.io/x` → `captoo.io`; the raw string when unparsable. */
+/** `https://www.canopy.example/x` → `canopy.example`; the raw string when unparsable. */
 export function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '')

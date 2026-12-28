@@ -455,8 +455,8 @@ html:root {
    with opacity below 1 its own render layer, inline spans included, and walks
    every layer of the scrolled view on each scroll step. Meowdown fades each
    `**`, `[`, `](url)` with opacity, so a long note carried hundreds to
-   thousands of layers and scrolled in bursts of dropped frames (measured on
-   Mario's Mac, 2026-11-30). Same look through one strength: 70% when shown,
+   thousands of layers and scrolled in bursts of dropped frames (measured
+   on a Mac). Same look through one strength: 70% when shown,
    0% when hidden (still at font-size 0), 100% when revealed at the caret,
    the opacities Meowdown used. */
 .ProseMirror :is(.md-mark, .md-link-uri, .md-link-title, .md-atom-view-content) {
@@ -1243,7 +1243,7 @@ html:root {
 
 /* Screen titles (Notes, a folder, a tag, Tasks) are bar titles: the size of
    the controls beside them, on one row, so only the note subject is big
-   (Mario, 2026-12-06: big titles "prendono troppo spazio"). One class so the
+   (big titles take too much room). One class so the
    next screen doesn't invent its own headline size. */
 .app-bar-title {
   font-size: 0.9375rem;
@@ -2183,9 +2183,9 @@ html[data-sidebar-resizing] aside {
 }
 
 /* The chat reads at the same iOS body size (Claude, ChatGPT and Messages sit
-   at 17pt; Mario, 2026-12-06: "il testo della chat è troppo piccolo"). The
-   chat's default step (medium) lands on it. Its activity lines (thinking,
-   tools) sit two points under the reply, as the native chat apps do. */
+   at 17pt). The chat's default step (medium) lands on it. Its activity lines
+   (thinking, tools) sit two points under the reply, as the native chat apps
+   do. */
 :root[data-mobile-platform='ios'],
 :root[data-mobile-platform='ios'][data-chat-text-size='medium'] {
   --chat-font-size: 17px;
@@ -2209,10 +2209,9 @@ html[data-sidebar-resizing] aside {
 
 /* iPhone icons draw at one weight in points whatever their size, the way SF
    Symbols do. On the 24px grid the stroke scales with the glyph, so the 24pt
-   tab bar came out 50% heavier than the 16px Mac chrome (Mario, 2026-12-02:
-   "su mobile le icone sono troppo pesanti"); a non-scaling stroke keeps a
-   24pt tab and a 16pt row chevron at the same pen. A call site's
-   `strokeWidth` arrives as `--icon-stroke-scale` (create-icon.tsx). */
+   tab bar came out 50% heavier than the 16px Mac chrome; a non-scaling
+   stroke keeps a 24pt tab and a 16pt row chevron at the same pen. A call
+   site's `strokeWidth` arrives as `--icon-stroke-scale` (create-icon.tsx). */
 :root[data-mobile-platform] {
   --icon-stroke: 1.5px;
 }
@@ -2267,14 +2266,14 @@ html[data-sidebar-resizing] aside {
   display: none;
 }
 
-/* Whole-block selection on touch: every selected block is its own card
-   (Mario, 2026-11-26: a heading and the table under it are two blocks and
-   must read as two). The card is a translucent ink veil laid OVER the block,
-   one ramp step like `surface-hover`, so it reads the same on text, tables,
-   code, images and embeds whatever fill they paint themselves; a fill behind
-   the block was covered by a table's header row and clipped by its
-   `overflow: hidden`. It hangs off the block, so it travels with it when the
-   block is swiped or dragged, and the caret stays hidden. */
+/* Whole-block selection on touch: every selected block is its own card (a
+   heading and the table under it are two blocks and must read as two). The
+   card is a translucent ink veil laid OVER the block, one ramp step like
+   `surface-hover`, so it reads the same on text, tables, code, images and
+   embeds whatever fill they paint themselves; a fill behind the block was
+   covered by a table's header row and clipped by its `overflow: hidden`. It
+   hangs off the block, so it travels with it when the block is swiped or
+   dragged, and the caret stays hidden. */
 .kore-block-selected {
   position: relative;
   isolation: isolate;
@@ -2305,8 +2304,8 @@ html[data-sidebar-resizing] aside {
 /* The card comes in whole: only its tint fades, never its opacity or size.
    An opacity or transform animation gets a compositing layer of its own in
    WebKit, which on iPhone drew the card's edges above and below the block a
-   beat before the part over the block, so the selection arrived in strips
-   (Mario, 2026-12-09). A colour change repaints the card as one shape. */
+   beat before the part over the block, so the selection arrived in
+   strips. A colour change repaints the card as one shape. */
 @keyframes kore-block-select-in {
   from {
     background-color: transparent;

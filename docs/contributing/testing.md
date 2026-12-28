@@ -106,6 +106,6 @@ it when a change makes answers leaner. To score a real vault with its own
 questions (nothing is written):
 
 ```bash
-KORE_EVAL_VAULT=~/Vaults/marioverse.ai KORE_EVAL_QUESTIONS=questions.json \
+KORE_EVAL_VAULT=~/Vaults/homevault.ai KORE_EVAL_QUESTIONS=questions.json \
   cargo test -p kore-cli --test eval -- --ignored --nocapture
 ```

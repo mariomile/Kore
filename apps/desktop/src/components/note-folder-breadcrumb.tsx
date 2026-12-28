@@ -40,14 +40,13 @@ const CRUMB_CLASS =
   "relative flex max-w-[12rem] min-w-0 items-center gap-1 px-1.5 py-0.5 text-left transition-colors after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[''] hover:bg-surface-hover hover:text-text focus-visible:bg-surface-hover focus-visible:text-text focus-visible:outline-none"
 
 /**
- * Where the note lives: `Active / Projects`, quiet text over the title on
- * the Mac and in the empty middle of the iPhone bar. Kore organizes with
- * folders and tags only (Mario, 2026-11-22), so this is the folder path and
- * nothing else; each crumb opens that folder (the folder page on the Mac,
- * the folder screen on iPhone). No folder glyph and no trailing separator
- * (Mario, 2026-12-06: lighter, less noise). A deep path keeps the first
- * folder and the last two, with the rest folded into `…`. Renders nothing at
- * the vault root or in Kore's own `notes/`.
+ * Where the note lives: `Active / Projects`, quiet text over the title on the
+ * Mac and in the empty middle of the iPhone bar. Kore organizes with folders
+ * and tags only, so this is the folder path and nothing else; each crumb opens
+ * that folder (the folder page on the Mac, the folder screen on iPhone). No
+ * folder glyph and no trailing separator (lighter, less noise). A deep path
+ * keeps the first folder and the last two, with the rest folded into `…`.
+ * Renders nothing at the vault root or in Kore's own `notes/`.
  */
 export function NoteFolderBreadcrumb({
   path,

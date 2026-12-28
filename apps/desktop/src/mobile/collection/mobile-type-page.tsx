@@ -266,8 +266,8 @@ export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
         ) : (
           <div className="flex h-11 items-center">
             <MobileBackButton onBack={back} />
-            {/* The type's name is the bar title, beside back (Mario,
-                2026-12-06: no big second-row title). */}
+            {/* The type's name is the bar title, beside back: no
+                big second-row title. */}
             <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-1 pl-2">
               <TagIcon
                 icon={loadedTagType?.icon}

@@ -1,12 +1,12 @@
 import { hiddenBlockIdTail, lineBlockId, newBlockId, withoutBlockIds } from './block-ids'
 
 /**
- * Sub pages (Craft's page blocks, Mario 2026-11-15): a page is a list item
- * that stays in its note, children and all, and is drawn as a card; opening
- * it is the block zoom. What makes an item a page is the hidden block id at
- * the end of its first line, `^page-xxxxxx`: Obsidian reads a plain bullet
- * (and `[[Note#^page-xxxxxx]]` links to it), Kore hides the marker like any
- * block id. Links to other notes stay links.
+ * Sub pages (Craft's page blocks): a page is a list item that stays in its
+ * note, children and all, and is drawn as a card; opening it is the block zoom.
+ * What makes an item a page is the hidden block id at the end of its first
+ * line, `^page-xxxxxx`: Obsidian reads a plain bullet (and
+ * `[[Note#^page-xxxxxx]]` links to it), Kore hides the marker like any block
+ * id. Links to other notes stay links.
  */
 
 export const PAGE_ID_PREFIX = 'page-'

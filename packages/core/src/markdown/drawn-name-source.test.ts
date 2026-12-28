@@ -14,14 +14,11 @@ describe('drawnNameSource', () => {
 
   it('is the file name in a vault that names files after titles', () => {
     setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, noteFileNames: 'title' })
-    // The note Mario could not rename: an Obsidian note whose `#` line is a
+    // A note that could not be renamed: an Obsidian note whose `#` line is a
     // heading, named by its file.
-    expect(
-      drawnNameSource(
-        '---\ntags: [application]\n---\n',
-        'Active/Projects/Atlas Plan 2026/Application Northwind Bank - Product Manager.md',
-      ),
-    ).toBe('fileName')
+    expect(drawnNameSource('---\ntags: [plan]\n---\n', 'Projects/Garden/Shed - Plan.md')).toBe(
+      'fileName',
+    )
     expect(drawnNameSource('---\ntitle: "  "\n---\n', 'Inbox/Idea.md')).toBe('fileName')
   })
 

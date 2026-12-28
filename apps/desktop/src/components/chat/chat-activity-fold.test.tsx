@@ -12,17 +12,17 @@ function fold(turnStatus: 'streaming' | 'done', liveLabel: string | null = null)
       turnStatus={turnStatus}
       label="Tool activity"
     >
-      <li>Searched “Captoo”</li>
+      <li>Searched “Canopy”</li>
     </ChatActivityFold>
   )
 }
 
 describe('ChatActivityFold', () => {
   it('stays open while the turn streams, showing the live step', async () => {
-    const view = await render(fold('streaming', 'Reading Captoo.io'))
+    const view = await render(fold('streaming', 'Reading Canopy.io'))
     await expect.element(view.getByText('Working')).toBeVisible()
-    await expect.element(view.getByText('Reading Captoo.io')).toBeVisible()
-    await expect.element(view.getByText('Searched “Captoo”')).toBeVisible()
+    await expect.element(view.getByText('Reading Canopy.io')).toBeVisible()
+    await expect.element(view.getByText('Searched “Canopy”')).toBeVisible()
   })
 
   it('folds a settled turn into one line, failures counted quietly', async () => {
@@ -32,6 +32,6 @@ describe('ChatActivityFold', () => {
     await expect.element(view.getByText('· 1 didn’t work')).toBeVisible()
     expect(view.container.textContent).not.toContain('Searched')
     await header.click()
-    await expect.element(view.getByText('Searched “Captoo”')).toBeVisible()
+    await expect.element(view.getByText('Searched “Canopy”')).toBeVisible()
   })
 })

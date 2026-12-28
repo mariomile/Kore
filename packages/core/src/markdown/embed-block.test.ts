@@ -44,23 +44,23 @@ describe('parseEmbedBlocks', () => {
   })
 
   it('reads an optional layout line after the URL', () => {
-    expect(parseEmbedBlocks(fence('https://captoo.io\nlayout: compact'))[0]).toMatchObject({
-      url: 'https://captoo.io',
+    expect(parseEmbedBlocks(fence('https://canopy.example\nlayout: compact'))[0]).toMatchObject({
+      url: 'https://canopy.example',
       layout: 'compact',
     })
-    expect(parseEmbedBlocks(fence('https://captoo.io\nlayout: large'))[0]).toMatchObject({
+    expect(parseEmbedBlocks(fence('https://canopy.example\nlayout: large'))[0]).toMatchObject({
       layout: 'large',
     })
-    expect(parseEmbedBlocks(fence('https://captoo.io\nlayout: huge'))).toEqual([])
-    expect(parseEmbedBlocks(fence('https://captoo.io\nlayout: large\nmore'))).toEqual([])
+    expect(parseEmbedBlocks(fence('https://canopy.example\nlayout: huge'))).toEqual([])
+    expect(parseEmbedBlocks(fence('https://canopy.example\nlayout: large\nmore'))).toEqual([])
   })
 
   it('writes the layout line only when it is not the default card', () => {
-    expect(formatUrlEmbedBody('https://captoo.io', 'card')).toBe('https://captoo.io')
-    expect(formatUrlEmbedBody('https://captoo.io', 'large')).toBe(
-      'https://captoo.io\nlayout: large',
+    expect(formatUrlEmbedBody('https://canopy.example', 'card')).toBe('https://canopy.example')
+    expect(formatUrlEmbedBody('https://canopy.example', 'large')).toBe(
+      'https://canopy.example\nlayout: large',
     )
-    const [large] = parseEmbedBlocks(fence('https://captoo.io\nlayout: large'))
+    const [large] = parseEmbedBlocks(fence('https://canopy.example\nlayout: large'))
     expect(parseEmbedBlocks(`${formatEmbedBlock(large!)}\n`)).toEqual([large])
   })
 

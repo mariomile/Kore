@@ -20,7 +20,7 @@ function commit(
   return {
     commit: id,
     timeMs: NOW - minutesAgo * MINUTE,
-    authorName: agent ?? 'Mario',
+    authorName: agent ?? 'Marta',
     authorEmail: '',
     byOwner: agent === undefined,
     summary: 'Update notes',

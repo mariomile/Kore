@@ -192,9 +192,8 @@ a ring on inputs is a highlight that lights every time you click to type —
 the noise this rule exists to remove. The focus indicator is the caret
 alone: a field keeps its resting border when focused, and composite fields
 (`InputGroup`, the chat composer) never step their wrapper's border with
-`focus-within` (Mario, 2026-11-17: "non ci devono essere questi focus sui
-composer o altri elementi"). Borderless fields inside a frame (the ⌘K
-palette, the find pill, quick capture) behave the same way.
+`focus-within`. Borderless fields inside a frame (the ⌘K palette, the find
+pill, quick capture) behave the same way.
 
 This departs from macOS, which rings text fields in the accent. Kore is an
 editor: the caret is always the focus, and the editor itself never draws a

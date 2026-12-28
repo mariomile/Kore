@@ -1,8 +1,8 @@
 /**
- * The free tiling of a split tab (Mario, 2026-12-17: every pane splits right
- * or below, nested as deep as you like). A tree whose leaves are panes and
- * whose inner nodes lay their children side by side (`row`) or stacked
- * (`column`), each child taking its share of `sizes` (fractions summing to 1).
+ * The free tiling of a split tab (every pane splits right or below, nested as
+ * deep as you like). A tree whose leaves are panes and whose inner nodes lay
+ * their children side by side (`row`) or stacked (`column`), each child taking
+ * its share of `sizes` (fractions summing to 1).
  *
  * Every operation is pure and returns the input object itself when nothing
  * changed, so callers can skip no-op writes by identity.

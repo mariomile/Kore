@@ -31,7 +31,7 @@ const BLAME: NoteBlame = {
     { startLine: 6, lines: 1, commit: 'bbb' },
   ],
   commits: {
-    aaa: { timeMs: 1, authorName: 'Mario', authorEmail: 'm@example.com', trailers: [] },
+    aaa: { timeMs: 1, authorName: 'Marta', authorEmail: 'm@example.com', trailers: [] },
     bbb: {
       timeMs: 2,
       authorName: 'Grok',

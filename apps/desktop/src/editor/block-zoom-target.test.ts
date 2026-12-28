@@ -18,9 +18,9 @@ const NOTE = [
   '',
   'Intro paragraph',
   '',
-  '- DeepAgent',
+  '- DawnRiver',
   '  - call with Luca',
-  '- Buildrs',
+  '- Bramble',
   '',
   '### Calls',
   '',
@@ -74,8 +74,8 @@ function headingPos(text: string): number {
 describe('block zoom target', () => {
   it('zooms the innermost list item around the caret', () => {
     expect(shown(targetAt(doc, doc.resolve(posOf('call with'))))).toEqual(['call with Luca'])
-    expect(shown(targetAt(doc, doc.resolve(posOf('DeepAgent'))))).toEqual([
-      'DeepAgentcall with Luca',
+    expect(shown(targetAt(doc, doc.resolve(posOf('DawnRiver'))))).toEqual([
+      'DawnRivercall with Luca',
     ])
   })
 
@@ -83,8 +83,8 @@ describe('block zoom target', () => {
     expect(shown(targetAt(doc, doc.resolve(posOf('Work'))))).toEqual([
       'Work',
       'Intro paragraph',
-      'DeepAgentcall with Luca',
-      'Buildrs',
+      'DawnRivercall with Luca',
+      'Bramble',
       'Calls',
       'Call notes',
     ])
@@ -109,7 +109,7 @@ describe('block zoom target', () => {
       target = parentTarget(doc, target)
       steps.push(shown(target).slice(0, 1))
     }
-    expect(steps).toEqual([['DeepAgentcall with Luca'], ['Work'], ['whole note']])
+    expect(steps).toEqual([['DawnRivercall with Luca'], ['Work'], ['whole note']])
     const calls = targetAt(doc, doc.resolve(posOf('Call notes')))
     expect(calls === null ? null : shown(parentTarget(doc, calls))[0]).toBe('Calls')
   })
@@ -119,13 +119,13 @@ describe('block zoom target', () => {
     expect(target === null ? [] : crumbsFor(doc, target).map(({ label }) => label)).toEqual([
       'Daily',
       'Work',
-      'DeepAgent',
+      'DawnRiver',
     ])
   })
 
   it('relies on Meowdown list nodes named list with kind and collapsed attrs', () => {
     // A guard on a third-party schema: if Meowdown renames these, zoom breaks.
-    const item = doc.nodeAt(headingPos('DeepAgent'))
+    const item = doc.nodeAt(headingPos('DawnRiver'))
     expect(item?.type.name).toBe('list')
     expect(item?.attrs).toMatchObject({ kind: 'bullet', collapsed: false })
     expect(doc.nodeAt(headingPos('Calls'))?.type.name).toBe('heading')
@@ -133,7 +133,7 @@ describe('block zoom target', () => {
   })
 
   it('names a crumb by its words: no tags, wiki links by label, no Markdown marks', () => {
-    expect(crumbText('DeepAgent #deepagent')).toBe('DeepAgent')
+    expect(crumbText('DawnRiver #dawnriver')).toBe('DawnRiver')
     expect(crumbText('Call with [[Luca Rossi|Luca]] about **pricing**')).toBe(
       'Call with Luca about pricing',
     )

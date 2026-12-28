@@ -2,10 +2,10 @@ import { lineHunks } from '@kore/utils'
 import type { CloudNoteHistory, DeviceKind, KoreCloudDevice } from './client'
 
 /**
- * A note's versions as the Versions panel shows them (Mario, 2026-12-13):
- * its current text, then every earlier text Kore Cloud keeps, each with who
- * wrote it (this Mac, an iPhone, an agent), how much it changed and its text,
- * so any of them can be previewed against the one before it and restored.
+ * A note's versions as the Versions panel shows them: its current text, then
+ * every earlier text Kore Cloud keeps, each with who wrote it (this Mac, an
+ * iPhone, an agent), how much it changed and its text, so any of them can be
+ * previewed against the one before it and restored.
  */
 
 /** Who wrote a version, as the panel names it. */

@@ -9,7 +9,7 @@ import { AgentsSection } from './agents-section'
 // `agents-section-non-macos.test.tsx`.
 vi.mock('@/lib/platform', () => ({ isMacosDesktop: true, isNativeShell: () => true }))
 vi.mock('@/providers/graph-provider', () => ({
-  useGraph: () => ({ graph: { root: '/vaults/marioverse', name: 'marioverse', generation: 1 } }),
+  useGraph: () => ({ graph: { root: '/vaults/homevault', name: 'homevault', generation: 1 } }),
 }))
 const navigate = vi.fn()
 vi.mock('@/routing/router', () => ({ useRouter: () => ({ navigate }) }))
@@ -20,7 +20,7 @@ vi.mock('@tauri-apps/plugin-opener', () => ({
   },
 }))
 
-const WORKER = 'https://kore-cloud.mario.workers.dev'
+const WORKER = 'https://kore-cloud.marta.workers.dev'
 let agents: {
   id: string
   name: string
@@ -53,7 +53,7 @@ function installBridge(cloud: boolean): void {
                 ownerKey: 'owner-key-owner-key-owner-key-1',
                 accountId: 'abc',
                 workerName: 'kore-cloud',
-                vaultRoot: '/vaults/marioverse',
+                vaultRoot: '/vaults/homevault',
               })
             : null
         case 'skill_status':

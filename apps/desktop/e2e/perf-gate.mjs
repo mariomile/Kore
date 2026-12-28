@@ -368,10 +368,10 @@ async function dailyScroll(page, record) {
 }
 
 /**
- * Long note scroll with the caret in it, the way a note is read after
- * writing in it: every React update anywhere in the app, the outline's
- * current section and every hover under the pointer run against the whole
- * focused document (Mario, 2026-11-30: stutter scrolling long notes).
+ * Long note scroll with the caret in it, the way a note is read after writing
+ * in it: every React update anywhere in the app, the outline's current section
+ * and every hover under the pointer run against the whole focused document,
+ * where long notes used to stutter.
  */
 async function noteScroll(page, record, note) {
   await openNote(page, note)

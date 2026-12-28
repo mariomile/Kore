@@ -131,14 +131,14 @@ describe('projects', () => {
 
 describe('tasks linked to a project', () => {
   const FOLDERS = new Set([
-    'Active/Projects/DeepAgent/DeepAgent.md',
+    'Active/Projects/DawnRiver/DawnRiver.md',
     'Active/Projects/Kore/Kore.md',
   ])
   const fromDaily = task({
     notePath: 'Journal/Daily/09-11-2026.md',
     markerOffset: 10,
     dailyDate: '2026-11-09',
-    text: 'mandare la proposta ad Andrea DeepAgent',
+    text: 'mandare la proposta ad Andrea DawnRiver',
   })
   const fromMeeting = task({
     notePath: 'CRM/People/Andrea.md',
@@ -159,7 +159,7 @@ describe('tasks linked to a project', () => {
         {
           notePath: fromDaily.notePath,
           markerOffset: 10,
-          targetPath: 'Active/Projects/DeepAgent/DeepAgent.md',
+          targetPath: 'Active/Projects/DawnRiver/DawnRiver.md',
         },
         {
           notePath: fromDaily.notePath,
@@ -175,37 +175,37 @@ describe('tasks linked to a project', () => {
       ],
       FOLDERS,
     )
-    expect(linked.get(taskLocationKey(fromDaily))?.title).toBe('DeepAgent')
+    expect(linked.get(taskLocationKey(fromDaily))?.title).toBe('DawnRiver')
     expect(linked.get(taskLocationKey(fromMeeting))?.title).toBe('Kore')
     expect(linked.size).toBe(2)
   })
 
   it('a written-in project beats a linked one; a linked project beats a loose note', () => {
-    const deep = { path: 'Active/Projects/DeepAgent/DeepAgent.md', title: 'DeepAgent' }
+    const river = { path: 'Active/Projects/DawnRiver/DawnRiver.md', title: 'DawnRiver' }
     const linked = new Map([
-      [taskLocationKey(fromDaily), deep],
-      [taskLocationKey(fromMeeting), deep],
-      [taskLocationKey(insideKore), deep],
+      [taskLocationKey(fromDaily), river],
+      [taskLocationKey(fromMeeting), river],
+      [taskLocationKey(insideKore), river],
     ])
-    expect(projectForTask(fromDaily, FOLDERS, linked)).toEqual(deep)
-    expect(projectForTask(fromMeeting, FOLDERS, linked)).toEqual(deep)
+    expect(projectForTask(fromDaily, FOLDERS, linked)).toEqual(river)
+    expect(projectForTask(fromMeeting, FOLDERS, linked)).toEqual(river)
     expect(projectForTask(insideKore, FOLDERS, linked)?.title).toBe('Kore')
     expect(projectForTask(fromDaily, FOLDERS)).toBeNull()
     expect(projectForTask(fromMeeting, FOLDERS)?.title).toBe('Andrea')
   })
 
   it("shows a linked daily task under its project, after the project's own tasks", () => {
-    const deep = { path: 'Active/Projects/DeepAgent/DeepAgent.md', title: 'DeepAgent' }
+    const river = { path: 'Active/Projects/DawnRiver/DawnRiver.md', title: 'DawnRiver' }
     const own = task({
-      notePath: 'Active/Projects/DeepAgent/DeepAgent.md',
-      noteTitle: 'DeepAgent',
+      notePath: 'Active/Projects/DawnRiver/DawnRiver.md',
+      noteTitle: 'DawnRiver',
       markerOffset: 20,
     })
-    const linked = new Map([[taskLocationKey(fromDaily), deep]])
+    const linked = new Map([[taskLocationKey(fromDaily), river]])
     expect(taskViewsFor(fromDaily, TODAY, true)).toEqual(['upcoming', 'projects'])
     const groups = groupTasksForView('projects', [fromDaily, own], TODAY, FOLDERS, linked)
     expect(groups).toHaveLength(1)
-    expect(groups[0]!.label).toBe('DeepAgent')
+    expect(groups[0]!.label).toBe('DawnRiver')
     expect(groups[0]!.tasks).toEqual([own, fromDaily])
     expect(countTasksByView([fromDaily, own], TODAY, linked).projects).toBe(2)
     expect(countTasksByView([fromDaily, own], TODAY).projects).toBe(1)
@@ -213,7 +213,7 @@ describe('tasks linked to a project', () => {
 })
 
 describe('project sections and subtasks', () => {
-  const FOLDERS = new Set(['P/DeepAgent/DeepAgent.md'])
+  const FOLDERS = new Set(['P/DawnRiver/DawnRiver.md'])
   const inNote = (
     markerOffset: number,
     text: string,
@@ -221,8 +221,8 @@ describe('project sections and subtasks', () => {
     breadcrumbs: string[] = [],
   ) =>
     task({
-      notePath: 'P/DeepAgent/DeepAgent.md',
-      noteTitle: 'DeepAgent',
+      notePath: 'P/DawnRiver/DawnRiver.md',
+      noteTitle: 'DawnRiver',
       markerOffset,
       text,
       section,
@@ -241,13 +241,13 @@ describe('project sections and subtasks', () => {
       text: 'call Andrea',
       section: 'Tasks',
     })
-    const deep = { path: 'P/DeepAgent/DeepAgent.md', title: 'DeepAgent' }
+    const river = { path: 'P/DawnRiver/DawnRiver.md', title: 'DawnRiver' }
     const [group] = groupTasksForView(
       'projects',
       [onboarding, pricingLater, linked, top, pricing],
       TODAY,
       FOLDERS,
-      new Map([[taskLocationKey(linked), deep]]),
+      new Map([[taskLocationKey(linked), river]]),
     )
     expect(
       group!.sections!.map((section) => [section.label, section.tasks.map((t) => t.text)]),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agentSetupMessage, remoteMcpConfigJson } from './agent-setup'
 
-const URL = 'https://kore-cloud.mario.workers.dev/mcp'
+const URL = 'https://kore-cloud.marta.workers.dev/mcp'
 
 describe('agent setup', () => {
   it('asks a chat agent to add Kore by its link, over OAuth', () => {

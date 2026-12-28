@@ -23,15 +23,15 @@ describe('planBranchMove', () => {
     branch,
     sourcePath: 'daily/2026-11-10.md',
     sourceTarget: '2026-11-10',
-    destinationPath: 'notes/deepagent.md',
-    destinationTarget: 'DeepAgent',
+    destinationPath: 'notes/dawnriver.md',
+    destinationTarget: 'DawnRiver',
     backlinks,
   })
 
   it('appends the branch to the end of the destination', () => {
     const move = planBranchMove(input('- Idee\n  - voice agent'))
-    expect(move.landIn('# DeepAgent\n\nNotes.\n')).toBe(
-      '# DeepAgent\n\nNotes.\n\n- Idee\n  - voice agent\n',
+    expect(move.landIn('# DawnRiver\n\nNotes.\n')).toBe(
+      '# DawnRiver\n\nNotes.\n\n- Idee\n  - voice agent\n',
     )
     expect(move.leaveFrom('# Today\n\n- call Luca\n')).toBe('# Today\n\n- call Luca\n')
     expect(move.movedIds).toEqual([])
@@ -43,7 +43,7 @@ describe('planBranchMove', () => {
     expect(move.movedIds).toEqual(['idee1'])
     expect(
       move.leaveFrom('- call Luca ^call1\n- back to [[#^idee1]] and [[2026-11-10#^idee1]]\n'),
-    ).toBe('- call Luca ^call1\n- back to [[DeepAgent#^idee1]] and [[DeepAgent#^idee1]]\n')
+    ).toBe('- call Luca ^call1\n- back to [[DawnRiver#^idee1]] and [[DawnRiver#^idee1]]\n')
     expect(move.landIn('Old link [[2026-11-10#^idee1|ideas]]\n')).toBe(
       'Old link [[#^idee1|ideas]]\n\n- Idee ^idee1\n  - see [[2026-11-10#^call1]] and [[#^idee1]]\n',
     )
@@ -54,13 +54,13 @@ describe('planBranchMove', () => {
       input('- Idee ^idee1', [
         { sourcePath: 'notes/a.md', targetRaw: 'Today alias#^idee1' },
         { sourcePath: 'notes/b.md', targetRaw: '2026-11-10#^call1' },
-        { sourcePath: 'notes/deepagent.md', targetRaw: '2026-11-10#^idee1' },
+        { sourcePath: 'notes/dawnriver.md', targetRaw: '2026-11-10#^idee1' },
         { sourcePath: 'daily/2026-11-10.md', targetRaw: '#^idee1' },
       ]),
     )
     expect(move.linkingNotes).toEqual(['notes/a.md'])
     expect(
       move.follow('[[Today alias#^idee1]] [[2026-11-10#^call1]] [[Other#^idee1]] [[#^idee1]]'),
-    ).toBe('[[DeepAgent#^idee1]] [[2026-11-10#^call1]] [[Other#^idee1]] [[#^idee1]]')
+    ).toBe('[[DawnRiver#^idee1]] [[2026-11-10#^call1]] [[Other#^idee1]] [[#^idee1]]')
   })
 })

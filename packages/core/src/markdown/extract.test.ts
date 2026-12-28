@@ -344,7 +344,7 @@ describe('parseNote — tasks', () => {
   it('records the section heading each task sits under, but never the H1 title', () => {
     const note = parse(
       [
-        '# DeepAgent',
+        '# DawnRiver',
         '+ [ ] above every section',
         '## Pricing',
         '+ [ ] send the proposal',
@@ -437,7 +437,7 @@ describe('parseNote — tasks', () => {
 
   it('does not schedule a task from a cited daily link', () => {
     const note = parse(
-      '- [ ] **13 set (daily, intent):** relaunch Captoo. Fonte: [[2026-09-13]].\n- [ ] [[2026-07-01]] call mom\n',
+      '- [ ] **Sep 13 (daily):** paint the barn. Source: [[2026-09-13]].\n- [ ] [[2026-07-01]] call mom\n',
     )
     expect(note.tasks.map((task) => task.dueDate)).toEqual([null, '2026-07-01'])
   })

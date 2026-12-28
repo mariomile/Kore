@@ -82,8 +82,7 @@ export type Route =
   // A split tab on screen: its panes, each with a router of its own. Only the
   // main router goes here.
   | { kind: 'split'; id: string }
-  // A pane just opened: it asks what to show (Mario, 2026-12-17). Only a
-  // split's pane goes here.
+  // A pane just opened: it asks what to show. Only a split's pane goes here.
   | { kind: 'launcher' }
 
 /** A route that addresses one concrete note, including a dated daily note. */

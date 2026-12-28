@@ -694,13 +694,13 @@ pub fn agent_slug(name: &str) -> String {
 mod tests {
     use super::*;
 
-    const MARIO: &str = "---\ncyber_brain: \"0.1\"\nwriters: inbox\npaths:\n  system: System\n  inbox: _inbox\n---\n# Vault\n";
+    const CONTRACT: &str = "---\ncyber_brain: \"0.1\"\nwriters: inbox\npaths:\n  system: System\n  inbox: _inbox\n---\n# Vault\n";
 
     #[test]
     fn knows_a_vault_that_loads_exactly_the_shipped_kit() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        fs::write(root.join(CONTRACT_PATH), MARIO).unwrap();
+        fs::write(root.join(CONTRACT_PATH), CONTRACT).unwrap();
         let scripts = root.join("System/scripts");
         fs::create_dir_all(&scripts).unwrap();
         for (path, text) in bundled::BUNDLED_KIT {
@@ -711,7 +711,7 @@ mod tests {
                 fs::write(scripts.join(name), text).unwrap();
             }
         }
-        let kit = parse_contract(MARIO).unwrap();
+        let kit = parse_contract(CONTRACT).unwrap();
         assert!(runs_bundled_kit(root, &kit).unwrap());
         fs::write(scripts.join("extra.mjs"), "console.log(1)\n").unwrap();
         assert!(!runs_bundled_kit(root, &kit).unwrap(), "an extra module");
@@ -722,7 +722,7 @@ mod tests {
 
     #[test]
     fn detects_the_kit_from_the_contract_frontmatter() {
-        let kit = parse_contract(MARIO).expect("kit");
+        let kit = parse_contract(CONTRACT).expect("kit");
         assert_eq!(kit.version, "0.1");
         assert_eq!(kit.script, "System/scripts/brain.mjs");
         assert_eq!(kit.scripts_dir(), "System/scripts");
@@ -750,7 +750,7 @@ mod tests {
 
     fn vault() -> (tempfile::TempDir, Kit) {
         let dir = tempfile::tempdir().expect("tempdir");
-        fs::write(dir.path().join(CONTRACT_PATH), MARIO).expect("contract");
+        fs::write(dir.path().join(CONTRACT_PATH), CONTRACT).expect("contract");
         fs::create_dir_all(dir.path().join("System/scripts/lib")).expect("scripts");
         fs::write(
             dir.path().join("System/scripts/brain.mjs"),
@@ -988,7 +988,7 @@ mod tests {
         )
         .expect("private");
         fs::write(root.join("Notes/Public.md"), "# Public\n").expect("public");
-        let kit = parse_contract(MARIO).expect("kit");
+        let kit = parse_contract(CONTRACT).expect("kit");
 
         // Unscoped forget without --exclude-only is refused.
         assert!(check_kit_target(root, &kit, &args(&["forget", "--text=Acme"])).is_err());

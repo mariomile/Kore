@@ -14,12 +14,12 @@ interface OnThisDayProps {
 }
 
 /**
- * "On this day" under an iPhone daily note, below its incoming backlinks and
- * in the same touch chrome: a 44pt header that folds the section. Tapping an
- * earlier year's card swipes the carousel to that date; a note opens the
- * note screen. Renders nothing when the vault has nothing for the day.
- * Starts folded (Mario, 2026-12-13); unfolding holds for the session, on
- * every slide of the carousel at once.
+ * "On this day" under an iPhone daily note, below its incoming backlinks and in
+ * the same touch chrome: a 44pt header that folds the section. Tapping an
+ * earlier year's card swipes the carousel to that date; a note opens the note
+ * screen. Renders nothing when the vault has nothing for the day. Starts
+ * folded; unfolding holds for the session, on every slide of the carousel at
+ * once.
  */
 export function OnThisDay({ date, className }: OnThisDayProps): ReactElement | null {
   const onThisDay = useOnThisDay(date)

@@ -104,7 +104,6 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         expand.click()
         XCTAssertTrue(collapse.waitForExistence(timeout: 5), "it is open")
         XCTAssertFalse(element(app, "zoom.crumb").exists, "where it was, the note around it")
-        probe(app, collapse, "first open")
         shot(app, "page-place-open-\(theme)")
 
         editor.click()
@@ -120,28 +119,10 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 5), "the rest of the row opens it full size")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(collapse.waitForExistence(timeout: 5), "back in the note it is still open")
-        probe(app, collapse, "back from full size")
-        collapse.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        print("[e2e] a real click closed it: \(expand.waitForExistence(timeout: 5))")
-        shot(app, "page-place-clicked-\(theme)")
-        probe(app, expand, "after the click")
+        // The note fades back in.
+        wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: collapse)], timeout: 5)
+        collapse.click()
         XCTAssertTrue(expand.waitForExistence(timeout: 5))
-    }
-
-    /// DIAGNOSTIC, not to ship: what stands where `arrow` is, for the app and for XCTest.
-    private func probe(_ app: XCUIApplication, _ arrow: XCUIElement, _ when: String) {
-        sleep(3)
-        let frame = arrow.frame, point = CGPoint(x: frame.midX, y: frame.midY)
-        print("[e2e] \(when): hittable \(arrow.isHittable) \(frame)")
-        for line in app.debugDescription.split(separator: "\n") {
-            guard let from = line.range(of: "{{"), let to = line.range(of: "}}") else { continue }
-            let numbers = line[from.upperBound..<to.lowerBound].components(separatedBy: CharacterSet(charactersIn: "{}, ")).compactMap(Double.init)
-            guard numbers.count == 4, CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]).contains(point) else { continue }
-            print("[e2e] \(when) tree: \(line.prefix(260))")
-        }
-        let url = URL(fileURLWithPath: "/tmp/kore-hits.log")
-        for line in ((try? String(contentsOf: url, encoding: .utf8)) ?? "no file").split(separator: "\n").suffix(60) { print("[e2e] \(when) app: \(line.prefix(500))") }
-        try? Data().write(to: url)
     }
 
     /// The handle's menu on one of several selected blocks acts on them all.

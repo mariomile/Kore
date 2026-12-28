@@ -483,7 +483,7 @@ private struct ChatMessageView: View {
         } label: {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: line.failed ? "Info" : line.icon, size: 14).foregroundStyle(MacTokens.textMuted)
-                Text(line.summary).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
+                Text(line.failed ? ActivityRuns.failedLabel(line.tool) : line.summary).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
                     .strikethrough(line.undone == true)
             }
             .foregroundStyle(line.failed ? MacTokens.textMuted : MacTokens.textSecondary)
@@ -491,6 +491,7 @@ private struct ChatMessageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .help(line.failed ? line.summary : "")
         .disabled(line.paths.count != 1)
     }
 }

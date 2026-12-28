@@ -11,9 +11,13 @@ struct CollectionFence: Equatable, Sendable {
     }
 
     /// The layouts a fence can ask for; anything else reads as a table.
-    static let layouts: [SavedView.Layout] = [.table, .board, .calendar, .grid]
+    static let layouts: [SavedView.Layout] = [.table, .board, .calendar, .timeline, .grid]
 
     var selection: Selection
+    /// `saved:`, one of the type's saved views by its id or its name. The
+    /// block then shows that view, and the lines under it only keep it
+    /// readable by a Kore that doesn't know the word.
+    var saved: String?
     var view: SavedView.Layout = .table
     var sorts: [ViewSort] = []
     /// The table's grouping, or the board's lanes.
@@ -21,6 +25,13 @@ struct CollectionFence: Equatable, Sendable {
     var match: FilterMatch = .all
     var filters: [ViewFilter] = []
     var hidden: [String] = []
+    /// A timeline's fields and how far it is zoomed.
+    var start: String?
+    var end: String?
+    var zoom: SavedView.Zoom?
+    /// The lines with a word this Kore doesn't know, kept as they are typed:
+    /// a newer Kore wrote them.
+    var unknown: [String] = []
 
     /// The fence's body read line by line; nil when it names no collection
     /// (the fence then stays code). Malformed lines are skipped.
@@ -57,8 +68,16 @@ struct CollectionFence: Equatable, Sendable {
                 if let filter = filter(value) { fence.filters.append(filter) }
             case "hide":
                 if isKey(value), !fence.hidden.contains(value) { fence.hidden.append(value) }
+            case "saved":
+                if !value.isEmpty { fence.saved = value }
+            case "start":
+                if isKey(value) { fence.start = value }
+            case "end":
+                if isKey(value) { fence.end = value }
+            case "zoom":
+                fence.zoom = SavedView.Zoom(rawValue: value.lowercased())
             default:
-                break
+                fence.unknown.append(line)
             }
         }
         guard let selection else { return nil }
@@ -73,6 +92,7 @@ struct CollectionFence: Equatable, Sendable {
         case .tag(let tag): lines = ["tag: \(tag)"]
         case .definition(let reference): lines = ["collection: \(reference)"]
         }
+        if let saved { lines.append("saved: \(saved)") }
         if view != .table { lines.append("view: \(view.rawValue)") }
         for sort in sorts { lines.append("sort: \(sort.key)\(sort.ascending ? "" : " desc")") }
         if let group { lines.append("group: \(group)") }
@@ -88,29 +108,64 @@ struct CollectionFence: Equatable, Sendable {
             }
         }
         for key in hidden where Self.isKey(key) { lines.append("hide: \(key)") }
-        return lines.joined(separator: "\n")
+        if let start { lines.append("start: \(start)") }
+        if let end { lines.append("end: \(end)") }
+        if let zoom, zoom != .month { lines.append("zoom: \(zoom.rawValue)") }
+        return (lines + unknown).joined(separator: "\n")
     }
 
     /// The whole fence, ready to put in a note.
     var block: String { "```collection\n\(body)\n```" }
 
-    /// The fence as a saved view, for the type page's options sheet.
+    /// The fence as a saved view. Its one `group:` is the board's lanes and
+    /// the table's groups alike, so another layout keeps it.
     var lens: SavedView {
         SavedView(id: "fence", name: "This view", view: view, sorts: sorts,
-                  group: view == .board ? group : nil, tableGroup: view == .board ? nil : group,
-                  match: match, filters: filters)
+                  group: group, tableGroup: group,
+                  match: match, start: start, end: end, zoom: zoom, filters: filters, hidden: hidden)
     }
 
     /// The fence after the options sheet changed its view.
     func with(_ lens: SavedView) -> CollectionFence {
         var next = self
-        next.view = Self.layouts.contains(lens.view) ? lens.view : .table
+        next.view = lens.noteLayout
         next.sorts = lens.sorts
         next.group = lens.view == .board ? lens.group : lens.tableGroup
         next.match = lens.match
         next.filters = lens.filters
+        next.start = lens.start
+        next.end = lens.end
+        next.zoom = lens.zoom
+        if let hidden = lens.hidden { next.hidden = hidden }
         return next
     }
+
+    /// The same notes with these settings of its own, no saved view.
+    func detached(as lens: SavedView) -> CollectionFence {
+        var next = with(lens)
+        next.saved = nil
+        return next
+    }
+
+    /// The saved view this fence names among `views`: by its id, else by its
+    /// name (as a person or an agent types it).
+    func savedView(in views: [SavedView]) -> SavedView? {
+        guard let saved else { return nil }
+        return views.first { $0.id == saved } ?? views.first { $0.name.compare(saved, options: .caseInsensitive) == .orderedSame }
+    }
+
+    /// How the chat writes one, in its brief.
+    static let guide = """
+    To show a live list of notes inside a note (a collection, a view, a table, a board, "my active projects"), write this block in that note's text, never a copy of the rows and never a file of its own (a page of its own is another thing):
+    ```collection
+    tag: project
+    view: board
+    group: status
+    filter: status = active
+    sort: due desc
+    ```
+    Only tag is needed. view is table (the default), board, grid (cards), calendar or timeline. Repeat filter for more conditions: = is, ~ contains, > and <, "due is empty", "due is set" (all a checkbox takes: they say if it is there, not if it is ticked); match: any asks for one of them instead of all. hide: key leaves a column out. Look at the type first for its exact property keys and values. The same block can go in as many notes as the user wants.
+    """
 
     // MARK: Lines
 

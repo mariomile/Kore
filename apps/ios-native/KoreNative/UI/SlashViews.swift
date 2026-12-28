@@ -42,12 +42,14 @@ extension SlashCommand {
     /// What the vault's types add to the menu, in its order: each one's
     /// views with a new one last, then the types by name.
     static func types(_ types: [NoteType]) -> [SlashCommand] {
-        types.flatMap { type in
+        var commands: [SlashCommand] = []
+        for type in types {
             let own = SlashType(type)
-            return [.view(SlashView(type: own, id: nil, name: CollectionFence.allNotes, layout: .table))]
-                + type.views.map { .view(SlashView(type: own, id: $0.id, name: $0.name, layout: $0.noteLayout)) }
-                + [.newView(own)]
-        } + types.map { .type(SlashType($0)) }
+            commands.append(.view(SlashView(type: own, id: nil, name: CollectionFence.allNotes, layout: .table)))
+            for view in type.views { commands.append(.view(SlashView(type: own, id: view.id, name: view.name, layout: view.noteLayout))) }
+            commands.append(.newView(own))
+        }
+        return commands + types.map { .type(SlashType($0)) }
     }
 
     /// `commands` cut into what is drawn alike and together.

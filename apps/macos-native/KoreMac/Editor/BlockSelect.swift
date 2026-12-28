@@ -273,8 +273,8 @@ extension MacNoteTextView {
     /// height: the first card was drawn one line too high, and a web card over
     /// the link card above it.
     func layOut(through range: NSRange) {
-        guard let manager = textLayoutManager, let content = manager.textContentManager,
-              let end = content.location(content.documentRange.location, offsetBy: min(NSMaxRange(range), (string as NSString).length)) else { return }
+        guard let manager = textLayoutManager, let content = manager.textContentManager, let length = textStorage?.length,
+              let end = content.location(content.documentRange.location, offsetBy: min(NSMaxRange(range), length)) else { return }
         var top = content.location(content.documentRange.location, offsetBy: range.location) ?? content.documentRange.location
         let shown = manager.textViewportLayoutController.viewportRange?.location ?? content.documentRange.location
         if shown.compare(top) == .orderedAscending { top = shown }

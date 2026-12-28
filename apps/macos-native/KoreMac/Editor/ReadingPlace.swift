@@ -92,7 +92,10 @@ extension MacNoteTextView {
         guard visible.height > 0, let layout = textLayoutManager, let length = textStorage?.length else { return nil }
         let third = visible.minY + visible.height / 3 - textContainerOrigin.y
         guard third >= 0 else { return 0 }
-        if let shown = shownParagraph(at: third) { return shown }
+        let shown = shownParagraph(at: third)
+        // The outline can wait for AppKit to draw the next viewport. A jump
+        // or the end of a gesture still needs the exact paragraph now.
+        guard shown == nil, !scrollingPage else { return shown }
         // After a jump the lines there are not on screen yet.
         layout.textViewportLayoutController.layoutViewport()
         return shownParagraph(at: third) ?? length
@@ -104,7 +107,8 @@ extension MacNoteTextView {
         guard let layout = textLayoutManager, let shown = embedRange,
               let first = layout.location(layout.documentRange.location, offsetBy: shown.location) else { return nil }
         var isBelowFirst = false, found: Int?
-        layout.enumerateTextLayoutFragments(from: first, options: .ensuresLayout) { fragment in
+        layout.enumerateTextLayoutFragments(from: first, options: scrollingPage ? [] : .ensuresLayout) { fragment in
+            if self.scrollingPage && fragment.state != .layoutAvailable { return false }
             guard let start = fragment.paragraphStart, start < NSMaxRange(shown) else { return false }
             let frame = fragment.layoutFragmentFrame
             isBelowFirst = isBelowFirst || frame.minY <= height
@@ -112,6 +116,7 @@ extension MacNoteTextView {
             return frame.maxY <= height
         }
         guard isBelowFirst else { return nil }
+        if scrollingPage { return found }
         return found ?? (NSMaxRange(shown) == textStorage?.length ? textStorage?.length : nil)
     }
 

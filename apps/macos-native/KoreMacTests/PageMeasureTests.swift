@@ -89,13 +89,63 @@ import XCTest
         let note = PageText(), (window, view) = try await outlined(note)
         note.read("# Harbour\n\n## Tide\n\n## Weather")
         try await LiveWindow.live(0.4)
+        let scroll = try XCTUnwrap(view.enclosingScrollView)
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        XCTAssertTrue(view.scrollingPage)
         let page = window.contentView
         window.contentView = NSView()
+        XCTAssertFalse(view.scrollingPage, "a detached page does not wait for the gesture to end")
+        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
         try await LiveWindow.live(0.3)
         XCTAssertNil(view.onReadingOffset, "a page out of sight reads no place")
         window.contentView = page
         try await LiveWindow.live(0.3)
         XCTAssertNotNil(view.onReadingOffset)
+    }
+
+    func testOutlineDoesNotLayOutAJumpDuringLiveScrollAndCatchesUpOnRelease() async throws {
+        let text = try await page(600, foot: Color.clear.frame(height: 84))
+        let scroll = try XCTUnwrap(text.enclosingScrollView), clip = scroll.contentView
+        var readings: [Int] = []
+        text.onReadingOffset = { readings.append($0) }
+        try await LiveWindow.live(0.1)
+        let first = try XCTUnwrap(readings.last)
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        clip.setBoundsOrigin(NSPoint(x: 0, y: (text.frame.height - clip.bounds.height) * 0.6))
+        let viewport = text.embedRange
+        let reading = text.readingOffset
+        XCTAssertEqual(text.embedRange, viewport, "asking for the outline must not advance TextKit's viewport")
+        if let reading {
+            XCTAssertGreaterThan(reading, first)
+            XCTAssertLessThan(reading, text.string.utf16.count, "a missing paragraph is not the end of the note")
+        }
+        await Task.yield()
+        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        try await LiveWindow.live(0.15)
+        let settled = try XCTUnwrap(readings.last)
+        XCTAssertGreaterThan(settled, first)
+        XCTAssertLessThan(settled, text.string.utf16.count)
+        XCTAssertEqual(settled, text.readingOffset)
+    }
+
+    func testGripFollowsTheHoveredParagraphAcrossItsWidth() async throws {
+        let view = try await page(12, foot: EmptyView())
+        let window = try XCTUnwrap(view.window)
+        let text = try XCTUnwrap(view.textStorage?.mutableString)
+        for number in [1, 2, 1] {
+            let line = text.lineRange(for: text.range(of: "Line \(number) of"))
+            let frame = try XCTUnwrap(view.firstLineFrame(line))
+            for horizontal in [view.bounds.midX, view.bounds.maxX - 40] {
+                let point = view.convert(NSPoint(x: horizontal, y: frame.midY), to: nil)
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+                view.mouseMoved(with: event)
+                XCTAssertFalse(view.grip.isHidden)
+                XCTAssertEqual(view.grip.line, line)
+                XCTAssertNil(view.pointerInsertion, "a later drag or edit gets a fresh hit test")
+            }
+        }
     }
 
     func testASectionIsAsTallAsAutoLayoutWouldMakeIt() async throws {

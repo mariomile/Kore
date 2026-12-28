@@ -48,8 +48,6 @@ enum MetaText {
                 break
             }
         }
-        // An item that is a title (`- ## Plan`) reads as its words.
-        if let marks = rest.range(of: "^#{1,6} ", options: .regularExpression) { rest.removeSubrange(marks) }
         if rest.hasPrefix("!! ") { out.append(.priority(2)); rest.removeFirst(3) }
         else if rest.hasPrefix("! ") { out.append(.priority(1)); rest.removeFirst(2) }
 

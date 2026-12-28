@@ -73,7 +73,6 @@ final class CanvasLibraryTests: XCTestCase {
         XCTAssertEqual(line?.count, 48)
         XCTAssertEqual(line?.last, "…")
         XCTAssertEqual(CanvasLibrary.firstLine("- [x] Done thing"), "Done thing")
-        XCTAssertEqual(CanvasLibrary.firstLine("- ## Winches"), "Winches")
         XCTAssertNil(CanvasLibrary.firstLine("  \n\n"))
     }
 }

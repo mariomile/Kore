@@ -4,9 +4,7 @@ import Foundation
 /// the next heading at its level or above) folds away behind a chevron at
 /// the end of the heading line. A bullet with lines under it folds the same
 /// way (Tauri's collapsed item): its children go, the bullet stays. Its fold
-/// is in the file, as Tauri and the Mac write it: a `+ ` marker. A page opens
-/// and closes where it is the same way, closed until it is opened. Only the
-/// drawing changes, never the file.
+/// is in the file, as Tauri and the Mac write it: a `+ ` marker. Only the drawing changes, never the file.
 /// A fold is remembered by the heading's key (level, words and how many
 /// identical headings come before it), so it survives edits elsewhere,
 /// reloads and syncs; renaming a folded heading unfolds it.
@@ -21,31 +19,37 @@ enum HeadingFolds {
     /// away under its own name helps nobody.
     static func sections(_ text: NSString, title: NSRange? = nil, scan: NoteScan? = nil,
                          protected: (frontmatter: NSRange?, fences: [NSRange])? = nil) -> [Section] {
-        let scan = scan ?? NoteScan(text), protected = protected ?? BlockModel.protectedRanges(text)
-        let heads = NoteHeading.lines(in: text, skipping: protected).filter { head in
-            head.isTitle && !(head.level == 1 && (head.range.location == 0 || head.range.location == title?.location))
-        }
-        let rest = callouts(text, scan: scan) + items(text, scan: scan, protected: protected) + PageBlocks.all(in: text, skipping: protected).compactMap(\.fold)
+        let scan = scan ?? NoteScan(text)
+        var heads: [(line: NSRange, level: Int, key: String)] = []
         var seen: [String: Int] = [:]
-        let headings = heads.enumerated().map { index, head in
-            let words = text.substring(with: NSRange(location: head.words, length: head.end - head.words)).trimmingCharacters(in: .whitespaces)
-            let base = "\(head.level ?? 0):\(words)", count = seen[base, default: 0]
-            seen[base] = count + 1
-            let start = NSMaxRange(head.range)
-            let end = BlockModel.sectionEnd(of: head, before: heads[(index + 1)...], in: text, fences: protected.fences)
-            return Section(line: head.range, body: NSRange(location: start, length: max(0, end - start)), key: "\(base):\(count)")
+        var fenced = false
+        for line in scan.lines {
+            let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
+            if raw.hasPrefix("```") { fenced.toggle(); continue }
+            guard !fenced, let level = BlockModel.headingLevel(raw) else { continue }
+            if level == 1, line.location == 0 || line.location == title?.location { continue }
+            let words = raw.dropFirst(level).trimmingCharacters(in: .whitespaces)
+            let base = "\(level):\(words)"
+            let n = seen[base, default: 0]
+            seen[base] = n + 1
+            heads.append((line, level, "\(base):\(n)"))
         }
-        return headings + rest
+        let headings = heads.enumerated().map { i, head in
+            let start = NSMaxRange(head.line)
+            let end = heads[(i + 1)...].first { $0.level <= head.level }?.line.location ?? text.length
+            return Section(line: head.line, body: NSRange(location: start, length: max(0, end - start)), key: head.key)
+        }
+        return headings + callouts(text, scan: scan) + items(text, scan: scan, protected: protected)
     }
 
-    /// Bullets with children, pages aside: folded when written `+ ` (never in
-    /// `folded`). Keyed by their words, counted like headings.
+    /// Bullets with children: folded when written `+ ` (never in `folded`,
+    /// which is the headings'). Keyed by their words, counted like headings.
     private static func items(_ text: NSString, scan: NoteScan, protected: (frontmatter: NSRange?, fences: [NSRange])?) -> [Section] {
         guard scan.hasListItem else { return [] }
         var seen: [String: Int] = [:]
         return BlockModel.parentItems(in: text, skipping: protected).compactMap { item in
             let raw = text.substring(with: item.line)
-            guard BlockModel.isBullet(raw), !PageBlocks.isTitle(item.line, in: text) else { return nil }
+            guard BlockModel.isBullet(raw) else { return nil }
             let words = raw.replacingOccurrences(of: BlockModel.listPattern, with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let base = "\(listKey)\(words)"

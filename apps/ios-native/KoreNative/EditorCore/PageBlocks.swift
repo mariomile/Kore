@@ -3,68 +3,92 @@ import Foundation
 /// Pages inside a note (Tauri's sub pages: core sub-page.ts,
 /// page-block-plugin.ts, page-block-commands.ts): a bullet whose first line
 /// ends in a hidden `^page-…` id. It stays in the note with the lines under
-/// it; a closed page reads as one card. One is open full size, as the zoomed
-/// block, or where it is, under its title, as an open fold.
+/// it; a closed page reads as one card, an open one as the zoomed block.
 ///
 /// Foundation only, no view or layout calls: text in, ranges and edits out.
 /// `EmbedSyntax` reads a line's page id and its title.
 enum PageBlocks {
     struct Page: Equatable {
-        /// `page-…`, what it is remembered by.
-        let id: String
         /// The page's own line, its newline included.
         let line: NSRange
         /// That line and every line under it.
         let block: NSRange
-        /// It is open where it is, on an app that draws its title as a card too.
-        var isOpen = false
-
-        /// What its card stands for: all of it, or its own line while it is open.
-        var card: NSRange { isOpen ? line : block }
-
-        /// The lines under it.
-        var body: NSRange { NSRange(location: NSMaxRange(line), length: NSMaxRange(block) - NSMaxRange(line)) }
-
-        /// It folds as a heading does, but starts closed. (Nothing under it,
-        /// nothing to open where it is.)
-        var fold: FoldSection? { body.length > 0 ? FoldSection(line: line, body: body, key: id, startsFolded: true) : nil }
     }
 
-    /// The pages open now. What is read full size is one of them, and so is
-    /// all that holds it.
-    struct Open {
-        /// Where the block being read full size stands.
-        var zoom: NSRange?
-        /// The ids of the pages open where they are.
-        var inPlace: Set<String> = []
+    // MARK: Turning a block into a page and back
 
-        /// Open where it is; with nothing under it, there is nothing to open.
-        fileprivate func showsInPlace(_ page: Page) -> Bool { page.body.length > 0 && inPlace.contains(page.id) }
+    enum Toggle: Equatable {
+        case edit(range: NSRange, replacement: String)
+        /// Why the block stays as it is, in words for the person.
+        case refused(String)
+    }
 
-        /// Read full size, or around what is.
-        fileprivate func isRead(_ page: Page) -> Bool { zoom.map { NSLocationInRange($0.location, page.block) } == true }
+    /// A line that only draws a rule.
+    private static let rule = #"^\s*([-*_])( *\1){2,}\s*$"#
+    static let notAPage = "This block cannot be a page."
+    static let linkedLine = "Other notes link to this line, so it stays a block."
 
-        func contains(_ page: Page) -> Bool { showsInPlace(page) || isRead(page) }
+    /// The line that names the block around `location`: the list item an
+    /// indented paragraph belongs to, else the line itself.
+    static func ownLine(at location: Int, in text: NSString) -> NSRange {
+        let line = BlockModel.line(at: location, in: text)
+        let raw = text.substring(with: line)
+        let width = BlockModel.width(of: raw)
+        guard width > 0, !BlockModel.isItem(raw), !BlockModel.isBlank(raw) else { return line }
+        var above = line
+        while above.location > 0 {
+            above = text.lineRange(for: NSRange(location: above.location - 1, length: 0))
+            let words = text.substring(with: above)
+            if BlockModel.isBlank(words) || BlockModel.width(of: words) >= width { continue }
+            return BlockModel.isItem(words) ? above : line
+        }
+        return line
+    }
+
+    /// The edit that makes the block around `location` a page, or a page an
+    /// ordinary block again. The lines under it stay where they are.
+    static func toggled(at location: Int, in text: NSString) -> Toggle {
+        let line = ownLine(at: location, in: text)
+        let content = ImageAtoms.content(of: line, in: text)
+        let raw = text.substring(with: content)
+        if let tail = marker(in: raw) {
+            return .edit(range: NSRange(location: content.location + tail.location, length: tail.length), replacement: "")
+        }
+        let protected = BlockModel.protectedRanges(text)
+        guard protected.frontmatter.map({ NSLocationInRange(line.location, $0) }) != true,
+              BlockModel.atom(at: line, in: text, fences: protected.fences) == nil else { return .refused(notAPage) }
+        guard BlockIds.id(of: raw) == nil else { return .refused(linkedLine) }
+        guard raw.range(of: rule, options: .regularExpression) == nil else { return .refused(notAPage) }
+        let indent = String(raw.prefix { $0 == " " || $0 == "\t" })
+        let rest = String(raw.dropFirst(indent.count))
+        let mark = rest.range(of: BlockOps.markerPattern, options: .regularExpression)
+        let words = mark.map { String(rest[$0.upperBound...]) } ?? rest
+        let bullet = rest.hasPrefix("+ ") || rest.hasPrefix("* ") ? String(rest.prefix(2)) : "- "
+        let gap = words.isEmpty || words.hasSuffix(" ") || words.hasSuffix("\t") ? "" : " "
+        return .edit(range: content, replacement: indent + bullet + words + gap + "^" + freshId(in: text))
+    }
+
+    /// The space and `^page-…` that make a line a page's; nil on any other line.
+    private static func marker(in raw: String) -> NSRange? {
+        EmbedSyntax.pageId(raw) == nil ? nil : BlockIds.tail(of: raw)
+    }
+
+    /// A page id `text` does not use yet.
+    static func freshId(in text: NSString) -> String {
+        while true {
+            let id = EmbedSyntax.newPageId()
+            if text.range(of: "^" + id, options: .literal).location == NSNotFound { return id }
+        }
     }
 
     // MARK: Pages in a note
-
-    /// Whether `line` is a page's own line.
-    static func isTitle(_ line: NSRange, in text: NSString) -> Bool { id(of: line, in: text) != nil }
-
-    private static func id(of line: NSRange, in text: NSString) -> String? {
-        // Asked of every line that is styled: most end here.
-        guard text.range(of: "^page-", options: .literal, range: line).location != NSNotFound else { return nil }
-        return EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text)))
-    }
 
     /// Every page of `text`, outer and nested, top to bottom.
     static func all(in text: NSString, skipping protected: (frontmatter: NSRange?, fences: [NSRange])? = nil) -> [Page] {
         // Most notes have none: one search, no walk.
         guard text.range(of: "^page-", options: .literal).location != NSNotFound else { return [] }
         let protected = protected ?? BlockModel.protectedRanges(text)
-        let verbatim = BlockModel.verbatim(protected)
-        let walks = LazyWalks()
+        let verbatim = protected.fences + [protected.frontmatter].compactMap { $0 }
         var pages: [Page] = []
         var at = 0
         while at < text.length {
@@ -72,31 +96,32 @@ enum PageBlocks {
             guard mark.location != NSNotFound else { break }
             let line = text.lineRange(for: mark)
             at = NSMaxRange(line)
-            guard let id = id(of: line, in: text),
+            guard EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil,
                   !verbatim.contains(where: { NSLocationInRange(line.location, $0) }) else { continue }
-            pages.append(Page(id: id, line: line, block: BlockModel.block(at: line, in: text, fences: protected.fences, walks: walks)))
+            pages.append(Page(line: line, block: BlockModel.block(at: line, in: text, fences: protected.fences)))
         }
         return pages
     }
 
-    /// The pages drawn as cards: neither open nor inside another card.
-    static func closed(_ pages: [Page], open: Open) -> [Page] { cards(pages, open: open).filter { !$0.isOpen } }
-
-    /// The closed pages and the titles of those open where they are.
-    static func cards(_ pages: [Page], open: Open) -> [Page] {
+    /// The pages drawn as cards: not the one being read (`zoom` starts in
+    /// it), nor one inside another card.
+    static func closed(_ pages: [Page], zoom: NSRange?) -> [Page] {
         var shown: [Page] = []
-        for var page in pages where !open.isRead(page) {
-            if let outer = shown.last, NSMaxRange(outer.card) > page.line.location { continue }
-            page.isOpen = open.showsInPlace(page)
+        for page in pages where !isOpen(page, zoom: zoom) {
+            if let outer = shown.last, NSMaxRange(outer.block) > page.line.location { continue }
             shown.append(page)
         }
         return shown
     }
 
-    /// The innermost closed page around the text at `location`: what a link or
-    /// a search hit into it opens.
-    static func hiding(_ location: Int, pages: [Page], open: Open) -> Page? {
-        pages.last { NSLocationInRange(location, $0.block) && !open.contains($0) }
+    /// The innermost page whose card stands for the text at `location`: what
+    /// a link or a search hit into it opens.
+    static func hiding(_ location: Int, pages: [Page], zoom: NSRange?) -> Page? {
+        pages.last { NSLocationInRange(location, $0.block) && !isOpen($0, zoom: zoom) }
+    }
+
+    private static func isOpen(_ page: Page, zoom: NSRange?) -> Bool {
+        zoom.map { NSLocationInRange($0.location, page.block) } ?? false
     }
 
     // MARK: The caret around cards
@@ -110,15 +135,14 @@ enum PageBlocks {
         return outside(caret, forward: forward, cards, bounds, text) ?? outside(caret, forward: !forward, cards, bounds, text) ?? caret
     }
 
-    /// `range` with every page whose card it touches taken whole: no title
-    /// goes without its lines.
+    /// `range` with every card it touches taken whole.
     static func widened(_ range: NSRange, over cards: [Page]) -> NSRange {
         guard range.length > 0 else { return range }
-        return cards.reduce(range) { NSIntersectionRange($0, $1.card).length > 0 ? NSUnionRange($0, $1.block) : $0 }
+        return cards.reduce(range) { NSIntersectionRange($0, $1.block).length > 0 ? NSUnionRange($0, $1.block) : $0 }
     }
 
     /// The card a Backspace at the start of a line's words, or a Delete at
-    /// their end, would join text into: its page is selected instead.
+    /// their end, would join text into: it is selected instead.
     static func beside(_ caret: Int, forward: Bool, among cards: [Page], in text: NSString) -> Page? {
         guard !cards.isEmpty else { return nil }
         let line = BlockModel.line(at: caret, in: text)
@@ -136,25 +160,25 @@ enum PageBlocks {
         guard caret <= line.location + indent.utf16.count + marker else { return nil }
         var above = line.location
         if above > 0, let gap = breakLine(at: above - 1, in: text) { above = gap.location }
-        return cards.first { !$0.isOpen && NSMaxRange($0.block) == above }
+        return cards.first { NSMaxRange($0.block) == above }
     }
 
     /// The card whose hidden text holds a caret at `caret`.
     static func card(at caret: Int, among cards: [Page], in text: NSString) -> Page? {
-        cards.first { caret >= $0.card.location && caret <= NSMaxRange(ImageAtoms.content(of: $0.card, in: text)) }
+        cards.first { caret >= $0.block.location && caret <= NSMaxRange(ImageAtoms.content(of: $0.block, in: text)) }
     }
 
     /// The first place beyond the cards at `caret`, one way; nil at the edge.
     private static func outside(_ caret: Int, forward: Bool, _ cards: [Page], _ bounds: NSRange, _ text: NSString) -> Int? {
         var at = caret
-        while let page = card(at: at, among: cards, in: text) {
+        while let card = card(at: at, among: cards, in: text) {
             if forward {
-                guard NSMaxRange(page.card) > NSMaxRange(ImageAtoms.content(of: page.card, in: text)) else { return nil }
-                at = NSMaxRange(page.card)
+                guard NSMaxRange(card.block) > NSMaxRange(ImageAtoms.content(of: card.block, in: text)) else { return nil }
+                at = NSMaxRange(card.block)
                 if let gap = breakLine(at: at, in: text) { at = NSMaxRange(gap) }
             } else {
-                guard page.block.location > bounds.location else { return nil }
-                at = page.block.location - 1
+                guard card.block.location > bounds.location else { return nil }
+                at = card.block.location - 1
                 if let gap = breakLine(at: at, in: text), gap.location > bounds.location { at = gap.location - 1 }
             }
             // The end of a zoom is already the next block's line.
@@ -221,13 +245,11 @@ enum PageBlocks {
         return Array(rows.prefix(glyphRows))
     }
 
-    /// What a page with no name is called.
-    static let untitled = "Untitled page"
-
-    /// The start of what a page with these lines under its title says
-    /// (`EmbedSyntax.pagePreview` keeps 140 characters, so 40 lines do).
-    static func preview(of body: NSRange, in text: NSString) -> String {
-        let under = text.substring(with: NSRange(location: body.location, length: min(body.length, 4_000)))
+    /// The card's one-line reading for VoiceOver: the start of what the page
+    /// says (`EmbedSyntax.pagePreview` keeps 140 characters, so 40 lines do).
+    static func preview(of page: Page, in text: NSString) -> String {
+        let end = min(NSMaxRange(page.block), NSMaxRange(page.line) + 4_000)
+        let under = text.substring(with: NSRange(location: NSMaxRange(page.line), length: end - NSMaxRange(page.line)))
         return EmbedSyntax.pagePreview(Array(under.components(separatedBy: "\n").filter { !BlockModel.isBlank($0) }.prefix(40)))
     }
 
@@ -239,7 +261,7 @@ enum PageBlocks {
             kind = .quote
         }
         // A rule, or an empty quote line, has nothing to say.
-        guard !words.isEmpty, !EditorSyntax.isRule(words) else { return nil }
+        guard !words.isEmpty, words.range(of: rule, options: .regularExpression) == nil else { return nil }
         if EmbedSyntax.pageId(words) != nil {
             kind = .page
         } else if words.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil {
@@ -275,9 +297,4 @@ enum PageBlocks {
             return tail.idOnly ? nil : (line as NSString).substring(to: tail.start)
         }.joined(separator: "\n")
     }
-}
-
-extension FoldSection {
-    /// A page open or closed where it is (`PageBlocks.Page.fold`).
-    var isPage: Bool { key.hasPrefix("page-") }
 }

@@ -12,41 +12,26 @@ extension MacNoteTextView {
         guard isEditable, !hasMarkedText(), let done = outcome(of: key, after: last) else { return false }
         asOwnEdit { carryOut(done, isTyped: isTyped(key, done)) }
         substitution = done.substitution
+        if key == .tab, !done.edits.isEmpty { showNested() }
         if case .type = key { return true }
         // Lines that stay selected leave the page where it is read.
         if selectedRange().length == 0 { scrollRangeToVisible(selectedRange()) }
         return true
     }
 
-    private func outcome(of key: NoteKeys.Key, after last: NoteKeys.Substitution?) -> NoteKeys.Outcome? {
-        let text = string as NSString, startsBullet = MacAppearance.bulletAfterHeading
-        let shut = key == .tab || key == .backtab ? styler?.shut(in: text) ?? [] : []
-        let page = NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last, shut: shut)
-        let open = styler?.openPages ?? .init(), pages = styler?.pages ?? []
-        if case .type(let typed) = key, let card = pages.first(where: { !$0.isOpen && $0.block == page.selection }), session?.isAlone(card) == true {
-            return write(typed, after: card, on: page, open: open)
-        }
-        guard var done = NoteKeys.press(key, on: page, open: open) else { return nil }
-        // The title of a page open where it is is drawn, with no place for a
-        // caret: one that a delete leaves there goes to the first words under it.
-        if case .delete = key, done.selection.length == 0, let title = pages.first(where: { $0.isOpen && NSLocationInRange(done.selection.location, $0.line) }) {
-            let left = done.edits.reduce(text) { $0.replacingCharacters(in: $1.range, with: $1.text) as NSString }
-            let first = NSMaxRange(title.line)
-            if title.body.length > text.length - left.length, first < left.length { done.selection.location = NoteLine(at: first, in: left).words }
-        }
-        return done
+    /// What Tab put under a folded bullet stays in sight.
+    private func showNested() {
+        let selection = selectedRange()
+        session?.openBullets(over: selection.location)
+        setSelectedRange(selection)
     }
 
-    /// Letters typed at a page's card that has no line around it go on one
-    /// after it: it is selected only for want of a place for the caret.
-    private func write(_ typed: String, after card: PageBlocks.Page, on page: NoteKeys.Page, open: PageBlocks.Open) -> NoteKeys.Outcome? {
-        var titled = page
-        titled.selection = NSRange(location: NoteLine(card.line, in: page.text).wordsEnd, length: 0)
-        guard var done = NoteKeys.press(.enter, on: titled, open: open), !typed.isEmpty else { return nil }
-        let caret = done.selection.location + (typed as NSString).length
-        done.edits.append(.init(range: done.selection, text: typed, caret: caret))
-        done.selection = NSRange(location: caret, length: 0)
-        return done
+    private func outcome(of key: NoteKeys.Key, after last: NoteKeys.Substitution?) -> NoteKeys.Outcome? {
+        let text = string as NSString, startsBullet = MacAppearance.bulletAfterHeading
+        if let zoom = styler?.zoom {
+            return OpenPage(zoom, in: text)?.press(key, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last)
+        }
+        return NoteKeys.press(key, on: NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last))
     }
 
     /// What AppKit types over by itself, so that the letters after it are one
@@ -56,7 +41,7 @@ extension MacNoteTextView {
         let selection = selectedRange()
         return switch key {
         case .enter: selection.length == 0 && done.edits.first?.range == selection
-        case .type(let typed): selection.length > 0 && typed.count == 1 && done.edits.first?.range.location == selection.location
+        case .type(let typed): selection.length > 0 && typed.count == 1
         default: false
         }
     }

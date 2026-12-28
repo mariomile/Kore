@@ -90,14 +90,12 @@ final class InlineMarksTests: XCTestCase {
         check(.bold, [("‹one\n\(post)\n\n  My thought.\n\ntwo›", "**‹one**\n\(post)\n\n  **My thought.**\n\n**two›**")])
     }
 
-    /// Every word of a page that is open, its title too, full size or where it is.
+    /// Every word of the page that is open, its title too.
     func testAnOpenPageGivesItsWords() {
         let (text, selection) = selected("one\n\n‹- Page ^page-ab12\n  - inside›\n")
         let zoom = NSRange(location: selection.location, length: selection.length + 1)
-        for open in [PageBlocks.Open(zoom: zoom), PageBlocks.Open(inPlace: ["page-ab12"])] {
-            XCTAssertEqual(InlineFormat.bold.toggle(in: text, selection: selection, open: open).map { written($0, in: text) },
-                           "one\n\n- **‹Page** ^page-ab12\n  - **inside›**\n")
-        }
+        XCTAssertEqual(InlineFormat.bold.toggle(in: text, selection: selection, zoom: zoom).map { written($0, in: text) },
+                       "one\n\n- **‹Page** ^page-ab12\n  - **inside›**\n")
     }
 
     /// Part of a line, beside or inside the same marks: never a pair in a pair.
@@ -195,7 +193,7 @@ final class InlineMarksTests: XCTestCase {
         ]
         for (marked, after) in rows {
             let (text, selection) = selected(marked)
-            let edit = WordsToLink(in: text, selection: selection, open: .init())?.edit(in: text) { "[\($0)](u)" }
+            let edit = WordsToLink(in: text, selection: selection, zoom: nil)?.edit(in: text) { "[\($0)](u)" }
             XCTAssertEqual(edit.map { written($0, in: text) }, after, marked)
         }
     }
@@ -203,7 +201,7 @@ final class InlineMarksTests: XCTestCase {
     /// The pipe of a link with other words would end its cell.
     func testALinkInACellKeepsItsPipe() {
         let (text, selection) = selected("| ‹a› | b |\n| - | - |")
-        let edit = WordsToLink(in: text, selection: selection, open: .init())?.edit(in: text) { "[[Note|\($0)]]" }
+        let edit = WordsToLink(in: text, selection: selection, zoom: nil)?.edit(in: text) { "[[Note|\($0)]]" }
         XCTAssertEqual(edit.map { written($0, in: text) }, #"| [[Note\|a]]‹› | b |\#n| - | - |"#)
     }
 

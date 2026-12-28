@@ -54,7 +54,7 @@ extension EditorSession {
         if case .nest(let step) = key {
             // Words go into the item above and come out, as with Tab.
             guard lines.contains(where: { ListItem.parse(text.substring(with: $0)) != nil })
-                || BlockOps.canStep(lines, by: step, in: text, fences: styler.fences) else { return false }
+                || ItemText.canStep(lines[0], back: step < 0, in: text, fences: styler.fences) else { return false }
             guard !blockMode else { nestSelectedBlocks(by: step); return true }
             // It is Tab: what is under each item moves with it.
             return view.press(step > 0 ? .tab : .backtab)
@@ -63,33 +63,27 @@ extension EditorSession {
         if case .numbers = key { return view.press(.numbered) }
         // Lines with words take the marker, or every one loses it when all
         // had it already; a lone line toggles even when empty.
-        // A page keeps its kind, as a card or as the title of what is read.
-        let own = lines.filter { line in !isOpenPageTitle(line, in: text) && !styler.pages.contains { NSLocationInRange(line.location, $0.card) } }
+        // A page keeps its kind, closed (its card) or open (its title).
+        let own = lines.filter { line in !isOpenPageTitle(line, in: text) && !styler.pages.contains { NSLocationInRange(line.location, $0.block) } }
         let filled = own.count == 1 ? own : own.filter { !text.substring(with: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard !filled.isEmpty else { return true }
         let prefix: String
-        var keepIndent = true, isOff = false
+        var keepIndent = true
         switch key {
         case .heading(let level):
             prefix = level == 0 ? "" : String(repeating: "#", count: level) + " "
             keepIndent = false
         default:
-            isOff = filled.allSatisfy { text.substring(with: $0).range(of: key.pattern, options: .regularExpression) != nil }
+            let off = filled.allSatisfy { text.substring(with: $0).range(of: key.pattern, options: .regularExpression) != nil }
             switch key {
-            case _ where isOff: prefix = ""
+            case _ where off: prefix = ""
             case .checklist: prefix = "- [ ] "
             default: prefix = "- "
             }
         }
         view.undoManager?.beginUndoGrouping()
-        // A line of words that kept a page's mark loses it, or a bullet would make it one again.
-        if filled.count == 1, let edit = PageBlocks.unpaged(filled[0], into: prefix, in: text) {
-            defer { view.undoManager?.endUndoGrouping() }
-            if replace(edit.range, with: edit.replacement) { placeCaret(PageBlocks.caret(after: edit)) }
-            return true
-        }
         let edits = filled.map { line in
-            let retyped = isOff ? BlockOps.remarked(line, item: "", in: text) : BlockOps.retyped(line, prefix: prefix, keepIndent: keepIndent, in: text)
+            let retyped = BlockOps.retyped(line, prefix: prefix, keepIndent: keepIndent, in: text)
             return sel.length == 0 ? BlockGaps.retyping(retyped.range, with: retyped.replacement, caret: sel.location, in: text)
                 : BlockGaps.marking(retyped.range, with: retyped.replacement, in: text)
         }

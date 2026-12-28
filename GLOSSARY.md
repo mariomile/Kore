@@ -29,7 +29,7 @@ A directory on disk where a note's Markdown file lives. Folders organize physica
 _Avoid_: Notebook, space
 
 **Page**:
-A bullet of a note whose first line ends in a hidden `^page-…` id. It stays in that note with the lines under it, shows as a card, and opens where it is, under its title, or full size, by zooming into it.
+A bullet of a note whose first line ends in a hidden `^page-…` id. It stays in that note with the lines under it, shows as a card, and opens in place by zooming into it.
 _Avoid_: Sub-note, sub-page (in the UI), embedded note
 
 **Collection**:

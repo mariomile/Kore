@@ -162,7 +162,11 @@ final class PageFill: NSObject {
             }
         } while CACurrentMediaTime() - start < budget
         if measured { view.heightsChanged() }
-        if isFull { stop() }
+        if isFull {
+            stop()
+            // Every line has its height: what stands beside one looks again.
+            view.onFollow?()
+        }
     }
 
     /// The next stretch to style: below the page first. Above it only while

@@ -174,7 +174,7 @@ enum ChatPreview {
             if "-*_".contains(first), line.range(of: #"^[-*_](?:\s*[-*_]){2,}$"#, options: .regularExpression) != nil { continue }
             if line.contains("![[") { line = line.replacingOccurrences(of: #"!\[\[[^\]]*\]\]"#, with: "", options: .regularExpression) }
             if ">#-*+".contains(first) || first.isNumber {
-                line = line.replacingOccurrences(of: #"^(?:>\s*)*(?:\[![^\]]*\][+-]?\s*)?(?:(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?)?(?:#{1,6}\s+)?"#, with: "", options: .regularExpression)
+                line = line.replacingOccurrences(of: #"^(?:>\s*)*(?:\[![^\]]*\][+-]?\s*)?(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?)?"#, with: "", options: .regularExpression)
             }
             said += (said.isEmpty ? "" : " ") + line
         }

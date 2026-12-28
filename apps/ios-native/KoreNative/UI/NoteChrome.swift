@@ -186,7 +186,7 @@ final class NoteTextView: HistoryTextView {
     /// What takes touches in this view beside its text.
     private var overText: [UIView] { pageViews + (laidOver ?? []) }
     /// The agents' marks and the shade an open one brings. Optional, as every
-    /// stored property here (`turns`).
+    /// stored property here (`ticks`).
     var laidOver: [UIView]?
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -511,7 +511,7 @@ final class NoteTextView: HistoryTextView {
         return fill.heights.total + drift
     }
 
-    private(set) var drift: CGFloat = 0
+    private var drift: CGFloat = 0
 
     /// Text was styled off screen. UIKit takes any change of the text as
     /// typing and scrolls to the caret in the next layout: not for that one.
@@ -885,7 +885,7 @@ final class NoteTextView: HistoryTextView {
     // MARK: Folding a section (`PageFold`)
 
     var foldStart: PageFoldStart?
-    /// Made on first use: a stored value would be left zeroed (see `turns`).
+    /// Made on first use: a stored value would be left zeroed (see `ticks`).
     lazy var foldMotion = FoldMotion()
     /// The lines leaving past the screen's foot while a section opens.
     var foldTail: UIView?
@@ -1317,8 +1317,12 @@ final class NoteTextView: HistoryTextView {
         let y = clamped(top - place.y - adjustedContentInset.top)
         guard abs(y - contentOffset.y) > 1 else { return }
         super.setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: false)
-        // TextKit lays out the screen it was just taken to after this pass,
-        // and can move its text again: the next pass looks once more.
+        layOutAgainSoon()
+    }
+
+    /// TextKit lays out the screen it was just taken to after this pass, and
+    /// can move its text again: the next pass looks once more.
+    func layOutAgainSoon() {
         DispatchQueue.main.async { [weak self] in self?.setNeedsLayout() }
     }
 
@@ -1530,31 +1534,30 @@ final class NoteTextView: HistoryTextView {
         if there { hold(location) }
     }
 
-    // MARK: Ticks and folds that turn
+    // MARK: Task ticks
 
-    /// When each task just ticked and each fold just turned (keyed by where
-    /// its paragraph starts) was; its `MarkerFragment` draws the box's spring,
-    /// the strike's sweep and the arrow's swing from this, redrawn every frame
-    /// for half a second. Optional, as every stored property here:
-    /// `init(usingTextLayoutManager:)` leaves them zeroed, without running
-    /// Swift's initial values.
-    private var turns: [Int: CFTimeInterval]?
-    private var turnLink: CADisplayLink?
+    /// When each just-ticked task's paragraph (keyed by where it starts) was
+    /// ticked; its `MarkerFragment` draws the box's spring and the strike's
+    /// sweep from this, redrawn every frame for half a second. Optional, as
+    /// every stored property here: `init(usingTextLayoutManager:)` leaves
+    /// them zeroed, without running Swift's initial values.
+    private var ticks: [Int: CFTimeInterval]?
+    private var tickLink: CADisplayLink?
 
-    func animateTurn(at offset: Int) {
+    func animateTick(at offset: Int) {
         guard !UIAccessibility.isReduceMotionEnabled else { return }
-        turns = (turns ?? [:]).merging([offset: CACurrentMediaTime()]) { $1 }
-        guard turnLink == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(stepTurns))
+        ticks = (ticks ?? [:]).merging([offset: CACurrentMediaTime()]) { $1 }
+        guard tickLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(stepTicks))
         link.add(to: .main, forMode: .common)
-        turnLink = link
+        tickLink = link
     }
 
-    /// Seconds since the paragraph starting at `location` was ticked or turned, while it animates.
-    func turnAge(at location: NSTextLocation) -> CFTimeInterval? {
-        guard let turns, let content = textLayoutManager?.textContentManager else { return nil }
+    /// Seconds since the paragraph starting at `location` was ticked, while it animates.
+    func tickAge(at location: NSTextLocation) -> CFTimeInterval? {
+        guard let ticks, let content = textLayoutManager?.textContentManager else { return nil }
         let offset = content.offset(from: content.documentRange.location, to: location)
-        return turns[offset].map { CACurrentMediaTime() - $0 }
+        return ticks[offset].map { CACurrentMediaTime() - $0 }
     }
 
     /// Draws the lines on screen again where they are (a picture arrived in
@@ -1567,20 +1570,20 @@ final class NoteTextView: HistoryTextView {
         subviews.filter { !overText.contains($0) }.forEach(draw)
     }
 
-    @objc private func stepTurns() {
+    @objc private func stepTicks() {
         guard let layout = textLayoutManager, let content = layout.textContentManager else { return }
         let now = CACurrentMediaTime()
-        for (offset, start) in turns ?? [:] {
+        for (offset, start) in ticks ?? [:] {
             // The last frame draws the task at rest.
-            if now - start > 0.5 { turns?[offset] = nil }
+            if now - start > 0.5 { ticks?[offset] = nil }
             guard let from = content.location(content.documentRange.location, offsetBy: offset),
                   let to = content.location(from, offsetBy: 1) else { continue }
             layout.invalidateLayout(for: NSTextRange(location: from, end: to) ?? NSTextRange(location: from))
         }
-        if turns?.isEmpty != false {
-            turns = nil
-            turnLink?.invalidate()
-            turnLink = nil
+        if ticks?.isEmpty != false {
+            ticks = nil
+            tickLink?.invalidate()
+            tickLink = nil
         }
         layout.textViewportLayoutController.layoutViewport()
     }

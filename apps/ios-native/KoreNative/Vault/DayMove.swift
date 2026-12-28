@@ -31,7 +31,7 @@ enum DayMove {
     /// task, number, heading or quote marker.
     static func words(of block: String) -> String {
         let first = block.components(separatedBy: "\n").first ?? ""
-        return first.replacingOccurrences(of: #"^\s*(?:> |(?:[-*+] (?:\#(TaskMarks.box) )?|\d+[.)] )?(?:#{1,6} )?)"#, with: "", options: .regularExpression)
+        return first.replacingOccurrences(of: #"^\s*(?:[-*+] (?:\#(TaskMarks.box) )?|\d+[.)] |#{1,6} |> )"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
     }
 

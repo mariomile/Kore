@@ -104,7 +104,6 @@ final class NoteEditors {
             view.delegate = session
             session.textView = view
             session.slash.textView = view
-            session.takeFolds(from: view)
             view.textLayoutManager?.delegate = session.layout
             session.layout.host = view
             view.textStorage?.delegate = session.styler

@@ -65,7 +65,7 @@ final class SelectionBar {
         guard let view else { return false }
         let range = view.selectedRange()
         guard range.length > 0 else { return false }
-        guard let words = WordsToLink(in: view.string as NSString, selection: range, open: view.styler?.openPages ?? .init()) else { NSSound.beep(); return true }
+        guard let words = WordsToLink(in: view.string as NSString, selection: range, zoom: view.styler?.zoom) else { NSSound.beep(); return true }
         let notes = MainActor.assumeIsolated { MacSession.current?.store?.notes ?? [] }
         let popover = NSPopover()
         popover.behavior = .transient

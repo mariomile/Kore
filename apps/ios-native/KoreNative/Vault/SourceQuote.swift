@@ -121,7 +121,7 @@ private enum LineReading {
     /// What stands before the words: quote and callout, heading, list and
     /// task box, a task's priority.
     private static let marker = expression(
-        #"^\s*(?:(?:>\s*)+(?:\[![\w-]+\][+-]?\s*)?)?(?:(?:[-*+]|\d+[.)])\s+(?:(\#(TaskMarks.box))\s+(?:!{1,2}\s+)?)?)?(?:#{1,6}\s+)?"#)
+        #"^\s*(?:(?:>\s*)+(?:\[![\w-]+\][+-]?\s*)?)?(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:(\#(TaskMarks.box))\s+(?:!{1,2}\s+)?)?)?"#)
     private static let token = expression([
         #"!?"# + link.pattern,
         #"@repeat\(\s*[^()\s]+\s*\)"#,

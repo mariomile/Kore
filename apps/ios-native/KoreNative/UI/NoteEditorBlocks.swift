@@ -17,8 +17,6 @@ extension NoteEditor.Coordinator: BlockEditing {
         return styler.fences(in: text) ?? BlockModel.fences(in: text)
     }
 
-    var shut: [NSRange] { textView.map { styler.shut(in: $0.textStorage.string as NSString) } ?? [] }
-
     func wholeBlock(at location: Int) -> NSRange? {
         guard let text = textView.map({ $0.textStorage.string as NSString }), text.length > 0 else { return nil }
         return BlockModel.whole(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
@@ -42,6 +40,12 @@ extension NoteEditor.Coordinator: BlockEditing {
             if view.isFirstResponder, let post = PostBlock.at(caret, in: text) { view.selectedRange = post.range }
             return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0)).location
         }
+    }
+
+    func makePage(at location: Int) {
+        guard let view = textView else { return }
+        togglePage(in: view, at: location)
+        blocksEdited()
     }
 
     func blocksEdited() {

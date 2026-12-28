@@ -4,9 +4,9 @@ import XCTest
 /// Pages inside a note on the real app, as Tauri keeps them: a card in the
 /// note that opens in place, made with ⌥⌘P or `/page`, its lines kept in the
 /// note's own file. Shots in light and dark for the look.
-final class PageFlowUITests: KoreBlockFlowTestCase {
-    // CI seeds the notes (seed-flows.py). "Page key flow" is typed in by
-    // several flows: one that reads its whole text has a note of its own.
+final class PageFlowUITests: KoreFlowTestCase {
+    // CI seeds "Page flow" (a page and a list), "Page key flow" (empty) and
+    // "Page move target" (macos-native-proto.yml).
     private func open(_ note: String, _ extra: [String] = []) -> (XCUIApplication, XCUIElement) {
         let app = launch(extra)
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
@@ -61,7 +61,7 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
     }
 
     func testTheKeysAndTheSlashMenuMakePages() {
-        let (app, editor) = open("Page make flow")
+        let (app, editor) = open("Page key flow")
         editor.click()
         app.typeKey(.downArrow, modifierFlags: .command)
         app.typeText("\r- Keyflow idea\r\tKeyflow detail")
@@ -79,83 +79,11 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(card(app, "Slashflow").waitForExistence(timeout: 10))
         shot(app, "page-made")
 
-        // Open, ⌥⌘P again makes it words, its line out beside it and nothing left of the page.
+        // Open, ⌥⌘P again makes it an ordinary bullet.
         click(page)
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 10))
         app.typeKey("p", modifierFlags: [.command, .option])
-        holds(editor, #"\nKeyflow idea\n- Keyflow detail\n"#, "⌥⌘P took the page back")
-        XCTAssertFalse(element(app, "zoom.crumb").exists, "the note shows again")
-    }
-
-    /// The arrow after a page's title opens it where it is and closes it, as
-    /// ⌥⌘] and ⌥⌘[ do; a click on the rest still opens it full size.
-    func testAPageOpensWhereItIs() { openInPlace([], "light") }
-
-    func testAPageOpensWhereItIsInTheDarkTheme() { openInPlace(["-kore.mac.theme", "midnight"], "dark") }
-
-    private func openInPlace(_ extra: [String], _ theme: String) {
-        let (app, editor) = open("Page place flow \(theme)", extra)
-        let page = card(app, "Place plan"), before = text(editor)
-        XCTAssertTrue(page.waitForExistence(timeout: 10))
-        let expand = app.buttons.matching(NSPredicate(format: "label == 'Expand page'")).firstMatch
-        let collapse = app.buttons.matching(NSPredicate(format: "label == 'Collapse page'")).firstMatch
-        XCTAssertTrue(expand.waitForExistence(timeout: 5), "a page starts closed, with its arrow")
-        shot(app, "page-place-shut-\(theme)")
-        expand.click()
-        XCTAssertTrue(collapse.waitForExistence(timeout: 5), "it is open")
-        XCTAssertFalse(element(app, "zoom.crumb").exists, "where it was, the note around it")
-        shot(app, "page-place-open-\(theme)")
-
-        editor.click()
-        app.typeKey(.downArrow, modifierFlags: .command)
-        app.typeKey(.upArrow, modifierFlags: [])
-        app.typeKey(.upArrow, modifierFlags: [])
-        app.typeKey("[", modifierFlags: [.command, .option])
-        XCTAssertTrue(expand.waitForExistence(timeout: 5), "⌥⌘[ from inside closes it")
-        XCTAssertEqual(text(editor), before, "never an edit")
-        expand.click()
-        XCTAssertTrue(collapse.waitForExistence(timeout: 5))
-        page.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
-        XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 5), "the rest of the row opens it full size")
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(collapse.waitForExistence(timeout: 5), "back in the note it is still open")
-        // The note fades back in.
-        wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: collapse)], timeout: 5)
-        collapse.click()
-        XCTAssertTrue(expand.waitForExistence(timeout: 5))
-    }
-
-    /// The handle's menu on one of several selected blocks acts on them all.
-    func testTheHandlesMenuActsOnTheSelectedBlocks() {
-        let (app, editor) = open("Page handle flow")
-        editor.click()
-        app.typeKey(.downArrow, modifierFlags: .command)
-        app.typeKey(.escape, modifierFlags: [])
-        app.typeKey(.upArrow, modifierFlags: .shift)
-        turn(app, "Handle second", in: editor, into: "To-do", shot: "page-handle-menu")
-        holds(editor, #"Handle first\n\n- \[ \] Handle second\n\n- \[ \] Handle third$"#, "both are to-dos")
-        shot(app, "page-handle-tasks")
-        app.typeKey("z", modifierFlags: .command)
-        holds(editor, #"Handle first\n\nHandle second\n\nHandle third$"#, "one Undo")
-    }
-
-    /// Several blocks selected, ⌥⌘P: one page with the heading's name, the
-    /// others in it, and ⌘Z puts them back.
-    func testSelectedBlocksBecomeOnePage() {
-        let (app, editor) = open("Page gather flow")
-        editor.click()
-        app.typeKey(.downArrow, modifierFlags: .command)
-        app.typeKey(.escape, modifierFlags: [])
-        // The nested line, the item it is in, the heading.
-        for _ in 0..<3 { app.typeKey(.upArrow, modifierFlags: .shift) }
-        shot(app, "page-gather-selected")
-        app.typeKey("p", modifierFlags: [.command, .option])
-        holds(editor, #"Start here\.\n\n- Gather plan \^page-[a-z0-9]{6}\n  - Gather hotel\n    - Two nights\n\n  Gather last"#, "one page")
-        let page = card(app, "Gather plan")
-        XCTAssertTrue(page.waitForExistence(timeout: 10), "it shows as a card")
-        shot(app, "page-gather-made")
-        app.typeKey("z", modifierFlags: .command)
-        holds(editor, #"## Gather plan\n\n- Gather hotel\n  - Two nights\n\nGather last"#, "one Undo")
+        holds(editor, #"- Keyflow idea\n(\t|  )- Keyflow detail"#, "⌥⌘P took the page back")
     }
 
     /// Nothing typed or deleted around a page reaches the lines it hides.

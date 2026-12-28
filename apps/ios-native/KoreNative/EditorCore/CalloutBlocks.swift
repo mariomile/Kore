@@ -59,14 +59,12 @@ extension BlockOps {
         return (range, out)
     }
 
-    /// The edit that gives `block` the marker `prefix`: a page is one no more
-    /// (`PageBlocks.unpaged`); a callout opens back
+    /// The edit that gives `block` the marker `prefix`: a callout opens back
     /// into its lines (`opened`), its first words take the marker and, in a
     /// list, the lines after them go under it; any other block is `retyped`
     /// on its first line.
     static func turned(_ block: NSRange, into prefix: String, keepIndent: Bool, in text: NSString) -> Edit {
         let first = text.lineRange(for: NSRange(location: block.location, length: 0))
-        if let page = PageBlocks.unpaged(first, into: prefix, in: text) { return page }
         guard let callout = opened(first, in: text) else { return retyped(first, prefix: prefix, keepIndent: keepIndent, in: text) }
         var lines = callout.lines
         if prefix == "> " {
@@ -104,7 +102,7 @@ extension BlockOps {
     private static func line(at location: Int, in text: NSString) -> NSRange { text.lineRange(for: NSRange(location: location, length: 0)) }
 
     /// `lines` moved left together until the shallowest is at the margin.
-    static func unindented(_ lines: [String]) -> [String] {
+    private static func unindented(_ lines: [String]) -> [String] {
         let step = lines.filter { !BlockModel.isBlank($0) }.map { BlockModel.width(of: $0) }.min() ?? 0
         return lines.map { line in
             var gone = 0

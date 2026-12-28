@@ -173,7 +173,6 @@ enum NoteText {
             s.removeFirst(prefix.count)
             break
         }
-        s = s.replacingOccurrences(of: "^#{1,6} ", with: "", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\[\[([^\]|]+)\|([^\]]+)\]\]"#, with: "$2", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]+\)"#, with: "$1", options: .regularExpression)

@@ -308,19 +308,6 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(text.substring(with: BlockModel.branch(at: line(text, "## A"), in: text)), "## A\n```\n# not a heading\n```\ntail\n")
     }
 
-    /// A title under an item has a section of its own, never past the item's
-    /// end, and ends none of those outside it.
-    func testATitleUnderAnItemEndsWithIt() {
-        let text = "## T\n- ## A\n  words\n\n  ### B\n\n  > quote\n\n  #### C\n\n  ### D\n\n    - E\n\n- F\n\n  # G\n\n## U\n" as NSString
-        for (head, section) in [
-            ("## T", "## T\n- ## A\n  words\n\n  ### B\n\n  > quote\n\n  #### C\n\n  ### D\n\n    - E\n\n- F\n\n  # G\n\n"),
-            ("- ## A", "- ## A\n  words\n\n  ### B\n\n  > quote\n\n  #### C\n\n  ### D\n\n    - E\n"),
-            ("  ### B", "  ### B\n\n  > quote\n\n  #### C\n\n"), ("  #### C", "  #### C\n\n"), ("  ### D", "  ### D\n\n    - E\n"), ("  # G", "  # G\n"),
-        ] {
-            XCTAssertEqual(text.substring(with: BlockModel.branch(at: line(text, head), in: text)), section)
-        }
-    }
-
     func testDateMakesATodoDueThatDay() {
         func dated(_ text: String) -> String {
             let ns = text as NSString

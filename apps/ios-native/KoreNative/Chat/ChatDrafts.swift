@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 /// The words typed in each chat and not sent yet. They outlive the chat's page
 /// and the app, as Kore T's composer keeps its draft while the chat is closed.
@@ -37,6 +38,7 @@ final class ChatDrafts {
     /// The chat to come back to: it was on screen with words not sent.
     @ObservationIgnored private(set) var open: UUID?
     @ObservationIgnored private var saving: Task<Void, Never>?
+    nonisolated private static let log = Logger(subsystem: "app.kore.native", category: "chat-drafts")
     /// Reads and writes in the order they were asked for.
     nonisolated private static let disk = DispatchQueue(label: "app.kore.chat-drafts", qos: .userInitiated)
 
@@ -85,8 +87,13 @@ final class ChatDrafts {
         saving?.cancel()
         guard let file, let data = try? JSONEncoder().encode(Stored(words: words, open: open)) else { return }
         Self.disk.async {
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: file, options: .atomic)
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+            } catch {
+                // On screen they still are: the next change tries again.
+                Self.log.error("Chat drafts not saved: \(error.localizedDescription)")
+            }
         }
     }
 }

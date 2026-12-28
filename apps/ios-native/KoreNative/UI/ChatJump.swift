@@ -103,9 +103,6 @@ struct ChatJumps: ViewModifier {
         .accessibilityIdentifier("chat-scroll-to-end")
         .frame(maxWidth: .infinity)
         .background(alignment: .bottom) { ScrollEdgeFade(edge: .bottom, height: KoreLayout.target + Tokens.space8) }
-        // The faded text stays gone behind the composer and the keys, down to
-        // the end of the screen.
-        .background(alignment: .bottom) { Color(token: Tokens.surfaceApp).ignoresSafeArea(edges: .bottom).frame(height: 1).allowsHitTesting(false) }
     }
 
     /// The finger set off up the page, or turned back down it.

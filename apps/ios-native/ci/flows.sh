@@ -105,6 +105,7 @@ for scheme in $schemes; do
       -destination "id=$DEVICE" -derivedDataPath build $only 2>&1 \
       | tee "$log" | grep -E "error:|Test Case .* (passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|\[motion\]" \
       | xcrun swift-demangle --simplified || true
+    sed -n '/\[e2e\] caret trace/,+200p' "$log" || true
     # A skipped flow checked nothing: red too.
     grep -q "TEST EXECUTE SUCCEEDED" "$log" && grep -qE "Executed [1-9]" "$log" && ! grep -qE "Test Case .* skipped" "$log" \
       || { echo "::error::flows red in $scheme ($group)"; red=1; }

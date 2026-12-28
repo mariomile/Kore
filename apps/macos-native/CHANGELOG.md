@@ -9,6 +9,13 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.61 (2026-12-28)
+
+> Daily notes keeps up with the day
+
+### Fixed
+- Daily notes left open overnight shows the new day in the morning, and never changes day while you write.
+
 ## 0.2.60 (2026-12-27)
 
 > Pages made of your notes, a Graph you can walk, and collections to use again

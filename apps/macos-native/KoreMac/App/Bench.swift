@@ -568,7 +568,12 @@ struct Bench {
                     await settle()
                     let label = "\(name)\(open ? "BacklinksOpen" : "")\(state)"
                     await readThrough(label)
-                    if !open { await typeInQuickOpen(label) }
+                    guard !open else { continue }
+                    await typeInQuickOpen(label)
+                    // The preview a step behind the typing (QuickPreview).
+                    UserDefaults.standard.set(true, forKey: "KoreQuickPreviewRests")
+                    await typeInQuickOpen(label + "Rests")
+                    UserDefaults.standard.removeObject(forKey: "KoreQuickPreviewRests")
                 }
             }
         }

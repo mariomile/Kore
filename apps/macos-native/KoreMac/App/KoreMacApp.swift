@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         sizeWindowIfAsked()
-        FullScreenCover.shared.start()
+        FullScreenCover.install()
         FullScreenTrial.shared.start()
         SwipeNavigation.install()
         CloseKey.install()

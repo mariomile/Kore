@@ -15,6 +15,29 @@ import { callTool } from './tools'
 const NOTES = 400
 const FEW_ROWS = 60
 
+/** A store that adds to `read` the rows each of its reads and batches is billed for. */
+function countingStore(database: D1Database, read: number[]): NoteStore {
+  const counted = (statement: D1PreparedStatement): D1PreparedStatement =>
+    Object.assign(Object.create(statement) as D1PreparedStatement, {
+      bind: (...values: unknown[]) => counted(statement.bind(...values)),
+      all: async () => {
+        const result = await statement.all()
+        read.push(result.meta.rows_read)
+        return result
+      },
+    })
+  return new NoteStore(
+    Object.assign(Object.create(database) as D1Database, {
+      prepare: (sql: string) => counted(database.prepare(sql)),
+      batch: async (statements: D1PreparedStatement[]) => {
+        const results = await database.batch(statements)
+        read.push(...results.map(({ meta }) => meta.rows_read))
+        return results
+      },
+    }),
+  )
+}
+
 describe('rows read', () => {
   let proxy: PlatformProxy<{ DB: D1Database }>
 
@@ -46,6 +69,25 @@ describe('rows read', () => {
     expect(read).toBeLessThan(FEW_ROWS)
   })
 
+  it("lists agents' writes without reading the owner's", async () => {
+    const store = new NoteStore(proxy.env.DB)
+    await store.write({
+      path: 'Areas/Note 8.md',
+      source: 'By Ada\n',
+      baseVersion: 1,
+      author: 'Ada',
+    })
+    await store.write({ path: 'Areas/Note 8.md', source: 'Mine\n', baseVersion: 2 })
+    const read: number[] = []
+    const counting = countingStore(proxy.env.DB, read)
+    expect(await counting.activity('agents', 100)).toMatchObject([
+      { path: 'Areas/Note 8.md', version: 2, author: 'Ada' },
+    ])
+    expect(read.length).toBe(1)
+    expect(read[0]).toBeLessThan(FEW_ROWS)
+    expect(await counting.writeTexts('Areas/Note 8.md', 2)).toMatchObject({ after: 'By Ada\n' })
+  })
+
   it('adds to a log on D1 itself, in the transaction of the note it tells of', async () => {
     const store = new NoteStore(proxy.env.DB)
     const path = 'System/runs/2026-10.md'
@@ -74,25 +116,7 @@ describe('rows read', () => {
   it('reads a page of a large vault, stepping over a folder left out, and few rows for types and a topic', async () => {
     const database = proxy.env.DB
     const read: number[] = []
-    const counted = (statement: D1PreparedStatement): D1PreparedStatement =>
-      Object.assign(Object.create(statement) as D1PreparedStatement, {
-        bind: (...values: unknown[]) => counted(statement.bind(...values)),
-        all: async () => {
-          const result = await statement.all()
-          read.push(result.meta.rows_read)
-          return result
-        },
-      })
-    const store = new NoteStore(
-      Object.assign(Object.create(database) as D1Database, {
-        prepare: (sql: string) => counted(database.prepare(sql)),
-        batch: async (statements: D1PreparedStatement[]) => {
-          const results = await database.batch(statements)
-          read.push(...results.map(({ meta }) => meta.rows_read))
-          return results
-        },
-      }),
-    )
+    const store = countingStore(database, read)
     const recipe = '---\nkore: tag\nproperties:\n  - { key: by, name: By, type: person }\n---\n'
     await new NoteStore(database).writeMany([
       { path: 'tags/recipe.md', source: recipe, baseVersion: 0 },

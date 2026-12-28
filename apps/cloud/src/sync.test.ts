@@ -277,3 +277,99 @@ describe('sync history and trash', () => {
     expect(body.versions.map((entry) => entry.source)).toEqual(['# One\n'])
   })
 })
+
+describe('sync activity', () => {
+  async function read(query: string) {
+    return await handleSync(new Request(`https://kore.example/sync/activity${query}`), store)
+  }
+  async function entries(query = '') {
+    const body = (await (await read(query)).json()) as {
+      entries: { path: string; version: number; author: string | null; why: string | null }[]
+      next: string | null
+    }
+    return body
+  }
+  const at = (minute: number) => `2026-12-28T10:${String(minute).padStart(2, '0')}:00.000Z`
+
+  /** A store whose clock moves one minute with each write. */
+  async function writes(...all: [path: string, source: string | null, author?: string][]) {
+    let minute = 0
+    store = new NoteStore(fakeD1().binding, () => at(minute))
+    await store.ensureSchema()
+    const versions = new Map<string, number>()
+    for (const [path, source, author] of all) {
+      minute += 1
+      const baseVersion = versions.get(path) ?? 0
+      versions.set(path, baseVersion + 1)
+      await store.write({ path, source, baseVersion, author: author ?? null })
+    }
+  }
+
+  it('keeps the agent and the reason a device pushes, as one clean line, and none as the owner', async () => {
+    await push([
+      {
+        path: 'a.md',
+        source: '# A\n',
+        baseVersion: 0,
+        author: ' Claude\nCode ',
+        why: 'Weekly\nreview',
+      },
+      { path: 'b.md', source: '# B\n', baseVersion: 0, author: ' \n' },
+    ])
+    const { changes } = (await (await pull('')).json()) as { changes: unknown[] }
+    expect(changes).toMatchObject([
+      { path: 'a.md', author: 'Claude Code', why: 'Weekly review' },
+      { path: 'b.md', author: null, why: null },
+    ])
+    expect((await entries()).entries).toMatchObject([{ path: 'a.md', author: 'Claude Code' }])
+    expect((await entries('?by=owner')).entries).toMatchObject([{ path: 'b.md', author: null }])
+  })
+
+  it("lists agents' writes across notes page by page, newest first, also those written over since", async () => {
+    await writes(
+      ['a.md', 'one\n', 'Claude'],
+      ['a.md', 'two\n'],
+      ['b.md', 'one\n', 'Codex'],
+      ['System/runs/2026-12.md', '## 1\n', 'Codex'],
+      ['b.md', null, 'Claude'],
+    )
+    const first = await entries('?limit=2')
+    expect(first.entries).toEqual([
+      { path: 'b.md', version: 2, author: 'Claude', why: null, at: at(5), deleted: true },
+      { path: 'b.md', version: 1, author: 'Codex', why: null, at: at(3), deleted: false },
+    ])
+    const second = await entries(`?limit=2&after=${encodeURIComponent(first.next ?? '')}`)
+    expect(second.entries).toMatchObject([{ path: 'a.md', version: 1, author: 'Claude' }])
+    expect(second.next).toBeNull()
+  })
+
+  it('does not name a note that became private', async () => {
+    await push([{ path: 'secret.md', source: '# S\n', baseVersion: 0 }])
+    await push([{ path: 'secret.md', source: null, baseVersion: 1, purge: true }])
+    expect((await entries('?by=owner')).entries).toEqual([])
+  })
+
+  it('serves the texts around a write, none before a note is made and none after it is deleted', async () => {
+    await writes(['a.md', 'one\n'], ['a.md', 'two\n', 'Claude'], ['a.md', null])
+    const texts = async (version: number) =>
+      await (await read(`/texts?path=a.md&version=${version}`)).json()
+    expect(await texts(1)).toEqual({ before: null, after: 'one\n' })
+    expect(await texts(2)).toEqual({ before: 'one\n', after: 'two\n' })
+    expect(await texts(3)).toEqual({ before: 'two\n', after: null })
+    await store.write({ path: 'a.md', source: 'again\n', baseVersion: 3, author: 'Claude' })
+    expect(await texts(4)).toEqual({ before: null, after: 'again\n' })
+    expect((await read('/texts?path=a.md&version=9')).status).toBe(404)
+  })
+
+  it('refuses a malformed cursor, writer, path or version', async () => {
+    for (const query of [
+      '?after=x',
+      '?by=all',
+      '?limit=0',
+      '/texts?path=.git/x&version=1',
+      '/texts?path=a.md',
+    ]) {
+      expect((await read(query)).status).toBe(400)
+    }
+  })
+})

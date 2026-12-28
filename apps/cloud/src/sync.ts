@@ -1,5 +1,7 @@
 import { isMassDeletion, pairMoves } from '@kore/core/sync/mass-deletion'
 import { z } from 'zod'
+import type { ActivityCursor } from './activity'
+import { cleanAuthor, cleanWhy } from './caller'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
 import { onePerNote } from './spelling'
 import type { DeletionPressure } from './cache'
@@ -12,7 +14,7 @@ import type { Change, NoteStore, WriteRequest } from './store'
  * - `GET /sync/changes?since=<seq>&limit=<n>`: every write after `since`,
  *   oldest first, deletions as `source: null`. The client stores the last
  *   `seq` it applied and asks again while `more` is true.
- * - `POST /sync/push` with `{ writes: [{ path, source | null, baseVersion, meta?, purge? }] }`:
+ * - `POST /sync/push` with `{ writes: [{ path, source | null, baseVersion, meta?, author?, purge? }] }`:
  *   compare-and-swap writes. `meta` is the note's title, tags and text as the
  *   app's own parser read them, which spares the Worker's CPU budget. Each comes back `ok` with its new version, or
  *   `conflict` with the note as it is now so the client keeps both sides,
@@ -22,11 +24,18 @@ import type { Change, NoteStore, WriteRequest } from './store'
  *   come back `rejected` and the response carries `paused`; the client asks
  *   the user and pushes again with `confirmDeletions: true`. A deletion with
  *   `purge: true` (the note became private) also forgets its kept versions.
- *   A write with `why` (a restore) always keeps the text it replaces.
+ *   A write with `why` (a restore) always keeps the text it replaces. `author`
+ *   names the agent that made the write on the device; without one it is the
+ *   owner's.
  * - `GET /sync/history?path=<p>&limit=<n>`: a note's kept versions, newest first.
  *   With `source=1` each carries its text, and `live` says who wrote the
  *   note's current text and when (null once it is deleted).
  * - `GET /sync/version?id=<id>`: one kept version with its text.
+ * - `GET /sync/activity?by=agents|owner&limit=<n>&after=<cursor>`: writes across
+ *   all notes, newest first and without their texts. `next` is the cursor of
+ *   the page after, null at the end.
+ * - `GET /sync/activity/texts?path=<p>&version=<n>`: a note's text `before` and
+ *   `after` the write that made that version, null where there was no note.
  * - `GET /sync/trash?limit=<n>`: deleted notes still kept, newest first. A
  *   note is restored by pushing its kept text with the tombstone's version.
  */
@@ -137,8 +146,10 @@ const writeSchema = z.object({
   meta: metaSchema.nullish(),
   /** With a deletion: the note became private, so its history leaves too. */
   purge: z.boolean().optional(),
-  /** Why the app made this write (a restore): the history keeps the text it replaces. */
-  why: z.string().max(200).optional(),
+  /** Why this write was made (a restore, an agent's reason): the history keeps the text it replaces. */
+  why: z.string().max(MAX_META_CHARS).optional(),
+  /** The agent that made this write on the device; absent or blank for the owner. */
+  author: z.string().max(MAX_META_CHARS).optional(),
 })
 
 const pushSchema = z.object({
@@ -159,7 +170,7 @@ function parsePush(body: unknown, device: string | null): ParsedPush | string {
   const seen = new Set<string>()
   let unparsed = 0
   const writes: WriteRequest[] = []
-  for (const { path, source, baseVersion, meta, purge, why } of parsed.data.writes) {
+  for (const { path, source, baseVersion, meta, purge, why, author } of parsed.data.writes) {
     if (seen.has(path)) {
       return `${path} appears twice in one push`
     }
@@ -173,7 +184,8 @@ function parsePush(body: unknown, device: string | null): ParsedPush | string {
       baseVersion,
       meta: meta ?? undefined,
       device,
-      why: why ?? null,
+      author: cleanAuthor(author),
+      why: cleanWhy(why),
       purge: source === null && purge === true,
     })
   }
@@ -334,6 +346,35 @@ async function version(url: URL, store: NoteStore): Promise<Response> {
   return found === null ? json({ error: 'not found' }, 404) : json(found)
 }
 
+/** A page's cursor, `<at> <path>`; null when it is not one. */
+function activityCursor(value: string): ActivityCursor | null {
+  const space = value.indexOf(' ')
+  return space <= 0 ? null : { at: value.slice(0, space), path: value.slice(space + 1) }
+}
+
+async function activity(url: URL, store: NoteStore): Promise<Response> {
+  const writer = url.searchParams.get('by') ?? 'agents'
+  const after = url.searchParams.get('after')
+  const cursor = after === null ? undefined : activityCursor(after)
+  const limit = listLimit(url)
+  if ((writer !== 'agents' && writer !== 'owner') || cursor === null || limit === null) {
+    return badRequest('`by` is agents or owner, `after` a cursor, `limit` at least 1')
+  }
+  const entries = await store.activity(writer, limit, cursor)
+  const last = entries.length === limit ? entries.at(-1) : undefined
+  return json({ entries, next: last === undefined ? null : `${last.at} ${last.path}` })
+}
+
+async function activityTexts(url: URL, store: NoteStore): Promise<Response> {
+  const path = url.searchParams.get('path')
+  const made = nonNegativeInteger(url.searchParams.get('version'), 0)
+  if (path === null || !isNotePath(path) || made === null || made === 0) {
+    return badRequest('`path` must be a note path and `version` a positive integer')
+  }
+  const texts = await store.writeTexts(path, made)
+  return texts === null ? json({ error: 'not found' }, 404) : json(texts)
+}
+
 async function trash(url: URL, store: NoteStore): Promise<Response> {
   const limit = listLimit(url)
   if (limit === null) {
@@ -366,6 +407,10 @@ export async function handleSync(
         return await history(url, store)
       case '/sync/version':
         return await version(url, store)
+      case '/sync/activity':
+        return await activity(url, store)
+      case '/sync/activity/texts':
+        return await activityTexts(url, store)
       case '/sync/trash':
         return await trash(url, store)
     }

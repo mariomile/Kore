@@ -188,10 +188,11 @@ final class WideTablesTests: XCTestCase {
             scroll.move(to: offset)
             window.displayIfNeeded()
             CATransaction.flush()
-            let places = words.compactMap(rect).filter { $0.minX > 2 && $0.maxX < 350 }
-            XCTAssertGreaterThan(places.count, 1)
-            let middle = try XCTUnwrap(places.first).midY
+            let found = words.compactMap(rect), middle = try XCTUnwrap(found.first).midY
             let row = try XCTUnwrap(view.wideTables?.stage.room.subviews.first { $0.frame.minY < middle && middle < $0.frame.maxY })
+            // The drawings start at the row's own edge; words cut by the page's are left out.
+            let places = found.map { $0.offsetBy(dx: -row.frame.minX, dy: 0) }.filter { $0.minX > 2 && $0.maxX < row.frame.width - 8 }
+            XCTAssertGreaterThan(places.count, 1)
             let layer = try XCTUnwrap(row.layer), picture = try XCTUnwrap(view.picture(of: row.frame))
             for (shown, ink) in [
                 ("on screen", try ink(row.frame.size) { layer.render(in: $0.cgContext) }),
@@ -201,7 +202,7 @@ final class WideTablesTests: XCTestCase {
                     let (left, right) = (Int(place.minX), Int(place.maxX))
                     XCTAssertGreaterThan(ink[(left - 1)...(left + 5)].reduce(0, +), 0, "no first letter at \(left), \(shown), scrolled \(offset)")
                     XCTAssertGreaterThan(ink[(right - 5)...(right + 1)].reduce(0, +), 0, "no last letter at \(right), \(shown), scrolled \(offset)")
-                    XCTAssertEqual(ink[(right + 3)...(right + 7)].reduce(0, +), 0, "ink past the word at \(right), \(shown), scrolled \(offset)")
+                    XCTAssertEqual(ink[(right + 2)...(right + 5)].reduce(0, +), 0, "ink past the word at \(right), \(shown), scrolled \(offset)")
                 }
             }
         }

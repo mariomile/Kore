@@ -417,7 +417,7 @@ struct KoreNativeApp: App {
                    quick: quickItems, recentChats: recentChats.map { chat in
                        QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { openChat(.conversation(chat.id)) }
                    }, vertical: vertical, chatZoom: chatZoom, openSync: { settingsPage = .sync })
-            .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
+            .transition(ReduceMotion.isOn ? .opacity : .move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
 
     /// Holding a tab: Daily offers the last six days, All notes the notes

@@ -37,7 +37,13 @@ struct TypeViewCommands {
             }
         }
         self.filter = filter
-        hide = { property in withAnimation(.koreSnappy) { state.setHidden(state.hidden + [property.key]) } }
+        hide = { property in
+            do {
+                try withAnimation(.koreSnappy) { try state.setHidden(state.hidden + [property.key]) }
+            } catch {
+                failed("Couldn’t save the view.")
+            }
+        }
     }
 
     /// Sorts by `key` that way; the sort already on goes away.

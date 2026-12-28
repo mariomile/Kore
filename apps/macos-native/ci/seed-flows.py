@@ -63,6 +63,11 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "Arrivalflow return.md").write_text("# Arrivalflow return\n\nLeft here.")
 # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
 (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
+# A type's saved view in a note, and a block of a view its type lost.
+(root / "Saved view embed.md").write_text("# Saved view embed\n\n```collection\ntag: flowtrip\nsaved: stages\n```\n\nAfter the view.\n\n```collection\ntag: flowtrip\nsaved: lost\n```\n\nThe end.\n")
+(root / "tags" / "flowtrip.md").write_text("---\nkore: tag\nproperties:\n  - key: stage\n    name: Stage\n    type: select\n    options: [Packed, Away]\nviews:\n  - id: every\n    name: Every trip\n    view: table\n  - id: stages\n    name: By stage\n    view: board\n    group: stage\n---\n")
+(root / "Fjordflow.md").write_text("---\ntags: [flowtrip]\nstage: Packed\n---\n# Fjordflow\n")
+(root / "Duneflow.md").write_text("---\ntags: [flowtrip]\nstage: Away\n---\n# Duneflow\n")
 # An HTML fence 60 tall that a click opens to 1,560 (WebEmbedFlowUITests).
 (root / "HTML height flow.md").write_text("# HTML height flow\n\n```embed\n<style>*{margin:0}summary{height:60px;line-height:60px}li{height:50px}ul{padding:0 16px}</style><details><summary>Next days</summary><ul>" + "".join(f"<li>Day {day}</li>" for day in range(1, 31)) + "</ul></details>\n```\n\n" + "".join(f"Line {line} under the widget.\n\n" for line in range(1, 41)))
 # An HTML fence that gets shorter by itself, above another one (WebEmbedFlowUITests).

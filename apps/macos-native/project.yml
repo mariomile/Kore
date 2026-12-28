@@ -448,6 +448,12 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockReachTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockKindTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PageTurnTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TurnIntoTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/ListColumnsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/ListLook.swift
@@ -583,6 +589,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/CanvasLibraryTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/CollectionDefinitionTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TypeViewsStoreTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
         group: Shared

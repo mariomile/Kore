@@ -68,10 +68,12 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         XCTAssertFalse(dot("Chainflow three").exists, "and the one after it is not")
         let two = try option(app, "Two steps")
         two.click()
-        XCTAssertTrue(dot("Chainflow three").waitForExistence(timeout: 10), "two steps reach the note after it")
+        // The notes a step further are small dots with no name: the header counts them.
+        let further = holding(app, "1 more at two steps")
+        XCTAssertTrue(further.waitForExistence(timeout: 10), "two steps reach the note after it")
         shot(app, "local-graph")
         two.click()
-        XCTAssertTrue(dot("Chainflow three").waitForNonExistence(timeout: 10), "and one step leaves it out again")
+        XCTAssertTrue(further.waitForNonExistence(timeout: 10), "and one step leaves it out again")
         app.typeKey(.escape, modifierFlags: [])
         element(app, "graph.whole").click()
         XCTAssertTrue(element(app, "graph.legend").waitForExistence(timeout: 15), "Whole vault opens the map")
@@ -82,12 +84,23 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         // The Library is hidden until someone asks for it.
         let app = launch(["-kore.mac.hiddenSidebarItems", "()"])
         if !named(app, "Gemini").waitForExistence(timeout: 20) { named(app, "Library").click() }
-        for folder in ["Gemini", "skills", "tide-tables"] {
-            let row = named(app, folder)
-            XCTAssertTrue(row.waitForExistence(timeout: 10), "the Library lists \(folder)")
-            revealInSidebar(app, row)
-            row.click()
+        let gemini = named(app, "Gemini")
+        XCTAssertTrue(gemini.waitForExistence(timeout: 10), "the Library lists Gemini")
+        revealInSidebar(app, gemini)
+        gemini.click()
+        // Another agent's skills can be open too: Gemini's are the first under its row.
+        let folders = app.buttons.matching(NSPredicate(format: "label == 'skills'"))
+        func own() -> XCUIElement? {
+            let top = gemini.frame.minY
+            return folders.allElementsBoundByIndex.filter { $0.frame.minY > top }.min { $0.frame.minY < $1.frame.minY }
         }
+        XCTAssertTrue(comesTrue { own() != nil }, "the Library lists Gemini's skills")
+        revealInSidebar(app, try XCTUnwrap(own()))
+        try XCTUnwrap(own()).click()
+        let skill = named(app, "tide-tables")
+        XCTAssertTrue(skill.waitForExistence(timeout: 10), "the Library lists tide-tables")
+        revealInSidebar(app, skill)
+        skill.click()
         // The folder and its SKILL.md go by one name: the file is the lower row.
         let rows = app.buttons.matching(NSPredicate(format: "label == 'tide-tables'"))
         XCTAssertTrue(comesTrue { rows.count == 2 }, "the skill's folder shows its file")

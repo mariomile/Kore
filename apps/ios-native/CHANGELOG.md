@@ -10,6 +10,11 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.57 (2026-12-28)
+
+### Fixed
+- After a jump far down a long table, the mark of an agent's change stands beside its row at once.
+
 ## 0.3.56 (2026-12-28)
 
 ### New

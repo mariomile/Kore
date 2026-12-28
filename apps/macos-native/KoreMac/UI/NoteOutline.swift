@@ -40,21 +40,26 @@ struct NoteOutline: View {
             shallowest = found.lazy.map(\.level).min() ?? 1
             headings = found
         }
-        // Only a rail with two or more sections needs a TextKit position
-        // while scrolling. Two panes on the same note follow their own editor.
-        .onChange(of: headings, initial: true) { _, sections in
-            guard sections.count > 1 else {
-                handle.session?.textView?.onReadingOffset = nil
-                current = 0
-                return
-            }
-            handle.session?.textView?.onReadingOffset = { [selection = $current] offset in
-                let now = NoteHeading.reading(sections, at: offset)
-                if now != selection.wrappedValue { selection.wrappedValue = now }
-            }
-        }
+        .onChange(of: headings) { follow() }
+        // A kept page leaves the window and comes back with the same headings.
+        .onAppear { follow() }
         .onDisappear { handle.session?.textView?.onReadingOffset = nil }
         .onChange(of: path) { open = false }
+    }
+
+    /// Only a rail with two or more sections needs a TextKit position while
+    /// scrolling. Two panes on the same note follow their own editor.
+    private func follow() {
+        let sections = headings, selection = $current
+        guard sections.count > 1 else {
+            handle.session?.textView?.onReadingOffset = nil
+            current = 0
+            return
+        }
+        handle.session?.textView?.onReadingOffset = { offset in
+            let now = NoteHeading.reading(sections, at: offset)
+            if now != selection.wrappedValue { selection.wrappedValue = now }
+        }
     }
 
     @State private var shallowest = 1

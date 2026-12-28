@@ -199,9 +199,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.onToggleTask = { start in session.toggleTask(lineStart: start) }
         text.onSetTask = { start, state in session.setTask(lineStart: start, to: state) }
-        text.onReadingOffset = { offset in
-            NotificationCenter.default.post(name: .koreReadingOffset, object: path, userInfo: ["offset": offset])
-        }
         text.onOpenPicture = { source in openFile(source.removingPercentEncoding ?? source) }
         text.onAIMenu = { [weak text] in
             guard let text else { return }
@@ -1162,9 +1159,6 @@ extension Notification.Name {
     /// Scroll a note's editor (object: its path) to `userInfo["offset"]`, or
     /// land it on `userInfo["spot"]`, a `NoteSpot`.
     static let koreRevealOffset = Notification.Name("kore.mac.revealOffset")
-    /// Where a note's editor (object: its path) is being read: the character
-    /// at its view's top third, `userInfo["offset"]` (the outline's section).
-    static let koreReadingOffset = Notification.Name("kore.mac.readingOffset")
     /// Focus mode was turned on or off (View > Focus Mode).
     static let koreFocusMode = Notification.Name("kore.mac.focusMode")
 }

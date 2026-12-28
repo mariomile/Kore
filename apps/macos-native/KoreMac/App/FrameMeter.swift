@@ -28,9 +28,11 @@ final class FrameMeter: NSObject {
     private var link: CADisplayLink?
     private weak var linkedView: NSView?
     private var last: CFTimeInterval = 0
+    private var lastDelivery: CFTimeInterval = 0
     private var hasTimestamp = false
     private var until: CFTimeInterval = 0
     private var scrolls = 0
+    private var wheelUntil: CFTimeInterval = 0
     /// Frame intervals of the motion in progress, for its cadence line.
     private var intervals = FrameIntervals()
     private var monitor: Any?
@@ -65,9 +67,23 @@ final class FrameMeter: NSObject {
             .beginGesture, .endGesture, .pressure,
         ]
         monitor = NSEvent.addLocalMonitorForEvents(matching: input) { event in
-            MainActor.assumeIsolated { FrameMeter.shared.hold(for: Self.afterInput, in: event.window) }
+            MainActor.assumeIsolated { self.input(event) }
             return event
         }
+    }
+
+    private func input(_ event: NSEvent) {
+        let now = CACurrentMediaTime()
+        // A wheel or momentum event need not start an AppKit live scroll.
+        // Attribute the next few frames to it, not the entire idle tail.
+        if event.type == .scrollWheel {
+            wheelUntil = now + 0.1
+            action = nil
+        } else if event.type == .keyDown || event.type == .leftMouseDown {
+            wheelUntil = 0
+        }
+        until = max(until, now + Self.afterInput)
+        start(in: event.window)
     }
 
     /// Watches the frames for `seconds` after the action `name` starts, its
@@ -122,6 +138,7 @@ final class FrameMeter: NSObject {
         self.link = link
         // From now: the action's own turn, before the first frame, counts.
         last = CACurrentMediaTime()
+        lastDelivery = last
         hasTimestamp = false
     }
 
@@ -134,6 +151,7 @@ final class FrameMeter: NSObject {
     @objc private func tick(_ link: CADisplayLink) {
         guard self.link === link else { return }
         let now = link.timestamp
+        let delivery = CACurrentMediaTime()
         let frame = link.targetTimestamp - link.timestamp
         let gap = now - last
         follow(last)
@@ -146,7 +164,8 @@ final class FrameMeter: NSObject {
             log.info("hitch \(self.label, privacy: .public): \(frames) frames, \(ms) ms")
         }
         // The first timestamp follows start() at an arbitrary fraction of a frame.
-        if hasTimestamp { intervals.add(gap) }
+        if hasTimestamp { intervals.add(gap, deliveredAfter: delivery - lastDelivery) }
+        lastDelivery = delivery
         hasTimestamp = true
         motion.shown += 1
         last = now
@@ -162,7 +181,8 @@ final class FrameMeter: NSObject {
     /// The frame that began at `time` belongs to the action under way, else
     /// to a scroll, else to the input alone.
     private func follow(_ time: CFTimeInterval) {
-        let name = action.flatMap { time <= $0.until ? $0.name : nil } ?? (scrolls > 0 ? "scroll" : nil)
+        let scrolling = scrolls > 0 || time <= wheelUntil
+        let name = action.flatMap { time <= $0.until ? $0.name : nil } ?? (scrolling ? "scroll" : nil)
         if name != motion.name { logMotion() }
         motion.name = name
     }
@@ -176,10 +196,11 @@ final class FrameMeter: NSObject {
     }
 
     private func reportCadence() {
-        guard intervals.count >= 8 else { return }
+        guard intervals.count >= 8 || (motion.name == "scroll" && intervals.count > 0) else { return }
         let line = String(format: "%.2f ±%.2f", intervals.mean * 1000, intervals.spread * 1000)
-        print("[kore-native] cadence \(label) \(line) \(intervals.count)")
-        log.info("cadence \(self.label, privacy: .public): \(line, privacy: .public) ms over \(self.intervals.count) frames")
+        let peak = String(format: "%.2f", intervals.longestDelivery * 1000)
+        print("[kore-native] cadence \(label) \(line) \(intervals.count) peakDeliveryMs \(peak)")
+        log.info("cadence \(self.label, privacy: .public): \(line, privacy: .public) ms over \(self.intervals.count) frames, peak delivery gap \(peak, privacy: .public) ms")
     }
 }
 
@@ -190,8 +211,12 @@ struct FrameIntervals {
     private var squaredDeviation: Double = 0
     var spread: Double { count == 0 ? 0 : (squaredDeviation / Double(count)).squareRoot() }
 
-    mutating func add(_ gap: CFTimeInterval) {
+    /// A regular display clock can still reach the main thread late.
+    private(set) var longestDelivery: CFTimeInterval = 0
+
+    mutating func add(_ gap: CFTimeInterval, deliveredAfter delivery: CFTimeInterval) {
         guard gap > 0, gap.isFinite else { return }
+        if delivery.isFinite { longestDelivery = max(longestDelivery, delivery) }
         count += 1
         let delta = gap - mean
         mean += delta / Double(count)

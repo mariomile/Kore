@@ -55,6 +55,8 @@ struct NoteListScreen: View {
     @State private var typeKey: String?
     /// The type whose settings sheet is open.
     @State private var editingType: NoteType?
+    /// The type asked about before it is removed.
+    @State private var removing: TypeRemoval?
     /// A write from the page that failed, said at the bottom.
     /// Settings, Notes: the tab opens on the folders instead of the home.
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
@@ -399,6 +401,7 @@ struct NoteListScreen: View {
         }
         .asksName($naming)
         .asksTrash($trashing)
+        .removesType($removing, turned: turned)
         .environment(\.writeFailed) { message in Operations.shared.fail(message) }
         .sheet(item: $editingType) { type in
             TypeSettingsSheet(tag: type.tag, saved: {
@@ -505,7 +508,7 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space1)
         .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, memory: { go(FileRoute.memory) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
+        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, memory: { go(FileRoute.memory) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) }, removeType: askToRemove)
             .equatable()
     }
 
@@ -579,7 +582,7 @@ struct NoteListScreen: View {
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
         case .types:
-            TypesListView(expandedTags: $expandedTags) { go(type: $0) } openTag: { go(Place(tags: [$0])) }
+            TypesListView(expandedTags: $expandedTags) { go(type: $0) } openTag: { go(Place(tags: [$0])) } remove: { askToRemove($0) }
         }
     }
 
@@ -768,10 +771,30 @@ struct NoteListScreen: View {
             Button {
                 editingType = type
             } label: { MenuLabel("Edit \(type.name) type", icon: "Sliders") }
+            RemoveTypeButton { askToRemove(type) }
         } label: {
             glassLabel("MoreHorizontal")
         }
         .accessibilityLabel("\(type.name) settings")
+    }
+
+    private func askToRemove(_ type: NoteType) { removing = store.removal(of: type) }
+
+    /// The page of a removed type becomes its tag's; Undo turns it back.
+    private func turned(_ type: NoteType, isGone: Bool) {
+        if isGone, typeKey == type.key {
+            typeSearching = false
+            typeQuery = ""
+            typeKey = nil
+            tags = [type.key]
+            pageTag = type.key
+            // Known already: the page never shows every note while it reads.
+            tagged = Set(store.notes(ofType: type.key, ownOnly: true).map(\.path))
+        } else if !isGone, pageTag == type.key {
+            tags = []
+            pageTag = nil
+            typeKey = type.key
+        }
     }
 
     /// The type page's search, first in the toolbar: it opens a field under

@@ -511,6 +511,10 @@ for name, words in (("one", "On to [[Chainflow two]]."), ("two", "On to [[Chainf
 (root / "Vesselflow tug.md").write_text("---\ntags: [tugflow]\n---\n# Vesselflow tug\n")
 (root / "tags" / "buoy.md").write_text("---\nkore: tag\nproperties:\n  - key: colour\n    name: Colour\n    type: text\n---\n# buoy\n")
 (root / "Buoyflow red.md").write_text("---\ntags: [buoy]\ncolour: red\n---\n# Buoyflow red\n")
+# A type to remove, and put back (RemoveTypeFlowUITests).
+(root / "tags" / "lantern.md").write_text("---\nkore: tag\nproperties:\n  - key: glow\n    name: Glow\n    type: text\n---\n# lantern\n")
+for name in ("red", "green"):
+    (root / f"Lanternflow {name}.md").write_text(f"---\ntags: [lantern]\nglow: {name}\n---\n# Lanternflow {name}\n")
 (root / "Exportflow page.md").write_text("---\nstatus: Exportflow secret\n---\n# Exportflow page\n\nExportflow words, **bold** too.\n\n| Quay | Boats |\n| --- | --- |\n| North | 3 |\n\n![](attachments/flow-a.png)\n")
 (root / "Morning ferry.md").write_text('---\ntags: [ferry]\nharbour: "North, by the crane"\nseats: 120\n---\n# Morning ferry\n')
 (shelf / "night-ferries.csv").write_text("Title,Harbour,Seats\nNight ferry,Kestrel quay,40\nLate ferry,Gull quay,25\n")

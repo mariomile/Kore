@@ -85,6 +85,16 @@ struct VaultPin: Hashable, Identifiable, Sendable {
         pins.contains { $0.id == pin.id } ? pins.filter { $0.id != pin.id } : pins + [pin]
     }
 
+    /// `pin` back among `pins`, after the nearest one that `order` lists before it.
+    static func placed(_ pin: VaultPin, in pins: [VaultPin], orderedAs order: [String]) -> [VaultPin] {
+        guard !pins.contains(where: { $0.id == pin.id }) else { return pins }
+        let before = order.prefix { $0 != pin.id }
+        let place = pins.lastIndex { before.contains($0.id) }.map { $0 + 1 } ?? 0
+        var next = pins
+        next.insert(pin, at: place)
+        return next
+    }
+
     /// `id` moved to where `target` is (a drag onto that row).
     static func moved(_ id: String, onto target: String, in pins: [VaultPin]) -> [VaultPin] {
         guard id != target, let from = pins.firstIndex(where: { $0.id == id }), let to = pins.firstIndex(where: { $0.id == target }) else { return pins }
@@ -191,6 +201,12 @@ extension VaultStore {
         updatePins { $0.contains { $0.id == pin.id } ? $0 : $0 + [pin] }
     }
 
+    /// Pins `pin` again where it stood in `order`: after the nearest of the
+    /// pins before it that is still there.
+    func pin(_ pin: VaultPin, orderedAs order: [String]) {
+        updatePins { VaultPin.placed(pin, in: $0, orderedAs: order) }
+    }
+
     func unpin(_ id: String) {
         updatePins { $0.filter { $0.id != id } }
     }
@@ -214,12 +230,17 @@ extension VaultStore {
         }
     }
 
-    /// Shows `change` at once, then writes it over the file's own pins.
+    /// Shows `change` at once, then writes it over the file's own pins. The
+    /// writes go one after the other, and only the last one's answer is shown.
     private func updatePins(_ change: @escaping @Sendable ([VaultPin]) -> [VaultPin]) {
         pins = change(pins)
-        let root = vault.root
-        Task {
-            if let written = try? await Task.detached(priority: .userInitiated, operation: { try VaultPin.update(root: root, change) }).value, written != pins {
+        let root = vault.root, before = pinWrite
+        pinEdits += 1
+        let edit = pinEdits
+        pinWrite = Task {
+            await before?.value
+            if let written = try? await Task.detached(priority: .userInitiated, operation: { try VaultPin.update(root: root, change) }).value,
+               edit == pinEdits, written != pins {
                 pins = written
             }
         }

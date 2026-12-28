@@ -181,6 +181,8 @@ struct CollectionTools: View {
                     do { try state.delete(view.id) } catch { session.notify("Could not delete the view", failed: true) }
                 }
             }
+            Divider()
+            Button(role: .destructive) { FileActions.removeType(type, store: store, session: session) } label: { Label("Remove type…", image: "Trash").menuIcon() }
         } label: {
             ToolLabel(icon: "MoreHorizontal", title: "More", value: nil, compact: true)
         }

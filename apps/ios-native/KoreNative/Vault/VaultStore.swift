@@ -64,6 +64,9 @@ final class VaultStore {
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
+    /// The last pin change on its way to the file, and how many were made (`updatePins`).
+    @ObservationIgnored var pinWrite: Task<Void, Never>?
+    @ObservationIgnored var pinEdits = 0
     /// The vault's live pages, by the name each gives itself.
     @ObservationIgnored let pages: LivePageShelf
     /// The fields the person hid from the notes' properties.
@@ -701,12 +704,15 @@ final class VaultStore {
     }
 
     /// Moves the note to the vault's trash. Returns where it went, for Undo.
-    func trash(_ note: NoteSummary) async throws -> String {
-        moving.append(note.path)
-        defer { moved(note.path) }
-        let trashed = try await taking(note.path) { try $0.trash(note.path) }
-        fileMoves.append((note.path, trashed))
-        noteRemovedOnDisk(note.path)
+    func trash(_ note: NoteSummary) async throws -> String { try await trash(at: note.path) }
+
+    /// The same for a note no list shows, as a type's definition.
+    func trash(at path: String) async throws -> String {
+        moving.append(path)
+        defer { moved(path) }
+        let trashed = try await taking(path) { try $0.trash(path) }
+        fileMoves.append((path, trashed))
+        noteRemovedOnDisk(path)
         return trashed
     }
 
@@ -717,6 +723,7 @@ final class VaultStore {
         notes.removeAll { $0.path == path }
         conflicts.removeAll { $0.path == path }
         noteTags[path] = nil
+        if path.hasPrefix("tags/") { Task { await reloadTypes() } }
         revision += 1
         Task.detached(priority: .background) { await NoteSearchIndex.remove(path) }
         TodayWidgetSync.refresh(vault)

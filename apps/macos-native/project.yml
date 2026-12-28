@@ -571,6 +571,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/SlashViewsTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/NewTypeTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/ViewGlanceTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/TypeViewsStoreTests.swift

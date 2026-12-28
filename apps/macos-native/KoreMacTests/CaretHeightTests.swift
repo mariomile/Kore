@@ -85,6 +85,19 @@ import XCTest
         }
     }
 
+    /// Under a callout, one time in sixteen the bar stood three rows too high
+    /// and stayed: its place was read before the lines above were laid out.
+    func testTheBarFindsItsRowUnderACalloutEveryTime() async throws {
+        for round in 0..<24 {
+            let view = try await editor("> [!note] T\n> b\n\n\n^"), bar = try XCTUnwrap(view.smoothCaret), window = view.window
+            let row = try XCTUnwrap(view.caretRect())
+            for _ in 0..<20 where abs(bar.frame.midY - row.midY) > 1 { try await LiveWindow.live(0.05) }
+            XCTAssertEqual(bar.frame.midY, row.midY, accuracy: 1, "round \(round)")
+            window?.orderOut(nil)
+            window?.contentView = NSView()
+        }
+    }
+
     /// Sent off and called back before its first frame, on a busy Mac or by
     /// two quick keys, the bar landed on the line it was called back from.
     func testTheBarComesBackBeforeItsFirstFrame() async throws {

@@ -270,6 +270,14 @@ extension MacNoteTextView {
     /// The bottom of the note's empty last line, in this view.
     private func emptyLastLineBottom(_ lineHeight: CGFloat) -> CGFloat? {
         guard let manager = textLayoutManager else { return nil }
+        // The lines above it in sight first: right after a callout's marks went
+        // out of sight TextKit only guesses their height, and AppKit's caret,
+        // already in place, calls for no second look.
+        let end = manager.documentRange.endLocation
+        if let seen = manager.textViewportLayoutController.viewportRange, seen.endLocation.compare(end) == .orderedSame,
+           let last = NSTextRange(location: seen.location, end: end) {
+            manager.ensureLayout(for: last)
+        }
         var bottom: CGFloat?
         manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: [.reverse, .ensuresLayout]) { [origin = textContainerOrigin.y] fragment in
             bottom = fragment.emptyLastLine(height: lineHeight).map { origin + fragment.layoutFragmentFrame.minY + $0.maxY }

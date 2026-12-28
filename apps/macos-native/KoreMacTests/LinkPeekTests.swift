@@ -55,25 +55,46 @@ import XCTest
 
     private func move(to point: NSPoint, in text: MacNoteTextView) throws { text.mouseMoved(with: try moved(to: point, in: text)) }
 
-    /// The stand-in the first card pointed at stayed over the number and took
-    /// the pointer: no second card, and no click on what was under it.
-    func testTheCardComesBackEachTimeThePointerDoes() async throws {
-        let text = try await editor("Plain words\n\nDecided here[^1] and there.\n\n[^1]: On the call.\n")
+    /// Rests the pointer on the middle of `words` three times, away in
+    /// between: a card each time, and the place still belongs to the note.
+    private func restThreeTimes(on words: String, in note: String) async throws {
+        let text = try await editor(note)
         var cards = 0
-        text.onHover = { [weak text] hover, glyphs in
-            guard let text, case .footnote(let id) = hover else { return }
+        text.onHover = { [weak text] _, glyphs in
+            guard let text else { return }
             cards += 1
-            LinkPeek.shared.show(footnote: id, at: glyphs, in: text)
+            // Any real card will do: what matters is where it points.
+            LinkPeek.shared.show(footnote: "1", at: glyphs, in: text)
         }
-        let number = try middle(of: "1", in: text), away = try middle(of: "Plain", in: text)
+        let place = try middle(of: words, in: text), away = try middle(of: "Plain", in: text)
         for round in 1...3 {
-            try move(to: number, in: text)
+            try move(to: place, in: text)
             try await LiveWindow.live(0.7)
-            XCTAssertEqual(cards, round, "the pointer rests on the number, time \(round)")
+            XCTAssertEqual(cards, round, "the pointer rests on “\(words)”, time \(round)")
             try move(to: away, in: text)
             try await LiveWindow.live(0.4)
         }
-        XCTAssertTrue(text.pointerLandsHere(try moved(to: number, in: text)), "a click on the number reaches the note")
+        XCTAssertTrue(text.pointerLandsHere(try moved(to: place, in: text)), "a click on “\(words)” reaches the note")
+    }
+
+    /// The stand-in the first card pointed at stayed over the link and took
+    /// the pointer: no second card, and no click on what was under it.
+    func testALinksCardComesBackEachTimeThePointerDoes() async throws {
+        try await restThreeTimes(on: "Target", in: "Plain words\n\nSee [[Target]] today.\n\n[^1]: On the call.\n")
+    }
+
+    func testAFootnotesCardComesBackEachTimeThePointerDoes() async throws {
+        try await restThreeTimes(on: "1", in: "Plain words\n\nDecided here[^1] and there.\n\n[^1]: On the call.\n")
+    }
+
+    /// Its marks are hidden, and take none of its first and last letters.
+    func testALinkAnswersAcrossItsWholeWidth() async throws {
+        let text = try await editor("Plain words\n\nSee [[Target]] and[^1] today.\n\n[^1]: On the call.\n")
+        for (words, key) in [("Target", NSAttributedString.Key.macLink), ("1", .macFootnote)] {
+            let box = try XCTUnwrap(text.glyphRect(for: (text.string as NSString).range(of: words)))
+            let missed = stride(from: box.minX + 0.5, to: box.maxX, by: 1).filter { text.attribute(key, at: NSPoint(x: $0, y: box.midY)) == nil }
+            XCTAssertEqual(missed.map { $0 - box.minX }, [], "“\(words)” is \(box.width) wide")
+        }
     }
 
     /// The card closes once the pointer is on no row of its link.

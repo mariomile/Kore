@@ -1237,13 +1237,6 @@ final class MacNoteTextView: NSTextView {
     /// What shows a card when the pointer rests on it.
     enum Hover: Equatable {
         case link(String), footnote(String)
-
-        var key: NSAttributedString.Key {
-            switch self {
-            case .link: .macLink
-            case .footnote: .macFootnote
-            }
-        }
     }
 
     /// A `[[link]]` or a footnote's number the pointer has rested on for a
@@ -1274,14 +1267,12 @@ final class MacNoteTextView: NSTextView {
         placeGrip(at: point)
         hoverLogo(at: point)
         onPointer?(point)
-        let target = (attribute(.macLink, at: point) as? String).map(Hover.link)
-            ?? (attribute(.macFootnote, at: point) as? String).map(Hover.footnote)
-        let run = target.flatMap { linkRun(at: point, $0.key) }
-        guard run != hovered else { return }
+        let link = run(of: .macLink, at: point), under = link ?? run(of: .macFootnote, at: point)
+        guard under?.range != hovered else { return }
         endHover()
-        guard let target, let run else { return }
-        hovered = run
-        let glyphs = linkGlyphs(at: point, target.key)
+        guard let under, let name = under.value as? String else { return }
+        hovered = under.range
+        let target = link == nil ? Hover.footnote(name) : .link(name), glyphs = under.glyphs
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.onHover?(target, glyphs) }
         }
@@ -1310,22 +1301,9 @@ final class MacNoteTextView: NSTextView {
     /// Calls off the hover card due for the link under the pointer.
     func dropHoverCard() { endHover() }
 
-    /// The link (or `key`'s run) under `point`, by its characters.
-    private func linkRun(at point: NSPoint, _ key: NSAttributedString.Key) -> NSRange? {
-        guard let storage = textStorage, storage.length > 0 else { return nil }
-        var range = NSRange()
-        let at = min(max(0, insertion(at: point)), storage.length - 1)
-        guard storage.attribute(key, at: at, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil
-              || (at > 0 && storage.attribute(key, at: at - 1, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil)
-        else { return nil }
-        return range
-    }
-
     /// The glyphs under `point` of its link (or of `key`'s run), in view coordinates.
     func linkGlyphs(at point: NSPoint, _ key: NSAttributedString.Key = .macLink) -> LinkGlyphs {
-        let rows = linkRun(at: point, key).map { glyphRects(for: $0) } ?? []
-        let pointed = rows.first { $0.insetBy(dx: -2, dy: -2).contains(point) } ?? rows.first
-        return LinkGlyphs(pointed: pointed ?? NSRect(origin: point, size: .zero), rows: rows)
+        run(of: key, at: point)?.glyphs ?? LinkGlyphs(pointed: NSRect(origin: point, size: .zero), rows: [])
     }
 
     /// The first line of `range` in view coordinates.
@@ -1458,13 +1436,23 @@ final class MacNoteTextView: NSTextView {
     private(set) lazy var postRing = PostRing(frame: .zero)
 
     /// The attribute under a point, only when the point is on its glyphs.
-    func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? {
-        let index = insertion(at: point)
+    func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? { run(of: key, at: point)?.value }
+
+    /// The characters `key` marks under `point`, all of them. Beside hidden
+    /// marks (`[[`, `[^`) TextKit can answer with a place on their far side,
+    /// so the runs before and after it are both tried.
+    private func run(of key: NSAttributedString.Key, at point: NSPoint) -> (value: Any, range: NSRange, glyphs: LinkGlyphs)? {
         guard let storage = textStorage, storage.length > 0 else { return nil }
-        for i in [index, index - 1] where i >= 0 && i < storage.length {
-            if let value = storage.attribute(key, at: i, effectiveRange: nil) {
-                let local = glyphRect(for: NSRange(location: i, length: 1)) ?? .zero
-                if local.insetBy(dx: -2, dy: -2).contains(point) { return value }
+        let index = min(insertion(at: point), storage.length)
+        var near: [(value: Any, range: NSRange)] = []
+        storage.enumerateAttribute(key, in: storage.mutableString.paragraphRange(for: NSRange(location: index, length: 0))) { value, range, stop in
+            guard let value else { return }
+            if NSMaxRange(range) <= index { near = [(value, range)] } else { near.append((value, range)); stop.pointee = true }
+        }
+        for (value, range) in near {
+            let rows = glyphRects(for: range)
+            if let pointed = rows.first(where: { $0.insetBy(dx: -2, dy: -2).contains(point) }) {
+                return (value, range, LinkGlyphs(pointed: pointed, rows: rows))
             }
         }
         return nil

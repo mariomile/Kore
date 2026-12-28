@@ -881,4 +881,4 @@ d7c1f5b26	none	fix(pages): the People page keeps every part of a row when its pa
 272065e1e	apps/ios-native/KoreNativeTests/LongNoteTests.swift#testANoteOpenedOnItsLastLineShowsIt	fix(ios): a note opened on a line is there at once, a page with no style of its own fits the phone
 4870b5d53	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title travels while the properties fold
 d8a6c3274	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title starts with the others
-b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testTheCardComesBackEachTimeThePointerDoes	fix(macos-native): a link's preview shows each time the pointer rests on it
+b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testALinksCardComesBackEachTimeThePointerDoes	fix(macos-native): a link's preview shows each time the pointer rests on it

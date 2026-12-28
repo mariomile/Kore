@@ -104,7 +104,7 @@ struct SettingsSheet: View {
                     .id("\(page.rawValue)#\(look)")
                     .padding(.top, MacTokens.space3)
                     .padding(.bottom, MacTokens.pageGutter)
-                    .settingsColumn()
+                    .modifier(PageColumn())
                     // The whole pane's width, like the title's: a scroll bar that always
                     // shows (a Mac with a mouse) covers the gutter, it moves nothing.
                     .panelWidth(max(0, width - Self.navigatorWidth))
@@ -114,7 +114,7 @@ struct SettingsSheet: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
                     .accessibilityIdentifier("settings.title")
-                    .settingsColumn()
+                    .modifier(PageColumn())
                     .frame(height: 52)
                     .overlay(alignment: .trailing) {
                         StripButton(icon: "Close", help: "Close  esc") { close() }.padding(.trailing, MacTokens.space3)
@@ -134,6 +134,17 @@ struct SettingsSheet: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(MacTokens.surfaceApp)
                 .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
+        }
+    }
+
+    /// The page's reading column, centred in the pane (Tauri's mx-auto
+    /// max-w-3xl px-12): the title and everything under it share one edge.
+    private struct PageColumn: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .frame(maxWidth: MacTokens.readingWidth, alignment: .leading)
+                .padding(.horizontal, MacTokens.pageGutter + MacTokens.space4)
+                .frame(maxWidth: .infinity)
         }
     }
 

@@ -4,8 +4,8 @@ import XCTest
 /// in groups, a way into a group, a line between two and a note, the notes
 /// nothing leads to, and the same places when it opens again.
 final class GraphMapFlowUITests: KoreFlowTestCase {
-    private func open(_ theme: String, _ extra: [String] = []) -> XCUIApplication {
-        let app = launch(["-kore.mac.theme", theme, "-kore.mac.graphDaily", "NO"] + extra, vault: "KORE_UITEST_MAP_VAULT")
+    private func open(_ theme: String) -> XCUIApplication {
+        let app = launch(["-kore.mac.theme", theme, "-kore.mac.graphDaily", "NO"], vault: "KORE_UITEST_MAP_VAULT")
         element(app, "sidebar.nav.Graph").click()
         XCTAssertTrue(element(app, "graph.map").waitForExistence(timeout: 30), "the vault's map shows")
         return app
@@ -64,29 +64,6 @@ final class GraphMapFlowUITests: KoreFlowTestCase {
             shot(app, "graph-map-unlinked-\(theme)")
             element(app, "graph.fit").click()
             XCTAssertTrue(element(app, "graph.panel").waitForNonExistence(timeout: 10), "Show everything leaves it")
-            app.terminate()
-        }
-    }
-
-    /// The narrowest pane a split makes: every word there is whole, and none is under a button.
-    func testANarrowPaneCutsNothing() {
-        for theme in ["light", "dark"] {
-            let app = open(theme, ["-KoreWindowSize", "760x560"])
-            menu(app, "Split Right")
-            sleep(2)
-            shot(app, "graph-map-narrow-\(theme)")
-            let map = element(app, "graph.map").frame, names = element(app, "graph.legend").buttons.allElementsBoundByIndex
-            XCTAssertLessThan(map.width, 320, "the pane is a narrow one")
-            XCTAssertFalse(names.isEmpty, "the legend shows")
-            for name in names {
-                XCTAssertTrue(map.insetBy(dx: -1, dy: -1).contains(name.frame), "\(name.label) is inside the pane")
-                for button in ["graph.unlinked", "graph.fit"] {
-                    XCTAssertFalse(name.frame.intersects(element(app, button).frame), "\(name.label) is clear of \(button)")
-                }
-            }
-            find(app, "Harbor")
-            XCTAssertTrue(isOpen(app, "Harbor"))
-            shot(app, "graph-map-narrow-group-\(theme)")
             app.terminate()
         }
     }

@@ -3,26 +3,40 @@ import XCTest
 
 /// A reply's Markdown tables, and the paragraphs around a model's steps.
 final class ReplyTableTests: XCTestCase {
-    private func read(_ text: String) -> (ReplyTable?, next: Int) {
+    private func read(_ text: String, streaming: Bool = false) -> (ReplyTable.Reading?, next: Int) {
         var index = 0
-        let table = ReplyTable.read(text.components(separatedBy: "\n"), at: &index)
-        return (table, index)
+        let reading = ReplyTable.read(text.components(separatedBy: "\n"), at: &index, streaming: streaming)
+        return (reading, index)
     }
 
     func testReadsHeaderSidesAndRows() {
-        let (table, next) = read("| Tag | Notes | Advice |\n|:---|---:|:-:|\n| `type/goal` | 26 | a \\| b |\n| [[Atlas|The atlas]] | 4 |\nAfter")
-        XCTAssertEqual(table, ReplyTable(header: ["Tag", "Notes", "Advice"],
-                                         rows: [["`type/goal`", "26", "a | b"], ["[[Atlas|The atlas]]", "4", ""]],
-                                         sides: [.leading, .trailing, .center]))
+        let (reading, next) = read("| Tag | Notes | Advice |\n|:---|---:|:-:|\n| `type/goal` | 26 | a \\| b |\n| [[Atlas|The atlas]] | 4 |\nAfter")
+        XCTAssertEqual(reading, .table(ReplyTable(header: ["Tag", "Notes", "Advice"],
+                                                  rows: [["`type/goal`", "26", "a | b"], ["[[Atlas|The atlas]]", "4", ""]],
+                                                  sides: [.leading, .trailing, .center])))
         XCTAssertEqual(next, 4, "the line after the table is left")
     }
 
     func testOtherLinesWithPipesStayText() {
         for text in ["a | b", "| a | b |\n| c | d |", "| a | b |\n|---|", "Text\n---", "a | b\n---"] {
-            let (table, next) = read(text)
-            XCTAssertNil(table, text)
+            let (reading, next) = read(text)
+            XCTAssertNil(reading, text)
             XCTAssertEqual(next, 0)
         }
+    }
+
+    func testAHeadStillArrivingIsHeldBack() {
+        for text in ["|", "| Type | No", "| Type | Notes |\n", "| Type | Notes |\n|--", "| Type | Notes |\n|---|"] {
+            XCTAssertEqual(read(text, streaming: true).0, .arriving, text)
+            XCTAssertNil(read(text).0, "a finished answer shows it as written: \(text)")
+        }
+        XCTAssertEqual(read("| Type | Notes |\n|---|---:|\n| Bo", streaming: true).0,
+                       .table(ReplyTable(header: ["Type", "Notes"], rows: [["Bo", ""]], sides: [.leading, .trailing])))
+        XCTAssertEqual(read("| Tag | See |\n|---|---|\n| a | [[Atlas|At", streaming: true).0,
+                       .table(ReplyTable(header: ["Tag", "See"], rows: [["a", "[[Atlas|At]]"]], sides: [.leading, .leading])),
+                       "a link on its way is that link already, in its cell")
+        XCTAssertEqual(read("Type | Notes\n---|", streaming: true).0, .arriving, "without outer pipes")
+        XCTAssertNil(read("| not a table |\nmore words", streaming: true).0)
     }
 
     func testABlockRightAfterATableIsNoRow() {

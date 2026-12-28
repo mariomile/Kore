@@ -5,8 +5,6 @@ struct ChatStatusStyle {
     let font: Font
     let ink: Color
     let quiet: Color
-    /// Under the light that passes while the AI works.
-    let live: Color
     let icon: CGFloat
     /// The line's height, which is what a tap needs.
     let target: CGFloat
@@ -52,7 +50,7 @@ struct ChatStatusLine<Row: View>: View {
     private func name(_ note: String) -> String { ActivityRuns.name(note, in: store) }
 
     private var finished: ChatStatus? {
-        ActivityRuns.finished(message).map { ChatStatus(icon: nil, words: $0) }
+        ActivityRuns.finished(message, name: name).map { ChatStatus(icon: nil, words: $0) }
     }
 
     /// The reasoning, then every step so far.
@@ -72,76 +70,33 @@ struct ChatStatusLine<Row: View>: View {
 
     private func line(_ status: ChatStatus, opens: Bool) -> some View {
         HStack(spacing: Self.gap) {
-            let (verb, rest) = status.parts
-            HStack(spacing: 0) {
-                if let icon = status.icon {
-                    KoreIcon(name: icon, size: style.icon).padding(.trailing, Self.gap).id(icon).transition(roll)
-                }
-                Text(verb).fixedSize().id(verb).transition(roll)
-                if !rest.isEmpty {
-                    // A word's space, which a Text alone would lose.
-                    Text(rest).padding(.leading, style.icon / 4).id(rest).transition(roll)
-                }
+            if let icon = status.icon {
+                KoreIcon(name: icon, size: style.icon).id(icon).transition(swap(rise: 0))
             }
-            .font(style.font)
-            .lineLimit(1)
-            .foregroundStyle(progress == nil ? style.ink : style.live)
-            .frame(minHeight: style.target)
-            .workingLight(progress != nil && !reduceMotion)
+            Text(status.words).font(style.font).lineLimit(1).id(status.words).transition(swap(rise: 4))
             if opens {
                 KoreIcon(name: "ChevronRight", size: 14).foregroundStyle(style.quiet)
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .transition(.opacity)
             }
         }
-        .animation(.koreSmooth.reduced(reduceMotion), value: status)
+        .foregroundStyle(style.ink)
+        .animation(.koreSnappy.reduced(reduceMotion), value: status)
+        .frame(minHeight: style.target)
         .contentShape(Rectangle())
     }
 
-    /// The old words roll up and out as the new ones come from below. Under
-    /// Reduce Motion they only fade, one after the other.
-    private var roll: AnyTransition {
-        if reduceMotion {
-            return .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.18).delay(0.12)), removal: .opacity.animation(.easeIn(duration: 0.12)))
-        }
+    /// The old words leave before the new ones come in, so the two never cross.
+    private func swap(rise: CGFloat) -> AnyTransition {
+        let rise = reduceMotion ? 0 : rise
         return .asymmetric(
-            insertion: .opacity.combined(with: .offset(y: 15)).animation(.smooth(duration: 0.36).delay(0.09)),
-            removal: .opacity.combined(with: .offset(y: -15)).animation(.easeIn(duration: 0.2)))
+            insertion: .opacity.combined(with: .offset(y: rise)).animation(.easeOut(duration: 0.18).delay(0.12)),
+            removal: .opacity.combined(with: .offset(y: -rise)).animation(.easeIn(duration: 0.12)))
     }
 
     private func styled(_ text: String) -> AttributedString {
         let text = progress == nil ? text : ReplyMarks.arriving(text)
         return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
-    }
-}
-
-extension View {
-    /// A soft light that keeps crossing the words while the AI works.
-    fileprivate func workingLight(_ on: Bool) -> some View {
-        mask { if on { WorkingLight() } else { Rectangle() } }
-    }
-}
-
-/// The words at rest, and the band of light over them. Its place comes from
-/// the clock, so a phrase that changes under it doesn't start it again.
-private struct WorkingLight: View {
-    /// One pass and the pause after it, in seconds.
-    private static let period = 2.0, pass = 1.6
-    private static let around: CGFloat = 16
-
-    var body: some View {
-        TimelineView(.animation) { context in
-            let time = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period)
-            let middle = -0.3 + 1.6 * min(1, time / Self.pass)
-            ZStack {
-                // Past the edges too: words on their way out can be longer than
-                // the ones that take their place.
-                Rectangle().opacity(0.6).padding(.vertical, -Self.around).padding(.trailing, -1000)
-                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5), .init(color: .clear, location: 1)],
-                               startPoint: UnitPoint(x: middle - 0.2, y: 0.4), endPoint: UnitPoint(x: middle + 0.2, y: 0.6))
-                    .padding(.vertical, -Self.around)
-            }
-        }
     }
 }
 

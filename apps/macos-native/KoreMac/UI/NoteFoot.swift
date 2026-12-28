@@ -13,9 +13,7 @@ import SwiftUI
     func load(_ note: NoteSummary, from store: VaultStore, session: MacSession) async {
         // Not called once a newer revision or another note took over.
         await store.backlinks(to: note) { found in
-            // Only a mention being linked needs a pass over the incoming sources.
-            var arrived = Set(phases.compactMap { id, phase in phase == .linking ? id : nil })
-            if !arrived.isEmpty { arrived.formIntersection(found.lazy.map(\.id)) }
+            let arrived = Set(found.map(\.id)).intersection(phases.filter { $0.value == .linking }.keys)
             if arrived.isEmpty {
                 incoming = found
             } else {
@@ -26,7 +24,7 @@ import SwiftUI
         let named = await store.unlinkedMentions(to: note)
         guard !Task.isCancelled else { return }
         mentions = named
-        if !phases.isEmpty { phases = phases.filter { id, _ in named.contains { $0.id == id } } }
+        phases = phases.filter { id, _ in named.contains { $0.id == id } }
     }
 
     /// Makes a mention a `[[link]]`. Its row waits for the index to find the

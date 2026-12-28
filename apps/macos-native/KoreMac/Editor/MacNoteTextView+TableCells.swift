@@ -40,10 +40,10 @@ extension MacNoteTextView {
         return cells(of: line)
     }
 
-    /// A box for each line of the words in `range`, when they are drawn in a cell.
-    func cellRects(for range: NSRange) -> [NSRect] {
-        guard let (row, start, origin) = cells(holding: range) else { return [] }
-        return row.rects(of: NSRange(location: range.location - start, length: range.length)).map { $0.offsetBy(dx: origin.x, dy: origin.y) }
+    /// The first line of the words in `range`, when they are drawn in a cell.
+    func cellRect(for range: NSRange) -> NSRect? {
+        guard let (row, start, origin) = cells(holding: range) else { return nil }
+        return row.rects(of: NSRange(location: range.location - start, length: range.length)).first?.offsetBy(dx: origin.x, dy: origin.y)
     }
 
     /// The words of `range` in one row drawn in cells, cell by cell: a box

@@ -687,12 +687,13 @@ final class NoteTextView: HistoryTextView {
     var hidesPostRing = false { didSet { postRing?.isHidden = hidesPostRing } }
 
     /// The selected post wears the ring a selected picture has on the Mac, in
-    /// place of UIKit's tint and handles (`selectionRects` gives it none).
+    /// place of UIKit's tint and handles.
     func updatePostRing() {
         guard isFirstResponder, selectedRange.length > 0, let card = selectedPost?() else {
             guard postRing != nil else { return }
             postRing?.removeFromSuperview()
             postRing = nil
+            selectionDisplay.maskSelection(false)
             return
         }
         let ring = postRing ?? UIView()
@@ -715,6 +716,7 @@ final class NoteTextView: HistoryTextView {
         let frame = card.insetBy(dx: -2, dy: -2)
         if ring.frame != frame { ring.frame = frame }
         ring.isHidden = hidesPostRing
+        selectionDisplay.maskSelection(true)
     }
 
     override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
@@ -1103,12 +1105,10 @@ final class NoteTextView: HistoryTextView {
     /// (`seamless`). The selection itself (`selection(drawnBy:)`) moves off the
     /// letters' ink for its handles (`handleEdges`) and has its lines near the
     /// screen alone (`nearScreen`); a found word's wash or a held link's glow
-    /// has all of its own. A post selected whole has none: with no rects UIKit
-    /// draws neither tint nor handles, and its ring stands for them.
+    /// has all of its own.
     override func selectionRects(for asked: UITextRange) -> [UITextSelectionRect] {
         guard !asked.isEmpty else { return super.selectionRects(for: asked) }
         let selected = selection(drawnBy: asked), range = selected ?? asked
-        if selected != nil, selectedPost?() != nil { return [] }
         var (start, end) = (caretRect(for: range.start), caretRect(for: range.end))
         var near = range
         if selected != nil {
@@ -1227,6 +1227,7 @@ final class NoteTextView: HistoryTextView {
         }
         updateCaret()
         followOutline()
+        if became { selectionDisplay.cameBack() }
         return became
     }
 

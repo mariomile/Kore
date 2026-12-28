@@ -47,10 +47,10 @@ struct IncomingBacklinks: View {
     }
 
     private var options: [MenuAction] {
-        let active = BacklinkSort.parts(sort)
+        let sources = links.map(\.id), active = BacklinkSort.parts(sort)
         return [
-            .button("Expand all") { session.fold(links.map(\.id), on: page, false) },
-            .button("Collapse all") { session.fold(links.map(\.id), on: page, true) },
+            .button("Expand all") { session.fold(sources, on: page, false) },
+            .button("Collapse all") { session.fold(sources, on: page, true) },
             .divider,
             .button("Sort by", enabled: false) {},
         ] + BacklinkSort.Field.allCases.map { field in

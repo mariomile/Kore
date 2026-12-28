@@ -176,7 +176,7 @@ b2276bbe9	apps/ios-native/KoreNativeUITests/SelectionTests.swift#testASelectionS
 5cce70335	apps/ios-native/KoreNativeTests/SearchSnippetTests.swift#testAFlattenedBodyLeavesThePropertyOut	fix(ios-native): search snippets drop filing word by word, as the index keeps a note's words on one line
 d7b72aae2	apps/macos-native/KoreMacUITests/GapFlowUITests.swift#testEmptyLinesAroundAnXCard	fix(macos-native): an empty line between blocks stays, Return leaves an X card
 3620c9126	build	fix(macos-native): the chat takes the split's notes through showSplit (private notes stay out)
-0ed61eb52	apps/ios-native/KoreNativeTests/ChatModelMenuTests.swift#testOpenNotesRideTheContext	fix(native): review of the chat redesign
+0ed61eb52	apps/ios-native/KoreNativeTests/ChatModelMenuTests.swift#testSplitNotesRideTheContext	fix(native): review of the chat redesign
 44a400ec7	apps/macos-native/KoreMacTests/PaneLayoutTests.swift#testANormalWindowGivesTheSnippetASentence	fix(macos-native): All notes gives the snippet a sentence; the heatmap never names a month cut to a week
 d08d7f608	apps/ios-native/KoreNativeTests/SafeWriteTests.swift#testAnUndoneMoveTakesTheLinesThatLanded	fix(ios-native): a block leaves its page only once it is in the day's note, and Undo takes back exactly those lines
 9337cf1a0	build	fix(native): TypeSource.values reads the store on the main actor
@@ -475,7 +475,7 @@ e51a32826	apps/ios-native/KoreNativeTests/SelectionMotionTests.swift#testTheBars
 d04c84620	apps/ios-native/KoreNativeTests/SavedPostTests.swift#testNoHandlesInThePostAfterEditText	fix(ios-native): the note finds its selection display again when it takes the keys back
 c993a0d73	apps/macos-native/KoreMacTests/DateFieldTests.swift#testEachColumnIsNamedAfterItsDays	fix(macos-native): the date card names each column after its days
 a35f9108d	apps/macos-native/KoreMacTests/PropertyRowsTests.swift#testAPointerAtRestLightsNoRowBesideTheRing	fix(macos-native): the keyboard ring on the model menu's rows follows the row and is not cut at the sides
-0684f572d	apps/ios-native/KoreNativeTests/ChatStatusTests.swift#testShowsOnlyWholeWords	fix(native): bold, italic, code and links in a chat answer look right while they are being written
+0684f572d	apps/ios-native/KoreNativeTests/ReplyMarksTests.swift#testTheCellBeingWrittenClosesToo	fix(native): bold, italic, code and links in a chat answer look right while they are being written
 e6711e02f	apps/ios-native/KoreNativeTests/ChatReconnectTests.swift#testRetryGoesOnFromTheFinishedSteps	fix(native): a chat answer survives a dropped connection, and Retry goes on from its finished steps
 cb5f423a4	apps/macos-native/KoreMacTests/DateFieldTests.swift#testTodayIsTheFilledDay	fix(macos-native): the date card marks its days like the Month page
 49495b790	apps/macos-native/KoreMacTests/CardKeysTests.swift#testTheCalendarCardHoldsTheKeyboard	fix(macos-native): a property's card holds the keyboard, no caret stays behind, and dates have Kore's calendar
@@ -687,7 +687,7 @@ ca0ff2bb0	apps/ios-native/KoreNativeTests/LinkFollowTests.swift#testARenameTakes
 60986af3d	none	fix: lines leave the chat under the header without looking cut
 a3777ccf9	apps/ios-native/KoreNativeTests/ReplyLinksTests.swift#testNotesAfterTheWordsAreTheirSources	fix(native): only a chat answer's own sources become a row, whatever the way it names them
 addc4e7a4	apps/ios-native/KoreNativeTests/ReplyLinksTests.swift#testADayInANotesTitleStaysPartOfItsLink	fix(native): a day in a note's title no longer breaks its link in the chat, and Claude Code may write in the vault
-f4fc97365	apps/ios-native/KoreNativeUITests/ChatTests.swift#the question went to the top and stayed there	fix(ios-native): the chat follows a growing reply, and its page fades under the header
+f4fc97365	apps/ios-native/KoreNativeUITests/ChatTests.swift#followed the reply	fix(ios-native): the chat follows a growing reply, and its page fades under the header
 8287769aa	apps/ios-native/KoreNativeTests/NotePageStackTests.swift#testTheFooterStaysUnderLinesPushedOffTheScreen	fix(ios-native): what is under a note stays under lines a key pushed off the screen
 4321392f9	apps/ios-native/KoreNativeTests/TauriKeychainTests.swift#testAKeyIsFiledForWhileLockedOnlyWhenAsked	fix(ios-native): sync stays on when Kore wakes up on a locked iPhone
 a0cddbb0d	apps/ios-native/KoreNativeTests/ListColumnsTests.swift#testWhatNoItemHoldsAnyMoreMovesToo	fix: what leaves a list is drawn again, and code in an item keeps its place
@@ -881,4 +881,3 @@ d7c1f5b26	none	fix(pages): the People page keeps every part of a row when its pa
 272065e1e	apps/ios-native/KoreNativeTests/LongNoteTests.swift#testANoteOpenedOnItsLastLineShowsIt	fix(ios): a note opened on a line is there at once, a page with no style of its own fits the phone
 4870b5d53	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title travels while the properties fold
 d8a6c3274	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title starts with the others
-b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testALinksCardComesBackEachTimeThePointerDoes	fix(macos-native): a link's preview shows each time the pointer rests on it

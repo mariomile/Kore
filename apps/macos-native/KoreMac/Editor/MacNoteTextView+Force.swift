@@ -63,7 +63,7 @@ extension MacNoteTextView {
         let point = convert(event.locationInWindow, from: nil)
         if let target = attribute(.macLink, at: point) as? String {
             forceTaken = true
-            onForceLink?(target, linkGlyphs(at: point).pointed)
+            onForceLink?(target, linkRect(at: point))
             return true
         }
         // A saved post is drawn over its Markdown: nothing there to look up. Nor in a tag, which opens on mouse up.
@@ -86,7 +86,7 @@ extension MacNoteTextView {
         dropHoverCard()
         let peek = NSMenuItem(title: "Peek Note", action: #selector(peekAction(_:)), keyEquivalent: "")
         peek.target = self
-        peek.representedObject = PeekRequest(target: target, rect: linkGlyphs(at: point).pointed)
+        peek.representedObject = PeekRequest(target: target, rect: linkRect(at: point))
         return peek
     }
 

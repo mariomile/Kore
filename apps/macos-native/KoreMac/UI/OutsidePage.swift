@@ -217,7 +217,7 @@ private struct OutsideNote: View {
             }
             .animation(MacTokens.snappy, value: NoteClashes.shared.open.contains(file.path))
             .overlay(alignment: .trailing) {
-                OutlineFromText(note: note, path: file.path, title: nil, handle: handle).padding(.trailing, MacTokens.space1)
+                OutlineFromText(note: note, path: file.path, title: nil).padding(.trailing, MacTokens.space1)
             }
     }
 

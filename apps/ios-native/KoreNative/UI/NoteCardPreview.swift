@@ -56,28 +56,18 @@ private struct CardBody: View {
 
     var body: some View {
         let cut = natural > NoteCard.bodyCap
-        CardBlocks(look: look)
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { natural = $0 }
-            // Its own height, never more; cut at the cap.
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .frame(height: cut ? NoteCard.bodyCap : nil, alignment: .top)
-            .clipped()
-            .mask(LinearGradient(stops: [.init(color: .black, location: cut ? 0.82 : 1), .init(color: cut ? .clear : .black, location: 1)], startPoint: .top, endPoint: .bottom))
-    }
-}
-
-/// The start of a note as it reads, at its own height.
-struct CardBlocks: View {
-    let look: NoteLook
-
-    var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(look.preview.blocks.enumerated()), id: \.offset) { _, block in
                 CardBlock(block: block, look: look)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { natural = $0 }
+        // Its own height, never more; cut at the cap.
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: cut ? NoteCard.bodyCap : nil, alignment: .top)
+        .clipped()
+        .mask(LinearGradient(stops: [.init(color: .black, location: cut ? 0.82 : 1), .init(color: cut ? .clear : .black, location: 1)], startPoint: .top, endPoint: .bottom))
     }
 }
 

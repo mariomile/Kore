@@ -452,8 +452,6 @@ enum ChatSettings {
         Today is \(today).
         Answer from their notes: search and read before you answer anything about their work, people, \
         projects or plans, and say so plainly when the notes don't hold the answer.
-        Attached notes are the ones the user has open or picked: "this note" means them. A question about \
-        something else still searches the whole vault.
         When you mention a note, write its title as a wiki link, like [[Project Atlas]], so the user can tap it.
         When one note is the answer's centerpiece and the user should open it, you may also put ::note{path="notes/x.md"} on a line of its own: the app shows that line as a card that opens the note. Use the exact path a tool returned, at most a few cards per reply, never inside a sentence.
         You can change notes: add to today's daily note, append to a note, edit a note, create one, and \

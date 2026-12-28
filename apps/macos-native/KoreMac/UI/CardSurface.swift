@@ -23,14 +23,6 @@ enum CardStyle {
     static var radius: CGFloat { MacTokens.radiusLg }
     static var sheetRadius: CGFloat { MacTokens.radiusMd }
 
-    /// The cards under an answer: their size, their picture's height, how far
-    /// the row reaches into the page's margins, and the room a shadow takes.
-    static let answerCard = CGSize(width: 168, height: 196)
-    static let answerPicture: CGFloat = 78
-    static let answerBleed = MacTokens.pageGutter
-    static let answerLift: CGFloat = 14
-    static var answerWords: Font { MacTokens.font(MacTokens.textXs) }
-
     static let columnGap = MacTokens.space4
     /// As many as fit at 240 pt and up (all-notes-grid.tsx dealIntoColumns).
     static func columns(in width: CGFloat) -> Int {

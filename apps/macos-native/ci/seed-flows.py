@@ -179,9 +179,6 @@ parts = ["- Titlesflow plan", "## Before you leave", "Two bags and a map.", "###
 (root / "Peek target.md").write_text("# Peek target\n\nThe peeked note.\n")
 links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Peek flow.md").write_text("# Peek flow\n\n" + links + "\n")
-# One link as long as its row, with room under it (LinkPeekFlowUITests).
-(root / "Hover target.md").write_text("# Hover target\n\nThe hovered note.\n")
-(root / "Hover flow.md").write_text("# Hover flow\n\n[[Hover target|A link as long as the row it stands in, so that the pointer finds it at once, and then some]]\n\nHoverflow words.\n")
 (root / "Swipe flow alpha.md").write_text("# Swipe flow alpha\n\nSwipeflow alpha body.\n")
 (root / "Swipe flow beta.md").write_text("# Swipe flow beta\n\nSwipeflow beta body.\n")
 # Missing Tauri flows (MissingFlowsUITests): a note named in another's prose,
@@ -342,14 +339,6 @@ for name in ("shared-tasks", "shared-tasks-changed"):
 rank = root.parent / "rank-vault"
 subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
 flow_env("KORE_UITEST_RANK_VAULT", rank)
-# The types X and Readwise, no icon in their notes (TypeFlowUITests): a vault of its own,
-# so no other flow finds two more types.
-logos = root.parent / "logo-vault"
-(logos / "tags").mkdir(parents=True, exist_ok=True)
-for tag, title in (("x", "Lantern post"), ("readwise", "Lantern book")):
-    (logos / "tags" / f"{tag}.md").write_text("---\nkore: tag\n---\n")
-    (logos / f"{title}.md").write_text(f"---\ntags: [{tag}]\n---\n# {title}\nA few words.\n")
-flow_env("KORE_UITEST_LOGO_VAULT", logos)
 # A page saved from Chrome (CaptureFlowUITests): the note that sets ci/flow-capture.py off.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
 # Kore in Cursor (CursorFlowUITests): the note, and the config ci/flow-cursor.py reads.
@@ -540,7 +529,6 @@ for name, words in (("one", "On to [[Chainflow two]]."), ("two", "On to [[Chainf
 (shelf / "night-ferries.csv").write_text("Title,Harbour,Seats\nNight ferry,Kestrel quay,40\nLate ferry,Gull quay,25\n")
 today, tomorrow = (datetime.date.today() + datetime.timedelta(days=days) for days in (0, 1))
 (root / "Dockflow tasks.md").write_text(f"# Dockflow tasks\n\n- [ ] Paint the dockflowhull #dockflow [[{today}]]\n- [ ] Rig the dockflowmast #dockflow [[{tomorrow}]]\n- [x] Order the dockflowrope #dockflow ^dk0001\n")
-(root / "Sailflow tasks.md").write_text(f"# Sailflow tasks\n\n- [ ] !! Patch the sailflowjib #sailflow [[{today}]]\n- [ ] ! Oil the sailflowboom #sailflow\n- [ ] Scrape the sailflowkeel #sailflow @ada\n")
 # What Kore Cloud keeps (CloudKeepsFlowUITests): a note with an earlier version, and a vault kept in Obsidian.
 (root / "Versionflow brief.md").write_text("# Versionflow brief\n\nWhat the team agreed.\n")
 obsidian = root.parent / "obsidian-vault"

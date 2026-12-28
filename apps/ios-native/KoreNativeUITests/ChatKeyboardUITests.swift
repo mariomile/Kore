@@ -175,37 +175,4 @@ final class ChatKeyboardUITests: XCTestCase {
         source("Project Atlas").tap()
         XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Atlas'")).firstMatch.waitForExistence(timeout: 8), "a tap opens the note")
     }
-
-    /// The notes an answer used are a row of cards under it, all one size: a
-    /// swipe brings the rest, one no longer there says so, a tap opens the note.
-    func testAnAnswersNotesAreCardsUnderIt() {
-        type()
-        app.typeText("My day, with the notes used")
-        app.buttons["Send"].firstMatch.tap()
-        func card(_ title: String) -> XCUIElement {
-            app.buttons.matching(NSPredicate(format: "identifier == 'chat.note' AND label BEGINSWITH %@", title)).firstMatch
-        }
-        let atlas = card("Project Atlas")
-        XCTAssertTrue(atlas.waitForExistence(timeout: 40), "the cards come with the end of the answer")
-        XCTAssertEqual(app.buttons["chat.status"].firstMatch.label, "Read 6 notes")
-        if keyboard.exists { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 220)).tap() }
-        Thread.sleep(forTimeInterval: 2)
-        shot("chat-note-cards")
-        XCTAssertEqual(atlas.frame.width, 164, accuracy: 1)
-        XCTAssertEqual(atlas.frame.height, 204, accuracy: 1)
-        XCTAssertGreaterThan(app.buttons["chat-copy-reply"].firstMatch.frame.midY, atlas.frame.maxY, "the actions are under the cards")
-        let quiet = app.descendants(matching: .any).matching(identifier: "chat.note-quiet").firstMatch
-        let y = atlas.frame.midY
-        for _ in 0..<4 where !quiet.isHittable { drag(from: CGVector(dx: app.frame.maxX - 40, dy: y), sideways: -280) }
-        Thread.sleep(forTimeInterval: 1)
-        shot("chat-note-cards-end")
-        XCTAssertTrue(quiet.isHittable, "a note no longer there says so")
-        card("Writing well").tap()
-        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Short sentences'")).firstMatch.waitForExistence(timeout: 8), "a tap opens the note")
-    }
-
-    private func drag(from start: CGVector, sideways distance: CGFloat) {
-        let origin = app.coordinate(withNormalizedOffset: .zero).withOffset(start)
-        origin.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: distance, dy: 0)))
-    }
 }

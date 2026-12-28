@@ -151,7 +151,7 @@ struct MacTypeEditor: View {
         HStack(spacing: MacTokens.space3) {
             // The icon picker (tag-icon-picker.tsx): the app's symbols, searched.
             Button { pickingIcon.toggle() } label: {
-                TypeIconGlyph(icon: draft.icon ?? NoteType.logo(forKey: folded), size: 20)
+                TypeIconGlyph(icon: draft.icon, size: 20)
                     .frame(width: 44, height: 44)
                     .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
                     .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
@@ -160,7 +160,7 @@ struct MacTypeEditor: View {
             .iconHelp("Choose an icon")
             .accessibilityIdentifier("type-icon")
             .popover(isPresented: $pickingIcon, arrowEdge: .bottom) {
-                TypeIconPopover(current: draft.icon, logo: NoteType.logo(forKey: folded)) { icon in
+                TypeIconPopover(current: draft.icon) { icon in
                     draft.icon = icon
                     pickingIcon = false
                 }

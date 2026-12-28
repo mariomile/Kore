@@ -47,10 +47,9 @@ struct DailyPage: View {
 /// the note title's role, accent on today, space (not a line) before the text.
 struct DayHeader: View {
     let day: Date
-    @Environment(MacSession.self) private var session
 
     var body: some View {
-        let isToday = Calendar.current.isDate(day, inSameDayAs: session.clock.today)
+        let isToday = Calendar.current.isDateInToday(day)
         VStack(alignment: .leading, spacing: 0) {
             // Each week opens from its first day: a quiet eyebrow over
             // Monday's subject, the only week marker (daily-day-heading.tsx).
@@ -123,7 +122,7 @@ struct DatePill: View {
     @Environment(MacSession.self) private var session
 
     var body: some View {
-        let isToday = Calendar.current.isDate(day, inSameDayAs: session.clock.today)
+        let isToday = Calendar.current.isDateInToday(day)
         HStack(spacing: 6) {
             Button(action: openMonth) {
                 KoreIcon(name: "Calendar", size: 16)

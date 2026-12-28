@@ -146,7 +146,7 @@ struct TypeEditorSheet: View {
                 } header: { SectionTitle(text: "Notes") }
             }
             .koreList()
-            .sheet(isPresented: $pickingIcon) { TypeIconPicker(current: draft.icon, logo: NoteType.logo(forKey: key)) { draft.icon = $0 } }
+            .sheet(isPresented: $pickingIcon) { TypeIconPicker(current: draft.icon) { draft.icon = $0 } }
             .task { await load() }
             .navigationTitle(type.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -251,12 +251,11 @@ struct TypeEditorSheet: View {
         } header: { SectionTitle(text: "Tag") }
     }
 
-    /// The icon now: a symbol, a logo, an emoji, or the `#` while there is none.
+    /// The icon now: a symbol, an emoji, or the `#` while there is none.
     @ViewBuilder private var iconGlyph: some View {
-        let icon = draft.icon ?? NoteType.logo(forKey: key)
-        if let symbol = icon.flatMap(NoteType.asset(ofIcon:)) {
-            KoreIcon(name: symbol, size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
-        } else if let icon {
+        if let icon = draft.icon, icon.hasPrefix("icon:") {
+            KoreIcon(name: "Sym-" + icon.dropFirst(5), size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
+        } else if let icon = draft.icon {
             Text(icon).font(.kore(.headline))
         } else {
             KoreIcon(name: "Hash", size: 22).foregroundStyle(Color(token: Tokens.textMuted))
@@ -1052,8 +1051,8 @@ struct TypeChoiceLabel: View {
 
     var body: some View {
         HStack(spacing: Tokens.space2) {
-            if let symbol = choice.icon.flatMap(NoteType.asset(ofIcon:)) {
-                KoreIcon(name: symbol, size: 18)
+            if let icon = choice.icon, icon.hasPrefix("icon:") {
+                KoreIcon(name: "Sym-" + icon.dropFirst(5), size: 18)
             } else if let icon = choice.icon, !icon.isEmpty {
                 Text(icon).font(.kore(.row))
             } else if choice.key.isEmpty {

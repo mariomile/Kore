@@ -73,7 +73,7 @@ struct QuickRow: View {
 
     /// A daily note reads as Kore's day label (`Sat, December 12th, 2026`).
     static func title(_ note: NoteSummary) -> String {
-        guard let day = NoteSummary.day(titled: note.title) else { return note.title }
+        guard let day = MacSession.dayFormatter.date(from: note.title) else { return note.displayTitle }
         return DayHeader.label(day)
     }
 
@@ -140,7 +140,7 @@ struct QuickRow: View {
     }
 
     @ViewBuilder private func noteIcon(_ note: NoteSummary) -> some View {
-        if NoteSummary.day(titled: note.title) != nil {
+        if note.displayTitle != note.title {
             icon("CalendarDays")
         } else if let type = store.types(of: note.path).first {
             TypeGlyph(type: type, size: 16, tint: selected ? MacTokens.text : MacTokens.textSecondary).frame(width: 16)
@@ -164,10 +164,8 @@ struct QuickRow: View {
     /// Where the note lives, then the sentence that says the words, when one does.
     private func secondLine(_ note: NoteSummary) -> AttributedString {
         let place = NotePlace.detail(path: note.path, typeName: nil)
-        guard !words.isEmpty else { return AttributedString(place ?? "") }
-        let preview = PreviewLine.withoutTags(note.preview)
-        guard let first = SearchHelp.marks(in: preview, words: words).first else { return AttributedString(place ?? "") }
-        let said = SearchHelp.opening(of: preview, at: first)
+        let said = SearchHelp.opening(of: PreviewLine.withoutTags(note.preview), words: words)
+        guard !SearchHelp.marks(in: said, words: words).isEmpty else { return AttributedString(place ?? "") }
         return AttributedString(place.map { $0 + " · " } ?? "") + AttributedString(said).marking(words)
     }
 }

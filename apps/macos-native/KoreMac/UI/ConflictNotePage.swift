@@ -154,9 +154,11 @@ private struct ConflictNotePage: View {
                 }
             }
         }
+        .frame(maxWidth: MacTokens.readingWidth, alignment: .leading)
+        .padding(.horizontal, MacTokens.pageGutter)
         .padding(.top, MacTokens.space5)
         .padding(.bottom, MacTokens.space12)
-        .pageColumn()
+        .frame(maxWidth: .infinity)
     }
 
     private func side(_ side: ConflictMarkers.Side, isFirst: Bool, embeds: Bool) -> some View {

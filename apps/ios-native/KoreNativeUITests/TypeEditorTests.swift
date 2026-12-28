@@ -92,47 +92,6 @@ final class TypeEditorTests: XCTestCase {
         XCTAssertEqual(definition, before, "nothing written")
     }
 
-    /// The types X and Readwise carry their logos with no icon in their notes;
-    /// another icon wins, and Remove icon gives the logo back.
-    func testXAndReadwiseCarryTheirLogos() throws {
-        let root = URL(fileURLWithPath: vault), fm = FileManager.default
-        let files = ["tags/x.md": "---\nkore: tag\n---\n", "tags/readwise.md": "---\nkore: tag\n---\n",
-                     "Lantern post.md": "---\ntags: [x]\n---\n# Lantern post\nA map should work before the first bar of signal.\n",
-                     "Lantern book.md": "---\ntags: [readwise]\n---\n# Lantern book\nA path is a decision many people made slowly.\n"]
-        addTeardownBlock { for path in files.keys { try? fm.removeItem(at: root.appendingPathComponent(path)) } }
-        for (path, text) in files { try text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8) }
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(app.buttons["Notes"].firstMatch.waitForExistence(timeout: 10))
-        app.buttons["Notes"].firstMatch.tap()
-        XCTAssertTrue(row("Readwise").waitForExistence(timeout: 6), "the home lists the types")
-        p(1)
-        shot("type-logos-home")
-        row("X").tap()
-        p(1.2)
-        shot("type-logos-page")
-        app.buttons["X settings"].firstMatch.tap()
-        p(0.6)
-        app.buttons["Edit X type"].firstMatch.tap()
-        XCTAssertTrue(id("type-icon").waitForExistence(timeout: 4))
-        id("type-icon").tap()
-        let logo = app.buttons["x"].firstMatch, remove = id("type-icon-remove")
-        XCTAssertTrue(logo.waitForExistence(timeout: 4), "the logo is in the picker")
-        XCTAssertTrue(logo.isSelected, "and is the icon the type has")
-        XCTAssertFalse(remove.exists, "no icon of its own to remove")
-        p(0.8)
-        shot("type-logos-picker")
-        app.buttons["folder"].firstMatch.tap()
-        p(0.8)
-        id("type-icon").tap()
-        XCTAssertTrue(remove.waitForExistence(timeout: 4), "a chosen icon can be removed")
-        remove.tap()
-        p(0.8)
-        id("type-icon").tap()
-        XCTAssertTrue(logo.waitForExistence(timeout: 4))
-        XCTAssertTrue(logo.isSelected, "Remove icon gives the logo back")
-    }
-
     func testAddARelationWhoseTargetListsOnlyTypes() {
         putPersonBackAfterwards()
         XCTAssertTrue(row("Person").waitForExistence(timeout: 4))

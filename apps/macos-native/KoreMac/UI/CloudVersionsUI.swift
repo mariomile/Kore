@@ -292,8 +292,7 @@ enum VersionsDemo {
                 kept(41, path, 4, author: "Claude", device: nil, why: "Added the follow-up from today’s call", at: 38, source: phone + "\n"),
                 kept(40, path, 3, device: "device:phone", at: 95, source: phone),
                 kept(39, path, 2, device: "device:this-mac", at: 60 * 26, source: mac),
-                // Over a year old: its date is as long as one gets.
-                kept(38, path, 1, device: "device:phone", at: 60 * 24 * 400, source: draft),
+                kept(38, path, 1, device: "device:phone", at: 60 * 27, source: draft),
             ])
     }
 

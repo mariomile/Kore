@@ -12,25 +12,14 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.57 (2026-12-28)
 
-> Tasks you share with your agents, and headings that indent under a bullet
-
 ### New
 - Tasks you share with your agents: every row says who has it, and a filter shows yours or an agent's. Open one to read what was said, then approve it, send it back or hand it over.
 - Tasks lists what has a person, a date or a priority, and what you write in a day. Old checkboxes stay in their notes, one filter away.
 - Headings, words, quotes, tables and pictures indent under a bullet, a number or a task, and come out again. A bullet with a heading opens and closes with all it holds.
 - A page opens where it is, in its note. Pick several blocks and Page puts them all into one.
-- The chat's answer appears whole, with cards of the notes it read under it, and the page stays still while you read.
-- A chat opened on a note is about that note. Take it off from the row over the field.
-- Ask the chat for a live list of notes and it puts one in the note you are writing.
-- The X and Readwise types show their real logos wherever a type has an icon. Any type can pick them, and Remove icon brings the logo back.
-- Chat keeps what you were writing. Leave a chat halfway through a message and it's still there when you come back.
-- A type opens on its first view, and going back from a note returns to the view you were on.
-- Fields you hide in a saved view stay hidden on every device.
-- A list of notes inside a note can be a timeline.
 
 ### Fixed
 - After a jump far down a long table, the mark of an agent's change stands beside its row at once.
-- No selection handles stay on a saved post after Edit text.
 
 ## 0.3.56 (2026-12-28)
 

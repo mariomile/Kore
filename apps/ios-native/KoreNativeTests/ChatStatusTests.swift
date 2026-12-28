@@ -56,36 +56,6 @@ final class ChatStatusTests: XCTestCase {
                        ["Thinking", "Reading your notes", "Reading Note Plan.md", "Thinking"])
     }
 
-    /// The answer is shown once it is whole. What the model says before going
-    /// back to work is whole too: it shows as its next step starts.
-    func testShowsOnlyWholeWords() {
-        var progress = ChatProgress()
-        progress.take(.text("I'll look"), written: "I'll look")
-        XCTAssertEqual(progress.whole, "")
-        progress.take(.began("search_notes", notes: []), written: "I'll look")
-        progress.take(.ended, written: "I'll look")
-        progress.take(.text("The pl"), written: "I'll look\n\nThe pl")
-        XCTAssertEqual(progress.whole, "I'll look")
-    }
-
-    /// A round asked again takes back the words it had begun; a reply taken
-    /// up from an earlier step keeps what that step had said.
-    func testAskingAgainTakesWordsBack() {
-        var progress = ChatProgress(whole: "First.")
-        XCTAssertEqual(progress.whole, "First.")
-        progress.take(.calling("search_notes"), written: "First.\n\nSecond.")
-        XCTAssertEqual(progress.whole, "First.\n\nSecond.")
-        progress.take(.again, written: "First.")
-        XCTAssertEqual(progress.whole, "First.")
-    }
-
-    /// From one note to the next only the title changes on the line.
-    func testTheVerbStandsApart() {
-        let read = ChatStatus(icon: nil, words: "Reading Project Atlas").parts, think = ChatStatus(icon: nil, words: "Thinking").parts
-        XCTAssertEqual([read.verb, read.rest], ["Reading", "Project Atlas"])
-        XCTAssertEqual([think.verb, think.rest], ["Thinking", ""])
-    }
-
     /// A helper's step doesn't cover the words the model is writing.
     func testAHelpersStepLeavesTheLine() {
         var step = ToolActivity(tool: "edit_note", summary: "Edited Plan", failed: true)
@@ -104,14 +74,14 @@ final class ChatStatusTests: XCTestCase {
 
     func testEndsOnWhatItRead() {
         var message = ChatMessage(role: .assistant, text: "")
-        func line() -> String? { ActivityRuns.finished(message) }
+        func line() -> String? { ActivityRuns.finished(message) { $0 } }
         XCTAssertNil(line())
         message.thinking = ChatThinking(text: "", durationMs: 12_000)
         XCTAssertEqual(line(), "Thought for 12s")
         message.error = "No connection"
         XCTAssertNil(line(), "it failed before a word")
         message.activity = [ToolActivity(tool: "read_notes", summary: "", paths: ["A.md"]), ToolActivity(tool: "search_notes", summary: "", failed: true)]
-        XCTAssertEqual(line(), "Read 1 note \u{00B7} 1 didn\u{2019}t work")
+        XCTAssertEqual(line(), "Read A.md \u{00B7} 1 didn\u{2019}t work")
     }
 
     func testAPhraseStaysASecond() {

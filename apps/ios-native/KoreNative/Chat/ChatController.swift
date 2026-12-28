@@ -34,69 +34,34 @@ final class ChatController {
     private func savePick() {
         if !current.messages.isEmpty, !streaming { history.save(current) }
     }
-    /// The words in the composer, kept with their chat until they are sent:
-    /// they are there again when the person comes back to it.
-    var draft: String {
-        get { suggestion ?? drafts[slot] }
-        set {
-            guard newValue != draft else { return }
-            if suggestion != nil, !drafts[slot].isEmpty {
-                suggestion = newValue
-            } else {
-                (suggestion, drafts[slot]) = (nil, newValue)
-            }
-        }
-    }
-    /// A request Kore wrote for the person to read and send. It stands over
-    /// their own words, which stay kept under it; with none, it is theirs once
-    /// they change it.
-    private var suggestion: String?
-    @ObservationIgnored private let drafts: ChatDrafts
-    private var slot: ChatDrafts.Slot { isEmpty ? current.page.map { .page($0) } ?? .new : .chat(current.id) }
-
-    func suggest(_ request: String) { suggestion = request }
-
-    /// Another chat came on screen, with its own words.
-    private func showDraft() {
-        suggestion = nil
-        drafts.show(slot)
-    }
-
     /// Notes the user attached to the next message.
     var attached: [NoteSummary] = []
     /// Photos the user added to the next message.
     var attachedImages: [ChatImage] = []
     /// Files (PDF, text, Markdown, CSV, JSON) the user added to the next message.
     var attachedFiles: [ChatFile] = []
-    /// The notes the user has open: the one the chat was opened over and, on
-    /// the Mac, those beside it in a split. The chat's page sets them with
-    /// `showOpen`; they ride every message, as the attached notes do, and show
-    /// over the field until the user takes one off (`leftOut`).
-    private(set) var openNotes: [NoteSummary] = []
-    /// Open notes the user took off this conversation's context.
-    var leftOut: Set<String> = []
+    /// The notes on screen next to the chat in a split (the Mac's ChatPage
+    /// sets them with `showSplit` as the split changes): they ride every
+    /// message, as the attached notes do, and show as pills over the field
+    /// until the user takes one off (`hiddenSplit`).
+    private(set) var splitNotes: [NoteSummary] = []
+    /// Split notes the user took off this conversation's context.
+    var hiddenSplit: Set<String> = []
 
-    /// The open notes still in the context, without the ones also attached.
-    var openContext: [NoteSummary] {
-        openNotes.filter { note in !leftOut.contains(note.path) && !attached.contains { $0.path == note.path } }
+    /// The split notes still in the context, without the ones also attached.
+    var splitContext: [NoteSummary] {
+        splitNotes.filter { note in !hiddenSplit.contains(note.path) && !attached.contains { $0.path == note.path } }
     }
 
-    /// Every note the next message carries: attached first, then the open ones.
-    var context: [NoteSummary] { attached + openContext }
+    /// Every note the next message carries: attached first, then the split's.
+    var context: [NoteSummary] { attached + splitContext }
 
-    /// The notes the user has open. A `private: true` note (or one that can't
-    /// be read now) never joins: its title and path would reach a cloud model
-    /// in the message itself.
-    func showOpen(_ notes: [NoteSummary], vault: Vault) {
+    /// The notes on screen next to the chat. A `private: true` note (or one
+    /// that can't be read now) never joins: its title and path would reach a
+    /// cloud model in the message itself.
+    func showSplit(_ notes: [NoteSummary], vault: Vault) {
         let shared = notes.filter { Self.shareable($0.path, in: vault) }
-        if shared.map(\.path) != openNotes.map(\.path) { openNotes = shared }
-    }
-
-    /// The chat is about exactly `notes`: an open one not among them stays out.
-    func focus(on notes: [NoteSummary]) {
-        let picked = Set(notes.map(\.path)), open = Set(openNotes.map(\.path)), before = Set(attached.map(\.path))
-        attached = notes.filter { !open.contains($0.path) || before.contains($0.path) }
-        leftOut = open.subtracting(picked)
+        if shared.map(\.path) != splitNotes.map(\.path) { splitNotes = shared }
     }
 
     /// Whether a cloud model may hear of the note at all.
@@ -122,12 +87,8 @@ final class ChatController {
     }
     @ObservationIgnored private var replyTask: Task<Void, Never>?
 
-    /// Starts on a new chat, or back on the one left with words not sent. One
-    /// that didn't end well stays in the list: its answer may still be coming.
-    init(drafts: ChatDrafts = .shared) {
-        self.drafts = drafts
-        let left = drafts.open.flatMap(history.conversation).flatMap { $0.messages.last?.error == nil ? $0 : nil }
-        let first = left ?? Conversation(title: "New chat")
+    init() {
+        let first = Conversation(title: "New chat")
         current = first
         openID = first.id
     }
@@ -142,8 +103,7 @@ final class ChatController {
         attached = []
         attachedImages = []
         attachedFiles = []
-        leftOut = []
-        showDraft()
+        hiddenSplit = []
     }
 
     /// "Ask to change it" on a page: back in the conversation it came from
@@ -156,7 +116,6 @@ final class ChatController {
             newChat()
             current.page = page.path
             current.title = page.name
-            showDraft()
         }
     }
 
@@ -210,22 +169,14 @@ final class ChatController {
         attached = []
         attachedImages = []
         attachedFiles = []
-        leftOut = []
-        showDraft()
+        hiddenSplit = []
     }
 
-    /// Sends `text` (and the attached notes) and streams the reply in. Sent
-    /// while an answer is on its way, it stops that one and goes on from there.
+    /// Sends `text` (and the attached notes) and streams the reply in.
     func send(_ text: String, vault: Vault, pages: PageTools? = nil, onWrite: @escaping (String) -> Void) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        // One made private since the chat opened stays out.
-        showOpen(openNotes, vault: vault)
         let context = context
-        // An open note rides along: by itself it asks nothing.
-        guard !words.isEmpty || (current.messages.isEmpty && !attached.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty else { return }
-        stop()
-        // What an answer cut off had saved is not in its words.
-        let note = ChatRetry.note(after: ChatRetry.cutOff(in: current.messages), hidden: hidden(in: vault))
+        guard !words.isEmpty || (current.messages.isEmpty && !context.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
         // The model reads the notes with its tools; the user sees chips.
         let question = words + ChatMessage.attaching(context.map { "[[\($0.displayTitle)]] (path: \($0.path))" })
         if current.messages.isEmpty, current.page == nil {
@@ -233,17 +184,12 @@ final class ChatController {
         }
         let images = attachedImages.compactMap(ChatImages.save)
         let files = attachedFiles.compactMap(ChatFiles.save)
-        // Words a request or a suggestion was sent over stay in the composer.
-        let unsent = suggestion == nil && words == draft.trimmingCharacters(in: .whitespacesAndNewlines) ? "" : drafts[slot]
-        (suggestion, drafts[slot]) = (nil, "")
         current.messages.append(ChatMessage(role: .user, text: question, images: images.isEmpty ? nil : images, files: files.isEmpty ? nil : files))
         // The picked notes stay the chat's focus for the whole conversation,
         // as Tauri's focusNotes; photos and files ride one message.
         attachedImages = []
         attachedFiles = []
-        // Asked its first question, the chat has a slot of its own.
-        drafts[slot] = unsent
-        respond(telling: note, vault: vault, pages: pages, onWrite: onWrite)
+        respond(vault: vault, pages: pages, onWrite: onWrite)
     }
 
     /// Goes on after an error. The same model takes the reply up from its last
@@ -251,22 +197,16 @@ final class ChatController {
     /// from the question, told what is already saved, so it isn't saved twice.
     func retry(vault: Vault, pages: PageTools? = nil, onWrite: @escaping (String) -> Void) {
         guard !streaming, var reply = current.messages.last, reply.role == .assistant else { return }
-        let before = reply.text
         current.messages.removeLast()
         if let kept = resumable(reply, vault: vault), let checkpoint = kept.checkpoint {
             reply.unsay(since: kept.reply)
             reply.error = nil
-            respond(with: reply, after: before, from: checkpoint, vault: vault, pages: pages, onWrite: onWrite)
+            respond(with: reply, from: checkpoint, vault: vault, pages: pages, onWrite: onWrite)
         } else {
-            let note = ChatRetry.note(after: ChatRetry.cutOff(in: current.messages) + [reply], hidden: hidden(in: vault))
-            respond(with: ChatMessage(role: .assistant, text: "", activity: ChatRetry.saved(reply.activity)), after: before, telling: note, vault: vault, pages: pages, onWrite: onWrite)
+            let cloud = !model.onDevice
+            let note = ChatRetry.note(after: reply) { line in cloud && line.paths.contains { !Self.shareable($0, in: vault) } }
+            respond(with: ChatMessage(role: .assistant, text: "", activity: ChatRetry.saved(reply.activity)), telling: note, vault: vault, pages: pages, onWrite: onWrite)
         }
-    }
-
-    /// Whether the chat's model may not hear of a line: it is on a private note.
-    private func hidden(in vault: Vault) -> (ToolActivity) -> Bool {
-        let cloud = !model.onDevice
-        return { line in cloud && line.paths.contains { !Self.shareable($0, in: vault) } }
     }
 
     /// What is kept of `reply`, when the chat's model may have it back: not
@@ -290,20 +230,10 @@ final class ChatController {
 
     /// The reply is over, by itself or stopped: the chat goes to the history.
     private func endReply() {
-        if let last = current.messages.indices.last {
-            current.messages[last].thinking?.settle(at: Date())
-            keepWords(in: &current.messages[last])
-        }
+        if let last = current.messages.indices.last { current.messages[last].thinking?.settle(at: Date()) }
         (streaming, isMakingPage) = (false, false)
         current.updated = Date()
         history.save(current)
-    }
-
-    /// A try that got to no answer leaves the words of the one before it, when
-    /// that one had said more.
-    private func keepWords(in reply: inout ChatMessage) {
-        let answered = reply.error == nil && reply.stopped != true && reply.text != progress.whole
-        if !answered, progress.before.count > reply.text.count { reply.text = progress.before }
     }
 
     /// Saves the chat as it stands, should iOS close the app before the reply
@@ -314,16 +244,13 @@ final class ChatController {
         if let last = unfinished.messages.indices.last {
             unfinished.messages[last].thinking?.settle(at: Date())
             unfinished.messages[last].error = ChatError.interrupted.localizedDescription
-            keepWords(in: &unfinished.messages[last])
         }
         history.save(unfinished)
     }
 
     /// Streams the answer into `reply`, which may hold what an earlier try
-    /// did; `before` is what that one had written. `note` goes to the model
-    /// after the question, not in the chat.
-    private func respond(with reply: ChatMessage = ChatMessage(role: .assistant, text: ""), after before: String = "",
-                         from checkpoint: ReplyCheckpoint? = nil, telling note: String? = nil,
+    /// did. `note` goes to the model after the question, not in the chat.
+    private func respond(with reply: ChatMessage = ChatMessage(role: .assistant, text: ""), from checkpoint: ReplyCheckpoint? = nil, telling note: String? = nil,
                          vault: Vault, pages: PageTools?, onWrite: @escaping (String) -> Void) {
         let engine: ChatEngine
         // A model that only reads, or runs on the device, makes no pages.
@@ -349,9 +276,7 @@ final class ChatController {
         } else {
             var reply = reply
             reply.error = ChatError.noKey.localizedDescription
-            if !before.isEmpty { reply.text = before }
             current.messages.append(reply)
-            history.save(current)
             return
         }
         // A chat keeps what it started with when the default changes later.
@@ -362,10 +287,7 @@ final class ChatController {
         // on-device answers of this conversation.
         var asked = model.onDevice ? current.messages : current.messages.filter { $0.onDevice != true }
         if let note, let last = asked.indices.last { asked[last].text += note }
-        // An open note rides every question by itself: it counts as used only
-        // when the answer's own steps read it.
-        let open = Set(openContext.map(\.path))
-        let sources = ContextSources.paths(in: current.messages.last { $0.role == .user }?.text ?? "").filter { !open.contains($0) }
+        let sources = ContextSources.paths(in: current.messages.last { $0.role == .user }?.text ?? "")
         var reply = reply
         reply.onDevice = model.onDevice ? true : nil
         reply.thinking = reply.thinking ?? ChatThinking(startedAt: Date())
@@ -375,7 +297,7 @@ final class ChatController {
         let index = current.messages.count - 1
         streaming = true
         freshPage = nil
-        progress = ChatProgress(whole: reply.text, before: before)
+        progress = ChatProgress()
         saveUnfinished()
         let time = BackgroundTime("Answering your question", saying: progress.now.outside)
         replyTask = Task {
@@ -392,10 +314,8 @@ final class ChatController {
                         continue
                     }
                     guard !Task.isCancelled else { continue }
-                    // The connection dropped: the words of this round come again.
-                    if case .again = event, let kept { current.messages[index].unsay(since: kept.reply) }
                     var next = progress
-                    next.take(event, written: current.messages[index].text)
+                    next.take(event)
                     if next != progress {
                         progress = next
                         time.say(next.now.outside)
@@ -412,6 +332,7 @@ final class ChatController {
                         kept?.checkpoint = checkpoint
                         kept?.reply = current.messages[index]
                     case .again:
+                        if let kept { current.messages[index].unsay(since: kept.reply) }
                         stepped = true
                         isMakingPage = false
                     // An empty piece opens a block; its words are still to come.

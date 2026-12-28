@@ -41,24 +41,6 @@ final class ChatFlowUITests: KoreFlowTestCase {
         sleep(4)
         XCTAssertFalse(element(app, "chat.empty").exists, "the conversation replaced the empty page")
         shot(app, "chat-split-reply")
-        // In a narrow pane the answer is a little longer than the page.
-        let question = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Attached: Project Atlas'")).firstMatch
-        XCTAssertTrue(question.exists, "the question")
-        let asked = question.frame
-        XCTAssertTrue(self.named(app, "Stop").waitForNonExistence(timeout: 40), "the answer ends")
-        for second in 1...4 {
-            sleep(1)
-            let status = element(app, "chat.status").frame, end = app.buttons["Copy reply"].firstMatch.frame
-            print("[e2e] split \(second): question \(question.frame), status \(status), end \(end), arrow \(element(app, "chat-scroll-to-end").exists)")
-        }
-        shot(app, "chat-split-answered")
-        XCTAssertEqual(question.frame.minY, asked.minY, accuracy: 2, "the page stayed where it was")
-        XCTAssertEqual(question.frame.maxX, asked.maxX, accuracy: 1, "nor did it move sideways")
-        // One more pane: the question still reads as a line, not a word on each.
-        menu(app, "Split Right")
-        sleep(1)
-        shot(app, "chat-narrowest")
-        XCTAssertGreaterThan(question.frame.width, 60, "the bubble keeps room for its words")
 
         // Taking the note off empties the context.
         let close = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Leave Project Atlas out'")).firstMatch
@@ -66,28 +48,6 @@ final class ChatFlowUITests: KoreFlowTestCase {
             close.click()
             XCTAssertFalse(element(app, "chat.context.note").waitForExistence(timeout: 2), "the pill went")
         }
-    }
-
-    /// Chat opened on a note is about it, with no split.
-    func testAChatOpenedOnANoteIsAboutIt() {
-        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
-        quickOpen(app, "Project Atlas")
-        sleep(1)
-        menu(app, "Chat")
-        let pill = element(app, "chat.context.note")
-        XCTAssertTrue(pill.waitForExistence(timeout: 15), "the note rides the chat")
-        let named = (pill.value as? String).map { $0 + pill.label } ?? pill.label
-        XCTAssertTrue(named.contains("Project Atlas"), "the pill names the note: \(named)")
-        shot(app, "chat-on-note")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Leave Project Atlas out'")).firstMatch.click()
-        XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "✕ takes it off")
-        // From a page that is no note, the chat is about the whole vault.
-        menu(app, "New Chat")
-        menu(app, "All Notes")
-        sleep(1)
-        menu(app, "Chat")
-        XCTAssertTrue(element(app, "chat.composer").waitForExistence(timeout: 10), "the chat is back")
-        XCTAssertFalse(pill.exists, "no note from All notes")
     }
 
     /// A table in an answer is a table, on a wide page and in a narrow split,
@@ -106,7 +66,11 @@ final class ChatFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(status.waitForExistence(timeout: 10), "one line says what the AI does now")
         shot(app, "chat-status")
         XCTAssertTrue(element(app, "chat.table").waitForExistence(timeout: 20), "the table")
-        XCTAssertTrue(said("That's all of them.").waitForExistence(timeout: 1), "the answer comes whole, its last words with its table")
+        shot(app, "chat-table-arriving")
+        // Watched while it arrives: the pipes never show as words.
+        let end = said("That's all of them."), raw = said("| Type"), limit = Date().addingTimeInterval(30)
+        while !end.exists, Date() < limit { XCTAssertFalse(raw.exists, "no raw table while it arrives") }
+        XCTAssertTrue(end.exists, "the answer ends")
         XCTAssertFalse(said("|---").exists, "no raw table")
         XCTAssertFalse(said("first.Here").exists, "a paragraph after the step")
         shot(app, "chat-table")
@@ -118,70 +82,6 @@ final class ChatFlowUITests: KoreFlowTestCase {
         menu(app, "Split Right")
         sleep(1)
         shot(app, "chat-table-narrow")
-    }
-
-    /// A question goes to the top and stays there; ↓ shows over an answer
-    /// longer than the page, goes to its end, and leaves.
-    func testAQuestionGoesToTheTopAndTheArrowToTheEnd() {
-        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
-        menu(app, "Chat")
-        let field = element(app, "chat.composer")
-        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
-        func said(_ words: String) -> XCUIElement {
-            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", words, words)).firstMatch
-        }
-        let latest = element(app, "chat-scroll-to-end"), window = app.windows.firstMatch.frame
-        for question in ["Show a table of my types", "Summarize my week", "Plan my day, slowly"] {
-            field.click()
-            field.typeText(question + "\r")
-            XCTAssertTrue(said(question).waitForExistence(timeout: 5), question)
-            sleep(1)
-            let asked = said(question).frame.minY
-            XCTAssertLessThan(asked, window.minY + 180, "\(question): at the top")
-            shot(app, "chat-asked")
-            XCTAssertTrue(named(app, "Stop").waitForNonExistence(timeout: 40), "the answer ends")
-            sleep(1)
-            XCTAssertEqual(said(question).frame.minY, asked, accuracy: 2, "\(question): the page stayed where it was")
-        }
-        shot(app, "chat-answered")
-        // Back up at the first question, the last answer is far below.
-        app.scrollViews.containing(.any, identifier: "chat.status").firstMatch.scroll(byDeltaX: 0, deltaY: 1500)
-        XCTAssertTrue(latest.waitForExistence(timeout: 5), "↓ over text still to read")
-        shot(app, "chat-arrow")
-        for _ in 0..<2 where latest.exists { latest.click(); sleep(1) }
-        XCTAssertFalse(latest.exists, "at the end ↓ leaves")
-    }
-
-    /// Return sends while an answer is on its way, Esc stops it, and words not
-    /// sent are still there after another page.
-    func testWritingWhileItAnswersAndLeavingWithWordsNotSent() {
-        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
-        menu(app, "Chat")
-        let field = element(app, "chat.composer")
-        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
-        func words() -> String { field.value as? String ?? "" }
-        field.click()
-        field.typeText("Plan my day, slowly\r")
-        XCTAssertTrue(named(app, "Stop").waitForExistence(timeout: 5), "the answer is on its way")
-        field.typeText("Only the tasks, slowly\r")
-        XCTAssertTrue(named(app, "Only the tasks, slowly").waitForExistence(timeout: 5), "Return sent it")
-        XCTAssertEqual(words(), "", "and emptied the field")
-        XCTAssertTrue(named(app, "Stop").exists, "the new answer is on its way")
-
-        field.typeText("And after lunch")
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(named(app, "Stop").waitForNonExistence(timeout: 3), "Esc stopped it")
-        XCTAssertEqual(words(), "And after lunch", "the words stay")
-        shot(app, "chat-stopped-with-words")
-
-        quickOpen(app, "Project Atlas")
-        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "another page")
-        menu(app, "Chat")
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "back in the chat")
-        XCTAssertEqual(words(), "And after lunch")
-        menu(app, "New Chat")
-        sleep(1)
-        XCTAssertEqual(words(), "", "a new chat doesn't take another's words")
     }
 
     /// A note and a picture an answer points at are a card and a picture,
@@ -235,47 +135,6 @@ final class ChatFlowUITests: KoreFlowTestCase {
         source("Project Atlas").click()
         XCTAssertTrue(source("Project Atlas").waitForNonExistence(timeout: 10), "a click opens the note")
         shot(app, "chat-sources-opened")
-    }
-
-    /// The notes an answer used are a row of cards under it: they come when it
-    /// ends, one is as large as another, a button brings the rest, one no
-    /// longer there says so, and a click opens the note.
-    func testAnAnswersNotesAreCardsUnderIt() {
-        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
-        menu(app, "Chat")
-        let field = element(app, "chat.composer")
-        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
-        field.click()
-        field.typeText("My day, with the notes used\r")
-        func card(_ title: String) -> XCUIElement {
-            app.buttons.matching(NSPredicate(format: "identifier == 'chat.note' AND label BEGINSWITH %@", title)).firstMatch
-        }
-        let atlas = card("Project Atlas")
-        XCTAssertTrue(atlas.waitForExistence(timeout: 40), "the cards come with the end of the answer")
-        XCTAssertEqual(element(app, "chat.status").label, "Read 6 notes")
-        sleep(2)
-        let row = element(app, "chat.notes")
-        app.scrollViews.containing(.any, identifier: "chat.notes").firstMatch.scroll(byDeltaX: 0, deltaY: -2000)
-        sleep(1)
-        shot(app, "chat-note-cards")
-        for title in ["Project Atlas", "Ada Lovelace"] {
-            XCTAssertEqual(card(title).frame.width, 168, accuracy: 1, title)
-            XCTAssertEqual(card(title).frame.height, 196, accuracy: 1, title)
-        }
-        let copy = app.buttons["Copy reply"].firstMatch
-        XCTAssertGreaterThan(copy.frame.minY, atlas.frame.maxY, "the actions are under the cards")
-        row.hover()
-        let more = app.buttons["More notes"].firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 5), "the row goes on")
-        shot(app, "chat-note-cards-hover")
-        more.click()
-        XCTAssertTrue(app.buttons["Previous notes"].firstMatch.waitForExistence(timeout: 5), "and back")
-        if more.exists { more.click() }
-        sleep(1)
-        shot(app, "chat-note-cards-end")
-        XCTAssertTrue(element(app, "chat.note-quiet").exists, "a note no longer there says so")
-        card("Writing well").click()
-        XCTAssertTrue(row.waitForNonExistence(timeout: 10), "a click opens the note")
     }
 
     /// Settings > AI in Kore picks the model new chats start on, and takes a

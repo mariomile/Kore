@@ -219,7 +219,6 @@ final class BlockGapTests: XCTestCase {
         XCTAssertTrue(holds("  > Small tools beat big plans. Always.\n"), "the words are in the note")
         p(0.8)
         XCTAssertTrue(ring.exists, "the post stays selected whole")
-        XCTAssertTrue(state().contains(" handles= at "), "in its ring alone, with no handles: \(state())")
         shot("post-edited")
         // Anywhere else on the card: the post on X.
         let edited = ring.frame

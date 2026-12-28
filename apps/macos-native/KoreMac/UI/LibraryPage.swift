@@ -231,7 +231,9 @@ struct LibraryFilePage: View {
                     MacMarkdownText(markdown: String(body), embeds: false)
                 }
             }
-            .pageColumn()
+            .frame(maxWidth: MacTokens.readingWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, MacTokens.space8)
             .padding(.top, 56)
             .padding(.bottom, MacTokens.space8)
         }

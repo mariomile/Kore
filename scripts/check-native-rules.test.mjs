@@ -169,18 +169,6 @@ const SAMPLES = {
       'let host = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: header))',
     ],
   },
-  'side-column': {
-    broken: [
-      '.frame(maxWidth: 720, alignment: .leading)\n.padding(.leading, 32)\n.frame(maxWidth: .infinity, alignment: .leading)',
-      '.frame(maxWidth: 720, alignment: .leading)\n.frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)',
-      '.frame(maxWidth: 880, alignment: .leading)\n// Ticks animate.\n.onReceive(ticks) { _ in tick() }\n.frame(maxWidth: .infinity, alignment: .leading)',
-    ],
-    kept: [
-      '.pageColumn(720)\n.padding(.vertical, 20)',
-      '.frame(maxWidth: 480, alignment: .leading)\n.fixedSize(horizontal: false, vertical: true)',
-      '.frame(maxWidth: 672, alignment: .leading)\n.frame(maxWidth: .infinity)',
-    ],
-  },
   'nameless-icon': {
     broken: ['} label: { KoreIcon(.more, size: 16) }'],
     kept: [

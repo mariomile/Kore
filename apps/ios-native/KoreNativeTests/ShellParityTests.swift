@@ -106,15 +106,6 @@ final class ShellParityTests: XCTestCase {
         XCTAssertTrue(found.allSatisfy { $0.contains("fold") }, "\(found)")
     }
 
-    /// An icon with no drawing at a size shows as a blank space there.
-    func testEveryPickableIconIsDrawnAtEverySize() {
-        for name in TagSymbols.names {
-            for size: CGFloat in [14, 22, 40] {
-                XCTAssertNotNil(UIImage(named: KoreIcon.asset("Sym-" + name, size: size)), "\(name) at \(size)")
-            }
-        }
-    }
-
     // MARK: Settings search
 
     func testSearchFindsControlsInPlace() {

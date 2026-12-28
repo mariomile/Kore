@@ -10,6 +10,7 @@ struct TabPages: View, Equatable {
     /// first frame draws only the one you see.
     let othersBuilt: Bool
     let search: OpenSearchAction
+    @State private var fronts = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, TabFront()) })
 
     /// `search` opens the same sheet whichever redraw of the App made it.
     static func == (old: Self, new: Self) -> Bool {
@@ -22,13 +23,13 @@ struct TabPages: View, Equatable {
             if othersBuilt || tabs.tab == .all { stack(.all) { NoteListScreen(path: $0) } }
             if othersBuilt || tabs.tab == .tasks { stack(.tasks) { _ in TasksScreen().equatable() } }
         }
-        .modifier(TabChanges(tabs: tabs))
+        .modifier(TabChanges(tabs: tabs, fronts: fronts))
     }
 
     private func stack(_ item: AppTab, @ViewBuilder root: @escaping (Binding<NavigationPath>) -> some View) -> some View {
         TabStack(item: item, tabs: tabs, root: root)
             .modifier(PulledSearch(keyboard: keyboard, search: search))
-            .environment(\.tabFront, tabs.fronts[item])
+            .environment(\.tabFront, fronts[item])
             .modifier(TabShown(item: item, tabs: tabs))
     }
 }
@@ -78,12 +79,13 @@ private struct TabShown: ViewModifier {
 /// What follows a change of tab or of screen.
 private struct TabChanges: ViewModifier {
     let tabs: OpenTabs
+    let fronts: [AppTab: TabFront]
     @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
         content
             .onChange(of: scenePhase == .background ? nil : tabs.tab, initial: true) { _, shown in
-                for (item, front) in tabs.fronts { front.isFront = item == shown }
+                for (item, front) in fronts { front.isFront = item == shown }
             }
             .onChange(of: tabs.tab) { screenChanged() }
             .onChange(of: AppTab.allCases.map { tabs[$0].count }) { screenChanged() }

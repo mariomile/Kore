@@ -23,19 +23,6 @@ import XCTest
         storage.attribute(.macEmbed, at: (storage.string as NSString).range(of: needle).location, effectiveRange: nil) as? MacEmbedBlock
     }
 
-    func testKeptPlayersFollowAttributeChangesAndDeletions() throws {
-        let (styler, storage) = styled("![[clip.mp4]]\n")
-        let clip = try XCTUnwrap(block(storage, at: "![[clip"))
-        let line = NSRange(location: 0, length: storage.length)
-        XCTAssertTrue(styler.blocksInNote(storage).contains(clip))
-        storage.removeAttribute(.macEmbed, range: line)
-        XCTAssertTrue(styler.blocksInNote(storage).isEmpty)
-        storage.addAttribute(.macEmbed, value: clip, range: line)
-        XCTAssertTrue(styler.blocksInNote(storage).contains(clip))
-        storage.replaceCharacters(in: line, with: "")
-        XCTAssertTrue(styler.blocksInNote(storage).isEmpty)
-    }
-
     func testAFileOnItsOwnLinePlaysInTheNote() throws {
         let (_, storage) = styled("# Files\n\n![[clip.mp4]]\n\n![Call](assets/memo.m4a)\n\n![[gone.mp4]]\n\nSee ![[inline.mp4]] here.\n\n![[docs/paper.pdf|Paper]]\n\n![[gone.pdf]]\n\n```\n![[code.mp4]]\n```\n")
         guard case .media(let clip, .video, _) = try XCTUnwrap(block(storage, at: "![[clip")).kind else { return XCTFail("a video card") }

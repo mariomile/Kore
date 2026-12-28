@@ -115,7 +115,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Into its note first, whose save this then waits for.
         PropertyDraft.open?.write()
         EditorSession.saveAll()
-        ChatDrafts.shared.flush()
         SpeedRecorder.shared.flush()
         MacSession.current?.flushTabs()
         SentFile.clear()

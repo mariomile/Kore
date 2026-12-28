@@ -31,4 +31,12 @@ final class ReplyMarksTests: XCTestCase {
     func testOrdinarySignsStay() {
         check([("2 * 3 = 6", "2 * 3 = 6"), ("snake_case_name", "snake_case_name"), ("About ~50%", "About ~50%"), (#"A \*star"#, #"A \*star"#), ("a[0] = 1", "a[0] = 1"), ("", "")])
     }
+
+    /// A row's last cell is the one being written.
+    func testTheCellBeingWrittenClosesToo() {
+        var index = 0
+        let reading = ReplyTable.read(["| A | B |", "|---|---|", "| **a** | **b"], at: &index, streaming: true)
+        guard case .table(let table)? = reading else { return XCTFail("a table") }
+        XCTAssertEqual(table.rows, [["**a**", "**b**"]])
+    }
 }

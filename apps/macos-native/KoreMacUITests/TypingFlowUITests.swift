@@ -27,8 +27,7 @@ final class TypingFlowUITests: KoreFlowTestCase {
 
     /// Chat: the composer has the keyboard as the page opens.
     func testTheChatComposerTakesTheKeyboard() {
-        // A demo chat: these words, never sent, are not kept for the next flow.
-        let app = launch(["-KoreDemoChat", "YES"])
+        let app = launch()
         open(app, nav: "Chat")
         let composer = element(app, "chat.composer")
         XCTAssertTrue(composer.waitForExistence(timeout: 15), "Chat shows its composer")

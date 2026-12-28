@@ -321,17 +321,6 @@ final class TypeDefinitionTests: XCTestCase {
         XCTAssertEqual(choices.last, TypeChoice(key: "crm/lead", name: "Lead", icon: nil))
     }
 
-    // MARK: Logos
-
-    func testATypeNamedAfterXOrReadwiseShowsItsLogoWhileItHasNoIcon() {
-        XCTAssertEqual(["x", "type/X", "Readwise", "type/readwise"].map { type($0).symbol }, ["Sym-x", "Sym-x", "Sym-readwise", "Sym-readwise"])
-        XCTAssertEqual(["work/x", "xs", "book"].map { type($0).symbol }, [nil, nil, nil], "the whole tag counts")
-        XCTAssertEqual(type("x", icon: "icon:book").symbol, "Sym-book", "a chosen icon wins")
-        XCTAssertNil(type("x", icon: "🐦").symbol)
-        XCTAssertEqual(type("x", icon: "🐦").glyph, "🐦")
-        XCTAssertEqual(TypeChoice.targets([type("x")], current: "", anyNote: false).map(\.icon), ["icon:x"])
-    }
-
     func testSaveCreatesTagsFolderAndNote() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

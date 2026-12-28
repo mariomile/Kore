@@ -1,6 +1,59 @@
 import SwiftUI
 
-/// The page in miniature the rows draw for a note.
+/// The notes that rode along with a question, as one quiet pill above the
+/// reply (chat-context-sources.tsx): the first notes fanned out as tiny
+/// pages, then the count. Context is provenance, not the answer, so it starts
+/// folded; opening it unfolds a soft card with one row per note that opens
+/// it (⌘-click: in a split beside the chat).
+struct MacChatSources: View {
+    let paths: [String]
+    @State private var open = false
+    /// Pages the folded pill fans out before the count takes over.
+    private static let stack = 3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
+                HStack(spacing: MacTokens.space2) {
+                    HStack(spacing: -8) {
+                        ForEach(Array(paths.prefix(Self.stack).enumerated()), id: \.element) { index, _ in
+                            MiniPage()
+                                .scaleEffect(1 - CGFloat(index) * 0.1, anchor: .trailing)
+                                .zIndex(Double(Self.stack - index))
+                        }
+                    }
+                    Text(ContextSources.count(paths.count)).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
+                    KoreIcon(name: "ChevronDown", size: 12)
+                        .foregroundStyle(MacTokens.textMuted)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .foregroundStyle(MacTokens.textSecondary)
+                .padding(.leading, 6)
+                .padding(.trailing, 10)
+                .frame(height: 28)
+                .background(Capsule().fill(MacTokens.surfaceHover))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.korePlain)
+            .accessibilityLabel("Used \(ContextSources.count(paths.count))")
+            .accessibilityValue(open ? "Expanded" : "Collapsed")
+            .accessibilityIdentifier("chat.sources")
+            if open {
+                VStack(spacing: 0) {
+                    ForEach(paths, id: \.self) { ChatContextNoteRow(path: $0) }
+                }
+                .padding(MacTokens.space1)
+                .frame(maxWidth: 512, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover.opacity(0.5)))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Notes used for this reply")
+                .transition(.opacity)
+            }
+        }
+    }
+}
+
+/// The page in miniature the pill and the rows draw for a note.
 private struct MiniPage: View {
     var width: CGFloat = 14
     var body: some View {
@@ -63,8 +116,8 @@ struct ChatContextNoteRow: View {
 }
 
 /// The header's "Notes in this chat" popover (chat-context-overview.tsx):
-/// every note the conversation carried, once each, where the cards under an
-/// answer are that answer's.
+/// every note the conversation carried, once each, where each reply's pill
+/// only covers that reply.
 struct ChatNotesOverview: View {
     let paths: [String]
 

@@ -11,8 +11,7 @@ struct FootSection<Rows: View>: View {
     /// The menu at the header's right end, while the section is open.
     var options: [MenuAction] = []
     let toggle: () -> Void
-    // Building the rows sorts the sources, even when only the count is visible.
-    @ViewBuilder let rows: () -> Rows
+    @ViewBuilder let rows: Rows
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -39,7 +38,7 @@ struct FootSection<Rows: View>: View {
                 }
             }
             if isOpen {
-                VStack(alignment: .leading, spacing: 0) { rows() }
+                VStack(alignment: .leading, spacing: 0) { rows }
                     .padding(.top, MacTokens.space1)
                     .transition(.foldReveal)
             }

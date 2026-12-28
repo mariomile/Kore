@@ -6,8 +6,8 @@ struct TypeIconGlyph: View {
     var size: CGFloat = 20
 
     var body: some View {
-        if let symbol = icon.flatMap(NoteType.asset(ofIcon:)) {
-            KoreIcon(name: symbol, size: size).foregroundStyle(MacTokens.textSecondary)
+        if let icon, icon.hasPrefix("icon:") {
+            KoreIcon(name: "Sym-" + icon.dropFirst(5), size: size).foregroundStyle(MacTokens.textSecondary)
         } else if let icon {
             Text(icon).font(.system(size: size + 2))
         } else {
@@ -20,8 +20,6 @@ struct TypeIconGlyph: View {
 /// and Remove icon while one is set. Values are `icon:<name>`.
 struct TypeIconPopover: View {
     let current: String?
-    /// The logo the type carries by itself: picking it stores no icon.
-    let logo: String?
     let pick: (String?) -> Void
     @State private var query = ""
     private let columns = Array(repeating: GridItem(.fixed(36), spacing: MacTokens.space1), count: 8)
@@ -44,8 +42,7 @@ struct TypeIconPopover: View {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: MacTokens.space1) {
                     ForEach(shown, id: \.name) { symbol in
-                        let stored = "icon:" + symbol.name
-                        IconCell(name: symbol.name, hint: symbol.hint, selected: stored == current ?? logo) { pick(stored == logo ? nil : stored) }
+                        IconCell(name: symbol.name, hint: symbol.hint, selected: current == "icon:" + symbol.name) { pick("icon:" + symbol.name) }
                     }
                 }
                 if shown.isEmpty {

@@ -397,7 +397,7 @@ extension MacSession {
                     }
                     if let (target, rect) = found {
                         LinkPeek.shared.holdOpen = true
-                        LinkPeek.shared.show(target, at: LinkGlyphs(pointed: rect, rows: [rect]), in: text)
+                        LinkPeek.shared.show(target, at: rect, in: text)
                         try? await Task.sleep(for: .milliseconds(900))
                         Self.capture(region: window.frame, to: dir.appendingPathComponent("\(mode)-linkpeek.png"))
                         LinkPeek.shared.holdOpen = false

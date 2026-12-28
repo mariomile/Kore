@@ -5,8 +5,6 @@ import SwiftUI
 /// are the `icon:` spelling, `icon:<name>`.
 struct TypeIconPicker: View {
     let current: String?
-    /// The logo the type carries by itself: picking it stores no icon.
-    let logo: String?
     let pick: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -34,7 +32,7 @@ struct TypeIconPicker: View {
                     LazyVGrid(columns: columns, spacing: Tokens.space1) {
                         ForEach(shown, id: \.name) { symbol in
                             let stored = "icon:" + symbol.name
-                            cell(selected: stored == current ?? logo, label: symbol.name) { choose(stored == logo ? nil : stored) } content: {
+                            cell(selected: stored == current, label: symbol.name) { choose(stored) } content: {
                                 KoreIcon(name: "Sym-" + symbol.name, size: 22)
                                     .foregroundStyle(Color(token: Tokens.textSecondary))
                             }

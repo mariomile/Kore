@@ -282,9 +282,9 @@ extension MacNoteTextView {
         guard let styler, !styler.pages.isEmpty else { return [] }
         let text = string as NSString
         return drawnControls(pageElements) { fragment, start in
-            guard let drawn = fragment as? MacPageFragment, let card = drawn.card, let box = drawn.box,
+            guard let drawn = fragment as? MacPageFragment, let card = drawn.card, let link = drawn.link,
                   let page = styler.pages.first(where: { $0.line.location == start }) else { return nil }
-            return DrawnControl(frame: box, role: .link, label: "Open " + card.title, value: PageBlocks.preview(of: page.body, in: text), identifier: "editor.page") { [weak self] in
+            return DrawnControl(frame: link, role: .link, label: "Open " + card.title, value: PageBlocks.preview(of: page.body, in: text), identifier: "editor.page") { [weak self] in
                 self?.session?.openPage(at: start)
             }
         }
@@ -292,8 +292,8 @@ extension MacNoteTextView {
 
     /// Under a zoomed item with nothing in it: how to start (block-zoom's leaf hint).
     func placeLeafHint() {
-        guard let styler, styler.zoom != nil, let text = textStorage?.mutableString,
-              let item = styler.zoomedItem(in: text), NSMaxRange(item.root) >= NSMaxRange(item.zoom),
+        let text = string as NSString
+        guard let item = styler?.zoomedItem(in: text), NSMaxRange(item.root) >= NSMaxRange(item.zoom),
               let rect = firstRectForLine(item.root) else {
             leafHint?.removeFromSuperview()
             return

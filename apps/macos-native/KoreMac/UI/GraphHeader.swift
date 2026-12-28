@@ -20,8 +20,6 @@ struct GraphHeader<Options: View>: View {
                 if step.id != steps.first?.id { chevron }
                 GraphCrumb(title: step.title, action: step.action)
                     .accessibilityIdentifier("graph." + step.id.rawValue)
-                    // In a split pane the way back keeps its words before the count and the search do.
-                    .layoutPriority(visibility.split ? 2 : 0)
             }
             // A split pane's bar has the name already.
             if !visibility.split {
@@ -31,16 +29,12 @@ struct GraphHeader<Options: View>: View {
                     .accessibilityAddTraits(.isHeader)
             }
             if let count {
-                // The whole count or none: cut short it would be another number.
-                ViewThatFits(in: .horizontal) {
-                    Text(count).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().lineLimit(1)
-                    Color.clear.frame(width: 0, height: 0)
-                }
-                // The search field gives way first.
-                .layoutPriority(1)
+                Text(count).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().lineLimit(1)
+                    // The search field gives way first.
+                    .layoutPriority(1)
             }
             Spacer(minLength: MacTokens.space2)
-            GraphSearchButton(title: visibility.split ? "Find" : search.prompt, least: visibility.split ? 76 : 120) { isFinding = true }
+            GraphSearchButton(title: visibility.split ? "Find" : search.prompt) { isFinding = true }
                 .popover(isPresented: $isFinding, arrowEdge: .bottom) {
                     ChoicePicker(prompt: search.prompt, empty: search.empty, rows: search.rows, close: { isFinding = false })
                 }
@@ -90,8 +84,6 @@ private struct GraphCrumb: View {
 /// Looks like the search field other pages have in the same place.
 private struct GraphSearchButton: View {
     let title: String
-    /// The narrowest it goes, its short words whole.
-    let least: CGFloat
     let action: () -> Void
     @State private var isHovering = false
 
@@ -104,7 +96,7 @@ private struct GraphSearchButton: View {
             }
             .foregroundStyle(MacTokens.textMuted)
             .padding(.horizontal, MacTokens.space3)
-            .frame(minWidth: least, idealWidth: 196, maxWidth: 196)
+            .frame(minWidth: 120, idealWidth: 196, maxWidth: 196)
             .frame(height: MacTokens.rowSingle)
             .background(Capsule().fill(isHovering ? MacTokens.surfaceActive : MacTokens.surfaceHover).toneFade(isHovering))
             .contentShape(Capsule())

@@ -29,19 +29,16 @@ enum GlyphInk {
         return CGRect(x: origin + box.minX, y: slot.minY, width: box.width, height: slot.height)
     }
 
-    /// The one that draws, of the selection displays UITextView keeps among
-    /// its own interactions or those of the view that lays out its text.
+    /// UITextView keeps its selection display among its own interactions or
+    /// those of the view that lays out its text.
     @MainActor
     static func selectionDisplay(in view: UIView) -> UITextSelectionDisplayInteraction? {
-        let displays = selectionDisplays(in: view)
-        return displays.first(where: \.isActivated) ?? displays.first
-    }
-
-    /// Every one of them: a note that took the keys back from a field inside
-    /// it keeps its old one beside the new.
-    @MainActor
-    static func selectionDisplays(in view: UIView, depth: Int = 0) -> [UITextSelectionDisplayInteraction] {
-        let own = view.interactions.compactMap { $0 as? UITextSelectionDisplayInteraction }
-        return own.isEmpty && depth < 3 ? view.subviews.flatMap { selectionDisplays(in: $0, depth: depth + 1) } : own
+        func search(_ node: UIView, depth: Int) -> UITextSelectionDisplayInteraction? {
+            if let found = node.interactions.lazy.compactMap({ $0 as? UITextSelectionDisplayInteraction }).first { return found }
+            guard depth < 3 else { return nil }
+            for sub in node.subviews { if let found = search(sub, depth: depth + 1) { return found } }
+            return nil
+        }
+        return search(view, depth: 0)
     }
 }

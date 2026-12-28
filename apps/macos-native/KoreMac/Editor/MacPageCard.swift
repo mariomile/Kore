@@ -93,6 +93,20 @@ final class MacPageCard: NSObject {
         return arrow?.offsetBy(dx: corner.x, dy: corner.y)
     }
 
+    /// The card as VoiceOver finds it: up to its arrow, a button of its own.
+    /// Two elements on one spot, and its pointer may name either.
+    func link(at origin: CGPoint) -> CGRect {
+        var link = box(at: origin)
+        guard let arrow = arrow(at: origin)?.insetBy(dx: -MacTokens.space1, dy: 0) else { return link }
+        if headingLead > 0 {
+            link.size.width = link.maxX - arrow.maxX
+            link.origin.x = arrow.maxX
+        } else {
+            link.size.width = arrow.minX - link.minX
+        }
+        return link
+    }
+
     // MARK: Type
 
     /// The excerpt's type size and its line.
@@ -268,6 +282,9 @@ final class MacPageFragment: NSTextLayoutFragment, MacFoldingLine {
 
     /// The card's box in this fragment's coordinates.
     var box: CGRect? { card?.box(at: CGPoint(x: margin, y: 0)) }
+
+    /// The box without its arrow, in this fragment's coordinates.
+    var link: CGRect? { card?.link(at: CGPoint(x: margin, y: 0)) }
 
     /// The first row of its title, in this fragment's coordinates.
     var titleRow: CGRect? { box.map { CGRect(x: $0.minX, y: $0.minY + MacPageCard.inset, width: $0.width, height: MacPageCard.titleHeight) } }

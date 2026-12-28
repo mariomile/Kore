@@ -826,7 +826,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// Writes `state`'s mark in the task's box, one undo step. Completing a
     /// `@repeat(...)` task appends its next occurrence to the note in the
-    /// same step (Tauri's createRepeatSpawner).
+    /// same step (Tauri's createRepeatSpawner). Completing one that waits
+    /// for an ok approves it: its details are right under it.
     func setTask(lineStart: Int, to state: NoteMarks.TaskState) {
         guard let view = textView, let storage = view.textStorage else { return }
         let text = storage.string as NSString
@@ -835,15 +836,16 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let item = ListItem.parse(raw as String), let current = item.kind.task, current != state else { return }
         let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.markerLength))
         guard r.location != NSNotFound else { return }
-        let target = NSRange(location: line.location + r.location + 1, length: 1)
+        let approval = state == .done && current == .waiting ? Vault.approval(at: line.location + r.location, in: storage.string) : nil
+        let edit = approval ?? (range: NSRange(location: line.location + r.location + 1, length: 1), text: state.mark)
         let task = "[ ]" + raw.substring(from: r.location + 3).trimmingCharacters(in: .newlines)
-        let spawned = state == .done && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
+        let spawned = state == .done && approval == nil && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
         if state == .done { MainActor.assumeIsolated { MacAppearance.knock() } }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         view.keepingCaret {
-            if view.shouldChangeText(in: target, replacementString: state.mark) {
-                storage.replaceCharacters(in: target, with: state.mark)
+            if view.shouldChangeText(in: edit.range, replacementString: edit.text) {
+                storage.replaceCharacters(in: edit.range, with: edit.text)
                 view.didChangeText()
             }
             guard let spawned else { return }

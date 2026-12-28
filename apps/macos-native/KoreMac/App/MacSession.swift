@@ -104,6 +104,8 @@ final class MacSession {
     private(set) var tabs: [MacTab] = [MacTab(route: .today)] { didSet { saveTabs() } }
     private(set) var active = 0 { didSet { saveTabs() } }
     var route: MacRoute { tabs[active].route }
+    /// The day the Daily notes page shows.
+    let clock = DayClock()
 
     /// The chat (shared with the iPhone's model), kept across pages.
     let chat: ChatController
@@ -196,6 +198,17 @@ final class MacSession {
         if livePath != path { livePath = path }
         liveText = text
         liveHandle = handle
+        lastTyped = .now
+    }
+    @ObservationIgnored private var lastTyped = Date.distantPast
+
+    /// Midnight passed. The Daily notes page moves to the new day, but never
+    /// from under someone writing: a day typed in a moment ago stays on
+    /// screen as that day (daily-page.tsx), and ⌘D opens the new one.
+    func dayEnded(_ day: Date, now: Date = .now) {
+        guard route == .today, now.timeIntervalSince(lastTyped) < 10 * 60,
+              let path = store?.daily.path(for: day), livePath == path else { return }
+        tabs[active].replace(.day(day), in: tabs[active].focus)
     }
     /// The open editor of the note at `path`, when it is the live one: a
     /// change made through any other would land in another note.
@@ -281,6 +294,7 @@ final class MacSession {
         // (Mario 2026-12-15, "allineala a Tauri").
         chat = ChatController()
         defer { watchKoreApp(); MacSession.current = self }
+        clock.onTurn = { [weak self] in self?.dayEnded($0) }
         // A new version's first launch shows its card at the sidebar's foot
         // (UpdateCard) until What's new is opened on it.
         if let update = WhatsNew.announce() { UnreadUpdate.shared.mark(since: update.since) }
@@ -438,7 +452,7 @@ final class MacSession {
     static let koreAppID = "app.kore.desktop"
 
     /// Syncs when this Mac is paired and the Kore app is not open; called on
-    /// launch, when the app comes forward, and when Kore opens or quits.
+    /// launch and when Kore opens or quits.
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
         // Pages the extension saved while the Kore app held the inbox.
@@ -460,9 +474,10 @@ final class MacSession {
 
     private var watchers: [NSObjectProtocol] = []
 
-    /// Follows the Kore app opening and quitting.
+    /// Follows the Kore app opening and quitting, and this app coming forward.
     func watchKoreApp() {
         guard watchers.isEmpty else { return }
+        watchers.append(KoreCloudSetup.refreshOnActivation(vault: { [weak self] in Self.isPreviewRun ? nil : self?.store?.vault }))
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             watchers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
@@ -568,7 +583,7 @@ final class MacSession {
     func notePath(of route: MacRoute) -> String? {
         switch route {
         case .note(let path): path
-        case .today: store?.daily.path(for: Date())
+        case .today: store?.daily.path(for: clock.today)
         case .day(let day): store?.daily.path(for: day)
         default: nil
         }
@@ -1138,7 +1153,7 @@ final class MacSession {
     func stepDay(_ days: Int) {
         let current: Date
         switch route {
-        case .today: current = Date()
+        case .today: current = clock.today
         case .day(let d): current = d
         default: return
         }

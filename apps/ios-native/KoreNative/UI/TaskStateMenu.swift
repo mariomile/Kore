@@ -22,7 +22,7 @@ final class TaskStateMenu: NSObject, UIEditMenuInteractionDelegate {
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let shown else { return nil }
-        let items = NoteMarks.TaskState.allCases.filter { $0 != shown.current }.map { state in
+        let items = NoteMarks.TaskState.choices.filter { $0 != shown.current }.map { state in
             UIAction(title: state.title) { _ in shown.pick(state) }
         }
         return UIMenu(options: .displayInline, children: items)

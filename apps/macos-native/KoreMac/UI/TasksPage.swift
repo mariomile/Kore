@@ -6,7 +6,8 @@ import SwiftUI
 /// Overdue in red, Today in the accent. A click on the round box ticks it
 /// in its note; the note chip on the right opens the note. A click on the
 /// row selects it and edits its words in place, ⌘ and ⇧ select more, and
-/// the keys and the bar at the foot act on the selection (`TaskDesk`).
+/// the keys and the bar at the foot act on the selection (`TaskDesk`). A
+/// task an agent has a part in opens on what was said (`TaskThreadPanel`).
 struct TasksPage: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
@@ -26,20 +27,23 @@ struct TasksPage: View {
     /// The All view's buckets and Show archived (task-filters-menu), the
     /// iPhone's key: the two apps keep the same filters.
     @AppStorage("kore.tasks.filters") private var filters = TaskFilters()
+    /// Whose tasks show.
+    @AppStorage("kore.tasks.person") private var person = TaskPerson.everyone
+    /// The agents' tasks nobody started are shown one by one.
+    @State private var unfolded = false
+    /// Too narrow for each row's note beside who has it.
+    @State private var narrow = false
 
     private var view: TaskView { TaskView(rawValue: viewName) ?? .today }
     /// Shared by every Tasks page: opening it again draws from the last lists.
     @MainActor private static let listing = TaskListing()
     /// This page's search over its view: another pane keeps its own.
     @State private var page = TaskListing.Page()
-    /// The day the groups were made for: midnight and coming back to the app
-    /// move it, so Today and Overdue follow the clock without a save.
-    @State private var today = Calendar.current.startOfDay(for: Date())
 
     private var current: TaskListing {
         let daily = store.daily
         let source = TaskListing.Source(store: ObjectIdentifier(store), tasks: store.tasksVersion, notes: store.notesVersion,
-                                        filters: filters, day: today, daily: daily.folder + "|" + daily.format)
+                                        filters: filters, person: person, day: session.clock.today, daily: daily.folder + "|" + daily.format)
         let listing = Self.listing
         listing.update(source, open: store.tasks ?? [], done: store.completedTasks ?? [], layout: daily, now: Date()) {
             Set(store.notes.filter(\.pinned).map(\.path))
@@ -60,15 +64,17 @@ struct TasksPage: View {
                 .onChange(of: desk.selection.active) { _, row in if let row, desk.selection.contains(row) { scroll.scrollTo(row) } }
                 .background(TaskKeyWatch { event, editing in press(event, editing: editing, in: groups) })
         }
-        .onChange(of: page.version, initial: true) { _, _ in
+        .onChange(of: Shown(version: page.version, unfolded: unfolded), initial: true) { _, _ in
             desk.attach(store, session)
-            desk.show(groups.flatMap(\.tasks))
+            desk.show(groups.flatMap(rows(of:)))
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 640 } action: { narrow = $0 }
         .koreActionBar(key: desk.selection.isEmpty ? nil : desk.selection.count) { TaskBar(count: desk.selection.count, desk: desk) }
     }
 
     private func list(_ groups: [TaskGroup]) -> some View {
-        PageScroll {
+        let people = current.people, agents = people.agents
+        return PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 // One line: title and count, then search, layout and + (mock "Tasks").
                 AdaptiveToolbar(title: "Tasks", dismissOnSearch: searching) {
@@ -85,13 +91,19 @@ struct TasksPage: View {
                 }
                 .frame(height: MacTokens.pageBar)
                 if searching { FilterField(text: $filter, placeholder: "Search or #tag…", width: 220).padding(.bottom, MacTokens.space2) }
-                ScrollView(.horizontal) { views }
-                    .scrollIndicators(.never)
-                    .padding(.bottom, MacTokens.space2)
+                HStack(spacing: MacTokens.space2) {
+                    ScrollView(.horizontal) { views }
+                        .scrollIndicators(.never)
+                    if !people.isEmpty { TaskPersonChip(person: $person, filters: $filters, people: people) }
+                }
+                .padding(.bottom, MacTokens.space2)
                 if let adding, adding.row.map({ desk.shows($0) }) != true { newTaskLine }
                 if groups.isEmpty && store.tasks != nil {
                     if !filter.trimmingCharacters(in: .whitespaces).isEmpty {
                         EmptyState(icon: "SearchOff", title: "No matches", detail: "Try another word or tag, or clear the search.")
+                    } else if person != .everyone {
+                        EmptyState(icon: "Checklist", title: person == .you ? "Nothing for you here" : "Nothing for \(person.shownName) here",
+                                   detail: "Choose Everyone to see the other tasks.")
                     } else if view == .done {
                         EmptyState(icon: "Checklist", title: "Nothing done yet", detail: "A checkbox in any note becomes a task here.")
                     } else {
@@ -105,7 +117,8 @@ struct TasksPage: View {
                             ForEach(groups) { group in
                                 VStack(alignment: .leading, spacing: 0) {
                                     GroupHeader(group: group) { adding = NewTaskPlace() }
-                                    ForEach(group.tasks) { row($0, card: true) }
+                                    ForEach(rows(of: group)) { row($0, in: group, agents: agents) }
+                                    fold(group)
                                 }
                                 .padding(.horizontal, MacTokens.space3)
                                 .padding(.bottom, MacTokens.space2)
@@ -122,8 +135,9 @@ struct TasksPage: View {
                         ForEach(groups) { group in
                             GroupHeader(group: group) { adding = NewTaskPlace() }
                                 .padding(.top, MacTokens.space3)
-                            ForEach(group.tasks) { row($0) }
-                            .padding(.bottom, 2)
+                            ForEach(rows(of: group)) { row($0, in: group, agents: agents) }
+                                .padding(.bottom, 2)
+                            fold(group)
                         }
                     }
                 }
@@ -145,8 +159,6 @@ struct TasksPage: View {
         .task(id: CompletedLoad(revision: store.revision, needed: view == .done || filters.archived)) {
             if view == .done || filters.archived { await store.loadCompletedTasks() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in rollDay() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in rollDay() }
     }
 
     /// The views as filled chips, the active one in the accent's soft tone
@@ -154,19 +166,10 @@ struct TasksPage: View {
     private var views: some View {
         HStack(spacing: MacTokens.space2) {
             ForEach(TaskView.allCases) { v in
-                let count = v == .done ? 0 : groups(for: v).reduce(0) { $0 + $1.tasks.count }
+                let count = v == .done ? 0 : groups(for: v).reduce(0) { $0 + $1.count }
                 let on = v == view
                 Button { show(v) } label: {
-                    HStack(spacing: MacTokens.space1) {
-                        Text(v.title)
-                        if count > 0 { Text("\(count)").opacity(0.7).monospacedDigit() }
-                    }
-                    .font(MacTokens.control)
-                    .foregroundStyle(on ? MacTokens.accentSoftText : MacTokens.textSecondary)
-                    .padding(.horizontal, MacTokens.space3)
-                    .frame(height: MacTokens.rowSingle)
-                    .background(Capsule().fill(on ? MacTokens.accentSoft : MacTokens.surfaceHover))
-                    .contentShape(Capsule())
+                    TaskChipLabel(title: v.title, count: count, tone: on ? .active : .plain)
                 }
                 .buttonStyle(.korePlain)
             }
@@ -203,6 +206,7 @@ struct TasksPage: View {
                 bucket("Other tasks", \.other)
             }
         }
+        bucket("Checkboxes in notes", \.checkboxes)
         bucket("Show archived tasks", \.archived)
         Divider()
         Picker("Priority", selection: $priorityFilter) {
@@ -221,11 +225,11 @@ struct TasksPage: View {
         }
         if filtered {
             Divider()
-            Button("Clear filters") { priorityFilter = "any"; dueFilter = "any"; filters = TaskFilters() }
+            Button("Clear filters") { priorityFilter = "any"; dueFilter = "any"; filters = TaskFilters(); person = .everyone }
         }
     }
 
-    private var filtered: Bool { priorityFilter != "any" || dueFilter != "any" || filters != TaskFilters() }
+    private var filtered: Bool { priorityFilter != "any" || dueFilter != "any" || filters != TaskFilters() || person != .everyone }
 
     private func bucket(_ title: String, _ key: WritableKeyPath<TaskFilters, Bool>) -> some View {
         Toggle(title, isOn: Binding(get: { filters[keyPath: key] }, set: { filters[keyPath: key] = $0 }))
@@ -260,7 +264,7 @@ struct TasksPage: View {
         return counts.values.sorted { $0.count != $1.count ? $0.count > $1.count : $0.tag < $1.tag }
     }
 
-    /// Every open task, for the header's count.
+    /// The open tasks the page can list, for the header's count.
     private var openCount: Int { current.open }
 
     private func show(_ view: TaskView) {
@@ -270,10 +274,20 @@ struct TasksPage: View {
 
     // MARK: Rows
 
-    @ViewBuilder private func row(_ task: TaskItem, card: Bool = false) -> some View {
+    /// What the list shows of `group`: its folded tasks once they are opened.
+    private func rows(of group: TaskGroup) -> [TaskItem] { unfolded ? group.tasks + group.folded : group.tasks }
+
+    @ViewBuilder private func row(_ task: TaskItem, in group: TaskGroup, agents: [String]) -> some View {
         TaskRow(task: task, done: task.checked || desk.ticking.contains(task.id), selected: desk.selection.contains(task.id),
-                editing: desk.editing?.id == task.id, card: card, desk: desk)
+                editing: desk.editing?.id == task.id, opened: desk.opened == task.id,
+                context: TaskRow.Context(agents: agents, showsDay: group.id != "today", room: layout == "board" ? .card : narrow ? .narrow : .wide), desk: desk)
         if adding?.row == task.id { newTaskLine }
+    }
+
+    @ViewBuilder private func fold(_ group: TaskGroup) -> some View {
+        if !group.folded.isEmpty {
+            TaskFoldRow(tasks: group.folded, open: unfolded) { withAnimation(MacTokens.snappy) { unfolded.toggle() } }
+        }
     }
 
     // MARK: New task
@@ -312,7 +326,7 @@ struct TasksPage: View {
     /// none among overdue and upcoming ones, which come from many notes.
     private func notePath(beside task: TaskItem, in groups: [TaskGroup]) -> String? {
         if view == .inbox || view == .projects { return task.notePath }
-        guard let group = groups.first(where: { $0.tasks.contains { $0.id == task.id } }) else { return nil }
+        guard let group = groups.first(where: { rows(of: $0).contains { $0.id == task.id } }) else { return nil }
         if group.notePath != nil { return task.notePath }
         return ["today", "current"].contains(group.id) ? store.daily.path(for: Date()) : nil
     }
@@ -324,12 +338,14 @@ struct TasksPage: View {
 
     private func press(_ event: NSEvent, editing: Bool, in groups: [TaskGroup]) -> Bool {
         let context = TaskKey.Context(editing: editing, selected: desk.selection.count, emptied: desk.emptied,
-                                      awaitsView: Date().timeIntervalSince(awaitedView) < Self.viewWait)
+                                      awaitsView: Date().timeIntervalSince(awaitedView) < Self.viewWait, onControls: desk.onControls)
         if awaitedView != .distantPast { awaitedView = .distantPast }
         guard let key = TaskKey(keyCode: event.keyCode, letter: event.charactersIgnoringModifiers ?? "", flags: event.modifierFlags, context: context) else { return false }
         switch key {
         case .move(let step, let extending): desk.move(step, extending: extending)
         case .selectAll: desk.selectAll()
+        case .open: desk.toggleSelected()
+        case .clear where desk.opened != nil: desk.close()
         case .clear:
             guard !desk.selection.isEmpty || !filter.isEmpty else { return false }
             desk.cancel()
@@ -364,10 +380,7 @@ struct TasksPage: View {
 
     private var groups: [TaskGroup] { page.groups(narrowing, in: current) }
 
-    private func rollDay() {
-        let day = Calendar.current.startOfDay(for: Date())
-        if day != today { today = day }
-    }
+    private struct Shown: Equatable { let version: Int, unfolded: Bool }
 
     private struct CompletedLoad: Equatable { let revision: Int, needed: Bool }
 
@@ -375,7 +388,7 @@ struct TasksPage: View {
 
     /// The motion demo's tick (`-KoreMotionDemo` only): the first open task.
     private func demoTick() {
-        guard let task = groups.flatMap(\.tasks).first(where: { !$0.checked && !desk.ticking.contains($0.id) }) else { return }
+        guard let task = groups.flatMap(\.tasks).first(where: { !$0.checked && !$0.waitsForApproval && !desk.ticking.contains($0.id) }) else { return }
         desk.tick(task)
     }
 }
@@ -396,7 +409,8 @@ private struct TaskBar: View {
     }
 }
 
-/// A group's head: its icon and name; Overdue reads red, Today accent.
+/// A group's head: its icon and name; Overdue reads red, Today and what
+/// waits for an ok accent.
 private struct GroupHeader: View {
     let group: TaskGroup
     var add: () -> Void = {}
@@ -407,11 +421,11 @@ private struct GroupHeader: View {
             if let path = group.notePath { session.go(.note(path)) }
         } label: {
             HStack(spacing: MacTokens.space3) {
-                KoreIcon(name: icon, size: 16)
+                if waits { TaskMark(state: .waiting) } else { KoreIcon(name: icon, size: 16) }
                 // A section label: secondary, count after a space (§5).
                 HStack(spacing: MacTokens.space1) {
                     Text(group.title).foregroundStyle(group.title == "Overdue" ? MacTokens.destructive : MacTokens.textSecondary)
-                    Text("\(group.tasks.count)").foregroundStyle(MacTokens.textMuted).monospacedDigit()
+                    Text("\(group.count)").foregroundStyle(MacTokens.textMuted).monospacedDigit()
                 }
                 .font(MacTokens.row)
                 Spacer()
@@ -432,7 +446,10 @@ private struct GroupHeader: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .accessibilityIdentifier("tasks.group.\(group.id)")
     }
+
+    private var waits: Bool { group.id == "approve" }
 
     private var icon: String {
         switch group.title {
@@ -458,10 +475,29 @@ struct TaskRow: View {
     let selected: Bool
     /// Its words are being typed.
     let editing: Bool
-    /// In a column of the board: the words take its width, the rest goes under them.
-    var card = false
+    /// Its details and what was said show under its words.
+    let opened: Bool
+    let context: Context
     let desk: TaskDesk
     static let fieldID = "tasks.words"
+
+    enum Room {
+        case wide
+        /// Who has it is an avatar, and its note is in the opened task.
+        case narrow
+        /// A column of the board: the words take its width, the rest goes under them.
+        case card
+    }
+
+    /// What its list says for it, so the row need not.
+    struct Context {
+        /// Every agent with a task. While there is one, each row says who has it.
+        let agents: [String]
+        /// Under Today, the day goes without saying.
+        let showsDay: Bool
+        let room: Room
+        var showsPerson: Bool { !agents.isEmpty }
+    }
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
@@ -471,48 +507,48 @@ struct TaskRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
             Button { desk.tick(task) } label: {
-                ZStack {
-                    Circle().strokeBorder(done ? .clear : MacTokens.textSecondary, lineWidth: 1.25)
-                    if done {
-                        // The tick lands: the disc fills and the check grows into it.
-                        ZStack {
-                            Circle().fill(MacTokens.accentFill)
-                            KoreIcon(name: "Check", size: 12).foregroundStyle(MacTokens.textOnAccent)
-                        }
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
-                    }
-                }
-                .frame(width: 16, height: 16)
-                .contentShape(Circle())
+                TaskMark(state: done ? .done : task.state).contentShape(Circle())
             }
             .buttonStyle(KorePress(scale: 0.88))
             .onFirstTextLine(MacTokens.textXs)
-            if card {
-                VStack(alignment: .leading, spacing: 0) {
+            .accessibilityLabel(task.waitsForApproval ? "Open to approve" : done ? "Reopen" : "Complete")
+            VStack(alignment: .leading, spacing: 2) {
+                if context.room == .card {
                     content
+                    said
                     ChipFlow(spacing: MacTokens.space2) {
                         facts
+                        if showsPerson { person }
                         origin.frame(height: 20)
                     }
-                    .padding(.bottom, MacTokens.space2)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
+                        content
+                        facts
+                    }
+                    said
                 }
-            } else {
-                content
-                facts
+            }
+            // Two lines make a `rowDouble`; one line stays inside `rowSingle`.
+            .padding(.vertical, 5)
+            if context.room != .card {
                 Spacer(minLength: MacTokens.space4)
-                origin
+                // Under who has it, the notes line up in a column of their own.
+                if showsPerson { person.frame(width: context.room == .wide ? 104 : nil, alignment: .leading).onFirstTextLine(MacTokens.textXs) }
+                if context.room == .wide { origin.frame(width: showsPerson ? 136 : nil, alignment: .leading) }
             }
         }
         .padding(.leading, CGFloat(task.depth) * MacTokens.space6)
+        .padding(.vertical, opened ? MacTokens.space2 : 0)
         .frame(minHeight: MacTokens.rowSingle)
         .background {
-            RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous)
-                .fill(selected ? MacTokens.accentSoft : hovering ? MacTokens.surfaceHover : .clear)
+            RoundedRectangle(cornerRadius: opened ? MacTokens.radiusXl : MacTokens.radiusMd, style: .continuous)
+                .fill(opened ? MacTokens.surfaceApp : selected ? MacTokens.accentSoft : hovering ? MacTokens.surfaceHover : .clear)
                 .padding(.horizontal, -MacTokens.space2)
         }
         .contentShape(Rectangle())
         .onPointer { hovering = $0 }
-        .onTapGesture { if !editing { desk.click(task.id, flags: NSEvent.modifierFlags) } }
+        .onTapGesture { if !editing, !opened { desk.click(task.id, flags: NSEvent.modifierFlags) } }
         .contextMenu { TaskMenu(task: task, edit: { desk.clear(); inDialog = true }, desk: desk) }
         .koreDialog(isPresented: $inDialog) { TaskEditor(task: task) { inDialog = false } }
         .popover(isPresented: Binding(get: { desk.panel?.row == task.id }, set: { if !$0 { desk.panel = nil } }), arrowEdge: .bottom) {
@@ -523,8 +559,29 @@ struct TaskRow: View {
     /// Its priority, day and time.
     @ViewBuilder private var facts: some View {
         if task.priority > 0, !done { PriorityFlag(priority: task.priority) }
-        if let due = task.due { DueChip(due: due, done: done) }
+        if let due = task.due, context.showsDay || opened { DueChip(due: due, done: done) }
         if let time = task.dueTime, !done { Text(time).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit() }
+    }
+
+    /// Its own agent counts while the list of agents is still being read.
+    private var showsPerson: Bool { context.showsPerson || task.assignee != nil }
+
+    private var person: some View {
+        HStack(spacing: MacTokens.space2) {
+            TaskAvatar(agent: task.assignee)
+            if context.room != .narrow { Text(TaskPerson.name(of: task.assignee)).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).lineLimit(1) }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(TaskPerson.name(of: task.assignee))
+    }
+
+    /// What was said last, or, opened, its details and everything said.
+    @ViewBuilder private var said: some View {
+        if opened {
+            TaskThreadPanel(task: task, desk: desk, agents: context.agents)
+        } else if let update = task.update, !done {
+            Text(TaskText.plain(update)).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
+        }
     }
 
     /// The note it is in, a click away.
@@ -543,19 +600,21 @@ struct TaskRow: View {
 
     /// Its words, or the field over them, then what it embeds, a line each.
     private var content: some View {
-        let words = task.words, embeds = task.embeds
+        let shown = task.words, embeds = task.embeds
         return VStack(alignment: .leading, spacing: 2) {
-            if editing { field } else if !words.isEmpty || embeds.isEmpty {
-                Text(words.isEmpty ? task.shownText : words)
-                    .font(MacTokens.row)
-                    .foregroundStyle(done ? MacTokens.textMuted : MacTokens.text)
-                    .strikethrough(done, color: MacTokens.textMuted)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-            ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, done: done, leads: words.isEmpty && !editing && $0 == 0).accessibilityAddTraits(selected ? .isSelected : []) }
+            if editing { field } else if !shown.isEmpty || embeds.isEmpty { words(shown.isEmpty ? task.shownText : shown) }
+            ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, done: done, leads: shown.isEmpty && !editing && $0 == 0).accessibilityAddTraits(selected ? .isSelected : []) }
         }
-        // Two lines make a `rowDouble`; one line stays inside `rowSingle`.
-        .padding(.vertical, 5)
+    }
+
+    @ViewBuilder private func words(_ shown: String) -> some View {
+        let text = Text(shown)
+            .font(opened ? MacTokens.headline : MacTokens.row)
+            .foregroundStyle(done ? MacTokens.textMuted : MacTokens.text)
+            .strikethrough(done, color: MacTokens.textMuted)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        // Opened, a click under the words is the panel's: the words close it.
+        if opened { text.onTapGesture { desk.close() } } else { text }
     }
 
     /// The words typed in place: the field lies over them, so the row wraps

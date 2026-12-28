@@ -558,22 +558,13 @@ final class MacNoteTextView: NSTextView {
 
     /// The pieces over the text (header, footer, cards) are its children for
     /// VoiceOver and UI tests too: a text view names only its text otherwise.
+    /// SwiftUI, which holds the editor, gives the pointer the first of them it
+    /// is on: a page's arrow goes before the card it is drawn on.
     override func accessibilityChildren() -> [Any]? {
         for kept in [bylineElements, pictureElements, boxElements, pageElements, arrowElements] { kept.startOver() }
-        let drawn: [Any] = postBylines() + drawnPictures() + drawnTaskBoxes() + drawnPages() + drawnFoldArrows()
+        let drawn: [Any] = postBylines() + drawnPictures() + drawnTaskBoxes() + drawnFoldArrows() + drawnPages()
         let handle: [Any] = grip.superview === self && !grip.isHidden ? [grip] : []
         return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + drawn
-    }
-
-    /// A fold arrow comes before the card it is drawn on, as for a click.
-    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        guard let window else { return super.accessibilityHitTest(point) }
-        let local = convert(window.convertPoint(fromScreen: point), from: nil)
-        guard foldArrow(at: local) != nil, !overlays.contains(where: { !$0.isHidden && $0.frame.contains(local) && $0.hitTest(local) != nil }) else {
-            return super.accessibilityHitTest(point)
-        }
-        arrowElements.startOver()
-        return drawnFoldArrows().first { $0.accessibilityFrame().insetBy(dx: -MacTokens.space1, dy: -MacTokens.space1).contains(point) } ?? super.accessibilityHitTest(point)
     }
 
     let bylineElements = DrawnElements(), pictureElements = DrawnElements(), boxElements = DrawnElements(), pageElements = DrawnElements(), arrowElements = DrawnElements()

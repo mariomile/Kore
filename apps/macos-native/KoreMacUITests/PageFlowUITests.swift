@@ -101,6 +101,7 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         let collapse = app.buttons.matching(NSPredicate(format: "label == 'Collapse page'")).firstMatch
         XCTAssertTrue(expand.waitForExistence(timeout: 5), "a page starts closed, with its arrow")
         shot(app, "page-place-shut-\(theme)")
+        XCTAssertTrue(expand.isHittable, "the pointer is on the arrow, not on the card under it")
         expand.click()
         XCTAssertTrue(collapse.waitForExistence(timeout: 5), "it is open")
         XCTAssertFalse(element(app, "zoom.crumb").exists, "where it was, the note around it")
@@ -119,8 +120,7 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 5), "the rest of the row opens it full size")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(collapse.waitForExistence(timeout: 5), "back in the note it is still open")
-        // The note fades back in.
-        wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: collapse)], timeout: 5)
+        XCTAssertTrue(collapse.isHittable, "the pointer is on the arrow, not on the card under it")
         collapse.click()
         XCTAssertTrue(expand.waitForExistence(timeout: 5))
     }

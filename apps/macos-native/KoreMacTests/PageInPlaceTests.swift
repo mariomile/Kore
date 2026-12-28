@@ -128,27 +128,19 @@ import XCTest
         XCTAssertEqual(view.string.debugDescription, "Start here.\nUnderneath\n- Keyflow idea\n  - Keyflow detail".debugDescription, "one Undo")
     }
 
-    /// VoiceOver finds the arrow under the pointer, not the card it is on:
-    /// closed, open, and back from the page at full size.
-    func testTheArrowIsFoundOnItsCard() throws {
+    /// The pointer of VoiceOver and of UI tests gets the first element it is
+    /// on: a page's arrow comes before the card it is drawn on.
+    func testTheArrowIsNamedBeforeTheCardItIsOn() throws {
         let (session, view) = try editor()
-        let line = at("- Trip", view)
-        func found(_ what: String) throws {
-            let arrow = try XCTUnwrap(view.drawnFoldArrows().first, what)
-            view.arrowElements.startOver()
-            let frame = arrow.accessibilityFrame(), name = arrow.accessibilityLabel()
-            let hit = view.accessibilityHitTest(NSPoint(x: frame.midX, y: frame.midY)) as? NSAccessibilityElement
-            XCTAssertEqual(hit?.accessibilityLabel(), name, what)
+        for isOpen in [false, true] {
+            session.fold(at: at("- Trip", view), open: isOpen)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            let named = try XCTUnwrap(view.accessibilityChildren()).compactMap { $0 as? NSAccessibilityElement }
+            let arrow = try XCTUnwrap(named.first { $0.accessibilityLabel() == (isOpen ? "Collapse page" : "Expand page") }, "the arrow, open \(isOpen)")
+            let middle = NSPoint(x: arrow.accessibilityFrame().midX, y: arrow.accessibilityFrame().midY)
+            let under = named.filter { $0.accessibilityFrame().contains(middle) }
+            XCTAssertEqual(under.map { $0.accessibilityLabel() }, [arrow.accessibilityLabel(), "Open Trip plan"], "open \(isOpen)")
         }
-        try found("closed")
-        session.fold(at: line, open: true)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        try found("open")
-        session.zoom(into: try XCTUnwrap(session.styler.pages.first))
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        session.zoom(in: false)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        try found("back from the page")
     }
 
     /// What was open is open again the next time the note is, on this Mac alone.

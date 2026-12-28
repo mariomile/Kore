@@ -187,8 +187,14 @@ extension VaultStore {
         }
     }
 
-    func pin(_ pin: VaultPin) {
-        updatePins { $0.contains { $0.id == pin.id } ? $0 : $0 + [pin] }
+    /// Pins it last, or above the pin named `next` where that one still is.
+    func pin(_ pin: VaultPin, before next: String? = nil) {
+        updatePins { pins in
+            guard !pins.contains(where: { $0.id == pin.id }) else { return pins }
+            var pins = pins
+            pins.insert(pin, at: pins.firstIndex { $0.id == next } ?? pins.count)
+            return pins
+        }
     }
 
     func unpin(_ id: String) {

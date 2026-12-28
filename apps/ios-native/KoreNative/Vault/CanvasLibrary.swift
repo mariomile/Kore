@@ -2,7 +2,6 @@ import Foundation
 
 /// The Canvases page's model (core canvas/library.ts): which boards the
 /// vault holds, which are archived, and how each one looks shrunk to a card.
-/// The iPhone makes no canvases, so the Mac's newCanvasPath has no port.
 enum CanvasLibrary {
     /// One `.canvas` file, as the Canvases page lists it.
     struct Entry: Identifiable, Equatable, Sendable {
@@ -65,6 +64,21 @@ enum CanvasLibrary {
         var path = prefix + base + ".canvas", n = 1
         while taken.contains(path.lowercased()) { n += 1; path = prefix + "\(base) \(n).canvas" }
         return path
+    }
+
+    /// Where the canvas at `old` goes when it takes `name`.
+    static func path(of name: String, beside old: String) -> String {
+        let folder = folder(old)
+        return (folder.isEmpty ? "" : folder + "/") + baseName(name) + ".canvas"
+    }
+
+    /// Why the canvas at `old` can't take `name`, nil when it can: `problem`,
+    /// or another of `existing` in its folder has it.
+    static func problem(_ name: String, renaming old: String, existing: some Sequence<String>) -> String? {
+        if let problem = problem(name) { return problem }
+        let next = path(of: name, beside: old).lowercased()
+        guard next != old.lowercased(), existing.contains(where: { $0.lowercased() == next }) else { return nil }
+        return "There’s already a canvas with this name in \(folderName(old))."
     }
 
     private static func baseName(_ name: String) -> String {

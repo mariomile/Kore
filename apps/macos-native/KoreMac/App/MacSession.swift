@@ -452,7 +452,7 @@ final class MacSession {
     static let koreAppID = "app.kore.desktop"
 
     /// Syncs when this Mac is paired and the Kore app is not open; called on
-    /// launch, when the app comes forward, and when Kore opens or quits.
+    /// launch and when Kore opens or quits.
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
         // Pages the extension saved while the Kore app held the inbox.
@@ -474,9 +474,10 @@ final class MacSession {
 
     private var watchers: [NSObjectProtocol] = []
 
-    /// Follows the Kore app opening and quitting.
+    /// Follows the Kore app opening and quitting, and this app coming forward.
     func watchKoreApp() {
         guard watchers.isEmpty else { return }
+        watchers.append(KoreCloudSetup.refreshOnActivation(vault: { [weak self] in Self.isPreviewRun ? nil : self?.store?.vault }))
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             watchers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in

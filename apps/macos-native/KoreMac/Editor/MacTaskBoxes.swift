@@ -58,7 +58,7 @@ extension MacNoteTextView {
         // The box's states alone: no AutoFill or Writing Tools after them.
         menu.allowsContextMenuPlugIns = false
         menu.automaticallyInsertsWritingToolsItems = false
-        for state in NoteMarks.TaskState.allCases {
+        for state in NoteMarks.TaskState.choices {
             let item = NSMenuItem(title: state.title, action: #selector(taskStateAction(_:)), keyEquivalent: "")
             item.target = self
             item.state = state == current ? .on : .off

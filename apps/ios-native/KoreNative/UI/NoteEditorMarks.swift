@@ -18,9 +18,14 @@ extension NoteEditor.Coordinator {
     }
 
     /// Writes `state`'s mark into the box; done leaves a `@repeat` task's
-    /// next occurrence, as a tick does.
+    /// next occurrence, as a tick does, and approves one that waits for an
+    /// ok: its details are right under it.
     func setTask(_ box: NSRange, to state: NoteMarks.TaskState, in view: UITextView) {
         let before = view.textStorage.string
+        if state == .done, taskState(box, in: view) == .waiting {
+            let edit = Vault.approval(at: box.location - 1, in: before)
+            return view.edit(edit.range, edit.text)
+        }
         view.edit(box, state.mark)
         if state == .done { addOccurrences(since: before, in: view) }
     }

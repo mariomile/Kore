@@ -327,7 +327,7 @@ final class PagesParityFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(boom.waitForNonExistence(timeout: 10) && keel.waitForNonExistence(timeout: 5) && jib.exists, "High keeps the one marked !!")
         filter("priority", "medium")
         XCTAssertTrue(boom.waitForExistence(timeout: 10) && jib.exists, "Medium or higher takes the one marked ! too")
-        XCTAssertFalse(keel.exists, "and still not a plain one")
+        XCTAssertFalse(keel.exists, "and still not the one with no priority")
         pick(app, "Clear filters", from: element(app, "tasks.filters"))
         XCTAssertTrue(keel.waitForExistence(timeout: 10), "Clear filters brings them all back")
         filter("due", "no")

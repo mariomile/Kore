@@ -183,40 +183,35 @@ final class WideTablesTests: XCTestCase {
         XCTAssertLessThan(work[60], 8.3, told)
     }
 
-    /// Probe, taken out again: what a frame of a moving table is spent on.
+    /// Probe, taken out again: which way of moving the rows draws them again.
     func testProbeWhereAScrollGoes() throws {
         let scroll = try scroll(), stage = try XCTUnwrap(view.wideTables).stage
+        let rows = stage.room.subviews, strips = rows.compactMap(\.subviews.first), cells = strips.flatMap(\.subviews)
         func cpu() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
-        func run(_ name: String) {
-            var parts = [[Double]](repeating: [], count: 4)
+        func run(_ name: String, _ move: (CGFloat) -> Void) {
+            var frames: [Double] = []
             for step in 0..<240 {
-                let across = step % 120
-                var at = cpu()
-                func took(_ part: Int) { let now = cpu(); parts[part].append(Double(now - at) / 1e6); at = cpu() }
-                scroll.move(to: scroll.farthest * CGFloat(across) / 120)
-                took(0)
+                let at = cpu()
+                move(scroll.farthest * CGFloat(step % 120) / 120)
                 window.contentView?.layoutSubtreeIfNeeded()
-                took(1)
                 window.displayIfNeeded()
-                took(2)
                 CATransaction.flush()
-                took(3)
+                frames.append(Double(cpu() - at) / 1e6)
             }
-            let told = parts.map { String(format: "%.2f", $0.sorted()[120]) }.joined(separator: " ")
-            print("wide_table_probe \(name): move layout display flush = \(told)")
+            frames.sort()
+            print("wide_table_probe \(name): " + String(format: "median %.2f p95 %.2f", frames[120], frames[228]))
         }
-        run("as it is")
-        let sampler = MainThreadSampler()
-        sampler.turnBegan()
-        run("sampled")
-        let lines = MainThreadSampler.tree(sampler.turnEnded())
-        lines.forEach { print("wide_table_probe tree \($0)") }
-        let bars = stage.pressable
-        bars.forEach { $0.removeFromSuperview() }
-        run("no bar")
-        stage.room.isHidden = true
-        run("no bar, rows hidden")
-        bars.forEach(view.addSubview)
-        run("rows hidden")
+        print("wide_table_probe scale \(window.backingScaleFactor) farthest \(scroll.farthest) rows \(rows.count) cells \(cells.count) first \(cells.first?.frame ?? .zero) policy \(cells.first?.layerContentsRedrawPolicy.rawValue ?? -9) layer \(cells.first?.layer.map { String(describing: $0.frame) } ?? "none")")
+        run("fractions") { scroll.move(to: $0) }
+        run("whole points") { scroll.move(to: $0.rounded()) }
+        run("half points") { scroll.move(to: ($0 * 2).rounded() / 2) }
+        run("no move") { _ in scroll.onMove?() }
+        run("strips alone, fractions") { x in strips.forEach { $0.frame.origin.x = -x } }
+        run("strips alone, whole points") { x in strips.forEach { $0.frame.origin.x = -x.rounded() } }
+        strips.forEach { $0.frame.origin.x = 0 }
+        run("layers, fractions") { x in
+            CATransaction.setDisableActions(true)
+            rows.forEach { $0.layer?.sublayerTransform = CATransform3DMakeTranslation(-x, 0, 0) }
+        }
     }
 }

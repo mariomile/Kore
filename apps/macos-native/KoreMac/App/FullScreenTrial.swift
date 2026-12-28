@@ -80,7 +80,7 @@ final class FullScreenTrial {
         if let out = file(after: "-KoreTrialHand") { return await runByHand(out) }
         guard let out = file(after: "-KoreTrialRun"), let window = await mainWindow() else { return }
         var lines = ["start\tend\twindow\tparts\tsteps\tpoints\tmain%\tactive\tscreen"]
-        func write() { try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8) }
+        func write() { Self.write(lines, to: out) }
         NSApp.activate()
         // The fast screen, whichever the window opened on.
         if let screen = NSScreen.screens.max(by: { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond }) {
@@ -119,7 +119,7 @@ final class FullScreenTrial {
     private func runByHand(_ out: URL) async {
         guard let window = await mainWindow() else { return }
         var lines = ["start\tend\twindow\tparts\tsteps\tpoints\tmain%\tactive\tscreen\tgap\tslow%"]
-        func write() { try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8) }
+        func write() { Self.write(lines, to: out) }
         NSApp.activate()
         if let screen = NSScreen.screens.max(by: { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond }) {
             window.setFrame(screen.visibleFrame.insetBy(dx: 60, dy: 30), display: true)
@@ -214,6 +214,10 @@ final class FullScreenTrial {
         let names = parts.isEmpty ? "none" : parts.count == Part.allCases.count ? "all" : parts.map(\.rawValue).sorted().joined(separator: "+")
         return [time(began), time(Date()), full ? "full" : "window", names, steps, "\(Int(points))", "\(main)", "\(NSApp.isActive)",
                 "\(Int(window.screen?.frame.width ?? 0))@\(window.screen?.maximumFramesPerSecond ?? 0)"].joined(separator: "\t")
+    }
+
+    private static func write(_ lines: [String], to file: URL) {
+        do { try (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8) } catch { print("trial: \(error)") }
     }
 
     private func mainWindow() async -> NSWindow? {

@@ -297,7 +297,7 @@ struct CollectionEmbedCard: View {
 
     /// The notes that keep the tag of a type that is gone, by title.
     @ViewBuilder private func untyped(_ source: CollectionSelection) -> some View {
-        LostBlockHeader(words: "No longer a type", remove: remove) {
+        LostBlockHeader(words: store.knowsTypes ? "No longer a type" : "", remove: remove) {
             KoreIcon(name: "Hash", size: 16).foregroundStyle(MacTokens.textSecondary)
             Text(tag).font(MacTokens.headline).foregroundStyle(MacTokens.text).lineLimit(1)
             BlockCount(count: source.notes.count)

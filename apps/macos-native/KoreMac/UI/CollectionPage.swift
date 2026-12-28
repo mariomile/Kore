@@ -214,19 +214,14 @@ struct CollectionPage: View {
 
     /// A board needs a field to lane by, a calendar or timeline a date.
     static func fits(_ layout: SavedView.Layout, _ properties: [SchemaProperty]) -> Bool {
-        switch layout {
-        case .board: properties.contains { laneKinds.contains($0.type) }
-        case .calendar, .timeline: properties.contains { $0.type == "date" }
-        case .table, .grid: true
-        case .list: false
-        }
+        layout != .list && layout.fits(properties)
     }
 
     /// The layouts the Mac offers. The List is the iPhone's way to read a
     /// table on a narrow screen: here a view saved as one is a table.
     static let layouts = SavedView.Layout.allCases.filter { $0 != .list }
 
-    static let laneKinds: Set<String> = ["select", "status", "multiselect", "relation", "person", "checkbox"]
+    static let laneKinds = TypeLens.boardGroupable
 
     private func write(_ note: NoteSummary, _ key: String, _ value: FrontmatterValue?) {
         // A formula column is computed: never written into the note.

@@ -653,6 +653,7 @@ struct TypesListView: View {
     @Environment(VaultStore.self) private var store
     /// Nil until first read, so a vault with tags never says it has nothing.
     @State private var tags: [TagNode]?
+    @State private var making = false
 
     private struct Source: Equatable { let tags: [String: [String]], types: [String] }
 
@@ -662,7 +663,7 @@ struct TypesListView: View {
             if let tags, !tags.isEmpty {
                 SectionLabel(text: "Tags")
                     .padding(.horizontal, Tokens.sectionInset)
-                    .padding(.top, store.types.isEmpty ? 0 : Tokens.space5)
+                    .padding(.top, Tokens.space5)
                     .padding(.bottom, Tokens.space1)
                 TagTreeView(tags: tags, expanded: $expandedTags, open: openTag)
             }
@@ -674,10 +675,12 @@ struct TypesListView: View {
 
     @ViewBuilder private var types: some View {
         if store.types.isEmpty, tags?.isEmpty == true {
-            EmptyState(title: "No types yet", icon: "Sym-widget", message: "A type is a tag with fields, like Person or Project. Make one in Kore on the Mac, or ask Chat.")
+            EmptyState(title: "No types yet", icon: "Sym-widget", message: "A type is a tag with fields, like Person or Project. Make one here, or ask Chat.")
                 .padding(.top, 60)
                 .frame(maxWidth: .infinity)
-        } else if !store.types.isEmpty {
+                .padding(.bottom, Tokens.space5)
+        }
+        if !store.types.isEmpty || tags != nil {
             Card {
                 ForEach(store.types) { type in
                     Button { open(type.key) } label: {
@@ -713,7 +716,10 @@ struct TypesListView: View {
                         PinMenuButton(pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
                     }
                 }
+                PlaceRow(icon: "Plus", title: "New type", accent: true, chevron: false) { making = true }
+                    .accessibilityIdentifier("types-new")
             }
+            .sheet(isPresented: $making) { NewTypeSheet(made: open) }
         }
     }
 }

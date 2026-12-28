@@ -68,7 +68,9 @@ struct ViewOptions: View {
         .onAppear { name = view.name }
         .task(id: isSaved ? view.id : nil) {
             // This note counts, also while its block is not on disk yet.
-            notes = isSaved ? max(1, await store.notesShowing(view, of: type)) : nil
+            let count = isSaved ? max(1, await store.notesShowing(view, of: type)) : nil
+            guard !Task.isCancelled else { return }
+            notes = count
         }
     }
 

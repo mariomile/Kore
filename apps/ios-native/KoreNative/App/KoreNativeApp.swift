@@ -157,17 +157,17 @@ struct KoreNativeApp: App {
                     .animation(.koreSnappy, value: announcement)
                     // A link that can't open yet says why (Tauri #968).
                     .overlay(alignment: .bottom) {
-                        if let notice = inbox.notice {
-                            GlassToast(text: notice, icon: "Info")
+                        if let toast = inbox.toast {
+                            GlassToast(text: toast.text, icon: toast.icon, action: toast.undo.map { undo in ("Undo", { inbox.toast = nil; undo() }) })
                                 .tabBarRoom(keyboard)
-                                .id(notice)
-                                .task(id: notice) {
-                                    try? await Task.sleep(for: .seconds(4))
-                                    if inbox.notice == notice { withAnimation(.koreSnappy) { inbox.notice = nil } }
+                                .id(toast.id)
+                                .task(id: toast.id) {
+                                    try? await Task.sleep(for: .seconds(toast.undo == nil ? 4 : 6))
+                                    if inbox.toast?.id == toast.id { withAnimation(.koreSnappy) { inbox.toast = nil } }
                                 }
                         }
                     }
-                    .animation(.koreSnappy, value: inbox.notice)
+                    .animation(.koreSnappy, value: inbox.toast?.id)
                     .sheet(isPresented: $showsWhatsNew) { WhatsNewView() }
                     .fullScreenCover(isPresented: $showSearch, onDismiss: {
                         // Cancelled, or taken down by another sheet: the field goes back.
@@ -370,6 +370,11 @@ struct KoreNativeApp: App {
             // A #tag tapped in a note, as Tauri's use-tag-navigation.
             .onChange(of: inbox.tag) { _, tag in
                 guard tag != nil else { return }
+                tabs.open(.all)
+            }
+            // A type's page asked for from a block or from search.
+            .onChange(of: inbox.type) { _, type in
+                guard type != nil else { return }
                 tabs.open(.all)
             }
             // A task to open there: just captured, or waiting for an ok.

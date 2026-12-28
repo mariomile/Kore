@@ -103,9 +103,11 @@ final class TypeViewState {
     // MARK: The view on screen
 
     /// Changes the view on screen: a saved one is written back at once.
-    func change(_ edit: (inout SavedView) -> Void) throws {
+    func change(_ edit: (inout SavedView) -> Void) throws { try change(current.id, edit) }
+
+    /// Changes the view `id`; the live one while none is saved.
+    func change(_ id: String, _ edit: (inout SavedView) -> Void) throws {
         if !saved.isEmpty {
-            let id = current.id
             try changeSaved { try $0.change(id, edit) }
         } else {
             edit(&live)
@@ -215,8 +217,11 @@ final class TypeViewState {
         show(view.id)
     }
 
-    /// Whether the views can take another order; a base's keep their file's.
-    var canReorder: Bool { onHidden == nil && saved.count > 1 }
+    /// A base's views are its file's: no other order, and no note shows them.
+    var isBase: Bool { onHidden != nil }
+
+    /// Whether the views can take another order.
+    var canReorder: Bool { !isBase && saved.count > 1 }
 
     /// Puts a view at `place` among the tabs. The first is the one the type
     /// opens on; the one on screen stays on screen.

@@ -167,6 +167,8 @@ struct NoteListScreen: View {
     struct Place: Hashable {
         var folder: String?
         var typeKey: String?
+        /// The type's view to open on; its first with nil.
+        var typeView: String?
         var tags: [String] = []
         var query = ""
         var focusSearch = false
@@ -353,6 +355,13 @@ struct NoteListScreen: View {
             IntentInbox.shared.tag = nil
             query = ""
             openTag(tapped)
+        }
+        // A type's page, from a note's block or from search.
+        .task(id: IntentInbox.shared.type) {
+            guard isRoot, let opening = IntentInbox.shared.type else { return }
+            IntentInbox.shared.type = nil
+            path = NavigationPath()
+            go(Place(typeKey: opening.key, typeView: opening.view))
         }
         .task(id: tags) {
             guard !tags.isEmpty else { tagged = nil; return }
@@ -701,7 +710,7 @@ struct NoteListScreen: View {
             typeHeader(type)
             typeSearchField(type)
                 .padding(.top, typeSearching ? Tokens.space2 : 0)
-            TypeCollection(type: type, zoom: zoomID, query: typeQuery, open: openRow, openFolder: { go(folder: $0) })
+            TypeCollection(type: type, zoom: zoomID, query: typeQuery, opening: entry?.typeView, open: openRow, openFolder: { go(folder: $0) })
         } else {
             topBar { EmptyView() }
             EmptyState(title: "No such type", icon: "Sym-widget", message: "Its definition note is gone.")

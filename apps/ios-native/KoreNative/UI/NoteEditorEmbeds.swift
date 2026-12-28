@@ -73,9 +73,11 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     // MARK: Collection fences
 
     /// Writes a collection fence's new body over the fence that reads as
-    /// `old`, or removes the fence (and its line) when `new` is nil.
-    func replaceFence(_ old: CollectionFence, with new: CollectionFence?) {
-        guard let view = textView as? NoteTextView else { return }
+    /// `old`, or removes the fence (and its line) when `new` is nil. Returns
+    /// the way back; nil when the note holds no such fence.
+    @discardableResult
+    func replaceFence(_ old: CollectionFence, with new: CollectionFence?) -> (() -> Void)? {
+        guard let view = textView as? NoteTextView else { return nil }
         let text = view.textStorage.string as NSString
         var location = 0
         var opener: NSRange?
@@ -89,12 +91,15 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
                         styler.needsFullRestyle = true
                         if let new {
                             view.edit(NSRange(location: NSMaxRange(start), length: line.location - NSMaxRange(start)), new.body + "\n")
-                        } else {
-                            view.edit(NSRange(location: start.location, length: NSMaxRange(line) - start.location), "")
-                            Haptics.notify(.success)
+                            textViewDidChange(view)
+                            return { [weak self] in self?.replaceFence(new, with: old) }
                         }
+                        let whole = NSRange(location: start.location, length: NSMaxRange(line) - start.location)
+                        let block = text.substring(with: whole)
+                        view.edit(whole, "")
+                        Haptics.notify(.success)
                         textViewDidChange(view)
-                        return
+                        return { [weak self] in self?.putBack(block, at: whole.location) }
                     }
                     opener = nil
                 }
@@ -113,6 +118,20 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             }
             location = NSMaxRange(line)
         }
+        return nil
+    }
+
+    /// A removed block, whole on lines of its own where it stood, or as near
+    /// as the note still goes.
+    private func putBack(_ block: String, at location: Int) {
+        guard let view = textView as? NoteTextView else { return }
+        let text = view.textStorage.string as NSString
+        let isAtEnd = location >= text.length
+        let place = isAtEnd ? text.length : text.lineRange(for: NSRange(location: location, length: 0)).location
+        let opening = isAtEnd && text.length > 0 && text.character(at: text.length - 1) != 10 ? "\n" : ""
+        styler.needsFullRestyle = true
+        view.edit(NSRange(location: place, length: 0), opening + block + (isAtEnd || block.hasSuffix("\n") ? "" : "\n"))
+        textViewDidChange(view)
     }
 
     // MARK: Taps

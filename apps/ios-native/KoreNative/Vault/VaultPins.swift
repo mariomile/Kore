@@ -104,6 +104,7 @@ extension VaultStore {
             (vault.noteTypes(), vault.memberTags(), VaultPin.load(root: vault.root))
         }.value
         self.types = types
+        knowsTypes = true
         noteTags = tags
         self.pins = pins
         // Read now, not with the rest: a field hidden meanwhile stays hidden.

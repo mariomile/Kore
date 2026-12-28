@@ -58,6 +58,8 @@ final class VaultStore {
     private(set) var loadFailed = false
     /// The vault's types (`tags/<name>.md` marked `kore: tag`), by name.
     var types: [NoteType] = [] { didSet { typeCounts = nil } }
+    /// Read at least once: until then a tag with no type is only not known yet.
+    var knowsTypes = false
     /// Each note's member tags, folded: its types are the typed ones.
     var noteTags: [String: [String]] = [:] { didSet { typeCounts = nil } }
     /// How many notes carry each type, counted once per change of the list.

@@ -267,4 +267,11 @@ describe('sort and filter lines (Plan 29 V1)', () => {
       },
     ])
   })
+
+  it('keeps the lines it does not know, as the Swift apps write them', () => {
+    const body = 'tag: project\nview: board\nsaved: v1\nname: Active'
+    const embed = parseCollectionEmbedBody(body)
+    expect(embed?.unknown).toEqual(['saved: v1', 'name: Active'])
+    expect(embed === null ? '' : formatCollectionEmbedBody(embed)).toBe(body)
+  })
 })

@@ -112,6 +112,19 @@ struct CollectionFence: Equatable, Sendable {
         return next
     }
 
+    /// How the chat writes one, in its brief.
+    static let guide = """
+    To show a live list of notes inside a note (a collection, a view, a table, a board, "my active projects"), write this block in that note's text, never a copy of the rows and never a separate file:
+    ```collection
+    tag: project
+    view: board
+    group: status
+    filter: status = active
+    sort: due desc
+    ```
+    Only tag is needed. view is table (the default), board, grid (cards) or calendar. Repeat filter for more conditions: = is, ~ contains, > and <, "due is empty", "due is set"; match: any asks for one of them instead of all. hide: key leaves a column out. Look at the type first for its exact property keys and values. The same block can go in as many notes as the user wants.
+    """
+
     // MARK: Lines
 
     private static func sort(_ value: String) -> ViewSort? {

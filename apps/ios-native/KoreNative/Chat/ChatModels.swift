@@ -27,6 +27,23 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
     /// The name of the page it changed, which the line shows bold.
     var changedPage: String? = nil
 
+    /// A tool's code name as plain words: "list_issues", "list issues".
+    static func words(_ name: String) -> String {
+        name.replacing(#/[_-]+/#, with: " ").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The connector and the action of an MCP tool (`mcp__linear__list_issues`).
+    static func connector(_ tool: String) -> (name: String, action: String)? {
+        let parts = tool.components(separatedBy: "__")
+        guard parts.count > 2, parts[0] == "mcp" else { return nil }
+        return (words(parts[1]), words(parts[2...].joined(separator: " ")))
+    }
+
+    /// The step of a tool Kore has no words of its own for.
+    static func used(_ tool: String) -> String {
+        connector(tool).map { "Used \($0.name): \($0.action)" } ?? "Used \(words(tool))"
+    }
+
     /// The Kore icon for this tool's row.
     var icon: String {
         switch tool {
@@ -451,6 +468,7 @@ enum ChatSettings {
             prompt += "\nYou can't make or change pages (live views of the notes, dashboards, trackers): when asked for one, say that it takes one of the cloud models."
         } else {
             prompt += "\nSome notes are private and stay on the device: tools leave them out, so don't guess what they say."
+            prompt += "\n" + CollectionFence.guide
         }
         let custom = customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
         if !custom.isEmpty { prompt += "\n\nThe user's own instructions:\n" + custom }

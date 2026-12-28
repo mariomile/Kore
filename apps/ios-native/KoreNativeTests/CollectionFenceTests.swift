@@ -27,6 +27,13 @@ final class CollectionFenceTests: XCTestCase {
         XCTAssertEqual(fence.hidden, ["owner"])
     }
 
+    /// The block the chat is told to write is one the app reads, whole.
+    func testTheChatsGuideShowsABlockTheAppReads() throws {
+        let example = try XCTUnwrap(CollectionFence.guide.components(separatedBy: "```").dropFirst().first)
+        let body = example.split(separator: "\n").dropFirst().joined(separator: "\n")
+        XCTAssertEqual(CollectionFence.parse(body)?.body.split(separator: "\n").sorted(), body.split(separator: "\n").sorted())
+    }
+
     func testBodyRoundTripsAndLeavesDefaultsOut() throws {
         let body = """
         tag: project

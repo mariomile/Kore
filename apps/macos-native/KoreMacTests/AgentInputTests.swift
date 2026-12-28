@@ -119,6 +119,38 @@ final class AgentInputTests: XCTestCase {
         }
     }
 
+    /// Without ToolSearch the CLI puts every connector's tools in front of the
+    /// question: a few busy servers filled the whole conversation, and it
+    /// stopped with "Autocompact is thrashing".
+    func testClaudeCodeLooksUpConnectorToolsInsteadOfLoadingThemAll() throws {
+        let pages = McpServer(id: PageToolProtocol.name, name: PageToolProtocol.name, transport: .http(url: "http://127.0.0.1:1/mcp"))
+        let other = McpServer(id: "linear", name: "linear", transport: .http(url: "https://example.com/mcp"))
+        for own in [false, true] {
+            let arguments = ClaudeCodeEngine(system: "", model: "opus", effort: nil).arguments(root: "/v", privatePaths: [], mcp: [pages, other], own: own)
+            func value(_ flag: String) throws -> String { arguments[try XCTUnwrap(arguments.firstIndex(of: flag)) + 1] }
+            XCTAssertTrue(try value("--tools").components(separatedBy: ",").contains("ToolSearch"))
+            let config = try JSONSerialization.jsonObject(with: Data(try value("--mcp-config").utf8)) as? [String: [String: [String: Any]]]
+            XCTAssertEqual(config?["mcpServers"]?[PageToolProtocol.name]?["alwaysLoad"] as? Bool, true, "Kore's own few tools stay at hand")
+            XCTAssertNil(config?["mcpServers"]?["linear"]?["alwaysLoad"])
+        }
+    }
+
+    func testAStepIsSaidInWordsAndARefusedOneIsNotShownAsDone() {
+        let lines = ClaudeCodeLines(root: "/v", privatePaths: [], allowOwnTools: true)
+        func shown(_ tool: String, _ input: [String: Any] = [:], refused: Bool = false) -> [ToolActivity] {
+            let call: [String: Any] = ["type": "tool_use", "id": "1", "name": tool, "input": input]
+            let result: [String: Any] = ["type": "tool_result", "tool_use_id": "1", "content": "", "is_error": refused]
+            return [("assistant", call), ("user", result)].flatMap { type, block in
+                lines.read(CodexEngine.json(["type": type, "message": ["content": [block]]])) { _ in }
+            }.compactMap { if case .chat(.activity(let line)) = $0 { line } else { nil } }
+        }
+        XCTAssertEqual(shown("mcp__kore__active_note").map(\.summary), ["Used kore: active note"])
+        XCTAssertEqual(shown("ToolSearch", ["query": "select:mcp__kore__active_note"]), [], "how the CLI finds a tool is no step")
+        let grep = shown("Grep", ["pattern": "status"], refused: true)
+        XCTAssertEqual(grep.map(\.failed), [true])
+        XCTAssertEqual(grep.map { ActivityRuns.failedLabel($0.tool) }, ["Couldn\u{2019}t search"])
+    }
+
     func testKoreAnswersForEachFileClaudeCodeAsksAbout() throws {
         for own in [false, true] {
             let lines = ClaudeCodeLines(root: "/v", privatePaths: ["Secret.md"], allowOwnTools: own)

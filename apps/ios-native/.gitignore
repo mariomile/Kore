@@ -7,3 +7,6 @@ build-gate.stamp
 build-quick.stamp
 build-e2e.stamp
 build-gate.full
+shots/
+ci-vault/
+flows-*.log

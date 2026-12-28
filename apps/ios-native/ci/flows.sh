@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs KoreNativeUITests on the real app ci built (build/), over the made-up
+# Runs KoreNativeUITests on the real app ci built ($BUILD, or build/), over the made-up
 # vaults, once per appearance. Screenshots land in shots/.
 #
 #   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
@@ -15,6 +15,7 @@ schemes="$1"; shift
 own=" TourTests CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands "
 # AnimationTests and TypeTableSpeedTests hold every motion to a 120 Hz frame,
 # which only a Release build can meet: the workflow's `release` input, or the Mac's speed gate.
+build="${BUILD:-build}"
 [ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests TypeTableSpeedTests "
 # Flows written for a vault of their own: the classes that open bench/make-<name>-vault.py's.
 # Every other class opens ci/make-vault.py's.
@@ -61,7 +62,7 @@ selected() {
 }
 
 mkdir -p shots
-app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+app=$(find "$build/Build/Products" -name "Kore Native.app" -maxdepth 3 | head -1)
 # The Kore Cloud AgentApprovalFlowTests talks to, and the GitHub of SyncTests and VaultTests.
 cloud=8791 github=8777
 python3 ci/flow-cloud.py $cloud &
@@ -102,7 +103,7 @@ for scheme in $schemes; do
     TEST_RUNNER_KORE_GITHUB="http://127.0.0.1:$github" \
     TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
       xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration "$CONFIGURATION" \
-      -destination "id=$DEVICE" -derivedDataPath build $only 2>&1 \
+      -destination "id=$DEVICE" -derivedDataPath "$build" $only 2>&1 \
       | tee "$log" | grep -E "error:|Test Case .* (passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|\[motion\]" \
       | xcrun swift-demangle --simplified || true
     # A skipped flow checked nothing: red too.

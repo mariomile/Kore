@@ -1,9 +1,9 @@
 #!/bin/sh
 # The quick gate for Kore Native (bench/release-gate.md): about 30 minutes, so
-# each batch of fixes can go to TestFlight on its own. The full release gate
-# (release-gate.sh, with the perf budgets and every Settings page) runs once
-# a day; testflight.sh takes a quick pass only within 24 hours of a full one
-# on a commit this code grows from.
+# a small change can go to TestFlight on its own. Refused when the change since
+# the last full pass (release-gate.sh, with the perf budgets and every Settings
+# page) is no small one: scripts/native-lane.mjs decides, and small changes add
+# up until they need the next full pass.
 #
 #   apps/ios-native/scripts/quick-gate.sh [simulator udid]
 #
@@ -11,7 +11,8 @@
 # 2. Unit: the sync and save suites, the editor keys, and the tests of every
 #    file changed since the last full pass (Foo.swift -> FooTests).
 # 3. Screens, light and dark: Daily, the caret, long property values, a tap on
-#    a bullet zooms into it. Then the editor's own flows, once (gate-flows.sh).
+#    a bullet zooms into it. Then the editor's own flows, once (gate-flows.sh),
+#    and the flows that show what changed.
 set -eu
 
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -29,9 +30,13 @@ mkdir -p "$work/shots"
 
 cd "$here"
 [ -f build-gate.full ] || { echo "quick gate: no full pass recorded; run scripts/release-gate.sh" >&2; exit 1; }
-read -r full at < build-gate.full
+read -r full _ < build-gate.full
 git merge-base --is-ancestor "$full" HEAD || { echo "quick gate: the last full pass ($full) is not under this commit" >&2; exit 1; }
-[ $(( $(date +%s) - at )) -lt 86400 ] || { echo "quick gate: the last full pass is over 24 hours old; run scripts/release-gate.sh" >&2; exit 1; }
+! git ls-files --others --exclude-standard -- . | grep '\.swift$' >&2 || { echo "quick gate: commit these new files first" >&2; exit 1; }
+lane="$(cd "$repo" && node scripts/native-lane.mjs --green "$full" --name flows --tests apps/ios-native/KoreNativeUITests --smoke DailyScreenTests \
+  --app "apps/ios-native/KoreNative apps/ios-native/KoreShare apps/ios-native/KoreWidgets apps/ios-native/project.yml")"
+case "$lane" in *scope=fast*) ;; *) echo "quick gate: not a small change; run scripts/release-gate.sh" >&2; exit 1 ;; esac
+shown="$(printf '%s\n' "$lane" | sed -n 's/^flows=//p')"
 
 xcodegen -q
 node "$here/scripts/gen-tokens.mjs" --check
@@ -60,6 +65,11 @@ for scheme in light dark; do
 done
 # shellcheck disable=SC2086
 run_flows editor light $editor_flows -only-testing:KoreNativeUITests/LongSelectionFlowTests -only-testing:KoreNativeUITests/LeavingAppFlowTests
+echo "quick gate: what shows the change ($shown)"
+xcrun simctl bootstatus "$udid" -b > /dev/null
+# shellcheck disable=SC2086
+DEVICE="$udid" CONFIGURATION=Release BUILD=build-ui "$heavy" ci/flows.sh light $shown > "$work/shown.log" 2>&1 \
+  || { grep -E "error:|failed" "$work/shown.log" | head -30; echo "quick gate: flows FAILED ($work/shown.log)" >&2; exit 1; }
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 
 "$here/scripts/gate-stamp.sh" > "$here/build-quick.stamp"

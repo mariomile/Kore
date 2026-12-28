@@ -35,6 +35,10 @@ the app.
 
 ### Fixed
 - Daily notes left open overnight shows the new day in the morning, and never changes day while you write.
+> The X and Readwise types carry their logos
+
+### New
+- The X and Readwise types show their real logos wherever a type has an icon. Any type can pick them, and Remove icon brings the logo back.
 
 ## 0.2.60 (2026-12-27)
 

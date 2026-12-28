@@ -342,6 +342,14 @@ for name in ("shared-tasks", "shared-tasks-changed"):
 rank = root.parent / "rank-vault"
 subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
 flow_env("KORE_UITEST_RANK_VAULT", rank)
+# The types X and Readwise, no icon in their notes (TypeFlowUITests): a vault of its own,
+# so no other flow finds two more types.
+logos = root.parent / "logo-vault"
+(logos / "tags").mkdir(parents=True, exist_ok=True)
+for tag, title in (("x", "Lantern post"), ("readwise", "Lantern book")):
+    (logos / "tags" / f"{tag}.md").write_text("---\nkore: tag\n---\n")
+    (logos / f"{title}.md").write_text(f"---\ntags: [{tag}]\n---\n# {title}\nA few words.\n")
+flow_env("KORE_UITEST_LOGO_VAULT", logos)
 # A page saved from Chrome (CaptureFlowUITests): the note that sets ci/flow-capture.py off.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
 # Kore in Cursor (CursorFlowUITests): the note, and the config ci/flow-cursor.py reads.

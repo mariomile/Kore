@@ -20,6 +20,7 @@ words for the person using the app: what they can now do, what works better.
 
 ### Fixed
 - After a jump far down a long table, the mark of an agent's change stands beside its row at once.
+- The X and Readwise types show their real logos wherever a type has an icon. Any type can pick them, and Remove icon brings the logo back.
 
 ## 0.3.56 (2026-12-28)
 

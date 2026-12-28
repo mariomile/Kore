@@ -101,10 +101,11 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         let collapse = app.buttons.matching(NSPredicate(format: "label == 'Collapse page'")).firstMatch
         XCTAssertTrue(expand.waitForExistence(timeout: 5), "a page starts closed, with its arrow")
         shot(app, "page-place-shut-\(theme)")
-        XCTAssertTrue(expand.isHittable, "the pointer is on the arrow, not on the card under it")
+        pointerFinds(expand, "closed", app)
         expand.click()
         XCTAssertTrue(collapse.waitForExistence(timeout: 5), "it is open")
         XCTAssertFalse(element(app, "zoom.crumb").exists, "where it was, the note around it")
+        pointerFinds(collapse, "open", app)
         shot(app, "page-place-open-\(theme)")
 
         editor.click()
@@ -120,9 +121,21 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 5), "the rest of the row opens it full size")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(collapse.waitForExistence(timeout: 5), "back in the note it is still open")
-        XCTAssertTrue(collapse.isHittable, "the pointer is on the arrow, not on the card under it")
+        pointerFinds(collapse, "back from full size", app)
         collapse.click()
         XCTAssertTrue(expand.waitForExistence(timeout: 5))
+    }
+
+    /// The pointer on `arrow` finds it, not the card it is drawn on, once the
+    /// page has faded in. A red one names what is there.
+    private func pointerFinds(_ arrow: XCUIElement, _ when: String, _ app: XCUIApplication) {
+        let start = Date()
+        while !arrow.isHittable, Date().timeIntervalSince(start) < 5 { usleep(50_000) }
+        print("[e2e] page arrow \(when): \(arrow.isHittable ? "found" : "covered") after \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+        guard !arrow.isHittable else { return }
+        let middle = CGPoint(x: arrow.frame.midX, y: arrow.frame.midY)
+        let there = app.descendants(matching: .any).allElementsBoundByIndex.filter { $0.frame.contains(middle) }
+        XCTFail("\(when), the pointer on the arrow at \(middle) finds: \(there.map { "\($0.elementType.rawValue) \($0.identifier) \($0.label) \($0.frame)" })")
     }
 
     /// The handle's menu on one of several selected blocks acts on them all.

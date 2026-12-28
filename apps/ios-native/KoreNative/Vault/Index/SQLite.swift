@@ -18,6 +18,9 @@ final class SQLite: @unchecked Sendable {
         var wasInterrupted: Bool { code == SQLITE_INTERRUPT }
         /// The file itself is broken, rather than busy or the disk full.
         var isDamage: Bool { [SQLITE_CORRUPT, SQLITE_NOTADB].contains(code & 0xFF) }
+        /// This connection cannot read its file any more, though a new one may:
+        /// macOS answers so for good once the file is deleted under it.
+        var isCutOff: Bool { code & 0xFF == SQLITE_IOERR }
     }
 
     /// The row a statement stands on.

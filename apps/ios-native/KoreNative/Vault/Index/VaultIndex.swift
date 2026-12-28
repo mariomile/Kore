@@ -259,7 +259,9 @@ final class VaultIndex: @unchecked Sendable {
             // open has no name, and the next launch never sees it.
             return letGo(deleting: false)
         }
-        if (error as? SQLite.Failure)?.isDamage == true { return letGo(deleting: true) }
+        let failure = error as? SQLite.Failure
+        if failure?.isDamage == true { return letGo(deleting: true) }
+        if failure?.isCutOff == true { return letGo(deleting: false) }
         // Another question mended it while this one waited.
         if !(error is Replaced) { throw error }
     }
@@ -625,8 +627,8 @@ final class VaultIndex: @unchecked Sendable {
         (try? connection(\.glancer).rows(sql, values, read)) ?? []
     }
 
-    /// `ask`, once more on a file made again when the first was damaged or is
-    /// no longer the one in its place.
+    /// `ask`, once more on a file made again when the first was damaged, cannot
+    /// be read or is no longer the one in its place.
     private func repairing<T>(_ ask: () throws -> T) throws -> T {
         do { return try ask() } catch {
             try queue.sync { try mend(after: error) }

@@ -666,6 +666,16 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(WriteDesk.status(of: file)?.st_ino, made)
     }
 
+    /// The file is the same, but a part SQLite keeps beside it went: opening
+    /// it for the first search is then a disk error, until all let go of it.
+    func testAPartOfTheFileDeletedWhileTheAppIsOpenStopsNoQuestion() throws {
+        try put("a.md", "All about zebras\n")
+        XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
+        try FileManager.default.removeItem(atPath: VaultIndex.file(for: root).path + "-wal")
+        XCTAssertEqual(vault.search("zebras").map(\.path), ["a.md"])
+        XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
+    }
+
     /// Another build of the app, open on the same vault, keeps other tables:
     /// its index is a file of its own, deleted once nobody has used it for long.
     func testTheIndexOfAnotherBuildIsLeftToItWhileItIsUsed() throws {

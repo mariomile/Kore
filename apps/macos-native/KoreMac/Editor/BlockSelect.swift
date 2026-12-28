@@ -200,41 +200,6 @@ extension EditorSession {
     }
 }
 
-/// ⇧↑↓ over whole blocks: the selection grows away from its anchor and
-/// shrinks back to it. Empty lines between blocks are passed, never a stop.
-enum BlockReach {
-    /// The end of the selected blocks that stays while the other one moves.
-    enum Anchor { case top, bottom }
-
-    /// The selection after one press, and the end it reaches out from; nil
-    /// when there is nothing more that way. With no `anchor` it grows.
-    static func step(from selection: NSRange, anchor: Anchor?, up: Bool, in text: NSString,
-                     block: (_ line: NSRange) -> NSRange?) -> (range: NSRange, anchor: Anchor)? {
-        let held = BlockModel.blocks(in: selection, of: text, block: block)
-        guard let top = held.first, let bottom = held.last else { return nil }
-        let nearEnd: Anchor = up ? .top : .bottom, farEnd: Anchor = up ? .bottom : .top
-        // The anchor is at the end the press moves toward: give a block back.
-        if held.count > 1, anchor == nearEnd {
-            let kept = up ? NSUnionRange(top, held[held.count - 2]) : NSUnionRange(held[1], bottom)
-            return (kept, nearEnd)
-        }
-        guard let beyond = closest(to: up ? top.location : NSMaxRange(bottom), up: up, in: text, block: block) else { return nil }
-        return (NSUnionRange(beyond, NSUnionRange(top, bottom)), farEnd)
-    }
-
-    /// The closest block above or below `edge`, over empty lines only.
-    static func closest(to edge: Int, up: Bool, in text: NSString, block: (NSRange) -> NSRange?) -> NSRange? {
-        var at = edge
-        while up ? (at > 0) : (at < text.length) {
-            let line = text.lineRange(for: NSRange(location: up ? at - 1 : at, length: 0))
-            if let found = block(line) { return found }
-            guard BlockModel.isBlank(text.substring(with: line)) else { return nil }
-            at = up ? line.location : NSMaxRange(line)
-        }
-        return nil
-    }
-}
-
 /// The layout of a note. Without the keyboard AppKit paints a selection in a
 /// grey of its own, whatever colour the view asks for, so a selection that
 /// shows as cards or a ring gives it nothing to paint.

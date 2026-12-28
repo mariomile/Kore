@@ -183,7 +183,7 @@ final class WideTablesTests: XCTestCase {
         XCTAssertLessThan(work[60], 8.3, told)
     }
 
-    /// Probe, taken out again: which way of moving the rows draws them again.
+    /// Probe, taken out again: who has the cells drawn again.
     func testProbeWhereAScrollGoes() throws {
         let scroll = try scroll(), stage = try XCTUnwrap(view.wideTables).stage
         let rows = stage.room.subviews, strips = rows.compactMap(\.subviews.first), cells = strips.flatMap(\.subviews)
@@ -201,17 +201,23 @@ final class WideTablesTests: XCTestCase {
             frames.sort()
             print("wide_table_probe \(name): " + String(format: "median %.2f p95 %.2f", frames[120], frames[228]))
         }
-        print("wide_table_probe scale \(window.backingScaleFactor) farthest \(scroll.farthest) rows \(rows.count) cells \(cells.count) first \(cells.first?.frame ?? .zero) policy \(cells.first?.layerContentsRedrawPolicy.rawValue ?? -9) layer \(cells.first?.layer.map { String(describing: $0.frame) } ?? "none")")
-        run("fractions") { scroll.move(to: $0) }
-        run("whole points") { scroll.move(to: $0.rounded()) }
-        run("half points") { scroll.move(to: ($0 * 2).rounded() / 2) }
-        run("no move") { _ in scroll.onMove?() }
-        run("strips alone, fractions") { x in strips.forEach { $0.frame.origin.x = -x } }
-        run("strips alone, whole points") { x in strips.forEach { $0.frame.origin.x = -x.rounded() } }
-        strips.forEach { $0.frame.origin.x = 0 }
-        run("layers, fractions") { x in
-            CATransaction.setDisableActions(true)
-            rows.forEach { $0.layer?.sublayerTransform = CATransform3DMakeTranslation(-x, 0, 0) }
+        func ways() {
+            for mode in 0...3 {
+                StageProbe.mode = mode
+                scroll.move(to: 0)
+                CATransaction.flush()
+                (StageProbe.counts, StageProbe.stacks) = ([:], [:])
+                run("mode \(mode)") { scroll.move(to: $0) }
+                let draws = StageProbe.counts.filter { $0.key.hasPrefix("draw") }
+                print("wide_table_probe mode \(mode) draws \(draws.values.reduce(0, +)), others \(StageProbe.counts.filter { !$0.key.hasPrefix("draw") })")
+                guard mode == 0 else { continue }
+                for (name, count) in draws.sorted(by: { $0.value > $1.value }).prefix(8) { print("wide_table_probe   \(count) \(name)") }
+                for (stack, count) in StageProbe.stacks.filter({ !$0.key.hasPrefix("draw") }).sorted(by: { $0.value > $1.value }).prefix(6) { print("wide_table_probe   asked \(count) \(stack)") }
+            }
+            StageProbe.mode = 0
         }
+        print("wide_table_probe rows \(rows.count) columns \(scroll.edges) offset \(scroll.offset) width \(scroll.width)")
+        _ = cells
+        ways()
     }
 }

@@ -133,6 +133,20 @@ final class TableStage {
     }
 }
 
+/// [PROBE-TABLES] taken out again.
+@MainActor
+enum StageProbe {
+    static var mode = 0
+    static var counts: [String: Int] = [:]
+    static var stacks: [String: Int] = [:]
+    static func count(_ name: String) { counts[name, default: 0] += 1 }
+    static func asked(_ name: String) {
+        count(name)
+        let calls = Thread.callStackSymbols.dropFirst(2).prefix(14).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ").prefix(90) }
+        stacks[name + " < " + calls.joined(separator: " < "), default: 0] += 1
+    }
+}
+
 /// A part of the page that is only looked at: touches go to the text under it.
 class StillView: HostView {
     #if canImport(UIKit)
@@ -153,6 +167,7 @@ class StillView: HostView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        StageProbe.count("appearance")
         drawAgain()
     }
     #endif
@@ -260,17 +275,27 @@ private final class TableRowView: StillView {
     /// come near the page and dropping those that went far.
     func follow() {
         let left = CGPoint(x: -scroll.offset, y: 0)
+        #if !canImport(UIKit)
+        if StageProbe.mode == 1 {
+            CATransaction.setDisableActions(true)
+            layer?.sublayerTransform = CATransform3DMakeTranslation(-scroll.offset, 0, 0)
+        } else if strip.frame.origin != left { strip.frame.origin = left }
+        if StageProbe.mode == 2 { return }
+        #else
         if strip.frame.origin != left { strip.frame.origin = left }
+        #endif
         guard let cells, let host else { return }
         let near = (scroll.offset - scroll.width / 2)...(scroll.offset + scroll.width * 1.5)
         for (index, cell) in cells.cells.enumerated() where cell.text.length > 0 {
             guard cell.left <= near.upperBound, cell.left + cell.width >= near.lowerBound else {
+                if StageProbe.mode == 3 { continue }
+                if drawn[index] != nil { StageProbe.count("dropped") }
                 drawn.removeValue(forKey: index)?.removeFromSuperview()
                 continue
             }
             let view = drawn[index] ?? TableCellView(cell, of: cells, lent: lent, host: host)
             let corner = CGPoint(x: cell.left - TableCells.overhang, y: cellsTop - TableCells.overhang)
-            if view.frame.origin != corner { view.frame.origin = corner }
+            if view.frame.origin != corner { StageProbe.count("placed"); view.frame.origin = corner }
             guard view.superview == nil else { continue }
             strip.addSubview(view)
             drawn[index] = view
@@ -292,6 +317,7 @@ private final class TableCellView: StillView {
 
     init(_ cell: TableCells.Cell, of row: TableCells, lent: [TableCells.Lent], host: TextHost) {
         (self.cell, self.row, self.lent, self.host) = (cell, row, lent, host)
+        StageProbe.count("made")
         super.init(frame: CGRect(x: 0, y: 0, width: cell.width + 2 * TableCells.overhang, height: row.height + 2 * TableCells.overhang))
         #if canImport(UIKit)
         isOpaque = false
@@ -304,7 +330,16 @@ private final class TableCellView: StillView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    #if !canImport(UIKit)
+    override var needsDisplay: Bool {
+        get { super.needsDisplay }
+        set { StageProbe.asked("needsDisplay"); super.needsDisplay = newValue }
+    }
+    override func setNeedsDisplay(_ part: NSRect) { StageProbe.asked("setNeedsDisplay"); super.setNeedsDisplay(part) }
+    #endif
+
     override func draw(_ dirty: CGRect) {
+        StageProbe.count("draw \(cell.text.string.prefix(9)) \(NSStringFromSize(frame.size))")
         #if canImport(UIKit)
         guard let context = UIGraphicsGetCurrentContext() else { return }
         #else

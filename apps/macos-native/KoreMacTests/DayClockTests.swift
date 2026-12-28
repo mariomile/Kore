@@ -8,6 +8,7 @@ final class DayClockTests: XCTestCase {
     private var session: MacSession!
     private var evening: Date!
     private var morning: Date!
+    private var editors: NoteEditors?
 
     override func setUp() async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -20,11 +21,33 @@ final class DayClockTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        editors?.close()
+        (editors, page) = (nil, nil)
         session = nil
         try? FileManager.default.removeItem(at: folder)
     }
 
     private func path(_ day: Date) throws -> String { try XCTUnwrap(session.store?.daily.path(for: day)) }
+
+    /// The evening's day in front, its editor open.
+    private func openEvening() throws {
+        let note = EditorSession(path: try path(evening), vault: Vault(root: folder))
+        let opened = NoteEditors([note]), handle = EditorHandle()
+        handle.session = note
+        (editors, page) = (opened, handle)
+        session.setLive(note.path, opened.views[0].string, handle)
+    }
+    private var page: EditorHandle?
+
+    private func type(_ words: String) {
+        editors?.views[0].insertText(words, replacementRange: NSRange(location: 0, length: 0))
+    }
+
+    func testADayOpenedAndOnlyReadGivesWay() throws {
+        try openEvening()
+        session.clock.read(now: morning)
+        XCTAssertEqual(session.route, .today, "opening a page is not writing in it")
+    }
 
     func testDailyNotesMovesToTheNewDay() throws {
         session.clock.read(now: morning)
@@ -33,7 +56,8 @@ final class DayClockTests: XCTestCase {
     }
 
     func testADayBeingWrittenStaysOnScreen() throws {
-        session.setLive(try path(evening), "Half a sent", EditorHandle())
+        try openEvening()
+        type("Half a sent")
         session.clock.read(now: morning)
         XCTAssertEqual(session.route, .day(evening), "the page stays on the day being written")
         session.go(.today)
@@ -41,13 +65,15 @@ final class DayClockTests: XCTestCase {
     }
 
     func testADayWrittenEarlierInTheEveningGivesWay() throws {
-        session.setLive(try path(evening), "Done", EditorHandle())
+        try openEvening()
+        type("Done")
         session.dayEnded(evening, now: Date(timeIntervalSinceNow: 11 * 60))
         XCTAssertEqual(session.route, .today)
     }
 
     func testAnotherPageIsLeftAlone() throws {
-        session.setLive(try path(evening), "Half a sent", EditorHandle())
+        try openEvening()
+        type("Half a sent")
         session.go(.tasks)
         session.clock.read(now: morning)
         XCTAssertEqual(session.route, .tasks)

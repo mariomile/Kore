@@ -375,6 +375,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// When the oldest edit not on its way to disk was made.
     private var unsavedSince: DispatchTime?
     private var dirty = false
+    /// When the text last changed under someone's hands, not by being read.
+    private(set) var typedAt: Date?
     private var watch: NSObjectProtocol?
     private var modified: Date?
 
@@ -605,6 +607,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         dirty = true
+        typedAt = .now
         if let textView { history.changed(in: textView) }
         agentMarks.typed()
         textView?.settleLines()

@@ -10,6 +10,7 @@ final class StatusItemTests: XCTestCase {
         let button = try XCTUnwrap(item.button)
         let image = try XCTUnwrap(button.image)
         XCTAssertTrue(image.isTemplate)
+        XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             button.appearance = NSAppearance(named: appearance)
             button.displayIfNeeded()

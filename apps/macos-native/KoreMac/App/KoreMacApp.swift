@@ -81,7 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // item for another appearance can set the image again during that draw.
     @MainActor static func makeStatusItem() -> NSStatusItem {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(named: "NotePlus-s")
+        // A copy, since the named image is shared: `-s` art is drawn for less than 20 points.
+        let icon = NSImage(named: "NotePlus-s")?.copy() as? NSImage
+        icon?.size = NSSize(width: 18, height: 18)
+        item.button?.image = icon
         item.button?.setAccessibilityLabel("Kore")
         item.menu = NSMenu([
             .button("Quick Entry") { QuickEntry.shared.show() },

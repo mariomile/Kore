@@ -26,8 +26,8 @@ final class FullScreenTrial {
         case cover
     }
 
-    private(set) var parts = Set(Part.allCases)
-    @ObservationIgnored private var cover: NSPanel?
+    /// What ships: the caret here, the cover in `FullScreenCover`.
+    private(set) var parts: Set<Part> = [.caret]
 
     private var full: Bool { WindowChrome.shared.fullScreen }
     func has(_ part: Part) -> Bool { parts.contains(part) }
@@ -65,25 +65,8 @@ final class FullScreenTrial {
         }
     }
 
-    private func place(over window: NSWindow?) {
-        if let cover {
-            cover.parent?.removeChildWindow(cover)
-            cover.orderOut(nil)
-        }
-        cover = nil
-        guard let window, has(.cover) else { return }
-        let panel = NSPanel(contentRect: NSRect(x: window.frame.midX, y: window.frame.midY, width: 2, height: 2),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.isReleasedWhenClosed = false
-        // Not wholly clear: the window server may leave out a window with nothing in it.
-        panel.backgroundColor = NSColor.gray.withAlphaComponent(0.02)
-        panel.collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]
-        window.addChildWindow(panel, ordered: .above)
-        cover = panel
-    }
+    /// The cover is the app's own now (`FullScreenCover`).
+    private func place(over window: NSWindow?) {}
 
     // MARK: The run by itself
 
@@ -142,7 +125,6 @@ final class FullScreenTrial {
             window.setFrame(screen.visibleFrame.insetBy(dx: 60, dy: 30), display: true)
         }
         try? await Task.sleep(for: .seconds(2))
-        parts = []
         guard await enter(true, window), let text = MacSession.find(MacNoteTextView.self, in: window.contentView),
               let clip = text.enclosingScrollView?.contentView else { lines.append("no full screen"); write(); NSApp.terminate(nil); return }
         window.makeFirstResponder(text)
@@ -151,7 +133,8 @@ final class FullScreenTrial {
         guard moves.count >= 5 else { lines.append("nobody scrolled"); write(); NSApp.terminate(nil); return }
         let all = Set(Part.allCases)
         // Blind: no sound tells one turn from the next, the space bar held down says "slow".
-        let turns: [Set<Part>] = [[], [.blur], [], [.lift], [.cover], [.tabs], [], [.lift], [.blur], [.glass], [.cover], [.tabs]]
+        // What ships, and nothing changes under the fingers.
+        let turns: [Set<Part>] = Array(repeating: [.caret], count: 8)
         let verdict = Verdict()
         for turn in turns {
             parts = turn

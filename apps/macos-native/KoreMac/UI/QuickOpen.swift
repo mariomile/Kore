@@ -336,10 +336,15 @@ struct QuickOpen: View {
 
     private func loadChoices() async {
         switch pending?.kind {
-        case .tag where tags == nil: tags = await store.tags()
+        case .tag where tags == nil:
+            let found = await store.tags()
+            guard !Task.isCancelled else { return }
+            tags = found
         case .folder where folders == nil:
             let notes = store.notes.map(\.path)
-            folders = await Task.detached(priority: .userInitiated) { FolderTree(folders: [], notes: notes, newNoteFolder: "") }.value
+            let tree = await cancellableDetached { FolderTree(folders: [], notes: notes, newNoteFolder: "") }
+            guard !Task.isCancelled else { return }
+            folders = tree
         default: return
         }
         refresh()
@@ -746,7 +751,13 @@ struct NotePreview: View {
     var words: [String] = []
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @State private var preview: MacMarkdownText.Preview?
+    /// Publish the marks with the matching excerpt, even across rapid keystrokes.
+    struct Excerpt: Sendable {
+        let blocks: [MacMarkdownText.Block]
+        let words: [String]
+    }
+
+    @State private var preview: Excerpt?
 
     var body: some View {
         PageScroll {
@@ -758,7 +769,13 @@ struct NotePreview: View {
                     .padding(.bottom, MacTokens.space1)
                 // The note rendered, as Tauri's preview: headings, lists,
                 // tasks, quotes, code and links, never raw Markdown marks.
-                if let preview { MacMarkdownText(size: MacTokens.textSm, preview: preview) }
+                if let preview {
+                    LazyVStack(alignment: .leading, spacing: MacTokens.space2) {
+                        MacMarkdownRows(blocks: preview.blocks, size: MacTokens.textSm, marks: preview.words)
+                    }
+                    .tint(MacTokens.accent)
+                    .textSelection(.enabled)
+                }
             }
             .padding(.horizontal, MacTokens.space6)
             .padding(.vertical, MacTokens.space5)
@@ -770,10 +787,9 @@ struct NotePreview: View {
             return .handled
         })
         .task(id: request) { [request] in
-            let work = Task.detached(priority: .userInitiated) { [vault = store.vault] in
+            let found = await cancellableDetached { [vault = store.vault] in
                 request.read(from: vault)
             }
-            let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled else { return }
             preview = found
         }
@@ -781,15 +797,26 @@ struct NotePreview: View {
 
     private var request: Request { Request(note: note, words: words) }
 
+    /// Search replaces the row's snippet as results arrive. Only a change to
+    /// the file, its displayed title or the search words needs a new excerpt.
     struct Request: Equatable, Sendable {
-        let note: NoteSummary
+        let path: String
+        let title: String
+        let modified: Date
         let words: [String]
 
-        nonisolated func read(from vault: Vault) -> MacMarkdownText.Preview? {
-            guard !Task.isCancelled, let text = try? vault.read(note.path) else { return nil }
-            let body = NotePreview.previewBody(text, title: note.title, words: words)
+        init(note: NoteSummary, words: [String]) {
+            path = note.path
+            title = note.title
+            modified = note.modified
+            self.words = words
+        }
+
+        nonisolated func read(from vault: Vault) -> Excerpt? {
+            guard !Task.isCancelled, let text = try? vault.read(path) else { return nil }
+            let body = NotePreview.previewBody(text, title: title, words: words)
             guard !Task.isCancelled else { return nil }
-            return MacMarkdownText.Preview(blocks: MacMarkdownText.blocks(body), words: words)
+            return Excerpt(blocks: MacMarkdownText.blocks(body), words: words)
         }
     }
 
@@ -797,15 +824,21 @@ struct NotePreview: View {
     /// the start, or from just above the first of `words` further down, as a reader sees them: an X post or a video as its words, and
     /// no comment (`<!-- -->`, `%% %%`), so no snapshot JSON ever shows.
     nonisolated static func previewBody(_ text: String, title: String, words: [String] = []) -> String {
+        guard !Task.isCancelled else { return "" }
         var body = Substring(text)
         if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
         var lines: [String] = []
         var comment: String?
         // A preview without its saved words is read from the web: never for a private note.
         let web = !NoteText.isPrivate(text)
-        for raw in body.split(separator: "\n", omittingEmptySubsequences: false) {
+        // Stop at the excerpt limit without splitting the rest of a long note.
+        let limit = words.isEmpty ? 60 : 2000
+        var next: String.Index? = body.startIndex
+        while let start = next, lines.count < limit {
             if Task.isCancelled { return "" }
-            guard lines.count < (words.isEmpty ? 60 : 2000) else { break }
+            let end = body[start...].firstIndex(of: "\n") ?? body.endIndex
+            next = end == body.endIndex ? nil : body.index(after: end)
+            let raw = body[start..<end]
             var line = String(raw)
             if let close = comment {
                 guard let end = line.range(of: close) else { continue }

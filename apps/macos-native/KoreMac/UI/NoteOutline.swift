@@ -44,16 +44,16 @@ struct NoteOutline: View {
         // while scrolling. Two panes on the same note follow their own editor.
         .onChange(of: headings, initial: true) { _, sections in
             guard sections.count > 1 else {
-                handle.session?.textView?.onReadingOffset = nil
+                handle.onReadingOffset = nil
                 current = 0
                 return
             }
-            handle.session?.textView?.onReadingOffset = { [selection = $current] offset in
+            handle.onReadingOffset = { [selection = $current] offset in
                 let now = NoteHeading.reading(sections, at: offset)
                 if now != selection.wrappedValue { selection.wrappedValue = now }
             }
         }
-        .onDisappear { handle.session?.textView?.onReadingOffset = nil }
+        .onDisappear { handle.onReadingOffset = nil }
         .onChange(of: path) { open = false }
     }
 
@@ -88,7 +88,7 @@ struct NoteOutline: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(headings.enumerated()), id: \.element.location) { index, heading in
                         OutlineRow(heading: heading, depth: depth(heading), current: index == current) {
-                            NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["offset": heading.location])
+                            handle.reveal(heading.location)
                             withAnimation(MacTokens.snappy) { open = false }
                         }
                         .id(heading.location)

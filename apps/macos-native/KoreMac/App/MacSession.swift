@@ -192,22 +192,21 @@ final class MacSession {
     /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
 
-    /// A keystroke in `path`: only the text changes. The path is set when it
-    /// differs, so views that read it alone do not redraw on every key.
+    /// The text of the page in front, as it opens and as it is typed. The path
+    /// is set when it differs, so views that read it alone do not redraw on
+    /// every key.
     func setLive(_ path: String, _ text: String, _ handle: EditorHandle) {
         if livePath != path { livePath = path }
         liveText = text
         liveHandle = handle
-        lastTyped = .now
     }
-    @ObservationIgnored private var lastTyped = Date.distantPast
 
     /// Midnight passed. The Daily notes page moves to the new day, but never
     /// from under someone writing: a day typed in a moment ago stays on
     /// screen as that day (daily-page.tsx), and ⌘D opens the new one.
     func dayEnded(_ day: Date, now: Date = .now) {
-        guard route == .today, now.timeIntervalSince(lastTyped) < 10 * 60,
-              let path = store?.daily.path(for: day), livePath == path else { return }
+        guard route == .today, let path = store?.daily.path(for: day),
+              let typed = liveEditor(of: path)?.session?.typedAt, now.timeIntervalSince(typed) < 10 * 60 else { return }
         tabs[active].replace(.day(day), in: tabs[active].focus)
     }
     /// The open editor of the note at `path`, when it is the live one: a

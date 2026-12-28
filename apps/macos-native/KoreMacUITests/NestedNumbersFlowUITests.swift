@@ -72,6 +72,10 @@ final class NestedNumbersFlowUITests: KoreBlockFlowTestCase {
             shot(app, "numbers-counted-\(look)")
             editor.typeKey("z", modifierFlags: .command)
             expect(Self.pasted, in: editor, "one Undo gives the words back")
+            // The next look opens the note from the disk: ended before the save,
+            // it would start on the counted list.
+            let saved = waitForFile("Answerflow plan") { $0.contains(Self.pasted) }
+            XCTAssertTrue(saved.contains(Self.pasted), "and so says the file: \(saved)")
             app.terminate()
         }
     }

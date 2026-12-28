@@ -21,9 +21,9 @@ import Security
 /// rewrite or delete, Tauri's items too.
 enum Keychain {
     #if os(macOS)
-    private static let service = "kore-native.trial"
+    private static let service = "kore-native"
     /// Kore's (Tauri's) items, read once per secret and never written.
-    private static let shared = "kore.trial"
+    private static let shared = "kore"
     /// The secrets already taken from `shared` or set here, so a shared item
     /// is never read again (and a key removed here never comes back from it).
     private static let settledKey = "kore.mac.keychainSettled"

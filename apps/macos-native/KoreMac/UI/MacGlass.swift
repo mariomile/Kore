@@ -7,7 +7,7 @@ import SwiftUI
 /// are glass tinted with Kore's surface, and the pages stay solid
 /// cards, so reading never sits on glass. Tokens, radii and Inter as ever.
 enum MacGlass {
-    @MainActor static var on: Bool { MacLook.current.showsGlass }
+    static var on: Bool { MacLook.current.isGlass }
 }
 
 /// Settings > Appearance > Glass intensity (Tauri's `data-glass-level`):
@@ -44,7 +44,7 @@ private struct KoreGlass<S: Shape>: ViewModifier {
     @AppStorage(MacLook.key) private var look = MacLook.standard
 
     func body(content: Content) -> some View {
-        if look.showsGlass {
+        if look.isGlass {
             content.glassEffect(glass, in: shape)
         } else {
             content
@@ -66,7 +66,7 @@ struct WindowGround: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if look.isGlass, !FullScreenTrial.shared.drops(.blur) {
+        if look.isGlass {
             ZStack {
                 BehindWindow()
                 // The ground stays a step below the page card: in dark a
@@ -97,7 +97,6 @@ struct CardLift: ViewModifier {
     @AppStorage(MacLook.key) private var look = MacLook.standard
 
     func body(content: Content) -> some View {
-        let lifts = look.isGlass && !FullScreenTrial.shared.drops(.lift)
-        content.shadow(color: .black.opacity(lifts ? 0.10 : 0), radius: lifts ? 14 : 0, y: lifts ? 3 : 0)
+        content.shadow(color: .black.opacity(look.isGlass ? 0.10 : 0), radius: look.isGlass ? 14 : 0, y: look.isGlass ? 3 : 0)
     }
 }

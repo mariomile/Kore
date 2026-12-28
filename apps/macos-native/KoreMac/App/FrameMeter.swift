@@ -123,7 +123,7 @@ final class FrameMeter: NSObject {
         }
         linkedView = view
         let link = view.displayLink(target: self, selector: #selector(tick(_:)))
-        if UserDefaults.standard.object(forKey: Self.steadyKey) as? Bool ?? true, !FullScreenTrial.shared.applies(.pace) {
+        if UserDefaults.standard.object(forKey: Self.steadyKey) as? Bool ?? true {
             let top = Float(view.window?.screen?.maximumFramesPerSecond ?? 60)
             link.preferredFrameRateRange = CAFrameRateRange(minimum: top, maximum: top, preferred: top)
         }

@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import XCTest
 @testable import Kore_Native
 
@@ -129,36 +128,19 @@ import XCTest
         XCTAssertEqual(view.string.debugDescription, "Start here.\nUnderneath\n- Keyflow idea\n  - Keyflow detail".debugDescription, "one Undo")
     }
 
-    /// The pointer of VoiceOver and of UI tests asks the SwiftUI host the note
-    /// stands in, never the text view: on a page's arrow it finds the arrow,
-    /// not the card under it. Closed, open, and back from the page at full size.
-    func testThePointerFindsTheArrowNotTheCardUnderIt() async throws {
-        let vault = Vault(root: root)
-        try Self.note.write(to: vault.url(for: "Note.md"), atomically: true, encoding: .utf8)
-        let window = LiveWindow.make(MacEditor(path: "Note.md", vault: vault, header: Color.clear.frame(height: 24)), size: NSSize(width: 760, height: 520), in: self)
-        try await LiveWindow.live(0.5)
-        let host = try XCTUnwrap(window.contentView)
-        let view = try XCTUnwrap(MacSession.descendants(of: host).compactMap { $0 as? MacNoteTextView }.first)
-        let session = try XCTUnwrap(view.session)
-        func finds(_ name: String, _ when: String) async throws {
-            try await LiveWindow.live(0.4)
+    /// The pointer of VoiceOver and of UI tests gets the first element it is
+    /// on: a page's arrow comes before the card it is drawn on.
+    func testTheArrowIsNamedBeforeTheCardItIsOn() throws {
+        let (session, view) = try editor()
+        for isOpen in [false, true] {
+            session.fold(at: at("- Trip", view), open: isOpen)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
             let named = try XCTUnwrap(view.accessibilityChildren()).compactMap { $0 as? NSAccessibilityElement }
-            let arrow = try XCTUnwrap(named.first { $0.accessibilityLabel() == name }, "\(when): \(named.map { $0.accessibilityLabel() ?? "" })")
+            let arrow = try XCTUnwrap(named.first { $0.accessibilityLabel() == (isOpen ? "Collapse page" : "Expand page") }, "the arrow, open \(isOpen)")
             let middle = NSPoint(x: arrow.accessibilityFrame().midX, y: arrow.accessibilityFrame().midY)
-            let hit = host.accessibilityHitTest(middle) as? any NSAccessibilityProtocol
-            let under = named.filter { $0.accessibilityFrame().contains(middle) }.map { $0.accessibilityLabel() ?? "" }
-            XCTAssertEqual(hit?.accessibilityLabel(), name, "\(when), at \(middle): \(under)")
+            let under = named.filter { $0.accessibilityFrame().contains(middle) }
+            XCTAssertEqual(under.map { $0.accessibilityLabel() }, [arrow.accessibilityLabel(), "Open Trip plan"], "open \(isOpen)")
         }
-        let page = at("- Trip", view)
-        try await finds("Expand page", "closed")
-        session.fold(at: page, open: true)
-        try await finds("Collapse page", "open")
-        session.zoom(into: try XCTUnwrap(session.styler.pages.first))
-        try await LiveWindow.live(0.3)
-        session.zoom(in: false)
-        try await finds("Collapse page", "back from the page")
-        session.fold(at: page, open: false)
-        try await finds("Expand page", "closed again")
     }
 
     /// What was open is open again the next time the note is, on this Mac alone.

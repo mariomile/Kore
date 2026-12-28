@@ -633,7 +633,7 @@ final class VaultIndexTests: XCTestCase {
         ]
         for (name, ask) in asked {
             XCTAssertEqual(ask(), ["a.md"], name)
-            delete(VaultIndex.companion("sqlite", for: root))
+            delete(VaultIndex.file(for: root))
             XCTAssertEqual(ask(), ["a.md"], "\(name), deleted")
         }
     }
@@ -666,15 +666,21 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(WriteDesk.status(of: file)?.st_ino, made)
     }
 
-    /// Another build of the app keeps other tables in the file it made: this
-    /// one goes on with what it has, or each would delete the other's in turn.
-    func testAFileMadeByAnotherBuildIsLeftToIt() throws {
-        let (ours, file) = try indexWithoutItsFile()
-        try SQLite(file, readOnly: false).script("CREATE TABLE other (word TEXT); PRAGMA user_version = 99")
-        try put("b.md", "[[Hub]] too\n")
-        ours.wrote(["b.md"])
-        XCTAssertEqual(linking(ours), ["a.md", "b.md"])
-        XCTAssertEqual(try SQLite(file, readOnly: true).rows("PRAGMA user_version", [], { $0.int(0) }), [99])
+    /// Another build of the app, open on the same vault, keeps other tables:
+    /// its index is a file of its own, deleted once nobody has used it for long.
+    func testTheIndexOfAnotherBuildIsLeftToItWhileItIsUsed() throws {
+        try put("a.md", "# Alpha\n")
+        let theirs = VaultIndex.companion("v1.sqlite", for: root)
+        func open() -> [String] {
+            VaultIndex(root: root, file: VaultIndex.file(for: root)).rows("SELECT title FROM notes", [], { $0.text(0) })
+        }
+        try FileManager.default.createDirectory(at: theirs.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("theirs".utf8).write(to: theirs)
+        XCTAssertEqual(open(), ["Alpha"])
+        XCTAssertEqual(try Data(contentsOf: theirs), Data("theirs".utf8))
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -8 * 86_400)], ofItemAtPath: theirs.path)
+        XCTAssertEqual(open(), ["Alpha"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: theirs.path))
     }
 
     /// An index that cannot be made says so: "no tasks" would drop every reminder.

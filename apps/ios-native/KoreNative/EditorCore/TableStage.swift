@@ -339,7 +339,7 @@ private final class TableCellView: StillView {
     #endif
 
     override func draw(_ dirty: CGRect) {
-        StageProbe.count("draw \(cell.text.string.prefix(9)) \(NSStringFromSize(frame.size))")
+        StageProbe.count("draw \(cell.text.string.prefix(9)) \(frame.size)")
         #if canImport(UIKit)
         guard let context = UIGraphicsGetCurrentContext() else { return }
         #else

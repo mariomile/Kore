@@ -83,7 +83,14 @@ final class KeyboardCornersTests: XCTestCase {
 
     func testAskAI() {
         launch(at: "open?path=Knowledge/Writing%20well.md")
-        tap(app.askAIInMenu())
+        let text = app.textViews.firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "the note")
+        text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)).doubleTap()
+        let ask = app.menuItems["Ask AI"]
+        if !ask.waitForExistence(timeout: 8) {
+            for _ in 0..<3 where !ask.exists { app.buttons["Show more items"].firstMatch.tap() }
+        }
+        tap(ask)
         tap(element("ask-ai-query"))
         checkCorners("ask-ai")
     }

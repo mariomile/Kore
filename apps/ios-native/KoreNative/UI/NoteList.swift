@@ -505,7 +505,7 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space1)
         .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, memory: { go(FileRoute.memory) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
+        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
             .equatable()
     }
 
@@ -513,7 +513,6 @@ struct NoteListScreen: View {
         switch pin.kind {
         case .folder: go(folder: pin.target)
         case .type: go(type: pin.target)
-        case .page: go(FileRoute.page(pin.target))
         }
     }
 
@@ -574,7 +573,6 @@ struct NoteListScreen: View {
             if let pending = ParsedSearchQuery.pendingTag(in: query) {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
             }
-            LivePageRows(pages: foundPages) { go(FileRoute.page($0)) }
             items(notes, files)
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
@@ -1023,20 +1021,9 @@ struct NoteListScreen: View {
         }
     }
 
-    /// A board, a base or a live page has its own screen; the rest opens in Quick Look.
+    /// A board or a base has its own screen; the rest opens in Quick Look.
     private func open(_ file: VaultFile) {
-        if file.kind == .canvas || file.kind == .base {
-            go(FileRoute.of(file.path))
-        } else if let page = FileRoute.page(at: file.path, in: store) {
-            go(page)
-        } else {
-            preview = store.vault.url(for: file.path)
-        }
-    }
-
-    /// The live pages named by the words searched in the whole vault.
-    private var foundPages: [LivePageEntry] {
-        folder == nil && filterCount == 0 && searching ? store.pages.named(searchText(query)) : []
+        if file.kind == .canvas || file.kind == .base { go(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
     }
 
     /// Close in meaning and not already among the matches; they join the
@@ -1197,7 +1184,7 @@ struct NoteListScreen: View {
             let below = answer != nil || (!folder.isEmpty && includeSubfolders.wrappedValue)
             notes = notes.filter { below ? folder.isEmpty || $0.folder == folder || $0.folder.hasPrefix(folder + "/") : $0.folder == folder }
         }
-        if let ofType { notes = ofType.isEmpty ? notes.filter { store.types(of: $0.path).isEmpty } : store.notes(notes, ofType: ofType) }
+        if let ofType { notes = notes.filter { ofType.isEmpty ? store.types(of: $0.path).isEmpty : store.isMember($0.path, of: ofType) } }
         if let tagged { notes = notes.filter { tagged.contains($0.path) } }
         if let withProperty { notes = notes.filter { withProperty.contains($0.path) } }
         if let linked { notes = notes.filter { linked.contains($0.path) } }
@@ -1286,7 +1273,7 @@ struct NoteListScreen: View {
         guard notes.isEmpty, files.isEmpty else { return nil }
         if answer != nil {
             // No word matches, but notes close in meaning: those show instead.
-            guard relatedShown.isEmpty, foundPages.isEmpty else { return nil }
+            guard relatedShown.isEmpty else { return nil }
             return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))

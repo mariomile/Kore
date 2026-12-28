@@ -115,7 +115,8 @@ enum SwipeNavigation {
     /// Whether `point` (the window's) is on something wider than its room, as
     /// a board in the note, at its first lane too.
     static func onSidewaysScroller(_ point: NSPoint, in window: NSWindow?) -> Bool {
-        guard let content = window?.contentView else { return false }
+        guard let window, let content = window.contentView else { return false }
+        if TableWheel.table(at: point, in: window) != nil { return true }
         var node = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
         while let view = node {
             if let scroll = view as? NSScrollView, let document = scroll.documentView,
@@ -128,7 +129,7 @@ enum SwipeNavigation {
     private static func swipes(on route: MacRoute) -> Bool {
         switch route {
         case .outside(let path): OutsideFile.kind(of: (path as NSString).pathExtension) != .canvas
-        case .canvas, .graph, .graphPart, .localGraph, .type, .base, .folder, .allNotes, .tag: false
+        case .canvas, .graph, .localGraph, .type, .base, .folder, .allNotes, .tag: false
         default: true
         }
     }

@@ -1,13 +1,23 @@
-# Runs the iPhone speed gate in a simulator and reports
+# The speed log's logic tests on Linux (apps/ios-native/ci/speed-linux.sh):
+# no Mac runner. The app itself is tested by ios-native-proto.yml.
+#
+# By hand it also runs the iPhone speed gate in a simulator and reports
 # (scripts/perf-gate.sh --report), to compare two builds with no Mac of ours:
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/native-speed.yml/dispatches -f ref=<branch>
 #
 # With -f 'inputs[base]=<full sha>' it builds that commit too and the two take
 # turns on the same runner, so a slow machine is slow for both.
-name: Native speed
+name: Native speed log
 
 on:
+  push:
+    branches: [claude/project-thread-8mb9ds]
+    paths:
+      - 'apps/ios-native/KoreNative/Speed/**'
+      - 'apps/ios-native/KoreNativeTests/SpeedRecorderTests.swift'
+      - 'apps/ios-native/ci/speed-linux.sh'
+      - '.github/workflows/native-speed.yml'
   workflow_dispatch:
     inputs:
       base:
@@ -18,7 +28,17 @@ permissions:
   contents: read
 
 jobs:
+  logic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apps/ios-native/ci/speed-linux.sh
+
   iphone:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 180
     env:

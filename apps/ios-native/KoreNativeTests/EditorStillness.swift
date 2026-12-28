@@ -81,30 +81,8 @@ enum EditorStillness {
         return places
     }
 
-    /// How far a caret may be from where it was and still stand on its row.
-    private static let near: CGFloat = 4
-
     static func check(_ editor: some StillEditor) throws {
-        var tried = 0, late = 0
-        /// The page once a key is done, its lines as they stand at once. The
-        /// system may say where the caret is a turn after the key: one off its
-        /// row has two frames to come back, and one that stays off is a fault.
-        func page(after before: Page) throws -> Page {
-            let now = try editor.page()
-            func isOff(_ page: Page) -> Bool {
-                guard let old = before.caret, let new = page.caret else { return true }
-                return abs(old - new) > near
-            }
-            guard isOff(now) else { return now }
-            var caret = now
-            let end = Date().addingTimeInterval(0.03)
-            while isOff(caret), Date() < end {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.004))
-                caret = try editor.page()
-            }
-            if !isOff(caret) { late += 1 }
-            return Page(lines: now.lines, caret: caret.caret)
-        }
+        var tried = 0
         var broken: [String: [String]] = [:]
         func hold(_ rule: String, _ place: String, _ before: Page, _ after: Page, caretToo: Bool = true) {
             if let moved = before.moved(to: after) { broken[rule, default: []].append("\(place) \(moved)") }
@@ -113,7 +91,7 @@ enum EditorStillness {
                 broken[rule, default: []].append("\(place) no caret \(before.caret == nil ? "before" : "after")")
                 return
             }
-            if abs(old - new) > near { broken[rule, default: []].append("\(place) caret from \(old) to \(new)") }
+            if abs(old - new) > 4 { broken[rule, default: []].append("\(place) caret from \(old) to \(new)") }
         }
         for note in cases {
             let places = carets(in: note.text as NSString)
@@ -127,9 +105,9 @@ enum EditorStillness {
                 let place = "\(note.label): \((marked as String).debugDescription)"
                 let before = try editor.page()
                 editor.letter()
-                hold("a letter moves nothing", place, before, try page(after: before))
+                hold("a letter moves nothing", place, before, try editor.page())
                 editor.backspace()
-                hold("a deleted letter gives the page back", place, before, try page(after: before))
+                hold("a deleted letter gives the page back", place, before, try editor.page())
                 guard empty, !isBreak, let away = places.first(where: { !$0.empty })?.at else { continue }
                 if editor.text != note.text { try editor.open(note.text) }
                 editor.caret(at)
@@ -141,7 +119,7 @@ enum EditorStillness {
                 hold("the caret leaving moves nothing", place, still, left, caretToo: false)
             }
         }
-        print("stillness: \(tried) places tried, the caret a turn late in \(late)")
+        print("stillness: \(tried) places tried")
         for (rule, all) in broken.sorted(by: { $0.key < $1.key }) {
             // The log holds every one, the failure the first few.
             for line in all { print("stillness, \(rule): \(line)") }

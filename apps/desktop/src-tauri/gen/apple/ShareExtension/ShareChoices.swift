@@ -108,11 +108,15 @@ enum ShareDestination: Equatable {
     case daily
     case note(path: String, title: String)
     case new(title: String, folder: String)
+    /// An X post as a note of the X type in `Input/X`, in the bookmark
+    /// folder named (`raccolta`, empty for none). Only a sheet whose
+    /// `CaptureInbox.writesXType` is on offers it (Kore Native).
+    case x(collection: String)
 }
 
 extension ShareDestination: Encodable {
     private enum Keys: String, CodingKey {
-        case kind, path, title, folder
+        case kind, path, title, folder, collection
     }
 
     func encode(to encoder: Encoder) throws {
@@ -127,6 +131,9 @@ extension ShareDestination: Encodable {
             try container.encode("new", forKey: .kind)
             try container.encode(title, forKey: .title)
             try container.encode(folder, forKey: .folder)
+        case let .x(collection):
+            try container.encode("x", forKey: .kind)
+            try container.encode(collection, forKey: .collection)
         }
     }
 }
@@ -159,6 +166,9 @@ struct ShareTargets: Decodable {
     let notes: [Note]
     let folders: [Folder]
     let newNoteFolder: String
+    /// The bookmark folders the X type's notes name (`raccolta`), most used
+    /// first; absent from an app that has no X type.
+    var xCollections: [String]? = nil
 
     /// The file the app writes (`SHARE_TARGETS_FILE` in `capture.rs`).
     static let fileName = "share-targets.json"
@@ -377,6 +387,9 @@ struct SharePreferences {
         case let .new(_, folder):
             defaults.set("new", forKey: "share.where")
             defaults.set(folder, forKey: "share.folder")
+        case .x:
+            // A post's own place: where other links go stays as it was.
+            break
         }
     }
 }

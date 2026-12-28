@@ -50,13 +50,13 @@ struct NoteEditorScreen: View {
             .sheet(isPresented: $showAbout) { NoteAboutSheet(note: note) }
             .sheet(isPresented: $showVersions) {
                 NoteVersionsSheet(path: note.path) { picked in
-                    withAnimation(.snappy.reduced(ReduceMotion.isOn)) { versionPreview = picked }
+                    withAnimation(.snappy) { versionPreview = picked }
                 }
             }
             .overlay {
                 if let versionPreview {
                     NoteVersionOverlay(path: note.path, preview: versionPreview, isPrivate: chrome.link.isPrivate) {
-                        withAnimation(.snappy.reduced(ReduceMotion.isOn)) { self.versionPreview = nil }
+                        withAnimation(.snappy) { self.versionPreview = nil }
                     } restore: { source in
                         chrome.restoreVersion(source)
                     }
@@ -168,7 +168,6 @@ struct NoteEditorScreen: View {
                             Button { showAbout = true } label: { MenuLabel("About this note", icon: "Info") }
                         }
                         Button { showBacklinks = true } label: { MenuLabel(linkedFrom, icon: "WikiLink") }
-                        Button { openNote.route(.graph(note.path)) } label: { MenuLabel("Graph", icon: "Graph") }
                         if versioned {
                             Button { showVersions = true } label: { MenuLabel("Version history", icon: "History") }
                         }
@@ -199,7 +198,7 @@ struct NoteEditorScreen: View {
                         // As Tauri's iPhone: the page goes quiet, the keyboard
                         // stays down, and the pill reads "Focus" until you type.
                         Button {
-                            withAnimation(.snappy.reduced(ReduceMotion.isOn)) { FocusMode.shared.set(true) }
+                            withAnimation(.snappy) { FocusMode.shared.set(true) }
                         } label: { MenuLabel("Focus mode", icon: "Maximize") }
                         if versioned { NoteChromeMenuItems.LineAuthors() }
                     }

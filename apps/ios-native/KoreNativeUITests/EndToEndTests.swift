@@ -203,9 +203,8 @@ final class EndToEndTests: XCTestCase {
         // The sheet keeps the last note picked: it may be chosen already.
         if button("Save to \(title)", in: safari).exists { return }
         button("A note", in: safari).tap()
-        // Asked again until it is there: the list slides in, and a slow Mac shows its field late.
-        let search = safari.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 12), "the sheet's note list")
+        let search = safari.searchFields.firstMatch.exists ? safari.searchFields.firstMatch : safari.textFields["Search notes"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 6), "the sheet's note list")
         search.tap()
         search.typeText(title)
         let row = button(title, in: safari)

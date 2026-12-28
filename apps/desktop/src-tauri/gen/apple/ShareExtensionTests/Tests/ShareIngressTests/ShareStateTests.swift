@@ -178,7 +178,100 @@ final class ShareStateTests: XCTestCase {
         SharedFiles.discard(files)
     }
 
+    // MARK: - the form before the share is read (Kore Native)
+
+    func testTheFormWaitsForTheShareUnlessQuick() {
+        let (state, answer) = stateReading([page()], quick: false)
+        XCTAssertEqual(state.status, .loading)
+        answer(Self.article)
+        XCTAssertEqual(state.status, .ready)
+        XCTAssertEqual(state.pageTitle, "An Article")
+    }
+
+    func testAQuickFormIsReadyAtOnceAndFillsIn() {
+        let (state, answer) = stateReading([page()], quick: true)
+        XCTAssertEqual(state.status, .ready)
+        XCTAssertTrue(state.reading)
+        XCTAssertTrue(state.hasDestination)
+        answer(Self.article)
+        XCTAssertFalse(state.reading)
+        XCTAssertEqual(state.pageTitle, "An Article")
+    }
+
+    func testAPlacePickedWhileReadingStaysAndTakesTheRealTitle() {
+        let (state, answer) = stateReading([page()], quick: true)
+        state.choose(folder: "Projects")
+        answer(Self.article)
+        XCTAssertEqual(state.destination, .new(title: "An Article", folder: "Projects"))
+    }
+
+    func testSaveTappedWhileReadingGoesWhenTheShareIsHere() {
+        let (state, answer) = stateReading([page()], quick: true)
+        state.save()
+        XCTAssertEqual(state.status, .ready, "nothing is saved before it is read")
+        // Words with nothing in them save nothing, and say so.
+        answer(.text(" "))
+        XCTAssertEqual(state.status, .failed(.generic))
+    }
+
+    func testCancelledWhileReadingSavesNothing() {
+        let (state, answer) = stateReading([page()], quick: true)
+        state.save()
+        state.dismiss()
+        answer(Self.article)
+        XCTAssertEqual(state.status, .ready)
+        XCTAssertNotEqual(state.pageTitle, "An Article", "the share read too late is dropped")
+    }
+
+    func testAShareThatCannotBeReadFailsAlsoWithTheFormUp() {
+        let (state, answer) = stateReading([page()], quick: true)
+        state.save()
+        answer(nil)
+        XCTAssertEqual(state.status, .failed(.generic))
+    }
+
+    func testAQuickFormKnowsItsFilesByTheirTypes() {
+        let photo = NSItemProvider()
+        photo.registerDataRepresentation(forTypeIdentifier: UTType.heic.identifier, visibility: .all) { _ in nil }
+        photo.suggestedName = "IMG_0042"
+        let (state, _) = stateReading([photo], quick: true)
+        XCTAssertEqual(state.files.map(\.name), ["IMG_0042.jpeg"])
+        XCTAssertTrue(state.files.allSatisfy(\.isImage))
+    }
+
+    func testAQuickFormWaitsForTextWhichMayBeALink() {
+        let words = NSItemProvider(item: "Words" as NSString, typeIdentifier: UTType.plainText.identifier)
+        XCTAssertEqual(stateReading([words], quick: true).state.status, .loading)
+    }
+
     // MARK: - helpers
+
+    private static let article = SharedCapture.link(
+        url: "https://example.com/article", title: "An Article", selection: nil, metaDescription: nil)
+
+    private func page() -> NSItemProvider {
+        NSItemProvider(item: NSDictionary(), typeIdentifier: UTType.propertyList.identifier)
+    }
+
+    /// A sheet opened on `attachments`, and what hands it the read share.
+    private func stateReading(
+        _ attachments: [NSItemProvider], quick: Bool
+    ) -> (state: ShareState, answer: (SharedCapture?) -> Void) {
+        let state = ShareState()
+        let context = FakeContext(attachments)
+        var hand: ((SharedCapture?, Int) -> Void)?
+        state.extensionContext = context
+        state.quick = quick
+        state.reader = { _, completion in hand = completion }
+        state.load()
+        return (state, { capture in
+            hand?(capture, 0)
+            // The answer lands on the main queue, after this turn of it.
+            let landed = self.expectation(description: "the answer landed")
+            DispatchQueue.main.async { landed.fulfill() }
+            self.wait(for: [landed], timeout: 2)
+        })
+    }
 
     /// Bridges `ShareState.extractPlain`'s completion-handler API (provider
     /// callbacks "arrive on arbitrary queues", per its doc comment) to
@@ -190,6 +283,20 @@ final class ShareStateTests: XCTestCase {
             }
         }
     }
+}
+
+/// The share sheet's request, as iOS hands it to the extension.
+private final class FakeContext: NSExtensionContext {
+    private let items: [NSExtensionItem]
+
+    init(_ attachments: [NSItemProvider]) {
+        let item = NSExtensionItem()
+        item.attachments = attachments
+        items = [item]
+        super.init()
+    }
+
+    override var inputItems: [Any] { items }
 }
 
 /// A test double standing in for a "public.url"-typed `NSItemProvider` on

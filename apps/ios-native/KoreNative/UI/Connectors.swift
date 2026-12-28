@@ -61,7 +61,8 @@ struct CalendarGroup: View {
 
     var body: some View {
         KoreSection(label: "Calendar", footer: "Today's meetings appear on the daily note. One tap creates a meeting note. Access stays on this device.") {
-            KoreToggleRow(title: "Show today's meetings", isOn: shown)
+            KoreToggleRow(title: "Show today's meetings", isOn: $calendarOn)
+                .onChange(of: calendarOn) { _, on in if on { askForCalendar() } }
             if calendarOn, access != .fullAccess, access != .notDetermined {
                 KoreButtonRow(row: KoreRow(title: "Open Settings", trailingView: AnyView(
                     KoreIcon(name: "ExternalLink", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
@@ -73,22 +74,12 @@ struct CalendarGroup: View {
         .onChange(of: scenePhase) { _, _ in access = EKEventStore.authorizationStatus(for: .event) }
     }
 
-    /// Off until Kore has asked: on by default, it said meetings were shown
-    /// while iOS had never been asked, and nothing here asked it.
-    private var shown: Binding<Bool> {
-        Binding { calendarOn && access != .notDetermined } set: { on in
-            calendarOn = on
-            if on { askForCalendar() }
-        }
-    }
-
     private func askForCalendar() {
         guard access == .notDetermined else { return }
         Task {
-            do { try await DayCalendar.shared.requestAccess() } catch {
-                Operations.shared.fail("Asking for the calendar", error.localizedDescription)
-            }
+            _ = try? await EKEventStore().requestFullAccessToEvents()
             access = EKEventStore.authorizationStatus(for: .event)
+            DayCalendar.shared.accessChanged()
         }
     }
 }

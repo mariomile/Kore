@@ -70,7 +70,7 @@ struct CanvasCardView: View, Equatable {
             } else {
                 GeometryReader { geo in
                     // Not selectable: a press on the words selects or drags the card.
-                    MacMarkdownText(markdown: text, size: MacTokens.textSm, selectable: false)
+                    MacMarkdownText(markdown: text, selectable: false)
                         .multilineTextAlignment(node.shape == nil ? .leading : .center)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: node.shape == nil ? .topLeading : .center)
                         .clipped()

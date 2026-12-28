@@ -11,8 +11,6 @@ struct PersonalitiesSettings: View {
     @State private var active = AgentProfiles.activeSlug
     @State private var naming = false
     @State private var name = ""
-    /// The agent CLI a new personality answers with, "" for the chat's own model.
-    @State private var provider = ""
 
     private var activeSlug: String? { AgentProfiles.resolve(active, in: profiles)?.slug }
 
@@ -32,13 +30,8 @@ struct PersonalitiesSettings: View {
                     HStack(spacing: MacTokens.space2) {
                         SettingsTextField(placeholder: "Name, like Atlas", text: $name, width: 220)
                             .onSubmit(create)
-                        SettingsMenu(selection: $provider, options: [("", "Chat’s current model")] + AIStore.shared.hosts.map { ($0.id, $0.name) }, inForm: true)
-                            .accessibilityLabel("Personality model")
-                            .accessibilityIdentifier("personality.model")
-                    }
-                    HStack(spacing: MacTokens.space2) {
                         SettingsButton(title: "Create", kind: .primary, disabled: name.trimmingCharacters(in: .whitespaces).isEmpty, action: create)
-                        SettingsButton(title: "Cancel", kind: .quiet, action: endNaming)
+                        SettingsButton(title: "Cancel", kind: .quiet) { naming = false; name = "" }
                     }
                 }
             } else {
@@ -54,10 +47,12 @@ struct PersonalitiesSettings: View {
 
     static func providerLabel(_ kind: String) -> String {
         switch kind {
+        case "claude-cli": "Claude Code"
+        case "codex-cli": "Codex"
         case "anthropic": "Anthropic"
         case "openai": "OpenAI"
         case "google": "Google"
-        default: HostEngines.find(kind)?.name ?? kind
+        default: kind
         }
     }
 
@@ -79,19 +74,14 @@ struct PersonalitiesSettings: View {
 
     private func create() {
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !typed.isEmpty, let profile = try? AgentProfiles.create(named: typed, provider: provider.isEmpty ? nil : provider, in: store.vault) else { return }
+        guard !typed.isEmpty, let profile = try? AgentProfiles.create(named: typed, in: store.vault) else { return }
         store.noteChangedOnDisk(profile.soulPath)
         store.noteChangedOnDisk(profile.memoryPath)
-        endNaming()
+        naming = false
+        name = ""
         profiles = AgentProfiles.list(in: store.vault)
         activate(profile)
         open(profile.soulPath)
-    }
-
-    private func endNaming() {
-        naming = false
-        name = ""
-        provider = ""
     }
 
     private func remove(_ profile: AgentProfile) {
@@ -221,13 +211,12 @@ private struct RoutineRow: View {
         VStack(alignment: .leading, spacing: 0) {
             LabeledRow(routine.name, detail, tile: { SettingsTile(icon: "CalendarClock") }) {
                 HStack(spacing: MacTokens.space1) {
-                    if !routine.runs.isEmpty { StripButton(icon: "History", help: "Run history", active: showsHistory, action: toggleHistory).accessibilityIdentifier("automation.history.\(routine.name)") }
+                    if !routine.runs.isEmpty { StripButton(icon: "History", help: "Run history", active: showsHistory, action: toggleHistory) }
                     StripButton(icon: "Pencil", help: "Edit", action: edit).accessibilityIdentifier("automation.edit.\(routine.name)")
                     if running {
                         StripButton(icon: "Stop", help: "Stop") { Routines.shared.stop() }
                     } else {
                         StripButton(icon: "Play", help: "Run now") { Routines.shared.run(routine.id) }
-                            .accessibilityIdentifier("automation.run.\(routine.name)")
                     }
                     StripButton(icon: "Trash", help: "Delete") { Routines.shared.remove(routine.id) }
                         .accessibilityIdentifier("automation.delete.\(routine.name)")

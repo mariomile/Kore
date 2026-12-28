@@ -5,6 +5,12 @@ import XCTest
 /// past the column, the column menu had no freeze, the last row took no title).
 final class TypeFlowUITests: KoreFlowTestCase {
     /// The seeded Project type (ci/seed-types.py), with fields and five views.
+    private func openProjects(_ app: XCUIApplication) {
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.type.' AND identifier CONTAINS[c] 'project'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "the sidebar lists the Project type")
+        row.click()
+    }
 
     /// Right-click a column: Freeze, then Unfreeze; the table's last line
     /// takes a title and Enter makes the note.

@@ -3,9 +3,9 @@ import Foundation
 
 /// Kore's agent skills under `~/.agents/skills/` (Tauri's `skill.rs`), so
 /// Claude Code and other coding agents find this vault and read it through
-/// the `kore` CLI. The files the Kore app writes, byte for byte: one per
-/// vault (`kore-graph-<slug>`, the vault and CLI paths baked in) and the
-/// shared format skills; `kore-pages` only here. A managed marker carrying the sha256 of the
+/// the `kore` CLI. The same five files the Kore app writes, byte for byte:
+/// one per vault (`kore-graph-<slug>`, the vault and CLI paths baked in) and
+/// four shared format skills. A managed marker carrying the sha256 of the
 /// rendered text makes updates safe: a file Kore did not write, or one the
 /// user edited, is never overwritten or deleted.
 enum AgentSkills {
@@ -23,7 +23,7 @@ enum AgentSkills {
     /// spelling because the files already on disk carry it.
     static let markerPrefix = "<!-- reflect-managed: sha256="
     static let markerSuffix = " -->"
-    static let shared = ["kore-markdown", "kore-collections", "kore-agent-memory", "kore-canvas", "kore-pages"]
+    static let shared = ["kore-markdown", "kore-collections", "kore-agent-memory", "kore-canvas"]
 
     static var skillsRoot: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".agents/skills", isDirectory: true)

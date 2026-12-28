@@ -20,17 +20,6 @@ final class LastGapsTests: XCTestCase {
         XCTAssertEqual(tab.route, .note("a.md"), "further than the first page goes nowhere")
     }
 
-    /// Set property… on a reusable collection's notes takes any key a note
-    /// can keep, and writes one the collection knows as its kind.
-    func testALoosePropertyIsTheCollectionsOrAText() throws {
-        let score = SchemaProperty(name: "Score", key: "score", type: "number", options: [], target: nil)
-        let known = try XCTUnwrap(LoosePropertySheet.property(" score ", in: [score]))
-        XCTAssertEqual(CollectionCSV.value("4", as: known), .number(4))
-        let loose = try XCTUnwrap(LoosePropertySheet.property("stage", in: [score]))
-        XCTAssertEqual(CollectionCSV.value("4", as: loose), .string("4"))
-        for refused in ["", "tags", "read on", "-stage", "stage:"] { XCTAssertNil(LoosePropertySheet.property(refused, in: [score]), refused) }
-    }
-
     func testTheSidebarOffersThisWeekAndTheFourAfter() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Rome"))

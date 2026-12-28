@@ -45,7 +45,7 @@ struct ShelfMenu: View {
                 .disabled(place.section == place.shown.first)
             Button("Move down") { SidebarArrangement.shared.change { $0.step(place.section, by: 1, among: place.shown) } }
                 .disabled(place.section == place.shown.last)
-            Button("Hide section") { SidebarArrangement.shared.change { $0.hide(place.section) } }
+            Button("Hide section") { SidebarArrangement.shared.change { $0.hide(.section(place.section)) } }
         } label: {
             KoreIcon(name: "MoreHorizontal", size: 14, spoken: "\(title) options")
                 .foregroundStyle(hovering || focused ? MacTokens.text : MacTokens.textMuted)
@@ -64,10 +64,10 @@ struct ShelfMenu: View {
     }
 }
 
-/// The way back for a hidden shelf (HiddenItemsMenu): a quiet line under the
-/// shelves with a menu of them. Hidden pages are in the row's •••.
+/// The way back for what was hidden (HiddenItemsMenu): a quiet line under the
+/// shelves with a menu of it.
 struct HiddenSidebarItems: View {
-    let items: [SidebarSection]
+    let items: [SidebarItem]
     @State private var hovering = false
 
     var body: some View {

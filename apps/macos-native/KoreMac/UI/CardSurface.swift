@@ -36,9 +36,7 @@ enum CardStyle {
 /// step above the sunken ground, no border, a soft shadow that lifts a tier
 /// on hover.
 struct GridCardSurface: ViewModifier {
-    // Read the hover state here so moving across cards only updates the
-    // shadow, leaving the note's preview and property chips alone.
-    @Binding var hovering: Bool
+    let hovering: Bool
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {

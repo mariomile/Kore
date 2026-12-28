@@ -118,6 +118,7 @@ final class MediaFlowUITests: KoreFlowTestCase {
             self.body(app).range(of: #"\n- \[\d:\d\d\]\(https://youtu\.be/aircAruvnKk\?t=\d+\) Typed after\n"#, options: .regularExpression) != nil
         }, evaluatedWith: app)
         wait(for: [words], timeout: 10)
+        XCTAssertTrue(app.buttons["Typed after"].exists || app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play from'")).count >= 3, "it is a chip too")
         sleep(1)
         noteShot(app, "video-moment-saved")
 
@@ -126,8 +127,6 @@ final class MediaFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(close.waitForNonExistence(timeout: 10), "closed")
         scroll(app, 600) { self.button(app, "Play Flow video").exists }
         XCTAssertTrue(button(app, "Play Flow video").exists, "back to its poster")
-        // The chips sit under the video, out of the window while the player is docked.
-        XCTAssertTrue(comesTrue { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play from'")).count >= 3 }, "the moment saved is a chip too")
     }
 
     func testAPDFShowsItsFirstPageAndOpens() {

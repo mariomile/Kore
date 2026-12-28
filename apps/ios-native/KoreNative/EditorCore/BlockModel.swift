@@ -41,15 +41,7 @@ enum BlockModel {
 
     static func isItem(_ line: String) -> Bool { line.range(of: listPattern, options: .regularExpression) != nil }
     static func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    static func isHeading(_ line: String) -> Bool { headingLevel(line) != nil }
-
-    /// 1 to 6 for a heading: that many `#`, then a space, a tab or the space
-    /// that Option types.
-    static func headingLevel(_ line: String) -> Int? {
-        let level = line.prefix { $0 == "#" }.count
-        guard (1...6).contains(level), let gap = line.dropFirst(level).first, gap.isWhitespace, !gap.isNewline else { return nil }
-        return level
-    }
+    static func isHeading(_ line: String) -> Bool { line.range(of: #"^#{1,6} "#, options: .regularExpression) != nil }
 
     /// The line holding `caret`; an empty range at the end on the empty
     /// last line after a final newline (lineRange would give the line above).
@@ -168,7 +160,7 @@ enum BlockModel {
     static func atom(at line: NSRange, in text: NSString, fences: [NSRange]? = nil, walks: LazyWalks? = nil) -> NSRange? {
         guard text.length > 0, line.location < text.length else { return nil }
         if let fence = (fences ?? self.fences(in: text)).first(where: { NSLocationInRange(line.location, $0) }) { return fence }
-        return EditorSyntax.table(text, line)?.block ?? EditorSyntax.xCard(text, line, walks: walks)?.item
+        return EditorSyntax.table(text, line, walks: walks)?.block ?? EditorSyntax.xCard(text, line, walks: walks)?.item
     }
 
     /// The block of several lines level with each other that `line` is any

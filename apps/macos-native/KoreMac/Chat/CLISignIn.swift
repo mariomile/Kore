@@ -112,7 +112,7 @@ enum CLISignIn: String, CaseIterable, Identifiable, Sendable {
             // A cancel that came before the start found nothing to stop.
             if Task.isCancelled { process.terminate() }
             var lines: [String] = []
-            for try await line in output.fileHandleForReading.bytes.wireLines {
+            for try await line in AgentCLI.lines(output.fileHandleForReading) {
                 lines.append(line)
                 onLine(line)
             }

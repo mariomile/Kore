@@ -1,4 +1,6 @@
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 /// A photo waiting in the composer: already scaled down and JPEG-encoded,
 /// the way it will be sent.
@@ -11,13 +13,43 @@ struct ChatImage: Identifiable, Hashable, Sendable {
 
     /// An already encoded JPEG (the UI layer scales a picked UIImage).
     init(jpeg: Data) { self.jpeg = jpeg }
+
+    /// Scales image data so its long edge is at most 1568 px, upright, and
+    /// encodes it as JPEG. Nil when it can't be read or encoded.
+    init?(data: Data) {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Self.longEdge,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let out = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        jpeg = out as Data
+    }
+
+    static func make(data: Data) async -> ChatImage? {
+        await Task.detached(priority: .userInitiated) { ChatImage(data: data) }.value
+    }
+
+    /// Reads a picked file and encodes it, off the main thread.
+    static func make(file url: URL) async -> ChatImage? {
+        await Task.detached(priority: .userInitiated) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            return (try? Data(contentsOf: url)).flatMap { ChatImage(data: $0) }
+        }.value
+    }
 }
 
 /// The photos sent in chats, as JPEG files under Application Support next to
 /// the chats (never in the vault). A message keeps only their file names.
 enum ChatImages {
     static let folder: URL = {
-        let base = URL.applicationSupportDirectory
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("Chats/Images", isDirectory: true)
     }()
 
@@ -66,14 +98,6 @@ enum AIWrites {
     static var entries: [Entry] {
         guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
         return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
-    }
-
-    /// A tool wrote the file: the screens showing it reload. Activity lists
-    /// the notes, and a live page is none.
-    @MainActor static func landed(_ path: String) {
-        guard !LivePageDocument.isWeb(path) else { return Vault.filesChanged([path]) }
-        record(path)
-        noteChanged(path)
     }
 
     static func record(_ path: String) {

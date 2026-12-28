@@ -16,7 +16,7 @@ struct FileCard: View {
             Button { session.openPath(file.path) } label: {
                 FileCardContent(file: file, card: card, look: look, day: day)
                     .overlay(alignment: .bottom) { if look.isPicture { caption } }
-                    .modifier(GridCardSurface(hovering: $hovering))
+                    .modifier(GridCardSurface(hovering: hovering))
             }
             .buttonStyle(KorePress(scale: 0.99))
             .focused($focused)

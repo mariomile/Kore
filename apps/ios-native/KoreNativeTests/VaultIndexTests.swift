@@ -55,11 +55,7 @@ final class VaultIndexParityTests: XCTestCase {
     }
 
     private static let fixture = Result {
-        #if SWIFT_PACKAGE
-        let file = try XCTUnwrap(Bundle.module.url(forResource: "vault-index", withExtension: "json", subdirectory: "Fixtures"))
-        #else
         let file = try XCTUnwrap(Bundle(for: VaultIndexParityTests.self).url(forResource: "vault-index", withExtension: "json"))
-        #endif
         return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
     }
 
@@ -526,7 +522,6 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.search("zebra"), [])
     }
 
-    #if canImport(Darwin)
     /// iOS spells its folders with `/private` in front, and Foundation drops
     /// it only from files still there: a deleted one must be recognised too.
     func testADeletedFileIsTheSameVaultsWithOrWithoutPrivate() throws {
@@ -540,7 +535,6 @@ final class VaultIndexTests: XCTestCase {
         Vault.wrote(long.appendingPathComponent("Plan.md"))
         XCTAssertEqual(vault.search("zebra"), [])
     }
-    #endif
 
     /// A note nested beyond reason is read as far as it makes sense; it used
     /// to fill the stack, and the app with it, on every launch.

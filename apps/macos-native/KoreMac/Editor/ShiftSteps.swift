@@ -52,23 +52,12 @@ extension MacNoteTextView {
         extend(.down, by: .letter) { super.moveDownAndModifySelection(sender) }
     }
 
-    /// The end of the selection that the next key with Shift moves, the caret
-    /// when nothing is selected; nil when Kore never saw which one stays.
-    var movingEnd: Int? {
-        let selected = selectedRange()
-        return switch fixedEnd {
-        case _ where selected.length == 0: selected.location
-        case selected.location: NSMaxRange(selected)
-        case NSMaxRange(selected): selected.location
-        default: nil
-        }
-    }
-
     private func extend(_ direction: Direction, by reach: Reach, appKitStep: () -> Void) {
-        let selected = selectedRange()
+        let selected = selectedRange(), ends = [selected.location, NSMaxRange(selected)]
         // Only a key: a delete by word asks for AppKit's own range (`deleteShown`).
-        guard arrow?.extends == true, session?.blockMode != true, let moving = movingEnd else { return appKitStep() }
-        let fixed = selected.location == moving ? NSMaxRange(selected) : selected.location
+        guard arrow?.extends == true, session?.blockMode != true,
+              let fixed = selected.length == 0 ? selected.location : fixedEnd, ends.contains(fixed) else { return appKitStep() }
+        let moving = selected.location == fixed ? NSMaxRange(selected) : selected.location
         if direction != .up, direction != .down {
             let next = place(forward: isForward(direction, at: moving), from: moving, by: reach)
             if isOwnStep(from: moving, to: next) {
@@ -113,7 +102,7 @@ extension MacNoteTextView {
     }
 
     /// Where the end that moves can be seen: past a folded section and a line
-    /// out of sight, the way it goes and in its column, and out of a marker.
+    /// out of sight, the way it goes, and out of a marker.
     private func shown(_ proposed: Int, from moving: Int) -> Int {
         guard proposed != moving else { return proposed }
         let back = proposed < moving
@@ -121,7 +110,7 @@ extension MacNoteTextView {
         while let line = unseenLine(at: NSRange(location: end, length: 0)) {
             let next = back ? line.location - 1 : NSMaxRange(line)
             guard next >= 0, next != end else { break }
-            end = pastFolds(arrow?.column.map { place(at: $0, next) } ?? next, back: back)
+            end = pastFolds(next, back: back)
         }
         return firstWord(after: end) ?? end
     }

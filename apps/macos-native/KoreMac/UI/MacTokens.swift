@@ -232,9 +232,7 @@ enum MacTokens {
 
     /// The design system's type roles (kore-native-design-system.md §2):
     /// pages name a role, never a size.
-    static var title: Font { font(titleSize, .semibold) }
-    /// A page's title and a day's date step with the note text under them.
-    static var titleSize: CGFloat { (textSubject * MacAppearance.textScale).rounded() }
+    static var title: Font { font(textSubject, .semibold) }
     static var headline: Font { font(textSm, .semibold) }
     static var row: Font { font(textXs) }
     static var control: Font { font(textXs) }

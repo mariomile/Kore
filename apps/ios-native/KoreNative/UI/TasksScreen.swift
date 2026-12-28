@@ -47,6 +47,7 @@ struct TasksScreen: View, Equatable {
     @State private var adding: TaskTarget?
     /// Bumped by a delete, a bullet or a new task, for its haptic.
     @State private var acted = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let typed = query.trimmingCharacters(in: .whitespaces)
@@ -308,7 +309,7 @@ struct TasksScreen: View, Equatable {
 
     /// Hides this session's completed tasks, as Kore's Archive does.
     private func archive() {
-        withAnimation(.koreSmooth) {
+        withAnimation(.koreSmooth.reduced(reduceMotion)) {
             for task in ticked.values where board.lists(task) { hidden.insert(Self.key(task)) }
             ticked = [:]
             above = [:]

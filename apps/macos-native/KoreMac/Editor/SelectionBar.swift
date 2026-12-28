@@ -98,11 +98,11 @@ final class SelectionBar {
         switch target {
         case .note(let note):
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-            return LinkText.wikiLink(stem: stem, text: text)
+            return text == stem ? "[[\(stem)]]" : "[[\(stem)|\(text)]]"
         case .url(let url):
-            return LinkText.webLink(url: url, text: text)
+            return "[\(text)](\(url))"
         case .create(let title):
-            return LinkText.wikiLink(stem: title, text: text)
+            return text == title ? "[[\(title)]]" : "[[\(title)|\(text)]]"
         }
     }
 
@@ -188,7 +188,13 @@ struct LinkPicker: View {
         _query = State(initialValue: plain.count <= 60 ? plain : "")
     }
 
-    private var url: String? { webLinks ? LinkText.url(fromQuery: query) : nil }
+    private var url: String? {
+        guard webLinks else { return nil }
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if q.hasPrefix("http://") || q.hasPrefix("https://") { return q }
+        if q.contains("."), !q.contains(" "), q.range(of: #"^[\w-]+(\.[\w-]+)+(/\S*)?$"#, options: .regularExpression) != nil { return "https://" + q }
+        return nil
+    }
 
     private var matches: [NoteSummary] {
         let q = query.trimmingCharacters(in: .whitespaces)

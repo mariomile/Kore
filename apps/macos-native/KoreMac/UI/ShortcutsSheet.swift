@@ -6,7 +6,7 @@ struct ShortcutsSheet: View {
     @Environment(\.koreDismiss) private var dismiss
 
     private static var groups: [(String, [(String, String)])] { [
-        ("Notes", [("New note", "⌘N"), ("New chat", "⇧⌘N"), ("Record audio memo", "⇧⌘R"), ("Search or quick open", "⌘K"), ("Pages and commands", "⌘P"),
+        ("Notes", [("New note", "⌘N"), ("New chat", "⇧⌘N"), ("Record audio memo", "⇧⌘R"), ("Search or quick open", "⌘K"), ("Commands", "⌘K then >"),
                    ("Quick Entry, from anywhere", QuickEntry.shortcut.label)]),
         ("Go to", [("Today", "⌘D"), ("All notes", "⇧⌘A"), ("Tasks", "⌘T"), ("Chat", "⌘J"),
                    ("Back", "⌘["), ("Forward", "⌘]"), ("Previous day", "⌥⌘←"), ("Next day", "⌥⌘→")]),

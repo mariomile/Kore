@@ -225,15 +225,10 @@ struct SettingsTextField: View {
     var mono = false
     var width: CGFloat? = 240
     var secure = false
-    /// A dialog's first field: takes the keyboard as it opens, and Return submits.
-    var opens: (submit: () -> Void, id: String)?
 
     var body: some View {
         Group {
-            if let opens {
-                KeyField(text: $text, placeholder: placeholder, size: MacTokens.textXs, weight: .regular, submit: opens.submit, id: opens.id)
-                    .accessibilityIdentifier(opens.id)
-            } else if secure {
+            if secure {
                 SecureField("", text: $text, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted))
             } else {
                 TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted))

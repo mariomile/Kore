@@ -1,1 +1,0 @@
-../../macos-native/KoreMacTests/MapPaletteTests.swift

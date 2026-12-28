@@ -15,11 +15,10 @@ struct PageMenuButton: View {
     @State private var open = false
     @State private var hovering = false
 
-    /// The pages with a ••• of their own: a note, a day, a folder, a live page.
+    /// The pages with a ••• of their own: a note, a day, a folder.
     static func shows(_ route: MacRoute) -> Bool {
         switch route {
         case .note, .today, .day, .folder: true
-        case .file(let path): MacSession.current?.store?.pages.entry(path) != nil
         default: false
         }
     }
@@ -36,17 +35,10 @@ struct PageMenuButton: View {
         .onPointer { hovering = $0 }
         .iconHelp("More")
         .accessibilityIdentifier("page.more")
-        .background { if let page = session.livePages[pane] { MenuAnchor(spot: page.corner).id(ObjectIdentifier(page)) } }
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            Group {
-                if case .file(let path) = route {
-                    LivePageMenu(path: path, pane: pane) { open = false }
-                } else {
-                    PageMenu(route: route, pane: pane) { open = false }
-                }
-            }
-            .environment(session)
-            .environment(store)
+            PageMenu(route: route, pane: pane) { open = false }
+                .environment(session)
+                .environment(store)
         }
     }
 }
@@ -163,7 +155,7 @@ private struct PageMenu: View {
             run { session.focusPane(pane); session.openToTheRight(.similar(path)) }
         }
         if isNote {
-            MenuRow(icon: "Graph", title: "Graph", hint: "opens right") {
+            MenuRow(icon: "Graph", title: "Local graph", hint: "opens right") {
                 run { session.focusPane(pane); session.openToTheRight(.localGraph(path)) }
             }
         }
@@ -339,67 +331,6 @@ private struct PageMenu: View {
     }
 }
 
-/// The ••• of a live page: change it by asking, bring back the version
-/// before, and at the foot who made it and what it reads.
-private struct LivePageMenu: View {
-    let path: String
-    let pane: MacPane.ID
-    let dismiss: () -> Void
-    @Environment(MacSession.self) private var session
-    @Environment(VaultStore.self) private var store
-    @State private var file: LivePageDocument?
-    @State private var shareRow = MenuAnchor.Spot()
-    /// The menu of what it can be sent as is open beside this one.
-    @State private var isSharing = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MenuRow(icon: "Sparkles", title: "Ask to change it", hint: "opens right") {
-                run { session.ask(about: path, beside: pane) }
-            }
-            let pin = VaultPin(kind: .page, target: path), pinned = store.isPinned(page: path)
-            MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) { run { store.togglePin(pin) } }
-            if let page = session.livePages[pane], let sharing = page.seat?.sharing, sharing != .no {
-                MenuRow(icon: "Share", title: "Share", hint: "PDF, web, image", isOpen: isSharing, off: sharing.refusal()?.hint) {
-                    isSharing = true
-                    let menu = OpenLivePage.menu(sharing) { format in run { page.share(format, in: session) } }
-                    shareRow.popBeside(menu) { isSharing = false }
-                }
-                .background(MenuAnchor(spot: shareRow))
-            }
-            if let file, file.before != nil {
-                MenuRow(icon: "History", title: "Previous version") { run { LivePageActions.bringBack(file, store: store) } }
-            }
-            if case .live(let manifest)? = file?.kind, !manifest.changes.isEmpty {
-                let acts = store.letsLivePage(path, manifest) == true
-                MenuRow(icon: acts ? "Lock" : "CheckCircle", title: acts ? "Keep it read-only" : "Let it change notes") {
-                    run { store.letLivePage(path, manifest, act: !acts) }
-                }
-            }
-            MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
-                run { LivePageActions.trash(path, store: store, session: session) }
-            }
-            if case .live(let manifest)? = file?.kind {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(manifest.about(acts: store.letsLivePage(path, manifest) == true), id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
-                }
-                .font(MacTokens.font(MacTokens.textXs))
-                .foregroundStyle(MacTokens.textMuted)
-                .padding(.horizontal, MacTokens.space2)
-                .padding(.top, MacTokens.space2)
-                .padding(.bottom, MacTokens.space1)
-            }
-        }
-        .menuCard(width: 296)
-        .task { file = await store.livePage(at: path) }
-    }
-
-    private func run(_ action: @escaping () -> Void) {
-        dismiss()
-        DispatchQueue.main.async(execute: action)
-    }
-}
-
 /// A row of the ••• menu: its glyph, its words, a muted hint at the end.
 struct MenuRow: View {
     let icon: String
@@ -407,10 +338,6 @@ struct MenuRow: View {
     var hint: String? = nil
     var active = false
     var destructive = false
-    /// A menu of its own stands open beside it.
-    var isOpen = false
-    /// Why it can't be picked now, in the hint's place.
-    var off: String? = nil
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
@@ -419,25 +346,24 @@ struct MenuRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 KoreIcon(name: icon, size: 16)
-                    .foregroundStyle(off != nil ? MacTokens.textMuted : destructive ? MacTokens.destructive : active ? MacTokens.accent : MacTokens.textSecondary)
+                    .foregroundStyle(destructive ? MacTokens.destructive : active ? MacTokens.accent : MacTokens.textSecondary)
                 Text(title)
                     .font(MacTokens.row)
-                    .foregroundStyle(off != nil ? MacTokens.textMuted : destructive ? MacTokens.destructive : MacTokens.text)
+                    .foregroundStyle(destructive ? MacTokens.destructive : MacTokens.text)
                     .lineLimit(1)
                 Spacer(minLength: MacTokens.space2)
-                if let hint = off ?? hint {
-                    Text(hint).font(MacTokens.meta).foregroundStyle(off != nil ? MacTokens.textSecondary : MacTokens.textMuted)
+                if let hint {
+                    Text(hint).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted)
                 }
             }
             .padding(.horizontal, MacTokens.space2)
             .frame(height: MacTokens.rowSingle)
             .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-                .fill(isOpen || (hovering && enabled && off == nil) ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+                .fill(hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))
             .contentShape(Rectangle())
             .opacity(enabled ? 1 : 0.5)
         }
         .buttonStyle(.korePlain)
-        .disabled(off != nil)
         .rowFocusRing()
         .onPointer { hovering = $0 }
     }

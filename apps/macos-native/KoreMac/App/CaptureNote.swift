@@ -44,7 +44,7 @@ struct CaptureNote: Equatable, Sendable {
     static func displayTitle(_ link: CaptureEnvelope.Link) -> String { displayTitle(title: link.title, url: link.url) }
 
     static func displayTitle(title: String, url address: String) -> String {
-        let title = LinkText.label(title)
+        let title = PastedResources.wikiLinkSafe(title)
         guard title.isEmpty else { return title }
         // `new URL(url).host`: the host with its port.
         guard let url = URL(string: address), let host = url.host(percentEncoded: false) else { return address }
@@ -230,7 +230,7 @@ extension CaptureNote {
     /// A page or model title as a capture shows it (`normalizedPageTitle`):
     /// link safe, cut at a word within 100 characters; nil when nothing is left.
     static func pageTitle(_ candidate: String) -> String? {
-        let safe = clip(LinkText.label(candidate), titleClip)
+        let safe = clip(PastedResources.wikiLinkSafe(candidate), titleClip)
         return safe.isEmpty ? nil : safe
     }
 

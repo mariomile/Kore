@@ -4,7 +4,7 @@ import SwiftUI
 /// Settings > Appearance (Tauri's appearance-section.tsx): the theme, the
 /// accent, Kore's grey or one of sixteen hues (design-system/tokens/colors.css, the
 /// `data-accent` blocks, light and dark), and the note text size
-/// (`editorTextSize`: small 16, medium 18, large 20, a step above the Tauri app).
+/// (`editorTextSize`: small 14, medium 16, large 18).
 enum KoreTheme: String, CaseIterable, Identifiable {
     // Ordered as Tauri lists them: the OS default, then light to dark.
     case system, light, ash, paper, dark, graphite, ink, space, midnight, codex
@@ -159,9 +159,9 @@ enum NoteTextSize: String, CaseIterable, Identifiable {
     /// Prose size; headings keep their steps above it.
     var scale: CGFloat {
         switch self {
-        case .small: 1
-        case .medium: MacTokens.textLg / MacTokens.textBase
-        case .large: MacTokens.textXl / MacTokens.textBase
+        case .small: MacTokens.textSm / MacTokens.textBase
+        case .medium: 1
+        case .large: MacTokens.textLg / MacTokens.textBase
         }
     }
 }
@@ -213,19 +213,11 @@ enum MacAppearance {
         MacInks.shared.changed()
     }
 
-    /// The generated tokens of the theme and accent in force, for what leaves
-    /// the app (an exported page). A colour picked by hand has no set of its own.
-    static var palette: KoreTokensGen.Palette {
-        let stored = KoreTokensGen.Theme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "")
-        return KoreTokensGen.palette(stored ?? (showsDark ? .dark : .light), KoreTokensGen.Accent(rawValue: accent.rawValue) ?? .gray)
-    }
-
-    private static var showsDark: Bool { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
-
     /// Light to dark or back, from the palette or the View menu.
     static func toggleTheme() {
         let theme = KoreTheme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .system
-        UserDefaults.standard.set(theme.toggled(systemDark: showsDark).rawValue, forKey: themeKey)
+        let systemDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        UserDefaults.standard.set(theme.toggled(systemDark: systemDark).rawValue, forKey: themeKey)
         applyTheme()
     }
 

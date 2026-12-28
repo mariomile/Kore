@@ -35,8 +35,6 @@ struct NoteType: Identifiable, Hashable, Sendable {
     private(set) var properties: [SchemaProperty]
     /// The definition note's path.
     let path: String
-    /// `extends:`, folded: the types this one builds on.
-    var parents: [String] = []
 
     var id: String { key }
 
@@ -118,8 +116,9 @@ extension Vault {
         func properties(_ key: String, seen: Set<String>) -> [SchemaProperty] {
             guard let entry = byKey[key], !seen.contains(key) else { return [] }
             var own = Self.schemaProperties(entry.map["properties"])
-            for parent in TypeDefinition.storedParents(entry.map) {
-                for property in properties(parent, seen: seen.union([key])) where !own.contains(where: { $0.key == property.key }) {
+            let parents: [String] = (entry.map["extends"] as? [Any])?.compactMap { $0 as? String } ?? (entry.map["extends"] as? String).map { [$0] } ?? []
+            for parent in parents {
+                for property in properties(NoteType.fold(parent), seen: seen.union([key])) where !own.contains(where: { $0.key == property.key }) {
                     own.append(property)
                 }
             }
@@ -130,8 +129,7 @@ extension Vault {
             let folder = (entry.map["folder"] as? String).flatMap(Self.typeFolder)
             return NoteType(tag: entry.tag, key: key, icon: (entry.map["icon"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                             folder: folder, summary: entry.map["description"] as? String,
-                            properties: properties(key, seen: []), path: entry.path,
-                            parents: TypeDefinition.storedParents(entry.map))
+                            properties: properties(key, seen: []), path: entry.path)
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -450,32 +448,5 @@ enum TypeYAML {
             blanks = 0
         }
         return out
-    }
-}
-
-extension [NoteType] {
-    /// The types that build on `key` (`extends:`), directly or further down,
-    /// by key and without `key` itself. A loop is walked once
-    /// (tag-inheritance.ts `tagDescendants`).
-    func building(on key: String) -> [String] {
-        var found = Set<String>(), queue = [key]
-        while let next = queue.popLast() {
-            for type in self where type.parents.contains(next) && type.key != key && found.insert(type.key).inserted { queue.append(type.key) }
-        }
-        return found.sorted()
-    }
-
-    /// Their tags in words ("#tug, #ferry"), empty when none builds on `key`.
-    func tagsBuilding(on key: String) -> String {
-        building(on: key).map { child in "#\(first { $0.key == child }?.tag ?? child)" }.joined(separator: ", ")
-    }
-
-    /// Each type that builds on others, with all those it reaches.
-    var bases: [String: [String]] {
-        var bases: [String: [String]] = [:]
-        for parent in Set(flatMap(\.parents)) {
-            for child in building(on: parent) { bases[child, default: []].append(parent) }
-        }
-        return bases
     }
 }

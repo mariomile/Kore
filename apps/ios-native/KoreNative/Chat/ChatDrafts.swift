@@ -27,14 +27,15 @@ final class ChatDrafts {
         }
     }
 
-    private struct Kept: Codable {
-        var words: [String: String] = [:]
-        /// The chat last on screen, while it has words not sent.
+    private struct Stored: Codable {
+        var words: [String: String]
         var open: UUID?
     }
 
     @ObservationIgnored private let file: URL?
-    private var kept = Kept()
+    private var words: [String: String] = [:]
+    /// The chat to come back to: it was on screen with words not sent.
+    @ObservationIgnored private(set) var open: UUID?
     @ObservationIgnored private var saving: Task<Void, Never>?
     /// Reads and writes in the order they were asked for.
     nonisolated private static let disk = DispatchQueue(label: "app.kore.chat-drafts", qos: .userInitiated)
@@ -43,25 +44,22 @@ final class ChatDrafts {
     init(file: URL?, chats: Set<UUID>) {
         self.file = file
         guard let file, let data = Self.disk.sync(execute: { try? Data(contentsOf: file) }),
-              let read = try? JSONDecoder().decode(Kept.self, from: data) else { return }
-        kept = read
-        kept.words = read.words.filter { key, _ in UUID(uuidString: key).map(chats.contains) ?? true }
+              let read = try? JSONDecoder().decode(Stored.self, from: data) else { return }
+        open = read.open
+        words = read.words.filter { key, _ in UUID(uuidString: key).map(chats.contains) ?? true }
     }
 
     subscript(slot: Slot) -> String {
-        get { kept.words[slot.key] ?? "" }
+        get { words[slot.key] ?? "" }
         set {
-            kept.words[slot.key] = newValue.isEmpty ? nil : newValue
+            words[slot.key] = newValue.isEmpty ? nil : newValue
             show(slot)
         }
     }
 
-    /// The chat to come back to: it was on screen with words not sent.
-    var open: UUID? { kept.open }
-
     /// `slot` is the chat on screen.
     func show(_ slot: Slot) {
-        if case .chat(let id) = slot, kept.words[slot.key] != nil { kept.open = id } else { kept.open = nil }
+        if case .chat(let id) = slot, words[slot.key] != nil { open = id } else { open = nil }
         saveSoon()
     }
 
@@ -75,8 +73,17 @@ final class ChatDrafts {
         }
     }
 
-    func save() {
-        guard let file, let data = try? JSONEncoder().encode(kept) else { return }
+    /// The app is about to quit or be put away: what was just typed is on disk
+    /// when this returns.
+    func flush() {
+        guard file != nil else { return }
+        save()
+        Self.disk.sync {}
+    }
+
+    private func save() {
+        saving?.cancel()
+        guard let file, let data = try? JSONEncoder().encode(Stored(words: words, open: open)) else { return }
         Self.disk.async {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)

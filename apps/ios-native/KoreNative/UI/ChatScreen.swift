@@ -129,6 +129,8 @@ struct ChatScreen: View {
         .sheet(isPresented: $pickingNote) {
             ChatFocusSheet(initial: chat.context) { chat.focus(on: $0) }
         }
+        // Another chat: what is said there is not this one's.
+        .onChange(of: chat.current.id) { dictation.stop() }
         .onChange(of: dictation.text) { _, words in
             if dictation.listening { chat.draft = words }
         }
@@ -334,7 +336,7 @@ struct ChatScreen: View {
                 ForEach(shown) { prompt in
                     suggestionRow(prompt.label, icon: "Sparkles") {
                         Haptics.impact(.light)
-                        chat.draft = prompt.body
+                        chat.suggest(prompt.body)
                         composing = true
                     }
                 }
@@ -396,7 +398,7 @@ struct ChatScreen: View {
 
     /// A typed message while a reply streams redirects it (Kore's steering).
     private var steering: Bool {
-        chat.streaming && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attachedImages.isEmpty && chat.attachedFiles.isEmpty
+        chat.streaming && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var composer: some View {

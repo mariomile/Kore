@@ -73,7 +73,7 @@ final class ChatDraftsTests: XCTestCase {
         chat.draft = "Never sent"
         chat.open(map)
         chat.draft = "And the legend"
-        kept.save()
+        kept.flush()
         let history = ChatHistory()
         history.undoTime = .zero
         history.delete(gone)
@@ -91,7 +91,25 @@ final class ChatDraftsTests: XCTestCase {
         chat.newChat()
         chat.suggest("Suggest fields for Book")
         XCTAssertEqual(chat.draft, "Suggest fields for Book")
+        chat.draft = "Suggest fields for Trip"
+        XCTAssertEqual(chat.draft, "Suggest fields for Trip")
         chat.newChat()
         XCTAssertEqual(chat.draft, "What about")
+    }
+
+    /// Two answers stopped one after the other: what the first saved is still
+    /// said, and a private note is not named.
+    func testTheNoteCoversEveryAnswerCutOff() {
+        func answer(_ paths: [String], stopped: Bool?) -> ChatMessage {
+            ChatMessage(role: .assistant, text: "", activity: paths.map { ToolActivity(tool: "append_to_note", summary: "Added to \($0)", paths: [$0]) }, stopped: stopped)
+        }
+        let chat = [answer(["old.md"], stopped: nil), answer(["plan.md", "secret.md"], stopped: true),
+                    ChatMessage(role: .user, text: "Only that"), answer([], stopped: true)]
+        let note = ChatRetry.note(after: ChatRetry.cutOff(in: chat)) { $0.paths == ["secret.md"] } ?? ""
+        XCTAssertTrue(note.contains("plan.md"))
+        XCTAssertTrue(note.contains("on a private note"))
+        XCTAssertFalse(note.contains("secret.md"))
+        XCTAssertFalse(note.contains("old.md"), "that answer got to its end")
+        XCTAssertNil(ChatRetry.note(after: ChatRetry.cutOff(in: [chat[0]])) { _ in false })
     }
 }

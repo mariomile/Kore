@@ -537,6 +537,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatHistoryTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatDraftsTests.swift
+        group: Shared
       # The notes to follow, the relations of a note and its map.
       - path: ../ios-native/KoreNativeTests/FollowNotesTests.swift
         group: Shared

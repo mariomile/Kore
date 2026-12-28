@@ -40,12 +40,16 @@ final class ChatController {
         get { suggestion ?? drafts[slot] }
         set {
             guard newValue != draft else { return }
-            suggestion = nil
-            drafts[slot] = newValue
+            if suggestion != nil, !drafts[slot].isEmpty {
+                suggestion = newValue
+            } else {
+                (suggestion, drafts[slot]) = (nil, newValue)
+            }
         }
     }
-    /// A request Kore wrote for the person to read and send, not touched yet.
-    /// It stands over their own words, which stay kept under it.
+    /// A request Kore wrote for the person to read and send. It stands over
+    /// their own words, which stay kept under it; with none, it is theirs once
+    /// they change it.
     private var suggestion: String?
     @ObservationIgnored private let drafts: ChatDrafts
     private var slot: ChatDrafts.Slot { isEmpty ? current.page.map { .page($0) } ?? .new : .chat(current.id) }
@@ -220,8 +224,8 @@ final class ChatController {
         // An open note rides along: by itself it asks nothing.
         guard !words.isEmpty || (current.messages.isEmpty && !attached.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty else { return }
         stop()
-        // What a stopped answer had saved is not in its words.
-        let note = current.messages.last.flatMap { $0.stopped == true ? ChatRetry.note(afterStopped: $0, hidden: hidden(in: vault)) : nil }
+        // What an answer cut off had saved is not in its words.
+        let note = ChatRetry.note(after: ChatRetry.cutOff(in: current.messages), hidden: hidden(in: vault))
         // The model reads the notes with its tools; the user sees chips.
         let question = words + ChatMessage.attaching(context.map { "[[\($0.displayTitle)]] (path: \($0.path))" })
         if current.messages.isEmpty, current.page == nil {
@@ -254,7 +258,7 @@ final class ChatController {
             reply.error = nil
             respond(with: reply, after: before, from: checkpoint, vault: vault, pages: pages, onWrite: onWrite)
         } else {
-            let note = ChatRetry.note(after: reply, hidden: hidden(in: vault))
+            let note = ChatRetry.note(after: ChatRetry.cutOff(in: current.messages) + [reply], hidden: hidden(in: vault))
             respond(with: ChatMessage(role: .assistant, text: "", activity: ChatRetry.saved(reply.activity)), after: before, telling: note, vault: vault, pages: pages, onWrite: onWrite)
         }
     }
@@ -347,6 +351,7 @@ final class ChatController {
             reply.error = ChatError.noKey.localizedDescription
             if !before.isEmpty { reply.text = before }
             current.messages.append(reply)
+            history.save(current)
             return
         }
         // A chat keeps what it started with when the default changes later.

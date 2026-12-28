@@ -73,9 +73,10 @@ final class BlockSelectionModel {
 
     func publish(_ state: State, from selector: BlockSelector) {
         if let owner, owner !== selector { owner.clear() }
-        owner = selector
-        withAnimation(.smooth(duration: 0.3)) {
-            if !active { active = true }
+        owner = state.count > 0 ? selector : nil
+        if owner == nil { sheet = nil }
+        withAnimation(.smooth(duration: 0.3).reduced(ReduceMotion.isOn)) {
+            if active != (owner != nil) { active = owner != nil }
             self.state = state
         }
     }
@@ -88,7 +89,7 @@ final class BlockSelectionModel {
         guard owner === selector else { return }
         owner = nil
         sheet = nil
-        withAnimation(.smooth(duration: 0.3)) {
+        withAnimation(.smooth(duration: 0.3).reduced(ReduceMotion.isOn)) {
             active = false
             state = State()
         }

@@ -26,10 +26,9 @@ struct AddMenu: View {
         let action: () -> Void
     }
 
+    let menu: AddMenuState
     let chat: ChatController
     let actions: Actions
-    /// How many pieces are out, counted from the bottom (the composer).
-    let revealed: Int
     let glass: Namespace.ID
     @State private var library = RecentPhotos()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -50,9 +49,13 @@ struct AddMenu: View {
     }
 
     var body: some View {
-        let items = Self.items(actions)
+        if menu.isMounted { pieces }
+    }
+
+    private var pieces: some View {
+        let items = Self.items(actions), revealed = menu.revealed
         let total = items.count + 1
-        VStack(alignment: .leading, spacing: Tokens.space2) {
+        return VStack(alignment: .leading, spacing: Tokens.space2) {
             if revealed >= total {
                 strip
                     .glassEffect(.regular, in: .rect(cornerRadius: 26))
@@ -376,5 +379,84 @@ struct MadeWithAIView: View {
         .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
         .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
+    }
+}
+
+/// The + menu, apart from the chat's page: opened, it draws itself, and not
+/// the whole page once for each piece that comes out.
+@MainActor @Observable final class AddMenuState {
+    private(set) var isOpen = false
+    /// Until it has folded away.
+    private(set) var isMounted = false
+    /// How many pieces are out, counted from the bottom (the composer).
+    private(set) var revealed = 0
+
+    /// The menu's pieces come out of the composer one after another, the
+    /// nearest first, each on a spring.
+    func open(pieces: Int) {
+        isOpen = true
+        isMounted = true
+        if ReduceMotion.isOn {
+            withAnimation(.koreFade) { revealed = pieces }
+            return
+        }
+        Task {
+            for step in 1...pieces {
+                guard isOpen else { return }
+                withAnimation(.koreBouncy) { revealed = step }
+                try? await Task.sleep(for: .milliseconds(32))
+            }
+        }
+    }
+
+    /// Folds the menu back into the composer and runs `action` as it goes.
+    func close(then action: (() -> Void)? = nil) {
+        isOpen = false
+        withAnimation(.koreSnappy) {
+            revealed = 0
+        } completion: {
+            if !self.isOpen { self.isMounted = false }
+        }
+        action?()
+    }
+}
+
+/// Behind the + menu: a tap anywhere else folds it away.
+struct AddMenuScrim: View {
+    let menu: AddMenuState
+
+    var body: some View {
+        ZStack {
+            if menu.isOpen {
+                Color(token: Tokens.scrim).opacity(0.12)
+                    .ignoresSafeArea()
+                    .onTapGesture { menu.close() }
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
+            }
+        }
+        .animation(.koreFade, value: menu.isOpen)
+        .koreFeedback(.impact(weight: .light), trigger: menu.isOpen)
+    }
+}
+
+/// The +, turned to a close while its menu is out.
+struct AddMenuButton: View {
+    let menu: AddMenuState
+    let open: () -> Void
+
+    var body: some View {
+        Button {
+            if menu.isOpen { menu.close() } else { open() }
+        } label: {
+            KoreIcon(name: "Plus", size: 22)
+                .foregroundStyle(Color(token: Tokens.text))
+                .rotationEffect(.degrees(menu.isOpen ? 45 : 0))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .animation(.koreBouncy, value: menu.isOpen)
+        .accessibilityLabel(menu.isOpen ? "Close add menu" : "Add")
     }
 }

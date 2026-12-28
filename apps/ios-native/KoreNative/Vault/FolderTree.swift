@@ -2,7 +2,7 @@ import Foundation
 
 /// The vault's folders as a picker browses them: one level at a time from the
 /// top, or searched at any depth, as Tauri's share sheet does
-/// (ShareExtension/ShareChoices.swift). Set-aside folders (archives,
+/// (KoreShare/ShareChoices.swift). Set-aside folders (archives,
 /// `_system`) sink below the rest, never hidden. Folders are paths; `""` is
 /// the vault's top.
 struct FolderTree: Sendable {

@@ -83,21 +83,36 @@ extension MacNoteTextView {
         if hasScrolled { scrollRangeToVisible(selectedRange()) }
     }
 
-    /// Where the paragraph at the view's top third starts. Asked of the text's
-    /// own layout: AppKit's `characterIndexForInsertion` hit-tests the whole
-    /// window first, every row under the text included.
+    /// Where the paragraph at the view's top third starts, or the text's end
+    /// when the text stops above it. Read off the lines on screen: TextKit
+    /// guesses its way to a point in the text, and for one under a note that
+    /// had just got shorter it was seen never to come back.
     var readingOffset: Int? {
         let visible = visibleRect
-        guard visible.height > 0, let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
-        let point = CGPoint(x: 0, y: visible.minY + visible.height / 3 - textContainerOrigin.y)
-        var paragraph = fragment(at: point)?.rangeInElement.location
-        // After a jump the text there may not be laid out yet.
-        if paragraph == nil, point.y >= 0, point.y < layout.usageBoundsForTextContainer.maxY {
-            layout.textViewportLayoutController.layoutViewport()
-            paragraph = fragment(at: point)?.rangeInElement.location
+        guard visible.height > 0, let layout = textLayoutManager, let length = textStorage?.length else { return nil }
+        let third = visible.minY + visible.height / 3 - textContainerOrigin.y
+        guard third >= 0 else { return 0 }
+        if let shown = shownParagraph(at: third) { return shown }
+        // After a jump the lines there are not on screen yet.
+        layout.textViewportLayoutController.layoutViewport()
+        return shownParagraph(at: third) ?? length
+    }
+
+    /// Where the paragraph at `height` in the text starts, of those TextKit
+    /// last put on screen, or the text's end when they reach it above there.
+    private func shownParagraph(at height: CGFloat) -> Int? {
+        guard let layout = textLayoutManager, let shown = embedRange,
+              let first = layout.location(layout.documentRange.location, offsetBy: shown.location) else { return nil }
+        var isBelowFirst = false, found: Int?
+        layout.enumerateTextLayoutFragments(from: first, options: .ensuresLayout) { fragment in
+            guard let start = fragment.paragraphStart, start < NSMaxRange(shown) else { return false }
+            let frame = fragment.layoutFragmentFrame
+            isBelowFirst = isBelowFirst || frame.minY <= height
+            if frame.maxY > height { found = start }
+            return frame.maxY <= height
         }
-        guard let paragraph else { return point.y < 0 ? 0 : string.utf16.count }
-        return content.offset(from: content.documentRange.location, to: paragraph)
+        guard isBelowFirst else { return nil }
+        return found ?? (NSMaxRange(shown) == textStorage?.length ? textStorage?.length : nil)
     }
 
     /// Scrolls the page so the line it holds is back at its place. The note is
@@ -127,6 +142,16 @@ extension MacNoteTextView {
                 layout.textViewportLayoutController.layoutViewport()
             }
         }
+    }
+
+    /// Runs `change`, a new height for the card at `frame`: when the card is
+    /// above the window's top, the line being read stays where it is. A card
+    /// in sight is what is being used: its own top stays.
+    func keepingPlace(under frame: NSRect, _ change: () -> Void) {
+        let isAbove = enclosingScrollView.map { frame.maxY <= $0.contentView.bounds.minY } ?? false
+        heldPlace = isAbove ? heldPlace ?? readingPlace : nil
+        change()
+        keepPlace()
     }
 
     /// Where `place`'s line starts in the text now, once `zoom` was written in:

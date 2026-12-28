@@ -55,8 +55,8 @@ final class ChatFilesTests: XCTestCase {
 
     func testPDFTextFallback() throws {
         let data = pdf("Quarterly numbers")
-        XCTAssertTrue(try XCTUnwrap(ChatFile.pdfText(data)).contains("Quarterly numbers"))
-        XCTAssertNil(ChatFile.pdfText(Data("not a pdf".utf8)))
+        XCTAssertTrue(try XCTUnwrap(AttachmentReading.pdfText(data)).contains("Quarterly numbers"))
+        XCTAssertNil(AttachmentReading.pdfText(Data("not a pdf".utf8)))
     }
 
     func testStoreSavesReadsAndRemoves() throws {

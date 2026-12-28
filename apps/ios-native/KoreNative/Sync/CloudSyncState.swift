@@ -336,7 +336,7 @@ final class CloudSyncState {
         folder.appendingPathComponent("base").appendingPathComponent(Self.digest(path))
     }
 
-    private static let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    private static let root = URL.applicationSupportDirectory
         .appendingPathComponent("KoreCloud", isDirectory: true)
 
     private static func digest(_ text: String) -> String {

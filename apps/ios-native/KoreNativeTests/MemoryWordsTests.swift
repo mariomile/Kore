@@ -51,4 +51,10 @@ final class MemoryWordsTests: XCTestCase {
         XCTAssertEqual(MemoryWords.moment(at(21, 3, 0), now: now), "Dec 21, 3:00am")
         XCTAssertEqual(MemoryWords.moment("2026-12-21T03:00", now: now), "2026-12-21 03:00")
     }
+
+    func testALineGoesOneNewlineUnderTheFilesLast() {
+        for end in ["", "\n", "\n\n", "  \n"] {
+            XCTAssertEqual(MemoryWriter.endingInNewline("- One" + end) + "- Two\n", "- One\n- Two\n", end.debugDescription)
+        }
+    }
 }

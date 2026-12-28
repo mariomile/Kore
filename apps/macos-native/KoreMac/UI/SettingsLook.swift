@@ -182,6 +182,16 @@ struct PreviewCard<Preview: View>: View {
     }
 }
 
+/// Picture cards in columns of one width: five on a full page, fewer where
+/// five would lie over each other.
+struct CardGrid<Cards: View>: View {
+    @ViewBuilder let cards: Cards
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: MacTokens.space3)], spacing: MacTokens.space4) { cards }
+    }
+}
+
 /// The colour schemes as pictures of themselves; System shows light and
 /// dark side by side, as it follows the Mac.
 struct SchemeCards: View {
@@ -189,7 +199,7 @@ struct SchemeCards: View {
     let pick: (KoreTheme) -> Void
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MacTokens.space3), count: 5), spacing: MacTokens.space4) {
+        CardGrid {
             ForEach(KoreTheme.allCases) { theme in
                 PreviewCard(theme.label, lit: theme.rawValue == selected, action: { pick(theme) }) {
                     if theme == .system {

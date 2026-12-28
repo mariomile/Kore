@@ -372,6 +372,10 @@ struct KoreNativeApp: App {
                 guard tag != nil else { return }
                 tabs.open(.all)
             }
+            // A task to open there: just captured, or waiting for an ok.
+            .onChange(of: inbox.editTask) { _, task in
+                if task != nil { tabs.open(.tasks) }
+            }
             // A "New Note" Shortcut opened the app: land on a fresh note.
             .onChange(of: inbox.newNote) { _, pending in
                 guard pending, store.loaded else { return }

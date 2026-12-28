@@ -2356,13 +2356,8 @@ final class MacPostBylineElement: NSAccessibilityElement {
 /// DIAGNOSTIC, not to ship: read by PageFlowUITests.
 @MainActor enum HitProbe {
     static func log(_ line: String) {
-        let url = URL(fileURLWithPath: "/tmp/kore-hits.log"), data = Data((line + "\n").utf8)
-        guard let file = try? FileHandle(forWritingTo: url) else {
-            try? data.write(to: url)
-            return
-        }
-        file.seekToEndOfFile()
-        file.write(data)
-        try? file.close()
+        guard let file = fopen("/tmp/kore-hits.log", "a") else { return }
+        fputs(line + "\n", file)
+        fclose(file)
     }
 }

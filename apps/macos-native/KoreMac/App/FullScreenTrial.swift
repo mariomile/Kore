@@ -154,7 +154,7 @@ final class FullScreenTrial {
         let clip = page.contentView
         let middle = window.convertPoint(toScreen: clip.convert(NSPoint(x: clip.bounds.midX, y: clip.bounds.midY), to: nil))
         let began = Date(), clock = CACurrentMediaTime(), busy = Self.mainSeconds()
-        var steps = 0, travelled = 0.0, last = clip.bounds.minY
+        var steps = 0, travelled = 0.0, last = clip.bounds.minY, moves = true
         while CACurrentMediaTime() - clock < 4 {
             try? await Task.sleep(for: .milliseconds(8))
             guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: steps / 80 % 2 == 0 ? -30 : 30, wheel2: 0, wheel3: 0) else { break }
@@ -162,16 +162,23 @@ final class FullScreenTrial {
             for field in [CGEventField.mouseEventWindowUnderMousePointer, .mouseEventWindowUnderMousePointerThatCanHandleThisEvent] {
                 wheel.setIntegerValueField(field, value: Int64(window.windowNumber))
             }
-            guard let event = NSEvent(cgEvent: wheel), event.window === window else { return "no wheel event for the window" }
-            window.sendEvent(event)
+            if moves, let event = NSEvent(cgEvent: wheel), event.window === window { window.sendEvent(event) } else {
+                // The wheel does not reach the page: moved by hand, the pace held as an input holds it.
+                moves = false
+                FrameMeter.shared.hold(for: FrameMeter.afterInput, in: window)
+                let y = min(max(0, clip.bounds.minY + (steps / 80 % 2 == 0 ? 30 : -30)), max(0, (page.documentView?.frame.height ?? 0) - clip.bounds.height))
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+                page.reflectScrolledClipView(clip)
+            }
             steps += 1
+            if steps == 20, travelled == 0 { moves = false }
             travelled += abs(clip.bounds.minY - last)
             last = clip.bounds.minY
         }
         let seconds = CACurrentMediaTime() - clock, main = Int((Self.mainSeconds() - busy) / seconds * 100)
         let time = { (date: Date) in String(format: "%.3f", date.timeIntervalSince1970) }
         let names = parts.isEmpty ? "none" : parts.count == Part.allCases.count ? "all" : parts.map(\.rawValue).sorted().joined(separator: "+")
-        return [time(began), time(Date()), full ? "full" : "window", names, "\(steps)", "\(Int(travelled))", "\(main)", "\(NSApp.isActive)",
+        return [time(began), time(Date()), full ? "full" : "window", names, "\(steps)\(moves ? "" : " by hand")", "\(Int(travelled))", "\(main)", "\(NSApp.isActive)",
                 "\(Int(window.screen?.frame.width ?? 0))@\(window.screen?.maximumFramesPerSecond ?? 0)"].joined(separator: "\t")
     }
 

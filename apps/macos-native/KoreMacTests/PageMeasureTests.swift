@@ -58,7 +58,7 @@ import XCTest
     }
 
     /// Another tab and back: the page's view leaves the window and returns.
-    func testAKeptPagesOutlineFollowsAgainWhenItReturns() async throws {
+    func testAKeptPagesOutlineStillFollowsWhenItReturns() async throws {
         let note = PageText(), (window, view) = try await outlined(note)
         note.read("# Harbour\n\n## Tide\n\n## Weather")
         try await LiveWindow.live(0.4)

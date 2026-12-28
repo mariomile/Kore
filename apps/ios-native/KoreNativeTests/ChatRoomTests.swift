@@ -13,7 +13,7 @@ final class ChatRoomTests: XCTestCase {
         return room
     }
 
-    private func sight(_ container: CGFloat = 600, page: CGFloat, below: CGFloat = 0) -> ChatRoom.Sight {
+    private func sight(_ container: CGSize = CGSize(width: 400, height: 800), page: CGFloat, below: CGFloat = 0) -> ChatRoom.Sight {
         ChatRoom.Sight(container: container, page: page, content: 5000, below: below)
     }
 
@@ -27,8 +27,8 @@ final class ChatRoomTests: XCTestCase {
         let room = room(answer: 100)
         room.see(sight(page: 300))
         XCTAssertEqual(room.least, 500, "the keyboard is up")
-        room.see(sight(350, page: 250))
-        XCTAssertEqual(room.least, 250, "turned on its side")
+        room.see(sight(CGSize(width: 800, height: 400), page: 250))
+        XCTAssertEqual(room.least, 150, "turned on its side")
     }
 
     func testOnlyTextStillToReadCallsForTheArrow() {

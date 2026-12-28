@@ -7,8 +7,6 @@ import SwiftUI
 struct ChatFollow<Down: View>: ViewModifier {
     /// The id of the view at the very end of the messages.
     static var end: String { "chat-end" }
-    /// The id of the end of the last answer, above the bare room under it.
-    static var answerEnd: String { "chat-answer-end" }
 
     let place: ChatPlace
     /// An answer is on its way.
@@ -17,7 +15,7 @@ struct ChatFollow<Down: View>: ViewModifier {
     let proxy: ScrollViewProxy
     @ViewBuilder let button: (_ down: @escaping () -> Void) -> Down
 
-    private enum Goal: Equatable { case message(UUID), answerEnd, end }
+    private enum Goal: Equatable { case message(UUID), end }
 
     /// Where the page is on its way to. The heights of lazy rows are guesses
     /// until they come on screen, so it aims again when they change.
@@ -32,10 +30,8 @@ struct ChatFollow<Down: View>: ViewModifier {
             }
             .onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.01) { room.visible = $0 }
             .onScrollGeometryChange(for: ChatRoom.Sight.self) { geometry in
-                // `visibleRect` runs on under the composer and the keyboard.
-                let height = geometry.containerSize.height, foot = height - geometry.contentInsets.bottom
-                return ChatRoom.Sight(container: height, page: foot - geometry.contentInsets.top, content: geometry.contentSize.height,
-                                      below: geometry.contentSize.height - geometry.contentOffset.y - foot)
+                ChatRoom.Sight(container: geometry.containerSize, page: geometry.visibleRect.height, content: geometry.contentSize.height,
+                               below: geometry.contentSize.height - geometry.visibleRect.maxY)
             } action: { before, now in
                 room.see(now)
                 if before.page != now.page || before.content != now.content { aim() }
@@ -66,7 +62,7 @@ struct ChatFollow<Down: View>: ViewModifier {
     }
 
     private func down() {
-        go(to: room.start(of: place.answer).map(Goal.message) ?? (room.question == nil ? .end : .answerEnd))
+        go(to: room.start(of: place.answer).map(Goal.message) ?? .end)
     }
 
     private func go(to goal: Goal) {
@@ -83,7 +79,6 @@ struct ChatFollow<Down: View>: ViewModifier {
         withAnimation(.koreSmooth.reduced(reduceMotion)) {
             switch goal {
             case .message(let id): proxy.scrollTo(id, anchor: id == room.question ? UnitPoint(x: 0.5, y: room.questionAnchor) : .top)
-            case .answerEnd: proxy.scrollTo(Self.answerEnd, anchor: .bottom)
             case .end: proxy.scrollTo(Self.end, anchor: .bottom)
             case nil: break
             }
@@ -116,13 +111,6 @@ private struct ChatRoomPart: ViewModifier {
                 case .question: room.questionHeight = now.height
                 case .answer: room.answerHeight = now.height
                 case nil: break
-                }
-            }
-            .background(alignment: .bottom) {
-                if part == .answer {
-                    Color.clear.frame(height: 1)
-                        .alignmentGuide(.bottom) { $0[.bottom] - room.tail }
-                        .id(ChatFollow<EmptyView>.answerEnd)
                 }
             }
             .frame(minHeight: part == .answer ? room.least : nil, alignment: .top)

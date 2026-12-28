@@ -128,18 +128,23 @@ import XCTest
         XCTAssertEqual(view.string.debugDescription, "Start here.\nUnderneath\n- Keyflow idea\n  - Keyflow detail".debugDescription, "one Undo")
     }
 
-    /// The pointer of VoiceOver and of UI tests gets the first element it is
-    /// on: a page's arrow comes before the card it is drawn on.
-    func testTheArrowIsNamedBeforeTheCardItIsOn() throws {
-        let (session, view) = try editor()
-        for isOpen in [false, true] {
-            session.fold(at: at("- Trip", view), open: isOpen)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-            let named = try XCTUnwrap(view.accessibilityChildren()).compactMap { $0 as? NSAccessibilityElement }
-            let arrow = try XCTUnwrap(named.first { $0.accessibilityLabel() == (isOpen ? "Collapse page" : "Expand page") }, "the arrow, open \(isOpen)")
-            let middle = NSPoint(x: arrow.accessibilityFrame().midX, y: arrow.accessibilityFrame().midY)
-            let under = named.filter { $0.accessibilityFrame().contains(middle) }
-            XCTAssertEqual(under.map { $0.accessibilityLabel() }, [arrow.accessibilityLabel(), "Open Trip plan"], "open \(isOpen)")
+    /// A page's arrow stands beside its card for VoiceOver, never on it: with
+    /// two elements on one spot its pointer may name either. Words from the
+    /// right have their arrow on the left.
+    func testTheArrowStandsBesideItsCardForVoiceOver() throws {
+        for title in ["Trip plan", "\u{05D8}\u{05D9}\u{05D5}\u{05DC}"] {
+            let (session, view) = try editor(Self.note.replacingOccurrences(of: "Trip plan", with: title))
+            for isOpen in [false, true] {
+                session.fold(at: at("- " + title, view), open: isOpen)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+                let named = try XCTUnwrap(view.accessibilityChildren()).compactMap { $0 as? NSAccessibilityElement }
+                let arrow = try XCTUnwrap(named.first { $0.accessibilityLabel() == (isOpen ? "Collapse page" : "Expand page") }, "the arrow of \(title), open \(isOpen)")
+                let card = try XCTUnwrap(named.first { $0.accessibilityLabel() == "Open " + title }, "the card of \(title), open \(isOpen)")
+                XCTAssertGreaterThan(card.accessibilityFrame().width, 24, "\(title), open \(isOpen)")
+                let on = named.filter { $0.accessibilityFrame().intersects(arrow.accessibilityFrame()) }
+                XCTAssertEqual(on.map { $0.accessibilityLabel() }, [arrow.accessibilityLabel()], "\(title), open \(isOpen)")
+            }
+            editors?.close()
         }
     }
 

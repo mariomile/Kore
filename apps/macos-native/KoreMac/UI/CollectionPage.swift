@@ -11,9 +11,12 @@ struct CollectionPage: View {
     /// file's (every change is a `.base` edit) and its rows come from the base
     /// engine, filtered, sorted and with formulas computed.
     var base: BasePage? = nil
+    /// The page it is, for the view this pane shows on it.
+    var route: MacRoute? = nil
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
+    @Environment(\.paneID) private var pane
     @State private var loaded: [String]?
     @State private var state: TypeViewState?
     @State private var values: [String: [String: FrontmatterValue]] = [:]
@@ -26,6 +29,7 @@ struct CollectionPage: View {
 
     /// The base's rows for the view on screen.
     private var source: TypeSource? { base.flatMap { page in page.database.map(page.source) } }
+    private var shownView: String? { route.flatMap { session.shownView(on: $0, in: pane) } }
     private var viewState: TypeViewState? { base?.state ?? state }
     private var title: String { base.map { BaseFile.displayName($0.path) } ?? type.name }
 
@@ -51,9 +55,13 @@ struct CollectionPage: View {
         .background(viewState?.current.view == .grid ? MacTokens.surfaceApp : .clear)
         .onAppear {
             guard base == nil, state == nil else { return }
-            let vault = store.vault, type = type
-            state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
+            let store = store, type = type
+            let state = TypeViewState(type: type, saved: store.vault.savedViews(of: type), opening: shownView) { try store.changeViews(of: type, $0) }
+            if let route { state.onShow = { [session, pane] in session.showView($0, on: route, in: pane) } }
+            self.state = state
         }
+        // Opened again, the page goes back to the type's first view.
+        .onChange(of: shownView) { state?.open(on: $1) }
         // The definition's views are read again only when its file changed.
         .onChange(of: store.revision) {
             guard base == nil else { return }
@@ -180,7 +188,7 @@ struct CollectionPage: View {
                     EmptyState(icon: "Calendar", title: "No date to place notes on", detail: "Add a date field to the type first.")
                 }
             case .timeline:
-                if let fields = TypeLens.timelineFields(type.properties, start: view.start, end: view.end) {
+                if let fields = TypeTimelineLayout.fields(type.properties, start: view.start, end: view.end) {
                     ScrollView {
                         CollectionTimeline(rows: rows, fields: fields, zoom: view.zoom ?? .month) { level in
                             state.change(in: session) { $0.zoom = level }

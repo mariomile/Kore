@@ -565,6 +565,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/CollectionDefinitionTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/TypeViewsStoreTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
         group: Shared
       # Removing a type, and putting it back.

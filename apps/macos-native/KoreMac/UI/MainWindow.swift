@@ -576,7 +576,7 @@ private struct TypePage: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        if let type = store.type(key) { CollectionPage(type: type).id(key) } else { NotesPage(scope: .tag(key)) }
+        if let type = store.type(key) { CollectionPage(type: type, route: .type(key)).id(key) } else { NotesPage(scope: .tag(key)) }
     }
 }
 
@@ -589,7 +589,7 @@ private struct FolderPage: View {
     var body: some View {
         if let type = store.type(homedIn: folder) {
             VStack(spacing: 0) {
-                CollectionPage(type: type).id(type.key)
+                CollectionPage(type: type, route: .folder(folder)).id(type.key)
                 FolderFilesBar(folder: folder)
             }
         } else { NotesPage(scope: .folder(folder)) }

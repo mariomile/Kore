@@ -21,6 +21,21 @@ extension MacNoteTextView {
         setSelectedRange(NSRange(location: place(at: column, back ? MacMarkdownStyler.trimmingNewline(line, text).upperBound : line.location), length: 0))
     }
 
+    /// Up from under a line that wraps, at `before`, goes on its last row. That
+    /// row's start is also the end of the one above, where a caret with the
+    /// wrong affinity is drawn.
+    func standOnLastRow(from before: NSRange) {
+        guard let arrow, !arrow.extends, let column = arrow.column, selectedRange().length == 0 else { return }
+        let text = string as NSString, caret = selectedRange().location, line = text.lineRange(for: selectedRange())
+        guard NSMaxRange(line) <= before.location, let manager = textLayoutManager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: line.location),
+              let rows = manager.textLayoutFragment(for: start)?.textLineFragments, rows.count > 1, let last = rows.last else { return }
+        let first = line.location + last.characterRange.location
+        guard caret < first || caret == first && selectionAffinity == .upstream else { return }
+        let end = MacMarkdownStyler.trimmingNewline(line, text).upperBound
+        setSelectedRange(NSRange(location: place(at: column, end), length: 0), affinity: .downstream, stillSelecting: false)
+    }
+
     /// The column up and down keep from the caret at `caret`: its own, or the
     /// one they came with over a shorter line.
     func columnForArrows(from caret: Int) -> CGFloat? {

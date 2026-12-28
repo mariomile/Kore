@@ -6,16 +6,17 @@ import Observation
 /// one of them, and every change to its layout, filters, sorts or grouping
 /// is written back into the type's note, so the Mac sees it too. A type
 /// without saved views shows one live view whose layout, sorts and grouping
-/// stay on this iPhone and whose filters last while the page is open.
-/// Hidden fields and frozen columns are this iPhone's, per type.
+/// stay on this device and whose filters last while the page is open. The
+/// page opens on the first view. Frozen columns are this device's, per type,
+/// and so are the hidden fields until a saved view has its own.
 @MainActor @Observable
 final class TypeViewState {
     let typeKey: String
     private(set) var saved: [SavedView]
     private(set) var live: SavedView
     private(set) var activeID: String
-    /// Fields the table and cards leave out.
-    private(set) var hidden: [String]
+    /// The fields this device leaves out, for a view that has none of its own.
+    private var keptHidden: [String]
     /// The columns that stay put: "" none, `$title` the title, or a field
     /// key (everything up to it).
     private(set) var frozen: String
@@ -30,19 +31,23 @@ final class TypeViewState {
 
     static let frozenTitle = "$title"
 
-    /// Set for a collection fence: its `hide:` lines keep the hidden fields,
-    /// not this iPhone.
+    /// Set for a base: its file's columns keep the hidden fields.
     @ObservationIgnored var onHidden: (([String]) -> Void)?
 
-    init(type: NoteType, saved: [SavedView], defaults: UserDefaults = .standard, write: @escaping ([SavedView]) throws -> Void) {
+    /// The view each type's page shows, while Kore runs: a page drawn again
+    /// (back from a note) finds it, one opened afresh shows the first.
+    private static var onScreen: [String: String] = [:]
+
+    /// The page shows `opening`, or the first view.
+    init(type: NoteType, saved: [SavedView], opening: String? = nil, defaults: UserDefaults = .standard, write: @escaping ([SavedView]) throws -> Void) {
         typeKey = type.key
         self.defaults = defaults
         self.write = write
         self.saved = saved
         let k = { Self.key($0, of: type.key) }
         live = Self.live(of: type.key, defaults: defaults)
-        activeID = defaults.string(forKey: k("activeView")) ?? SavedView.liveID
-        hidden = defaults.stringArray(forKey: k("hidden")) ?? []
+        activeID = opening ?? saved.first?.id ?? SavedView.liveID
+        keptHidden = Self.keptHidden(of: type.key, defaults: defaults)
         frozen = defaults.string(forKey: k("freeze")) ?? Self.frozenTitle
         widths = (defaults.dictionary(forKey: k("widths")) as? [String: Double]) ?? [:]
     }
@@ -61,6 +66,11 @@ final class TypeViewState {
                          tableGroup: defaults.string(forKey: k("tableGroup")))
     }
 
+    /// The fields this device leaves out of a type's views that have none of their own.
+    static func keptHidden(of typeKey: String, defaults: UserDefaults = .standard) -> [String] {
+        defaults.stringArray(forKey: key("hidden", of: typeKey)) ?? []
+    }
+
     private func key(_ name: String) -> String { Self.key(name, of: typeKey) }
     private static func key(_ name: String, of typeKey: String) -> String { "kore.type.\(name).\(typeKey)" }
 
@@ -75,15 +85,19 @@ final class TypeViewState {
     /// the live view (`liveSaved`).
     func reload(_ views: [SavedView]) {
         guard views != saved else { return }
-        if saved.isEmpty, let id = defaults.string(forKey: key("activeView")) { activeID = id }
+        if saved.isEmpty, let id = Self.onScreen[typeKey] { activeID = id }
         saved = views
     }
 
     /// The settings saved the live view under `id`: the page stays on it,
     /// wherever it now stands among the tabs.
-    static func liveSaved(as id: String, of typeKey: String, defaults: UserDefaults = .standard) {
-        defaults.set(id, forKey: key("activeView", of: typeKey))
-    }
+    static func liveSaved(as id: String, of typeKey: String) { onScreen[typeKey] = id }
+
+    /// The view a type's page last showed, for the page drawn again.
+    static func lastShown(of typeKey: String) -> String? { onScreen[typeKey] }
+
+    /// The type's page is about to open: on `view`, or on the first one.
+    static func willOpen(_ typeKey: String, on view: String? = nil) { onScreen[typeKey] = view }
 
     // MARK: The view on screen
 
@@ -106,24 +120,32 @@ final class TypeViewState {
         }
     }
 
+    /// Fields the view on screen leaves out.
+    var hidden: [String] { onHidden == nil ? current.hidden ?? keptHidden : keptHidden }
+
     /// Hidden fields read from where they are kept (a base's columns), not a change to write.
     func adoptHidden(_ keys: [String]) {
-        hidden = keys
+        keptHidden = keys
     }
 
-    func setHidden(_ keys: [String]) {
-        hidden = keys
-        if let onHidden { onHidden(keys) } else { defaults.set(keys, forKey: key("hidden")) }
+    /// A saved view keeps its own, on every device; a live one this device's.
+    func setHidden(_ keys: [String]) throws {
+        if let onHidden {
+            keptHidden = keys
+            onHidden(keys)
+        } else if saved.isEmpty {
+            keptHidden = keys
+            defaults.set(keys, forKey: key("hidden"))
+        } else {
+            try change { $0.hidden = keys }
+        }
     }
 
     /// A collection fence's view: one saved view written back into the fence.
-    static func fence(type: NoteType, lens: SavedView, hidden: [String], write: @escaping (SavedView) -> Void, writeHidden: @escaping ([String]) -> Void) -> TypeViewState {
-        let state = TypeViewState(type: type, saved: [lens], defaults: UserDefaults(suiteName: "kore.fence") ?? .standard) { views in
-            if let view = views.first { write(view) }
+    static func fence(type: NoteType, lens: SavedView, write: @escaping (SavedView) throws -> Void) -> TypeViewState {
+        TypeViewState(type: type, saved: [lens], defaults: UserDefaults(suiteName: "kore.fence") ?? .standard) { views in
+            if let view = views.first { try write(view) }
         }
-        state.hidden = hidden
-        state.onHidden = writeHidden
-        return state
     }
 
     /// Sets one column's width (nil: back to its default, a double-click on the edge).
@@ -141,7 +163,7 @@ final class TypeViewState {
 
     func show(_ id: String) {
         activeID = id
-        defaults.set(id, forKey: key("activeView"))
+        Self.onScreen[typeKey] = id
     }
 
     /// A new view with this layout, keeping what the current one filters,
@@ -157,7 +179,7 @@ final class TypeViewState {
         }
         let view = SavedView(id: Self.newID(), name: TypeViews.uniqueName(layout.label, among: next.map(\.name)),
                              view: layout, sorts: base.sorts, group: base.group, tableGroup: base.tableGroup,
-                             match: base.match, filters: base.filters)
+                             match: base.match, filters: base.filters, hidden: base.hidden)
         next.append(view)
         try write(next)
         saved = next
@@ -191,6 +213,31 @@ final class TypeViewState {
         let wasShown = current.id == id
         saved = next
         if wasShown, let first = next.first { show(first.id) }
+    }
+
+    /// Whether the views can take another order; a base's keep their file's.
+    var canReorder: Bool { onHidden == nil && saved.count > 1 }
+
+    /// Puts a view at `place` among the tabs. The first is the one the type opens on.
+    func move(_ id: String, to place: Int) throws {
+        guard canReorder, let from = saved.firstIndex(where: { $0.id == id }), saved.indices.contains(place), from != place else { return }
+        try reorder { $0.insert($0.remove(at: from), at: place) }
+    }
+
+    /// A list's own drag: `destination` counts the places before the move.
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) throws {
+        try reorder { $0.relocate(fromOffsets: source, toOffset: destination) }
+    }
+
+    /// Another order; the view on screen stays on screen.
+    private func reorder(_ edit: (inout [SavedView]) -> Void) throws {
+        let shown = current.id
+        var next = saved
+        edit(&next)
+        guard next != saved else { return }
+        try write(next)
+        saved = next
+        activeID = shown
     }
 
     private static func newID() -> String { UUID().uuidString.lowercased() }

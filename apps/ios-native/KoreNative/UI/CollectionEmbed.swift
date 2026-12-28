@@ -14,7 +14,7 @@ final class CollectionCard: UIView, LiveCard {
         self.store = store
         host = UIHostingController(rootView: AnyView(EmptyView()))
         super.init(frame: .zero)
-        let root = CollectionEmbedView(fence: fence, open: open, change: change,
+        let root = CollectionEmbedView(written: fence, open: open, change: change,
                                        present: { [weak self] in self?.present($0) }, height: height)
             .environment(store)
         host.rootView = AnyView(root)
@@ -59,7 +59,8 @@ private final class FenceBox {
 }
 
 struct CollectionEmbedView: View {
-    let fence: CollectionFence
+    /// The fence as the note has it.
+    let written: CollectionFence
     let open: (NoteSummary) -> Void
     /// Writes the fence back (nil removes it from the note).
     let change: (CollectionFence, CollectionFence?) -> Void
@@ -69,7 +70,9 @@ struct CollectionEmbedView: View {
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     @State private var loaded = false
     @State private var all = false
-    @State private var box: FenceBox?
+
+    /// The fence with the settings it draws with: its own, or its saved view's.
+    private var fence: CollectionFence { store.shown(written) }
 
     /// Rows a preview shows before "Show all".
     static let preview = 8
@@ -90,6 +93,8 @@ struct CollectionEmbedView: View {
             pills(properties)
             if source.isLost {
                 message("Saved view “\(source.title)” could not be found.")
+            } else if store.view(of: written) == .deleted {
+                message("This view was deleted.")
             } else if !loaded {
                 message("Loading view\u{2026}")
             } else if rows.isEmpty {
@@ -98,6 +103,7 @@ struct CollectionEmbedView: View {
                 switch fence.view {
                 case .board: board(rows, properties: properties, shown: shown)
                 case .calendar: calendar(rows, properties: properties)
+                case .timeline: timeline(rows, type: source.types.first, properties: properties)
                 case .grid: grid(rows, properties: properties, shown: shown)
                 default: table(rows, properties: properties, shown: shown)
                 }
@@ -156,7 +162,7 @@ struct CollectionEmbedView: View {
             if let type {
                 iconButton("Sliders", label: "View options", lit: fence.lens.narrowed) { options(type) }
             }
-            iconButton("Trash", label: "Remove view from note", lit: false) { change(fence, nil) }
+            iconButton("Trash", label: "Remove view from note", lit: false) { change(written, nil) }
         }
     }
 
@@ -180,7 +186,7 @@ struct CollectionEmbedView: View {
         let shapes = CollectionFence.layouts.filter { layout in
             switch layout {
             case .board: !TypeBoardLayout.groupable(properties).isEmpty
-            case .calendar: TypeLens.dateField(properties) != nil
+            case .calendar, .timeline: TypeLens.dateField(properties) != nil
             default: true
             }
         }
@@ -191,7 +197,7 @@ struct CollectionEmbedView: View {
                 Haptics.selection()
                 var next = fence
                 next.view = layout
-                change(fence, next)
+                keep(next, for: FenceBox(written))
             }))
     }
 
@@ -218,23 +224,23 @@ struct CollectionEmbedView: View {
     }
 
     private func options(_ type: NoteType) {
-        let box = self.box ?? FenceBox(fence)
-        box.fence = fence
-        self.box = box
-        let change = self.change
-        let state = TypeViewState.fence(type: type, lens: fence.lens, hidden: fence.hidden, write: { view in
-            let next = box.fence.with(view)
-            guard next != box.fence else { return }
-            change(box.fence, next)
-            box.fence = next
-        }, writeHidden: { keys in
-            var next = box.fence
-            next.hidden = keys
-            guard next != box.fence else { return }
-            change(box.fence, next)
-            box.fence = next
-        })
+        let box = FenceBox(written)
+        let state = TypeViewState.fence(type: type, lens: fence.lens) { view in
+            keep(store.shown(box.fence).with(view), for: box)
+        }
         present(AnyView(TypeViewOptionsSheet(type: type, state: state, layout: fence.view, failed: { _ in Haptics.notify(.error) }, embedded: true)))
+    }
+
+    /// Keeps the settings of `next` where the fence has them: its lines in
+    /// the note, or the saved view it shows.
+    private func keep(_ next: CollectionFence, for box: FenceBox) {
+        do {
+            guard let own = try store.keep(next, for: box.fence), own != box.fence else { return }
+            change(box.fence, own)
+            box.fence = own
+        } catch {
+            Haptics.notify(.error)
+        }
     }
 
     // MARK: Layouts
@@ -455,6 +461,15 @@ struct CollectionEmbedView: View {
             }
         } else {
             message("A calendar needs a date field.")
+        }
+    }
+
+    /// The type page's timeline, edge to edge in the card.
+    @ViewBuilder private func timeline(_ rows: [TypeRow], type: NoteType?, properties: [SchemaProperty]) -> some View {
+        if let type, let fields = TypeTimelineLayout.fields(properties, start: fence.start, end: fence.end) {
+            TypeTimeline(type: type, rows: rows, fields: fields, open: openRow).padding(.horizontal, -Tokens.space3)
+        } else {
+            message("A timeline needs a date field.")
         }
     }
 

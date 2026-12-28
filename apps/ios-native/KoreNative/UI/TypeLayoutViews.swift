@@ -37,7 +37,7 @@ struct TypeArranged: View {
                     TypeCalendar(type: shownType, rows: rows, property: property, open: open, create: create)
                 }
             case .timeline:
-                if let fields = TypeTimelineLayout.fields(type.properties) {
+                if let fields = TypeTimelineLayout.fields(type.properties, start: lens.start, end: lens.end) {
                     TypeTimeline(type: type, rows: rows, fields: fields, open: open)
                 }
             case .grid, .table, .list:

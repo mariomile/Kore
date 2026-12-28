@@ -30,8 +30,8 @@ struct TypeCollection: View {
         }
         .onAppear {
             guard state == nil else { return }
-            let vault = store.vault, type = type
-            state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
+            let store = store, type = type
+            state = TypeViewState(type: type, saved: store.vault.savedViews(of: type)) { try store.saveViews($0, of: type) }
         }
         .onChange(of: store.revision) {
             state?.reload(store.vault.savedViews(of: type))

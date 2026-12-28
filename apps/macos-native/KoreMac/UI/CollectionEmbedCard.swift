@@ -113,7 +113,8 @@ struct EmbedActions {
 /// columns shown, open in the type's page, edit as typed, remove from the
 /// note. Every change is a line of the fence, so the note stays the truth.
 struct CollectionEmbedCard: View {
-    let fence: CollectionFence
+    /// The fence as the note has it.
+    let written: CollectionFence
     let actions: EmbedActions
     /// The room the card needs, when its notes change under it.
     let onHeight: (CGFloat) -> Void
@@ -125,6 +126,9 @@ struct CollectionEmbedCard: View {
     /// The rows picked in a reusable collection's table.
     @State private var selection = RowSelection()
     @State private var settingProperty = false
+
+    /// The fence with the settings it draws with: its own, or its saved view's.
+    private var fence: CollectionFence { store.shown(written) }
 
     var body: some View {
         let source = store.selection(of: fence)
@@ -139,6 +143,8 @@ struct CollectionEmbedCard: View {
             switch layout {
             case _ where source.isLost:
                 message("Saved view “\(source.title)” could not be found.")
+            case _ where store.view(of: written) == .deleted:
+                message("This view was deleted.")
             case .board:
                 if let lane = Self.lane(fence, properties) {
                     CollectionBoard(rows: rows, lane: lane, properties: visible, write: write, create: { create(in: source, values: $0) })
@@ -149,6 +155,13 @@ struct CollectionEmbedCard: View {
             case .calendar:
                 if let field = TypeLens.dateField(properties) {
                     ScrollView { CollectionCalendar(rows: rows, field: field) }.frame(height: MacEmbedBlock.layoutHeight)
+                }
+            case .timeline:
+                if let fields = TypeLens.timelineFields(properties, start: fence.start, end: fence.end) {
+                    ScrollView {
+                        CollectionTimeline(rows: rows, fields: fields, zoom: fence.zoom ?? .month) { level in change { $0.zoom = level } }
+                    }
+                    .frame(height: MacEmbedBlock.layoutHeight)
                 }
             default:
                 if let key = fence.group, let property = properties.first(where: { $0.key == key }) {
@@ -357,7 +370,11 @@ struct CollectionEmbedCard: View {
         var next = fence
         edit(&next)
         guard next != fence else { return }
-        actions.change(next.block)
+        do {
+            if let own = try store.keep(next, for: written) { actions.change(own.block) }
+        } catch {
+            session.notify("Couldn’t save the view", failed: true)
+        }
     }
 
     /// A board card moved or a cell picked: the note's field, written.

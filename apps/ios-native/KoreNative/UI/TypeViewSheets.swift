@@ -520,7 +520,11 @@ struct TypeViewOptionsSheet: View {
                 ForEach(properties, id: \.key) { property in
                     KoreToggleRow(glyph: PropertyKindIcons.of(property.type), title: property.name, isOn: Binding(get: { !state.hidden.contains(property.key) }, set: { on in
                         Haptics.selection()
-                        state.setHidden(on ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
+                        do {
+                            try state.setHidden(on ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
+                        } catch {
+                            failed("Couldn’t save the view.")
+                        }
                     }))
                     .sheetRow()
                 }

@@ -526,6 +526,7 @@ final class MacSession {
     func go(_ next: MacRoute) {
         guard next != route else { return }
         ActionSignpost.begin(next.signpost)
+        if case .type(let key) = next { TypeViewState.willOpen(key) }
         tabs[active].visit(next)
         if case .note(let path) = next { store?.recordOpen(path) }
     }

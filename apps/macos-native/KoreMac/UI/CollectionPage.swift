@@ -51,8 +51,8 @@ struct CollectionPage: View {
         .background(viewState?.current.view == .grid ? MacTokens.surfaceApp : .clear)
         .onAppear {
             guard base == nil, state == nil else { return }
-            let vault = store.vault, type = type
-            state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
+            let store = store, type = type
+            state = TypeViewState(type: type, saved: store.vault.savedViews(of: type), opening: TypeViewState.lastShown(of: type.key)) { try store.saveViews($0, of: type) }
         }
         // The definition's views are read again only when its file changed.
         .onChange(of: store.revision) {

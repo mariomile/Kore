@@ -20,7 +20,12 @@ final class TypeViewStateTests: XCTestCase {
     }
 
     private func state(_ saved: [SavedView] = []) -> TypeViewState {
-        TypeViewState(type: type(), saved: saved, defaults: defaults) { self.written.append($0) }
+        TypeViewState(type: type(), saved: saved, defaults: defaults) { edit in
+            var next = self.written.last ?? saved
+            try edit(&next)
+            self.written.append(next)
+            return next
+        }
     }
 
     func testLiveViewKeepsItsSortOnThisIPhoneAndWritesNothing() throws {
@@ -47,10 +52,48 @@ final class TypeViewStateTests: XCTestCase {
 
     func testTheLiveViewStaysOnScreenOnceTheSettingsSaveItBehindAnother() throws {
         let s = state()
-        TypeViewState.liveSaved(as: "table", of: "project", defaults: defaults)
+        TypeViewState.liveSaved(as: "table", of: "project")
         s.reload([SavedView(id: "board", name: "Board", view: .board), SavedView(id: "table", name: "All", view: .table)])
         XCTAssertEqual(s.current.id, "table")
-        XCTAssertEqual(state(s.saved).current.id, "table", "and the next time the page opens")
+        XCTAssertEqual(state(s.saved).current.id, "board", "opened afresh, the page shows the first")
+    }
+
+    func testAPageOpensOnTheFirstViewAndComesBackToTheOneItShowed() throws {
+        let views = [SavedView(id: "a", name: "One", view: .table), SavedView(id: "b", name: "Two", view: .grid)]
+        let page = state(views)
+        XCTAssertEqual(page.current.id, "a")
+        var kept: String?
+        page.onShow = { kept = $0 }
+        page.show("b")
+        XCTAssertEqual(kept, "b", "for the pane to come back to")
+        XCTAssertEqual(TypeViewState(type: type(), saved: views, opening: "b", defaults: defaults) { _ in views }.current.id, "b")
+        page.open(on: nil)
+        XCTAssertEqual(page.current.id, "a", "opened from the sidebar")
+        XCTAssertEqual(state([]).current.id, SavedView.liveID)
+    }
+
+    func testAnotherOrderKeepsTheViewOnScreen() throws {
+        let page = state([SavedView(id: "a", name: "One", view: .table), SavedView(id: "b", name: "Two", view: .grid), SavedView(id: "c", name: "Three", view: .board)])
+        try page.move("c", to: 0)
+        XCTAssertEqual(page.saved.map(\.id), ["c", "a", "b"])
+        XCTAssertEqual(written.last?.map(\.id), ["c", "a", "b"], "in the type's note, so on every device")
+        XCTAssertEqual(page.current.id, "a")
+        try page.move(fromOffsets: [0], toOffset: 3)
+        XCTAssertEqual(page.saved.map(\.id), ["a", "b", "c"], "a list's drag")
+        try page.move("a", to: 9)
+        XCTAssertEqual(written.count, 2, "no such place")
+    }
+
+    func testASavedViewKeepsItsOwnHiddenFieldsAndTheOthersThisDevices() throws {
+        try state().setHidden(["owner"])
+        XCTAssertTrue(written.isEmpty)
+        let page = state([SavedView(id: "a", name: "One", view: .table), SavedView(id: "b", name: "Two", view: .grid)])
+        XCTAssertEqual(page.hidden, ["owner"], "until it has its own")
+        try page.setHidden([])
+        XCTAssertEqual(page.hidden, [])
+        XCTAssertEqual(written.last?.map(\.hidden), [[], nil])
+        page.show("b")
+        XCTAssertEqual(page.hidden, ["owner"])
     }
 
     func testChangingASavedViewWritesItBack() throws {

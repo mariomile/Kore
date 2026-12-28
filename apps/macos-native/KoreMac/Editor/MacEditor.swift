@@ -129,7 +129,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 switch block.kind {
                 case .collection(let fence):
                     guard let current = MacSession.current, let store = current.store else { return NSView() }
-                    return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions, onHeight: grow).environment(store).environment(current))
+                    return NSHostingView(rootView: CollectionEmbedCard(written: fence, actions: actions, onHeight: grow).environment(store).environment(current))
                 case .note(let embed):
                     guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
                     // The line keeps the room the card laid itself out in.
@@ -435,7 +435,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
                 guard let store = MacSession.current?.store else { return MacEmbedBlock.height(rows: 1) }
-                return MacEmbedBlock.height(fence, rows: store.selection(of: fence).notes.count)
+                return MacEmbedBlock.height(fence, store.lens(of: fence), rows: store.selection(of: fence).notes.count)
             }
         }
         // A rename, move or delete is about to take the file, or a folder it

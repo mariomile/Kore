@@ -3,7 +3,7 @@ import AppKit
 /// Settings > Writing > Smooth caret animation (Tauri's `caretGlide`, the
 /// iPhone's SmoothCaretView): the caret glides to where it goes next instead
 /// of jumping. AppKit's own caret (an NSTextInsertionIndicator) still moves
-/// and blinks as usual, drawn clear, and this bar follows its frame. On an
+/// as usual, kept out of sight, and this bar follows its frame. On an
 /// empty line it stands where the first letter will: TextKit puts a note's
 /// empty last line up to a line away from there after an edit. With the
 /// setting off AppKit's caret shows, and this bar only takes its place there.
@@ -11,6 +11,8 @@ import AppKit
 final class MacSmoothCaret: NSView {
     nonisolated static let key = "kore.mac.smoothCaret"
     static let width: CGFloat = 2
+    /// The system caret's rhythm: this long in sight, this long out of it.
+    static let beat: Duration = .milliseconds(530)
 
     /// Settings > Writing > Smooth caret animation.
     var glides = true
@@ -35,6 +37,7 @@ final class MacSmoothCaret: NSView {
     }
     private var systemWatch: NSObjectProtocol?
     private var watches: [NSObjectProtocol] = []
+    private var blinking: Task<Void, Never>?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -55,7 +58,7 @@ final class MacSmoothCaret: NSView {
         watches = window.map { window in
             [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { watch($0, of: window) }
         } ?? []
-        if window == nil { system = nil }
+        if window == nil { system = nil; stayLit() } else { blink() }
     }
 
     private func watch(_ name: Notification.Name, of object: AnyObject) -> NSObjectProtocol {
@@ -77,8 +80,7 @@ final class MacSmoothCaret: NSView {
         isHidden = false
         needsDisplay = true
         layer?.cornerRadius = rect.width / 2
-        layer?.removeAnimation(forKey: "blink")
-        layer?.opacity = 1
+        stayLit()
         if first || !glides || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             // A glide on its way would go on to where it was sent.
             if isGliding {
@@ -102,20 +104,32 @@ final class MacSmoothCaret: NSView {
     }
 
     func hide() {
+        stayLit()
         layer?.removeAllAnimations()
         isHidden = true
     }
 
-    /// Solid while it moves, then the system's rhythm: on half a second, off half.
+    /// In sight and not blinking.
+    private func stayLit() {
+        blinking?.cancel()
+        blinking = nil
+        alphaValue = 1
+    }
+
+    /// Solid while it moves, then the system's rhythm. By hand, two small
+    /// changes a second: an animation that repeats for ever gives the system
+    /// a new frame at every refresh, for as long as a note has the caret.
     private func blink() {
-        guard !isHidden, let layer else { return }
-        let blink = CAKeyframeAnimation(keyPath: "opacity")
-        blink.values = [1, 1, 0, 0]
-        blink.keyTimes = [0, 0.5, 0.5, 1]
-        blink.duration = 1.06
-        blink.beginTime = CACurrentMediaTime() + 0.5
-        blink.repeatCount = .infinity
-        layer.add(blink, forKey: "blink")
+        guard !isHidden else { return }
+        stayLit()
+        blinking = Task { [weak self] in
+            try? await Task.sleep(for: Self.beat * 2)
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.alphaValue = self.alphaValue == 0 ? 1 : 0
+                try? await Task.sleep(for: Self.beat)
+            }
+        }
     }
 }
 
@@ -144,7 +158,11 @@ extension MacNoteTextView {
     private func showSystemCaret(_ shows: Bool) {
         let ink = shows ? MacTokens.ns(.accent) : .clear
         if insertionPointColor != ink { insertionPointColor = ink }
-        systemCaret()?.color = ink
+        guard let system = systemCaret() else { return }
+        system.color = ink
+        // Clear alone, it would go on blinking under the bar.
+        let mode: NSTextInsertionIndicator.DisplayMode = shows ? .automatic : .hidden
+        if system.displayMode != mode { system.displayMode = mode }
     }
 
     /// Puts the bar on AppKit's caret, or hides it for a range, no focus or

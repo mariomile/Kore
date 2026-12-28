@@ -679,10 +679,10 @@ import XCTest
         UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
         let words = Array(repeating: "Lanterns drift over the quiet harbour", count: 8).joined(separator: " ")
         for lead in ["", "- ", "- [ ] ", "> ", "> [!note] ", "> [!note] Harbour\n> "] {
-            for (under, down) in [("\n", 1), ("\n\n", 2), ("\n\n\nTide", 2), ("\n\nTide and reef", 2), ("\n\nTide and reef", 11)] {
+            for (under, below) in [("\n", 1), ("\n\n", 2), ("\n\n\nTide", 2), ("\n\nTide and reef", 2), ("\n\nTide and reef", 11)] {
                 let view = try page(lead + words + under).text, end = ((lead + words) as NSString).length
-                let step = "\(lead.debugDescription), \(under.debugDescription) from \(down)"
-                view.setSelectedRange(NSRange(location: end + down, length: 0))
+                let step = "\(lead.debugDescription), \(under.debugDescription) from \(below)"
+                view.setSelectedRange(NSRange(location: end + below, length: 0))
                 wait(0.1)
                 let from = try XCTUnwrap(view.caretRect(), step)
                 // An empty line that is drawn is a stop of its own.
@@ -699,11 +699,10 @@ import XCTest
                 let origin = CGPoint(x: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX, y: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
                 let drawn = row.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)
                 let facts = "\(step): caret \(caret - start) from the last row's start, affinity \(view.selectionAffinity.rawValue), at \(to), row \(drawn), came from \(from)"
-                print("up over a wrap, \(facts)")
                 XCTAssertGreaterThanOrEqual(caret, start, facts)
                 if caret == start { XCTAssertEqual(view.selectionAffinity, .downstream, facts) }
                 XCTAssertTrue((drawn.minY...drawn.maxY).contains(to.midY), facts)
-                XCTAssertEqual(to.minX, max(from.minX, drawn.minX), accuracy: 12, facts)
+                XCTAssertEqual(to.minX, max(from.minX, drawn.minX), accuracy: 12, "within a letter, \(facts)")
             }
         }
     }

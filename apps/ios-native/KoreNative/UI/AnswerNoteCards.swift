@@ -241,8 +241,8 @@ private struct CutToFit<Content: View>: View {
             .mask {
                 VStack(spacing: 0) {
                     Rectangle()
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: natural > room + 1 ? 24 : 0)
+                    LinearGradient(colors: [.black, natural > room + 1 ? .clear : .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 24)
                 }
             }
             // The card is one button: a link in its words is not another.

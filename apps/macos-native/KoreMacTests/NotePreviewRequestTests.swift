@@ -4,6 +4,28 @@ import XCTest
 final class NotePreviewRequestTests: XCTestCase {
     private let note = NoteSummary(path: "Bay.md", title: "Bay", preview: "", modified: .now, folder: "")
 
+    func testReplacingTheSearchSnippetDoesNotRestartThePreview() {
+        let request = NotePreview.Request(note: note, words: ["boats"])
+        var result = note
+        result.preview = "…the boats in the bay…"
+        XCTAssertEqual(request, NotePreview.Request(note: result, words: ["boats"]))
+
+        result.modified = note.modified.addingTimeInterval(1)
+        XCTAssertNotEqual(request, NotePreview.Request(note: result, words: ["boats"]))
+        result = note
+        result.title = "Harbour"
+        XCTAssertNotEqual(request, NotePreview.Request(note: result, words: ["boats"]))
+        let copy = NoteSummary(path: "Archive/Bay.md", title: note.title, preview: "", modified: note.modified, folder: "Archive")
+        XCTAssertNotEqual(request, NotePreview.Request(note: copy, words: ["boats"]))
+    }
+
+    func testIncrementalPreviewKeepsEmptyLinesAndSkipsMultilineComments() {
+        let text = "# Bay\nOne\n\n<!-- hidden\nstill hidden\n-->Two\n"
+        XCTAssertEqual(NotePreview.previewBody(text, title: "Bay"), "One\n\nTwo\n")
+        let visible = Array(repeating: "Waves", count: 60).joined(separator: "\n")
+        XCTAssertEqual(NotePreview.previewBody(visible + "\nBeyond", title: "Bay"), visible)
+    }
+
     func testTheExcerptAndItsHighlightsMoveTogether() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

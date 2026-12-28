@@ -26,8 +26,8 @@ final class FullScreenTrial {
         case cover
     }
 
-    /// What ships: the caret here, the cover in `FullScreenCover`.
-    private(set) var parts: Set<Part> = [.caret]
+    /// None: what ships is the cover alone (`FullScreenCover`).
+    private(set) var parts: Set<Part> = []
 
     private var full: Bool { WindowChrome.shared.fullScreen }
     func has(_ part: Part) -> Bool { parts.contains(part) }
@@ -103,7 +103,7 @@ final class FullScreenTrial {
                 }
             }
         }
-        parts = all
+        parts = []
         _ = await enter(false, window)
         lines.append("done")
         write()
@@ -134,7 +134,7 @@ final class FullScreenTrial {
         let all = Set(Part.allCases)
         // Blind: no sound tells one turn from the next, the space bar held down says "slow".
         // What ships, and nothing changes under the fingers.
-        let turns: [Set<Part>] = Array(repeating: [.caret], count: 8)
+        let turns: [Set<Part>] = Array(repeating: [], count: 6) + Array(repeating: [.caret], count: 2)
         let verdict = Verdict()
         for turn in turns {
             parts = turn
@@ -154,7 +154,7 @@ final class FullScreenTrial {
             write()
         }
         NSSound(named: "Glass")?.play()
-        parts = all
+        parts = []
         _ = await enter(false, window)
         lines.append("done")
         write()

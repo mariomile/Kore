@@ -6,7 +6,7 @@ import XCTest
 /// so this holds the rule that cures it: no window is alone in full screen.
 @MainActor
 final class FullScreenCoverTests: XCTestCase {
-    private func window() -> NSWindow {
+    private func made() -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         // Not the main window: its chrome stays as it is.
@@ -25,7 +25,7 @@ final class FullScreenCoverTests: XCTestCase {
     // The app under test has installed the covers at launch.
 
     func testAWindowInFullScreenIsNeverAlone() throws {
-        let first = window(), second = window()
+        let first = made(), second = made()
         for window in [first, first, second] { post(NSWindow.didEnterFullScreenNotification, window) }
         XCTAssertEqual(covers(first).count, 1)
         XCTAssertEqual(covers(second).count, 1)
@@ -43,7 +43,7 @@ final class FullScreenCoverTests: XCTestCase {
     }
 
     func testNobodyMeetsTheCover() throws {
-        let window = window()
+        let window = made()
         post(NSWindow.didEnterFullScreenNotification, window)
         defer { post(NSWindow.willExitFullScreenNotification, window) }
         let cover = try XCTUnwrap(covers(window).first)

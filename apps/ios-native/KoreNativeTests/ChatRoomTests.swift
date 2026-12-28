@@ -9,12 +9,18 @@ final class ChatRoomTests: XCTestCase {
         room.question = asked ? UUID() : nil
         room.questionHeight = question
         room.answerHeight = answer
-        room.see(sight(page: 600, below: below))
+        room.see(page(600))
+        room.scroll = scroll(below: below)
         return room
     }
 
-    private func sight(_ container: CGSize = CGSize(width: 400, height: 800), page: CGFloat, below: CGFloat = 0) -> ChatRoom.Sight {
-        ChatRoom.Sight(container: container, page: page, content: 5000, below: below)
+    private func page(_ height: CGFloat, in container: CGSize = CGSize(width: 400, height: 800)) -> ChatRoom.Page {
+        ChatRoom.Page(container: container, height: height)
+    }
+
+    /// Messages of 5000 with `below` of them under a page of 600.
+    private func scroll(below: CGFloat) -> ChatRoom.Scroll {
+        ChatRoom.Scroll(content: 5000, above: 5000 - 600 - below)
     }
 
     func testAShortAnswerLeavesItsQuestionAtTheTop() {
@@ -25,9 +31,9 @@ final class ChatRoomTests: XCTestCase {
 
     func testTheKeyboardTakesNoRoomATurnedPageIsAnother() {
         let room = room(answer: 100)
-        room.see(sight(page: 300))
+        room.see(page(300))
         XCTAssertEqual(room.least, 500, "the keyboard is up")
-        room.see(sight(CGSize(width: 800, height: 400), page: 250))
+        room.see(page(250, in: CGSize(width: 800, height: 400)))
         XCTAssertEqual(room.least, 150, "turned on its side")
     }
 
@@ -39,8 +45,20 @@ final class ChatRoomTests: XCTestCase {
         let waiting = room(answer: 44)
         XCTAssertFalse(waiting.covered)
         waiting.answerHeight = 900
-        waiting.see(sight(page: 600, below: 400))
+        waiting.scroll = scroll(below: 400)
         XCTAssertTrue(waiting.covered, "a long answer came")
+    }
+
+    func testAnAnswerUnderTheKeyboardCallsForTheArrow() {
+        let room = room(answer: 400)
+        XCTAssertFalse(room.covered, "it fits the page")
+        room.see(page(300))
+        XCTAssertTrue(room.covered, "its last lines are under the keyboard")
+        XCTAssertFalse(room.far)
+        room.scroll = scroll(below: 200)
+        XCTAssertTrue(room.far)
+        room.see(page(600))
+        XCTAssertFalse(room.far)
     }
 
     func testTheQuestionStandsUnderTheBareSpace() {

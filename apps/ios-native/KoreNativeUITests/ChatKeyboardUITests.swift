@@ -72,7 +72,7 @@ final class ChatKeyboardUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Send"].firstMatch.waitForExistence(timeout: 20), "the reply ends")
         Thread.sleep(forTimeInterval: 1)
         pageFits("a chat with a reply")
-        XCTAssertFalse(latest.exists, "still at the end")
+        XCTAssertTrue(latest.exists, "the answer goes on under the composer")
         shot("chat-keyboard-reply")
 
         // The empty strip beside the text, away from links and buttons.
@@ -80,8 +80,9 @@ final class ChatKeyboardUITests: XCTestCase {
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4), "a tap on the page lowers the keyboard")
 
         type()
-        drag(from: CGVector(dx: app.frame.midX, dy: 200), by: 120)
-        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4), "a scroll lowers the keyboard")
+        drag(from: CGVector(dx: app.frame.midX, dy: field.frame.minY - 60), by: -120)
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4), "reading on lowers the keyboard")
+        XCTAssertTrue(field.exists, "and Chat stays open")
         shot("chat-keyboard-gone")
     }
 
@@ -194,6 +195,11 @@ final class ChatKeyboardUITests: XCTestCase {
         XCTAssertEqual(atlas.frame.width, 164, accuracy: 1)
         XCTAssertEqual(atlas.frame.height, 204, accuracy: 1)
         XCTAssertGreaterThan(app.buttons["chat-copy-reply"].firstMatch.frame.midY, atlas.frame.maxY, "the actions are under the cards")
+        let latest = app.buttons["chat-scroll-to-end"].firstMatch
+        XCTAssertTrue(latest.exists, "the cards go on under the composer")
+        latest.tap()
+        Thread.sleep(forTimeInterval: 1.2)
+        XCTAssertLessThan(atlas.frame.maxY, app.buttons["Add"].firstMatch.frame.minY, "↓ brings the cards in sight")
         let quiet = app.descendants(matching: .any).matching(identifier: "chat.note-quiet").firstMatch
         let y = atlas.frame.midY
         for _ in 0..<4 where !quiet.isHittable { drag(from: CGVector(dx: app.frame.maxX - 40, dy: y), sideways: -280) }

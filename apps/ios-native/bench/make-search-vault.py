@@ -24,8 +24,9 @@ def write(path, text, age_days=0):
         os.utime(full, (stamp, stamp))
 
 
-write("Projects/Kore/Kore.md", f"---\nstatus: active\n---\n# Kore\n\nThe notes app. #product\n\n- [ ] Draft the Kore brief\n- [ ] Pick the launch date [[{d(3)}]] @09:30\n")
-write("Projects/Kore/Roadmap.md", "---\nstatus: reading\ntags:\n  - work/deep\n---\n# Roadmap\n\nThe plan for the next quarter. #planning\n\n- [ ] Review the roadmap with Ada\n")
+write("Projects/Kore/Kore.md", f"---\nstatus: active\n---\n# Kore\n\nThe notes app. #product\n\n- [ ] Draft the Kore brief [[{d(5)}]]\n- [ ] Pick the launch date [[{d(3)}]] @09:30\n")
+write("Projects/Kore/Roadmap.md", f"---\nstatus: reading\ntags:\n  - work/deep\n---\n# Roadmap\n\nThe plan for the next quarter. #planning\n\n- [ ] Review the roadmap with Ada [[{d(4)}]]\n")
+write("Projects/Garden.md", f"# Garden\n\nRaised beds by the south wall.\n\n- [ ] Order the soil [[{d(6)}]]\n")
 write("Knowledge/Deep work.md", "---\nstatus: reading\nrating: 5\ntags:\n  - work/deep\n  - reading\n---\n# Deep work\n\nFocus without distraction.\n")
 write("Knowledge/Draft ideas.md", "---\ntags:\n  - work\n  - draft\n---\n# Draft ideas\n\nRough thoughts about the next quarter.\n")
 write("Knowledge/Old idea.md", "---\ntags:\n  - work\n---\n# Old idea\n\nA thought from last month.\n", age_days=40)

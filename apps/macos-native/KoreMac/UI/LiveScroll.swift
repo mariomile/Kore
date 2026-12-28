@@ -81,10 +81,16 @@ import AppKit
     }
 
     private func end() {
-        guard scroll != nil else { return }
+        guard let window = scroll?.window else { return scroll = nil }
         scroll = nil
         let sensors = passed.allObjects
         passed.removeAllObjects()
         for sensor in sensors { sensor.lookAgain() }
+        // AppKit's cursor and SwiftUI's own hover look again at a move: one to where the pointer is.
+        let place = window.mouseLocationOutsideOfEventStream
+        guard NSApp.isActive, window.contentView?.frame.contains(place) == true,
+              let move = NSEvent.mouseEvent(with: .mouseMoved, location: place, modifierFlags: NSEvent.modifierFlags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+        window.postEvent(move, atStart: false)
     }
 }

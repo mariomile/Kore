@@ -676,8 +676,15 @@ struct Bench {
             UserDefaults.standard.set(holds, forKey: "KoreLiveScrollHold")
             CGWarpMouseCursorPosition(pointer)
             await settle()
+            // Said with the times: a page that never moved, a hover that never
+            // lit or a hold that never took would each read as a fast one.
+            var steps = 0, travelled = 0.0, answered = 0, last = page.bounds.minY
+            let lit = Tally()
+            for sensor in Self.all(PointerSense.Sensor.self, in: window.contentView) {
+                let told = sensor.change
+                sensor.change = { told?($0); lit.count += 1 }
+            }
             let watch = StallWatch()
-            var steps = 0
             while watch.seconds < 2 {
                 try? await Task.sleep(for: .milliseconds(8))
                 guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: steps / 40 % 2 == 0 ? -60 : 60, wheel2: 0, wheel3: 0) else { continue }
@@ -690,10 +697,12 @@ struct Bench {
                 }
                 window.sendEvent(event)
                 steps += 1
+                travelled += abs(page.bounds.minY - last)
+                last = page.bounds.minY
+                if steps % 20 == 0, let content = window.contentView, content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) === page.documentView { answered += 1 }
             }
-            let moved = page.bounds.minY
             record("\(label)Wheel\(name)", watch.stop(), steps: steps)
-            print("[kore-bench] \(label)Wheel\(name): pointer at \(NSEvent.mouseLocation), page at \(moved)")
+            print("[kore-bench] \(label)Wheel\(name): moved \(Int(travelled)) pt, hover changed \(lit.count) times, the scroll view answered \(answered) of \(steps / 20), active \(NSApp.isActive), pointer at \(NSEvent.mouseLocation)")
         }
         await settle()
     }
@@ -703,6 +712,8 @@ struct Bench {
         record("\(label)Main", spent.main)
         print("[kore-bench] \(label): \(steps) steps")
     }
+
+    private final class Tally { var count = 0 }
 
     /// The tallest scroll view on screen: the page's own.
     private static func longest(in window: NSWindow) -> NSScrollView? {

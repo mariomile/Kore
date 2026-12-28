@@ -63,7 +63,6 @@ final class ChatParityTests: XCTestCase {
         XCTAssertEqual(ActivityRuns.failedLabel("search_notes"), "Couldn\u{2019}t search")
         XCTAssertEqual(ActivityRuns.failedLabel("record_decision"), "Couldn\u{2019}t record the decision")
         XCTAssertEqual(ActivityRuns.failedLabel("weird_tool-x"), "Couldn\u{2019}t weird tool x")
-        XCTAssertEqual(ActivityRuns.failedLabel("mcp__linear__list_issues"), "Couldn\u{2019}t use linear")
     }
 
     func testDecisionDescriptionDefaultsToFirstLine() {

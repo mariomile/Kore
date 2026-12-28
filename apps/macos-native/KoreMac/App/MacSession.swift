@@ -438,7 +438,7 @@ final class MacSession {
     static let koreAppID = "app.kore.desktop"
 
     /// Syncs when this Mac is paired and the Kore app is not open; called on
-    /// launch and when Kore opens or quits.
+    /// launch, when the app comes forward, and when Kore opens or quits.
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
         // Pages the extension saved while the Kore app held the inbox.
@@ -460,10 +460,9 @@ final class MacSession {
 
     private var watchers: [NSObjectProtocol] = []
 
-    /// Follows the Kore app opening and quitting, and this app coming forward.
+    /// Follows the Kore app opening and quitting.
     func watchKoreApp() {
         guard watchers.isEmpty else { return }
-        watchers.append(KoreCloudSetup.refreshOnActivation(vault: { [weak self] in Self.isPreviewRun ? nil : self?.store?.vault }))
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             watchers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
@@ -526,24 +525,8 @@ final class MacSession {
     func go(_ next: MacRoute) {
         guard next != route else { return }
         ActionSignpost.begin(next.signpost)
-        shownViews[tabs[active].focus]?[next] = nil
         tabs[active].visit(next)
         if case .note(let path) = next { store?.recordOpen(path) }
-    }
-
-    /// A type's page, on one of its views.
-    func go(_ next: MacRoute, on view: String) {
-        go(next)
-        showView(view, on: next, in: nil)
-    }
-
-    /// The view each pane shows of a type, until the type is opened again.
-    private var shownViews: [MacPane.ID: [MacRoute: String]] = [:]
-
-    func shownView(on page: MacRoute, in pane: MacPane.ID?) -> String? { shownViews[pane ?? tabs[active].focus]?[page] }
-
-    func showView(_ view: String, on page: MacRoute, in pane: MacPane.ID?) {
-        shownViews[pane ?? tabs[active].focus, default: [:]][page] = view
     }
 
     var canGoBack: Bool { !tabs[active].back.isEmpty }

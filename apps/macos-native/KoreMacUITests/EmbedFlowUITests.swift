@@ -35,24 +35,6 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         wait(for: [expectation(for: NSPredicate(format: "value CONTAINS '```collection'"), evaluatedWith: editor)], timeout: 10)
     }
 
-    /// A block that names one of the type's saved views draws it, and a
-    /// change made there goes to the view, not to the note's text.
-    func testASavedViewIsShownInANoteAndChangedThere() {
-        let app = launch(), note = "Saved view embed.md", before = noteText(note)
-        quickOpen(app, "Saved view embed")
-        let card = element(app, "embed.collection")
-        XCTAssertTrue(card.waitForExistence(timeout: 20), "the embed is drawn")
-        XCTAssertTrue(card.staticTexts["Packed"].firstMatch.waitForExistence(timeout: 10), "as the view's board")
-        XCTAssertTrue(named(app, "This view was deleted.").waitForExistence(timeout: 5), "the other names a view that is gone")
-        shot(app, "embed-saved-view")
-
-        pick(app, "Grid", from: named(app, "Layout"))
-        XCTAssertTrue(comesTrue { noteText("tags/flowtrip.md").contains("name: By stage\n    view: grid") }, noteText("tags/flowtrip.md"))
-        XCTAssertEqual(noteText(note), before, "the note stays as it was")
-        pick(app, "Board", from: named(app, "Layout"))
-        XCTAssertTrue(comesTrue { noteText("tags/flowtrip.md").contains("name: By stage\n    view: board\n    group: stage") }, noteText("tags/flowtrip.md"))
-    }
-
     /// A reusable collection (collection-definition-dialog.tsx): the embed
     /// lists what its note picks, and a note taken out by a right-click, one
     /// added from the foot and one picked in Configure view are written there.

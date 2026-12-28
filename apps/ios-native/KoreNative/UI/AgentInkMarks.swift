@@ -26,8 +26,8 @@ final class AgentInkMarks {
     /// of those are past the top of the screen.
     private var corners: [CGFloat] = []
     private var cornersAbove = 0
-    /// Where each mark's line starts and where it was laid, top down.
-    private var laid: [(start: Int, boxed: Bool, y: CGFloat)] = []
+    /// How far TextKit had the lines on screen from their own heights then.
+    private var drift: CGFloat = 0
     private var shade: AgentInkShade?
     /// What the open mark leaves lit, in the page's own heights.
     private var lit: [ClosedRange<CGFloat>] = []
@@ -111,24 +111,9 @@ final class AgentInkMarks {
     /// A frame of scrolling: other lines may be near the screen now, or TextKit
     /// moved the ones on it.
     private func follow() {
-        guard !blocks.isEmpty, let view else { return }
-        let moved = hasMoved(in: view)
-        guard moved || view.textOnScreen(around: MarkdownStyler.slice) != near || above(corners, in: view) != cornersAbove else { return }
+        guard !blocks.isEmpty, let view, view.textOnScreen(around: MarkdownStyler.slice) != near
+            || above(corners, in: view) != cornersAbove || abs(view.drift - drift) > 0.5 else { return }
         lay()
-        if moved { view.layOutAgainSoon() }
-    }
-
-    /// The lowest mark is off its line: TextKit moved the text, or a line above
-    /// was measured since. All that stands over it on the page counts in its
-    /// place, so one look is enough. After a jump TextKit names no text on
-    /// screen and lines stand by their heights: the look waits for the last of
-    /// those (`PageFill`), as each one measured would lay every mark again.
-    private func hasMoved(in view: NoteTextView) -> Bool {
-        guard let low = laid.last, near != nil || view.fill?.isFull != false else { return false }
-        // The note got shorter than where that line was.
-        guard low.start <= view.textStorage.length else { return true }
-        guard let now = spot(at: low.start, boxed: low.boxed, in: view) else { return false }
-        return abs(now.y - low.y) > 0.5
     }
 
     /// The text may have moved: laid out first, then the marks on it.
@@ -175,11 +160,14 @@ final class AgentInkMarks {
             worn[line.location] = (block, first.corner != nil)
         }
         cornersAbove = above(corners, in: view)
-        laid = []
+        drift = view.drift
         let placed = worn.keys.sorted().compactMap { start -> (block: AgentBlock, at: CGPoint)? in
-            guard let (block, boxed) = worn[start], let at = spot(at: start, boxed: boxed, in: view) else { return nil }
-            laid.append((start, boxed, at.y))
-            return (block, at)
+            guard let (block, boxed) = worn[start], let words = view.words(of: text.lineRange(for: NSRange(location: start, length: 0))) else { return nil }
+            // In the page's margin where the words fill the line, and always
+            // beside a table, a callout or a card.
+            let margin = view.bounds.width - Tokens.space4 / 2
+            let x = boxed ? margin : min(words.end + Tokens.space1 + AgentInkMark.side / 2, margin)
+            return (block, CGPoint(x: x, y: boxed ? words.firstMidY : words.lastMidY))
         }
         while marks.count > placed.count { marks.removeLast().removeFromSuperview() }
         for (index, one) in placed.enumerated() {
@@ -192,16 +180,6 @@ final class AgentInkMarks {
             marks[index].center = one.at
         }
         placeShade()
-    }
-
-    /// Where the mark of the line that starts at `start` goes: in the page's
-    /// margin where the words fill the line, and always beside a table, a
-    /// callout or a card (`boxed`).
-    private func spot(at start: Int, boxed: Bool, in view: NoteTextView) -> CGPoint? {
-        let line = view.textStorage.mutableString.lineRange(for: NSRange(location: start, length: 0))
-        guard let words = view.words(of: line) else { return nil }
-        let margin = view.bounds.width - Tokens.space4 / 2
-        return CGPoint(x: boxed ? margin : min(words.end + Tokens.space1 + AgentInkMark.side / 2, margin), y: boxed ? words.firstMidY : words.lastMidY)
     }
 
     // MARK: An open mark
@@ -330,7 +308,7 @@ final class AgentInkMark: UIButton {
 
     /// An agent's logo in one ink, or the bot for one without.
     static func logo(_ agent: String, size: CGFloat) -> UIImage? {
-        guard let name = AgentLook.mark(agent.lowercased()), let mark = UIImage(named: name) else { return UIImage.kore("Bot", size: size) }
+        guard let name = MemoryFormat.agentMark(agent.lowercased()), let mark = UIImage(named: name) else { return UIImage.kore("Bot", size: size) }
         let fit = size / max(mark.size.width, mark.size.height)
         let drawn = CGSize(width: mark.size.width * fit, height: mark.size.height * fit)
         return UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: .preferred()).image { _ in

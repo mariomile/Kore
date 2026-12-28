@@ -27,31 +27,6 @@ final class CollectionFenceTests: XCTestCase {
         XCTAssertEqual(fence.hidden, ["owner"])
     }
 
-    /// A line a newer Kore wrote is still there after a change made here.
-    func testALineItDoesNotKnowStays() throws {
-        var fence = try XCTUnwrap(CollectionFence.parse("tag: project\nshade: Warm Grey\nview: board"))
-        fence.view = .grid
-        XCTAssertEqual(fence.body, "tag: project\nview: grid\nshade: Warm Grey")
-    }
-
-    func testATimelineAndASavedViewRoundTrip() throws {
-        let body = "tag: project\nsaved: active\nview: timeline\nstart: begins\nend: due\nzoom: quarter"
-        let fence = try XCTUnwrap(CollectionFence.parse(body))
-        XCTAssertEqual(fence.saved, "active")
-        XCTAssertEqual(fence.body, body)
-        XCTAssertNil(fence.detached(as: fence.lens).saved)
-        let views = [SavedView(id: "x", name: "Active", view: .table), SavedView(id: "active", name: "Late", view: .table)]
-        XCTAssertEqual(fence.savedView(in: views)?.name, "Late", "the id wins over a name")
-        XCTAssertEqual(fence.savedView(in: [views[0]])?.id, "x", "as a person types it")
-    }
-
-    /// The block the chat is told to write is one the app reads, whole.
-    func testTheChatsGuideShowsABlockTheAppReads() throws {
-        let example = try XCTUnwrap(CollectionFence.guide.components(separatedBy: "```").dropFirst().first)
-        let body = example.split(separator: "\n").dropFirst().joined(separator: "\n")
-        XCTAssertEqual(CollectionFence.parse(body)?.body.split(separator: "\n").sorted(), body.split(separator: "\n").sorted())
-    }
-
     func testBodyRoundTripsAndLeavesDefaultsOut() throws {
         let body = """
         tag: project
@@ -86,7 +61,7 @@ final class CollectionFenceTests: XCTestCase {
     func testLensRoundTrip() throws {
         let board = try XCTUnwrap(CollectionFence.parse("tag: project\nview: board\ngroup: status"))
         XCTAssertEqual(board.lens.group, "status")
-        XCTAssertEqual(board.lens.tableGroup, "status", "one line for both, so a table keeps it")
+        XCTAssertNil(board.lens.tableGroup)
         XCTAssertEqual(board.with(board.lens), board)
         let table = try XCTUnwrap(CollectionFence.parse("tag: project\ngroup: status"))
         XCTAssertEqual(table.lens.tableGroup, "status")

@@ -137,8 +137,6 @@ enum TaskRepeats {
         var content = String(raw.dropFirst(3))
         if content.first == " " || content.first == "\t" { content.removeFirst() }
         guard let rule = parse(content) else { return nil }
-        // An id names one task: the next one gets its own.
-        content = TaskStamps.withoutID(content)
         return "+ [ ] " + nextContent(content, rule: rule, today: today)
     }
 

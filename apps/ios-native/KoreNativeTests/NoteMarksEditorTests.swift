@@ -110,7 +110,7 @@ import XCTest
         let vault = Vault(root: root)
         let file = root.appendingPathComponent("Plan.md")
         try "- [ ] A\n- [/] B\n- [>] C\n- [-] D\n- [x] E\n- [?] F\n".write(to: file, atomically: true, encoding: .utf8)
-        XCTAssertEqual(vault.tasks(in: "Plan.md").map(\.text), ["A", "B", "C", "F"], "one that waits for an ok is still open")
+        XCTAssertEqual(vault.tasks(in: "Plan.md").map(\.text), ["A", "B", "C"])
         let all = TaskText.extract(try vault.read("Plan.md"), path: "Plan.md", title: "", modified: .now, openOnly: false)
         XCTAssertEqual(all.filter(\.checked).map(\.text), ["D", "E"])
 

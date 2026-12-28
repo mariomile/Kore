@@ -37,8 +37,6 @@ struct NoteType: Identifiable, Hashable, Sendable {
     let path: String
     /// `extends:`, folded: the types this one builds on.
     var parents: [String] = []
-    /// `views:`, its saved views in tab order; the first is the one it opens on.
-    var views: [SavedView] = []
 
     var id: String { key }
 
@@ -133,8 +131,7 @@ extension Vault {
             return NoteType(tag: entry.tag, key: key, icon: (entry.map["icon"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                             folder: folder, summary: entry.map["description"] as? String,
                             properties: properties(key, seen: []), path: entry.path,
-                            parents: TypeDefinition.storedParents(entry.map),
-                            views: TypeViews.parse(entry.map["views"]))
+                            parents: TypeDefinition.storedParents(entry.map))
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }

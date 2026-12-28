@@ -71,7 +71,7 @@ describe('type views', () => {
     expect(parseTagViews(tagViewsToYaml([BOARD]))).toEqual([BOARD])
   })
 
-  it("keeps a timeline's fields and zoom, also while the view has another layout", () => {
+  it("keeps a timeline's fields and zoom, and only on a timeline", () => {
     const timeline = {
       ...BOARD,
       id: 't',
@@ -81,16 +81,10 @@ describe('type views', () => {
       zoom: 'week' as const,
     }
     expect(parseTagViews(tagViewsToYaml([timeline]))).toEqual([timeline])
-    const board = { ...BOARD, start: 'kickoff', zoom: 'week' as const }
-    expect(parseTagViews(tagViewsToYaml([board]))).toEqual([board])
+    expect(tagViewsToYaml([{ ...BOARD, start: 'kickoff', zoom: 'week' }])[0]).not.toHaveProperty(
+      'start',
+    )
     expect(tagViewsToYaml([{ ...timeline, zoom: 'month' }])[0]).not.toHaveProperty('zoom')
-  })
-
-  it('keeps the fields a view leaves out, none included', () => {
-    for (const hidden of [['owner'], []]) {
-      expect(parseTagViews(tagViewsToYaml([{ ...BOARD, hidden }]))).toEqual([{ ...BOARD, hidden }])
-    }
-    expect(tagViewsToYaml([BOARD])[0]).not.toHaveProperty('hidden')
   })
 
   it('leaves a type without views exactly as before', () => {

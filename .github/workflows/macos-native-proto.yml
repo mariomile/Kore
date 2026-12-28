@@ -124,11 +124,6 @@ jobs:
         run: |
           node --test scripts/check-native-targets.test.mjs
           node scripts/check-native-targets.mjs
-      # A shared test the Mac leaves out, or a name no test has, runs nothing and passes.
-      - name: Tests that would never run
-        run: |
-          node --test scripts/check-native-tests.test.mjs
-          node scripts/check-native-tests.mjs
       # Each bug fixed so far names what would stop it today (scripts/past-bugs).
       - name: Past bugs keep their check
         run: |
@@ -178,7 +173,7 @@ jobs:
         working-directory: apps/macos-native
     env:
       FULL: ${{ needs.plan.outputs.full }}
-      FLOWS: NoteTableFlowUITests AgentInkFlowUITests
+      FLOWS: ClosedSidebarFlowUITests BacklinksFlowUITests SidebarArrangeFlowUITests TauriCommandsFlowUITests NearGraphPageFlowUITests GraphMapFlowUITests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

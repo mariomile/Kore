@@ -29,12 +29,6 @@ final class TableCellsTests: XCTestCase {
         h.view.textStorage.attribute(.koreCard, at: place(h, words), effectiveRange: nil) as? CardPart
     }
 
-    /// The scroll of the note's table, when it is wider than the page.
-    private func scroll(_ h: EditorHarness) -> TableScroll? {
-        let row = (h.text as NSString).range(of: "\n\n").location + 2
-        return (h.view.textStorage.attribute(.koreCard, at: row, effectiveRange: nil) as? CardPart)?.scroll
-    }
-
     /// Where `words` are drawn, in the text view.
     private func rects(_ h: EditorHarness, _ range: NSRange) -> [CGRect] {
         guard let start = h.view.position(from: h.view.beginningOfDocument, offset: range.location),
@@ -76,7 +70,7 @@ final class TableCellsTests: XCTestCase {
         let rows = (1...60).map { "| bed \($0) | \(Self.words) |" }.joined(separator: "\n")
         let text = "# Garden\n\n| Bed | What it takes |\n|---|---|\n\(rows)\n\nUnder it\n"
         let chrome = NoteChromeModel()
-        let h = try readInTheScene(text, chrome: chrome)
+        let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0), chrome: chrome)
         defer { h.tearDown() }
         chrome.lineWriters = LineWriters(h.text) { _, line in
             line.hasPrefix("| bed 40 ") ? LineWriter(agent: "Claude", atMs: 1_790_000_000_000, source: .history) : nil
@@ -93,7 +87,7 @@ final class TableCellsTests: XCTestCase {
 
         h.view.contentOffset.y = try midY("| bed 40 ") - 300
         h.view.layoutIfNeeded()
-        settle(h)
+        EditorHarness.spin(0.1)
         XCTAssertEqual(marks().count, 1, "still one, on its own row")
         XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| bed 40 "), accuracy: 1)
 
@@ -101,92 +95,6 @@ final class TableCellsTests: XCTestCase {
         h.view.layoutIfNeeded()
         EditorHarness.spin(0.1)
         XCTAssertEqual(try XCTUnwrap(marks().first).y, try midY("| Bed "), accuracy: 1, "back on the header")
-    }
-
-    /// A jump down a table whose lines are not measured yet: the mark is laid
-    /// by a guess of what is above, and finds its row once that is known, with
-    /// nothing else asking the page for a layout.
-    func testAMarkFindsItsRowOnceTheLinesAboveAreMeasured() throws {
-        let rows = (1...60).map { "| bed \($0) | \(Self.words) |" }.joined(separator: "\n")
-        let chrome = NoteChromeModel()
-        let h = try readInTheScene("# Garden\n\n| Bed | What it takes |\n|---|---|\n\(rows)\n\nUnder it\n", chrome: chrome)
-        defer { h.tearDown() }
-        let fill = try XCTUnwrap(h.view.fill)
-        fill.isActive = false
-        fill.styleAll()
-        // Back to guesses, whatever the opening had time to measure.
-        fill.hiddenLinesChanged()
-        chrome.lineWriters = LineWriters(h.text) { _, line in
-            line.hasPrefix("| bed 40 ") ? LineWriter(agent: "Claude", atMs: 1_790_000_000_000, source: .history) : nil
-        }
-        func mark() -> CGFloat? { h.view.subviews.lazy.compactMap { ($0 as? AgentInkMark)?.center.y }.first }
-        let row = (h.text as NSString).lineRange(for: (h.text as NSString).range(of: "| bed 40 "))
-        func rowMidY() throws -> CGFloat { try XCTUnwrap(h.view.words(of: row)).firstMidY }
-        try XCTUnwrap(h.coordinator.inkMarks).refresh()
-        for _ in 0..<40 where mark() == nil { EditorHarness.spin(0.05) }
-
-        h.view.contentOffset.y = try rowMidY() - 300
-        h.view.layoutIfNeeded()
-        EditorHarness.spin(0.1)
-        XCTAssertFalse(fill.isFull, "lines still wait for their heights")
-        let guessed = try rowMidY()
-
-        fill.isActive = true
-        settle(h)
-        let settled = try rowMidY()
-        XCTAssertGreaterThan(abs(settled - guessed), 1, "the row stands elsewhere than guessed")
-        XCTAssertEqual(try XCTUnwrap(mark()), settled, accuracy: 1)
-    }
-
-    /// A sync or an undo takes away the end of the note, the lowest mark's row
-    /// with it: the next frame drops that mark and keeps the one above.
-    func testAMarkGoesWithTheEndOfTheNote() throws {
-        let rows = (1...60).map { "| bed \($0) | \(Self.words) |" }.joined(separator: "\n")
-        let chrome = NoteChromeModel()
-        let h = try readInTheScene("# Garden\n\n| Bed | What it takes |\n|---|---|\n\(rows)\n", chrome: chrome)
-        defer { h.tearDown() }
-        settle(h)
-        chrome.lineWriters = LineWriters(h.text) { _, line in
-            line.hasPrefix("| bed 2 ") || line.hasPrefix("| bed 50 ") ? LineWriter(agent: "Claude", atMs: 1_790_000_000_000, source: .history) : nil
-        }
-        func marks() -> [CGFloat] { h.view.subviews.compactMap { ($0 as? AgentInkMark)?.center.y } }
-        func row(_ words: String) -> NSRange { (h.text as NSString).lineRange(for: (h.text as NSString).range(of: words)) }
-        func midY(_ words: String) throws -> CGFloat { try XCTUnwrap(h.view.words(of: row(words))).firstMidY }
-        try XCTUnwrap(h.coordinator.inkMarks).refresh()
-        for _ in 0..<40 where marks().isEmpty { EditorHarness.spin(0.05) }
-        // Past the header, where each row wears its own.
-        h.view.contentOffset.y = try midY("| bed 2 ") - h.view.adjustedContentInset.top - 60
-        h.view.layoutIfNeeded()
-        EditorHarness.spin(0.1)
-        XCTAssertEqual(marks().count, 2, "row 50 wears one too, far under the screen")
-        XCTAssertNotNil(h.view.textOnScreen(around: 0), "TextKit names the text on screen")
-
-        let cut = row("| bed 20 ").location
-        XCTAssertGreaterThan(row("| bed 50 ").location, cut)
-        h.view.textStorage.replaceCharacters(in: NSRange(location: cut, length: h.view.textStorage.length - cut), with: "")
-        h.view.onFollow?()
-        XCTAssertEqual(marks().count, 1, "the row that went took its mark")
-        settle(h)
-        XCTAssertEqual(try XCTUnwrap(marks().first), try midY("| bed 2 "), accuracy: 1)
-    }
-
-    /// A note only read, in the app's own scene: a window of no scene gives the
-    /// page no layout it asks for, and a caret takes the page back to itself.
-    private func readInTheScene(_ text: String, chrome: NoteChromeModel) throws -> EditorHarness {
-        let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0), chrome: chrome)
-        h.window.windowScene = try EditorHarness.scene()
-        h.window.makeKeyAndVisible()
-        EditorHarness.spin(0.3)
-        _ = h.view.resignFirstResponder()
-        EditorHarness.spin(0.2)
-        return h
-    }
-
-    /// Until every line has its height, asking the page for no layout.
-    private func settle(_ h: EditorHarness) {
-        for _ in 0..<500 where h.view.fill?.isFull == false { EditorHarness.spin(0.02) }
-        XCTAssertEqual(h.view.fill?.isFull, true, "the note filled in")
-        EditorHarness.spin(0.1)
     }
 
     // MARK: Drawing
@@ -253,24 +161,6 @@ final class TableCellsTests: XCTestCase {
         XCTAssertEqual(cell.text.attribute(.backgroundColor, at: (cell.text.string as NSString).range(of: "tomatoes").location, effectiveRange: nil) as? UIColor, .red)
     }
 
-    /// The tables people and agents write, each drawn as a reader expects it.
-    func testEveryTableShowsRight() throws {
-        for sample in TableSample.written + TableSample.made(40, seed: 27) + TableSample.made(20, seed: 5, columns: 5...9) {
-            let h = opened(sample.note)
-            defer { h.tearDown() }
-            let edge = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
-            let scroll = scroll(h)
-            let faults = sample.faults(width: max(h.coordinator.styler.contentWidth, scroll?.total ?? 0)) { place in
-                (h.view.textStorage.attribute(.font, at: place, effectiveRange: nil) as? UIFont)?.pointSize ?? 99 <= 1
-            } lines: { words in
-                // A table wider than the page shows the column first.
-                scroll?.reveal(EditorSyntax.column(at: words.location, in: h.text as NSString))
-                return rects(h, words).map { $0.offsetBy(dx: (scroll?.offset ?? 0) - edge, dy: 0) }
-            }
-            XCTAssertEqual(faults, [], "\(sample.name)\n\(sample.note)")
-        }
-    }
-
     // MARK: Touch
 
     func testATouchOnACellAnswersWithItsWords() throws {
@@ -310,19 +200,6 @@ final class TableCellsTests: XCTestCase {
     private static let long = "| Plant | What it needs | Seen |\n|---|---|---|\n"
         + (0..<600).map { "| plant \($0) | \(words) \($0) | [[Page \($0)\\|bed]] |\n" }.joined() + "\nThe end\n"
 
-    /// Days, web links and tags read as pills, wider or narrower than what is
-    /// written: the next column stands in line past them all.
-    func testAPillKeepsTheNextColumnInLine() throws {
-        let h = opened("Words\n\n| Seen | Bed |\n|---|---|\n| 2019-05-14 | one |\n| [[2019-05-15]] | two |\n| [Seeds](https://example.com/seeds) | three |\n| #garden | four |\n| soon | five |\n\nEnd")
-        defer { h.tearDown() }
-        let words = try ["one", "two", "three", "four", "five"].map { try XCTUnwrap(rects(h, $0).first, $0).minX }
-        XCTAssertLessThan(try XCTUnwrap(words.max()) - (try XCTUnwrap(words.min())), 1, "\(words)")
-        let page = h.coordinator.styler.tablePage(in: h.view.textStorage), first = try XCTUnwrap(rects(h, "soon").first).minX
-        for pill in ["2019-05-14", "[[2019-05-15]]", "[Seeds](https://example.com/seeds)", "#garden"] {
-            XCTAssertLessThan(first + page.measure(pill, false), words[0], pill)
-        }
-    }
-
     /// A key in a cell draws its own row again, not the table.
     func testAKeyRestylesOneRow() throws {
         let h = opened()
@@ -351,8 +228,8 @@ final class TableCellsTests: XCTestCase {
     func testWordsAddedUpAreAsWideAsTheyAreSet() throws {
         let h = opened()
         defer { h.tearDown() }
-        let page = h.coordinator.styler.tablePage(in: h.view.textStorage)
-        for words in ["a sentence of plain words, number 12", "Perché no? “Così” — già", "12,023 at 14:30"] {
+        let page = h.coordinator.styler.tablePage
+        for words in ["a sentence of plain words, number 12", "Perché no? “Così” — già", "2026-12-23 at 14:30"] {
             for heavy in [false, true] {
                 let set = page.measure(words, heavy), added = try XCTUnwrap(page.added(Array(words.utf16)[...], heavy), words)
                 XCTAssertGreaterThanOrEqual(added, set - 1, words)
@@ -366,7 +243,7 @@ final class TableCellsTests: XCTestCase {
     func testMeasuringALongTableDoesNotHoldThePage() {
         let h = opened()
         defer { h.tearDown() }
-        let text = Self.long as NSString, page = h.coordinator.styler.tablePage(in: h.view.textStorage)
+        let text = Self.long as NSString, page = h.coordinator.styler.tablePage
         var layout = EditorSyntax.TableLayout()
         let began = DispatchTime.now().uptimeNanoseconds
         XCTAssertTrue(layout.advance(text, text.lineRange(for: NSRange(location: 0, length: 0)), active: false, on: page))
@@ -476,6 +353,12 @@ final class TableColumnsTests: XCTestCase {
     func testAWordOutOfMeasureLeavesRoomForTheOthers() {
         let table = layout("| Name | Address |\n|---|---|\n| \(sentence) | \(String(repeating: "x", count: 120)) |")
         XCTAssertGreaterThanOrEqual(table.widths[0], 100)
+    }
+
+    func testTooManyColumnsKeepTheirPipes() {
+        let table = layout("|" + String(repeating: "word word|", count: 12) + "\n|" + String(repeating: "---|", count: 12))
+        XCTAssertTrue(table.edges.isEmpty)
+        XCTAssertFalse(table.wraps)
     }
 
     /// Typing measures its own row, and moves the others only when a column moved.

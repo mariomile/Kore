@@ -147,7 +147,7 @@ struct CollectionTools: View {
         Menu {
             ForEach(type.properties, id: \.key) { property in
                 Toggle(property.name, isOn: Binding(get: { !state.hidden.contains(property.key) }, set: { shown in
-                    state.setHidden(shown ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key], in: session)
+                    state.setHidden(shown ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
                 }))
             }
         } label: {
@@ -211,11 +211,6 @@ extension TypeViewState {
     /// Changes the view on screen, and says so when it could not be saved.
     func change(in session: MacSession?, _ edit: (inout SavedView) -> Void) {
         do { try change(edit) } catch { session?.notify("Could not save the view", failed: true) }
-    }
-
-    /// Hides these fields in the view on screen, and says so when it could not be saved.
-    func setHidden(_ keys: [String], in session: MacSession?) {
-        do { try setHidden(keys) } catch { session?.notify("Could not save the view", failed: true) }
     }
 }
 

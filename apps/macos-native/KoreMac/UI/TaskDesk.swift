@@ -16,14 +16,7 @@ final class TaskDesk {
     }
 
     private(set) var selection = RowSelection()
-    /// The task open on its details and what was said: the only one selected.
-    private(set) var opened: TaskItem.ID?
-    /// What is being written under the opened task: gone when it closes.
-    var reply = TaskReply()
-    /// The keys are on one of the opened task's buttons.
-    var onControls = false
-    /// The task whose words are being typed: the only one selected, unless
-    /// it opens instead (`open(_:)`).
+    /// The task whose words are being typed: the only one selected.
     private(set) var editing: TaskItem?
     var draft = ""
     var panel: Panel?
@@ -93,7 +86,6 @@ final class TaskDesk {
         let renamed = Self.renamed(from: known, to: now)
         order = order.compactMap { renamed[$0]?.id }
         selection.rename { renamed[$0]?.id }
-        opened = opened.flatMap { renamed[$0]?.id }
         guard let task = editing else { return }
         editing = renamed[task.id]
         if let now = editing, draft == seed {
@@ -121,34 +113,8 @@ final class TaskDesk {
 
     // MARK: Selecting
 
-    /// A plain click on a task an agent has a part in opens it, as Space does.
     func click(_ id: TaskItem.ID, flags: NSEvent.ModifierFlags) {
-        var opens = false
-        select {
-            guard !$0.click(id, order: order, flags: flags) else { return }
-            $0.select(id)
-            opens = known.first { $0.id == id }?.isDiscussed == true
-        }
-        if opens { open(id) }
-    }
-
-    /// Shows `id`'s details and what was said about it, under its words.
-    func open(_ id: TaskItem.ID) {
-        select {
-            $0.select(id)
-            opened = id
-        }
-    }
-
-    /// The details fold back; the task stays selected.
-    func close() { select { _ in opened = nil } }
-
-    /// Space, and a waiting task's box.
-    func toggle(_ id: TaskItem.ID) { opened == id ? close() : open(id) }
-
-    /// Space on the list.
-    func toggleSelected() {
-        if let id = selection.sole { toggle(id) }
+        select { if !$0.click(id, order: order, flags: flags) { $0.select(id) } }
     }
 
     func selectAll() { select { $0.selectAll(order) } }
@@ -170,19 +136,13 @@ final class TaskDesk {
         select { if let next { $0.select(next) } else { $0.clear() } }
     }
 
-    private var sole: TaskItem? { selection.sole.flatMap { id in known.first { $0.id == id } } }
-
     /// Every change of the selection: the words being typed are kept first,
     /// then the only row left selected opens its field.
     private func select(_ change: (inout RowSelection) -> Void) {
         keep()
-        let was = opened
         change(&selection)
-        if opened != selection.sole { opened = nil }
-        if opened != was { reply = TaskReply() }
-        let task = sole.flatMap { $0.isDiscussed || $0.id == opened ? nil : $0 }
-        guard task?.id != editing?.id else { return }
-        editing = task
+        guard selection.sole != editing?.id else { return }
+        editing = selection.sole.flatMap { id in known.first { $0.id == id } }
         seed = editing?.editableWords ?? ""
         draft = seed
     }
@@ -214,12 +174,12 @@ final class TaskDesk {
         let name: String
         /// Ticks the boxes: the rows show it a moment before they leave.
         var ticks = false
-        /// Said with Undo once it is done to so many tasks: they left their place on the page.
-        var notice: (@Sendable (Int) -> String)?
+        /// Says so, with Undo: the tasks are gone from the page.
+        var told = false
         let edit: @Sendable (Vault, TaskItem) throws -> Void
 
         static let tick = Change(name: "Complete Task", ticks: true) { _ = try $0.toggleTask($1) }
-        static let delete = Change(name: "Delete Task", notice: { "Deleted \($0 == 1 ? "1 task" : "\($0) tasks")" }) { _ = try $0.removeTask($1) }
+        static let delete = Change(name: "Delete Task", told: true) { _ = try $0.removeTask($1) }
         static let bullet = Change(name: "Convert to Bullet") { _ = try $0.convertTaskToBullet($1) }
         static func words(_ words: String) -> Change {
             Change(name: "Edit Task") { vault, task in
@@ -236,11 +196,6 @@ final class TaskDesk {
             Change(name: "Change Priority") {
                 _ = try $0.updateTask($1, text: $1.editableWords, due: $1.due, time: $1.dueTime, priority: level($1.priority))
             }
-        }
-        static func step(_ step: TaskStep, on task: TaskItem, in thread: TaskThread) -> Change {
-            var change = Change(name: step.actionName, ticks: step == .approve && thread.lastStep == nil) { _ = try $0.take(step, on: $1) }
-            if let outcome = step.outcome(for: task, in: thread) { change.notice = { _ in outcome } }
-            return change
         }
         /// none, medium, high, none (cycleTaskContentPriority).
         static let nextPriority = priority { ($0 + 1) % 3 }
@@ -262,12 +217,9 @@ final class TaskDesk {
 
     /// ⌘↩: the open ones are done, or all of them open again when all are
     /// done. Typing in a done task keeps the words and never reopens it.
-    /// What waits for an ok is approved once it is open to read, never among others.
     func completeSelection() {
         if editing?.checked == true { return clear() }
-        if let task = sole, task.waitsForApproval { return opened == task.id ? take(.approve, on: task) : open(task.id) }
-        onSelection { selected in
-            let tasks = selected.filter { !$0.waitsForApproval }
+        onSelection { tasks in
             if tasks.count == 1 { self.clear() }
             await self.apply(.tick, to: tasks.allSatisfy(\.checked) ? tasks : tasks.filter { !$0.checked })
         }
@@ -292,32 +244,10 @@ final class TaskDesk {
     }
 
     /// A row's own box: on one of several selected it ticks (or unticks)
-    /// the ones like it. One that waits for an ok opens instead.
+    /// the ones like it.
     func tick(_ task: TaskItem) {
-        if task.waitsForApproval { return toggle(task.id) }
         keep()
-        run(.tick, on: scope(of: task).filter { $0.checked == task.checked && !$0.waitsForApproval })
-    }
-
-    /// Approves, sends back, hands over or comments on `task`; `done` says
-    /// whether it is in the note. Any step but a comment ends with the task;
-    /// the words written stay until they are in the note.
-    func take(_ step: TaskStep, on task: TaskItem, done: @escaping @MainActor () -> Void = {}) {
-        let written = reply
-        enqueue {
-            defer { done() }
-            guard let thread = await self.store?.thread(of: task)?.thread else {
-                self.session?.notify("Couldn’t change a task. Try again.", failed: true)
-                return
-            }
-            if step.leaves, self.opened == task.id { self.clear() }
-            if await self.apply(.step(step, on: task, in: thread), to: [task]) {
-                if self.reply == written { self.reply = TaskReply() }
-            } else if self.selection.isEmpty, self.known.contains(where: { $0.id == task.id }) {
-                self.open(task.id)
-                self.reply = written
-            }
-        }
+        run(.tick, on: scope(of: task).filter { $0.checked == task.checked })
     }
 
     func schedule(_ tasks: [TaskItem], on day: Date?) {
@@ -338,10 +268,8 @@ final class TaskDesk {
         }
     }
 
-    /// Whether every task was changed.
-    @discardableResult
-    private func apply(_ change: Change, to tasks: [TaskItem]) async -> Bool {
-        guard let store, !tasks.isEmpty else { return false }
+    private func apply(_ change: Change, to tasks: [TaskItem]) async {
+        guard let store, !tasks.isEmpty else { return }
         let ids = Set(tasks.map(\.id))
         if change.ticks {
             if tasks.contains(where: { !$0.checked }) { MacAppearance.knock() }
@@ -352,13 +280,10 @@ final class TaskDesk {
         let undo = batch.rewrites.isEmpty ? nil : undoable(batch.rewrites, named: change.name)
         if batch.failed > 0 {
             session?.notify("Couldn’t change \(batch.failed == 1 ? "a task" : "\(batch.failed) tasks"). Try again.", failed: true)
-        } else if let notice = change.notice, let undo {
-            session?.notify(notice(tasks.count), undo: undo)
+        } else if change.told, let undo {
+            session?.notify("Deleted \(tasks.count == 1 ? "1 task" : "\(tasks.count) tasks")", undo: undo)
         }
-        guard change.ticks else {
-            await reload()
-            return batch.failed == 0
-        }
+        guard change.ticks else { return await reload() }
         // The next change does not wait for the tick to be seen.
         Task {
             try? await Task.sleep(for: .milliseconds(450))
@@ -367,7 +292,6 @@ final class TaskDesk {
             try? await Task.sleep(for: .milliseconds(400))
             settling -= 1
         }
-        return batch.failed == 0
     }
 
     /// One change at a time: two over the same note would race.
@@ -405,19 +329,4 @@ final class TaskDesk {
         undo.register()
         return { undo.run() }
     }
-}
-
-private extension TaskStep {
-    /// What Edit > Undo calls it.
-    var actionName: String {
-        switch self {
-        case .approve: "Approve Task"
-        case .sendBack: "Send Back Task"
-        case .handOver: "Hand Over Task"
-        case .comment: "Comment on Task"
-        }
-    }
-
-    /// The user is done with the task: it closes.
-    var leaves: Bool { if case .comment = self { false } else { true } }
 }

@@ -60,7 +60,7 @@ struct BaseScreen: View {
                 case .table, .list:
                     TypeTable(type: type, layout: shown, lens: view, hidden: Set(state.hidden), frozen: state.frozen, source: source, commands: commands, open: open)
                 default:
-                    TypeArranged(type: type, layout: shown, lens: view, hidden: Set(state.hidden), source: source, setZoom: { zoom in commands.change { $0.zoom = zoom } }, open: open)
+                    TypeArranged(type: type, layout: shown, lens: view, hidden: Set(state.hidden), source: source, open: open)
                 }
             }
         }

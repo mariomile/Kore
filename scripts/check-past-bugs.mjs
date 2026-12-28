@@ -2,8 +2,7 @@
 // that fixed it, what would stop it today, and its subject. This script fails
 // when such a guard is renamed, skipped or removed without its line, and when
 // more than one bug in ten has no check of its own. Changes of taste,
-// dependency updates and release plumbing are no bugs, and have no line; nor
-// has a fix that was taken back, or whose code is gone.
+// dependency updates and release plumbing are no bugs, and have no line.
 //
 //   node scripts/check-past-bugs.mjs
 //

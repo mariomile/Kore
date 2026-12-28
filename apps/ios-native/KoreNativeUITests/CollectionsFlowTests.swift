@@ -29,25 +29,6 @@ final class CollectionsFlowTests: KoreFlowTestCase {
         XCTAssertTrue(text.contains("book") && text.contains("shelf: \"[[North shelf]]\""), "with what its notes start with: \(text)")
     }
 
-    /// A block that names one of the type's saved views draws it, and a
-    /// change made there goes to the view, not to the note's text.
-    func testASavedViewIsShownInANoteAndChangedThere() throws {
-        let note = "# Plan\n\n```collection\ntag: trip\nsaved: stages\n```\n\nThe end.\n"
-        try write("---\nkore: tag\nproperties:\n  - key: stage\n    name: Stage\n    type: select\n    options: [Packed, Away]\nviews:\n  - id: every\n    name: Every trip\n    view: table\n  - id: stages\n    name: By stage\n    view: board\n    group: stage\n---\n", to: "tags/trip.md")
-        try write("---\ntags: [trip]\nstage: Packed\n---\n# Fjord week\n", to: "Fjord week.md")
-        try write(note, to: "Plan.md")
-        launch(theme: scheme)
-        try open("open?path=Plan.md")
-        let card = app.descendants(matching: .any)["collection-embed"].firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 10), "the view is drawn")
-        XCTAssertTrue(card.staticTexts["Packed"].firstMatch.waitForExistence(timeout: 10), "as the view's board")
-        shot("collection-saved-view")
-
-        tap(card.buttons["Grid"].firstMatch)
-        wait("the view changes in the type's note") { self.read("tags/trip.md")?.contains("name: By stage\n    view: grid") == true }
-        XCTAssertEqual(read("Plan.md"), note, "the note stays as it was")
-    }
-
     func testATypeListsTheOnesThatBuildOnIt() throws {
         try write("---\nkore: tag\n---\n", to: "tags/vessel.md")
         try write("---\nkore: tag\nextends: [vessel]\n---\n", to: "tags/tug.md")

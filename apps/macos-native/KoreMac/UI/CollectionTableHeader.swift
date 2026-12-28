@@ -167,7 +167,7 @@ struct ColumnMenu: View {
         if !state.frozen.isEmpty { Button("Unfreeze columns") { state.setFrozen("") } }
         if let property {
             Divider()
-            Button { state.setHidden(state.hidden + [property.key], in: session) } label: { Label("Hide", image: "EyeClosed").menuIcon() }
+            Button { state.setHidden(state.hidden + [property.key]) } label: { Label("Hide", image: "EyeClosed").menuIcon() }
             Button { session.editingType = EditingType(tag: columns.tag) } label: { Label("Edit property…", image: "Settings").menuIcon() }
         }
     }

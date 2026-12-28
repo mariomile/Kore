@@ -104,9 +104,6 @@ final class McpServers {
             case .http(let url):
                 var entry: [String: Any] = ["type": "http", "url": url]
                 if let key = server.tokenKey { entry["headers"] = ["Authorization": "Bearer ${\(key)}"] }
-                // Kore's own few tools are always at hand; the CLI looks up
-                // the others when it needs one.
-                if server.name == PageToolProtocol.name { entry["alwaysLoad"] = true }
                 entries[server.name] = entry
             }
         }

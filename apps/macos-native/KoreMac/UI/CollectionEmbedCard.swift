@@ -85,11 +85,11 @@ final class MacEmbedBlock: NSObject {
         headerHeight + (rows > 0 ? columnsHeight : 0) + CGFloat(max(1, min(rows, preview))) * rowHeight + footHeight
     }
 
-    /// The room `fence` takes drawn as `lens` says: a table by its rows, the other layouts a fixed
+    /// The room `fence` takes: a table by its rows, the other layouts a fixed
     /// box, and so is a reusable collection's table past the preview: it has
     /// no page that lists the rest.
-    @MainActor static func height(_ fence: CollectionFence, _ lens: SavedView, rows: Int) -> CGFloat {
-        lens.noteLayout == .table && lens.tableGroup == nil && !scrolls(fence, rows: rows) ? height(rows: rows) : headerHeight + layoutHeight
+    @MainActor static func height(_ fence: CollectionFence, rows: Int) -> CGFloat {
+        fence.view == .table && fence.group == nil && !scrolls(fence, rows: rows) ? height(rows: rows) : headerHeight + layoutHeight
     }
 
     static func scrolls(_ fence: CollectionFence, rows: Int) -> Bool {
@@ -111,10 +111,9 @@ struct EmbedActions {
 /// the type and its count, then Tauri's controls: the layout (table, board,
 /// calendar, grid, where the type has the fields for it), group by, the
 /// columns shown, open in the type's page, edit as typed, remove from the
-/// note. A change goes to the fence's lines, or to the saved view it names.
+/// note. Every change is a line of the fence, so the note stays the truth.
 struct CollectionEmbedCard: View {
-    /// The fence as the note has it.
-    let written: CollectionFence
+    let fence: CollectionFence
     let actions: EmbedActions
     /// The room the card needs, when its notes change under it.
     let onHeight: (CGFloat) -> Void
@@ -127,27 +126,21 @@ struct CollectionEmbedCard: View {
     @State private var selection = RowSelection()
     @State private var settingProperty = false
 
-    /// The settings it draws with: the fence's own, or its saved view's.
-    private var lens: SavedView { store.lens(of: written) }
-    private var isDeleted: Bool { store.view(of: written) == .deleted }
-
     var body: some View {
-        let source = store.selection(of: written)
+        let source = store.selection(of: fence)
         let properties = source.properties
-        let lens = lens
+        let lens = fence.lens
         let typed = source.notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
         let rows = TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
-        let visible = properties.filter { lens.hidden?.contains($0.key) != true }
-        let layout = Self.layout(lens, properties)
+        let visible = properties.filter { !fence.hidden.contains($0.key) }
+        let layout = Self.layout(fence, properties)
         VStack(alignment: .leading, spacing: 0) {
             header(source: source, properties: properties, layout: layout, count: rows.count)
             switch layout {
             case _ where source.isLost:
                 message("Saved view “\(source.title)” could not be found.")
-            case _ where isDeleted:
-                message("This view was deleted.")
             case .board:
-                if let lane = Self.lane(lens, properties) {
+                if let lane = Self.lane(fence, properties) {
                     CollectionBoard(rows: rows, lane: lane, properties: visible, write: write, create: { create(in: source, values: $0) })
                         .frame(height: MacEmbedBlock.layoutHeight)
                 }
@@ -157,15 +150,8 @@ struct CollectionEmbedCard: View {
                 if let field = TypeLens.dateField(properties) {
                     ScrollView { CollectionCalendar(rows: rows, field: field) }.frame(height: MacEmbedBlock.layoutHeight)
                 }
-            case .timeline:
-                if let fields = TypeTimelineLayout.fields(properties, start: lens.start, end: lens.end) {
-                    ScrollView {
-                        CollectionTimeline(rows: rows, fields: fields, zoom: lens.zoom ?? .month) { level in change { $0.zoom = level } }
-                    }
-                    .frame(height: MacEmbedBlock.layoutHeight)
-                }
             default:
-                if let key = lens.tableGroup, let property = properties.first(where: { $0.key == key }) {
+                if let key = fence.group, let property = properties.first(where: { $0.key == key }) {
                     groupedTable(rows: rows, by: property, properties: properties, visible: visible, source: source)
                 } else {
                     table(rows: rows, properties: properties, visible: visible, source: source)
@@ -186,21 +172,21 @@ struct CollectionEmbedCard: View {
                 selection.clear()
             } cancel: { settingProperty = false }
         }
-        .onChange(of: MacEmbedBlock.height(written, lens, rows: source.notes.count)) { onHeight($1) }
+        .onChange(of: MacEmbedBlock.height(fence, rows: source.notes.count)) { onHeight($1) }
         .task(id: source.notes.map(\.path) + [String(store.revision)]) {
             let vault = store.vault, paths = source.notes.map(\.path)
             values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
         }
     }
 
-    /// The view's layout, or the table when the type lacks its field.
-    static func layout(_ lens: SavedView, _ properties: [SchemaProperty]) -> SavedView.Layout {
-        CollectionPage.fits(lens.noteLayout, properties) ? lens.noteLayout : .table
+    /// The fence's layout, or the table when the type lacks its field.
+    static func layout(_ fence: CollectionFence, _ properties: [SchemaProperty]) -> SavedView.Layout {
+        CollectionPage.fits(fence.view, properties) ? fence.view : .table
     }
 
-    /// The board's lanes: the view's own, else the first field that can hold lanes.
-    static func lane(_ lens: SavedView, _ properties: [SchemaProperty]) -> SchemaProperty? {
-        if let key = lens.group, let property = properties.first(where: { $0.key == key && CollectionPage.laneKinds.contains($0.type) }) { return property }
+    /// The board's lanes: the fence's `group:`, else the first field that can hold lanes.
+    static func lane(_ fence: CollectionFence, _ properties: [SchemaProperty]) -> SchemaProperty? {
+        if let key = fence.group, let property = properties.first(where: { $0.key == key && CollectionPage.laneKinds.contains($0.type) }) { return property }
         return properties.first { CollectionPage.laneKinds.contains($0.type) }
     }
 
@@ -215,11 +201,10 @@ struct CollectionEmbedCard: View {
                     .help(source.missing.joined(separator: "\n"))
             }
             Spacer(minLength: 0)
-            if !isDeleted, source.definition != nil || !source.types.isEmpty {
+            if source.definition != nil || !source.types.isEmpty {
                 Menu {
                     ForEach(CollectionFence.layouts.filter { CollectionPage.fits($0, properties) }, id: \.self) { option in
-                        Toggle(option.label, isOn: Binding(get: { option == layout }, set: { chosen in
-                            guard chosen else { return }
+                        Toggle(option.label, isOn: Binding(get: { option == layout }, set: { _ in
                             change { $0.view = option; if option == .board, $0.group == nil { $0.group = Self.lane($0, properties)?.key } }
                         }))
                     }
@@ -236,13 +221,13 @@ struct CollectionEmbedCard: View {
                 .accessibilityLabel("Layout")
                 let groupable = properties.filter { CollectionPage.laneKinds.contains($0.type) }
                 if layout == .table || layout == .board, !groupable.isEmpty {
-                    let current = layout == .board ? Self.lane(lens, properties)?.key : lens.tableGroup
+                    let current = layout == .board ? Self.lane(fence, properties)?.key : fence.group
                     Menu {
                         if layout == .table {
-                            Toggle("None", isOn: Binding(get: { current == nil }, set: { _ in change { $0.tableGroup = nil } }))
+                            Toggle("None", isOn: Binding(get: { current == nil }, set: { _ in change { $0.group = nil } }))
                         }
                         ForEach(groupable, id: \.key) { property in
-                            Toggle(property.name, isOn: Binding(get: { current == property.key }, set: { _ in change { if layout == .board { $0.group = property.key } else { $0.tableGroup = property.key } } }))
+                            Toggle(property.name, isOn: Binding(get: { current == property.key }, set: { _ in change { $0.group = property.key } }))
                         }
                     } label: { iconButton("Layers", help: "Group by") }
                     .menuStyle(.button).buttonStyle(.korePlain).menuIndicator(.hidden).fixedSize()
@@ -252,9 +237,11 @@ struct CollectionEmbedCard: View {
                     Menu {
                         Section("Columns") {
                             ForEach(properties, id: \.key) { property in
-                                Toggle(property.name, isOn: Binding(get: { lens.hidden?.contains(property.key) != true }, set: { shown in
-                                    let others = (lens.hidden ?? []).filter { $0 != property.key }
-                                    change { $0.hidden = shown ? others : others + [property.key] }
+                                Toggle(property.name, isOn: Binding(get: { !fence.hidden.contains(property.key) }, set: { shown in
+                                    change { next in
+                                        next.hidden.removeAll { $0 == property.key }
+                                        if !shown { next.hidden.append(property.key) }
+                                    }
                                 }))
                             }
                         }
@@ -265,7 +252,7 @@ struct CollectionEmbedCard: View {
                 if let definition = source.definition {
                     roundButton("Settings", help: "Configure view") { session.configuringCollection = definition.note }
                 } else if let type = source.types.first {
-                    roundButton("ExternalLink", help: "Open \(source.title) in its page") { open(type) }
+                    roundButton("ExternalLink", help: "Open \(source.title) in its page") { session.go(.type(type.key)) }
                 }
             }
             roundButton("Code", help: "Edit the embed as typed", action: actions.edit)
@@ -289,7 +276,7 @@ struct CollectionEmbedCard: View {
     }
 
     @ViewBuilder private func table(rows: [TypeRow], properties: [SchemaProperty], visible: [SchemaProperty], source: CollectionSelection) -> some View {
-        let scrolls = MacEmbedBlock.scrolls(written, rows: source.notes.count)
+        let scrolls = MacEmbedBlock.scrolls(fence, rows: source.notes.count)
         let shown = scrolls ? rows : Array(rows.prefix(MacEmbedBlock.preview)), columns = self.columns(shown, visible), over = finished(shown, properties)
         if rows.isEmpty {
             message("No notes yet")
@@ -305,7 +292,7 @@ struct CollectionEmbedCard: View {
         } else {
             HStack(spacing: 0) {
                 Button {
-                    if let type = source.types.first { open(type) }
+                    if let type = source.types.first { session.go(.type(type.key)) }
                 } label: {
                     footLabel(rows.count > MacEmbedBlock.preview ? "Open all \(rows.count)" : "Open")
                 }
@@ -365,18 +352,12 @@ struct CollectionEmbedCard: View {
             .accessibilityLabel(help)
     }
 
-    /// The type's page, on the view the block shows.
-    private func open(_ type: NoteType) {
-        if case .saved(let view) = store.view(of: written) { session.go(.type(type.key), on: view.id) } else { session.go(.type(type.key)) }
-    }
-
-    /// One change to the settings, kept where the block has them.
-    private func change(_ edit: (inout SavedView) -> Void) {
-        do {
-            if let own = try store.change(written, edit), own != written { actions.change(own.block) }
-        } catch {
-            session.notify("Couldn’t save the view", failed: true)
-        }
+    /// One change to the fence, written back as its block.
+    private func change(_ edit: (inout CollectionFence) -> Void) {
+        var next = fence
+        edit(&next)
+        guard next != fence else { return }
+        actions.change(next.block)
     }
 
     /// A board card moved or a cell picked: the note's field, written.

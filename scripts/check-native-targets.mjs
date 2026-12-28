@@ -59,7 +59,7 @@ function swiftFilesUnder(path) {
 }
 
 /** The Swift files a target compiles, and the paths it lists that don't exist. */
-export function filesOf(target, root) {
+function filesOf(target, root) {
   const files = []
   const absent = []
   for (const { path, excludes, optional } of target.sources) {

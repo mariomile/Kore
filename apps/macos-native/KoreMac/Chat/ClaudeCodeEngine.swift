@@ -12,9 +12,7 @@ struct ClaudeCodeEngine: ChatEngine {
     let effort: ChatEffort?
 
     static let id = "claude-cli"
-    /// ToolSearch keeps the connectors' tools out of the conversation until one
-    /// is needed: without it the CLI loads them all before the question.
-    static let tools = ["Read", "Glob", "Task", "Write", "Edit", "ToolSearch"]
+    static let tools = ["Read", "Glob", "Task", "Write", "Edit"]
     static let maxTurns = 25
 
     /// Registered at launch: Claude Code joins the model picker.
@@ -107,7 +105,7 @@ struct ClaudeCodeEngine: ChatEngine {
 
     private static let rules = """
     You are working inside the user's vault: the current directory, a folder of Markdown files the app picks up live.
-    Look notes up with Glob (e.g. "daily/2026-*.md") and Read before you answer; change them with Write and Edit. Never try any other tool, apart from the mcp__ ones you are given or find with ToolSearch.
+    Look notes up with Glob (e.g. "daily/2026-*.md") and Read before you answer; change them with Write and Edit. Never try any other tool, apart from the mcp__ ones you are given.
     """ + "\n" + AgentCLI.vaultRules
 
     /// Asks the CLI to put every use of a file to Kore first (`permits`). A
@@ -209,8 +207,8 @@ final class ClaudeCodeLines: AgentLineReader {
     let privatePaths: [String]
     /// The vault opted in to the user's own MCP servers (OwnMcp).
     let allowOwnTools: Bool
-    /// Calls waiting for their result, by id: the chat shows a step as done
-    /// once it is known to have worked, never a refused one.
+    /// Calls on a note waiting for their result, by id: the chat shows a note
+    /// as read or changed once it is known to have worked, never a refused one.
     private var waiting: [String: ToolActivity] = [:]
 
     init(root: String, privatePaths: [String], allowOwnTools: Bool) {
@@ -242,15 +240,14 @@ final class ClaudeCodeLines: AgentLineReader {
         case "assistant":
             return blocks(json).flatMap { block -> [AgentLine] in
                 guard block["type"] as? String == "tool_use", let id = block["id"] as? String,
-                      let name = block["name"] as? String, name != "ToolSearch", Self.pageTool(name) == nil else { return [] }
+                      let name = block["name"] as? String, Self.pageTool(name) == nil else { return [] }
                 let input = block["input"] as? [String: Any] ?? [:]
                 var line = activity(tool: name, input: input)
                 line.aside = topLevel ? nil : true
                 // A helper works beside the model: only the model's own tools
                 // are what goes on now.
                 let began: [AgentLine] = topLevel ? [.chat(.began(line.tool, notes: line.paths))] : []
-                // A helper's own line stands over the steps it takes.
-                guard line.tool != "task" else { return [.chat(.activity(line))] + began }
+                guard !line.paths.isEmpty else { return [.chat(.activity(line))] + began }
                 waiting[id] = line
                 return began
             }
@@ -315,14 +312,14 @@ final class ClaudeCodeLines: AgentLineReader {
         switch tool {
         case "Read":
             return ToolActivity(tool: "read_notes", summary: "Read \(title)", paths: path.map { [$0] } ?? [])
-        case "Glob", "Grep":
+        case "Glob":
             return ToolActivity(tool: "search_notes", summary: "Looked for \(input["pattern"] as? String ?? "notes")")
         case "Write", "Edit":
             return ToolActivity(tool: "edit_note", summary: (tool == "Write" ? "Wrote " : "Edited ") + title, paths: path.map { [$0] } ?? [])
         case "Task", "Agent":
             return ToolActivity(tool: "task", summary: input["description"] as? String ?? "Asked a helper")
         default:
-            return ToolActivity(tool: tool, summary: ToolActivity.used(tool))
+            return ToolActivity(tool: tool, summary: tool)
         }
     }
 

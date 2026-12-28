@@ -137,19 +137,11 @@ jobs:
         run: |
           node --test scripts/check-native-rules.test.mjs
           node scripts/check-native-rules.mjs
-      # Words of a color taken for a see-through one are left out of a shared page.
-      - name: Shared live pages
-        run: node --test scripts/live-page-snapshot.test.mjs
       # A type left out of its app, or a file in it twice, fails only on a Mac.
       - name: Files of each target
         run: |
           node --test scripts/check-native-targets.test.mjs
           node scripts/check-native-targets.mjs
-      # A shared test the Mac leaves out, or a name no test has, runs nothing and passes.
-      - name: Tests that would never run
-        run: |
-          node --test scripts/check-native-tests.test.mjs
-          node scripts/check-native-tests.mjs
       # Each bug fixed so far names what would stop it today (scripts/past-bugs).
       - name: Past bugs keep their check
         run: |

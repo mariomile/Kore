@@ -27,9 +27,10 @@ extension MacSession {
         var pages: [(String, MacRoute)] = [("today", .today), ("all", .allNotes), ("tasks", .tasks), ("graph", .graph), ("chat", .chat)]
         if let note { pages.append(("note", .note(note))) }
         if let folder = store?.notes.first(where: { !$0.folder.isEmpty })?.folder.split(separator: "/").first { pages.append(("folder", .folder(String(folder)))) }
-        // A type's collection on its first view, a table (the CI vault's `project`).
-        // Its other views are pictured by the type flows.
+        // A type's collection in its table view (the CI vault's `project`). Its other
+        // views are pictured by the type flows: a page keeps its view while it lives.
         if store?.type("project") != nil {
+            UserDefaults.standard.set("all", forKey: "kore.type.activeView.project")
             pages += [("type", .type("project")), ("graph", .graph)]
         }
         // The boards (the CI vault's Boards/Launch.canvas).

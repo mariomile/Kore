@@ -3,8 +3,8 @@ import Foundation
 /// A type page's saved views and its lens, as Kore keeps them
 /// (packages/core/src/tags/tag-views.ts): the list lives in the type's
 /// definition note under `views:`, so a view made on the Mac opens here too.
-/// Frozen columns and widths stay on this device.
-struct SavedView: Hashable, Identifiable, Sendable {
+/// Hidden fields, frozen columns and the active view stay on this iPhone.
+struct SavedView: Equatable, Identifiable, Sendable {
     enum Layout: String, CaseIterable, Sendable {
         case table, list, board, calendar, timeline, grid
 
@@ -69,11 +69,6 @@ struct SavedView: Hashable, Identifiable, Sendable {
     var end: String?
     var zoom: Zoom?
     var filters: [ViewFilter] = []
-    /// The fields it leaves out; nil while nobody chose them for this view.
-    var hidden: [String]?
-
-    /// How a note's block draws it: a list, the iPhone page's own, as a table.
-    var noteLayout: Layout { CollectionFence.layouts.contains(view) ? view : .table }
 
     /// The id of the one view a type without saved views shows.
     static let liveID = "__live"
@@ -112,11 +107,6 @@ enum TypeViews {
         return views
     }
 
-    /// The views the definition note `text` holds.
-    static func parse(in text: String) -> [SavedView] {
-        parse(TypeYAML.parse(NoteText.splitFrontmatter(text).0 ?? "")["views"])
-    }
-
     private static func string(_ value: Any?) -> String? {
         switch value {
         case let s as String: s.isEmpty ? nil : s
@@ -150,8 +140,7 @@ enum TypeViews {
                          group: string(map["group"]), tableGroup: string(map["tableGroup"]),
                          match: string(map["match"]) == "any" ? .any : .all,
                          start: string(map["start"]), end: string(map["end"]),
-                         zoom: string(map["zoom"]).flatMap(SavedView.Zoom.init(rawValue:)), filters: filters,
-                         hidden: (map["hidden"] as? [Any])?.compactMap(string))
+                         zoom: string(map["zoom"]).flatMap(SavedView.Zoom.init(rawValue:)), filters: filters)
     }
 
     /// The `views:` block, key by key in core's order, defaults left out.
@@ -175,9 +164,11 @@ enum TypeViews {
             }
             if let g = v.group { lines.append("    group: \(quote(g))") }
             if let g = v.tableGroup { lines.append("    tableGroup: \(quote(g))") }
-            if let s = v.start { lines.append("    start: \(quote(s))") }
-            if let e = v.end { lines.append("    end: \(quote(e))") }
-            if let z = v.zoom, z != .month { lines.append("    zoom: \(z.rawValue)") }
+            if v.view == .timeline {
+                if let s = v.start { lines.append("    start: \(quote(s))") }
+                if let e = v.end { lines.append("    end: \(quote(e))") }
+                if let z = v.zoom, z != .month { lines.append("    zoom: \(z.rawValue)") }
+            }
             if !v.filters.isEmpty {
                 lines.append("    filters:")
                 for f in v.filters {
@@ -187,12 +178,6 @@ enum TypeViews {
                 }
             }
             if v.match == .any { lines.append("    match: any") }
-            if let hidden = v.hidden {
-                if hidden.isEmpty { lines.append("    hidden: []") } else {
-                    lines.append("    hidden:")
-                    lines += hidden.map { "      - \(quote($0))" }
-                }
-            }
         }
         return lines
     }
@@ -235,7 +220,13 @@ enum TypeViews {
 extension Vault {
     /// The views saved on `type`'s definition note.
     func savedViews(of type: NoteType) -> [SavedView] {
-        (try? read(type.path)).map(TypeViews.parse(in:)) ?? []
+        guard let text = try? read(type.path) else { return [] }
+        return TypeViews.parse(TypeYAML.parse(NoteText.splitFrontmatter(text).0 ?? "")["views"])
+    }
+
+    /// Writes `views` into the definition note, keeping its other keys.
+    func saveViews(_ views: [SavedView], of type: NoteType) throws {
+        try edit(type.path) { TypeViews.written(views, over: $0) }
     }
 }
 
@@ -583,5 +574,22 @@ extension TypeLens {
     /// The day a value names, `YYYY-MM-DD` (a time after it is ignored).
     static func day(_ text: String) -> String? {
         CivilDay(stored: text) == nil ? nil : String(text.prefix(10))
+    }
+
+    /// The timeline's start and end fields (core's timelineFieldsOf).
+    static func timelineFields(_ properties: [SchemaProperty], start: String?, end: String?) -> (start: SchemaProperty, end: SchemaProperty?)? {
+        let dates = properties.filter { $0.type == "date" }
+        guard !dates.isEmpty else { return nil }
+        func named(_ p: SchemaProperty, _ pattern: String) -> Bool {
+            [p.key, p.name].contains { $0.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
+        }
+        let first = dates.first { $0.key == start }
+            ?? dates.first { named($0, #"^(?:start|starts|begin|from|inizio|dal|kickoff)\b"#) }
+            ?? dates[0]
+        var last = dates.first { $0.key == end }
+            ?? dates.first { $0.key != first.key && named($0, #"^(?:end|ends|finish|to|until|fine|al|due|deadline|scadenza)\b"#) }
+        if last == nil, let i = dates.firstIndex(where: { $0.key == first.key }), i + 1 < dates.count { last = dates[i + 1] }
+        if last?.key == first.key { last = nil }
+        return (first, last)
     }
 }

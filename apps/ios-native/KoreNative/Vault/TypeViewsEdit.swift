@@ -108,7 +108,7 @@ struct TypeViewsEdit {
         case .calendar: return properties.first { $0.type == "date" }
         case .timeline:
             let schema = properties.map { SchemaProperty(name: $0.name, key: $0.key, type: $0.type, options: [], target: nil) }
-            let start = TypeTimelineLayout.fields(schema, start: view.start, end: view.end)?.start
+            let start = TypeLens.timelineFields(schema, start: view.start, end: view.end)?.start
             return properties.first { $0.key == start?.key }
         }
     }

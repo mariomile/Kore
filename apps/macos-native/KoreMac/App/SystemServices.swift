@@ -115,8 +115,7 @@ enum SwipeNavigation {
     /// Whether `point` (the window's) is on something wider than its room, as
     /// a board in the note, at its first lane too.
     static func onSidewaysScroller(_ point: NSPoint, in window: NSWindow?) -> Bool {
-        guard let window, let content = window.contentView else { return false }
-        if TableWheel.table(at: point, in: window) != nil { return true }
+        guard let content = window?.contentView else { return false }
         var node = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
         while let view = node {
             if let scroll = view as? NSScrollView, let document = scroll.documentView,

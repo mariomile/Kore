@@ -31,7 +31,8 @@ enum ChatNow: Equatable, Sendable {
         case "read_notes" where notes.count > 1: "Reading \(notes.count) notes"
         case "read_notes": "Reading \(notes.first.map(name) ?? "your notes")"
         case "edit_note", "append_to_note", "set_note_property", "set_note_type": "Updating \(notes.first.map(name) ?? "a note")"
-        default: phrases[tool] ?? ToolActivity.connector(tool).map { "Using \($0.name)" } ?? "Working"
+        case _ where tool.hasPrefix("mcp__"): "Using " + (tool.components(separatedBy: "__")[1].replacing(#/[_-]+/#, with: " "))
+        default: phrases[tool] ?? "Working"
         }
     }
 

@@ -10,7 +10,7 @@ a6bb5ba62	build	proto: compile check on the iOS 26 SDK with stand-ins for the iO
 4bfbf9db0	apps/ios-native/KoreNativeTests/MemoryWordsTests.swift#testALineGoesOneNewlineUnderTheFilesLast	fix(native): memory writer appends one newline, not two, to a file's end
 b22ba1806	near apps/ios-native/KoreNativeUITests/SyncTests.swift	proto: Sync page screenshots, GitHub wizard fixes, UI tests against a local GitHub stand-in
 8ffb73d63	scripts/check-native-rules.mjs#'calls-itself': {	proto: fix haptics selection recursing into itself
-c1cb4a257	apps/ios-native/KoreNativeTests/NoteKeysTests.swift#testEveryKeyLeavesWhatTheTableSays	proto: keyboard toolbar fixes: two-space indent, tab depth, sibling-only moves, Add tag sheet, #tag suggestions
+c1cb4a257	none	proto: keyboard toolbar fixes: two-space indent, tab depth, sibling-only moves, Add tag sheet, #tag suggestions
 4ecba9b06	apps/ios-native/KoreNativeTests/DayDigestTests.swift#testAWeeksDatesNameEveryMonthAndYearInThem	fix(ios-native): weekly note date range uses an interval format
 227d4698a	apps/ios-native/KoreNativeUITests/DailyHeaderTests.swift#testSelectWithKeyboardKeepsBlockStill	fix(native): one set of layout keylines, whole-card swipe, still page on select, X avatar initials
 a10e4d9be	apps/ios-native/KoreNativeUITests/DailyHeaderTests.swift#testBlockDragDownDoesNotOpenSearch	fix(native): dragging a block down no longer opens search
@@ -31,7 +31,7 @@ c615434fa	apps/ios-native/KoreNativeTests/SyncSafetyTests.swift#testAPageTooLarg
 d8a133380	apps/ios-native/KoreNativeUITests/CaretTests.swift#testCaretOnTheEmptyLastLineAfterOtherBlocks	fix(native): full caret on the empty line after the last block
 fccd4d387	apps/ios-native/KoreNativeTests/BaseEngineTests.swift#testReadsThisAsNullAsCoreDoes	fix(native): bases read YAML block scalars and escapes as core does
 12d11af9c	apps/macos-native/KoreMacTests/PropertyRowsTests.swift#testARelationsPickerListsLinkedNotesFirstAndCreatesNewOnes	fix(native): relation picker hides notes already linked
-f9d733073	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testSYN28_theCaretNeverOpensTheProperties	fix(native): Focus mode puts the caret after the frontmatter
+f9d733073	none	fix(native): Focus mode puts the caret after the frontmatter
 30b42c338	apps/ios-native/KoreNativeTests/OnThisDayCoreTests.swift#testADayOfShortLinesReadsAsOneParagraph	fix(native): On this day excerpt joins every line before the 3-line cut
 71a4ac306	apps/ios-native/KoreNativeTests/EditorUIRowsATests.swift#testKBD24b_everyFoldableHeadingHasItsChevron	fix(native): every heading with a section shows its fold chevron
 a10fbf743	apps/ios-native/KoreNativeTests/CardPreviewTests.swift#testShortLinkTargetIsReadFromTheLeavingPage	fix(native): a lnkd.in card is the card of the page it points to
@@ -326,7 +326,7 @@ d2639a565	apps/macos-native/KoreMacUITests/NoteMarksFlowUITests.swift#testAFootn
 13eb74784	apps/ios-native/KoreNativeTests/ConnectorShapeTests.swift#testALeftFieldChangesNothing	fix(native): Readwise default tags are empty, as the Worker sends
 84051ef73	apps/ios-native/KoreNativeTests/SelectionRectTests.swift#testRightToLeftWordsStayLit	fix(ios-native): a selection is lit from each line's text column, empty items and right to left words too; search rows stay on one line
 be212e82b	apps/ios-native/KoreNativeUITests/GesturesTests.swift#testHoldAndMoveDragsWithoutTheMenu	fix(ios-native): review of the gestures: the hold menu acts at once, a day drag never opens it, block sheets open on iPad, the nearer tab wins and the whole bar keeps the menu
-8f9bd6813	scripts/check-native-rules.mjs#'unmeasured-column': {	fix(macos-native): header and title properties measure at the column width
+8f9bd6813	none	fix(macos-native): header and title properties measure at the column width
 d8b345d30	build	fix(native-mac): the four X steps belong to XBookmarksDetail, not the Granola card
 7ca77f4ed	apps/macos-native/KoreMacUITests/NoteFieldsFlowUITests.swift#testALongListWrapsAndKeepsTheOtherFields	fix(macos-native): long property lists wrap instead of pushing the panel off the page
 999ea4e5f	apps/ios-native/KoreNativeTests/SelectionRectTests.swift#testEachLineIsLitFromItsFirstLetter	fix(ios-native): a selection's first line reads its own first letter, not the next line's
@@ -734,7 +734,7 @@ ad51b94f0	apps/ios-native/KoreNativeUITests/OutsideFlowTests.swift#testANoteIsWr
 bfbcfb046	apps/ios-native/KoreNativeUITests/KeylineTests.swift#testHomeAndSettingsKeylines	fix(ios-native): settings cards stand on the screen margin
 9b3f32bfe	apps/ios-native/KoreNativeTests/SameMomentTests.swift#testWhatAClosedKoreLeftIsSweptButNoText	fix(native): the folders a write used are cleared, also when Kore closes at once
 4b13a51bf	apps/ios-native/KoreNativeTests/SameMomentTests.swift#testASaveThatFollowsItsFileIsNeverLost	fix(native): what another app saves as Kore writes a note is never dropped
-010843655	apps/ios-native/KoreNativeTests/TableRowsTests.swift#testARowDrawnOtherwiseTurnsThemAll	fix(ios-native): rows that ended as a table stop looking like one when edits follow quickly
+010843655	apps/ios-native/KoreNativeTests/TableRowsTests.swift#testANewlineOverATableCanEndIt	fix(ios-native): rows that ended as a table stop looking like one when edits follow quickly
 8a184c07d	apps/macos-native/KoreMacTests/EditorWorkTests.swift#testRowsAreDrawnAsATableOnlyWhileTheyAreOne	fix(macos-native): a newline put inside a table's row styles both halves and the table under them
 028254c04	apps/macos-native/KoreMacTests/NoteKeysEditorTests.swift#testAnOpenBlockGrowsWithWhatIsWrittenInIt	fix(macos-native): an open page holds the code block written in it
 3cb0d976e	apps/ios-native/KoreNativeTests/StylerShapeTests.swift#testWordsBeingComposedStayInTheZoom	fix(ios-native): an open page holds the words still being composed in it
@@ -751,7 +751,7 @@ bd71f50a4	apps/macos-native/KoreMacUITests/AgentInkFlowUITests.swift#testAWideTa
 9fe639526	apps/ios-native/KoreNativeTests/ConnectorSyncTests.swift#testACredentialRefusedAtLaunchIsReadAgain	fix(ios-native): Granola stays connected when Kore wakes up on a locked iPhone
 122bd9bee	none	fix(ios-native): a row whose subtitle takes two lines keeps its room above and below
 02a43ac0b	apps/ios-native/KoreNativeUITests/TypeLayoutsTests.swift#testBoardNewInLaneOpensTheNote	fix(ios-native): a note made from a type's board, calendar or folder opens ready for its title
-41d12f44e	apps/ios-native/KoreNativeUITests/LeavingAppFlowTests.swift#testTheCaretAboveThePageKeepsThePage	fix(ios-native): the page stays where you read it when you leave Kore and come back
+41d12f44e	none	fix(ios-native): the page stays where you read it when you leave Kore and come back
 a94a6185c	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testTheArrowsLeaveATableForWhatIsBesideIt	fix(native-mac): every arrow among a table's cells follows the text
 5b5f1b3b1	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testTheArrowsGoFromCellToCell	fix(native-mac): the caret stays in the last cell of a note that ends with a table
 5fff2a79e	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testTheArrowsGoFromCellToCell	fix(native-mac): the arrows go from one table cell to the next
@@ -759,7 +759,7 @@ a94a6185c	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testTheArrowsL
 268783878	apps/macos-native/KoreMacTests/EditorFuzzTests.swift#testTypingKeepsItsPlaceBetweenMarks	fix(native-mac): the key that made words bold, pressed at their end, goes on plain
 a07954d6d	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testDeletesTakeTheLetterSeen	fix(native-mac): deletes and Return leave hidden marks whole, and none around nothing
 8539f1bf5	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testWordsPassMarksOutOfSight	fix(native-mac): the caret stands outside hidden marks, and a selection holds them in pairs
-b9903a17f	apps/macos-native/KoreMacTests/TableCellsTests.swift#testATableGivenTooManyColumnsScrolls	fix(native): a table with too many columns keeps no blank room, and every dialog takes the keyboard
+b9903a17f	apps/macos-native/KoreMacTests/TableCellsTests.swift#testRowsBackToTheirPipesKeepNoRoom	fix(native): a table with too many columns keeps no blank room, and every dialog takes the keyboard
 2cc75fc48	apps/ios-native/KoreNativeUITests/CloudSafetyFlowTests.swift#testANoteTheMacMovesTakesTheWordsBeingTypedAlong	fix(ios-native): words typed as another device moves the note follow it
 697e5a199	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testDeletesTakeTheLetterSeen	fix(native-mac): Backspace and Delete take the letter seen beside marks out of sight
 83f753b49	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testTheCaretKeepsItsPlaceAmongMarksInSight	fix(native-mac): one place for the caret among marks out of sight
@@ -784,100 +784,3 @@ e6a80ae85	apps/macos-native/KoreMacTests/CaretHeightTests.swift#testTheFirstLett
 00d6b5724	apps/ios-native/KoreNativeTests/TauriKeychainTests.swift#testAKeyIsFiledForWhileLockedOnlyWhenAsked	fix(native-core): the Linux stand-in for the Keychain knows a locked iPhone
 13e7cde06	apps/ios-native/KoreNativeTests/ListLookTests.swift#testLeftFromTheFirstLineStaysUnderTheProperties	fix(ios-native): Left from the first line of a note with properties no longer closes the app [skip ci]
 25335a19f	apps/ios-native/KoreNativeTests/LeftCaretTests.swift#testAKeyboardBackLateDoesNotMoveThePage	fix(ios-native): the page stays where you read it also when the keyboard comes back late [skip ci]
-835fe1e68	scripts/check-native-rules.mjs#'skipped-default': {	fix(ios): a note no longer opens as if a key were at work
-ba9903aa0	apps/ios-native/KoreNativeUITests/PhoneDataFlowTests.swift#testAMeetingOfTodayIsAddedToTheDay	fix(ios-native): the calendar is asked for with the store that reads it, and says when iOS can't ask
-82252545f	apps/macos-native/KoreMacUITests/EveryPageFlowUITests.swift#testEverySettingsPageFitsASmallWindow	fix(macos-native): Settings, Appearance fits the smallest window
-97c026015	near apps/ios-native/KoreNativeUITests/PagesFlowTests.swift	fix(ios-native): Back from a session returns to Memory, also when Memory was opened from Settings
-c94188f02	apps/macos-native/KoreMacUITests/ChatMenuFlowUITests.swift#testRenameTheOpenChatThenDeleteAndUndo	fix(macos): notices with an Undo say Undo again, not Try again
-795140047	apps/ios-native/KoreNativeTests/LinkTextTests.swift#testWikiLinkForSelection	fix(native): words made into a link stay on the page when the file name differs
-ba824eb53	build	fix(macos): the palette asks for a page's icon where the page lives
-5a773598d	scripts/check-native-rules.mjs#'silent-write': {	fix(native): what the new checks found in the graph, live pages and the motion log
-dfbbbc5fd	apps/ios-native/KoreNativeUITests/AgentInkTests.swift#testTheBarLeavesTheLastLineOfANoteInSight	fix(ios-native): an agent's bar never covers the line it is about
-3a466916d	build	fix(ios-native): the widgets and the share sheet compile again without the note's headings
-49e07276f	near apps/ios-native/KoreNativeUITests/LivePageFlowTests.swift	fix(native): a file of a live page waits as long as a slow machine needs
-90e7af75a	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testALineTravelsWithTheRestAfterTheMacStopped	fix(native): a fold is over when its springs are, not by the clock of the click
-e84b4ef57	apps/macos-native/KoreMacTests/PageMeasureTests.swift#testThePlaceBeingReadFollowsANoteThatGetsShorter	fix(native-mac): the outline's place is read off the lines on screen
-4e3978729	apps/ios-native/KoreNativeTests/ChatHistoryTests.swift#testAChatBroughtBackAsKoreClosedOutlivesTheNextLaunch	fix(ios-native): a chat brought back as Kore closes stays at the next launch
-6cb6a6d73	build	fix(mac): the split pane's title reads the session again
-252208fe1	build	fix(ios-native): a day change clears its blocks without the page following them
-29f9a2285	near apps/ios-native/KoreNativeUITests/LivePageFlowTests.swift	fix(native): sharing a page waits for a slow start as long as opening one
-eacc38b62	build	fix(ios-native): Daily asks the shared selection which note holds the blocks
-6a4d72f28	build	fix(macos-native): the outline names its rows by where the heading stands
-5559c92f6	apps/ios-native/KoreNativeTests/LivePageHostTests.swift#testAPageIsSentWholeInEachOfItsForms	fix(native): a shared page keeps its width where scroll bars always show
-053f370fc	apps/ios-native/KoreNativeTests/LeftCaretTests.swift#testAKeyOnAPageStillStylingShowsTheCaret	fix(ios): what you type is always on the page, also while the page is still styling
-64588fe20	apps/ios-native/KoreNativeTests/LeftCaretTests.swift#testAKeyOnAPageStillStylingShowsTheCaret	fix(ios): the first key after coming back to Kore shows the caret
-18ccfb67e	apps/ios-native/KoreNativeUITests/LivePageFlowTests.swift#testAPageIsSentAsAFile	fix(native): the share sheet waits for the menu it was picked from to close
-b306f8afa	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testAMarkFollowsThePageDownATallTable	fix(ios-native): an agent's mark follows its line when TextKit moves it
-bc52e4451	apps/macos-native/KoreMacUITests/PagesParityFlowUITests.swift#testTasksByViewLayoutAndFilter	fix(macos-native): a task on the board has its words over the whole card, its day and note under them
-b4d2acf94	none	fix(macos-native): the welcome page scrolls when its GitHub form is taller than the window
-aa1dad1a3	apps/ios-native/KoreNativeTests/NoteKeysEditorTests.swift#testEveryKeyLeavesWhatTheTableSays	fix(native): a delete under a table takes the empty line it stands on
-26e04f9f3	apps/ios-native/KoreNativeTests/InlineMarksTests.swift#testEachLineTakesItsOwnMarks	fix(native): bold, italic and links over several lines go around the words of each line
-2c2700510	apps/ios-native/KoreNativeTests/SaveShapeTests.swift#testACollectionsRulesCount	fix: collections, Quick Entry and a new vault's memory answer at once
-deb5748a1	apps/ios-native/KoreNativeTests/BlockGapsTests.swift#testWordsNeverLandRightUnderWhatWouldTakeThemIn	fix(native): a list item dragged before words stands apart from them
-a05da996a	apps/ios-native/KoreNativeTests/NoteKeysTests.swift#testALongDeleteStopsAtTheCell	fix(native): a delete in or beside a table never breaks its rows
-ad83fe4e1	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testAMarkFollowsThePageDownATallTable	fix(native): the top of a tall table wears the mark of a row further down
-66ed5b484	apps/ios-native/KoreNativeUITests/AgentInkTests.swift#testARowFarDownATallTableWearsItsMark	fix(native): an agent's mark on a table taller than the page stands beside its row
-9a9d8280e	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the title stands still while the properties of a note without YAML fold
-3dd6482c5	apps/macos-native/KoreMacTests/BlockSelectTests.swift#testShiftArrowsGiveBackTheBlockTheyTook	fix(native-mac): Shift and an arrow give back the block they took
-aa0d54a5b	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native): a line drawn anew while the properties fold travels with the others
-3c198d324	scripts/live-page-snapshot.test.mjs#only a color you can see through is clear	fix(native): a shared page keeps its black words
-a948861c4	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the text travels with the properties in a note titled in its text
-c7dfc2aa3	scripts/check-vault-writes.mjs#ALONE.has(file)	fix(native-mac): a new canvas is written in its turn, dialogs keep their leading edge
-4d10e51a6	near apps/ios-native/KoreNativeUITests/AnimationTests.swift	fix(ios-native): the chat's + menu opens without redrawing the chat
-6a7ad9efd	scripts/check-native-rules.mjs#'page-wide-selection': {	fix(ios-native): selecting blocks no longer redraws the page around them
-5bdbaa99a	apps/ios-native/KoreNativeTests/KoreMotionTests.swift#testEverySpringIsTheFadeUnderReduceMotion	fix(ios-native): blocks lift and their menu comes up without a stutter, and Reduce Motion fades everywhere
-7de0d386c	scripts/check-native-rules.mjs#'eager-share': {	fix(ios-native): a note's text is read when it is shared, not each time its menu is drawn
-13fe2c289	build	fix(native-mac): the page's share menu has a file name of its own
-7da793208	apps/ios-native/KoreNativeTests/LivePageHostTests.swift#testANoteMadePrivateIsInNoFile	fix(native): a shared page holds only what is seen, and nothing a note made private left in it
-fde91c5a7	apps/macos-native/KoreMacTests/SidebarFitTests.swift#testTheStripKeepsItsMenuInTheShortestWindow	fix(native): what the review of the reachable pages found
-6b7c740ea	none	fix(native-ios): Only #tag lines up with its rows, an earlier version's card clears the tab bar
-245918e68	none	fix(macos-native): the Graph around a note takes the tags' colours once they are read
-510fe3446	apps/macos-native/KoreMacUITests/VaultCareFlowUITests.swift#testAVaultOpensFromGitHub	fix(native): a new canvas and a vault from GitHub take their words as they open
-431c7ec8c	near apps/macos-native/KoreMacTests/NotePageStackTests.swift	fix(macos-native): the text is measured before its column is placed, as in 0.2.55
-908c9a944	apps/ios-native/KoreNativeUITests/SearchTests.swift#testTheFirstLetterKeepsTheListUntilItsResults	fix(native): search keeps the list until the first results arrive
-52cc0b19e	build	fix(ios-native): the share sheet compiles the app's own ShareLook
-2ae18c381	apps/ios-native/KoreNativeUITests/PhoneDataFlowTests.swift#testAMeetingOfTodayIsAddedToTheDay	fix(ios-native): "Show today's meetings" asks for the calendar on a new iPhone
-937bafdd6	apps/ios-native/KoreNativeTests/EditorContentTests.swift#testAPastedIframesPageRunsInASandbox	fix(ios-native): a pasted iframe's page runs in a sandboxed frame, as on the Mac
-c078a31a2	apps/ios-native/KoreNativeTests/RelationSuggestionTests.swift#testTheSameNameAgainKeepsTheRelation	fix(native): the Graph keeps what a property says, and shows each step
-367e3691c	apps/ios-native/KoreNativeTests/SubfolderPagesTests.swift#testARenamedFolderTakesItsChoiceAlong	fix(ios-native): a renamed folder takes its "Show notes from subfolders" along
-ee33bc574	none	fix(native): a live page shows once it is painted, not a moment before
-4a9e7d3ca	apps/ios-native/KoreNativeTests/LivePageTests.swift#testTheWordsKeptBesideAFileAreNoNote	fix(native): a live page never reads the words kept beside a file
-122c9f8af	apps/ios-native/KoreNativeTests/LivePageHostTests.swift#testAPageSlowToOpenIsNotTakenForStuck	fix(native): a page is tried by its own time, not by the clock
-875c46825	apps/ios-native/KoreNativeTests/LivePageHostTests.swift#testAPageStuckInALoopIsLetGo	fix(native): a live page stuck in a loop leaves the processor
-7f7dc9136	apps/macos-native/KoreMacTests/MediaEmbedTests.swift#testAPastedIframeIsARowUntilShow	fix(macos-native): an iframe's page stops out of sight and stays 16:9 in any width
-156bf6112	apps/ios-native/KoreNativeTests/LongSelectionTests.swift#testIndentKeepsThePageWhereItIsRead	fix(ios-native): the page stays where it is read when long selections step in
-4e13736b7	near apps/ios-native/KoreNativeTests/BlockSelectionTests.swift	fix(ios-native): every selected block near the screen has its card after a jump
-dcb3396a9	build	fix(ios-native): copying selected blocks has its own name, apart from NSObject's copy
-1caa9f9de	apps/ios-native/KoreNativeTests/LongSelectionTests.swift#testEverythingSelectedStaysLitWhileThePageScrolls	fix(ios-native): the lit part follows the page where TextKit's viewport lags it
-c1d327f90	apps/ios-native/KoreNativeUITests/LongSelectionFlowTests.swift#testWordsSelectedToTheEndStayLit	fix(ios-native): a long selection of words stays lit as the page scrolls
-99dec84d8	apps/ios-native/KoreNativeTests/NoteKeysTests.swift#testOutdentTakesEveryIndentBack	fix(ios-native): a step out takes back exactly one step in
-f68623802	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testIndentMovesEverySelectedItemTogether	fix(ios-native): blocks of Select All indent, and come back, all together
-84e6a6851	apps/ios-native/KoreNativeTests/NoteKeysTests.swift#testBlocksStepTogether	fix(ios-native): selected blocks step together by one rule
-6b799d6ea	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testBlocksStaySelectedWhenAnotherWriterChangesTheNote	fix(ios-native): a block selection holds through syncs, folds and long notes
-ac940649b	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testIndentMovesEverySelectedItemTogether	fix(ios-native): Indent and Outdent move everything selected
-878ff380f	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testTheNoteTakesNoTypingWhileBlocksAreSelected	fix(ios-native): words selected across blocks become selected blocks, on Daily too
-94ad32959	build	fix(ios-native): a live page sleeps behind another tab again
-399dd91a8	apps/ios-native/KoreNativeTests/LivePageHostTests.swift#testAPageThatNeverStopsAskingIsLetGo	fix(native): a page that never stops asking ends when Kore lets it go
-9fe78d4e5	apps/ios-native/KoreNativeTests/MemoryWriterTests.swift#testAPagesCodeOverManyLinesIsNotItsText	fix(ios-native): a web page the chat reads comes without its code and extra spaces
-4271d4ecf	apps/macos-native/KoreMacTests/FrameIntervalsTests.swift#testMissedRefreshChangesMeasuredCadence	fix(macos-native): follow the active window and measure frame and click intervals
-2a3acff01	apps/macos-native/KoreMacTests/AttachmentLinkTests.swift#testImportedAndEscapedPDFPathsOpenTheSameFile	fix(macos-native): render imported attachments and handle missing PDFs safely
-6b3a8e062	near apps/ios-native/KoreNativeUITests/AnimationTests.swift	fix(ios-native): a block's menu is built as the block lifts, so it comes up without a stutter
-2cfd64eed	near apps/ios-native/KoreNativeUITests/AnimationTests.swift	fix(ios-native): a view can wait for its tab to be on screen
-c32b4a09d	near apps/ios-native/KoreNativeUITests/AnimationTests.swift	fix(ios-native): a note opened in a tab redraws only that tab
-dd566d6b9	scripts/check-native-rules.mjs#'tab-environment': {	fix(ios-native): a tab change no longer goes through every page's text
-e779cd5bd	apps/ios-native/KoreNativeTests/LivePageTests.swift#testANoteBeingSavedIsNeverMissing	fix(native): a note saved a moment ago never goes missing from a live page
-a8b048780	scripts/check-native-rules.mjs#'moving-transition': {	fix(ios): with Reduce Motion on, blocks, menus and panels fade instead of springing or sliding
-6dccbab85	none	fix(ios): the thinking glow's light reaches the end of its halo
-1ef6e9dda	scripts/native-motion.mjs#shadow: (text) => [	fix(ios): a dragged block, the thinking glow and the effort dot redraw no blur, shadow or size in motion
-21ae62397	apps/ios-native/KoreNativeTests/KoreMotionTests.swift#testEverySpringIsTheFadeUnderReduceMotion	fix(ios): with Reduce Motion on, every spring is a short fade
-cb40346ed	apps/ios-native/KoreNativeTests/LivePageActsTests.swift#testTheValueJustReplacedCanBePickedAgain	fix(native): a value just changed from a live page can be picked again
-2b3fae4ab	apps/ios-native/KoreNativeTests/LivePageCheckTests.swift#testAPageWithNothingToSayTodayStands	fix(native): a live page with nothing to say today is kept
-9fc183f6d	build	fix(native): what a live page may do is typed for the main actor
-d213740a2	build	fix(ios-native): a live page's acts build on iPhone, with the Mac's change over several tasks
-27b4b277b	build	fix(mac): the chat's page card has a name of its own
-547b43274	apps/ios-native/KoreNativeTests/LivePageActsTests.swift#testThePersonIsAskedOnceAndAgainWhenItWantsMore	fix(native): one press is one change, a yes is for the notes read then, Stop stops a page
-8ae4f08cb	build	fix(ios): a page's small bars are drawn in one unit
-d7c1f5b26	none	fix(pages): the People page keeps every part of a row when its pane is split
-272065e1e	apps/ios-native/KoreNativeTests/LongNoteTests.swift#testANoteOpenedOnItsLastLineShowsIt	fix(ios): a note opened on a line is there at once, a page with no style of its own fits the phone
-4870b5d53	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title travels while the properties fold
-d8a6c3274	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title starts with the others

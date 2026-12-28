@@ -230,7 +230,7 @@ struct NoteHeader: View {
             }
             if let contact, contact.fullName != settledContact {
                 SuggestedContactCard(contact: contact, path: path, rewrite: rewrite) { settledContact = contact.fullName }
-                    .transition(MacTokens.reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

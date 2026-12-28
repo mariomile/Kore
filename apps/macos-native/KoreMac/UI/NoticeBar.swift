@@ -22,7 +22,7 @@ struct NoticeBar<Choices: View>: View {
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surface))
         .panelWidth(upTo: 720)
         .padding(MacTokens.space4)
-        .transition(MacTokens.reduceMotion ? .opacity : .offset(y: MacTokens.space6).combined(with: .opacity))
+        .transition(.offset(y: MacTokens.space6).combined(with: .opacity))
         .accessibilityElement(children: .contain)
     }
 }

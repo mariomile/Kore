@@ -1,4 +1,3 @@
-import AppKit
 import CryptoKit
 import Foundation
 import Security
@@ -191,12 +190,10 @@ enum KoreCloudSetup {
     /// account's plan (`storePlan`), so the space meter follows an upgrade.
     /// Asks the Worker once per latest version; an update that did not
     /// finish (offline, or stopped halfway) runs again the next time the app
-    /// comes forward, `lookInterval` later at the earliest.
-    @MainActor static func refreshWorkerIfOlder(vault: Vault, owner read: () -> KoreAppCloud.Owner? = KoreAppCloud.owner) async {
-        if let lookedAt, ContinuousClock.now - lookedAt < lookInterval { return }
-        guard !refreshing, let owner = read(), KoreAppCloud.sameRoot(owner.vaultRoot, vault.root),
+    /// comes forward.
+    @MainActor static func refreshWorkerIfOlder(vault: Vault) async {
+        guard !refreshing, let owner = KoreAppCloud.owner(), KoreAppCloud.sameRoot(owner.vaultRoot, vault.root),
               owner.token?.isEmpty == false else { return }
-        lookedAt = .now
         refreshing = true
         defer { refreshing = false }
         guard let latest = await Self.latest()?.version, upToDate != "\(owner.url) \(latest)",
@@ -228,23 +225,7 @@ enum KoreCloudSetup {
         return CloudPlan(subscriptions: subscriptions)
     }
 
-    /// Runs `refreshWorkerIfOlder` each time the app comes forward: Kore stays
-    /// open for days, and Workers come out in between.
-    @MainActor static func refreshOnActivation(vault: @escaping @MainActor () -> Vault?,
-                                               owner: @escaping () -> KoreAppCloud.Owner? = KoreAppCloud.owner) -> NSObjectProtocol {
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in
-                guard let vault = vault() else { return }
-                await refreshWorkerIfOlder(vault: vault, owner: owner)
-            }
-        }
-    }
-
     @MainActor private static var refreshing = false
-    /// When the latest version was last asked for.
-    @MainActor private static var lookedAt: ContinuousClock.Instant?
-    /// Going back and forth between apps asks GitHub once in this time.
-    private static let lookInterval: Duration = .seconds(600)
     /// The Worker and latest version last found (or brought) up to date.
     @MainActor private static var upToDate: String?
     /// The Worker whose update started and did not finish: its version may

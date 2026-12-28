@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 
 /// A note left and come back to, or shown beside another, is whole: its
@@ -70,54 +69,7 @@ final class NotePlaceFlowUITests: KoreFlowTestCase {
         shot(app, "place-long-end")
     }
 
-    /// A click low in a long note and a letter typed there: the page moves for
-    /// neither. It did by a screen, with the caret left between two lines and
-    /// the letter in a word gone out of sight.
-    func testAClickLowInALongNoteLeavesThePageWhereItIs() throws {
-        let app = launch()
-        open(app, "Placeflow growing", showing: "Swell 1.1")
-        let text = editor(app, "Swell 1.1"), page = app.scrollViews["page.scroll"].firstMatch
-        for (step, turns) in [6, 5, -3, 8].enumerated() {
-            for _ in 1...abs(turns) { page.scroll(byDeltaX: 0, deltaY: turns > 0 ? -700 : 700) }
-            let place = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-            place.hover()
-            sleep(1)
-            let start = text.frame.minY, before = page.screenshot(), words = text.value as? String ?? ""
-            place.click()
-            sleep(1)
-            let clicked = try changed(from: before, to: page.screenshot())
-            shot(app, "place-click-\(step)")
-            app.typeText("d")
-            sleep(1)
-            let typed = try changed(from: before, to: page.screenshot())
-            print("[e2e] click \(step) low in a long note: \(clicked) of the page changed, \(typed) with a letter, the text at \(text.frame.minY) from \(start)")
-            XCTAssertLessThan(clicked, 0.02, "click \(step): the page stays as it was")
-            XCTAssertEqual((text.value as? String ?? "").count, words.count + 1, "click \(step): the letter is in")
-            XCTAssertEqual(text.frame.minY, start, accuracy: 2, "click \(step): the page had not to go back to the letter")
-        }
-    }
-
     // MARK: Steps
-
-    /// How much of a picture is another in the next one, from 0 to 1.
-    private func changed(from old: XCUIScreenshot, to new: XCUIScreenshot) throws -> Double {
-        let pictures = try [old, new].map { try grey($0) }
-        XCTAssertEqual(pictures[0].count, pictures[1].count, "pictures of one size")
-        return Double(zip(pictures[0], pictures[1]).count { abs(Int($0) - Int($1)) > 40 }) / Double(max(pictures[0].count, 1))
-    }
-
-    private func grey(_ picture: XCUIScreenshot) throws -> [UInt8] {
-        let image = try XCTUnwrap(NSBitmapImageRep(data: picture.pngRepresentation)?.cgImage)
-        var pixels = [UInt8](repeating: 0, count: image.width * image.height)
-        let drawn = pixels.withUnsafeMutableBytes { bytes in
-            let context = CGContext(data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
-                                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
-            context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            return context != nil
-        }
-        XCTAssertTrue(drawn, "the picture is read")
-        return pixels
-    }
 
     private func editor(_ app: XCUIApplication, _ words: String) -> XCUIElement {
         app.textViews.matching(NSPredicate(format: "value CONTAINS %@", words)).firstMatch

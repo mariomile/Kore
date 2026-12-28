@@ -72,7 +72,7 @@ struct Vault: Sendable {
 
     /// The App Group the app and its widgets share: the vault lives in its
     /// container so the Today widget reads the same files.
-    static let appGroup = "group.app.kore.native.proto"
+    static let appGroup = "group.app.kore.trial"
     static var shared: UserDefaults? { UserDefaults(suiteName: appGroup) }
 
     /// The vault the app opened last: the app writes its path (`VaultLibrary`)

@@ -569,7 +569,7 @@ final class MacNoteTextView: NSTextView {
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         guard let window else { return super.accessibilityHitTest(point) }
         let local = convert(window.convertPoint(fromScreen: point), from: nil)
-        HitProbe.log("asked \(point) local \(local) arrow \(String(describing: foldArrow(at: local))) over \(overlays.filter { !$0.isHidden && $0.frame.contains(local) }.map { "\(type(of: $0)) \($0.frame) \(String(describing: $0.hitTest(local).map { type(of: $0) }))" })")
+        HitProbe.log("asked \(point) local \(local) arrow \(String(describing: foldArrow(at: local))) over \(overlays.filter { !$0.isHidden && $0.frame.contains(local) }.map { "\(Swift.type(of: $0)) \($0.frame) \(String(describing: $0.hitTest(local).map { Swift.type(of: $0) }))" })")
         guard foldArrow(at: local) != nil, !overlays.contains(where: { !$0.isHidden && $0.frame.contains(local) && $0.hitTest(local) != nil }) else {
             return super.accessibilityHitTest(point)
         }
@@ -586,22 +586,22 @@ final class MacNoteTextView: NSTextView {
         func name(_ hit: Any?) -> String {
             guard let hit else { return "nothing" }
             let named = hit as? NSAccessibilityProtocol
-            return "\(type(of: hit)) '\(named?.accessibilityLabel() ?? "")' \(named?.accessibilityFrame() ?? .zero) \(ObjectIdentifier(hit as AnyObject))"
+            return "\(Swift.type(of: hit)) '\(named?.accessibilityLabel() ?? "")' \(named?.accessibilityFrame() ?? .zero) \(ObjectIdentifier(hit as AnyObject))"
         }
         HitProbe.log("\(when): app AX \(name(NSApp.accessibilityHitTest(point)))")
         HitProbe.log("\(when): window AX \(name(window.accessibilityHitTest(point)))")
         var above: NSView? = self
         while let view = above {
-            HitProbe.log("\(when): AX of \(type(of: view)): \(name(view.accessibilityHitTest(point)))")
+            HitProbe.log("\(when): AX of \(Swift.type(of: view)): \(name(view.accessibilityHitTest(point)))")
             above = view.superview
         }
         let inWindow = window.convertPoint(fromScreen: point)
         var clicked = window.contentView?.superview?.hitTest(inWindow)
         while let view = clicked {
-            HitProbe.log("\(when): click \(type(of: view)) \(view.convert(view.bounds, to: nil))")
+            HitProbe.log("\(when): click \(Swift.type(of: view)) \(view.convert(view.bounds, to: nil))")
             clicked = view.superview
         }
-        HitProbe.log("\(when): windows \(NSApp.windows.filter { $0.isVisible && $0.frame.contains(point) }.map { "\(type(of: $0)) level \($0.level.rawValue) \($0.frame)" })")
+        HitProbe.log("\(when): windows \(NSApp.windows.filter { $0.isVisible && $0.frame.contains(point) }.map { "\(Swift.type(of: $0)) level \($0.level.rawValue) \($0.frame)" })")
     }
 
     let bylineElements = DrawnElements(), pictureElements = DrawnElements(), boxElements = DrawnElements(), pageElements = DrawnElements(), arrowElements = DrawnElements()

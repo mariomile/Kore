@@ -51,9 +51,12 @@ final class SelectionBar {
                 MainActor.assumeIsolated { AISelection.show(in: view, vault: self.vault) }
             }))
         let size = pill.fittingSize
-        let end = Self.rect(in: view, at: NSMaxRange(range))
+        let end = Self.end(of: range, in: view)
         let x = min(max(view.textContainerInset.width, end.midX - size.width / 2), view.bounds.width - size.width - MacTokens.space2)
-        pill.frame = NSRect(x: x, y: end.maxY + 6, width: size.width, height: size.height)
+        // Over the line when the window ends right under it, never cut there.
+        let gap: CGFloat = 6, shown = view.visibleRect.maxY, under = end.maxY + gap
+        let isCut = end.maxY <= shown && under + size.height > shown
+        pill.frame = NSRect(x: x, y: isCut ? end.minY - gap - size.height : under, width: size.width, height: size.height)
         view.addSubview(pill)
         host = pill
     }
@@ -65,7 +68,7 @@ final class SelectionBar {
         guard let view else { return false }
         let range = view.selectedRange()
         guard range.length > 0 else { return false }
-        guard let words = WordsToLink(in: view.string as NSString, selection: range, zoom: view.styler?.zoom) else { NSSound.beep(); return true }
+        guard let words = WordsToLink(in: view.string as NSString, selection: range, open: view.styler?.openPages ?? .init()) else { NSSound.beep(); return true }
         let notes = MainActor.assumeIsolated { MacSession.current?.store?.notes ?? [] }
         let popover = NSPopover()
         popover.behavior = .transient
@@ -74,7 +77,7 @@ final class SelectionBar {
             guard let self, let view = self.view, let link = link.flatMap({ t in MainActor.assumeIsolated { Self.made(t) } }) else { return }
             view.apply(words.edit(in: view.string as NSString) { Self.markdown(link, text: $0) })
         })
-        let anchor = host?.frame ?? Self.rect(in: view, at: NSMaxRange(range))
+        let anchor = host?.frame ?? Self.end(of: range, in: view)
         hide()
         popover.show(relativeTo: anchor, of: view, preferredEdge: .maxY)
         picker = popover
@@ -106,8 +109,15 @@ final class SelectionBar {
         }
     }
 
+    /// The caret rect after the last word of `range`: a block is selected with
+    /// its line break, whose own place is the line under it.
+    static func end(of range: NSRange, in view: NSTextView) -> NSRect {
+        let last = (view.string as NSString).rangeOfCharacter(from: .whitespacesAndNewlines.inverted, options: .backwards, range: range)
+        return rect(in: view, at: NSMaxRange(last.location == NSNotFound ? range : last))
+    }
+
     /// The caret rect at `location`, in the view's (flipped) coordinates.
-    static func rect(in view: NSTextView, at location: Int) -> NSRect {
+    private static func rect(in view: NSTextView, at location: Int) -> NSRect {
         guard let window = view.window else { return .zero }
         let screen = view.firstRect(forCharacterRange: NSRange(location: location, length: 0), actualRange: nil)
         return view.convert(window.convertFromScreen(screen), from: nil)

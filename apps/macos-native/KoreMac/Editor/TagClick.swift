@@ -15,7 +15,7 @@ extension EditorSession {
         menu.addItem(BlockMenuItem("Turn this line into a #\(tag) note", icon: "NotePlus") { [weak self] in
             self?.makeNote(of: line, reading: words, tagged: tag)
         })
-        let chip = view.linkRect(at: point, .macTag)
+        let chip = view.linkGlyphs(at: point, .macTag).pointed
         menu.popUp(positioning: nil, at: NSPoint(x: chip.minX, y: chip.maxY + MacTokens.space1), in: view)
     }
 

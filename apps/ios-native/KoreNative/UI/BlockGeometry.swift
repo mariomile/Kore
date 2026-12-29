@@ -44,7 +44,10 @@ extension BlockSelector {
         // A table's border stands a little outside its first and last rows' letters.
         } else if range.location < text.length, let card = part(range.location), card.grid, card.first {
             top += Tokens.space2
-        // A card (a page, an embedded note) is drawn in room reserved above its line.
+        // A closed page is all on its title's line.
+        } else if let row = head as? MarkerFragment, row.page?.closed == true, let card = row.blockFrame {
+            return CGRect(x: 0, y: top + card.minY - Tokens.space1, width: view.bounds.width, height: card.height + 2 * Tokens.space1)
+        // A card (an embedded note) is drawn in room reserved above its line.
         } else if range.location >= text.length || view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) == nil,
            let line = head.ownLines.first {
             top += line.typographicBounds.minY + (line.lettersDrop ?? 0)

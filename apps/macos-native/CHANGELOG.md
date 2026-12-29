@@ -17,7 +17,7 @@ the app.
 - Put a type's view in a note: type `/` and the type's name, or pick Show in a note from the type page's menu. Change the view in one place and it changes wherever it shows, with Undo; Change only here keeps it apart. Update Kore on your Mac and iPhone before you put views in notes.
 - Views have an order: drag the tabs, and the first one opens with the type. Double click a tab to rename it, and find any view with ⌘K.
 - Remove a type from its menu, with Undo. Its notes, tags and values stay as they are.
-- Activity shows what each agent did to your notes and why, session by session and line by line. Undo one session and what you wrote stays; Put back returns it.
+- **[History] What each agent did, and why:** Activity goes session by session, line by line. Undo one session and what you wrote stays; Put back returns it.
 - Live pages have a list of their own, in the sidebar's ••• menu and with ⌘K. Right-click one to rename it, pin it or move it to the Trash, with Undo.
 - Right-click a canvas to rename it, move it or put it in the Trash. Links in your notes follow.
 - A personality can change its model after you made it, and goes to the Trash with its memory, with Undo.

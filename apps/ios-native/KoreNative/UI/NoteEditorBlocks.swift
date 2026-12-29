@@ -24,13 +24,6 @@ extension NoteEditor.Coordinator: BlockEditing {
         return BlockModel.whole(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
     }
 
-    func canMoveBlock(at location: Int, up: Bool) -> Bool {
-        guard let view = textView else { return false }
-        let text = view.textStorage.string as NSString
-        guard text.length > 0 else { return false }
-        return BlockOps.canMove(at: min(location, text.length - 1), up: up, in: text, fences: styler.fences(in: text))
-    }
-
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int {
         guard let view = textView else { return location }
         return freely {

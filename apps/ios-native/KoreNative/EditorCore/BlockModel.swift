@@ -261,11 +261,22 @@ enum BlockModel {
     /// them (`standApart`). The properties and the title are nobody's sibling.
     static func sibling(of line: NSRange, up: Bool, in text: NSString, fences: [NSRange]? = nil) -> NSRange? {
         let fences = fences ?? self.fences(in: text)
-        let start = head(of: line, in: text, fences: fences), top = firstBlock(in: text)
-        guard start.length > 0, start.location >= top else { return nil }
+        let start = head(of: line, in: text, fences: fences)
+        guard start.length > 0 else { return nil }
+        return sibling(of: [block(at: start, in: text, fences: fences)], up: up, in: text, fences: fences)
+    }
+
+    /// The same for neighbours at one depth that move together: items and
+    /// other blocks among them only step over a blank line.
+    static func sibling(of group: [NSRange], up: Bool, in text: NSString, fences: [NSRange]) -> NSRange? {
+        let heads = group.map { text.lineRange(for: NSRange(location: $0.location, length: 0)) }
+        let top = firstBlock(in: text)
+        guard let start = up ? heads.first : heads.last, let first = group.first, let last = group.last, first.location >= top else { return nil }
+        let span = NSUnionRange(first, last)
         let mine = text.substring(with: start)
         let width = width(of: mine)
         let list = isItem(mine)
+        let isMixed = heads.contains { isItem(text.substring(with: $0)) != list }
         // nil: keep walking (a child of the sibling); true/false: found or stop.
         let matches = { (t: String) -> Bool? in
             let w = self.width(of: t)
@@ -291,13 +302,12 @@ enum BlockModel {
                 let head = text.substring(with: prev)
                 guard let found = matches(head) else { continue }
                 let above = trimmed(NSRange(location: prev.location, length: start.location - prev.location), in: text)
-                guard crossedBlank, !(list && isItem(head)) else { return found ? above : nil }
-                return standApart(above, block(at: start, in: text, fences: fences), in: text) ? above : nil
+                guard crossedBlank, !(list && isItem(head)) else { return found && !isMixed ? above : nil }
+                return standApart(above, span, endingWith: heads.last, in: text) ? above : nil
             }
             return nil
         }
-        let whole = block(at: start, in: text, fences: fences)
-        var cursor = NSMaxRange(whole)
+        var cursor = NSMaxRange(span)
         while cursor < text.length {
             let next = text.lineRange(for: NSRange(location: cursor, length: 0))
             let t = text.substring(with: next)
@@ -306,8 +316,8 @@ enum BlockModel {
                 continue
             }
             let below = block(at: next, in: text, fences: fences)
-            guard next.location > NSMaxRange(whole), !(list && isItem(t)) else { return matches(t) == true ? below : nil }
-            return standApart(whole, below, in: text) ? below : nil
+            guard next.location > NSMaxRange(span), !(list && isItem(t)) else { return matches(t) == true && !isMixed ? below : nil }
+            return standApart(span, below, in: text) ? below : nil
         }
         return nil
     }
@@ -327,7 +337,8 @@ enum BlockModel {
     /// blank line (or a heading above, or the note's edge) around the pair,
     /// so neither runs into a neighbour's paragraph, list or table. An item
     /// of a loose list stays in it, and nothing lands between two of them.
-    private static func standApart(_ first: NSRange, _ second: NSRange, in text: NSString) -> Bool {
+    /// `last`: the last line at the margin in `second`, when that is several blocks.
+    private static func standApart(_ first: NSRange, _ second: NSRange, endingWith last: NSRange? = nil, in text: NSString) -> Bool {
         let line = { (at: Int) in text.substring(with: text.lineRange(for: NSRange(location: at, length: 0))) }
         let top = line(first.location)
         guard width(of: top) == 0, width(of: line(second.location)) == 0 else { return false }
@@ -342,7 +353,7 @@ enum BlockModel {
             let above = text.rangeOfCharacter(from: notBlank, options: .backwards, range: NSRange(location: body, length: first.location - body))
             if above.location != NSNotFound, isItem(line(above.location)) || width(of: line(above.location)) > 0 { return false }
         }
-        if isItem(line(second.location)) {
+        if isItem(line((last ?? second).location)) {
             let end = NSMaxRange(second)
             let below = text.rangeOfCharacter(from: notBlank, range: NSRange(location: end, length: text.length - end))
             if below.location != NSNotFound, isItem(line(below.location)) { return false }

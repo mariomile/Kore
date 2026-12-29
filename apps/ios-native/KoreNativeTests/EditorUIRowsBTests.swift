@@ -202,6 +202,14 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertTrue(font(h, it)?.fontDescriptor.symbolicTraits.contains(.traitItalic) ?? false, "SYN-03: italic words are italic")
         XCTAssertNotNil(attribute(h, .strikethroughStyle, at(h, "st")), "SYN-03: strike draws a line through")
         XCTAssertNotNil(attribute(h, .backgroundColor, at(h, "hl")), "SYN-03: highlight has a pen background")
+        let code = opened("Say `a == b` and `c == d`, `~~x~~` too, ==pen `==`==\n\nlast")
+        defer { code.tearDown() }
+        for mark in ["== b", "== d", "~~x", "~~`"] {
+            XCTAssertGreaterThan((attribute(code, .font, at(code, mark)) as? UIFont)?.pointSize ?? 0, 5, "code keeps its \(mark)")
+        }
+        XCTAssertNil(attribute(code, .backgroundColor, at(code, "and")), "no pen between two codes")
+        XCTAssertNil(attribute(code, .strikethroughStyle, at(code, "x~~")), "nor a strike in one")
+        XCTAssertNotNil(attribute(code, .backgroundColor, at(code, "pen")), "a pen over words with code still shows")
         XCTAssertTrue(isMono(font(h, at(h, "co"))), "SYN-03: code keeps its monospace face")
         // On the caret's line: muted, visible.
         for (src, n, _) in marks {
@@ -683,6 +691,60 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertEqual(before, after, "BLK-11: the file was not even rewritten")
         XCTAssertFalse(BlockDrag.holding, "BLK-11: the hold is over")
         XCTAssertFalse(h.view.undoManager?.canUndo ?? false, "BLK-11: nothing to undo")
+    }
+
+    /// Sync writes the note while a block is held: it waits for the block to
+    /// land, on every way down, and nothing moves by places of another text.
+    func testAChangeFromSyncWaitsForTheHeldBlock() {
+        let finishes: [(UIGestureRecognizer.State, String)] = [(.ended, "new\na\nc\nb"), (.cancelled, "new\na\nb\nc"), (.failed, "new\na\nb\nc")]
+        for (finish, expected) in finishes {
+            let h = EditorHarness("a\nb\nc|")
+            defer { h.tearDown() }
+            h.save()
+            guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
+            let start = point(h, at(h, "b")).y, end = CGPoint(x: 8, y: point(h, at(h, "c")).y + 14)
+            XCTAssertTrue(blocks.begin(at: CGPoint(x: 8, y: start)))
+            blocks.track(.changed, at: end)
+            h.diskChange("new\na\nb\nc")
+            XCTAssertEqual(h.text, "a\nb\nc", "the page holds still under the block")
+            blocks.track(finish, at: end)
+            EditorHarness.spin(0.9)
+            XCTAssertEqual(h.text, expected, "both land, \(finish.rawValue)")
+            h.save()
+            XCTAssertEqual(h.file, expected)
+        }
+    }
+
+    /// A save on its way when the block lifted met another writer's lines.
+    func testAMergedSaveWaitsForTheHeldBlock() throws {
+        let h = EditorHarness("a\nb\nc|")
+        defer { h.tearDown() }
+        h.save()
+        h.type("d")
+        try "new\na\nb\nc".write(to: h.root.appendingPathComponent(h.path), atomically: true, encoding: .utf8)
+        let blocks = try XCTUnwrap(h.coordinator.blockDrag), start = CGPoint(x: 8, y: point(h, at(h, "b")).y)
+        XCTAssertTrue(blocks.begin(at: start))
+        blocks.track(.changed, at: CGPoint(x: 8, y: start.y + 4))
+        h.save()
+        XCTAssertEqual(h.text, "a\nb\ncd", "the page holds still under the block")
+        blocks.track(.cancelled, at: start)
+        EditorHarness.spin(0.9)
+        XCTAssertEqual(h.text, "new\na\nb\ncd")
+    }
+
+    /// The app itself changed the text under the block (a tag's fields, a
+    /// restore): the block goes back, and no place past the end is read.
+    func testABlockHeldOverATextThatChangedGoesBack() {
+        let h = EditorHarness("a\nb\nc\nd|")
+        defer { h.tearDown() }
+        guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
+        let start = CGPoint(x: 8, y: point(h, at(h, "d")).y)
+        XCTAssertTrue(blocks.begin(at: start))
+        blocks.track(.changed, at: CGPoint(x: 8, y: start.y - 40))
+        h.coordinator.transformText { _ in "x" }
+        blocks.track(.ended, at: CGPoint(x: 8, y: start.y - 40))
+        EditorHarness.spin(0.9)
+        XCTAssertEqual(h.text, "x")
     }
 
     func testBLK15_aHoldOnALinkTagCodeOrFrontmatterIsNotLinkable() {

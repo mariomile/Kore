@@ -322,12 +322,16 @@ extension NoteEditor.Coordinator {
         }
     }
 
+    /// The file holds what this page took in last.
+    var isUpToDate: Bool { ((try? vault.read(path)) ?? "") == base }
+
     func diskChanged() {
         guard let view = self.textView else { return }
         // Never under marked text (Japanese, Chinese, dictation):
-        // reloading or merging there broke the composition.
-        if view.markedTextRange != nil { diskChangeWaiting = true; return }
-        diskChangeWaiting = false
+        // reloading or merging there broke the composition. Nor under a
+        // lifted block, which lands where the text was read.
+        diskChangeWaiting = view.markedTextRange != nil || blockDrag?.isLifted == true
+        if diskChangeWaiting { return }
         // Sync and the lists say a note changed when its file was only
         // touched, or rewritten with what this page already shows (a
         // pull of our own push, a retried run). Reloading then threw
@@ -573,7 +577,7 @@ extension NoteEditor.Coordinator {
                     // in, merged with anything typed since this save.
                     onSaved(path, merged)
                     guard let self, let view = self.textView else { return }
-                    self.mergeFromDisk(caret: view.selectedRange.location)
+                    if self.blockDrag?.isLifted == true { self.diskChangeWaiting = true } else { self.mergeFromDisk(caret: view.selectedRange.location) }
                 case .clash(let theirs):
                     onSaved(path, text)
                     guard let self else { return }

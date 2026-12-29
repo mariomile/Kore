@@ -416,6 +416,7 @@ final class NoteTextView: HistoryTextView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        TouchProbe.note("editor window \(window != nil) \(textStorage.length)")
         fill?.updateVisibility()
         _ = leftCaret
         if let editObserver {
@@ -1219,6 +1220,7 @@ final class NoteTextView: HistoryTextView {
         if let bar = takeBar?(), bar !== inputAccessoryView { inputAccessoryView = bar }
         PerfBench.leave()
         let became = super.becomeFirstResponder()
+        TouchProbe.note("focus asked \(became) window \(window != nil)")
         PerfBench.enter()
         defer { PerfBench.leave() }
         if became { focusedSinceTouch = true }
@@ -1235,6 +1237,7 @@ final class NoteTextView: HistoryTextView {
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
+        TouchProbe.note("focus left \(resigned) window \(window != nil)")
         if resigned { holdsCaret = false }
         updateCaret()
         followOutline()

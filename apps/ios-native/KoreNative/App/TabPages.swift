@@ -70,7 +70,6 @@ private struct TabShown: ViewModifier {
         let shown = tabs.tab == item
         content
             .opacity(shown ? 1 : 0)
-            .transaction(value: shown) { if TouchProbe.still { $0.animation = nil } }
             .allowsHitTesting(shown)
             .accessibilityHidden(!shown)
     }

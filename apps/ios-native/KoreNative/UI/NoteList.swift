@@ -523,6 +523,7 @@ struct NoteListScreen: View {
         TouchProbe.note("new note, open \(path.count)")
         path.append(store.newDraft(at: place, values: values))
         TouchProbe.note("new note asked, open \(path.count)")
+        TouchProbe.watch()
     }
 
     /// The folder or the type this page is of.
@@ -1596,7 +1597,7 @@ private struct NotesDestinations: ViewModifier {
                         .id(note.path)
                         .pageSurface()
                         // iOS 18+ zoom: the row grows into the page and shrinks back on swipe.
-                        .navigationTransition(.zoom(sourceID: note.id, in: zoom))
+                        .modifier(ProbeZoom(id: note.id, zoom: zoom))
                 }
                 .navigationDestination(for: NoteListScreen.Place.self) { place in
                     NoteListScreen(path: $path, entry: place, zoom: zoom).id(place).pageSurface()
@@ -1621,5 +1622,13 @@ extension View {
             self.frame(height: KoreLayout.target)
         }
         .padding(.horizontal, Tokens.space4)
+    }
+}
+
+private struct ProbeZoom: ViewModifier {
+    let id: String
+    let zoom: Namespace.ID
+    func body(content: Content) -> some View {
+        if TouchProbe.still { content } else { content.navigationTransition(.zoom(sourceID: id, in: zoom)) }
     }
 }

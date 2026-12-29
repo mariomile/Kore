@@ -15,6 +15,33 @@ import UIKit
         fclose(out)
     }
 
+    /// What UIKit has on screen, some time after the ask.
+    static func watch() {
+        guard file != nil else { return }
+        for delay in [0.15, 0.4, 0.8, 1.5, 3.0, 5.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { note("after \(delay): " + state()) }
+        }
+    }
+
+    private static func state() -> String {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, let root = window.rootViewController else { return "no window" }
+        var stacks: [String] = [], editors: [String] = []
+        func controllers(_ controller: UIViewController) {
+            if let nav = controller as? UINavigationController {
+                let moving = nav.transitionCoordinator.map { " moving cancelled \($0.isCancelled) interactive \($0.isInteractive)" } ?? ""
+                stacks.append("\(nav.viewControllers.count)\(moving) top in window \(nav.topViewController?.viewIfLoaded?.window != nil)")
+            }
+            controller.children.forEach(controllers)
+        }
+        func texts(_ view: UIView) {
+            if let text = view as? NoteTextView { editors.append("\(text.textStorage.length)\(text.isFirstResponder ? "F" : "")") }
+            view.subviews.forEach(texts)
+        }
+        controllers(root)
+        texts(window)
+        return "stacks \(stacks) editors \(editors) key \(window.isKeyWindow)"
+    }
+
     static func start() {
         guard file != nil,
               let from = class_getInstanceMethod(UIWindow.self, #selector(UIWindow.sendEvent(_:))),

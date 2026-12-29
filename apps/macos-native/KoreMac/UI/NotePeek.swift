@@ -11,7 +11,7 @@ import SwiftUI
 final class NotePeek: NSObject, NSPopoverDelegate {
     static let shared = NotePeek()
     private var popover: NSPopover?
-    private var anchor: NSView?
+    private let anchor = GlyphAnchor()
     private var keys: Any?
     /// The page the peek shows.
     private var shown: MacRoute?
@@ -21,8 +21,7 @@ final class NotePeek: NSObject, NSPopoverDelegate {
     /// Opens `target` beside `rect` (the link's glyphs in `view`). A link to
     /// a file that is not a note, which has no editor, opens as a click would.
     func show(_ target: String, at rect: NSRect, in view: NSView) {
-        guard let session = MacSession.current, let store = session.store,
-              let window = view.window, let content = window.contentView else { return }
+        guard let session = MacSession.current, let store = session.store, view.window != nil else { return }
         guard let path = Self.path(of: target, in: session, store: store) else {
             session.openLink(target)
             return
@@ -43,11 +42,7 @@ final class NotePeek: NSObject, NSPopoverDelegate {
         popover.contentSize = Self.size
         popover.contentViewController = NSHostingController(rootView: card)
         self.popover = popover
-        // A stand-in over the link in the window's own content view, as `LinkPeek` anchors.
-        let anchor = self.anchor ?? NSView()
-        if anchor.superview !== content { anchor.removeFromSuperview(); content.addSubview(anchor) }
-        anchor.frame = content.convert(view.convert(rect, to: nil), from: nil)
-        self.anchor = anchor
+        guard anchor.cover(rect, of: view) else { return }
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
         // The keys go to the peek's editor at once: it is for writing in.
         popover.contentViewController?.view.window?.makeKey()

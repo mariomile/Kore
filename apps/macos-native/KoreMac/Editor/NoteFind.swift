@@ -119,12 +119,12 @@ final class NoteFind {
         }
     }
 
-    /// Out of sight, but a step can bring it back: in a closed page, under a
+    /// Out of sight, but a step can bring it back: in a page's card, under a
     /// folded heading, bullet or callout, or outside the page being read.
     private func isTuckedAway(_ hit: NSRange, in text: NSString) -> Bool {
         guard let styler = session?.styler else { return false }
         if let zoom = styler.zoom, !NSLocationInRange(hit.location, zoom) { return true }
-        return styler.pages.contains { NSLocationInRange(hit.location, $0.block) }
+        return styler.pages.contains { NSLocationInRange(hit.location, $0.card) }
             || styler.fold(hiding: hit.location, in: text) != nil
     }
 

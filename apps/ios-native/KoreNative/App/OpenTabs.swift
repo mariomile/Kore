@@ -5,6 +5,10 @@ import SwiftUI
 /// every tab, on each tab change and each note opened.
 @MainActor @Observable final class OpenTabs {
     var tab = AppTab.daily
+    /// What each tab's pages know of being on screen, for the tab's whole life.
+    let fronts = Dictionary(AppTab.allCases.map { ($0, TabFront()) }, uniquingKeysWith: { first, _ in first })
+    /// The note on screen, if there is one.
+    var note: String? { fronts[tab]?.note }
     /// Heterogeneous: Settings pushes onto Daily beside its notes.
     var daily = NavigationPath()
     /// The Notes tab: its notes, and its pages (All notes, a folder, a type).

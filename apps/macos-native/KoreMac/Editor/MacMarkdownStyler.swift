@@ -41,17 +41,32 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// the blocks with the same text it is.
     private var embeds: [String: MacEmbedBlock] = [:]
     var hasEmbedCards: Bool { !embeds.isEmpty }
+
+    /// Kept players can be off screen for hundreds of scroll events. Only a
+    /// change to the text or its attributes can remove their cards.
+    private var placedBlocks: Set<MacEmbedBlock>?
+
+    func blocksInNote(_ storage: NSTextStorage) -> Set<MacEmbedBlock> {
+        if let placedBlocks { return placedBlocks }
+        var found = Set<MacEmbedBlock>()
+        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let block = value as? MacEmbedBlock { found.insert(block) }
+        }
+        placedBlocks = found
+        return found
+    }
+
     /// Headings folded shut (heading-fold-plugin), by their line as typed.
     var foldedHeadings: Set<String> = []
     /// The headings and bullets folded now (MacFolds). Moves with edits.
     var folds: [FoldSection] = []
-    /// The callouts with a fold sign, and the keys of those a press turned
-    /// from how they start (MacCalloutFolds). Moves with edits.
+    /// The callouts with a fold sign (MacCalloutFolds). Moves with edits.
     var calloutFolds: [FoldSection] = []
-    var toggledCallouts: Set<String> = [] {
-        didSet { if toggledCallouts != oldValue { onCalloutsToggled?(toggledCallouts) } }
+    /// The keys of the callouts and pages a press turned from how they start.
+    var toggledFolds: Set<String> = [] {
+        didSet { if toggledFolds != oldValue { onFoldsToggled?(toggledFolds) } }
     }
-    var onCalloutsToggled: ((Set<String>) -> Void)?
+    var onFoldsToggled: ((Set<String>) -> Void)?
     /// The block the editor is zoomed into (block-zoom-plugin): only its
     /// lines show, its first reading as the page's title. A view state: the
     /// Markdown never changes. Moves with edits.
@@ -64,9 +79,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var post: Int
         var fields: [(range: NSRange, height: CGFloat)]
     }
-    /// The pages inside the note drawn as one card each (page-block-plugin):
-    /// every one but the page the zoom is in. Kept in step with edits.
+    /// The pages inside the note, each drawn as a card (page-block-plugin):
+    /// all of a closed one, the title of one open where it is. The page the
+    /// zoom is in has none. Kept in step with edits.
     private(set) var pages: [PageBlocks.Page] = []
+    /// The pages whose lines show, full size or where they are.
+    var openPages: PageBlocks.Open { .init(zoom: zoom, inPlace: toggledFolds) }
     /// Off where a page's lines must show, as in an earlier version's text.
     var cardsPages = true
     /// The lines of cards, folds and lists that came, went or changed with an
@@ -116,7 +134,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     /// Where the lines of the note's lists start, as the page draws them.
     private var columns = ListColumns()
-    private lazy var columnSizes = ListColumns.Sizes(step: listStep, digit: shownWidth("0"), tail: shownWidth(".") + MacTokens.space2)
+    private lazy var columnSizes = ListColumns.Sizes(step: listStep, digit: shownWidth("0"), tail: shownWidth(".") + MacTokens.space2, page: MacPageCard.gap)
     /// The widths of marks shown as typed, measured once.
     private var shownWidths: [String: CGFloat] = [:]
     private let blockGap: CGFloat = 6
@@ -236,6 +254,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     // MARK: Entry points
 
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
+        placedBlocks = nil
         guard editedMask.contains(.editedCharacters) else { return }
         let text = textStorage.string as NSString
         // A first load without a fence or frontmatter would otherwise take
@@ -299,11 +318,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // A table's columns are as wide as its widest cells: its rows restyle
         // together, unless an edit's new words leave the columns in place.
         tableRows(after: tableChange, touching: range, in: textStorage).forEach { range = NSUnionRange(range, $0) }
-        if let moved = repaged(around: lines, touched: touched, in: text) {
-            range = NSUnionRange(range, moved)
-            settleLater(moved)
+        let paged = repaged(around: lines, touched: touched, in: text)
+        if let paged {
+            range = NSUnionRange(range, paged)
+            settleLater(paged)
         }
-        if !columns.stand(after: editedRange, replaced: editedRange.length - delta, in: text) { readLists(around: range, in: textStorage) }
+        // What is in a page starts further in than what is in an item.
+        if paged != nil || !columns.stand(after: editedRange, replaced: editedRange.length - delta, in: text) { readLists(around: range, in: textStorage) }
         style(textStorage, in: range)
     }
 
@@ -357,16 +378,23 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private func repaged(around lines: NSRange, touched: String, in text: NSString) -> NSRange? {
         guard !pages.isEmpty || touched.contains("^page-") else { return nil }
         let old = pages
-        pages = closedPages(in: text)
+        pages = cardedPages(in: text)
         let changed = old.filter { !pages.contains($0) && NSMaxRange($0.block) <= text.length }
-            + pages.filter { !old.contains($0) || NSIntersectionRange($0.block, lines).length > 0 }
+            + pages.filter { !old.contains($0) || NSIntersectionRange($0.card, lines).length > 0 }
         guard let first = changed.first else { return nil }
         return text.paragraphRange(for: changed.dropFirst().reduce(first.block) { NSUnionRange($0, $1.block) })
     }
 
-    private func closedPages(in text: NSString) -> [PageBlocks.Page] {
+    private func cardedPages(in text: NSString) -> [PageBlocks.Page] {
         guard cardsPages else { return [] }
-        return PageBlocks.closed(PageBlocks.all(in: text, skipping: (frontmatter, fences)), zoom: zoom)
+        return PageBlocks.cards(PageBlocks.all(in: text, skipping: (frontmatter, fences)), open: openPages)
+    }
+
+    /// Opens `page` where it is, or closes it.
+    func turn(_ page: PageBlocks.Page, in storage: NSTextStorage) {
+        toggledFolds.formSymmetricDifference([page.id])
+        pages = cardedPages(in: storage.string as NSString)
+        restyle(page.block, in: storage)
     }
 
     private func settleLater(_ lines: NSRange) {
@@ -478,7 +506,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         columns = listColumns(text)
         folds = workOutFolds(in: text)
         calloutFolds = Self.calloutFolds(in: text, fences: fences)
-        pages = closedPages(in: text)
+        pages = cardedPages(in: text)
         movedLines = nil
         let head = Self.paragraphEnd(after: Self.firstChars, in: text)
         style(storage, in: NSRange(location: 0, length: head))
@@ -582,7 +610,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         for i in folds.indices { move(&folds[i]) }
         for i in calloutFolds.indices { move(&calloutFolds[i]) }
-        pages = pages.map { PageBlocks.Page(line: shift($0.line), block: shift($0.block)) }
+        pages = pages.map { PageBlocks.Page(id: $0.id, line: shift($0.line), block: shift($0.block), isOpen: $0.isOpen) }
         movedLines = movedLines.map(shift)
         if let open = openWords {
             openWords = OpenWords(post: open.post >= location ? open.post + delta : open.post,
@@ -1277,7 +1305,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // The line reads as if it were not nested (`hideLead`).
         let content = Self.words(of: line, after: lead, in: text)
         let raw = text.substring(with: content)
-        /// A heading or a footnote set in under an item is the item's words.
+        /// A footnote set in under an item is the item's words.
         let isItemText = columns.line(at: line.location)?.isHeld == true && lead > zoomed?.lead(of: line, in: text) ?? 0
         let column = self.column(at: line.location)
 
@@ -1298,8 +1326,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if fold(hiding: line.location, in: text) != nil { return hideLine(s, line) }
 
         // A page inside the note is one card, whatever the syntax setting:
-        // its lines are read by opening it (page-block-plugin).
-        if let page = pages.first(where: { NSLocationInRange(line.location, $0.block) }) {
+        // its lines are read by opening it (page-block-plugin), and stand
+        // under its title when it is open where it is.
+        if let page = pages.first(where: { NSLocationInRange(line.location, $0.card) }) {
             guard line.location == page.line.location else { return hideLine(s, line) }
             let card = MacPageCard(page: page, in: text, fences: fences, column: columnWidth,
                                    indent: column.start, listStep: listStep)
@@ -1486,19 +1515,22 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // Headings.
-        if !isItemText, let level = BlockModel.headingLevel(raw) {
-            let markerLength = level + 1
+        // Headings, at the margin or in the text of an item.
+        if let level = BlockModel.headingLevel(raw) {
             let isTitle = titleFromFirstHeading && level == 1 && line.location == Self.titleLine(text, after: frontmatter)?.location
-            let size = isTitle ? MacTokens.titleSize : ([MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1] * MacAppearance.textScale).rounded()
-            let font = MacAppearance.noteFont(size, .semibold)
-            s.addAttributes([.font: font, .kern: (isTitle ? -0.02 : MacTokens.trackingSnug) * size,
-                             .paragraphStyle: paragraph(before: isTitle ? 0 : MacTokens.space3, after: isTitle ? MacTokens.space4 + titleGap : 4, spacing: 4)], range: content)
-            if isTitle { s.addAttribute(.macTitle, value: true, range: content) }
-            let marker = NSRange(location: content.location, length: min(markerLength, content.length))
-            styleLead(s, marker, of: content, active: active, words: font)
-            styleInline(s, text, NSRange(location: NSMaxRange(marker), length: content.length - marker.length), active: active, base: font)
-            if isShut(under: line, in: text) { s.addAttribute(.macFolded, value: true, range: content) }
+            let font: NSFont
+            if isTitle {
+                let size = MacTokens.titleSize
+                font = MacAppearance.noteFont(size, .semibold)
+                s.addAttributes([.kern: -0.02 * size, .paragraphStyle: paragraph(after: MacTokens.space4 + titleGap, spacing: Self.headingGap), .macTitle: true], range: content)
+            } else {
+                font = Self.headingFont(level)
+                s.addAttributes([.kern: MacTokens.trackingSnug * font.pointSize,
+                                 .paragraphStyle: paragraph(head: column.start, before: MacTokens.space3, after: Self.headingGap, spacing: Self.headingGap)], range: content)
+            }
+            s.addAttribute(.font, value: font, range: content)
+            styleHeadingWords(s, text, content, level, font, active: active)
+            if !isTitle, hasSection(line, in: text) { markFold(s, line, level: font, in: text) }
             return
         }
 
@@ -1535,15 +1567,23 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let item = ListItem.parse(raw) {
             let marker = NSRange(location: content.location, length: item.markerLength)
             let textRange = NSRange(location: NSMaxRange(marker), length: content.length - item.markerLength)
-            let after = gap(afterItem: line, in: text)
+            // Its words can be a title (`- ## Words`): it looks like one at
+            // the margin, beside the item's own mark.
+            let level = BlockModel.headingLevel(text.substring(with: textRange)), font = level.map(Self.headingFont)
+            let isFirst = columns.line(at: line.location)?.isFirst == true
+            func shape(first: CGFloat? = nil) -> NSParagraphStyle {
+                guard font != nil else { return paragraph(head: column.words, first: first, after: gap(afterItem: line, in: text)) }
+                return paragraph(head: column.words, first: first, before: isFirst ? 0 : MacTokens.space3, after: Self.headingGap, spacing: Self.headingGap)
+            }
             if active || item.kind == .ordered {
-                s.addAttributes([.paragraphStyle: paragraph(head: column.words, first: column.start, after: after)], range: content)
+                s.addAttribute(.paragraphStyle, value: shape(first: column.start), range: content)
                 showMark(s, marker, room: column.words - column.start)
             } else {
-                s.addAttributes([.paragraphStyle: paragraph(head: column.words, after: after)], range: content)
+                s.addAttribute(.paragraphStyle, value: shape(), range: content)
                 collapse(s, marker)
-                mark(s, item, content: content, line: line, in: text)
+                mark(s, item, content: content, line: line, in: text, level: font ?? MacTokens.inter(Self.bodySize))
             }
+            if let font { s.addAttributes([.font: font, .kern: MacTokens.trackingSnug * font.pointSize], range: textRange) }
             if let state = item.kind.task, state.isClosed {
                 // Tauri reads a done task muted, without a strike; a cancelled one is struck out.
                 s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: textRange)
@@ -1552,7 +1592,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if item.kind.task != nil {
                 s.addAttribute(.macTask, value: content.location, range: marker)
             }
-            styleInline(s, text, textRange, active: active, base: body)
+            guard let level, let font else { return styleInline(s, text, textRange, active: active, base: body) }
+            styleHeadingWords(s, text, textRange, level, font, active: active)
+            if item.kind == .bullet, Self.hasNested(line, text) { markFold(s, line, level: font, in: text) }
             return
         }
 
@@ -1561,11 +1603,33 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         styleInline(s, text, content, active: active, base: body)
     }
 
+    private static func headingFont(_ level: Int) -> NSFont {
+        let size = [MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1]
+        return MacAppearance.noteFont((size * MacAppearance.textScale).rounded(), .semibold)
+    }
+
+    /// Between a heading's lines, and under the last one.
+    private static let headingGap = MacTokens.space1
+
+    /// A heading's hashes, which `content` starts with, and its words.
+    private func styleHeadingWords(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ level: Int, _ font: NSFont, active: Bool) {
+        let marks = NSRange(location: content.location, length: level + 1)
+        styleLead(s, marks, of: content, active: active, words: font)
+        styleInline(s, text, NSRange(location: NSMaxRange(marks), length: content.length - marks.length), active: active, base: font)
+    }
+
+    /// The arrow after the words of `line`, which has something to fold under
+    /// it. Zoomed into, it shows all of it.
+    private func markFold(_ s: NSTextStorage, _ line: NSRange, level font: NSFont, in text: NSString) {
+        guard zoom?.location != line.location else { return }
+        s.addAttribute(.macFold, value: MacFoldMark(isShut: isShut(under: line, in: text), font: font), range: line)
+    }
+
     /// A list line's drawn dot or box, where the line starts.
-    private func mark(_ s: NSTextStorage, _ item: ListItem, content: NSRange, line: NSRange, in text: NSString, top: CGFloat? = nil) {
+    private func mark(_ s: NSTextStorage, _ item: ListItem, content: NSRange, line: NSRange, in text: NSString, top: CGFloat? = nil, level font: NSFont = MacTokens.inter(MacMarkdownStyler.bodySize)) {
         let foldable = item.kind == .bullet && Self.hasNested(line, text)
         let marker = MacListMarker(kind: item.kind, start: column(at: line.location).start,
-                                   foldable: foldable, folded: foldable && isShut(under: line, in: text), top: top)
+                                   foldable: foldable, folded: foldable && isShut(under: line, in: text), top: top, font: font)
         s.addAttribute(.macMarker, value: marker, range: NSRange(location: content.location, length: 1))
     }
 
@@ -2025,8 +2089,10 @@ final class MacListMarker: NSObject {
     let folded: Bool
     /// The marker's centre from its line's top, beside a card; nil beside words.
     let top: CGFloat?
-    init(kind: ListItem.Kind, start: CGFloat, foldable: Bool = false, folded: Bool = false, top: CGFloat? = nil) {
-        self.kind = kind; self.start = start; self.foldable = foldable; self.folded = folded; self.top = top
+    /// The face of the words it is level with.
+    let font: NSFont
+    init(kind: ListItem.Kind, start: CGFloat, foldable: Bool = false, folded: Bool = false, top: CGFloat? = nil, font: NSFont = MacTokens.inter(MacMarkdownStyler.bodySize)) {
+        self.kind = kind; self.start = start; self.foldable = foldable; self.folded = folded; self.top = top; self.font = font
     }
 }
 
@@ -2053,8 +2119,8 @@ extension NSAttributedString.Key {
     static let macEmbed = NSAttributedString.Key("app.kore.mac.embed")
     /// On the note's own title: it stands as high with hidden properties over it or none.
     static let macTitle = NSAttributedString.Key("app.kore.mac.title")
-    /// On a folded heading: the fragment draws the "…" pill after it.
-    static let macFolded = NSAttributedString.Key("app.kore.mac.folded")
+    /// On a heading with a section under it: its arrow (`MacFoldMark`).
+    static let macFold = NSAttributedString.Key("app.kore.mac.fold")
     /// On a line kept out of sight: nothing of it is drawn (MacUnseenFragment).
     static let macUnseen = NSAttributedString.Key("app.kore.mac.unseen")
     /// A `---` line drawn as Tauri's divider (MacRuleFragment).

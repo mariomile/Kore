@@ -71,7 +71,7 @@ import XCTest
     func testAFoldedBulletThatIsNoMoreShowsItsLines() async throws {
         let turns: [(String, (MacNoteTextView, EditorSession) -> Void)] = [
             ("checklist", { _, session in _ = session.run(.checklist) }), ("numbers", { _, session in _ = session.run(.numbers) }),
-            ("heading", { _, session in _ = session.run(.heading(2)) }), ("no bullet", { _, session in _ = session.run(.bullets) }),
+            ("no bullet", { _, session in _ = session.run(.bullets) }),
             ("backspace", { view, _ in view.doCommand(by: #selector(NSResponder.deleteBackward(_:))) }),
         ]
         for (name, turn) in turns {
@@ -81,6 +81,15 @@ import XCTest
             XCTAssertFalse(view.string.hasPrefix("+ "), name)
             for words in ["Kelp", "Reef", "Shore"] { try await assert(words, shown: true, in: view, name) }
         }
+    }
+
+    /// A folded bullet made a heading is still that bullet, folded as it was.
+    func testAFoldedBulletMadeAHeadingStaysShut() async throws {
+        let view = try await editor("+ |Tide\n\t- Kelp\n\nShore"), session = try XCTUnwrap(view.session)
+        XCTAssertTrue(session.run(.heading(2)))
+        XCTAssertEqual(view.string, "+ ## Tide\n\t- Kelp\n\nShore")
+        try await assert("Kelp", shown: false, in: view, "still shut")
+        try await assert("Shore", shown: true, in: view, "nothing past it")
     }
 
     /// The arrows go from a folded title past its lines, which stay folded.

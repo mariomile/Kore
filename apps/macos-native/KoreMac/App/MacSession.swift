@@ -104,6 +104,8 @@ final class MacSession {
     private(set) var tabs: [MacTab] = [MacTab(route: .today)] { didSet { saveTabs() } }
     private(set) var active = 0 { didSet { saveTabs() } }
     var route: MacRoute { tabs[active].route }
+    /// The day the Daily notes page shows.
+    let clock = DayClock()
 
     /// The chat (shared with the iPhone's model), kept across pages.
     let chat: ChatController
@@ -194,12 +196,22 @@ final class MacSession {
     /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
 
-    /// A keystroke in `path`: only the text changes. The path is set when it
-    /// differs, so views that read it alone do not redraw on every key.
+    /// The text of the page in front, as it opens and as it is typed. The path
+    /// is set when it differs, so views that read it alone do not redraw on
+    /// every key.
     func setLive(_ path: String, _ text: String, _ handle: EditorHandle) {
         if livePath != path { livePath = path }
         liveText = text
         liveHandle = handle
+    }
+
+    /// Midnight passed. The Daily notes page moves to the new day, but never
+    /// from under someone writing: a day typed in a moment ago stays on
+    /// screen as that day (daily-page.tsx), and ⌘D opens the new one.
+    func dayEnded(_ day: Date, now: Date = .now) {
+        guard route == .today, let path = store?.daily.path(for: day),
+              let typed = liveEditor(of: path)?.session?.typedAt, now.timeIntervalSince(typed) < 10 * 60 else { return }
+        tabs[active].replace(.day(day), in: tabs[active].focus)
     }
     /// The open editor of the note at `path`, when it is the live one: a
     /// change made through any other would land in another note.
@@ -285,6 +297,7 @@ final class MacSession {
         // (Mario 2026-12-15, "allineala a Tauri").
         chat = ChatController()
         defer { watchKoreApp(); MacSession.current = self }
+        clock.onTurn = { [weak self] in self?.dayEnded($0) }
         // A new version's first launch shows its card at the sidebar's foot
         // (UpdateCard) until What's new is opened on it.
         if let update = WhatsNew.announce() { UnreadUpdate.shared.mark(since: update.since) }
@@ -366,6 +379,7 @@ final class MacSession {
         tabs = kept?.tabs ?? [MacTab(route: .today)]
         // Another vault's tabs never come back here.
         closedTabs = []
+        chatNote = nil
         justClosed = nil
         active = kept?.active ?? 0
         tabsKey = Self.tabsKey(vaultID)
@@ -397,9 +411,13 @@ final class MacSession {
             await store.showStored()
             let checked = Task { await store.load() }
             if !store.loaded { await checked.value }
+            // Another vault opened meanwhile: this one is neither watched,
+            // synced nor backed up any more.
+            guard self.store === store else { return }
             resumeCloud()
             await checked.value
-            if self.store === store { linkLookup.prepare(store) }
+            guard self.store === store else { return }
+            linkLookup.prepare(store)
             watcher.start()
             // Granola, the shared runner (Readwise runs on Kore Cloud); the
             // Kore app writes it itself while it is open.
@@ -529,7 +547,15 @@ final class MacSession {
 
     func go(_ next: MacRoute) {
         guard next != route else { return }
+        if next == .chat { openChat(on: route) }
+        visit(next)
+    }
+
+    private func visit(_ next: MacRoute) {
+        guard next != route else { return }
         ActionSignpost.begin(next.signpost)
+        // The day the caret was in belongs to the daily page being left.
+        if next.isDaily { streamPath = nil }
         shownViews[tabs[active].focus]?[next] = nil
         tabs[active].visit(next)
         if case .note(let path) = next { store?.recordOpen(path) }
@@ -577,19 +603,38 @@ final class MacSession {
     }
 
     /// The notes on screen beside the chat in the active split tab, in the
-    /// order the tab tiles them: the chat reads them as context (Mario
-    /// 2026-12-20). Empty when the chat is not in a split.
+    /// order the tab tiles them. Empty when the chat is not in a split.
     var splitNotePaths: [String] {
         guard tabs.indices.contains(active) else { return [] }
         var seen = Set<String>()
         return tabs[active].besideChat.compactMap(notePath(of:)).filter { seen.insert($0).inserted }
     }
 
+    /// The note Chat was opened on, nil from a page that is no note. It stays
+    /// the chat's until Chat is opened again; a chat put in another pane, over
+    /// or beside a page, was not opened on what that pane showed.
+    private(set) var chatNote: String?
+
+    /// Chat opens on `page`: its note rides along, also one taken off before.
+    private func openChat(on page: MacRoute?) {
+        chatNote = page.flatMap(writtenPath(on:))
+        if let chatNote { chat.leftOut.remove(chatNote) }
+    }
+
+    /// The notes open around the chat on screen, which reads them as context:
+    /// the one it was opened on, then those in its split.
+    var chatNotePaths: [String] {
+        guard tabs.indices.contains(active), tabs[active].pane(showing: .chat) != nil else { return [] }
+        let split = splitNotePaths
+        guard let chatNote, !split.contains(chatNote) else { return split }
+        return [chatNote] + split
+    }
+
     /// The note a page is: the note itself, or the day's note (written or not).
     func notePath(of route: MacRoute) -> String? {
         switch route {
         case .note(let path): path
-        case .today: store?.daily.path(for: Date())
+        case .today: store?.daily.path(for: clock.today)
         case .day(let day): store?.daily.path(for: day)
         default: nil
         }
@@ -657,8 +702,10 @@ final class MacSession {
     }
 
     func go(_ next: MacRoute, in pane: MacPane.ID?) {
-        if let pane { focusPane(pane) }
-        go(next)
+        guard let pane else { return go(next) }
+        focusPane(pane)
+        if next == .chat, next != route { openChat(on: nil) }
+        visit(next)
     }
 
     /// ⌥⌘\ and ⌥⌘⇧\, and the pane menu: a new pane beside the focused one,
@@ -670,6 +717,7 @@ final class MacSession {
             return
         }
         ActionSignpost.begin("paneSplit")
+        if route == .chat { openChat(on: nil) }
         tabs[active].split(target, side: side, route: route)
         if case .note(let path) = route { store?.recordOpen(path) }
     }
@@ -756,6 +804,7 @@ final class MacSession {
     /// ⌥⌘T: a new tab on Today, after the one in front.
     func newTab(_ route: MacRoute = .today) {
         ActionSignpost.begin("tabNew")
+        if route == .chat, self.route != .chat { openChat(on: self.route) }
         tabs.insert(MacTab(route: route), at: active + 1)
         active += 1
         gatherPinned()
@@ -810,6 +859,7 @@ final class MacSession {
         closedTabs = closedTabs.compactMap(closed)
         justClosed = justClosed.flatMap(closed)
         historyPath = historyPath.flatMap { next(.note($0))?.path }
+        chatNote = chatNote.flatMap { next(.note($0))?.path }
         if next(.note(livePath)) == nil {
             livePath = ""
             liveText = ""
@@ -1159,7 +1209,7 @@ final class MacSession {
     func stepDay(_ days: Int) {
         let current: Date
         switch route {
-        case .today: current = Date()
+        case .today: current = clock.today
         case .day(let d): current = d
         default: return
         }

@@ -368,13 +368,6 @@ struct NoteListScreen: View {
             query = ""
             openTag(tapped)
         }
-        // A type's page, from a note's block or from search.
-        .task(id: IntentInbox.shared.type) {
-            guard isRoot, let opening = IntentInbox.shared.type else { return }
-            IntentInbox.shared.type = nil
-            path = NavigationPath()
-            go(Place(typeKey: opening.key, typeView: opening.view, request: UUID()))
-        }
         .task(id: tags) {
             guard !tags.isEmpty else { tagged = nil; return }
             var carrying: Set<String>?

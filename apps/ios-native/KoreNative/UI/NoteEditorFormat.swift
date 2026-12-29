@@ -75,8 +75,6 @@ extension NoteEditor.Coordinator {
         view.textStorage.beginEditing()
         styler.restyleAll(view.textStorage)
         view.textStorage.endEditing()
-        // The card of a page just turned is another one: VoiceOver reads the new.
-        web?.textChanged()
         inkMarks?.shownChanged()
     }
 

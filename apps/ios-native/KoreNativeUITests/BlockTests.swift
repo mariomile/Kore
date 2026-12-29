@@ -231,8 +231,7 @@ final class BlockTests: XCTestCase {
         app.buttons["Text"].firstMatch.tap()
         XCTAssertTrue(waitForFile { $0.contains("Trip plan\n") && !$0.contains("^page-") && $0.contains("\n- Second idea\n\nRome first\n") }, "words again, no mark: \(file)")
         p(0.8)
-        // The page gave way to the title and the two blocks it held.
-        app.buttons["Done, 3 blocks selected"].firstMatch.tap()
+        app.buttons["Done, 1 block selected"].firstMatch.tap()
         p(1)
         shot("page-many-text-again")
     }

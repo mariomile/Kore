@@ -12,7 +12,6 @@ import tempfile
 from pathlib import Path
 
 import dmgbuild
-from ds_store import DSStore
 
 from window import APPLICATIONS_X, HEIGHT, ICON_Y, KORE_X, TITLE_BAR, WIDTH
 
@@ -21,16 +20,6 @@ HERE = Path(__file__).resolve().parent
 
 def build(app: Path, image: Path) -> None:
     """The compressed image, with the app and a link to Applications."""
-    volume = None
-
-    def mounted(mount_point, _options):
-        nonlocal volume
-        volume = Path(mount_point)
-
-    def progress(event):
-        if event == {'type': 'operation::finished', 'operation': 'dsstore::create'}:
-            write_names_in_white(volume)
-
     dmgbuild.build_dmg(
         str(image),
         'Kore',
@@ -48,20 +37,8 @@ def build(app: Path, image: Path) -> None:
                 app.name: (KORE_X, ICON_Y),
                 'Applications': (APPLICATIONS_X, ICON_Y),
             },
-            'create_hook': mounted,
         },
-        callback=progress,
     )
-
-
-def write_names_in_white(volume: Path) -> None:
-    """Finder picks the ink of the names from the colour behind the picture,
-    which dmgbuild leaves white: black names, unreadable on the night sky."""
-    with DSStore.open(str(volume / '.DS_Store'), 'r+') as store:
-        view = store['.']['icvp']
-        for part in ('Red', 'Green', 'Blue'):
-            view[f'backgroundColor{part}'] = 0.0
-        store['.']['icvp'] = view
 
 
 def check(app_name: str, image: Path) -> None:

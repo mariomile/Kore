@@ -232,8 +232,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         LetterWidths(regular: Tokens.prose(Tokens.bodySize), heavy: Tokens.prose(Tokens.bodySize, .semibold), tracking: Tokens.trackingSnug * Tokens.bodySize)
     }
     func tablePage(in storage: NSTextStorage) -> EditorSyntax.TablePage {
-        EditorSyntax.TablePage(width: contentWidth, pad: Tokens.space3, margin: Tokens.space2, measure: { [unowned self] in cellWidth($0, header: $1) }, added: letters.width, caret: caret) { [drawnRows] row in
-            drawnRows.tables[row] ?? Self.tableRow(at: row, in: storage).map { .init(scroll: $0.scroll) }
+        EditorSyntax.TablePage(width: contentWidth, pad: Tokens.space3, margin: Tokens.space2, measure: { [unowned self] in cellWidth($0, header: $1) }, added: letters.width, caret: caret) { [drawnRows] rows in
+            guard let row = rows.first?.location else { return nil }
+            return drawnRows.tables[row] ?? Self.tableRow(at: row, in: storage).map { .init(scroll: $0.scroll) }
         }
     }
 

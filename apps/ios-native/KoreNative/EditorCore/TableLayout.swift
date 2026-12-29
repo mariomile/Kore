@@ -104,11 +104,11 @@ extension EditorSyntax {
         var added: (_ words: ArraySlice<unichar>, _ heavy: Bool) -> CGFloat? = { _, _ in nil }
         /// Where the caret is: a table never starts or stops scrolling under it.
         var caret: Int?
-        /// How the row that starts at a place is drawn: nil when as no table's.
-        var drawn: (_ row: Int) -> DrawnTable? = { _ in nil }
+        /// How the table with these rows is drawn: nil when as none.
+        var drawn: (_ rows: [NSRange]) -> DrawnTable? = { _ in nil }
     }
 
-    /// A table as its header was last drawn: with a scroll, it is wider than the page.
+    /// A table as it was last drawn: with a scroll, it is wider than the page.
     struct DrawnTable {
         let scroll: TableScroll?
     }
@@ -255,7 +255,7 @@ extension EditorSyntax {
                 self.page = page
                 rows = found
                 row = own
-                scroll = page.drawn(found[0].location)?.scroll
+                scroll = page.drawn(found)?.scroll
             }
             // A caret-only restyle needs no grid. The first displayed row
             // measures even the active row, since it can be the widest.
@@ -271,7 +271,7 @@ extension EditorSyntax {
             let block = NSUnionRange(first, last)
             guard !holdsCaret(text, page) else { return nil }
             if measurements.isEmpty { measureAll(text, on: page) } else if isHeld { setColumns(in: text, on: page) }
-            guard let drawn = page.drawn(first.location), (drawn.scroll == nil) != (scroll == nil) else { return nil }
+            guard let drawn = page.drawn(rows), (drawn.scroll == nil) != (scroll == nil) else { return nil }
             return block
         }
 
@@ -306,7 +306,7 @@ extension EditorSyntax {
             broken = []
             sides = EditorSyntax.sides(EditorSyntax.letters(of: text, rows[1]))
             for index in rows.indices where index != 1 { _ = read(index, in: text, page) }
-            setColumns(in: text, on: page, wasDrawn: page.drawn(rows[0].location) != nil)
+            setColumns(in: text, on: page, wasDrawn: page.drawn(rows) != nil)
         }
 
         /// Measures one row's cells; false when a column lost its longest

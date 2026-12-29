@@ -108,8 +108,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The table rows being styled, as they were before.
     private var drawnRows = DrawnRows()
     private func tablePage(in storage: NSTextStorage) -> EditorSyntax.TablePage {
-        EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [unowned self] in cellWidth($0, header: $1) }, added: letters.width, caret: caret) { [drawnRows] row in
-            drawnRows.tables[row] ?? Self.tableRow(at: row, in: storage).map { .init(scroll: $0.scroll) }
+        EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [unowned self] in cellWidth($0, header: $1) }, added: letters.width, caret: caret) { [drawnRows, unseenLines] rows in
+            // A row over the window can still have the look of before.
+            guard let row = (rows.first { !unseenLines.contains($0.location) } ?? rows.first)?.location else { return nil }
+            return drawnRows.tables[row] ?? Self.tableRow(at: row, in: storage).map { .init(scroll: $0.scroll) }
         }
     }
 
@@ -447,10 +449,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         guard let seen = Range(text.paragraphRange(for: shown)) else { return }
         let due = unseenLines.intersection(IndexSet(integersIn: seen))
         guard !due.isEmpty else { return }
-        unseenLines.subtract(due)
         storage.beginEditing()
         for lines in due.rangeView { style(storage, in: text.paragraphRange(for: NSRange(lines))) }
         storage.endEditing()
+        // Unseen until all are styled: a table's rows take their scroll from one in sight.
+        unseenLines.subtract(due)
         onStyledLate?()
     }
 

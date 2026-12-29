@@ -225,10 +225,10 @@ final class TaskFaceView: DrawnFace, NSViewToolTipOwner {
                 element.press = { [weak self] in
                     if part.kind == .mark { self?.act.tick() } else { self?.act.open() }
                 }
-            case .flag, .person:
+            case .person:
                 element.setAccessibilityRole(.image)
                 element.setAccessibilityLabel(part.label)
-            case .words, .embed, .detail:
+            case .words, .embed, .flag, .detail:
                 element.setAccessibilityRole(.staticText)
                 element.setAccessibilityValue(part.label)
                 element.press = { [weak self] in self?.act.click([]) }

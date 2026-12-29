@@ -136,7 +136,6 @@ struct CollectionPage: View {
     private func tools(_ state: TypeViewState, compact: Bool = false) -> some View {
         CollectionTools(state: state, type: type, isBase: base != nil, choices: choices, query: $query, searching: $searching, renaming: $renaming,
                         csv: base == nil ? CSVActions(export: { exportCSV(state) }, importFile: { CollectionCSV.importFile(type: type, store: store, session: session) }) : nil,
-                        isBase: base != nil,
                         compact: compact) {
             create(state, values: [:])
         }.fixedSize()
@@ -401,7 +400,7 @@ struct CollectionGrid: View {
     var body: some View {
         ScrollView {
             CardColumns(items: rows, content: { .note($0.note) }) { row in
-                NoteCard(note: row.note) { CardPropertyChips(row: row, properties: properties) }
+                NoteCard(note: row.note, chips: CardChip.shown(row, properties))
             }
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, MacTokens.space6)
@@ -416,18 +415,21 @@ struct CollectionGrid: View {
 /// order, empty values skipped, at most four fields; a select's options in
 /// their badge hue, a checked checkbox as its field's name, the rest as a
 /// neutral chip.
-struct CardPropertyChips: View {
-    static let maxFields = 4
-    let row: TypeRow
-    let properties: [SchemaProperty]
+struct CardChip: Hashable {
+    let text: String
+    /// An option's own hue; nil for a neutral chip.
+    var color: OptionColor?
 
-    private struct Chip: Identifiable {
-        let id: String
-        let text: String
-        let colors: [String: String]?
+    private static let maxFields = 4
+
+    static func shown(_ row: TypeRow, _ properties: [SchemaProperty]) -> [CardChip] {
+        fields(row, properties).flatMap { property, items in
+            let isOption = ["select", "status", "multiselect"].contains(property.type)
+            return items.map { CardChip(text: $0, color: isOption ? .of($0, colors: property.shownColors) : nil) }
+        }
     }
 
-    static func shown(_ row: TypeRow, _ properties: [SchemaProperty]) -> [(SchemaProperty, [String])] {
+    private static func fields(_ row: TypeRow, _ properties: [SchemaProperty]) -> [(SchemaProperty, [String])] {
         var out: [(SchemaProperty, [String])] = []
         for property in properties where out.count < maxFields {
             let value = TypeLens.value(row, property)
@@ -447,32 +449,5 @@ struct CardPropertyChips: View {
             if !items.isEmpty { out.append((property, items)) }
         }
         return out
-    }
-
-    var body: some View {
-        let chips = Self.shown(row, properties).flatMap { property, items in
-            items.enumerated().map { i, item in
-                Chip(id: "\(property.key)#\(i)", text: item,
-                     colors: ["select", "status", "multiselect"].contains(property.type) ? property.shownColors : nil)
-            }
-        }
-        if !chips.isEmpty {
-            ChipFlow(spacing: 6) {
-                ForEach(chips) { chip in
-                    if let colors = chip.colors {
-                        OptionBadge(option: chip.text, colors: colors, fits: true)
-                    } else {
-                        Text(chip.text)
-                            .font(MacTokens.secondary)
-                            .foregroundStyle(MacTokens.textSecondary)
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.surfaceHover))
-                    }
-                }
-            }
-            .padding(.top, 10)
-        }
     }
 }

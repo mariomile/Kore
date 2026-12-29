@@ -26,6 +26,9 @@ the app.
 - A table with more columns than fit scrolls sideways, with its words whole: two fingers on the trackpad, or its bar. It follows the caret and Find.
 - Settings say how many Granola meetings are in your vault.
 
+### Faster
+- All notes scrolls smoothly when it shows notes as cards.
+
 ### Fixed
 - What an agent writes in the open note right after you stop typing always shows.
 - A click low in a long note no longer moves its text away under the page.

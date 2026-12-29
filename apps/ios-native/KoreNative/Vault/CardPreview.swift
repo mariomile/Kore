@@ -6,8 +6,8 @@ import Foundation
 /// characters and kept as blocks to draw (paragraphs, headings, lists,
 /// tasks, quotes, tables, X posts). The first raster image becomes the
 /// card's picture; an X avatar (`![|40](…)`) never does.
-struct CardPreview: Equatable {
-    enum Block: Equatable {
+struct CardPreview: Hashable {
+    enum Block: Hashable {
         case heading(String)
         case paragraph(String)
         case bullet(String)

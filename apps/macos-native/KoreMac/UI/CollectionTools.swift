@@ -6,7 +6,8 @@ import SwiftUI
 struct CollectionTools: View {
     let state: TypeViewState
     let type: NoteType
-    /// An Obsidian base shown as this page: `type` only stands for its columns.
+    /// An Obsidian base shown as this page: `type` only stands for its columns,
+    /// so there is none to edit or remove.
     let isBase: Bool
     /// The values each field's filter offers, by field key.
     let choices: [String: [String]]
@@ -16,8 +17,6 @@ struct CollectionTools: View {
     @Binding var renaming: String?
     /// Import and Export CSV (a type's page; a base has none).
     var csv: CSVActions? = nil
-    /// An Obsidian base stands in for a type here: there is none to edit or remove.
-    var isBase = false
     /// Icons alone, for a page too narrow for the words.
     var compact = false
     let create: () -> Void

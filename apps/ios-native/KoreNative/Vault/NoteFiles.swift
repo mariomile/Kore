@@ -8,7 +8,7 @@ extension Vault {
         var errorDescription: String? {
             switch self {
             case .taken(let name): "A note called \(name) is already there. Rename one of them first."
-            case .fileTaken(let path): "\(CanvasLibrary.folderName(path)) already has “\((path as NSString).lastPathComponent)”."
+            case .fileTaken(let path): "\(Vault.folderName(of: path)) already has “\((path as NSString).lastPathComponent)”."
             case .badName: "That name can't be used for a note."
             case .unsaved: "Its last edits could not be saved yet, so it stays where it is."
             case .unread: "Your notes are still being read, so its links can't follow yet. Try again in a moment."

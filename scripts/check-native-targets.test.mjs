@@ -71,6 +71,15 @@ test('a type whose file the target leaves out is found', () => {
   assert.match(faultsOf(files).join('\n'), /needs Glow from Other\/Glow\.swift/)
 })
 
+test('a type named only inside a text is found too', () => {
+  const files = {
+    ...WHOLE,
+    'App/Page.swift': 'struct Page { var name: String { "In \\(Glow.name(of: "a")) now" } }\n',
+    'Other/Glow.swift': 'enum Glow {}\n',
+  }
+  assert.match(faultsOf(files).join('\n'), /needs Glow from Other\/Glow\.swift/)
+})
+
 test('a target whose sources this check cannot read is told, not passed', () => {
   assert.match(
     faultsOf(WHOLE, PROJECT.replace(/sources:[\s\S]*?settings/, 'sources: [App]\nsettings')).join(
@@ -95,6 +104,10 @@ test('a member declared twice in one type is found, one in another type or in a 
   assert.deepEqual(twins(once), [])
   assert.equal(
     twins(once.replace('    func draw() {', '    var title = "x"\n    func draw() {')).length,
+    1,
+  )
+  assert.equal(
+    twins(once.replace('    func draw() {', '    let title: String\n    func draw() {')).length,
     1,
   )
 })

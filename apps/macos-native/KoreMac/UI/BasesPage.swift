@@ -55,7 +55,7 @@ struct BasesPage: View {
                     KoreIcon(name: "TableView", size: 16).foregroundStyle(MacTokens.textSecondary)
                     Text(BaseFile.displayName(path)).font(MacTokens.row).foregroundStyle(MacTokens.text)
                     Spacer(minLength: MacTokens.space3)
-                    Text(CanvasLibrary.folderName(path)).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+                    Text(Vault.folderName(of: path)).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
                 }
                 .lineLimit(1)
                 .padding(.horizontal, MacTokens.space3)

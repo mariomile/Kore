@@ -107,7 +107,10 @@ struct VersionHistoryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .coordinateSpace(.named(Self.bar))
         // On the bar, not on the moment: each step changes how the bar fits,
-        // which makes the moment a new view and would close its popover.
+        // which makes the moment a new view and would close its popover. One
+        // element that stays: accessibility hangs a popover on its anchor's,
+        // so on the moment's old one VoiceOver would lose the open list.
+        .accessibilityElement(children: .contain)
         .popover(isPresented: $listOpen, attachmentAnchor: .rect(.rect(listAnchor)), arrowEdge: .bottom) {
             VersionListPopover(list: list { picked = $0; listOpen = false }, show: { picked = $0 }, close: { listOpen = false })
         }
